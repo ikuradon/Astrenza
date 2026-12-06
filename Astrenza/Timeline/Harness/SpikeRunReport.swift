@@ -123,6 +123,8 @@ struct SpikePhaseReport: Codable, Sendable {
   var inconclusive: [String] = []
   /// Fling: samples excused in hitch windows (judged against the envelope), and the widest envelope.
   var excusedSamples: Int?
+  /// Fling: stalls (each opens a hitch window like a late frame).
+  var stalledSamples: Int?
   var maxEnvelopeWidth: Double?
   /// Anchor handoffs judged through a bridge row.
   var handoffs: Int?

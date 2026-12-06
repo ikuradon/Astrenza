@@ -20,6 +20,18 @@ private func scripted(
 }
 
 struct ScriptedScrollTests {
+  @Test func secondaryAnchorWhenATallTopAnchorFillsTheViewport() {
+    // Measured: top anchor 624 pt tall at 309 in a 116...840 viewport; the row above is partly visible,
+    // the row below starts under the viewport.
+    let viewport = ProbeViewport(minY: 116, maxY: 840)
+    let above = RowFrame(rowID: TimelineRowID("above"), minY: -100, height: 409)
+    let top = RowFrame(rowID: TimelineRowID("top"), minY: 309, height: 624)
+    let below = RowFrame(rowID: TimelineRowID("below"), minY: 933, height: 100)
+    let secondary = AnchorPicker.secondaryAnchor(rows: [above, top, below], viewport: viewport, excluding: top.rowID)
+    #expect(secondary?.rowID == above.rowID)
+    #expect(AnchorPicker.secondaryAnchor(rows: [top], viewport: viewport, excluding: top.rowID) == nil)
+  }
+
   @Test func visibilityAbsorbsGeometryNoiseAtTheViewportEdge() {
     let viewport = ProbeViewport(minY: 116, maxY: 840)
     // Bottom edge at 115.99999999985 (measured on a real fling) and within the tolerance: not visible.

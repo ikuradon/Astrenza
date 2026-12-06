@@ -157,14 +157,51 @@ struct FlingJudgeTests {
     #expect(result.excusedSamples.count == 3)
   }
 
-  @Test func stalledUpdateThatCatchesUpPasses() {
-    // One UI update in which the list rendered nothing new, then it is back on its trajectory.
+  /// Measured on real flings: at normal 16.7 ms intervals the deceleration skips a frame (zero motion)
+  /// and advances twice in the next (e.g. -4.33, 0.0, -8.0).
+  private func stalled(at offset: Int) -> (TestGesture.Built, Int) {
     var built = TestGesture().build()
-    let stall = built.lift + 20
+    let stall = built.lift + offset
     built.frames[stall].top = built.frames[stall - 1].top
+    return (built, stall)
+  }
+
+  @Test func stallThenCatchUpPasses() {
+    let (built, stall) = stalled(at: 20)
     let result = evaluate(built)
     #expect(result.passed, "\(result.failures) \(result.inconclusive)")
-    #expect(result.excusedSamples == Array(stall...(stall + 3)))
+    #expect(result.stalledSamples == [stall])
+    // The stalled sample and the next two, like a late frame.
+    #expect(result.excusedSamples == Array(stall...(stall + 2)))
+  }
+
+  @Test func stallThatNeverCatchesUpFails() {
+    // The skipped frame's motion is lost for good: the first sample after the window is off the
+    // trajectory by the missed step.
+    var (built, stall) = stalled(at: 20)
+    let clean = TestGesture().build()
+    let step = clean.frames[stall].top - clean.frames[stall - 1].top
+    #expect(abs(step) > 1)
+    // Every later sample stays one step behind its trajectory.
+    for index in (stall + 1)..<built.frames.count { built.frames[index].shift = -step }
+    let result = evaluate(built)
+    #expect(result.stalledSamples.contains(stall))
+    #expect(result.verdict == .failed, "\(result.excusedSamples)")
+  }
+
+  @Test func stallWithAHeightChangeIsInconclusive() {
+    var (built, stall) = stalled(at: 20)
+    built.frames[stall].changed = [40]
+    let result = evaluate(built)
+    #expect(result.verdict == .inconclusive, "\(result.failures)")
+    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+  }
+
+  @Test func smallMotionWhenLittleIsPredictedIsNotAStall() {
+    // Near the end of the deceleration a frame without motion is ordinary.
+    let built = TestGesture().build()
+    let result = evaluate(built)
+    #expect(result.stalledSamples.isEmpty)
   }
 
   /// Review hitch replay (F5): y(t) = 500 - 0.48 (1 - 0.998^t) / -ln 0.998, 50 ms added to the timestamps

@@ -304,6 +304,7 @@ extension TimelineSpikeHarness {
     }
     if record.kind == .fling {
       phase.excusedSamples = result.excusedSamples.count
+      phase.stalledSamples = result.stalledSamples.count
       phase.maxEnvelopeWidth = result.maxEnvelopeWidth
       phase.liftIndex = record.liftIndex
       phase.decayPerMillisecond = result.decayPerMillisecond

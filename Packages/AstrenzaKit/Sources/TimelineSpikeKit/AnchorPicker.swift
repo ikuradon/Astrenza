@@ -87,13 +87,18 @@ public enum AnchorPicker {
   }
 
   /// The secondary anchor of a phase that holds two anchors: `midAnchor`, else the lowest row whose top
-  /// is inside the viewport, never the top anchor. `nil` when no other row starts inside the viewport.
+  /// is inside the viewport, else (one tall top anchor fills the viewport) the other visible row that
+  /// overlaps the viewport most; never the top anchor. `nil` when no other row is visible.
   public static func secondaryAnchor(
     rows: [RowFrame], viewport: ProbeViewport, excluding topID: TimelineRowID?
   ) -> RowFrame? {
-    let others = rows.filter { $0.rowID != topID }
+    let others = rows.filter { $0.rowID != topID && $0.height > 0 }
     if let mid = midAnchor(rows: others, viewport: viewport) { return mid }
-    return others.filter { $0.height > 0 && $0.minY >= viewport.minY && $0.minY < viewport.maxY }
-      .max { $0.minY < $1.minY }
+    if let lowest = others.filter({ $0.minY >= viewport.minY && $0.minY < viewport.maxY }).max(by: { $0.minY < $1.minY }
+    ) {
+      return lowest
+    }
+    let overlap = { (row: RowFrame) in min(row.minY + row.height, viewport.maxY) - max(row.minY, viewport.minY) }
+    return others.filter { viewport.isVisible(minY: $0.minY, height: $0.height) }.max { overlap($0) < overlap($1) }
   }
 }

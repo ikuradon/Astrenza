@@ -40,12 +40,14 @@ public struct DeviationEvaluator: Sendable {
         evaluateStatic(&context, anchor: \.secondaryAnchor, label: "secondary")
       }
     }
-    return ProbePhaseResult(
+    var result = ProbePhaseResult(
       stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
       expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures,
       inconclusive: context.inconclusive, excusedSamples: context.excusedSamples,
       maxEnvelopeWidth: context.maxEnvelopeWidth, handoffs: context.handoffs,
       decayPerMillisecond: context.decayPerMillisecond)
+    result.stalledSamples = context.stalledSamples
+    return result
   }
 
   // MARK: Presence
@@ -238,6 +240,7 @@ struct PhaseContext {
   var failures: [ProbeFailure] = []
   var inconclusive: [ProbeFailure] = []
   var excusedSamples: [Int] = []
+  var stalledSamples: [Int] = []
   var maxEnvelopeWidth = 0.0
   var handoffs: [Int] = []
   var decayPerMillisecond: Double?

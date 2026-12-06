@@ -50,6 +50,8 @@ def describe(report):
                 f"max {phase.get('maxDeviation') or 0:8.3f} pt  frames {phase.get('coveredFrames')}/"
                 f"{phase.get('expectedFrames')}  samples {phase.get('sampleCount')}  travel {phase.get('travel') or 0:.0f}"
                 f"  longest frame {(phase.get('diagnostics') or {}).get('longestFrameInterval', 0) * 1000:.0f} ms"
+                + (f"  excused {phase.get('excusedSamples')} stalls {phase.get('stalledSamples')}"
+                   if phase["kind"] == "fling" else "")
             )
             for failure in phase.get("failures", [])[:3] + phase.get("inconclusive", [])[:3]:
                 print(f"        {failure}")

@@ -5,21 +5,23 @@ import Foundation
 /// millisecond (calibrated per phase).
 ///
 /// - Before the lift the content is finger-locked (`DeviationEvaluator.judgeFingerLocked`).
-/// - Onset: the deceleration starts from the chain position at the lift sample with the velocity the
-///   list's pan gesture recognizer reported at its end (`GestureRecord.liftVelocity`), measured from the
-///   finger and therefore independent of the content and of any height change. The first post-lift
-///   samples are judged against that trajectory, so a jump at the onset cannot be absorbed into the
-///   model. Without that velocity the onset is unresolved (inconclusive).
+/// - Onset: the deceleration starts at the finger-locked lift sample. Its initial velocity is fitted
+///   with that start fixed, from the on-time samples of the first `onsetSpan` seconds before any layout
+///   change (when at least `minimumOnsetSamples` qualify), and every one of those samples is judged
+///   against the fitted trajectory, so a jump at the onset cannot be absorbed into the model. A lift
+///   sample that already moved on before the lift event is an unresolved onset (inconclusive).
 /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
-/// - Hitch windows: an interval longer than `lateFactor` x the phase's median frame interval is late. A
-///   scroll view then lags at the late frame and catches up over the next frames, so the late sample and
-///   the next `windowLength - 1` samples are excused from the per-frame check. Each excused sample must
-///   lie inside the envelope between the last on-time position and the decay trajectory extrapolated
-///   from it, widened by the threshold on both sides, and must not move against the deceleration. The
-///   trajectory needs a valid motion estimate from judged on-time samples before the window (the onset
-///   velocity, or `velocitySpan` of on-time history); without one the window is unevaluable
-///   (inconclusive). The first on-time sample after the window is judged by its position against that
-///   trajectory (in the stopping range against the envelope), and the model then re-seeds.
+/// - Hitch windows: an interval longer than `lateFactor` x the phase's median frame interval is late,
+///   and a stall (observed motion below `stallMotion` while more than `stallPredictedMotion` was
+///   predicted: the deceleration skipped a frame and advances twice in the next) is treated the same.
+///   The late or stalled sample and the next `windowLength - 1` samples are excused from the per-frame
+///   check. Each excused sample must lie inside the envelope between the last on-time position and the
+///   decay trajectory extrapolated from it, widened by the threshold on both sides, and must not move
+///   against the deceleration. The trajectory needs a valid motion estimate from judged on-time samples
+///   before the window (the onset velocity, or `velocitySpan` of on-time history); without one the
+///   window is unevaluable (inconclusive). The first on-time sample after the window is judged by its
+///   position against that trajectory (in the stopping range against the envelope), and the model then
+///   re-seeds.
 /// - Every excused sample counts against `maximumExcusedFraction`. A height change on an excused sample
 ///   is not judged frame by frame: the phase is inconclusive (and the interaction repeated).
 enum FlingJudge {
@@ -44,41 +46,53 @@ enum FlingJudge {
     return decay < 1 ? (1 - pow(decay, elapsedMs)) / -log(decay) : elapsedMs
   }
 
-  /// Excused samples of a fling from the lift on (`from`): each late sample by interval with the next
-  /// `windowLength - 1` samples (as before), and each stall (`stalled`) with the next `windowLength`
-  /// samples: the sample after a stall is the one the previous sampler saw late. Windows chain.
-  static func excusedSamples(samples: [ProbeSample], chain: AnchorChain, from lift: Int, killThreshold: Double)
-    -> [Bool]
-  {
+  /// A stall: the observed per-frame motion is below this (points; a one-pixel step of exactly 1/3 pt on
+  /// a 3x screen, give or take floating-point noise, is motion) ...
+  static let stallMotion = 1.0 / 3
+  /// ... while the predicted motion of that frame exceeds this (points).
+  static let stallPredictedMotion = 0.5
+
+  /// Excused samples of a fling from the lift on (`from`): each late sample by interval, and each stall
+  /// (`stalled`), with the next `windowLength - 1` samples. A stall is treated like a late frame: the
+  /// scroll view's deceleration skipped a frame and advances twice in the next. Windows chain.
+  static func excusedSamples(samples: [ProbeSample], chain: AnchorChain, from lift: Int) -> [Bool] {
     var excused = Array(repeating: false, count: samples.count)
     let late = excusedSamples(timestamps: samples[lift...].map(\.timestamp))
     for (offset, isExcused) in late.enumerated() where isExcused { excused[lift + offset] = true }
-    for index in (lift + 1)..<samples.count
-    where stalled(samples: samples, chain: chain, index: index, killThreshold: killThreshold) {
-      for window in index...min(index + windowLength, samples.count - 1) { excused[window] = true }
+    for index in stalledSamples(samples: samples, chain: chain, from: lift) {
+      for window in index..<min(index + windowLength, samples.count) { excused[window] = true }
     }
     excused[lift] = false
     return excused
   }
 
-  /// A UI update in which the list rendered nothing new while it was moving: every row on screen at
-  /// exactly its previous position, no layout change, and the list moved more than `killThreshold` per
-  /// frame on average over the three intervals before. The previous sampler did not see such updates at
-  /// all (no commit, so the next sample came late and opened a hitch window); the probe now samples them,
-  /// and they open the same hitch window themselves.
-  static func stalled(samples: [ProbeSample], chain: AnchorChain, index: Int, killThreshold: Double) -> Bool {
-    guard index >= 4 else { return false }
-    let sample = samples[index]
-    let previous = samples[index - 1]
-    guard !sample.rows.isEmpty, sample.rows == previous.rows, sample.changedRows.isEmpty,
-      !sample.heightChangeApplied, sample.topAnchor == previous.topAnchor
-    else { return false }
-    var moved = 0.0
-    for earlier in (index - 3)..<index {
-      guard let now = chain.positions[earlier], let before = chain.positions[earlier - 1] else { return false }
-      moved += abs(now - before)
+  /// Stalls after the lift: samples whose observed chain motion is below `stallMotion` while the motion
+  /// predicted for that frame exceeds `stallPredictedMotion`. The prediction extrapolates the mean
+  /// velocity over the three intervals before (all with positions) through the nominal decay over the
+  /// sample's own interval. Height changes do not exempt a sample: a height change on a stalled (excused)
+  /// sample makes the phase inconclusive.
+  static func stalledSamples(samples: [ProbeSample], chain: AnchorChain, from lift: Int) -> [Int] {
+    var stalls: [Int] = []
+    for index in (lift + 1)..<samples.count where index >= 4 {
+      guard let now = chain.positions[index], let before = chain.positions[index - 1],
+        !chain.startsSegment(index), abs(now - before) < stallMotion - reversalTolerance
+      else { continue }
+      var moved = 0.0
+      var valid = true
+      for earlier in (index - 3)..<index {
+        guard let current = chain.positions[earlier], let previous = chain.positions[earlier - 1] else {
+          valid = false
+          break
+        }
+        moved += abs(current - previous)
+      }
+      let span = (samples[index - 1].timestamp - samples[index - 4].timestamp) * 1_000
+      guard valid, span > 0 else { continue }
+      let elapsed = (samples[index].timestamp - samples[index - 1].timestamp) * 1_000
+      let predicted = moved / span * decayShape(elapsedMs: elapsed, decay: DecayCalibration.nominal)
+      if predicted > stallPredictedMotion { stalls.append(index) }
     }
-    return moved / 3 > killThreshold
+    return stalls
   }
 
   /// Median interval between samples, seconds (the phase's frame duration).
@@ -135,7 +149,8 @@ extension DeviationEvaluator {
       return
     }
     judgeFingerLocked(&context, chain: chain, range: 0..<lift)
-    let excused = FlingJudge.excusedSamples(samples: samples, chain: chain, from: lift, killThreshold: killThreshold)
+    let excused = FlingJudge.excusedSamples(samples: samples, chain: chain, from: lift)
+    context.stalledSamples = FlingJudge.stalledSamples(samples: samples, chain: chain, from: lift)
     // Every excused sample counts, whether or not the rest of the phase can be judged.
     let judged = samples.count - lift - 1
     let excusedCount = excused[(lift + 1)...].filter { $0 }.count

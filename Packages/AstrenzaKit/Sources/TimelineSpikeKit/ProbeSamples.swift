@@ -328,6 +328,9 @@ public struct ProbePhaseResult: Hashable, Sendable, Codable {
   public var inconclusive: [ProbeFailure] = []
   /// Fling: sample indices in hitch windows, judged against the envelope instead of frame by frame.
   public var excusedSamples: [Int] = []
+  /// Fling: stalls (observed motion below 1/3 pt while more than 0.5 pt was predicted), each opening a
+  /// hitch window like a late frame.
+  public var stalledSamples: [Int] = []
   /// Fling: widest envelope used for an excused sample, points (including the 2 x 1.0 pt widening).
   public var maxEnvelopeWidth = 0.0
   /// Samples at which the anchor was handed over to a new row, each judged through a bridge row.

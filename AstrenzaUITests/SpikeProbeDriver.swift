@@ -36,6 +36,7 @@ struct SpikeStatus: Decodable {
     let failures: [String]
     let inconclusive: [String]
     let excusedSamples: Int?
+    let stalledSamples: Int?
     let maxEnvelopeWidth: Double?
     let handoffs: Int?
     let fault: Fault?
