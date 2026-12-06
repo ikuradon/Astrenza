@@ -1,0 +1,45 @@
+# SwiftLint configuration. swift-format owns layout; SwiftLint covers semantics.
+# Rules that overlap or conflict with swift-format output are disabled below.
+included:
+  - Astrenza
+  - AstrenzaTests
+  - Packages
+
+excluded:
+  - Packages/*/.build
+  - Packages/*/.swiftpm
+  - .build
+  - DerivedData
+
+disabled_rules:
+  # Layout is owned by swift-format.
+  - trailing_comma
+  - opening_brace
+  - indentation_width
+  - line_length
+  - vertical_whitespace
+  - closure_parameter_position
+  - multiline_arguments
+  - statement_position
+
+opt_in_rules:
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - closure_spacing
+  - contains_over_first_not_nil
+  - discouraged_optional_boolean
+  - fatal_error_message
+
+identifier_name:
+  min_length: 2
+  excluded:
+    - id
+    - x
+    - y
+
+reporter: xcode
