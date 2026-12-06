@@ -45,6 +45,8 @@ enum TimelineMutation: Hashable, Sendable {
 final class TimelineStore {
   let seed: UInt64
   let timeScale: Double
+  /// Separates persisted reading positions, for example per list implementation.
+  let persistenceScope: String
 
   /// Rows in display order, newest first.
   private(set) var rows: [TimelineRowModel]
@@ -78,10 +80,11 @@ final class TimelineStore {
 
   init(
     seed: UInt64, eventCount: Int = SyntheticTimeline.defaultEventCount, timeScale: Double = 1,
-    coalescing: CoalescingMode = .everyTick, resolvesEnabled: Bool = true
+    coalescing: CoalescingMode = .everyTick, resolvesEnabled: Bool = true, persistenceScope: String = "default"
   ) {
     self.seed = seed
     self.timeScale = timeScale
+    self.persistenceScope = persistenceScope
     self.resolvesEnabled = resolvesEnabled
     self.timeline = SyntheticTimeline(seed: seed, count: eventCount)
     self.coalescer = ResolveCoalescer(mode: coalescing)
@@ -246,7 +249,7 @@ final class TimelineStore {
 
   // MARK: Persistence
 
-  private var anchorDefaultsKey: String { "timeline.readingAnchor.\(seed)" }
+  private var anchorDefaultsKey: String { "timeline.readingAnchor.\(persistenceScope).\(seed)" }
 
   func persistReadingAnchor(to defaults: UserDefaults = .standard) {
     guard let readingAnchor, let data = try? JSONEncoder().encode(readingAnchor) else { return }

@@ -1,47 +1,84 @@
-import Foundation
 import SwiftUI
 import TimelineSpikeKit
+import UIKit
 
-/// Launch configuration of the row-stability spike, read from launch arguments
-/// (for example `-TimelineSpike YES -TimelineImplementation collection -TimelineSeed 7`).
-struct TimelineSpikeConfiguration: Equatable {
-  var implementation: TimelineImplementation
-  var seed: UInt64
-  var timeScale: Double
-  var scenario: ScenarioKind
-
-  /// `nil` unless the app was launched with `-TimelineSpike YES`.
-  static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> TimelineSpikeConfiguration? {
-    guard defaults.bool(forKey: "TimelineSpike") else { return nil }
-    let implementation =
-      defaults.string(forKey: "TimelineImplementation").flatMap(TimelineImplementation.init(rawValue:)) ?? .naive
-    let seed = defaults.string(forKey: "TimelineSeed").flatMap { UInt64($0) } ?? 1
-    let timeScale =
-      defaults.object(forKey: "TimelineTimeScale") == nil ? 1 : defaults.double(forKey: "TimelineTimeScale")
-    let scenario = defaults.string(forKey: "TimelineScenario").flatMap(ScenarioKind.init(rawValue:)) ?? .full
-    return TimelineSpikeConfiguration(
-      implementation: implementation, seed: seed, timeScale: timeScale > 0 ? timeScale : 1, scenario: scenario)
-  }
-}
-
-/// Hosts one timeline implementation for the spike. The scenario runner and probe attach to it.
+/// Hosts one timeline implementation for the row-stability spike, driven by `TimelineSpikeHarness`.
+/// Shown only when the app is launched with `-TimelineSpike YES` (see `TimelineSpikeConfiguration`).
 struct TimelineSpikeScreen: View {
-  let configuration: TimelineSpikeConfiguration
-  @State private var store: TimelineStore
+  @State private var harness: TimelineSpikeHarness
+  @Environment(\.scenePhase) private var scenePhase
 
   init(configuration: TimelineSpikeConfiguration) {
-    self.configuration = configuration
-    _store = State(
-      initialValue: TimelineStore(
-        seed: configuration.seed, timeScale: configuration.timeScale,
-        resolvesEnabled: configuration.scenario == .full))
+    _harness = State(initialValue: TimelineSpikeHarness(configuration: configuration))
   }
 
   var body: some View {
     NavigationStack {
-      TimelineListView(store: store, implementation: configuration.implementation)
-        .navigationTitle("Timeline")
-        .navigationBarTitleDisplayMode(.inline)
+      Group {
+        if let store = harness.store {
+          TimelineListView(store: store, implementation: harness.configuration.implementation)
+            .dynamicTypeSize(harness.dynamicTypeSize)
+            .id(harness.generation)
+        } else {
+          Color.clear
+        }
+      }
+      .navigationTitle("Timeline")
+      .navigationBarTitleDisplayMode(.inline)
     }
+    .background(WindowReader { [harness] window in harness.attach(to: window) })
+    .overlay(alignment: .bottomLeading) { SpikeStatusElement(harness: harness) }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { harness.persistReadingPosition() }
+    }
+  }
+}
+
+/// Hidden accessibility element carrying the compact report JSON for UI tests.
+private struct SpikeStatusElement: View {
+  let harness: TimelineSpikeHarness
+
+  var body: some View {
+    Text("probe")
+      .font(.system(size: 2))
+      .foregroundStyle(.clear)
+      .frame(width: 2, height: 2)
+      .allowsHitTesting(false)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Probe status")
+      .accessibilityIdentifier("timeline.probe.status")
+      .accessibilityValue(harness.status)
+  }
+}
+
+/// Reports the window the screen is in.
+private struct WindowReader: UIViewRepresentable {
+  let onWindow: @MainActor (UIWindow) -> Void
+
+  func makeUIView(context: Context) -> WindowReaderView {
+    WindowReaderView(onWindow: onWindow)
+  }
+
+  func updateUIView(_ view: WindowReaderView, context: Context) {}
+}
+
+private final class WindowReaderView: UIView {
+  private let onWindow: @MainActor (UIWindow) -> Void
+
+  init(onWindow: @escaping @MainActor (UIWindow) -> Void) {
+    self.onWindow = onWindow
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if let window { onWindow(window) }
   }
 }

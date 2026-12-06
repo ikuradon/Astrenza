@@ -11,9 +11,12 @@ struct TimelineListView: View {
     list
       .environment(\.timelineRowActivation, TimelineRowActivation { [store] id in store.activate(id) })
       .onGeometryChange(for: TimelineViewport.self) { proxy in
+        // The list is laid out in the safe area (content scrolls under the bars), so its frame is the
+        // visible region: the ruler is its top edge, just below the navigation bar. `safeAreaInsets`
+        // here are the insets the scroll content extends into and must not be added again. The
+        // harness cross-checks this against the navigation bar in the window.
         let frame = proxy.frame(in: .global)
-        let top = frame.minY + proxy.safeAreaInsets.top
-        return TimelineViewport(rulerY: top, minY: top, maxY: frame.maxY - proxy.safeAreaInsets.bottom)
+        return TimelineViewport(rulerY: frame.minY, minY: frame.minY, maxY: frame.maxY)
       } action: { viewport in
         store.viewport = viewport
       }
