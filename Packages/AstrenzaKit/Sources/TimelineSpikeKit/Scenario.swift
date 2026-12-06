@@ -188,7 +188,8 @@ public enum AtTopPolicy: String, Hashable, Sendable, Codable {
 public enum ScenarioKind: String, Hashable, Sendable, Codable {
   /// Every step type, with resolves, growth and inserts.
   case full
-  /// No resolves, no growth, no inserts: for drag-jitter calibration and probe fault injection.
+  /// No resolves, no growth, no inserts: real drags and flings for calibration (no false positives)
+  /// and probe fault injection.
   case staticOnly
 }
 
@@ -228,6 +229,11 @@ public struct SpikeScenario: Hashable, Sendable {
     builder.add(.hold, .idle, seconds: 1, growth: .none)
     builder.add(.drag(distance: generator.double(in: 150...300), duration: 1.0), .drag, seconds: 1, growth: .none)
     builder.add(.hold, .idle, seconds: 2, growth: .none)
+    // Flings without growth: the deceleration model must hold on its own (no false positives).
+    builder.add(.fling(distance: -generator.double(in: 300...500)), .fling, seconds: 1.5, growth: .none)
+    builder.add(.hold, .idle, seconds: 1, growth: .none)
+    builder.add(.fling(distance: generator.double(in: 300...500)), .fling, seconds: 1.5, growth: .none)
+    builder.add(.hold, .idle, seconds: 1, growth: .none)
     return builder.steps
   }
 

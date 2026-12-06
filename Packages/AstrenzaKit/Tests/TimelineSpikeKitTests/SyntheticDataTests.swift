@@ -162,6 +162,8 @@ struct ScenarioTests {
     let scenario = SpikeScenario(seed: 8, kind: .staticOnly)
     #expect(scenario.steps.allSatisfy { $0.growthPlacement == .none && $0.injectedGrowth.isEmpty })
     #expect(scenario.steps.contains { $0.phase == .drag })
+    #expect(scenario.steps.contains { $0.phase == .fling })
+    #expect(scenario.steps.first?.phase == .idle)
   }
 
   @Test func growthPlacementGate() {

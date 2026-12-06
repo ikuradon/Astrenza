@@ -19,12 +19,12 @@ public struct DeviationEvaluator: Sendable {
 
   public func evaluate(seed: UInt64, phase: ProbePhaseRecord) -> ProbePhaseResult {
     var context = PhaseContext(seed: seed, phase: phase)
+    let covered = phase.coveredFrames ?? phase.samples.count
     if phase.samples.isEmpty {
       context.fail(.noSamples, anchor: "top", sample: nil)
-    } else if Double(phase.samples.count) < minimumSampleFraction * Double(phase.expectedFrames) {
+    } else if Double(covered) < minimumSampleFraction * Double(phase.expectedFrames) {
       context.fail(
-        .insufficientSamples(observed: phase.samples.count, expected: phase.expectedFrames), anchor: "top",
-        sample: nil)
+        .insufficientSamples(observed: covered, expected: phase.expectedFrames), anchor: "top", sample: nil)
     }
     if !phase.samples.isEmpty {
       switch phase.kind {
@@ -40,7 +40,7 @@ public struct DeviationEvaluator: Sendable {
       }
     }
     return ProbePhaseResult(
-      stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count,
+      stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
       expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures)
   }
 

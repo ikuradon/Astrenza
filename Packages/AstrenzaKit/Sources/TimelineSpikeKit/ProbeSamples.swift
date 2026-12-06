@@ -68,8 +68,12 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
   public let kind: ProbePhaseKind
   public let checksSecondaryAnchor: Bool
   public let viewport: ProbeViewport
-  /// Frames the display link expected during the phase. Fewer than 90 % samples fails the phase.
+  /// Frames the display link expected during the phase. Fewer than 90 % covered frames fails the phase.
   public let expectedFrames: Int
+  /// Display-link frames in which the probe's run-loop observer ran at least once. The probe can take
+  /// more than one sample per frame (one per Core Animation commit), so coverage is counted per frame.
+  /// `nil` means one sample per frame (`samples.count`).
+  public let coveredFrames: Int?
   public let samples: [ProbeSample]
   /// Relaunch restore only: the saved anchor's window y (ruler + saved offset).
   public let savedAnchorMinY: Double?
@@ -78,13 +82,15 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
 
   public init(
     stepIndex: Int, kind: ProbePhaseKind, checksSecondaryAnchor: Bool, viewport: ProbeViewport, expectedFrames: Int,
-    samples: [ProbeSample], savedAnchorMinY: Double? = nil, decayPerMillisecond: Double? = nil
+    coveredFrames: Int? = nil, samples: [ProbeSample], savedAnchorMinY: Double? = nil,
+    decayPerMillisecond: Double? = nil
   ) {
     self.stepIndex = stepIndex
     self.kind = kind
     self.checksSecondaryAnchor = checksSecondaryAnchor
     self.viewport = viewport
     self.expectedFrames = expectedFrames
+    self.coveredFrames = coveredFrames
     self.samples = samples
     self.savedAnchorMinY = savedAnchorMinY
     self.decayPerMillisecond = decayPerMillisecond
@@ -131,6 +137,8 @@ public struct ProbePhaseResult: Hashable, Sendable, Codable {
   public let stepIndex: Int
   public let kind: ProbePhaseKind
   public let sampleCount: Int
+  /// Frames covered by the probe (see `ProbePhaseRecord.coveredFrames`).
+  public let coveredFrames: Int
   public let expectedFrames: Int
   /// Largest deviation over all frames (transients included), across all held anchors.
   public let maxDeviation: Double
@@ -153,7 +161,7 @@ public struct ProbeEvaluationReport: Hashable, Sendable, Codable {
       let maxText = String(format: "%.3f", phase.maxDeviation)
       lines.append(
         "seed \(seed) step \(phase.stepIndex) [\(phase.kind.rawValue)] max \(maxText) pt, "
-          + "\(phase.sampleCount)/\(phase.expectedFrames) frames, \(phase.passed ? "pass" : "FAIL")")
+          + "\(phase.coveredFrames)/\(phase.expectedFrames) frames (\(phase.sampleCount) samples), \(phase.passed ? "pass" : "FAIL")")
       lines.append(contentsOf: phase.failures.prefix(5).map { "  \($0)" })
     }
     return lines.joined(separator: "\n")
