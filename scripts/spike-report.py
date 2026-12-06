@@ -39,6 +39,7 @@ def describe(report):
                 f"    step {phase['stepIndex']:2} {phase['kind']:<18} {'pass' if phase['status'] == 'passed' else 'FAIL'} "
                 f"max {phase.get('maxDeviation') or 0:8.3f} pt  frames {phase.get('coveredFrames')}/"
                 f"{phase.get('expectedFrames')}  samples {phase.get('sampleCount')}  travel {phase.get('travel') or 0:.0f}"
+                f"  longest frame {(phase.get('diagnostics') or {}).get('longestFrameInterval', 0) * 1000:.0f} ms"
             )
             for failure in phase.get("failures", [])[:3]:
                 print(f"        {failure}")

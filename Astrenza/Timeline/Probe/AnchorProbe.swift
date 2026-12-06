@@ -135,6 +135,9 @@ final class AnchorProbe {
 
   private func frameFired(_ link: CADisplayLink) {
     frameIndex += 1
+    if let longest = phase?.diagnostics.longestFrameInterval {
+      phase?.diagnostics.longestFrameInterval = max(longest, link.timestamp - frameTimestamp)
+    }
     frameTimestamp = link.timestamp
     hitch.record(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
     phase?.expectedFrames += 1

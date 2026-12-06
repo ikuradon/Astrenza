@@ -31,6 +31,8 @@ struct ProbePhaseDiagnostics: Codable, Sendable {
   var decayIsNominal = false
   /// Fault injection: index of the first sample that saw the injected shift.
   var faultSampleIndex: Int?
+  /// Longest interval between display-link callbacks during the phase, seconds (main-thread stalls).
+  var longestFrameInterval = 0.0
 }
 
 /// Display-link based hitch estimate: time by which frames arrived later than the previous frame's

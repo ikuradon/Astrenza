@@ -80,9 +80,13 @@ extension TimelineSpikeHarness {
         pinnedTopID: saved.rowID))
     let phaseStart = CACurrentMediaTime()
     show(store)
+    // Duration and a minimum number of presented frames: a list that stalls the main thread right after
+    // launch must still be observed once it draws (the stall shows in `longestFrameInterval`).
+    var frames = 0
     _ = await wait(timeout: .infinity) { [weak self] in
       guard let self else { return true }
-      return self.now - phaseStart >= step.duration && store.viewport.maxY > 0
+      frames += 1
+      return self.now - phaseStart >= step.duration && frames >= Self.minimumRestoreFrames && store.viewport.maxY > 0
     }
     if abs(store.viewport.rulerY - savedViewport.rulerY) > 0.5 {
       report.notes.append("seed \(seed): ruler moved from \(savedViewport.rulerY) to \(store.viewport.rulerY)")
@@ -90,6 +94,8 @@ extension TimelineSpikeHarness {
     return finishPhase(
       step, seed: seed, startTime: phaseStart, savedAnchorMinY: Double(savedViewport.rulerY) + saved.offset)
   }
+
+  static let minimumRestoreFrames = 60
 
   // MARK: Smoothness soak
 

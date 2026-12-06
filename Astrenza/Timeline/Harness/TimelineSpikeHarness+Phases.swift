@@ -31,8 +31,21 @@ extension TimelineSpikeHarness {
         .skipping("real \(step.phase.rawValue) needs XCUITest (-TimelineInteractive YES)")
     }
     guard let request else { return failedPhase(step, reason: "no viewport") }
-    return await runInteraction(step, store: store, seed: seed, request: request)
+    // A synthesized gesture occasionally arrives as a tap and scrolls nothing; that is not a
+    // measurement, so the interaction is requested again (at most three attempts).
+    var phase = await runInteraction(step, store: store, seed: seed, request: request)
+    for attempt in 2...Self.interactionAttempts where (phase.travel ?? 0) < Self.minimumInteractionTravel {
+      report.notes.append(
+        "seed \(seed) step \(step.index): \(request.kind.rawValue) scrolled \(phase.travel ?? 0) pt; attempt \(attempt)"
+      )
+      phase = await runInteraction(step, store: store, seed: seed, request: request)
+    }
+    return phase
   }
+
+  static let interactionAttempts = 3
+  /// Below this anchor travel a real drag or fling is treated as not delivered.
+  static let minimumInteractionTravel = 10.0
 
   /// Static phases and scripted scroll: measured for `step.duration` from the first sample.
   func runTimedPhase(_ step: ScenarioStep, store: TimelineStore, seed: UInt64) async -> SpikePhaseReport {

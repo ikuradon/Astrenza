@@ -179,8 +179,9 @@ final class TimelineSpikeHarness {
   /// Unmeasured jump through the restore API. Returns an error when the implementation does not apply it.
   func jump(_ store: TimelineStore, to anchor: TimelineAnchor) async -> String? {
     store.requestRestore(anchor)
-    guard await wait(timeout: 5, until: { store.pendingRestore == nil }) else {
-      return "the implementation did not apply a restore request within 5 s"
+    // Setup only (not measured): generous, because a far jump in a lazy list is slow on CI simulators.
+    guard await wait(timeout: 15, until: { store.pendingRestore == nil }) else {
+      return "the implementation did not apply a restore request within 15 s"
     }
     _ = await wait(timeout: 0.5) { false }
     let shown = await wait(timeout: 3) { [probe] in
