@@ -101,6 +101,8 @@ struct ScrollPredictor {
   // Drag.
   var fingerLock = FingerLock()
   // Fling.
+  /// The lift sample was seen; the interval after it can carry finger movement and does not seed.
+  var sawLift = false
   var previousY: Double?
   var previousTime: Double?
   var previousDisplacement: Double?
@@ -149,6 +151,10 @@ struct ScrollPredictor {
     case .drag:
       if let fingerY { _ = fingerLock.update(minY: minY, fingerY: fingerY) }
     case .fling:
+      guard sawLift else {
+        sawLift = true
+        return
+      }
       if let previousY { previousDisplacement = minY - previousY }
       previousY = minY
       previousTime = timestamp

@@ -5,38 +5,45 @@ public enum DecayCalibration {
   /// Nominal `UIScrollView.DecelerationRate.normal` per millisecond.
   public static let nominal = 0.998
 
-  /// Median per-millisecond decay over consecutive growth-free frames of the same anchor whose
-  /// displacements exceed `minimumDisplacement`. `nil` when too few frames qualify.
-  public static func calibrate(samples: [ProbeSample], minimumDisplacement: Double = 1.0) -> Double? {
-    var ratios: [Double] = []
-    var previous: (anchor: AnchorObservation, time: Double)?
-    var previousDisplacement: Double?
-    for sample in samples {
-      guard let anchor = sample.topAnchor, let minY = anchor.minY else {
-        previous = nil
-        previousDisplacement = nil
-        continue
-      }
-      defer { previous = (anchor, sample.timestamp) }
-      guard let last = previous, let lastY = last.anchor.minY, last.anchor.rowID == anchor.rowID,
-        !sample.heightChangeApplied
-      else {
-        previousDisplacement = nil
-        continue
-      }
+  /// Per-millisecond decay of a fling phase: Theil-Sen fit of ln(|d| / dt) over time, i.e. the median
+  /// slope over pairs of intervals at least `minimumSpan` ms apart. Per-frame ratios do not work:
+  /// displacements are pixel aligned, so consecutive frames often repeat and their ratio is exactly 1.
+  ///
+  /// Uses intervals of the same anchor, in the fling's direction, with |d| >= `minimumDisplacement`.
+  /// Excluded: the lift interval (sample 0 to 1, see `FlingJudge`), intervals touching a sample with a
+  /// height change, and hitch-window samples (`FlingJudge.excusedSamples`). `nil` when fewer than five
+  /// intervals qualify or no pair spans `minimumSpan`.
+  public static func calibrate(
+    samples: [ProbeSample], minimumDisplacement: Double = 1.0, minimumSpan: Double = 150
+  ) -> Double? {
+    let excused = FlingJudge.excusedSamples(timestamps: samples.map(\.timestamp))
+    var points: [(time: Double, logSpeed: Double)] = []
+    var direction: Double?
+    for index in samples.indices.dropFirst(2) where !excused[index] {
+      let sample = samples[index]
+      let previous = samples[index - 1]
+      guard let anchor = sample.topAnchor, let minY = anchor.minY, let last = previous.topAnchor,
+        let lastY = last.minY, last.rowID == anchor.rowID, !sample.heightChangeApplied,
+        !previous.heightChangeApplied
+      else { continue }
       let displacement = minY - lastY
-      let elapsedMs = (sample.timestamp - last.time) * 1_000
-      if let before = previousDisplacement, abs(before) >= minimumDisplacement,
-        abs(displacement) >= minimumDisplacement,
-        elapsedMs > 0, displacement / before > 0
-      {
-        ratios.append(pow(displacement / before, 1 / elapsedMs))
-      }
-      previousDisplacement = displacement
+      let elapsedMs = (sample.timestamp - previous.timestamp) * 1_000
+      guard abs(displacement) >= minimumDisplacement, elapsedMs > 0 else { continue }
+      let sign: Double = displacement > 0 ? 1 : -1
+      if direction == nil { direction = sign }
+      guard sign == direction else { continue }
+      points.append(((sample.timestamp + previous.timestamp) * 500, log(abs(displacement) / elapsedMs)))
     }
-    guard ratios.count >= 3 else { return nil }
-    ratios.sort()
-    return ratios[ratios.count / 2]
+    guard points.count >= 5 else { return nil }
+    var slopes: [Double] = []
+    for first in points.indices {
+      for second in points.indices.dropFirst(first + 1) where points[second].time - points[first].time >= minimumSpan {
+        slopes.append((points[second].logSpeed - points[first].logSpeed) / (points[second].time - points[first].time))
+      }
+    }
+    guard !slopes.isEmpty else { return nil }
+    slopes.sort()
+    return exp(slopes[slopes.count / 2])
   }
 }
 

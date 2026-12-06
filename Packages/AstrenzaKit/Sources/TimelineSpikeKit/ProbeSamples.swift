@@ -114,6 +114,11 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   /// Real drag: the finger travelled past `FingerLock.maximumSlop` while the anchor stayed still.
   case contentDidNotFollowFinger
   case momentumKilled
+  /// Fling: the anchor moved against the direction of the deceleration.
+  case motionReversed
+  /// Fling: more than `FlingJudge.maximumExcusedFraction` of the samples fell in hitch windows, so the
+  /// phase cannot be judged frame by frame.
+  case tooManyExcusedSamples(excused: Int, judged: Int)
   case decelerationDidNotFinish
   case missingDecayFactor
   case anchorNeverAppeared
@@ -145,6 +150,10 @@ public struct ProbePhaseResult: Hashable, Sendable, Codable {
   /// Largest deviation over all frames (transients included), across all held anchors.
   public let maxDeviation: Double
   public let failures: [ProbeFailure]
+  /// Fling: sample indices in hitch windows, judged against the envelope instead of frame by frame.
+  public var excusedSamples: [Int] = []
+  /// Fling: widest envelope used for an excused sample, points (including the 2 x 1.0 pt widening).
+  public var maxEnvelopeWidth = 0.0
 
   public var passed: Bool { failures.isEmpty }
 }

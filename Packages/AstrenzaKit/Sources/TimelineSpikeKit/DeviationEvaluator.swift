@@ -41,13 +41,14 @@ public struct DeviationEvaluator: Sendable {
     }
     return ProbePhaseResult(
       stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
-      expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures)
+      expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures,
+      excusedSamples: context.excusedSamples, maxEnvelopeWidth: context.maxEnvelopeWidth)
   }
 
   // MARK: Presence
 
   /// Checks that the observation exists, is non-zero and has a position. Returns its minY when usable.
-  private func present(
+  func present(
     _ observation: AnchorObservation?, _ context: inout PhaseContext, label: String, sample: Int
   ) -> Double? {
     guard let observation, let minY = observation.minY else {
@@ -163,66 +164,9 @@ public struct DeviationEvaluator: Sendable {
     }
   }
 
-  // MARK: Fling: d_t vs d_{t-1} * k^dt
-
-  private func evaluateFling(_ context: inout PhaseContext) {
-    guard let decay = context.phase.decayPerMillisecond else {
-      context.fail(.missingDecayFactor, anchor: "top", sample: nil)
-      return
-    }
-    var tracker = FlingTracker()
-    for (index, sample) in context.phase.samples.enumerated() {
-      guard flingStep(&context, &tracker, index: index, sample: sample, decay: decay) else { return }
-    }
-    if let displacement = tracker.previousDisplacement, abs(displacement) > stopThreshold {
-      context.fail(.decelerationDidNotFinish, anchor: "top", sample: context.phase.samples.count - 1)
-    }
-  }
-
-  /// One fling sample. Returns `false` when evaluation of the phase must stop.
-  private func flingStep(
-    _ context: inout PhaseContext, _ tracker: inout FlingTracker, index: Int, sample: ProbeSample, decay: Double
-  ) -> Bool {
-    let elapsedMs = tracker.previousTime.map { (sample.timestamp - $0) * 1_000 } ?? 0
-    let predicted = tracker.previousDisplacement.map { $0 * pow(decay, elapsedMs) }
-    guard let observation = sample.topAnchor else {
-      context.fail(.missingAnchor, anchor: "top", sample: index)
-      return true
-    }
-    if let pinnedID = tracker.pinned, pinnedID != observation.rowID {
-      if let previousY = tracker.previousY, let predicted,
-        context.phase.viewport.isVisible(minY: previousY + predicted, height: tracker.height)
-      {
-        context.fail(.illegalRepick, anchor: "top", sample: index)
-        return false
-      }
-      // Velocity is shared by all rows: carry the decayed displacement over to the new anchor.
-      tracker.previousDisplacement = predicted
-      tracker.previousY = nil
-    }
-    tracker.pinned = observation.rowID
-    guard let minY = present(observation, &context, label: "top", sample: index) else { return true }
-    tracker.height = observation.height
-    defer {
-      tracker.previousY = minY
-      tracker.previousTime = sample.timestamp
-    }
-    guard let lastY = tracker.previousY else { return true }
-    let displacement = minY - lastY
-    if let predicted {
-      checkScrollingPosition(
-        &context, observedY: minY, predictedY: lastY + predicted, height: tracker.height, sample: index)
-      if abs(predicted) > killThreshold && abs(displacement) < 0.05 {
-        context.fail(.momentumKilled, anchor: "top", sample: index)
-      }
-    }
-    tracker.previousDisplacement = displacement
-    return true
-  }
-
   /// Shared scroll check: deviation from the predicted position, and an observed exit is never
   /// excused while the predicted position is still visible.
-  private func checkScrollingPosition(
+  func checkScrollingPosition(
     _ context: inout PhaseContext, observedY: Double, predictedY: Double, height: Double, sample: Int
   ) {
     let viewport = context.phase.viewport
@@ -258,19 +202,13 @@ public struct DeviationEvaluator: Sendable {
   }
 }
 
-private struct FlingTracker {
-  var pinned: TimelineRowID?
-  var previousY: Double?
-  var previousTime: Double?
-  var previousDisplacement: Double?
-  var height = 0.0
-}
-
-private struct PhaseContext {
+struct PhaseContext {
   let seed: UInt64
   let phase: ProbePhaseRecord
   var maxDeviation = 0.0
   var failures: [ProbeFailure] = []
+  var excusedSamples: [Int] = []
+  var maxEnvelopeWidth = 0.0
 
   mutating func fail(_ reason: ProbeFailureReason, anchor: String, sample: Int?) {
     failures.append(
