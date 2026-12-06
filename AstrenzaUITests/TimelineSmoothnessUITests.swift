@@ -1,7 +1,8 @@
 import XCTest
 
 /// Smoothness during scripted swipes while late resolves, top inserts and a gap load are active
-/// (plan 4.5 d). Reports `XCTOSSignpostMetric.scrollingAndDecelerationMetric` and the app's
+/// (plan 4.5 d; the gap load is applied only while the list scrolls). Reports the mutation breakdown
+/// (all, and while scrolling), and `XCTOSSignpostMetric.scrollingAndDecelerationMetric` and the app's
 /// display-link hitch estimate. The 5 ms/s limit is asserted only on a device; on the simulator this
 /// is a smoke check that reports the numbers.
 final class TimelineSmoothnessUITests: XCTestCase {
@@ -30,10 +31,18 @@ final class TimelineSmoothnessUITests: XCTestCase {
       "in-process hitch estimate \(String(format: "%.2f", status.hitchMillisecondsPerSecond)) ms/s over "
       + "\(String(format: "%.1f", status.hitchMeasuredSeconds)) s of scrolling (\(implementation))"
     print(message)
+    let total = status.soakMutations ?? [:]
     let mutations = status.soakMutationsWhileScrolling ?? [:]
-    print("mutations applied while scrolling: \(mutations.sorted { $0.key < $1.key })")
+    print(
+      "mutations applied: \(total.sorted { $0.key < $1.key }); while scrolling: \(mutations.sorted { $0.key < $1.key })"
+    )
+    print(
+      "gap load while scrolling: \(mutations["gapLoads", default: 0] > 0), growth while scrolling: "
+        + "\(mutations["heightChanges", default: 0] > 0) (\(implementation))")
     XCTAssertGreaterThan(status.hitchMeasuredSeconds, 0, "no scrolling was measured")
-    XCTAssertGreaterThan(mutations.values.reduce(0, +), 0, "no mutation was applied while the list scrolled")
+    XCTAssertGreaterThan(mutations["heightChanges", default: 0], 0, "no growth was applied while the list scrolled")
+    XCTAssertEqual(
+      mutations["gapLoads", default: 0], total["gapLoads", default: 0], "a gap load was applied while not scrolling")
     #if !targetEnvironment(simulator)
       XCTAssertLessThan(status.hitchMillisecondsPerSecond, 5, message)
     #endif

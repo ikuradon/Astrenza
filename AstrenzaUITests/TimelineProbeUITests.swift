@@ -10,17 +10,36 @@ import XCTest
 ///   `TIMELINE_FAULTS` (comma-separated subset of the fault matrix; default all), `TIMELINE_TIME_SCALE`
 /// - `PROBE_REPORT_DIR`: simulator only, a directory where the app also writes its full report files
 final class TimelineProbeUITests: XCTestCase {
-  /// Fault, and the phases it runs in (naive static scenario).
-  static let faultMatrix: [(fault: String, phases: String)] = [
-    ("transient:2@idle", "idle"),
-    ("coverage:2@idle", "idle"),
-    ("transient:2@handoff", "idle,fling"),
-    ("transient:2@lift", "idle,fling"),
-    ("permanent:1.5@lift", "idle,fling"),
-    ("transient:2@lift+1", "idle,fling"),
-    ("permanent:1.5@lift+1", "idle,fling"),
-    ("transient:2@fling", "idle,fling"),
-    ("permanent:1.5@fling", "idle,fling"),
+  /// Fault, the phases it runs in (naive static scenario), and whether it must fail (a tagged fault, one
+  /// whose commit is also tagged as a layout change, must never pass but may be inconclusive).
+  struct FaultCase {
+    let fault: String
+    let phases: String
+    let mustFail: Bool
+
+    init(_ fault: String, _ phases: String, _ mustFail: Bool) {
+      (self.fault, self.phases, self.mustFail) = (fault, phases, mustFail)
+    }
+  }
+
+  static let faultMatrix: [FaultCase] = [
+    FaultCase("transient:2@idle", "idle", true),
+    FaultCase("coverage:2@idle", "idle", true),
+    FaultCase("transient:2@handoff", "idle,drag,fling", true),
+    FaultCase("transient:2@lift", "idle,fling", true),
+    FaultCase("permanent:1.5@lift", "idle,fling", true),
+    FaultCase("permanent:13.33@lift", "idle,fling", true),
+    FaultCase("permanent:-13.33@lift", "idle,fling", true),
+    FaultCase("tagged-permanent:13.33@lift", "idle,fling", false),
+    FaultCase("transient:2@lift+1", "idle,fling", true),
+    FaultCase("permanent:1.5@lift+1", "idle,fling", true),
+    FaultCase("transient:2@fling", "idle,fling", true),
+    FaultCase("permanent:1.5@fling", "idle,fling", true),
+    FaultCase("permanent:5@first", "idle,drag,fling", true),
+    FaultCase("permanent:-5@first", "idle,drag,fling", true),
+    FaultCase("tagged-permanent:5@first", "idle,drag,fling", false),
+    FaultCase("permanent:5@incoming", "idle,drag,fling", true),
+    FaultCase("permanent:-5@incoming", "idle,drag,fling", true),
   ]
 
   override func setUp() {
@@ -98,18 +117,18 @@ final class TimelineProbeUITests: XCTestCase {
   /// Live sensitivity: each fault of the matrix, injected on the naive static scenario, must turn every
   /// seed into a non-pass, with at least one failure outside a hitch window, flagged within 3 samples of
   /// the injection. An injection in a hitch window is reported, and the harness injects again in the
-  /// next fling.
+  /// next interaction, as after an inconclusive or undetected injection.
   @MainActor
   func testFaultsAreFlagged() throws {
     let seeds = SpikeEnvironment.value("TIMELINE_FAULT_SEEDS") ?? "1-2"
     let selected = SpikeEnvironment.value("TIMELINE_FAULTS").map { Set($0.split(separator: ",").map(String.init)) }
     for entry in Self.faultMatrix where selected?.contains(entry.fault) ?? true {
-      try runFault(entry.fault, phases: entry.phases, seeds: seeds)
+      try runFault(entry.fault, phases: entry.phases, mustFail: entry.mustFail, seeds: seeds)
     }
   }
 
   @MainActor
-  private func runFault(_ fault: String, phases: String, seeds: String) throws {
+  private func runFault(_ fault: String, phases: String, mustFail: Bool, seeds: String) throws {
     let name = fault.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "@", with: "-")
     var base = ProbeRun.arguments(implementation: "naive", scenario: "staticOnly", seeds: seeds)
     base += ["-TimelinePhases", phases, "-TimelineFault", fault]
@@ -124,7 +143,8 @@ final class TimelineProbeUITests: XCTestCase {
     for seed in status.seeds {
       let label = "\(fault) seed \(seed.seed)"
       XCTAssertFalse(seed.passed, "\(label) passed")
-      let faulted = seed.phases.filter { $0.fault != nil }
+      let faulted = (seed.phases + seed.phases.flatMap(\.attempts)).filter { $0.fault != nil }
+      XCTAssertFalse(faulted.isEmpty, "\(label): the fault was never injected")
       for phase in faulted {
         guard let injected = phase.fault else { continue }
         print(
@@ -132,13 +152,22 @@ final class TimelineProbeUITests: XCTestCase {
             + "\(injected.inHitchWindow), \(injected.verdict) at \(injected.detectedAtSample.map(String.init) ?? "none"), "
             + "max \(phase.maxDeviation ?? 0) pt, excused \(phase.excusedSamples ?? 0), "
             + "envelope \(phase.maxEnvelopeWidth ?? 0) pt")
-        XCTAssertNotEqual(injected.verdict, "passed", "\(label) step \(phase.stepIndex) passed")
+        // Inside a hitch window a fault may stay inside the approved envelope (reported); the harness
+        // then injects it again in the next fling, and the seed must still not pass.
+        if !injected.inHitchWindow {
+          XCTAssertNotEqual(injected.verdict, "passed", "\(label) step \(phase.stepIndex) passed")
+        }
       }
-      let outside = faulted.filter { $0.fault?.inHitchWindow == false && $0.fault?.verdict == "failed" }
+      guard mustFail else { continue }
+      // Detected: a failure at or after the injection (a phase can also fail earlier for another reason;
+      // the harness then injects again).
+      let outside = faulted.filter {
+        $0.fault?.inHitchWindow == false && $0.fault?.verdict == "failed" && $0.fault?.detectedAtSample != nil
+      }
       XCTAssertFalse(outside.isEmpty, "\(label): no failure outside a hitch window (\(faulted.count) injected)")
       for phase in outside {
         guard let injected = phase.fault else { continue }
-        let flaggedAt = try XCTUnwrap(injected.detectedAtSample, "\(label) was not flagged")
+        guard let flaggedAt = injected.detectedAtSample else { continue }
         XCTAssertLessThanOrEqual(flaggedAt, injected.sampleIndex + 3, "\(label) flagged late at sample \(flaggedAt)")
       }
     }
@@ -161,9 +190,9 @@ final class TimelineProbeUITests: XCTestCase {
     XCTAssertEqual(saved.state, "awaitingRelaunch", "no checkpoint was saved")
     driver.app.terminate()
     for seedNumber in SpikeEnvironment.seedList(seeds) {
-      let seed = try XCTUnwrap(
-        ProbeRun.coldRestore(implementation: implementation, seed: seedNumber, testCase: self),
-        "restore of seed \(seedNumber) did not report")
+      let launch = try ProbeRun.coldRestore(implementation: implementation, seed: seedNumber, testCase: self)
+      XCTAssertTrue(launch.observerOrder.samplingAfterCommitVerified, "restore of seed \(seedNumber): observer order")
+      let seed = try XCTUnwrap(launch.seeds.first, "restore of seed \(seedNumber) did not report")
       let phase = seed.phases.first { $0.kind == "relaunchRestore" }
       XCTAssertTrue(seed.coldLaunch, "restore of seed \(seed.seed) was not cold")
       XCTAssertGreaterThan(phase?.sampleCount ?? 0, 0, "restore of seed \(seed.seed) was not measured")

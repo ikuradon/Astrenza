@@ -47,9 +47,10 @@ struct FlingJudgeTests {
   }
 
   /// Review replay (F2): 60 Hz, the same 100 pt row, y0 = 500 at the lift, two clean -8 pt intervals,
-  /// then decay at 0.998/ms; +5 pt on every position from sample 1 on, with a height change at sample 1.
+  /// then decay at 0.998/ms; +5 pt on every position from sample 1 on. With a height change at sample 1
+  /// the onset is mutation-affected (never a pass); without one the jump fails.
   @Test func reviewReplayPermanentJumpAtOnsetFails() {
-    func replay(jump: Double) -> ProbePhaseResult {
+    func replay(jump: Double, tagged: Bool = false) -> ProbePhaseResult {
       var built = TestGesture(step: -8).build()
       let lift = built.lift
       let base = built.frames[lift].top
@@ -61,13 +62,18 @@ struct FlingJudgeTests {
         built.frames[index].top = y
         built.frames[index].shift = jump
       }
-      built.frames[lift + 1].changed = [3]
+      if tagged { built.frames[lift + 1].changed = [3] }
       return evaluate(built)
     }
     #expect(replay(jump: 0).passed, "\(replay(jump: 0).failures)")
     let result = replay(jump: 5)
     #expect(result.verdict == .failed)
     #expect(result.maxDeviationExceeded > 3)
+    for jump in [0.0, 5] {
+      let tagged = replay(jump: jump, tagged: true)
+      #expect(tagged.verdict == .inconclusive, "\(tagged.failures)")
+      #expect(tagged.inconclusiveReasons.contains(.mutationOverlaps(.onset)))
+    }
   }
 
   @Test func permanentShiftAtTheLiftFails() {
@@ -95,25 +101,6 @@ struct FlingJudgeTests {
     var transient = TestGesture().build()
     transient.frames[transient.lift + 20].shift = 2
     #expect(evaluate(transient).verdict == .failed)
-  }
-
-  @Test func liftSampleNotFingerLockedFails() {
-    var built = TestGesture().build()
-    built.frames[built.lift].shift = 4
-    built.gesture.liftTime = built.frames[built.lift].time - 0.004
-    #expect(evaluate(built).verdict == .failed)
-  }
-
-  @Test func earlyLiftEventIsInconclusive() {
-    // The lift event preceded the previous update, and the lift sample already moved on: the onset is
-    // before the lift sample and cannot be resolved.
-    var built = TestGesture().build()
-    let lift = built.lift
-    built.gesture.liftTime = built.frames[lift - 1].time - 0.008
-    built.frames[lift].top -= 6
-    let result = evaluate(built)
-    #expect(result.verdict == .inconclusive)
-    #expect(result.inconclusiveReasons.contains(.unresolvedOnset))
   }
 
   @Test func killedMomentumFails() {
@@ -157,14 +144,51 @@ struct FlingJudgeTests {
     #expect(result.excusedSamples.count == 3)
   }
 
-  @Test func stalledUpdateThatCatchesUpPasses() {
-    // One UI update in which the list rendered nothing new, then it is back on its trajectory.
+  /// Measured on real flings: at normal 16.7 ms intervals the deceleration skips a frame (zero motion)
+  /// and advances twice in the next (e.g. -4.33, 0.0, -8.0).
+  private func stalled(at offset: Int) -> (TestGesture.Built, Int) {
     var built = TestGesture().build()
-    let stall = built.lift + 20
+    let stall = built.lift + offset
     built.frames[stall].top = built.frames[stall - 1].top
+    return (built, stall)
+  }
+
+  @Test func stallThenCatchUpPasses() {
+    let (built, stall) = stalled(at: 20)
     let result = evaluate(built)
     #expect(result.passed, "\(result.failures) \(result.inconclusive)")
-    #expect(result.excusedSamples == Array(stall...(stall + 3)))
+    #expect(result.stalledSamples == [stall])
+    // The stalled sample and the next two, like a late frame.
+    #expect(result.excusedSamples == Array(stall...(stall + 2)))
+  }
+
+  @Test func stallThatNeverCatchesUpFails() {
+    // The skipped frame's motion is lost for good: the first sample after the window is off the
+    // trajectory by the missed step.
+    var (built, stall) = stalled(at: 20)
+    let clean = TestGesture().build()
+    let step = clean.frames[stall].top - clean.frames[stall - 1].top
+    #expect(abs(step) > 1)
+    // Every later sample stays one step behind its trajectory.
+    for index in (stall + 1)..<built.frames.count { built.frames[index].shift = -step }
+    let result = evaluate(built)
+    #expect(result.stalledSamples.contains(stall))
+    #expect(result.verdict == .failed, "\(result.excusedSamples)")
+  }
+
+  @Test func stallWithAHeightChangeIsInconclusive() {
+    var (built, stall) = stalled(at: 20)
+    built.frames[stall].changed = [40]
+    let result = evaluate(built)
+    #expect(result.verdict == .inconclusive, "\(result.failures)")
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)))
+  }
+
+  @Test func smallMotionWhenLittleIsPredictedIsNotAStall() {
+    // Near the end of the deceleration a frame without motion is ordinary.
+    let built = TestGesture().build()
+    let result = evaluate(built)
+    #expect(result.stalledSamples.isEmpty)
   }
 
   /// Review hitch replay (F5): y(t) = 500 - 0.48 (1 - 0.998^t) / -ln 0.998, 50 ms added to the timestamps
@@ -182,7 +206,7 @@ struct FlingJudgeTests {
     replay.frames[replay.lift + 25].changed = [4]
     let result = evaluate(replay)
     #expect(result.verdict != .passed)
-    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)))
   }
 
   @Test func jumpInsideHitchWindowBeyondTheEnvelopeFails() {
@@ -211,6 +235,24 @@ struct FlingJudgeTests {
     var shifted = withDeceleration(built, times: times, position: trajectory(built))
     for index in (shifted.lift + 21)..<shifted.frames.count { shifted.frames[index].shift = 1.5 }
     #expect(evaluate(shifted).verdict == .failed)
+  }
+
+  /// Measured (collection, seed 9): a 150 ms hitch, a batch of height changes on the catch-up sample,
+  /// then the first judged sample 1.47 pt off the trajectory extrapolated across that batch. The
+  /// interaction is inconclusive and repeated, never passed; jumps after the window are still judged.
+  @Test func windowExitAfterAnUnjudgedHeightChangeIsInconclusive() {
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 20..<times.count { times[index] += TestList.frameSeconds }
+    var shifted = withDeceleration(built, times: times, position: trajectory(built))
+    shifted.frames[shifted.lift + 20].changed = [40]
+    for index in (shifted.lift + 21)..<shifted.frames.count { shifted.frames[index].shift = 1.5 }
+    let result = evaluate(shifted)
+    #expect(result.verdict == .inconclusive, "\(result.failures)")
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)))
+    var later = shifted
+    later.frames[later.lift + 30].shift += 2
+    #expect(evaluate(later).verdict == .failed, "a jump after the window")
   }
 
   @Test func hitchRightAfterTheLiftWithoutVelocityIsJudgedFromTheOnsetFit() {

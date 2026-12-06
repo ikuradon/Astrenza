@@ -36,6 +36,7 @@ struct SpikeStatus: Decodable {
     let failures: [String]
     let inconclusive: [String]
     let excusedSamples: Int?
+    let stalledSamples: Int?
     let maxEnvelopeWidth: Double?
     let handoffs: Int?
     let fault: Fault?
@@ -63,6 +64,14 @@ struct SpikeStatus: Decodable {
     }
   }
 
+  struct PostChangeStalls: Decodable {
+    let changeSamples: Int
+    let changeFollowedByStall: Int
+    let otherSamples: Int
+    let otherFollowedByStall: Int
+    let ratio: Double?
+  }
+
   struct ObserverOrder: Decodable {
     let samplingAfterCommitVerified: Bool
     let verifiedDuringScroll: Bool
@@ -84,7 +93,23 @@ struct SpikeStatus: Decodable {
   let hitchMillisecondsPerSecond: Double
   let hitchMeasuredSeconds: Double
   let secondsPerSeed: Double?
+  let soakMutations: [String: Int]?
   let soakMutationsWhileScrolling: [String: Int]?
+  let postChangeStalls: PostChangeStalls?
+
+  struct InteractionCounts {
+    let interactions: Int
+    let repeated: Int
+    let inconclusive: Int
+  }
+
+  /// Real interactions, their repeated attempts, and those still inconclusive after every attempt.
+  var interactionCounts: InteractionCounts {
+    let phases = seeds.flatMap(\.phases).filter(\.isInteraction)
+    return InteractionCounts(
+      interactions: phases.count, repeated: phases.flatMap(\.attempts).count,
+      inconclusive: phases.filter { $0.status == "inconclusive" }.count)
+  }
 }
 
 enum SpikeProbeError: Error {
@@ -217,11 +242,12 @@ enum ProbeRun {
     return lines.prefix(4).joined(separator: "; ")
   }
 
-  /// Restores one seed's checkpoint in a fresh launch (a cold restore: the only seed of its launch).
+  /// Restores one seed's checkpoint in a fresh launch (a cold restore: the only seed of its launch) and
+  /// returns that launch's status.
   @MainActor
   static func coldRestore(
     implementation: String, seed: UInt64, testCase: XCTestCase
-  ) throws -> SpikeStatus.Seed? {
+  ) throws -> SpikeStatus {
     let driver = SpikeProbeDriver(
       arguments: arguments(implementation: implementation, scenario: "full", seeds: "\(seed)"))
     driver.launch(extraArguments: [
@@ -233,7 +259,7 @@ enum ProbeRun {
     }
     let restored = try driver.run(until: ["done"], timeout: timeout(seeds: "1", perSeed: 30))
     XCTAssertEqual(restored.seeds.map(\.seed), [seed], "restore launch of seed \(seed)")
-    return restored.seeds.first
+    return restored
   }
 
   /// One line per seed: verdict, max deviation, inconclusive phases and repeated attempts.
@@ -243,7 +269,14 @@ enum ProbeRun {
         + "inconclusive \(seed.inconclusiveCount)"
     }
     let order = status.observerOrder
+    let counts = status.interactionCounts
+    let stalls = status.postChangeStalls.map {
+      "; fling stalls after a height change \($0.changeFollowedByStall)/\($0.changeSamples), after other samples "
+        + "\($0.otherFollowedByStall)/\($0.otherSamples)"
+    }
     return "\(label) [\(status.implementation) \(status.scenario)]: \(seeds.joined(separator: "; ")); "
+      + "interactions \(counts.interactions), repeated attempts \(counts.repeated), inconclusive after retries "
+      + "\(counts.inconclusive)\(stalls ?? ""); "
       + "observer order verified \(order.samplingAfterCommitVerified) during scroll \(order.verifiedDuringScroll), "
       + "out-of-cycle commits \(order.outOfCycleCommits), display frames without update "
       + "\(order.displayFramesWithoutUpdate); seconds per seed \(status.secondsPerSeed ?? 0)"

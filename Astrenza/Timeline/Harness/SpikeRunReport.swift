@@ -33,69 +33,6 @@ struct SpikeInteractionRequest: Codable, Sendable, Equatable {
   var attempt = 1
 }
 
-/// Fault injection for the probe's live sensitivity proof.
-struct SpikeFault: Codable, Sendable, Equatable {
-  enum Kind: String, Codable, Sendable {
-    /// Shift the list container for exactly one Core Animation commit.
-    case transient
-    /// Shift the list container for the rest of the seed.
-    case permanent
-    /// Shift the list container in a commit outside the UI update cycle (`CATransaction.flush()` after
-    /// the frame's sample), undone in the next UI update: only the probe's backstop can see it.
-    case coverage
-  }
-
-  /// Where the fault is injected.
-  enum Phase: Codable, Sendable, Equatable {
-    /// Halfway through the first idle phase of each seed.
-    case idle
-    /// Mid-deceleration of the first real fling of each seed, 0.3 s after the lift (needs XCUITest).
-    case fling
-    /// In the UI update `frames` display frames after a fling's lift (0 = the first update after it).
-    case lift(frames: Int)
-    /// In the first anchor handoff frame of a drag or fling.
-    case handoff
-  }
-
-  let kind: Kind
-  let points: Double
-  let phase: Phase
-
-  /// Parses `transient:2`, `permanent:1.5`, `coverage:2`, with an optional phase: `@idle` (default),
-  /// `@fling`, `@lift`, `@lift+2`, `@handoff`.
-  init?(argument: String) {
-    let target = argument.split(separator: "@")
-    let parts = target[0].split(separator: ":")
-    guard parts.count == 2, target.count <= 2, let kind = Kind(rawValue: String(parts[0])),
-      let points = Double(parts[1])
-    else { return nil }
-    let name = target.count == 2 ? String(target[1]) : "idle"
-    switch name {
-    case "idle": phase = .idle
-    case "fling": phase = .fling
-    case "handoff": phase = .handoff
-    case "lift": phase = .lift(frames: 0)
-    default:
-      guard name.hasPrefix("lift+"), let frames = Int(name.dropFirst(5)), frames >= 0 else { return nil }
-      phase = .lift(frames: frames)
-    }
-    self.kind = kind
-    self.points = points
-  }
-}
-
-/// A fault injected in a phase, and whether the judge flagged it.
-struct SpikePhaseFault: Codable, Sendable {
-  /// First sample that saw the shift.
-  let sampleIndex: Int
-  /// Fling: the sample fell in a hitch window (judged against the envelope).
-  let inHitchWindow: Bool
-  /// First failing (or inconclusive) sample at or after `sampleIndex`; `nil` when none.
-  let detectedAtSample: Int?
-  /// Phase status: the fault is flagged when the phase did not pass.
-  let verdict: String
-}
-
 enum SpikePhaseStatus: String, Codable, Sendable {
   case passed
   case failed
@@ -123,6 +60,8 @@ struct SpikePhaseReport: Codable, Sendable {
   var inconclusive: [String] = []
   /// Fling: samples excused in hitch windows (judged against the envelope), and the widest envelope.
   var excusedSamples: Int?
+  /// Fling: stalls (each opens a hitch window like a late frame).
+  var stalledSamples: Int?
   var maxEnvelopeWidth: Double?
   /// Anchor handoffs judged through a bridge row.
   var handoffs: Int?
@@ -136,6 +75,12 @@ struct SpikePhaseReport: Codable, Sendable {
   var gesture: GestureRecord?
   /// What the phase had to exercise (mutations applied and observed), and whether it did.
   var requirements: [SpikeRequirement] = []
+  /// Fling: stalls right after samples that presented a height change, against the other samples.
+  var postChangeStalls: PostChangeStalls?
+  /// The top anchor at the phase's (attempt's) first sample.
+  var startAnchor: AnchorObservation?
+  /// Interactions: injected growth that never found a sample where it could be judged (dropped).
+  var droppedInjections: Int?
   /// Earlier attempts of a repeated interaction (not delivered or inconclusive), oldest first.
   var attempts: [SpikePhaseReport] = []
   var diagnostics: ProbePhaseDiagnostics?
@@ -157,6 +102,8 @@ struct SpikeRequestedMutation: Codable, Sendable {
   let kind: String
   let rowID: String?
   let points: Double?
+  /// Id of the tagged request (`TimelineApplyBatch.requestIDs`); `nil` for Dynamic Type.
+  var request: Int?
 }
 
 /// One applied batch that changed layout or scrolled (the workload actually run).
@@ -172,6 +119,8 @@ struct SpikeAppliedMutation: Codable, Sendable {
   /// Row id to points (`nil` = expand, amount not known up front).
   let heightChanges: [String: Double?]
   let scroll: Double
+  /// Ids of the tagged mutation requests this batch applied.
+  var requests: [Int] = []
 }
 
 struct SpikeSeedReport: Codable, Sendable {
@@ -212,12 +161,25 @@ struct SpikeRunReport: Codable, Sendable {
   /// Hitch estimate over scripted scrolling (scenario) or real scrolling (soak).
   var hitchMillisecondsPerSecond = 0.0
   var hitchMeasuredSeconds = 0.0
-  /// Soak: mutations applied while the list was scrolling (the workload behind the hitch number).
+  /// Soak: every layout mutation applied, and those applied while the list was scrolling (the workload
+  /// behind the hitch number).
+  var soakMutations: [String: Int] = [:]
   var soakMutationsWhileScrolling: [String: Int] = [:]
   var viewport: [Double]?
   var notes: [String] = []
 
   var passed: Bool { !seeds.isEmpty && seeds.allSatisfy(\.passed) }
+
+  /// Post-change stalls over every fling of the run, repeated attempts included.
+  var postChangeStalls: PostChangeStalls {
+    var total = PostChangeStalls()
+    for phase in seeds.flatMap(\.phases) {
+      for attempt in phase.attempts + [phase] {
+        if let stalls = attempt.postChangeStalls { total.add(stalls) }
+      }
+    }
+    return total
+  }
   var secondsPerSeed: Double? {
     let finished = seeds.filter { $0.seconds > 0 }
     return finished.isEmpty ? nil : finished.map(\.seconds).reduce(0, +) / Double(finished.count)
@@ -227,7 +189,7 @@ struct SpikeRunReport: Codable, Sendable {
     case implementation, scenario, mode, timeScale, interactive, fault, plannedSeeds, phaseFilter, state, request
     case currentSeed
     case currentStep, seeds, observerOrder, hitchMillisecondsPerSecond, hitchMeasuredSeconds
-    case soakMutationsWhileScrolling, viewport, notes, passed, secondsPerSeed
+    case soakMutations, soakMutationsWhileScrolling, viewport, notes, passed, secondsPerSeed, postChangeStalls
   }
 
   init(
@@ -261,6 +223,7 @@ struct SpikeRunReport: Codable, Sendable {
     observerOrder = try container.decode(ObserverOrderReport.self, forKey: .observerOrder)
     hitchMillisecondsPerSecond = try container.decode(Double.self, forKey: .hitchMillisecondsPerSecond)
     hitchMeasuredSeconds = try container.decode(Double.self, forKey: .hitchMeasuredSeconds)
+    soakMutations = try container.decodeIfPresent([String: Int].self, forKey: .soakMutations) ?? [:]
     soakMutationsWhileScrolling =
       try container.decodeIfPresent([String: Int].self, forKey: .soakMutationsWhileScrolling) ?? [:]
     viewport = try container.decodeIfPresent([Double].self, forKey: .viewport)
@@ -285,11 +248,13 @@ struct SpikeRunReport: Codable, Sendable {
     try container.encode(observerOrder, forKey: .observerOrder)
     try container.encode(hitchMillisecondsPerSecond, forKey: .hitchMillisecondsPerSecond)
     try container.encode(hitchMeasuredSeconds, forKey: .hitchMeasuredSeconds)
+    try container.encode(soakMutations, forKey: .soakMutations)
     try container.encode(soakMutationsWhileScrolling, forKey: .soakMutationsWhileScrolling)
     try container.encodeIfPresent(viewport, forKey: .viewport)
     try container.encode(notes, forKey: .notes)
     try container.encode(passed, forKey: .passed)
     try container.encodeIfPresent(secondsPerSeed, forKey: .secondsPerSeed)
+    try container.encode(postChangeStalls, forKey: .postChangeStalls)
   }
 
   /// The report without samples, diagnostics and long failure lists, for the accessibility element.

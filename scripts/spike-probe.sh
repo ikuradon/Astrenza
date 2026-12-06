@@ -106,6 +106,10 @@ if [[ -n "${REPORT_DIR:-}" ]]; then
   cp "${reports[@]}" "$REPORT_DIR"/
 fi
 
-strict=()
-[[ "${STRICT:-}" == 1 ]] && strict=(--strict-candidate "$IMPL" --seeds "$SEEDS")
-python3 "$(dirname "$0")/spike-report.py" --expect "$EXPECT" "${strict[@]}" "${reports[@]}"
+# bash 3.2 (macOS) treats "${array[@]}" of an empty array as unbound under set -u: branch instead.
+if [[ "${STRICT:-}" == 1 ]]; then
+  python3 "$(dirname "$0")/spike-report.py" --expect "$EXPECT" --strict-candidate "$IMPL" --seeds "$SEEDS" \
+    "${reports[@]}"
+else
+  python3 "$(dirname "$0")/spike-report.py" --expect "$EXPECT" "${reports[@]}"
+fi

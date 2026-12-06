@@ -22,7 +22,7 @@ env:
   TIMELINE_IMPL: "collection"
   TIMELINE_SEEDS: "1-20"
   # Optional xcodebuild -only-testing filter for the app test step (empty runs every test).
-  TEST_ONLY: "AstrenzaUITests/TimelineCandidateUITests/testAnchorProbe"
+  TEST_ONLY: ""
 
 jobs:
   lint:
@@ -45,6 +45,9 @@ jobs:
 
       - name: Lint
         run: make lint
+
+      - name: Strict report checker fixtures
+        run: make test-scripts
 
   build-test:
     name: Build and test

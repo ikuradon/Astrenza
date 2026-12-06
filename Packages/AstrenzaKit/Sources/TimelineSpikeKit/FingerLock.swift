@@ -17,6 +17,15 @@ public enum FingerLock {
   /// Anchor movement below this counts as still (positions are pixel aligned).
   static let stillTolerance = 0.01
 
+  /// A still anchor means the content does not follow: the finger travelled `maximumSlop` or more before
+  /// the pan began (or without a pan). From the pan's frame on, a still anchor is judged against the
+  /// references instead (the travel since the pan began is 0 in that frame; measured: a pan that began
+  /// after a 100 ms gap at 41 pt of travel, the content following from the next frame).
+  static func notFollowing(finger: Double, touchDown: Double?, frame: Int, panFrame: Int?) -> Bool {
+    guard let touchDown, abs(finger - touchDown) >= maximumSlop else { return false }
+    return panFrame.map { frame < $0 } ?? true
+  }
+
   /// The expected content displacements once the pan has begun (see the type's documentation).
   public static func expectedDisplacements(finger: Double, touchDown: Double, panBegan: Double) -> [Double] {
     [followedDisplacement(travel: finger - touchDown), finger - panBegan]
