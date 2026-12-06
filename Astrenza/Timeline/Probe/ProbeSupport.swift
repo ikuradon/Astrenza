@@ -97,8 +97,7 @@ struct ScrollPredictor {
   // Scripted scroll.
   var predictedY: Double?
   // Drag.
-  var firstFinger: Double?
-  var lockOffset: Double?
+  var fingerLock = FingerLock()
   // Fling.
   var previousY: Double?
   var previousTime: Double?
@@ -110,8 +109,7 @@ struct ScrollPredictor {
     case .scriptedScroll:
       return predictedY.map { $0 - intended }
     case .drag:
-      guard let fingerY, let lockOffset else { return nil }
-      return fingerY + lockOffset
+      return fingerY.flatMap(fingerLock.predictedY(fingerY:))
     case .fling:
       guard let previousY, let previousTime, let previousDisplacement else { return nil }
       return previousY + previousDisplacement * pow(DecayCalibration.nominal, (timestamp - previousTime) * 1_000)
@@ -125,7 +123,7 @@ struct ScrollPredictor {
     case .scriptedScroll:
       predictedY = nil
     case .drag:
-      lockOffset = nil
+      fingerLock.repick()
     case .fling:
       if let previousTime, let displacement = previousDisplacement {
         previousDisplacement = displacement * pow(DecayCalibration.nominal, (timestamp - previousTime) * 1_000)
@@ -147,7 +145,7 @@ struct ScrollPredictor {
     case .scriptedScroll:
       if predictedY == nil { predictedY = minY }
     case .drag:
-      updateFingerLock(minY: minY, fingerY: fingerY)
+      if let fingerY { _ = fingerLock.update(minY: minY, fingerY: fingerY) }
     case .fling:
       if let previousY { previousDisplacement = minY - previousY }
       previousY = minY
@@ -155,13 +153,6 @@ struct ScrollPredictor {
     default:
       break
     }
-  }
-
-  /// Drag: the lock offset is taken after the first finger move (touch slop), like the evaluator.
-  private mutating func updateFingerLock(minY: Double, fingerY: Double?) {
-    guard let fingerY else { return }
-    if firstFinger == nil { firstFinger = fingerY }
-    if lockOffset == nil && fingerY != firstFinger { lockOffset = minY - fingerY }
   }
 }
 

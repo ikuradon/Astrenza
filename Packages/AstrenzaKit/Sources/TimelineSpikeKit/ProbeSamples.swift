@@ -111,6 +111,8 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   case observedExitWhilePredictedVisible
   case deviationExceeded(points: Double)
   case missingFinger
+  /// Real drag: the finger travelled past `FingerLock.maximumSlop` while the anchor stayed still.
+  case contentDidNotFollowFinger
   case momentumKilled
   case decelerationDidNotFinish
   case missingDecayFactor

@@ -121,13 +121,13 @@ public struct DeviationEvaluator: Sendable {
     }
   }
 
-  // MARK: Real drag: anchor.minY - fingerY constant after the first move
+  // MARK: Real drag: anchor.minY - fingerY constant once the content follows the finger (`FingerLock`)
 
   private func evaluateDrag(_ context: inout PhaseContext) {
     var pinned: TimelineRowID?
-    var firstFinger: Double?
-    var lockOffset: Double?
+    var lock = FingerLock()
     var height = 0.0
+    var reportedNotFollowing = false
     for (index, sample) in context.phase.samples.enumerated() {
       guard let fingerY = sample.fingerY else {
         context.fail(.missingFinger, anchor: "top", sample: index)
@@ -138,22 +138,28 @@ public struct DeviationEvaluator: Sendable {
         continue
       }
       if let pinnedID = pinned, pinnedID != observation.rowID {
-        if let lockOffset, context.phase.viewport.isVisible(minY: fingerY + lockOffset, height: height) {
+        if let predictedY = lock.predictedY(fingerY: fingerY),
+          context.phase.viewport.isVisible(minY: predictedY, height: height)
+        {
           context.fail(.illegalRepick, anchor: "top", sample: index)
           return
         }
-        lockOffset = nil
+        lock.repick()
       }
       pinned = observation.rowID
       guard let minY = present(observation, &context, label: "top", sample: index) else { continue }
       height = observation.height
-      if firstFinger == nil { firstFinger = fingerY }
-      // Baseline after the first move, so touch slop does not count.
-      guard let offset = lockOffset else {
-        if fingerY != firstFinger { lockOffset = minY - fingerY }
-        continue
+      switch lock.update(minY: minY, fingerY: fingerY) {
+      case .waiting(let fingerTravel):
+        if abs(fingerTravel) > FingerLock.maximumSlop && !reportedNotFollowing {
+          reportedNotFollowing = true
+          context.fail(.contentDidNotFollowFinger, anchor: "top", sample: index)
+        }
+      case .locked(let leadExcess):
+        context.record(leadExcess, threshold: threshold, anchor: "top", sample: index)
+      case .tracking(let predictedY):
+        checkScrollingPosition(&context, observedY: minY, predictedY: predictedY, height: height, sample: index)
       }
-      checkScrollingPosition(&context, observedY: minY, predictedY: fingerY + offset, height: height, sample: index)
     }
   }
 

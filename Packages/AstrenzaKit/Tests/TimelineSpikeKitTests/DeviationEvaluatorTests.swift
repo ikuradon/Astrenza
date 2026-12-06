@@ -188,13 +188,40 @@ struct DeviationEvaluatorScrollTests {
   }
 
   @Test func dragWithFingerLockPasses() {
-    // Touch slop: the first move jumps 10 pt; the baseline is taken after it.
+    // The content follows from the first finger move (no slop lag).
     let samples = (0..<60).map { index -> ProbeSample in
       let finger = index == 0 ? 600 : 590 - Double(index) * 4
       return sample(index, y: finger - 250 + (index.isMultiple(of: 3) ? 0.5 : 0), finger: finger)
     }
     let result = evaluate(phase(.drag, samples))
     #expect(result.passed, "\(result.failures)")
+  }
+
+  @Test func dragLaggingByTouchSlopPasses() {
+    // The finger moves 8 pt (slop) before the content starts; the content then lags by 8 pt for the rest
+    // of the drag, which is still a constant finger lock.
+    let samples = (0..<60).map { index -> ProbeSample in
+      let finger = 600 - Double(index) * 4
+      return sample(index, y: index < 3 ? 350 : finger - 250 + 8, finger: finger)
+    }
+    let result = evaluate(phase(.drag, samples))
+    #expect(result.passed, "\(result.failures)")
+    #expect(result.maxDeviation < 1e-9)
+  }
+
+  @Test func dragJumpBeforeContentFollowsFails() {
+    // A 30 pt layout jump (in the finger direction) while the finger moved 2 pt is not the start of scrolling.
+    let samples = (0..<30).map { index -> ProbeSample in
+      let finger = 600 - Double(index) * 2
+      return sample(index, y: index < 2 ? 350 : finger - 250 - 26, finger: finger)
+    }
+    let result = evaluate(phase(.drag, samples))
+    #expect(reasons(result).contains(.deviationExceeded(points: 28)))
+  }
+
+  @Test func dragWhereContentNeverFollowsFails() {
+    let samples = (0..<30).map { sample($0, y: 350, finger: 600 - Double($0) * 4) }
+    #expect(reasons(evaluate(phase(.drag, samples))) == [.contentDidNotFollowFinger])
   }
 
   @Test func dragWithAnchorSlippingFails() {
