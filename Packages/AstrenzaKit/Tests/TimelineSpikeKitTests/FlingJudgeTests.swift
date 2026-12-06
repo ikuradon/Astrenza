@@ -47,9 +47,10 @@ struct FlingJudgeTests {
   }
 
   /// Review replay (F2): 60 Hz, the same 100 pt row, y0 = 500 at the lift, two clean -8 pt intervals,
-  /// then decay at 0.998/ms; +5 pt on every position from sample 1 on, with a height change at sample 1.
+  /// then decay at 0.998/ms; +5 pt on every position from sample 1 on. With a height change at sample 1
+  /// the onset is mutation-affected (never a pass); without one the jump fails.
   @Test func reviewReplayPermanentJumpAtOnsetFails() {
-    func replay(jump: Double) -> ProbePhaseResult {
+    func replay(jump: Double, tagged: Bool = false) -> ProbePhaseResult {
       var built = TestGesture(step: -8).build()
       let lift = built.lift
       let base = built.frames[lift].top
@@ -61,13 +62,18 @@ struct FlingJudgeTests {
         built.frames[index].top = y
         built.frames[index].shift = jump
       }
-      built.frames[lift + 1].changed = [3]
+      if tagged { built.frames[lift + 1].changed = [3] }
       return evaluate(built)
     }
     #expect(replay(jump: 0).passed, "\(replay(jump: 0).failures)")
     let result = replay(jump: 5)
     #expect(result.verdict == .failed)
     #expect(result.maxDeviationExceeded > 3)
+    for jump in [0.0, 5] {
+      let tagged = replay(jump: jump, tagged: true)
+      #expect(tagged.verdict == .inconclusive, "\(tagged.failures)")
+      #expect(tagged.inconclusiveReasons.contains(.mutationOverlaps(.onset)))
+    }
   }
 
   @Test func permanentShiftAtTheLiftFails() {
@@ -175,7 +181,7 @@ struct FlingJudgeTests {
     built.frames[stall].changed = [40]
     let result = evaluate(built)
     #expect(result.verdict == .inconclusive, "\(result.failures)")
-    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)))
   }
 
   @Test func smallMotionWhenLittleIsPredictedIsNotAStall() {
@@ -200,7 +206,7 @@ struct FlingJudgeTests {
     replay.frames[replay.lift + 25].changed = [4]
     let result = evaluate(replay)
     #expect(result.verdict != .passed)
-    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)))
   }
 
   @Test func jumpInsideHitchWindowBeyondTheEnvelopeFails() {
@@ -243,7 +249,7 @@ struct FlingJudgeTests {
     for index in (shifted.lift + 21)..<shifted.frames.count { shifted.frames[index].shift = 1.5 }
     let result = evaluate(shifted)
     #expect(result.verdict == .inconclusive, "\(result.failures)")
-    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)))
     var later = shifted
     later.frames[later.lift + 30].shift += 2
     #expect(evaluate(later).verdict == .failed, "a jump after the window")

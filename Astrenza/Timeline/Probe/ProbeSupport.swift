@@ -83,6 +83,13 @@ struct ActivePhase {
   var lastTopY: Double?
   var lastTopID: TimelineRowID?
   var lastSecondaryY: Double?
+  /// Motion of the pinned top anchor in the latest sample (same row in both), and its height.
+  var lastTopMotion: Double?
+  var lastTopHeight: Double?
+  /// Commits between the latest layout change before the phase and its first sample.
+  var commitsSinceChangeBeforeStart: Int?
+  /// Rows presented by the idle commit right before a touched phase's first sample.
+  var preTouchSample: ProbeSample?
   /// The pinned anchor was observed outside the viewport; the next sample hands it over.
   var handoffPending = false
   var gesture: GestureRecord?
@@ -94,6 +101,14 @@ struct ActivePhase {
     self.topID = spec.pinnedTopID
     self.pinnedIDs = spec.pinnedTopID.map { [$0] } ?? []
   }
+}
+
+/// Changes applied in the frame being built, tagged on the sample of its commit.
+struct PendingChanges {
+  var intendedDelta = 0.0
+  var layoutChanged = false
+  var rows: [TimelineRowID] = []
+  var requests: [Int] = []
 }
 
 /// `CADisplayLink` needs an Objective-C target; this one forwards to a closure.

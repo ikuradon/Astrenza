@@ -40,7 +40,7 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-ui test-package spike-probe
+.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -71,3 +71,7 @@ spike-probe: build
 
 test-package:
 	cd $(PACKAGE_DIR) && swift test
+
+# The strict candidate checker against its fixtures (a complete run passes, weaker reports fail).
+test-scripts:
+	python3 -m unittest discover -s scripts/tests

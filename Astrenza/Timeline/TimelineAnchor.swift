@@ -73,6 +73,8 @@ struct TimelineApplyBatch: Sendable {
   let heightChanges: [TimelineRowID: Double?]
   /// Scripted scroll to apply in this update (see `TimelineScrollRequest`), in request order.
   var scrollRequests: [TimelineScrollRequest] = []
+  /// Ids of the tagged mutations applied in this batch (`TimelineStore.enqueue(_:request:)`), in order.
+  var requestIDs: [Int] = []
 
   var changesLayout: Bool {
     !insertedIDs.isEmpty || !removedIDs.isEmpty || !heightChanges.isEmpty

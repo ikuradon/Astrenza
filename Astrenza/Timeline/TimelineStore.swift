@@ -70,7 +70,7 @@ final class TimelineStore {
   @ObservationIgnored private var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var activated: Set<TimelineRowID> = []
-  @ObservationIgnored private var queuedMutations: [TimelineMutation] = []
+  @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
   @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
   @ObservationIgnored private var nextScrollID = 0
   /// Ids of scroll requests the implementation reported as applied.
@@ -138,7 +138,13 @@ final class TimelineStore {
   }
 
   func enqueue(_ mutation: TimelineMutation) {
-    queuedMutations.append(mutation)
+    enqueue(mutation, request: nil)
+  }
+
+  /// Queues `mutation` tagged with the caller's `request` id, reported in the batch that applies it
+  /// (`TimelineApplyBatch.requestIDs`).
+  func enqueue(_ mutation: TimelineMutation, request: Int?) {
+    queuedMutations.append((mutation, request))
   }
 
   /// Queues a scroll of `delta` points (positive = content moves up), delivered with the next batch.
@@ -220,11 +226,12 @@ final class TimelineStore {
     guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }
     var builder = BatchBuilder()
     for resolve in due { apply(resolve.effect, to: resolve.rowID, &builder) }
-    for mutation in mutations { apply(mutation, &builder) }
+    for (mutation, _) in mutations { apply(mutation, &builder) }
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.scrollRequests = scrolls
+    batch.requestIDs = mutations.compactMap(\.request)
     deliveredScrollIDs.append(contentsOf: scrolls.map(\.id))
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }

@@ -109,35 +109,39 @@ enum ProbeGeometry {
     return rows.sorted { ($0.minY, $0.rowID.rawValue) < ($1.minY, $1.rowID.rawValue) }
   }
 
-  /// Where the row's marker is. Only on-screen markers count; with more than one (cell reuse, a view
-  /// kept alive), the one farthest from `reference` is reported, so duplicates can never hide a jump.
-  static func observe(_ rowID: TimelineRowID, in window: UIWindow, reference: Double?) -> AnchorObservation {
-    let frames = onScreen(rowID, in: window).map(\.frame)
-    guard !frames.isEmpty else { return .missing(rowID) }
+  /// Where the row's marker is: the raw (unclipped) position, and whether clipping hides it although the
+  /// raw rect overlaps the viewport. Only on-screen markers count; with more than one (cell reuse, a view
+  /// kept alive), the visible ones win, and among them the one farthest from `reference` is reported, so
+  /// duplicates can never hide a jump.
+  static func observe(
+    _ rowID: TimelineRowID, in window: UIWindow, viewport: TimelineViewport, reference: Double?
+  ) -> AnchorObservation {
+    let shown = onScreen(rowID, in: window)
+    guard !shown.isEmpty else { return .missing(rowID) }
+    let visible = shown.filter { isVisible($0.clipped, viewport: viewport) }
+    let candidates = visible.isEmpty ? shown : visible
     let chosen =
       reference.flatMap { reference in
-        frames.max { abs(Double($0.minY) - reference) < abs(Double($1.minY) - reference) }
-      } ?? frames[0]
-    return AnchorObservation(rowID: rowID, minY: Double(chosen.minY), height: Double(chosen.height))
+        candidates.max { abs(Double($0.frame.minY) - reference) < abs(Double($1.frame.minY) - reference) }
+      } ?? candidates[0]
+    return AnchorObservation(
+      rowID: rowID, minY: Double(chosen.frame.minY), height: Double(chosen.frame.height),
+      hiddenByClipping: visible.isEmpty)
   }
 
-  /// The scroll view that hosts the list: among visible, scroll-enabled scroll views whose window frame
-  /// contains the viewport's centre, the one with the tallest content. Used only to observe the list's
-  /// pan gesture recognizer, to tell whether the list is at rest, and for fault injection; the probe never
-  /// moves the list through it.
+  /// The scroll view that hosts the list: the nearest scroll view ancestor of the timeline markers, the
+  /// one hosting the most markers visible in the viewport (so a scroll view inside a row, or one elsewhere
+  /// on screen, never counts). Used only to observe the list's pan gesture recognizer, to tell whether the
+  /// list is at rest, and for fault injection; the probe never moves the list through it.
   static func listScrollView(in window: UIWindow, viewport: TimelineViewport) -> UIScrollView? {
-    let centre = CGPoint(x: window.bounds.midX, y: (viewport.minY + viewport.maxY) / 2)
-    var best: UIScrollView?
-    var stack: [UIView] = [window]
-    while let view = stack.popLast() {
-      if let scrollView = view as? UIScrollView, scrollView.isScrollEnabled, !isEffectivelyHidden(scrollView),
-        scrollView.convert(scrollView.bounds, to: window).contains(centre),
-        scrollView.contentSize.height > (best?.contentSize.height ?? 0)
-      {
-        best = scrollView
-      }
-      stack.append(contentsOf: view.subviews)
+    var counts: [ObjectIdentifier: (view: UIScrollView, count: Int)] = [:]
+    for marker in TimelineRowMarkerRegistry.shared.allMarkers {
+      guard let shown = onScreen(marker, in: window), isVisible(shown.clipped, viewport: viewport) else { continue }
+      var ancestor = marker.superview
+      while let current = ancestor, !(current is UIScrollView) { ancestor = current.superview }
+      guard let scrollView = ancestor as? UIScrollView else { continue }
+      counts[ObjectIdentifier(scrollView), default: (scrollView, 0)].count += 1
     }
-    return best
+    return counts.values.max { $0.count < $1.count }?.view
   }
 }
