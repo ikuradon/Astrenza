@@ -80,4 +80,15 @@ public enum AnchorPicker {
     let middle = (viewport.minY + viewport.maxY) / 2
     return rows.filter { $0.height > 0 && $0.minY >= middle && $0.minY < viewport.maxY }.min { $0.minY < $1.minY }
   }
+
+  /// The secondary anchor of a phase that holds two anchors: `midAnchor`, else the lowest row whose top
+  /// is inside the viewport, never the top anchor. `nil` when no other row starts inside the viewport.
+  public static func secondaryAnchor(
+    rows: [RowFrame], viewport: ProbeViewport, excluding topID: TimelineRowID?
+  ) -> RowFrame? {
+    let others = rows.filter { $0.rowID != topID }
+    if let mid = midAnchor(rows: others, viewport: viewport) { return mid }
+    return others.filter { $0.height > 0 && $0.minY >= viewport.minY && $0.minY < viewport.maxY }
+      .max { $0.minY < $1.minY }
+  }
 }

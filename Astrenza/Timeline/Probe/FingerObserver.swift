@@ -6,9 +6,15 @@ import UIKit
 final class FingerObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
   private(set) var fingerY: CGFloat?
   private(set) var isTouching = false
-  /// Called when the first finger touches down and when the last finger lifts.
+  /// Finger y at the last touch-down, and y and time (`CACurrentMediaTime` base) of the last lift.
+  private(set) var touchDownY: CGFloat?
+  private(set) var liftTime: Double?
+  /// Called when the first finger touches down and when the last finger lifts (harness).
   var onTouchBegan: (() -> Void)?
   var onTouchEnded: (() -> Void)?
+  /// The same events with their finger y (probe gesture record).
+  var onTouchDown: ((CGFloat) -> Void)?
+  var onLift: ((CGFloat, Double) -> Void)?
 
   private weak var trackedTouch: UITouch?
 
@@ -25,8 +31,10 @@ final class FingerObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
     guard trackedTouch == nil, let touch = touches.first else { return }
     trackedTouch = touch
     fingerY = touch.location(in: nil).y
+    touchDownY = fingerY
     isTouching = true
     onTouchBegan?()
+    if let fingerY { onTouchDown?(fingerY) }
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -44,10 +52,13 @@ final class FingerObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
   private func finish(_ touches: Set<UITouch>) {
     guard let touch = trackedTouch, touches.contains(touch) else { return }
-    fingerY = touch.location(in: nil).y
+    let y = touch.location(in: nil).y
+    fingerY = y
+    liftTime = touch.timestamp
     trackedTouch = nil
     isTouching = false
     state = .failed
+    onLift?(y, touch.timestamp)
     onTouchEnded?()
   }
 

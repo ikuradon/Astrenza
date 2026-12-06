@@ -17,12 +17,13 @@ def describe(report):
         f"secondsPerSeed={report.get('secondsPerSeed')}"
     )
     print(
-        f"  observer order (verified={order['samplingAfterCommitVerified']}): sample at {order['probeOrder']}; "
-        f"frame changes committed at sample {order['frameCommittedAtSample']}/{order['frameChecks']}; "
-        f"post-sample changes committed before sleep {order['tailCommittedBeforeSleep']}/{order['tailChecks']}; "
-        f"beforeWaiting changes committed before {order['coreAnimationCommitOrder']} "
-        f"{order['classicCommittedBeforeCommitOrder']}/{order['classicChecks']}, at sample "
-        f"{order['classicCommittedAtSample']}/{order['classicChecks']}"
+        f"  observer order (verified={order.get('samplingAfterCommitVerified')}, during scroll="
+        f"{order.get('verifiedDuringScroll')}): {order.get('sampling')}; frame changes at sample "
+        f"{order.get('frameCommittedAtSample')}/{order.get('frameChecks')}; next-update changes "
+        f"{order.get('nextCommittedAtNextUpdate')}/{order.get('nextChecks')}; scroll "
+        f"{order.get('scrollFrameCommittedAtSample')}/{order.get('scrollFrameChecks')} and "
+        f"{order.get('scrollNextCommittedAtNextUpdate')}/{order.get('scrollNextChecks')}; out-of-cycle commits "
+        f"{order.get('outOfCycleCommits')}; display frames without update {order.get('displayFramesWithoutUpdate')}"
     )
     print(f"  hitch estimate: {report['hitchMillisecondsPerSecond']:.2f} ms/s over {report['hitchMeasuredSeconds']:.1f} s")
     for note in report.get("notes", []):
@@ -36,12 +37,12 @@ def describe(report):
                 print(f"    step {phase['stepIndex']:2} {phase['kind']:<18} skipped: {phase['skipped']}")
                 continue
             print(
-                f"    step {phase['stepIndex']:2} {phase['kind']:<18} {'pass' if phase['status'] == 'passed' else 'FAIL'} "
+                f"    step {phase['stepIndex']:2} {phase['kind']:<18} {phase['status']:<12} "
                 f"max {phase.get('maxDeviation') or 0:8.3f} pt  frames {phase.get('coveredFrames')}/"
                 f"{phase.get('expectedFrames')}  samples {phase.get('sampleCount')}  travel {phase.get('travel') or 0:.0f}"
                 f"  longest frame {(phase.get('diagnostics') or {}).get('longestFrameInterval', 0) * 1000:.0f} ms"
             )
-            for failure in phase.get("failures", [])[:3]:
+            for failure in phase.get("failures", [])[:3] + phase.get("inconclusive", [])[:3]:
                 print(f"        {failure}")
 
 
