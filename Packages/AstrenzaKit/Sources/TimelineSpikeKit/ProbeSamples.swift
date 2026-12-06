@@ -161,7 +161,8 @@ public struct ProbeEvaluationReport: Hashable, Sendable, Codable {
       let maxText = String(format: "%.3f", phase.maxDeviation)
       lines.append(
         "seed \(seed) step \(phase.stepIndex) [\(phase.kind.rawValue)] max \(maxText) pt, "
-          + "\(phase.coveredFrames)/\(phase.expectedFrames) frames (\(phase.sampleCount) samples), \(phase.passed ? "pass" : "FAIL")")
+          + "\(phase.coveredFrames)/\(phase.expectedFrames) frames (\(phase.sampleCount) samples), "
+          + (phase.passed ? "pass" : "FAIL"))
       lines.append(contentsOf: phase.failures.prefix(5).map { "  \($0)" })
     }
     return lines.joined(separator: "\n")
