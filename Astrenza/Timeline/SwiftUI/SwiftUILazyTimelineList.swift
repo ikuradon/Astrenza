@@ -6,6 +6,8 @@ import TimelineSpikeKit
 /// and `scrollTo(y:)` compensation after layout. Kept for the comparison in the spike report.
 struct SwiftUILazyTimelineList: View {
   let store: TimelineStore
+  /// `false`: rely on SwiftUI's own `scrollPosition` anchoring only (variant `lazyNative`).
+  var compensates = true
   @State private var position = ScrollPosition(idType: TimelineRowID.self)
   @State private var tracker = LazyScrollTracker()
 
@@ -72,7 +74,7 @@ struct SwiftUILazyTimelineList: View {
       return
     }
     let shift = frame.minY - previous.minY
-    guard abs(shift) > 0.001 else { return }
+    guard compensates, abs(shift) > 0.001 else { return }
     scroll(to: tracker.offsetY + shift)
   }
 

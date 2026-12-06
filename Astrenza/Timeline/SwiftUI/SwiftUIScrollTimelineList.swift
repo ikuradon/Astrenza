@@ -14,6 +14,7 @@ struct SwiftUIScrollTimelineList: View {
     switch SwiftUITimelineVariant.current {
     case .anchored: AnchoredTimelineList(store: store)
     case .lazy: SwiftUILazyTimelineList(store: store)
+    case .lazyNative: SwiftUILazyTimelineList(store: store, compensates: false)
     }
   }
 }
@@ -21,6 +22,7 @@ struct SwiftUIScrollTimelineList: View {
 enum SwiftUITimelineVariant: String {
   case anchored
   case lazy
+  case lazyNative
 
   static var current: SwiftUITimelineVariant {
     UserDefaults.standard.string(forKey: "TimelineSwiftUIVariant").flatMap(Self.init(rawValue:)) ?? .anchored
