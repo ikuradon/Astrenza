@@ -125,10 +125,13 @@ extension TimelineSpikeHarness {
 
   func finishPhase(
     _ step: ScenarioStep, seed: UInt64, startTime: Double, savedAnchorMinY: Double? = nil,
-    workload: PhaseWorkload? = nil
+    savedAnchorOffset: Double? = nil, workload: PhaseWorkload? = nil
   ) async -> SpikePhaseReport {
     var phase = SpikePhaseReport(stepIndex: step.index, kind: step.phase)
-    guard let (record, diagnostics) = await probe.endPhase(savedAnchorMinY: savedAnchorMinY) else {
+    guard
+      let (record, diagnostics) = await probe.endPhase(
+        savedAnchorMinY: savedAnchorMinY, savedAnchorOffset: savedAnchorOffset)
+    else {
       return failedPhase(step, reason: "probe phase was not active")
     }
     let result = evaluator.evaluate(seed: seed, phase: record)
@@ -155,6 +158,9 @@ extension TimelineSpikeHarness {
     }
     phase.addGesture(of: record, result: result)
     phase.status = !phase.failures.isEmpty ? .failed : (phase.inconclusive.isEmpty ? .passed : .inconclusive)
+    if record.kind == .drag || record.kind == .fling {
+      phase.addHitchEvidence(of: record, result: result)
+    }
     if let faultIndex = diagnostics.faultSampleIndex {
       phase.fault = SpikePhaseFault(
         sampleIndex: faultIndex, inHitchWindow: result.excusedSamples.contains(faultIndex),
@@ -209,11 +215,31 @@ extension SpikePhaseReport {
       maxEnvelopeWidth = result.maxEnvelopeWidth
       liftIndex = record.liftIndex
       decayPerMillisecond = result.decayPerMillisecond
-      postChangeStalls = PostChangeStalls(record: record, stalled: result.stalledSamples)
+      postChangeStalls = PostChangeStalls(
+        record: record, stalled: result.stalledSamples, observedChanges: result.observedChanges,
+        unexcused: result.unexcusedStalls)
     }
     if record.kind == .drag || record.kind == .fling {
       delivered = record.gesture?.panBegan ?? false
       gesture = record.gesture
     }
+  }
+
+  /// Interactions: whether the attempt is inconclusive only because of hitch or stall windows, with the
+  /// evidence (late intervals above `FlingJudge`'s 1.5x the median from the lift on, stalls). Unmet
+  /// requirements or any other reason make it an ordinary inconclusive.
+  mutating func addHitchEvidence(of record: ProbePhaseRecord, result: ProbePhaseResult) {
+    let timestamps = record.samples[(record.liftIndex ?? 0)...].map(\.timestamp)
+    let intervals = zip(timestamps.dropFirst(), timestamps).map { $0 - $1 }
+    let median = intervals.sorted().dropFirst(intervals.count / 2).first ?? 0
+    let late = median > 0 ? intervals.filter { $0 > 1.5 * median } : []
+    let stalls = result.stalledSamples.count - result.unexcusedStalls.count
+    let longest = median > 0 ? (intervals.max() ?? 0) / median : 0
+    hitchEvidence =
+      "late intervals \(late.count) (longest \(String(format: "%.1f", longest))x the median), stalls \(stalls)"
+    let reasons = result.inconclusive.map(\.reason)
+    hitchWindowInconclusive =
+      status == .inconclusive && !reasons.isEmpty && reasons.allSatisfy(\.isHitchWindowInconclusive)
+      && inconclusive.count == result.inconclusive.count && failures.isEmpty && (!late.isEmpty || stalls > 0)
   }
 }

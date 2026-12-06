@@ -6,8 +6,12 @@ import UIKit
 /// Real interactions (drag and fling through XCUITest): attempts, the growth gate and fault points.
 extension TimelineSpikeHarness {
   /// Attempts of one real interaction. A delivered attempt that failed is final; an attempt that was not
-  /// delivered or was inconclusive (for example a height change in a hitch window) is repeated.
+  /// delivered or was inconclusive (for example a height change in a hitch window) is repeated. With
+  /// `-TimelineHitchRetries N` (CI), an attempt that is inconclusive only because of a hitch or stall
+  /// window (`SpikePhaseReport.hitchWindowInconclusive`) gets up to N further attempts; nothing else does,
+  /// and a failure is never repeated.
   static let interactionAttempts = 3
+  static let maximumHitchRetries = 3
   /// Seconds after the lift at which a mid-fling fault is injected (deceleration well under way).
   static let flingFaultDelay = 0.3
   /// Interactions: no height change in the first samples after touch-down.
@@ -26,15 +30,22 @@ extension TimelineSpikeHarness {
     }
     guard var request else { return failedPhase(step, reason: "no viewport") }
     var attempts: [SpikePhaseReport] = []
-    for attempt in 1...Self.interactionAttempts {
+    let hitchRetries = min(max(configuration.hitchRetries, 0), Self.maximumHitchRetries)
+    for attempt in 1...(Self.interactionAttempts + hitchRetries) {
       request.attempt = attempt
       var phase = await runInteraction(step, store: store, seed: seed, request: request)
-      if phase.status != .inconclusive || attempt == Self.interactionAttempts {
+      let repeatable =
+        phase.status == .inconclusive
+        && (attempt < Self.interactionAttempts
+          || (attempt < Self.interactionAttempts + hitchRetries && phase.hitchWindowInconclusive))
+      if !repeatable {
         phase.attempts = attempts
+        phase.hitchRetries = max(0, attempt - Self.interactionAttempts)
         return phase
       }
       report.notes.append(
-        "seed \(seed) step \(step.index) \(request.kind.rawValue) attempt \(attempt) inconclusive: "
+        "seed \(seed) step \(step.index) \(request.kind.rawValue) attempt \(attempt) inconclusive"
+          + (attempt >= Self.interactionAttempts ? " (hitch window: \(phase.hitchEvidence ?? "?"))" : "") + ": "
           + phase.inconclusive.prefix(2).joined(separator: "; "))
       attempts.append(phase)
     }
@@ -48,6 +59,9 @@ extension TimelineSpikeHarness {
   ) async -> SpikePhaseReport {
     guard let viewport, let window = probe.window else { return failedPhase(step, reason: "no viewport") }
     probe.observeGestures(of: ProbeGeometry.listScrollView(in: window, viewport: viewport))
+    // The touch-down starts away from earlier batches: the commit before it is the first sample's
+    // reference and must lie outside every mutation window.
+    _ = await wait(timeout: 1) { [probe] in (probe.commitsSinceLayoutChange ?? .max) > Self.quietCommits }
     let times = InteractionTimes()
     armTouch(
       times,
@@ -84,21 +98,28 @@ extension TimelineSpikeHarness {
     growthPlacement = .none
     growthWindowOpen = nil
     let interactionEnd = request.kind == .drag ? (times.lift ?? now) : probe.lastMotionTimestamp
-    // Injected growth the gate never let through is dropped (reported); the interaction must still have
-    // exercised some.
-    let dropped = actions.dropGated()
-    if !actions.isEmpty || fired.contains(where: { $0 > interactionEnd + 1e-6 }) {
-      workload.inconclusive.append("a timed action fired after the interaction ended or not at all")
-    }
-    if !step.injectedGrowth.isEmpty && dropped == step.injectedGrowth.count {
-      workload.inconclusive.append("no injected growth found a sample where it could be judged")
-    }
+    let dropped = checkActions(&actions, fired: fired, end: interactionEnd, step: step, workload: workload)
     var phase = await finishPhase(step, seed: seed, startTime: startTime, workload: workload)
     phase.droppedInjections = dropped
     rearmFaultIfHidden(phase, seed: seed)
     await settle()
     phase.seconds = now - startTime
     return phase
+  }
+
+  /// Injected growth the gate never let through is dropped (returned, reported); the interaction must still
+  /// have exercised some, and no action may fire after it ended.
+  private func checkActions(
+    _ actions: inout TimedActions, fired: [Double], end: Double, step: ScenarioStep, workload: PhaseWorkload
+  ) -> Int {
+    let dropped = actions.dropGated()
+    if !actions.isEmpty || fired.contains(where: { $0 > end + 1e-6 }) {
+      workload.inconclusive.append("a timed action fired after the interaction ended or not at all")
+    }
+    if !step.injectedGrowth.isEmpty && dropped == step.injectedGrowth.count {
+      workload.inconclusive.append("no injected growth found a sample where it could be judged")
+    }
+    return dropped
   }
 
   /// Starts the phase at touch-down and records the lift. Until touch-down the probe keeps the rows of
@@ -122,9 +143,10 @@ extension TimelineSpikeHarness {
   }
 
   /// Whether a height change may apply now in a real interaction: not in the first samples after
-  /// touch-down, not near a drag's lift (from the end of the finger's travel), not while a fling's finger
-  /// is down or within `liftClearance` after its lift, not in a fling's stopping range, and never where a
-  /// handoff is expected within the window.
+  /// touch-down, not before a drag's content has followed the finger (its lock frame, judged against two
+  /// finger references, stays outside every window), not near a drag's lift (from the end of the finger's
+  /// travel), not while a fling's finger is down or within `liftClearance` after its lift, not in a
+  /// fling's stopping range, and never where a handoff is expected within the window.
   func interactionAllowsGrowth(_ request: SpikeInteractionRequest, times: InteractionTimes) -> Bool {
     guard let startTime = times.start, probe.activeSampleCount >= Self.touchDownClearance,
       !probe.handoffExpected(withinSamples: Self.handoffClearance)
@@ -132,7 +154,7 @@ extension TimelineSpikeHarness {
     switch request.kind {
     case .drag:
       // The driver presses 0.2 s, drags for `duration`, then holds still until the lift.
-      return times.lift == nil && now - startTime < 0.2 + request.duration
+      return probe.contentFollowed && times.lift == nil && now - startTime < 0.2 + request.duration
     case .fling:
       guard let liftTime = times.lift, !probe.finger.isTouching, now - liftTime >= Self.liftClearance else {
         return false

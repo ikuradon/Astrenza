@@ -47,6 +47,13 @@ final class AnchorProbe {
 
   /// Store order of a row (relative order only), recorded with every row observation.
   var rowOrder: (TimelineRowID) -> Int? = { _ in nil }
+  /// The list's ruler and visible region right now (relaunch restore samples record it).
+  var listViewport: (() -> TimelineViewport?)?
+  /// Displacement from the first sample above which the content follows the finger (the evaluator's
+  /// still tolerance before the lock frame).
+  static let contentFollowTolerance = 0.01
+  /// Drag and fling: the content followed the finger after the pan began (the lock frame has passed).
+  var contentFollowed: Bool { phase?.contentFollowedAtSample != nil }
   /// Called on every display-link frame, before that frame's commit (harness actions, faults).
   var onFrame: ((CADisplayLink) -> Void)?
   /// Called once right after the next sample of an active phase, then cleared (fault injection).
@@ -207,9 +214,9 @@ final class AnchorProbe {
   }
 
   /// Ends the active phase at the next display frame (which checks the interval after the last sample for
-  /// a frame without a sampled commit) and returns what the evaluator needs. `savedAnchorMinY` is for
-  /// relaunch restore.
-  func endPhase(savedAnchorMinY: Double? = nil) async -> (
+  /// a frame without a sampled commit) and returns what the evaluator needs. `savedAnchorMinY` and
+  /// `savedAnchorOffset` are for relaunch restore.
+  func endPhase(savedAnchorMinY: Double? = nil, savedAnchorOffset: Double? = nil) async -> (
     record: ProbePhaseRecord, diagnostics: ProbePhaseDiagnostics
   )? {
     guard self.phase != nil, closing == nil else { return nil }
@@ -228,6 +235,7 @@ final class AnchorProbe {
       framesWithoutSample: phase.framesWithoutSample, gesture: phase.gesture,
       liftIndex: liftIndex, commitsSinceChangeBeforeStart: phase.commitsSinceChangeBeforeStart,
       preTouchSample: phase.preTouchSample)
+    record.savedAnchorOffset = savedAnchorOffset
     if phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
       // Required but not found: recorded as missing, so the phase cannot pass.
       phase.diagnostics.secondaryUnavailable = true

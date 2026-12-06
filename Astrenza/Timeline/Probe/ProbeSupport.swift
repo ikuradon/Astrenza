@@ -94,6 +94,9 @@ struct ActivePhase {
   var handoffPending = false
   var gesture: GestureRecord?
   var diagnostics = ProbePhaseDiagnostics()
+  /// Drag and fling: the first sample in which the content followed the finger after the pan began (the
+  /// evaluator's lock frame: moved more than `FingerLock` still tolerance from the first sample).
+  var contentFollowedAtSample: Int?
 
   init(spec: ProbePhaseSpec, startFrame: Int) {
     self.spec = spec

@@ -83,6 +83,12 @@ struct SpikePhaseReport: Codable, Sendable {
   var droppedInjections: Int?
   /// Earlier attempts of a repeated interaction (not delivered or inconclusive), oldest first.
   var attempts: [SpikePhaseReport] = []
+  /// Interactions: inconclusive only because of a hitch or stall window, with the evidence (late
+  /// intervals above 1.5x the median, stalls); such an attempt may be repeated beyond the usual attempts.
+  var hitchWindowInconclusive = false
+  var hitchEvidence: String?
+  /// Interactions: attempts made beyond the usual ones for hitch-window inconclusives.
+  var hitchRetries: Int?
   var diagnostics: ProbePhaseDiagnostics?
   /// Raw samples, only with `-TimelineDumpSamples YES`.
   var samples: [ProbeSample]?
