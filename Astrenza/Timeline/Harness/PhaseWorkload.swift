@@ -32,28 +32,53 @@ final class PhaseWorkload {
   }
 }
 
-/// Actions at offsets (seconds) from a phase start, fired in order from the per-frame tick.
+/// Actions at offsets (seconds) from a phase start, fired in order from the per-frame tick. A gated
+/// action that is due while `gate` is closed is deferred until the gate opens.
 struct TimedActions {
-  private var pending: [(offset: Double, run: () -> Void)] = []
+  private struct Action {
+    let offset: Double
+    let gated: Bool
+    let run: () -> Void
+  }
+
+  private var pending: [Action] = []
+  /// Whether gated actions may fire now; `nil` = always.
+  var gate: (() -> Bool)?
 
   var isEmpty: Bool { pending.isEmpty }
   var pendingCount: Int { pending.count }
+  var gatedPendingCount: Int { pending.filter(\.gated).count }
 
-  mutating func add(at offset: Double, _ run: @escaping () -> Void) {
-    pending.append((offset, run))
+  mutating func add(at offset: Double, gated: Bool = false, _ run: @escaping () -> Void) {
+    pending.append(Action(offset: offset, gated: gated, run: run))
     pending.sort { $0.offset < $1.offset }
   }
 
-  /// Fires every due action; returns the offsets fired.
+  /// Fires every due action whose gate is open; returns the offsets fired.
   @discardableResult
   mutating func fire(elapsed: Double) -> [Double] {
+    guard pending.first.map({ $0.offset <= elapsed }) == true else { return [] }
+    let open = gate?() ?? true
     var fired: [Double] = []
-    while let next = pending.first, next.offset <= elapsed {
-      pending.removeFirst()
-      next.run()
-      fired.append(next.offset)
+    var index = 0
+    while index < pending.count, pending[index].offset <= elapsed {
+      let action = pending[index]
+      guard open || !action.gated else {
+        index += 1
+        continue
+      }
+      pending.remove(at: index)
+      action.run()
+      fired.append(action.offset)
     }
     return fired
+  }
+
+  /// Drops the gated actions still pending; returns how many.
+  mutating func dropGated() -> Int {
+    let count = gatedPendingCount
+    pending.removeAll(where: \.gated)
+    return count
   }
 }
 

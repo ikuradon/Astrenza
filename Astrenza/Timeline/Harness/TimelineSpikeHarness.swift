@@ -39,6 +39,12 @@ final class TimelineSpikeHarness {
   @ObservationIgnored var batchSequence = 0
   /// Soak: whether the list is being scrolled right now (mutations then count as concurrent).
   @ObservationIgnored var soakScrolling: (() -> Bool)?
+  /// Ids of tagged mutation requests (`TimelineStore.enqueue(_:request:)`), per seed.
+  @ObservationIgnored var nextRequestID = 0
+  /// Scroll phases: whether a height change may apply now (resolve growth and injected growth). Closed
+  /// where a batch's mutation window would meet a sample the evaluator cannot judge against an
+  /// independent reference (touch-down, lift, fling onset, expected handoffs, the end of a fling).
+  @ObservationIgnored var growthWindowOpen: (() -> Bool)?
   let evaluator = DeviationEvaluator()
 
   init(configuration: TimelineSpikeConfiguration) {
@@ -109,6 +115,7 @@ final class TimelineSpikeHarness {
     let store = makeStore(seed: seed)
     mutationLog = []
     batchSequence = 0
+    nextRequestID = 0
     dynamicTypeSize = .large
     if let error = await waitForList(store) {
       updateSeed { $0.setupError = error }
@@ -154,26 +161,23 @@ final class TimelineSpikeHarness {
   private func batchApplied(_ batch: TimelineApplyBatch) {
     let rows = batch.layoutChangedRows
     if batch.changesLayout { probe.noteLayoutChange(rows: rows) }
+    probe.noteAppliedRequests(batch.requestIDs)
     if !batch.scrollRequests.isEmpty { probe.addIntendedScrollDelta(Double(batch.scrollDelta)) }
-    guard batch.changesLayout || !batch.scrollRequests.isEmpty else { return }
+    if configuration.soak { countSoakMutations(batch) }
+    guard batch.changesLayout || !batch.scrollRequests.isEmpty || !batch.requestIDs.isEmpty else { return }
     batchSequence += 1
     let entry = SpikeAppliedMutation(
       batch: batchSequence, frame: probe.updateIndex + 1, step: report.currentStep,
       sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
       removed: batch.removedIDs.map(\.rawValue),
       heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
-      scroll: Double(batch.scrollDelta))
+      scroll: Double(batch.scrollDelta), requests: batch.requestIDs)
     currentWorkload?.applied.append(entry)
     if configuration.mode == "scenario" { updateSeed { $0.appliedMutations.append(entry) } }
-    if configuration.soak, let scrolling = soakScrolling, scrolling() {
-      report.soakMutationsWhileScrolling["batches", default: 0] += 1
-      report.soakMutationsWhileScrolling["inserted", default: 0] += batch.insertedIDs.count
-      report.soakMutationsWhileScrolling["removed", default: 0] += batch.removedIDs.count
-      report.soakMutationsWhileScrolling["heightChanges", default: 0] += batch.heightChanges.count
-    }
   }
 
   func allowsGrowth(_ id: TimelineRowID, in store: TimelineStore) -> Bool {
+    if let open = growthWindowOpen, !open() { return false }
     guard let top = probe.pinnedTopID, let topIndex = store.index(of: top), let rowIndex = store.index(of: id) else {
       return false
     }
@@ -200,18 +204,6 @@ final class TimelineSpikeHarness {
       }
       viewport = store.viewport
       report.viewport = [Double(store.viewport.rulerY), Double(store.viewport.minY), Double(store.viewport.maxY)]
-    }
-    return nil
-  }
-
-  /// Bottom of the visible navigation bar in window coordinates: where every implementation's ruler must be.
-  static func navigationBarBottom(in window: UIWindow) -> Double? {
-    var stack: [UIView] = [window]
-    while let view = stack.popLast() {
-      if let bar = view as? UINavigationBar, !ProbeGeometry.isEffectivelyHidden(bar) {
-        return Double(bar.convert(bar.bounds, to: window).maxY)
-      }
-      stack.append(contentsOf: view.subviews)
     }
     return nil
   }
@@ -305,6 +297,40 @@ final class TimelineSpikeHarness {
 
   func finishReport() {
     publish(writeFile: true)
+  }
+}
+
+extension TimelineSpikeHarness {
+  /// Soak workload: every layout batch, and those applied while the list was scrolling.
+  private func countSoakMutations(_ batch: TimelineApplyBatch) {
+    guard batch.changesLayout else { return }
+    let counts = [
+      "batches": 1, "inserted": batch.insertedIDs.count, "gapLoads": batch.removedIDs.count,
+      "heightChanges": batch.heightChanges.count,
+    ]
+    let scrolling = soakScrolling?() ?? false
+    for (key, value) in counts {
+      report.soakMutations[key, default: 0] += value
+      if scrolling { report.soakMutationsWhileScrolling[key, default: 0] += value }
+    }
+  }
+
+  /// A new id for a tagged mutation request.
+  func makeRequestID() -> Int {
+    nextRequestID += 1
+    return nextRequestID
+  }
+
+  /// Bottom of the visible navigation bar in window coordinates: where every implementation's ruler must be.
+  static func navigationBarBottom(in window: UIWindow) -> Double? {
+    var stack: [UIView] = [window]
+    while let view = stack.popLast() {
+      if let bar = view as? UINavigationBar, !ProbeGeometry.isEffectivelyHidden(bar) {
+        return Double(bar.convert(bar.bounds, to: window).maxY)
+      }
+      stack.append(contentsOf: view.subviews)
+    }
+    return nil
   }
 }
 

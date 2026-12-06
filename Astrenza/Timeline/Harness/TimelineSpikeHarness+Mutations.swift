@@ -8,40 +8,21 @@ extension TimelineSpikeHarness {
   // MARK: Scripted mutations
 
   /// Timed actions of a step, relative to the phase start. Targets resolve against the pinned top anchor;
-  /// every resolved target becomes a requirement of the phase.
+  /// every resolved target becomes a requirement of the phase, checked through its request id: the batch
+  /// that applied it, the sample that presented it, the amount, and the observed growth when the row was
+  /// seen. Injected growth is gated (`growthWindowOpen`) and deferred while the gate is closed.
   func timedActions(_ step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) -> TimedActions {
     var actions = TimedActions()
+    actions.gate = { [weak self] in self?.growthWindowOpen?() ?? true }
     for injection in step.injectedGrowth {
-      actions.add(at: injection.offset) { [weak self] in
-        guard let self else { return }
-        let label = "growth \(injection.target) +\(Int(injection.points))"
-        guard let id = self.resolve(injection.target, in: store) else {
-          workload.inconclusive.append("\(label): no eligible row")
-          return
-        }
-        store.enqueue(.growth(id, points: injection.points))
-        workload.request(
-          SpikeRequestedMutation(
-            step: step.index, offset: injection.offset, kind: "growth", rowID: id.rawValue, points: injection.points))
-        if case .visibleBelowTopAnchor = injection.target {
-          workload.require("\(label) on visible row \(id.rawValue) observed") { record in
-            Self.heightGrowth(of: id, in: record) >= injection.points - 1
-          }
-        } else {
-          workload.require("\(label) on \(id.rawValue) applied in a sampled frame") { record in
-            record.samples.contains { $0.changedRows.contains(id) }
-          }
-        }
+      actions.add(at: injection.offset, gated: true) { [weak self] in
+        self?.inject(injection, step: step, store: store, workload: workload)
       }
     }
     if case .topInserts(let inserts) = step.action {
       for insert in inserts {
         actions.add(at: insert.offset) { [weak self] in
-          store.enqueue(.insertAtTop(count: insert.count))
-          self?.mutationLog.append(SpikeMutationRecord(kind: .insertAtTop, count: insert.count))
-          workload.request(
-            SpikeRequestedMutation(
-              step: step.index, offset: insert.offset, kind: "insertAtTop", rowID: nil, points: Double(insert.count)))
+          self?.insertAtTop(insert, step: step, store: store, workload: workload)
         }
       }
       workload.require("every top insert applied in a sampled frame") { record in
@@ -56,43 +37,105 @@ extension TimelineSpikeHarness {
     return actions
   }
 
+  private func inject(_ injection: GrowthInjection, step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) {
+    let label = "growth \(injection.target) +\(Int(injection.points))"
+    guard let id = resolve(injection.target, in: store) else {
+      workload.inconclusive.append("\(label): no eligible row")
+      return
+    }
+    let request = makeRequestID()
+    store.enqueue(.growth(id, points: injection.points), request: request)
+    workload.request(
+      SpikeRequestedMutation(
+        step: step.index, offset: injection.offset, kind: "growth", rowID: id.rawValue, points: injection.points,
+        request: request))
+    var growth = GrowthRequest(request: request, row: id, points: injection.points, mustBeSeen: false)
+    if case .visibleBelowTopAnchor = injection.target { growth.mustBeSeen = true }
+    workload.require("\(label) on \(id.rawValue) (request \(request)) applied, presented and observed") { record in
+      growth.isMet(in: record, batches: workload.applied)
+    }
+  }
+
+  private func insertAtTop(_ insert: TopInsert, step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) {
+    let request = makeRequestID()
+    store.enqueue(.insertAtTop(count: insert.count), request: request)
+    mutationLog.append(SpikeMutationRecord(kind: .insertAtTop, count: insert.count))
+    workload.request(
+      SpikeRequestedMutation(
+        step: step.index, offset: insert.offset, kind: "insertAtTop", rowID: nil, points: Double(insert.count),
+        request: request))
+    workload.require("top insert of \(insert.count) (request \(request)) applied and presented") { record in
+      Self.presented(request, in: record)
+        && workload.applied.contains { $0.requests.contains(request) && $0.inserted.count >= insert.count }
+    }
+  }
+
+  /// The request was applied in a batch presented by a sample of the phase.
+  static func presented(_ request: Int, in record: ProbePhaseRecord) -> Bool {
+    record.samples.contains { $0.appliedRequests.contains(request) }
+  }
+
   /// The action a step performs once when its phase starts.
   private func startAction(_ step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) -> (() -> Void)? {
     switch step.action {
     case .gapLoad(let count):
-      return { [weak self] in
-        guard let gapID = store.gapID else {
-          workload.inconclusive.append("no gap row")
-          return
-        }
-        store.enqueue(.loadGap(gapID, count: count))
-        self?.mutationLog.append(SpikeMutationRecord(kind: .loadGap, count: count))
-        workload.request(
-          SpikeRequestedMutation(
-            step: step.index, offset: 0, kind: "loadGap", rowID: gapID.rawValue, points: Double(count)))
-        workload.require("gap \(gapID.rawValue) loaded in a sampled frame") { record in
-          record.samples.contains { $0.changedRows.contains(gapID) }
-        }
-      }
+      return { [weak self] in self?.loadGap(count: count, step: step, store: store, workload: workload) }
     case .muteAuthor(let target):
-      return { [weak self] in
-        guard let id = self?.resolve(target, in: store), let row = store.row(id) else {
-          workload.inconclusive.append("mute target \(target) not found")
-          return
-        }
-        store.enqueue(.muteAuthor(authorID: row.event.author.id))
-        workload.request(
-          SpikeRequestedMutation(step: step.index, offset: 0, kind: "mute", rowID: id.rawValue, points: nil))
-      }
+      return { [weak self] in self?.mute(target, step: step, store: store, workload: workload) }
     case .dynamicType(let size):
-      return { [weak self] in
-        self?.dynamicTypeSize = size.swiftUI
-        workload.request(
-          SpikeRequestedMutation(
-            step: step.index, offset: 0, kind: "dynamicType \(size.rawValue)", rowID: nil, points: nil))
-      }
+      return { [weak self] in self?.changeDynamicType(to: size, step: step, workload: workload) }
     default:
       return nil
+    }
+  }
+
+  private func loadGap(count: Int, step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) {
+    guard let gapID = store.gapID else {
+      workload.inconclusive.append("no gap row")
+      return
+    }
+    let request = makeRequestID()
+    store.enqueue(.loadGap(gapID, count: count), request: request)
+    mutationLog.append(SpikeMutationRecord(kind: .loadGap, count: count))
+    workload.request(
+      SpikeRequestedMutation(
+        step: step.index, offset: 0, kind: "loadGap", rowID: gapID.rawValue, points: Double(count), request: request))
+    workload.require("gap \(gapID.rawValue) (request \(request)) loaded with \(count) rows in a sampled frame") {
+      record in
+      Self.presented(request, in: record) && record.samples.contains { $0.changedRows.contains(gapID) }
+        && workload.applied.contains { $0.requests.contains(request) && $0.inserted.count == count }
+    }
+  }
+
+  private func mute(_ target: RelativeRowTarget, step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) {
+    guard let id = resolve(target, in: store), let row = store.row(id) else {
+      workload.inconclusive.append("mute target \(target) not found")
+      return
+    }
+    let request = makeRequestID()
+    let author = row.event.author.id
+    store.enqueue(.muteAuthor(authorID: author), request: request)
+    workload.request(
+      SpikeRequestedMutation(
+        step: step.index, offset: 0, kind: "mute", rowID: id.rawValue, points: nil, request: request))
+    workload.require("mute of \(id.rawValue)'s author (request \(request)) applied, presented and dimmed") { record in
+      Self.presented(request, in: record)
+        && store.rows.filter { $0.event.author.id == author }.allSatisfy(\.state.isDimmedByMute)
+    }
+  }
+
+  private func changeDynamicType(to size: SpikeDynamicTypeSize, step: ScenarioStep, workload: PhaseWorkload) {
+    dynamicTypeSize = size.swiftUI
+    workload.request(
+      SpikeRequestedMutation(step: step.index, offset: 0, kind: "dynamicType \(size.rawValue)", rowID: nil, points: nil)
+    )
+    workload.require("Dynamic Type \(size.rawValue) changed an observed row height") { record in
+      zip(record.samples, record.samples.dropFirst()).contains { previous, sample in
+        sample.rows.contains { row in
+          guard let now = sample.uniqueRow(row.rowID), let before = previous.uniqueRow(row.rowID) else { return false }
+          return abs(now.height - before.height) > 0.5
+        }
+      }
     }
   }
 
@@ -234,4 +277,27 @@ extension TimelineSpikeHarness {
     return store.rows[index].id
   }
 
+}
+
+/// A tagged growth request and what it must have done.
+struct GrowthRequest {
+  let request: Int
+  let row: TimelineRowID
+  let points: Double
+  /// The row was visible when requested: its growth must be observed.
+  var mustBeSeen: Bool
+
+  /// Applied in a presented batch with at least `points` for `row`, and the row, when observed before and
+  /// after it (always, when `mustBeSeen`), grew by at least `points - 1`.
+  func isMet(in record: ProbePhaseRecord, batches: [SpikeAppliedMutation]) -> Bool {
+    guard let applied = record.samples.firstIndex(where: { $0.appliedRequests.contains(request) }),
+      batches.contains(where: { batch in
+        batch.requests.contains(request) && (batch.heightChanges[row.rawValue].flatMap { $0 } ?? 0) >= points - 1e-9
+      })
+    else { return false }
+    let before = record.samples[..<applied].compactMap { $0.uniqueRow(row)?.height }.last
+    let after = record.samples[applied...].compactMap { $0.uniqueRow(row)?.height }.max()
+    guard let before, let after else { return !mustBeSeen }
+    return after - before >= points - 1
+  }
 }

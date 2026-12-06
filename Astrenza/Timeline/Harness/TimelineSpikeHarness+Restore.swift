@@ -90,14 +90,37 @@ extension TimelineSpikeHarness {
       frames += 1
       return self.now - phaseStart >= step.duration && frames >= Self.minimumRestoreFrames && store.viewport.maxY > 0
     }
-    if abs(store.viewport.rulerY - savedViewport.rulerY) > 0.5 {
-      report.notes.append("seed \(seed): ruler moved from \(savedViewport.rulerY) to \(store.viewport.rulerY)")
-    }
-    return finishPhase(
+    var phase = await finishPhase(
       step, seed: seed, startTime: phaseStart, savedAnchorMinY: Double(savedViewport.rulerY) + saved.offset)
+    validateRestore(&phase, store: store, saved: saved, savedViewport: savedViewport)
+    return phase
   }
 
   static let minimumRestoreFrames = 60
+
+  /// The saved position is only meaningful in the saved viewport (else a setup error), and the samples
+  /// only with the observer order verified in this launch (else inconclusive).
+  private func validateRestore(
+    _ phase: inout SpikePhaseReport, store: TimelineStore, saved: SpikeCheckpoint, savedViewport: TimelineViewport
+  ) {
+    let shown = store.viewport
+    if abs(shown.rulerY - savedViewport.rulerY) > 0.5 || abs(shown.minY - savedViewport.minY) > 0.5
+      || abs(shown.maxY - savedViewport.maxY) > 0.5
+    {
+      updateSeed {
+        $0.setupError =
+          "the restored list's viewport \([shown.rulerY, shown.minY, shown.maxY]) differs from the saved one "
+          + "\(saved.viewport)"
+      }
+    }
+    let order = probe.orderReport
+    if !order.samplingAfterCommitVerified {
+      phase.inconclusive.append(
+        "observer order not verified at the end of the restore (frame \(order.frameCommittedAtSample)/"
+          + "\(order.frameChecks), next \(order.nextCommittedAtNextUpdate)/\(order.nextChecks))")
+      if phase.status == .passed { phase.status = .inconclusive }
+    }
+  }
 
   // MARK: Smoothness soak
 
@@ -122,8 +145,9 @@ extension TimelineSpikeHarness {
     stepTick = { [weak self] now in
       guard let self, let window = self.probe.window, let viewport = self.viewport else { return }
       let scrollView = ProbeGeometry.listScrollView(in: window, viewport: viewport)
-      self.probe.hitch.active = scrollView.map { $0.isDragging || $0.isDecelerating } ?? false
-      driver.tick(now: now, store: store, window: window, viewport: viewport)
+      let scrolling = scrollView.map { $0.isDragging || $0.isDecelerating } ?? false
+      self.probe.hitch.active = scrolling
+      driver.tick(now: now, store: store, window: window, viewport: viewport, scrolling: scrolling)
       if now >= nextPublish {
         nextPublish = now + 1
         self.report.hitchMillisecondsPerSecond = self.probe.hitch.millisecondsPerSecond
@@ -136,7 +160,7 @@ extension TimelineSpikeHarness {
 }
 
 /// Seeded soak load: top inserts every 0.3-1.2 s, unclamped growth on a visible row every 0.2-0.8 s,
-/// and one gap load after 3 s.
+/// and one gap load after 3 s, applied while the list is scrolling.
 private struct SoakDriver {
   private var generator: SeededGenerator
   private var nextInsert: Double
@@ -152,7 +176,7 @@ private struct SoakDriver {
   }
 
   @MainActor
-  mutating func tick(now: Double, store: TimelineStore, window: UIWindow, viewport: TimelineViewport) {
+  mutating func tick(now: Double, store: TimelineStore, window: UIWindow, viewport: TimelineViewport, scrolling: Bool) {
     if now >= nextInsert {
       store.enqueue(.insertAtTop(count: generator.int(in: 1...5)))
       nextInsert = now + generator.double(in: 0.3...1.2)
@@ -167,7 +191,7 @@ private struct SoakDriver {
       }
       nextGrowth = now + generator.double(in: 0.2...0.8)
     }
-    if !gapLoaded && now >= gapAt, let gapID = store.gapID {
+    if !gapLoaded && scrolling && now >= gapAt, let gapID = store.gapID {
       store.enqueue(.loadGap(gapID, count: 40))
       gapLoaded = true
     }

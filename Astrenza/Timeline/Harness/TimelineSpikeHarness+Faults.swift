@@ -18,6 +18,7 @@ extension TimelineSpikeHarness {
     let original = layer.sublayerTransform
     let shifted = CATransform3DTranslate(original, 0, CGFloat(fault.points), 0)
     faultInjected = true
+    if fault.tagged { probe.noteLayoutChange(rows: []) }
     let reset = { layer.sublayerTransform = original }
     switch fault.kind {
     case .transient:
@@ -38,6 +39,29 @@ extension TimelineSpikeHarness {
           self?.pendingFrameAction = reset
         }
       }
+    }
+  }
+
+  /// Shifts only the marker of the row the probe will pin at the pending handoff (the top anchor among
+  /// the visible rows right now), for the rest of the seed: the handoff must judge the incoming row.
+  func injectIncomingFault(_ fault: SpikeFault) {
+    guard let window = probe.window, let viewport,
+      let incoming = AnchorPicker.topAnchor(
+        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY)),
+      incoming.frame.rowID != probe.pinnedTopID,
+      let marker = ProbeGeometry.onScreen(incoming.frame.rowID, in: window).first?.marker
+    else { return }
+    let layer = marker.layer
+    let original = layer.transform
+    layer.transform = CATransform3DTranslate(original, 0, CGFloat(fault.points), 0)
+    faultInjected = true
+    if fault.tagged { probe.noteLayoutChange(rows: []) }
+    probe.faultArmed = true
+    report.notes.append("incoming fault on \(incoming.frame.rowID.rawValue)")
+    let previous = faultReset
+    faultReset = {
+      previous?()
+      layer.transform = original
     }
   }
 }
