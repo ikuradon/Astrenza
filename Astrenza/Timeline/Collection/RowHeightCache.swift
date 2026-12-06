@@ -15,7 +15,9 @@ final class RowHeightCache {
   private(set) var key: Key
   private let scale: CGFloat
   private var heights: [TimelineRowID: CGFloat] = [:]
-  private let host = UIHostingController<CollectionRowContent?>(rootView: nil)
+  private let host = UIHostingController<MeasuredRow?>(rootView: nil)
+  /// Identity of the measured view; changes when the row the host shows is measured again.
+  private var generation = 0
   /// Number of measurements and their total time, for diagnostics.
   private(set) var measurements = 0
   private(set) var measuringSeconds = 0.0
@@ -67,7 +69,13 @@ final class RowHeightCache {
   @discardableResult
   func measure(_ row: TimelineRowModel) -> CGFloat {
     let start = CACurrentMediaTime()
-    host.rootView = CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none)
+    // The host shows the row it measured last. When that row changed in this frame, the host has not
+    // processed the change yet and an equal root view is not re-evaluated (it would return the old
+    // size), so the same row is measured as a new view.
+    if host.rootView?.content.row === row { generation += 1 }
+    host.rootView = MeasuredRow(
+      content: CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none),
+      generation: generation)
     let fitted = host.sizeThatFits(in: CGSize(width: key.width, height: .greatestFiniteMagnitude))
     let height = aligned(fitted.height)
     heights[row.id] = height
@@ -79,5 +87,15 @@ final class RowHeightCache {
 
   private func aligned(_ value: CGFloat) -> CGFloat {
     (value * scale).rounded(.up) / scale
+  }
+}
+
+/// The sizing host's root view: the cell content with an identity.
+private struct MeasuredRow: View {
+  let content: CollectionRowContent
+  let generation: Int
+
+  var body: some View {
+    content.id(generation)
   }
 }
