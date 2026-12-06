@@ -50,6 +50,8 @@ public struct SyntheticEventFactory: Sendable {
         source: source, author: generator.pick(authors), authorIsMuted: generator.chance(0.3),
         isLong: generator.chance(0.5))
       if source == .inlineReference && generator.chance(0.5) {
+        // `nostr:` URIs are whitespace-separated in real content.
+        segments.append(.text(" "))
         segments.append(.noteLink("nostr:note1\(hex(8))"))
       }
     }
