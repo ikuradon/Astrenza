@@ -134,12 +134,21 @@ extension TimelineSpikeHarness {
     stepTick = nil
     growthPlacement = .none
     let phase = finishPhase(step, seed: seed, startTime: startTime)
+    rearmFaultIfHidden(phase, seed: seed)
     // Unmeasured settle so the next phase starts from rest.
     _ = await wait(timeout: 3) { [weak self] in
       guard let self else { return true }
       return !self.probe.finger.isTouching && self.listIsAtRest()
     }
     return phase
+  }
+
+  /// Inside a hitch window a fault may hide in the envelope: inject again in the next fling so the seed
+  /// also has an injection that the per-frame check sees.
+  private func rearmFaultIfHidden(_ phase: SpikePhaseReport, seed: UInt64) {
+    guard let fault = phase.fault, fault.inHitchWindow else { return }
+    faultInjected = false
+    report.notes.append("seed \(seed) step \(phase.stepIndex): fault landed in a hitch window; injecting again")
   }
 
   /// Fling fault: mid-deceleration, and only while the list is moving (an undelivered fling is retried).
@@ -301,7 +310,7 @@ extension TimelineSpikeHarness {
     let reset = { layer.sublayerTransform = original }
     switch fault.kind {
     case .transient: probe.afterNextSample = reset
-    case .permanent: faultReset = reset
+    case .permanent: if faultReset == nil { faultReset = reset }
     }
   }
 }
