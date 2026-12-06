@@ -46,9 +46,9 @@ Out of v1 (candidates for later): iPad multi-column layout, long-form (NIP-23), 
 
 Criteria V1-2 and V1-3 measure the owner-decided requirements UX-2 and UX-5; the thresholds themselves are proposals.
 
-- V1-1 On an iPhone 17 Pro class device (and the iPhone 17 simulator as a smoke check): cold start to first cached timeline frame under 1 s (median of 10 launches, `os_signpost`), and scrolling a 5,000-event home timeline has an Instruments hitch ratio under 5 ms/s.
+- V1-1 On an iPhone 17 Pro class device (manual run from Xcode on the owner's iPhone, D18; the iPhone 17 simulator in CI as a smoke check): cold start to first cached timeline frame under 1 s (median of 10 launches, `os_signpost`), and scrolling a 5,000-event home timeline has an Instruments hitch ratio under 5 ms/s.
 - V1-2 (UX-2) New events never move the visible post: the top visible event id and its offset (within 1 pt) are unchanged after newer posts are inserted, and are restored after a relaunch (UI test).
-- V1-3 (UX-5) Switching account shows that account's cached timeline in under 300 ms (signpost, same device as V1-1).
+- V1-3 (UX-5) Switching account shows that account's cached timeline in under 300 ms (signpost, same manual device run as V1-1).
 - V1-4 Muted content never renders, including in replies, reposts, quotes, notifications and DMs from muted users (mute engine unit tests plus a UI test per surface).
 - V1-5 No private key leaves the Keychain except through an explicit export action; NIP-46 accounts never hold a private key on device.
 - V1-6 BIP-340 and NIP-44 pass their official test vectors. NIP-59/NIP-17 (which have no official vectors) pass round-trip tests and interop with at least two other maintained clients, chosen at M6 start by current NIP-17 support and recorded in `docs/decisions/`.
@@ -175,7 +175,7 @@ Automated checks:
 
 Decision rule: if both implementations pass, SwiftUI is used. If only the UICollectionView container passes, it is the justified UIKit exception; cells stay SwiftUI. If neither passes within the time box, stop and take options to the owner. The spike report goes to `docs/decisions/`, with measurements for both implementations.
 
-Every implementer and reviewer spec that touches the timeline quotes the owner requirement above verbatim.
+Every task and pull request that touches the timeline quotes the owner requirement above verbatim.
 
 ## 5. Nostr layer
 
