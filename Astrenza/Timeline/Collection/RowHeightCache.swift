@@ -78,12 +78,30 @@ final class RowHeightCache {
       generation: generation)
     let fitted = host.sizeThatFits(in: CGSize(width: key.width, height: .greatestFiniteMagnitude))
     let height = aligned(fitted.height)
+    #if DEBUG
+      verify(height, of: row)
+    #endif
     heights[row.id] = height
     stale.remove(row.id)
     measurements += 1
     measuringSeconds += CACurrentMediaTime() - start
     return height
   }
+
+  #if DEBUG
+    /// Debug builds with `-TimelineCollectionVerifyMeasurements YES`: every measurement must match a
+    /// fresh sizing host (the reused host must never return a stale size). Off by default, as it
+    /// doubles the cost of measuring.
+    private static let verifiesMeasurements = UserDefaults.standard.bool(forKey: "TimelineCollectionVerifyMeasurements")
+
+    private func verify(_ height: CGFloat, of row: TimelineRowModel) {
+      guard Self.verifiesMeasurements else { return }
+      let fresh = UIHostingController(
+        rootView: CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none))
+      let expected = aligned(fresh.sizeThatFits(in: CGSize(width: key.width, height: .greatestFiniteMagnitude)).height)
+      assert(height == expected, "row \(row.id.rawValue) measured \(height), a fresh host \(expected)")
+    }
+  #endif
 
   private func aligned(_ value: CGFloat) -> CGFloat {
     (value * scale).rounded(.up) / scale
