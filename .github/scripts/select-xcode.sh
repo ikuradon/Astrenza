@@ -11,10 +11,15 @@ preferred="${PREFERRED_XCODE:-}"
 list_xcodes() {
   local app version
   for app in /Applications/Xcode*.app; do
-    [[ -d "$app" ]] || continue
-    version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
-    [[ -n "$version" ]] && echo "$version $app"
+    [[ -d "$app/Contents/Developer" && -f "$app/Contents/Info.plist" ]] || continue
+    if ! version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null)"; then
+      continue
+    fi
+    # Skip bundles without a plain numeric version (e.g. unreadable or malformed plists).
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue
+    echo "$version $app"
   done
+  return 0
 }
 
 all="$(list_xcodes | sort -V)"

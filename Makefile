@@ -10,6 +10,7 @@ DERIVED_DATA ?= DerivedData
 PACKAGE_DIR  ?= Packages/AstrenzaKit
 SWIFT_FORMAT ?= xcrun swift-format
 SWIFTLINT    ?= swiftlint
+# Optional xcresult path for `make test-app`; must not exist yet (xcodebuild refuses to overwrite it).
 RESULT_BUNDLE ?=
 
 FORMAT_PATHS := Astrenza AstrenzaTests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
@@ -37,7 +38,6 @@ build:
 test: test-package test-app
 
 test-app:
-	$(if $(RESULT_BUNDLE),rm -rf '$(RESULT_BUNDLE)')
 	$(XCODEBUILD) $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') test
 
 test-package:

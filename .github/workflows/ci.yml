@@ -61,13 +61,13 @@ jobs:
 
       - name: Test app
         timeout-minutes: 10
-        run: make test-app DESTINATION="$DESTINATION" RESULT_BUNDLE=TestResults.xcresult
+        run: make test-app DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
 
       - name: Upload test results on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TestResults
-          path: TestResults.xcresult
+          path: ${{ runner.temp }}/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           retention-days: 7
           if-no-files-found: ignore
