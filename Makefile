@@ -14,6 +14,8 @@ SWIFTLINT    ?= swiftlint
 RESULT_BUNDLE ?=
 # Optional test filter for `make test-app`, e.g. TEST_ONLY=AstrenzaUITests/TimelineProbeUITests.
 TEST_ONLY ?=
+# Optional test exclusion for `make test-app`, e.g. TEST_SKIP=AstrenzaUITests/TimelineCandidateUITests.
+TEST_SKIP ?=
 
 # Timeline row-stability spike (plan 4.5 d). `make spike-probe` runs the anchor probe in the app on a
 # simulator without XCTest (real drags and flings are skipped); the UI tests read the TIMELINE_*
@@ -25,7 +27,8 @@ TIME_SCALE ?= 1
 FAULT      ?=
 EXPECT     ?= pass
 TIMELINE_ENV := $(foreach var,TIMELINE_IMPL TIMELINE_SEEDS TIMELINE_SCENARIO TIMELINE_TIME_SCALE \
-  TIMELINE_NEGATIVE_SEEDS TIMELINE_STATIC_SEEDS TIMELINE_RESTORE_SEEDS TIMELINE_FAULT_SEEDS PROBE_REPORT_DIR,\
+  TIMELINE_NEGATIVE_SEEDS TIMELINE_STATIC_SEEDS TIMELINE_RESTORE_SEEDS TIMELINE_FAULT_SEEDS TIMELINE_FAULTS \
+  PROBE_REPORT_DIR,\
   $(if $($(var)),TEST_RUNNER_$(var)='$($(var))'))
 
 FORMAT_PATHS := Astrenza AstrenzaTests AstrenzaUITests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
@@ -55,7 +58,8 @@ test: test-package test-app
 # UI tests drive one simulator and read the app's container afterwards, so tests run serially.
 test-app:
 	env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
-	  $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(if $(TEST_ONLY),-only-testing:$(TEST_ONLY)) test
+	  $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(if $(TEST_ONLY),-only-testing:$(TEST_ONLY)) \
+	  $(if $(TEST_SKIP),-skip-testing:$(TEST_SKIP)) test
 
 test-ui:
 	$(MAKE) test-app TEST_ONLY=AstrenzaUITests

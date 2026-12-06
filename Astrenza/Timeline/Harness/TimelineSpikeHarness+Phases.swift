@@ -297,6 +297,11 @@ extension TimelineSpikeHarness {
         phase.inconclusive.append("required but not observed: \(requirement.name)")
       }
     }
+    if record.checksSecondaryAnchor {
+      // Reported with the requirements; a missing secondary already fails the phase (missingAnchor).
+      phase.requirements.append(
+        SpikeRequirement(name: "secondary anchor picked", met: !diagnostics.secondaryUnavailable))
+    }
     if record.kind == .fling {
       phase.excusedSamples = result.excusedSamples.count
       phase.maxEnvelopeWidth = result.maxEnvelopeWidth

@@ -47,6 +47,7 @@ final class TimelineSpikeHarness {
       implementation: configuration.implementation.rawValue, scenario: configuration.scenario.rawValue,
       mode: configuration.mode, timeScale: configuration.timeScale, interactive: configuration.interactive,
       fault: configuration.fault, plannedSeeds: configuration.seeds)
+    report.phaseFilter = configuration.phases.map { $0.sorted { $0.rawValue < $1.rawValue } }
   }
 
   /// Starts the run once the screen is in a window.
@@ -118,7 +119,9 @@ final class TimelineSpikeHarness {
       updateSeed { $0.setupError = error }
       return
     }
-    for step in scenario.steps where configuration.phases?.contains(step.phase) ?? true {
+    let steps = scenario.steps.filter { configuration.phases?.contains($0.phase) ?? true }
+    updateSeed { $0.plannedPhases = steps.map(\.phase) }
+    for step in steps {
       report.currentStep = step.index
       publish()
       let phase = await runStep(step, store: store, seed: seed)

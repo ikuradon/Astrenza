@@ -30,7 +30,10 @@ final class TimelineSmoothnessUITests: XCTestCase {
       "in-process hitch estimate \(String(format: "%.2f", status.hitchMillisecondsPerSecond)) ms/s over "
       + "\(String(format: "%.1f", status.hitchMeasuredSeconds)) s of scrolling (\(implementation))"
     print(message)
+    let mutations = status.soakMutationsWhileScrolling ?? [:]
+    print("mutations applied while scrolling: \(mutations.sorted { $0.key < $1.key })")
     XCTAssertGreaterThan(status.hitchMeasuredSeconds, 0, "no scrolling was measured")
+    XCTAssertGreaterThan(mutations.values.reduce(0, +), 0, "no mutation was applied while the list scrolled")
     #if !targetEnvironment(simulator)
       XCTAssertLessThan(status.hitchMillisecondsPerSecond, 5, message)
     #endif

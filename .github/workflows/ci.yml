@@ -17,9 +17,10 @@ env:
   PREFERRED_XCODE: "27"
   # iOS simulator runtime major version to test against.
   IOS_RUNTIME_MAJOR: "26"
-  # Timeline implementation the anchor probe UI test (testAnchorProbe, 20 seeds, then relaunch restore)
-  # runs on; empty skips it. Set to the implementation chosen by the M1 spike.
+  # Timeline implementation the candidate gate (TimelineCandidateUITests: 20 seeds through the full
+  # scenario, then a cold relaunch restore per seed, judged strictly) runs on; empty skips it.
   TIMELINE_IMPL: ""
+  TIMELINE_SEEDS: "1-20"
   # Optional xcodebuild -only-testing filter for the app test step (empty runs every test).
   TEST_ONLY: ""
 
@@ -48,8 +49,9 @@ jobs:
   build-test:
     name: Build and test
     runs-on: macos-26
-    # Includes the timeline anchor-probe UI tests (negative control, static scenario with real drags
-    # and flings, restore, smoothness smoke check).
+    # Includes the timeline anchor-probe smoke and control UI tests (negative control, static scenario
+    # with real drags and flings, fault matrix, restore control, smoothness smoke check). The candidate
+    # gate runs in its own job.
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -67,8 +69,8 @@ jobs:
         run: make build DESTINATION="$DESTINATION"
 
       - name: Test app
-        timeout-minutes: 35
-        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/ProbeReports" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+        timeout-minutes: 38
+        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/ProbeReports" TEST_SKIP=AstrenzaUITests/TimelineCandidateUITests RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
 
       - name: Collect timeline probe reports
         if: always()
@@ -90,4 +92,45 @@ jobs:
           name: TestResults
           path: ${{ runner.temp }}/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           retention-days: 7
+          if-no-files-found: ignore
+
+  candidate:
+    name: Timeline candidate gate
+    runs-on: macos-26
+    # 20 seeds through the full scenario with real drags and flings, then 20 cold restore launches.
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select Xcode
+        if: env.TIMELINE_IMPL != ''
+        run: .github/scripts/select-xcode.sh
+
+      - name: Pick simulator destination
+        if: env.TIMELINE_IMPL != ''
+        run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
+
+      - name: Build app
+        if: env.TIMELINE_IMPL != ''
+        run: make build DESTINATION="$DESTINATION"
+
+      - name: Candidate gate (UI test)
+        if: env.TIMELINE_IMPL != ''
+        timeout-minutes: 42
+        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/CandidateReports" TEST_ONLY=AstrenzaUITests/TimelineCandidateUITests TIMELINE_IMPL="$TIMELINE_IMPL" TIMELINE_SEEDS="$TIMELINE_SEEDS" RESULT_BUNDLE="$RUNNER_TEMP/CandidateResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+
+      - name: Candidate gate (strict report)
+        if: always() && env.TIMELINE_IMPL != ''
+        run: |
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP/CandidateReports/uitest-probe-$TIMELINE_IMPL.json" "$RUNNER_TEMP/CandidateReports/uitest-restore-$TIMELINE_IMPL-"*.json)
+          python3 scripts/spike-report.py --strict-candidate "$TIMELINE_IMPL" --seeds "$TIMELINE_SEEDS" "${reports[@]}"
+
+      - name: Upload candidate reports
+        if: always() && env.TIMELINE_IMPL != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: CandidateReports
+          path: ${{ runner.temp }}/CandidateReports
+          retention-days: 14
           if-no-files-found: ignore

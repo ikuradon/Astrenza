@@ -15,6 +15,12 @@ struct SpikeStatus: Decodable {
     let sampleIndex: Int
     let inHitchWindow: Bool
     let detectedAtSample: Int?
+    let verdict: String
+  }
+
+  struct Requirement: Decodable {
+    let name: String
+    let met: Bool
   }
 
   struct Phase: Decodable {
@@ -24,28 +30,50 @@ struct SpikeStatus: Decodable {
     let skipped: String?
     let maxDeviation: Double?
     let sampleCount: Int?
+    let coveredFrames: Int?
+    let expectedFrames: Int?
     let travel: Double?
     let failures: [String]
+    let inconclusive: [String]
     let excusedSamples: Int?
     let maxEnvelopeWidth: Double?
+    let handoffs: Int?
     let fault: Fault?
+    let delivered: Bool
+    let requirements: [Requirement]
+    let attempts: [Phase]
+
+    var isInteraction: Bool { kind == "drag" || kind == "fling" }
   }
 
   struct Seed: Decodable {
     let seed: UInt64
     let passed: Bool
     let setupError: String?
+    let plannedPhases: [String]
     let phases: [Phase]
     let restorePending: Bool
+    let coldLaunch: Bool
     let seconds: Double
 
     var maxDeviation: Double { phases.compactMap(\.maxDeviation).max() ?? 0 }
+    /// Inconclusive phases and repeated attempts (reported, never a pass).
+    var inconclusiveCount: Int {
+      phases.filter { $0.status == "inconclusive" }.count + phases.flatMap(\.attempts).count
+    }
   }
 
   struct ObserverOrder: Decodable {
     let samplingAfterCommitVerified: Bool
+    let verifiedDuringScroll: Bool
+    let outOfCycleCommits: Int
+    let displayFramesWithoutUpdate: Int
   }
 
+  let implementation: String
+  let scenario: String
+  let plannedSeeds: [UInt64]
+  let phaseFilter: [String]?
   let state: String
   let request: Request?
   let currentSeed: UInt64?
@@ -56,6 +84,7 @@ struct SpikeStatus: Decodable {
   let hitchMillisecondsPerSecond: Double
   let hitchMeasuredSeconds: Double
   let secondsPerSeed: Double?
+  let soakMutationsWhileScrolling: [String: Int]?
 }
 
 enum SpikeProbeError: Error {
@@ -152,11 +181,71 @@ enum SpikeEnvironment {
     return value
   }
 
+  /// Seeds in `1-20` / `1,4,7` notation, in order.
+  static func seedList(_ seeds: String) -> [UInt64] {
+    seeds.split(separator: ",").flatMap { part -> [UInt64] in
+      let bounds = part.split(separator: "-").compactMap { UInt64($0) }
+      if bounds.count == 2 { return bounds[0] <= bounds[1] ? Array(bounds[0]...bounds[1]) : [] }
+      return bounds
+    }
+  }
+
   /// Number of seeds in `1-20` / `1,4,7` notation.
   static func seedCount(_ seeds: String) -> Int {
-    seeds.split(separator: ",").reduce(0) { total, part in
-      let bounds = part.split(separator: "-").compactMap { Int($0) }
-      return total + (bounds.count == 2 ? max(bounds[1] - bounds[0] + 1, 0) : 1)
+    seedList(seeds).count
+  }
+}
+
+/// Launch arguments, timeouts and messages shared by the probe UI tests.
+enum ProbeRun {
+  static let timeScale = SpikeEnvironment.value("TIMELINE_TIME_SCALE") ?? "1"
+
+  static func arguments(implementation: String, scenario: String, seeds: String) -> [String] {
+    [
+      "-TimelineImplementation", implementation, "-TimelineScenario", scenario, "-TimelineSeeds", seeds,
+      "-TimelineTimeScale", timeScale,
+    ]
+  }
+
+  static func timeout(seeds: String, perSeed: Double) -> TimeInterval {
+    Double(SpikeEnvironment.seedCount(seeds)) * perSeed * max(Double(timeScale) ?? 1, 0.5) + 60
+  }
+
+  static func failures(_ seed: SpikeStatus.Seed) -> String {
+    let lines =
+      [seed.setupError].compactMap { $0 } + seed.phases.flatMap { $0.failures + $0.inconclusive }
+    return lines.prefix(4).joined(separator: "; ")
+  }
+
+  /// Restores one seed's checkpoint in a fresh launch (a cold restore: the only seed of its launch).
+  @MainActor
+  static func coldRestore(
+    implementation: String, seed: UInt64, testCase: XCTestCase
+  ) throws -> SpikeStatus.Seed? {
+    let driver = SpikeProbeDriver(
+      arguments: arguments(implementation: implementation, scenario: "full", seeds: "\(seed)"))
+    driver.launch(extraArguments: [
+      "-TimelineRestore", "YES", "-TimelineReportName", "uitest-restore-\(implementation)-\(seed)",
+    ])
+    defer {
+      driver.attachStatus(to: testCase, name: "restore-\(implementation)-\(seed)-status.json")
+      driver.app.terminate()
     }
+    let restored = try driver.run(until: ["done"], timeout: timeout(seeds: "1", perSeed: 30))
+    XCTAssertEqual(restored.seeds.map(\.seed), [seed], "restore launch of seed \(seed)")
+    return restored.seeds.first
+  }
+
+  /// One line per seed: verdict, max deviation, inconclusive phases and repeated attempts.
+  static func summary(_ status: SpikeStatus, label: String) -> String {
+    let seeds = status.seeds.map { seed in
+      "seed \(seed.seed) \(seed.passed ? "pass" : "FAIL") max \(String(format: "%.2f", seed.maxDeviation)) pt "
+        + "inconclusive \(seed.inconclusiveCount)"
+    }
+    let order = status.observerOrder
+    return "\(label) [\(status.implementation) \(status.scenario)]: \(seeds.joined(separator: "; ")); "
+      + "observer order verified \(order.samplingAfterCommitVerified) during scroll \(order.verifiedDuringScroll), "
+      + "out-of-cycle commits \(order.outOfCycleCommits), display frames without update "
+      + "\(order.displayFramesWithoutUpdate); seconds per seed \(status.secondsPerSeed ?? 0)"
   }
 }
