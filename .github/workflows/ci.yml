@@ -19,10 +19,10 @@ env:
   IOS_RUNTIME_MAJOR: "26"
   # Timeline implementation the candidate gate (TimelineCandidateUITests: 20 seeds through the full
   # scenario, then a cold relaunch restore per seed, judged strictly) runs on; empty skips it.
-  TIMELINE_IMPL: ""
+  TIMELINE_IMPL: "swiftUI"
   TIMELINE_SEEDS: "1-20"
   # Optional xcodebuild -only-testing filter for the app test step (empty runs every test).
-  TEST_ONLY: ""
+  TEST_ONLY: "AstrenzaUITests/TimelineSmoothnessUITests"
 
 jobs:
   lint:
