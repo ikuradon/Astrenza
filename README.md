@@ -1,35 +1,28 @@
 # Astrenza
 
-Astrenza is a [Nostr](https://nostr.com) client for iOS and iPadOS 26 and later, built with SwiftUI.
+Astrenza is a [Nostr](https://nostr.com) client for iPhone, built with SwiftUI for iOS 26 and later.
+It aims for a fast, gesture-driven timeline, multiple accounts and fine-grained mute filters.
 
-The repository currently holds the app skeleton only. Product features land in later changes.
-Planning documents live in [`docs/`](docs/); the v1 plan is [`docs/plan/v1-plan.md`](docs/plan/v1-plan.md).
+## Status
 
-## Requirements
+Early development. The repository holds the app skeleton and the v1 plan
+([`docs/plan/v1-plan.md`](docs/plan/v1-plan.md)); there are no user-facing features yet and no
+released builds.
 
-- Xcode 26.6 or 27.0 (both verified; CI currently uses Xcode 26.6) with the iOS 26 SDK or later
-- An iOS 26.x simulator runtime (verified with iOS 26.5)
-- [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`)
-- `swift-format` ships with Xcode (`xcrun swift-format`)
+## Build
 
-No signing team or provisioning profile is needed for simulator builds.
+Requirements:
 
-## Layout
+- Xcode 26.6 or later with the iOS 26 SDK, and an iOS 26 simulator runtime
+- [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`); `swift-format` ships with Xcode
 
-| Path | Contents |
-| --- | --- |
-| `Astrenza/` | SwiftUI app target |
-| `AstrenzaTests/` | App unit tests (Swift Testing) |
-| `Packages/AstrenzaKit/` | Local Swift package with UI-free modules (`AstrenzaCore`) |
-| `Astrenza.xcodeproj` | Xcode project; folders are file-system synchronized, so new files need no project edits |
-
-## Build, test, lint
+No signing team is needed for simulator builds.
 
 ```sh
-make lint          # swiftlint --strict and swift-format lint --strict
-make format        # apply swift-format and swiftlint autocorrect
-make build         # build the app for the iOS simulator
-make test          # swift test in AstrenzaKit, then app tests on the simulator
+make lint    # SwiftLint and swift-format, both strict
+make build   # build the app for the iOS simulator
+make test    # package tests on macOS, then app tests on the simulator
+make format  # apply swift-format and SwiftLint autocorrect
 ```
 
 The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`. Override it with
@@ -39,14 +32,15 @@ The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`. Overr
 make test DESTINATION='platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
 ```
 
-Package logic can also be tested on macOS directly:
+## Project layout
 
-```sh
-cd Packages/AstrenzaKit && swift test
-```
+| Path | Contents |
+| --- | --- |
+| `Astrenza/` | SwiftUI app target |
+| `AstrenzaTests/` | App unit tests (Swift Testing) |
+| `Packages/AstrenzaKit/` | Local Swift package with UI-free modules |
+| `docs/` | Plans and design decisions |
 
-## CI
+## License
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `make lint`, `swift test` for AstrenzaKit, and the
-app build and tests on a `macos-26` runner. The simulator is picked at run time from the available
-iOS 26.x runtimes.
+[MIT](LICENSE) © 2026 ikuradon

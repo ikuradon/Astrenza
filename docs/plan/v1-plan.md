@@ -1,6 +1,6 @@
 # Astrenza v1 plan
 
-Status: draft for owner review. Product and design choices marked **Decision** are proposals; the owner decides.
+Status: accepted by the owner on 2026-12-06. The owner accepted the recommendations in section 10 as written, chose a free Apple personal team (D18) and made the repository public (D8). Sections that still say **Decision** or show options keep them for the record; the recommendation is what applies. Items marked **PROPOSED, pending owner** are still open.
 
 **UX status:** the owner decided the v1 UX behaviours on 2026-12-06 (section 1.1, requirements UX-1 to UX-7). The exact gesture mapping and all visuals are still **PROPOSED, pending owner**. The skeleton contains none of them. The design is original: Astrenza takes the spirit of a fast, gesture-driven client, not another app's name, look or assets.
 
@@ -171,7 +171,7 @@ Automated checks:
 - **Anchor probe (in process).** In a test build, a `CADisplayLink` observer records the anchored row's frame in window coordinates on every rendered frame. The test fails if the maximum deviation over all frames, transient ones included, exceeds 1 pt. Settling at the end does not count as passing. The same probe checks that reading-position restore after relaunch lands within 1 pt.
 - **Smoothness.** A performance test with `XCTOSSignpostMetric.scrollingAndDecelerationMetric` asserts a hitch time ratio under 5 ms/s during scripted scrolling, with the synthetic late resolves, top inserts and gap loads active during the scroll (not a static list).
 - **Reproducibility.** All randomness comes from a seeded generator. Each run covers N seeds (proposed: 20), and a failure logs its seed.
-- **Where it runs.** The anchor probe runs on the iOS simulator in CI. Hitch numbers are only meaningful on a device, so the smoothness test runs on a physical iPhone (owner's device, which depends on D18), with the simulator result reported only as a smoke check.
+- **Where it runs.** The anchor probe runs on the iOS simulator in CI. Hitch numbers are only meaningful on a device, so the smoothness test is run by hand from Xcode on the owner's iPhone, installed with the free personal team (D18), with the simulator result reported only as a smoke check. CI cannot run device tests.
 
 Decision rule: if both implementations pass, SwiftUI is used. If only the UICollectionView container passes, it is the justified UIKit exception; cells stay SwiftUI. If neither passes within the time box, stop and take options to the owner. The spike report goes to `docs/decisions/`, with measurements for both implementations.
 
@@ -231,7 +231,7 @@ protocol Signer: Sendable {
   - Send `switch_relays` after connecting and follow the relays the signer returns.
   - Bunker relays may be down: show the signer's relays and allow re-pairing. Requests are queued and timed out; the UI shows "waiting for signer" states. On iOS the connection lives only while the app is in the foreground; reconnect on activation. Batch decrypts (DMs, private mutes) are slow over NIP-46, so they are cached once decrypted.
 - NIP-46 signers must support `nip44_encrypt`/`nip44_decrypt`, or NIP-17 DMs and private mutes are unavailable for that account; the UI says so instead of failing silently.
-- **Keychain access group:** decided early, because changing it later means migrating every item. Shared keychain access groups and App Groups need the matching capabilities in the provisioning profile, and what a free (personal team) Apple account provides is limited and should be checked before relying on it (D18). Proposal if the owner has a paid developer account: one shared access group so a future share or notification extension can sign, with items still `ThisDeviceOnly`. Key items are keyed by account pubkey. Nothing secret goes into UserDefaults, SQLite or logs.
+- **Keychain access group:** the owner uses a free personal team (D18), so the app uses its default keychain access group and adds no keychain-sharing or App Group entitlements. No app extension shares keys or data in v1. If a paid account is added later, moving items to a shared access group is a planned migration (read from the old group, write to the new one, delete the old item), tested before release. Items are `ThisDeviceOnly` and keyed by account pubkey. Nothing secret goes into UserDefaults, SQLite or logs.
 - Read-only accounts (npub only) are supported for free by the same abstraction (signer = nil).
 - **Decision (owner): default key handling.** Options: (1) NIP-46 first, local key as an "advanced" option; (2) local key first with Keychain, NIP-46 as an alternative; (3) equal choice on onboarding. Recommendation: (3) with clear copy, because many users already have an `nsec` and iOS has no NIP-55 style signer app ecosystem; NIP-46 bunkers (e.g. nsec.app, Amber via relay) work but add latency.
 
@@ -268,7 +268,7 @@ NIP-17 flow: the message is an unsigned rumor (kind 14) → sealed (kind 13, NIP
 
 PROPOSED, pending owner: labelling legacy NIP-04 threads as less private; offering to publish a kind 10050 list during onboarding; a "message requests" inbox for DMs from people the user does not follow (anyone can gift-wrap a message to anyone, so spam needs a place to go).
 
-Notifications: there is no push server in v1 (no paid services). iOS allows no long-lived WebSocket in the background, and Background App Refresh runs when the OS decides (minutes to hours). So DMs and mentions arrive when the app is open, plus best-effort refresh. **Decision (owner, D10):** recommendation is to accept this limit for v1 and decide on a push relay or notification service later.
+Notifications: there is no push server in v1 (no paid services). iOS allows no long-lived WebSocket in the background, and Background App Refresh runs when the OS decides (minutes to hours). So DMs and mentions arrive when the app is open, plus best-effort refresh. **Decision (owner, D10):** recommendation is to accept this limit for v1 and decide on a push relay or notification service later. Push notifications also need a paid Apple account, which the owner does not have (D18).
 
 ## 8. Zaps — **Decision**
 
@@ -299,8 +299,8 @@ App Store note: in 2023 Apple told Damus that zaps on posts break guideline 3.1.
 | M | Content | Exit criteria |
 | --- | --- | --- |
 | M0 | Skeleton: app + test targets, local package, lint/format, CI | Builds, launches on iOS 26.5 simulator, CI green |
-| M1 | Timeline row-stability spike (section 4.5 d), before any feature work. NostrKit + NostrCrypto (events, NIP-19, BIP-340, NIP-44 vectors) may run in parallel because they touch no UI | Anchor probe passes for the chosen implementation over all seeds (V1-7) and the device hitch test passes; spike report and UIKit decision in `docs/decisions/`; all vectors pass |
-| M2 | RelayPool, Store, read-only account (npub), home timeline built on the M1 container, with the 4.5 layout policy, resume position (UX-2) and gap load-more (UX-3), reorderable tabs (UX-6), profiles, threads, NIP-05 | V1-1, V1-2, V1-7 on device with real relays |
+| M1 | Timeline row-stability spike (section 4.5 d), before any feature work. NostrKit + NostrCrypto (events, NIP-19, BIP-340, NIP-44 vectors) may run in parallel because they touch no UI | Anchor probe passes for the chosen implementation over all seeds (V1-7) in simulator CI, and the hitch test passes on the owner's iPhone (manual run); spike report and UIKit decision in `docs/decisions/`; all vectors pass |
+| M2 | RelayPool, Store, read-only account (npub), home timeline built on the M1 container, with the 4.5 layout policy, resume position (UX-2) and gap load-more (UX-3), reorderable tabs (UX-6), profiles, threads, NIP-05 | V1-1, V1-2, V1-7 with real relays: simulator in CI, timings on the owner's iPhone (manual run) |
 | M3 | LocalKeySigner, compose/post/reply/repost/react, follow, NIP-65 editor, outbox writes, swipe actions (UX-1) and long-press quick actions (UX-7) | Events accepted by relays; contact list safety test |
 | M4 | Multiple accounts with fast switching (UX-5), NIP-51 mute list + fine-grained local mutes (UX-4) | V1-3, V1-4 |
 | M5 | NIP-46 RemoteSigner | Bunker and nostrconnect flows against at least two signers chosen at M5 start; `get_public_key`, `secret` check, `auth_url` and `switch_relays` covered by tests |
@@ -312,6 +312,8 @@ M5-M7 can run in parallel after M4 since they touch separate modules.
 
 ## 10. Other decisions for the owner
 
+Owner, 2026-12-06: the recommendations below are accepted as written, except D18 (free personal team) and D8 (public repository), which are updated in place.
+
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
 | D1 | Indentation | 2 spaces (swift-format default) / 4 spaces (Xcode default, Apple sample code) | 2 spaces (current default in the skeleton) |
@@ -321,7 +323,7 @@ M5-M7 can run in parallel after M4 since they touch separate modules.
 | D5 | Key handling default | NIP-46 first / local first / equal | Equal choice at onboarding |
 | D6 | SQLite access | GRDB.swift (mature, MIT, observation built in) / own thin `sqlite3` wrapper / SwiftData | GRDB.swift; SwiftData lacks the control over indexes and batch writes the timeline needs |
 | D7 | secp256k1 | `swift-secp256k1` (21-DOT-DEV, wraps libsecp256k1) / vendored libsecp256k1 | `swift-secp256k1` |
-| D8 | CI cost | GitHub-hosted macOS runners on a private repo consume the free minutes quota at a 10x multiplier | Keep CI lean (cancel superseded runs, timeouts); later move pure-Swift package tests to Linux (possible because the package uses `swift-crypto`, not CryptoKit) |
+| D8 | CI cost | Decided: the repository is public, and GitHub-hosted runners (macOS included) are free for public repositories | Run the full CI (lint, package tests, app build and tests) on every pull request and push to `main`; keep timeouts and cancel superseded runs so failures surface fast, not to save minutes. Linux jobs for the pure-Swift package stay an option for speed |
 | D9 | Bundle id | `io.github.ikuradon.astrenza` placeholder | Owner to confirm before any signing |
 | D10 | Background delivery | Accept foreground-only DMs/mentions in v1 / plan a push service | Accept for v1 (section 7) |
 | D11 | Local mute filters sync | Device-local / private NIP-51 items | Device-local in v1 (section 6) |
@@ -331,7 +333,7 @@ M5-M7 can run in parallel after M4 since they touch separate modules.
 | D15 | Media upload | Out of v1 (paste URLs only) / NIP-96 or Blossom to a free server the user picks | Out of v1; avoids choosing or paying for a provider |
 | D16 | Deletion (NIP-09 kind 5) | In v1 / out | In v1: small, and users expect to delete their own posts |
 | D17 | Relay connections across accounts | Shared socket per relay / per account | Per account (section 5.2) |
-| D18 | Apple developer account | Paid account / free personal team | Owner states which; it decides keychain sharing, App Groups and how long a device install lasts (free personal-team installs expire after a few days) |
+| D18 | Apple developer account | Decided: free personal team, no paid account | Simulator first: CI and all automated tests run on the simulator. Device runs are manual installs from Xcode, which expire after a few days and must be reinstalled. No App Groups, keychain sharing, push notifications or other capabilities that need a paid account; no app extensions in v1. Nothing is distributed (no TestFlight or App Store) |
 
 ## 11. Risks
 
@@ -344,11 +346,10 @@ M5-M7 can run in parallel after M4 since they touch separate modules.
 | NIP-46 latency and iOS background suspension | Slow or failed signing | Foreground-only connection, queue with timeouts, decrypt cache |
 | DMs without push | Missed messages | Clear UX; background refresh best-effort; push service is a later decision |
 | Store growth | Disk, launch time | Retention policy and compaction |
-| Keychain access group changed after release | Every key needs migrating | Decide in M0/M1 (section 5.5) |
+| Keychain access group changed after release | Every key needs migrating | Default app access group under D18; a later move to a shared group is a tested migration (section 5.5) |
 | GitHub Actions macOS runner may not carry Xcode 27 or the iOS 26.5 simulator | CI red for tooling, not code | CI selects Xcode and simulator dynamically and prints what it found; project avoids Xcode-27-only project features |
-| Private repo CI minutes | Paused CI | Lean workflows (D8) |
 | App Store policy on zaps | Distribution | Out of scope for v1; revisit before any distribution |
-| No paid developer account | Device installs expire; some capabilities unavailable | D18 before M2 device testing |
+| Free personal team only (D18) | Device installs expire after a few days; capabilities that need a paid account are unavailable; device performance is checked by hand, not in CI | Simulator-first testing in CI; manual device runs for timing criteria; design avoids paid-only capabilities |
 | DM spam (anyone can gift-wrap to anyone) | Noisy inbox | Message requests for non-follows (PROPOSED), mutes apply to DMs |
 | NWC secret leaked from a compromised device | Wallet funds spent up to the connection's budget | Keychain `ThisDeviceOnly`, recommend wallet-side budgets, easy revoke |
 | NIP-46 bunker relays unavailable | Cannot sign | Show signer relays, `switch_relays`, re-pair flow |
