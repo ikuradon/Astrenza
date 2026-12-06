@@ -176,7 +176,10 @@ private struct FlingWalker {
     if state.index == point.index - 1 {
       let predicted = state.displacement * pow(decay, interval)
       predictedY = lastY + predicted
-      if abs(predicted) > evaluator.killThreshold && abs(point.displacement) < 0.05 {
+      // Killed momentum is judged on the smoothed velocity: a single pixel-aligned displacement can read
+      // 0.67 pt for a true 0.4 pt per frame, and the next frame then legitimately shows no movement.
+      let expected = state.velocity * interval * pow(decay, interval)
+      if abs(expected) > evaluator.killThreshold && abs(point.displacement) < 0.05 {
         context.fail(.momentumKilled, anchor: "top", sample: point.index)
       }
     } else {
