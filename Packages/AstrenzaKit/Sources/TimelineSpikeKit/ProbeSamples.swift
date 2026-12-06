@@ -276,6 +276,10 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   case heightChangeOnUnjudgedSample
   /// Fling: the deceleration could not be connected to the finger-locked motion before the lift.
   case unresolvedOnset
+  /// Fling: the touches skipped a frame shortly before the lift (the finger stood still for a frame while
+  /// touching, then caught up), so the scroll view's release velocity is not measured on the same
+  /// motion the probe saw.
+  case touchGapBeforeLift
   /// Drag or fling: the list's pan gesture recognizer never began (the gesture was not delivered).
   case gestureNotDelivered
 
@@ -283,7 +287,7 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   public var isInconclusive: Bool {
     switch self {
     case .handoffWithoutBridge, .unevaluableHitchWindow, .heightChangeOnUnjudgedSample, .unresolvedOnset,
-      .gestureNotDelivered:
+      .touchGapBeforeLift, .gestureNotDelivered:
       true
     default: false
     }
