@@ -122,8 +122,14 @@ final class TimelineSpikeHarness {
       return
     }
     let startID = store.rows[min(scenario.startRowIndex, store.rows.count - 1)].id
-    if let error = await jump(store, to: TimelineAnchor(rowID: startID, offset: 0)) {
-      updateSeed { $0.setupError = error }
+    // Unmeasured setup: a lazy list can land near the row on a cold start; the jump is repeated.
+    var setupError: String?
+    for _ in 0..<3 {
+      setupError = await jump(store, to: TimelineAnchor(rowID: startID, offset: 0))
+      if setupError == nil { break }
+    }
+    if let setupError {
+      updateSeed { $0.setupError = setupError }
       return
     }
     let steps = scenario.steps.filter { configuration.phases?.contains($0.phase) ?? true }
