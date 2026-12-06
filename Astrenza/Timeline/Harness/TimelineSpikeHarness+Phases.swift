@@ -3,7 +3,7 @@ import SwiftUI
 import TimelineSpikeKit
 import UIKit
 
-/// Scenario steps: timed phases, scripted scroll, real interactions and fault injection.
+/// Scenario steps: timed phases, scripted scroll and real interactions (faults: `+Faults`).
 extension TimelineSpikeHarness {
   /// Attempts of one real interaction. A delivered attempt that failed is final; an attempt that was not
   /// delivered or was inconclusive (for example a height change in a hitch window) is repeated.
@@ -242,9 +242,8 @@ extension TimelineSpikeHarness {
     }
   }
 
-  /// Inside a hitch window a fault may hide in the envelope, an inconclusive attempt does not judge it,
-  /// and a phase may fail earlier for another reason without reaching it: inject again in the next
-  /// interaction so the seed also has an injection that the per-frame check sees.
+  /// A fault hidden in a hitch window, in an inconclusive attempt, or behind an earlier failure is
+  /// injected again in the next interaction, so the seed has one that the per-frame check sees.
   private func rearmFaultIfHidden(_ phase: SpikePhaseReport, seed: UInt64) {
     guard let fault = phase.fault,
       fault.inHitchWindow || phase.status == .inconclusive || fault.detectedAtSample == nil
@@ -359,44 +358,5 @@ extension TimelineSpikeHarness {
       previous = sample.topAnchor
     }
     return total
-  }
-
-  // MARK: Fault injection
-
-  /// Shifts the list's scroll view content (its layer's sublayer transform) for one commit, for the rest
-  /// of the seed, or (coverage) in a commit outside the UI update cycle. The probe must see it through
-  /// the marker presentation geometry.
-  func injectFault(_ fault: SpikeFault) {
-    guard let window = probe.window, let viewport,
-      let scrollView = ProbeGeometry.listScrollView(in: window, viewport: viewport)
-    else {
-      report.notes.append("fault injection: no list scroll view found")
-      return
-    }
-    let layer = scrollView.layer
-    let original = layer.sublayerTransform
-    let shifted = CATransform3DTranslate(original, 0, CGFloat(fault.points), 0)
-    faultInjected = true
-    let reset = { layer.sublayerTransform = original }
-    switch fault.kind {
-    case .transient:
-      layer.sublayerTransform = shifted
-      probe.faultArmed = true
-      probe.afterNextSample = reset
-    case .permanent:
-      layer.sublayerTransform = shifted
-      probe.faultArmed = true
-      if faultReset == nil { faultReset = reset }
-    case .coverage:
-      // After this update's sample: shift and commit outside the update cycle; undo in the next update.
-      probe.afterNextSample = { [weak self] in
-        DispatchQueue.main.async {
-          layer.sublayerTransform = shifted
-          self?.probe.faultArmed = true
-          CATransaction.flush()
-          self?.pendingFrameAction = reset
-        }
-      }
-    }
   }
 }
