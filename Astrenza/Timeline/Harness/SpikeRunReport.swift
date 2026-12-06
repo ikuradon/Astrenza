@@ -126,10 +126,13 @@ struct SpikePhaseReport: Codable, Sendable {
   var maxEnvelopeWidth: Double?
   /// Anchor handoffs judged through a bridge row.
   var handoffs: Int?
+  /// Fling: first sample after the lift, and the decay factor per millisecond it was judged with.
+  var liftIndex: Int?
+  var decayPerMillisecond: Double?
   /// Fault injected in this phase, if any.
   var fault: SpikePhaseFault?
   /// Drag and fling: the gesture reached the list (its pan gesture recognizer began).
-  var delivered: Bool?
+  var delivered = false
   var gesture: GestureRecord?
   /// What the phase had to exercise (mutations applied and observed), and whether it did.
   var requirements: [SpikeRequirement] = []

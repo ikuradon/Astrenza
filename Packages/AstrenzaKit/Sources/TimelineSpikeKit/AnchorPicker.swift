@@ -9,30 +9,26 @@ public enum DecayCalibration {
   /// slope over pairs of intervals at least `minimumSpan` ms apart. Per-frame ratios do not work:
   /// displacements are pixel aligned, so consecutive frames often repeat and their ratio is exactly 1.
   ///
-  /// Uses intervals of the same anchor, in the fling's direction, with |d| >= `minimumDisplacement`.
-  /// Excluded: the lift interval (sample 0 to 1, see `FlingJudge`), intervals touching a sample with a
-  /// height change, and hitch-window samples (`FlingJudge.excusedSamples`). `nil` when fewer than five
-  /// intervals qualify or no pair spans `minimumSpan`.
+  /// Uses chain intervals (`positions`, continuous across handoffs) in the fling's direction with
+  /// |d| >= `minimumDisplacement`. Excluded: intervals with an excused sample (hitch window) at either
+  /// end, intervals touching a sample with a layout change, and intervals with a missing position. `nil`
+  /// when fewer than five intervals qualify or no pair spans `minimumSpan`.
   public static func calibrate(
-    samples: [ProbeSample], minimumDisplacement: Double = 1.0, minimumSpan: Double = 150
+    timestamps: [Double], positions: [Double?], excused: [Bool], changed: [Bool], minimumDisplacement: Double = 1.0,
+    minimumSpan: Double = 150
   ) -> Double? {
-    let excused = FlingJudge.excusedSamples(timestamps: samples.map(\.timestamp))
     var points: [(time: Double, logSpeed: Double)] = []
     var direction: Double?
-    for index in samples.indices.dropFirst(2) where !excused[index] {
-      let sample = samples[index]
-      let previous = samples[index - 1]
-      guard let anchor = sample.topAnchor, let minY = anchor.minY, let last = previous.topAnchor,
-        let lastY = last.minY, last.rowID == anchor.rowID, !sample.heightChangeApplied,
-        !previous.heightChangeApplied
+    for index in timestamps.indices.dropFirst() where !excused[index] && !excused[index - 1] {
+      guard let now = positions[index], let before = positions[index - 1], !changed[index], !changed[index - 1]
       else { continue }
-      let displacement = minY - lastY
-      let elapsedMs = (sample.timestamp - previous.timestamp) * 1_000
+      let displacement = now - before
+      let elapsedMs = (timestamps[index] - timestamps[index - 1]) * 1_000
       guard abs(displacement) >= minimumDisplacement, elapsedMs > 0 else { continue }
       let sign: Double = displacement > 0 ? 1 : -1
       if direction == nil { direction = sign }
       guard sign == direction else { continue }
-      points.append(((sample.timestamp + previous.timestamp) * 500, log(abs(displacement) / elapsedMs)))
+      points.append(((timestamps[index] + timestamps[index - 1]) * 500, log(abs(displacement) / elapsedMs)))
     }
     guard points.count >= 5 else { return nil }
     var slopes: [Double] = []
@@ -44,6 +40,15 @@ public enum DecayCalibration {
     guard !slopes.isEmpty else { return nil }
     slopes.sort()
     return exp(slopes[slopes.count / 2])
+  }
+
+  /// Same-anchor calibration of plain samples (one pinned anchor, no handoffs), for tests and tools.
+  public static func calibrate(samples: [ProbeSample]) -> Double? {
+    let positions = samples.map { $0.topAnchor?.minY }
+    return calibrate(
+      timestamps: samples.map(\.timestamp), positions: positions,
+      excused: FlingJudge.excusedSamples(timestamps: samples.map(\.timestamp)),
+      changed: samples.map { $0.heightChangeApplied || !$0.changedRows.isEmpty })
   }
 }
 

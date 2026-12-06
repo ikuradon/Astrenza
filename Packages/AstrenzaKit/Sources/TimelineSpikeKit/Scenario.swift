@@ -243,6 +243,19 @@ public struct SpikeScenario: Hashable, Sendable {
     return builder.steps
   }
 
+  /// Top inserts over about 4 s: offsets (scaled) and the unscaled span.
+  private static func topInserts(
+    timeScale: Double, using generator: inout SeededGenerator
+  ) -> (inserts: [TopInsert], seconds: Double) {
+    var inserts: [TopInsert] = []
+    var offset = 0.0
+    while offset < 4 {
+      offset += generator.double(in: 0.2...1.2)
+      inserts.append(TopInsert(offset: offset * timeScale, count: generator.int(in: 1...5)))
+    }
+    return (inserts, offset)
+  }
+
   private static func fullSteps(timeScale: Double, using generator: inout SeededGenerator) -> [ScenarioStep] {
     var builder = StepBuilder(timeScale: timeScale)
     func growthAbove(_ count: Int, within seconds: Double) -> [GrowthInjection] {
@@ -268,13 +281,8 @@ public struct SpikeScenario: Hashable, Sendable {
     // Growth inside the viewport, below the top anchor: only the top anchor is held.
     builder.add(.hold, .resolves, seconds: 2, growth: .belowTopAnchor, inject: growthInside(2, within: 1.5))
 
-    var inserts: [TopInsert] = []
-    var offset = 0.0
-    while offset < 4 {
-      offset += generator.double(in: 0.2...1.2)
-      inserts.append(TopInsert(offset: offset * timeScale, count: generator.int(in: 1...5)))
-    }
-    builder.add(.topInserts(inserts), .topInserts, seconds: offset + 0.5, growth: .aboveAnchors)
+    let (inserts, insertSeconds) = topInserts(timeScale: timeScale, using: &generator)
+    builder.add(.topInserts(inserts), .topInserts, seconds: insertSeconds + 0.5, growth: .aboveAnchors)
 
     builder.add(.expand(.belowTopAnchor(rows: generator.int(in: 1...2))), .expandBelowAnchor, seconds: 1, growth: .none)
 

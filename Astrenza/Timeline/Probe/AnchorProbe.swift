@@ -17,8 +17,6 @@ import UIKit
 ///   handoff frame through a bridge row seen in both frames.
 @MainActor
 final class AnchorProbe {
-  /// Points beyond the viewport edge before an observed rect counts as having left it.
-  static let handoffMargin = 2.0
   /// Displacement per frame below which the anchor counts as not moving.
   static let motionThreshold = 0.05
 
@@ -103,7 +101,8 @@ final class AnchorProbe {
     let activities =
       CFRunLoopActivity.beforeTimers.rawValue | CFRunLoopActivity.beforeSources.rawValue
       | CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue
-    let backstop = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activities, true, ProbeRunLoopOrder.backstop) {
+    let backstop = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activities, true, ProbeRunLoopOrder.backstop)
+    {
       [weak self] _, _ in
       MainActor.assumeIsolated { self?.backstopFired() }
     }
@@ -170,23 +169,16 @@ final class AnchorProbe {
   func endPhase(savedAnchorMinY: Double? = nil) -> (record: ProbePhaseRecord, diagnostics: ProbePhaseDiagnostics)? {
     guard var phase else { return nil }
     self.phase = nil
-    var decay: Double?
     var liftIndex: Int?
-    if phase.spec.kind == .fling {
-      let liftFrame = phase.gesture?.liftFrame
-      liftIndex = phase.samples.firstIndex { sample in liftFrame.map { sample.frame >= $0 } ?? !sample.touching }
-      let decelerating = liftIndex.map { Array(phase.samples[$0...]) } ?? []
-      decay = DecayCalibration.calibrate(samples: decelerating)
-      if decay == nil {
-        decay = DecayCalibration.nominal
-        phase.diagnostics.decayIsNominal = true
-      }
+    if phase.spec.kind == .fling, let liftFrame = phase.gesture?.liftFrame {
+      // The decay factor is calibrated by the evaluator from the phase's chain.
+      liftIndex = phase.samples.firstIndex { $0.frame >= liftFrame }
     }
     var record = ProbePhaseRecord(
       stepIndex: phase.spec.stepIndex, kind: phase.spec.kind, checksSecondaryAnchor: phase.spec.checksSecondaryAnchor,
       viewport: phase.spec.viewport.probeViewport, expectedFrames: phase.expectedFrames,
       coveredFrames: phase.coveredFrames, samples: phase.samples, savedAnchorMinY: savedAnchorMinY,
-      decayPerMillisecond: decay, framesWithoutSample: phase.framesWithoutSample, gesture: phase.gesture,
+      framesWithoutSample: phase.framesWithoutSample, gesture: phase.gesture,
       liftIndex: liftIndex)
     if phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
       // Required but not found: recorded as missing, so the phase cannot pass.
@@ -194,15 +186,6 @@ final class AnchorProbe {
       record = record.withMissingSecondary()
     }
     return (record, phase.diagnostics)
-  }
-
-  /// The top anchor right now, picked with the binding rule (for checkpoints and setup checks).
-  func currentTopAnchor(viewport: TimelineViewport) -> (rowID: TimelineRowID, offset: Double, minY: Double)? {
-    guard let window,
-      let picked = AnchorPicker.topAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY))
-    else { return nil }
-    return (picked.frame.rowID, picked.offset, picked.frame.minY)
   }
 
   // MARK: Display link and UI updates
@@ -265,12 +248,8 @@ final class AnchorProbe {
       handOver(&phase, in: window)
     }
     let top = phase.topID.map { ProbeGeometry.observe($0, in: window, reference: phase.lastTopY) }
-    if kind.allowsRepick, let top {
-      let outside = top.minY.map { minY in
-        minY + top.height < Double(viewport.minY) - Self.handoffMargin
-          || minY > Double(viewport.maxY) + Self.handoffMargin
-      }
-      if outside ?? true { phase.handoffPending = true }
+    if kind.allowsRepick, let top, AnchorHandoff.allowsHandoff(after: top, viewport: viewport.probeViewport) {
+      phase.handoffPending = true
     }
     let secondary = phase.secondaryID.map { ProbeGeometry.observe($0, in: window, reference: phase.lastSecondaryY) }
     let rows = ProbeGeometry.rowObservations(in: window, viewport: viewport, order: rowOrder)
@@ -278,6 +257,8 @@ final class AnchorProbe {
     let intended = outOfCycle ? 0 : pendingIntendedDelta
     let layoutChanged = outOfCycle ? false : pendingLayoutChange
     let changedRows = outOfCycle ? [] : pendingChangedRows
+    let changedOrders = changedRows.compactMap(rowOrder)
+    let anchorOrders = phase.pinnedIDs.compactMap { id in rowOrder(id).map { RowOrder(rowID: id, order: $0) } }
     if !outOfCycle {
       pendingIntendedDelta = 0
       pendingLayoutChange = false
@@ -295,7 +276,8 @@ final class AnchorProbe {
       ProbeSample(
         timestamp: updateTimestamp, topAnchor: top, secondaryAnchor: secondary, intendedScrollDelta: intended,
         fingerY: finger.fingerY.map(Double.init), heightChangeApplied: layoutChanged, frame: updateIndex,
-        outOfCycle: outOfCycle, touching: finger.isTouching, rows: rows, changedRows: changedRows))
+        outOfCycle: outOfCycle, touching: finger.isTouching, rows: rows, changedRows: changedRows,
+        changedOrders: changedOrders, anchorOrders: anchorOrders))
   }
 
   /// The pinned top anchor was observed outside the viewport (or off screen) at the previous sample:
@@ -309,8 +291,45 @@ final class AnchorProbe {
       picked.frame.rowID != phase.topID
     else { return }
     phase.topID = picked.frame.rowID
+    phase.pinnedIDs.append(picked.frame.rowID)
     phase.lastTopY = picked.frame.minY
     phase.diagnostics.repicks += 1
+  }
+
+  private func pick(_ phase: inout ActivePhase, in window: UIWindow) {
+    let viewport = phase.spec.viewport
+    let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
+    if let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(viewport.rulerY)) {
+      phase.topID = picked.frame.rowID
+      phase.pinnedIDs.append(picked.frame.rowID)
+      phase.lastTopY = picked.frame.minY
+    }
+    if phase.spec.checksSecondaryAnchor,
+      let secondary = AnchorPicker.secondaryAnchor(
+        rows: rows, viewport: viewport.probeViewport, excluding: phase.topID)
+    {
+      phase.secondaryID = secondary.rowID
+      phase.lastSecondaryY = secondary.minY
+    }
+  }
+}
+
+/// The top anchor picked with the binding rule at one moment.
+struct ProbeTopAnchor {
+  let rowID: TimelineRowID
+  /// Row top minus the ruler.
+  let offset: Double
+  let minY: Double
+}
+
+extension AnchorProbe {
+  /// The top anchor right now, picked with the binding rule (for checkpoints and setup checks).
+  func currentTopAnchor(viewport: TimelineViewport) -> ProbeTopAnchor? {
+    guard let window,
+      let picked = AnchorPicker.topAnchor(
+        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY))
+    else { return nil }
+    return ProbeTopAnchor(rowID: picked.frame.rowID, offset: picked.offset, minY: picked.frame.minY)
   }
 
   private func recordDiagnostics(_ phase: inout ActivePhase, top: AnchorObservation?, in window: UIWindow) {
@@ -321,22 +340,6 @@ final class AnchorProbe {
     if let marker = ProbeGeometry.shownMarkers(for: top.rowID, in: window).first {
       let model = Double(ProbeGeometry.modelFrame(of: marker, in: window).minY)
       phase.diagnostics.maxPresentationModelGap = max(phase.diagnostics.maxPresentationModelGap, abs(model - minY))
-    }
-  }
-
-  private func pick(_ phase: inout ActivePhase, in window: UIWindow) {
-    let viewport = phase.spec.viewport
-    let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
-    if let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(viewport.rulerY)) {
-      phase.topID = picked.frame.rowID
-      phase.lastTopY = picked.frame.minY
-    }
-    if phase.spec.checksSecondaryAnchor,
-      let secondary = AnchorPicker.secondaryAnchor(
-        rows: rows, viewport: viewport.probeViewport, excluding: phase.topID)
-    {
-      phase.secondaryID = secondary.rowID
-      phase.lastSecondaryY = secondary.minY
     }
   }
 }
@@ -352,7 +355,8 @@ extension ProbePhaseRecord {
         timestamp: sample.timestamp, topAnchor: sample.topAnchor, secondaryAnchor: missing,
         intendedScrollDelta: sample.intendedScrollDelta, fingerY: sample.fingerY,
         heightChangeApplied: sample.heightChangeApplied, frame: sample.frame, outOfCycle: sample.outOfCycle,
-        touching: sample.touching, rows: sample.rows, changedRows: sample.changedRows)
+        touching: sample.touching, rows: sample.rows, changedRows: sample.changedRows,
+        changedOrders: sample.changedOrders, anchorOrders: sample.anchorOrders)
     }
     return ProbePhaseRecord(
       stepIndex: stepIndex, kind: kind, checksSecondaryAnchor: true, viewport: viewport,

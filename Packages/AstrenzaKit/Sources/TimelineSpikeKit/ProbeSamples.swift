@@ -39,21 +39,32 @@ public struct RowObservation: Hashable, Sendable, Codable {
   }
 }
 
+/// A row's index in the store at one sample (relative order only).
+public struct RowOrder: Hashable, Sendable, Codable {
+  public let rowID: TimelineRowID
+  public let order: Int
+
+  public init(rowID: TimelineRowID, order: Int) {
+    self.rowID = rowID
+    self.order = order
+  }
+}
+
 /// One probe sample: what one Core Animation commit put on screen.
 public struct ProbeSample: Hashable, Sendable, Codable {
   /// Model time of the UI update that committed (seconds, `CACurrentMediaTime` base).
-  public let timestamp: Double
+  public var timestamp: Double
   /// The pinned top anchor. `nil` means the probe had no anchor at all (always a failure).
-  public let topAnchor: AnchorObservation?
+  public var topAnchor: AnchorObservation?
   /// The pinned secondary mid-viewport anchor, in phases that check it.
-  public let secondaryAnchor: AnchorObservation?
+  public var secondaryAnchor: AnchorObservation?
   /// Scroll requested through the scripted-scroll contract since the previous sample, points
   /// (positive = content moves up).
-  public let intendedScrollDelta: Double
+  public var intendedScrollDelta: Double
   /// Finger y in window coordinates from the passive gesture observer (last known position).
-  public let fingerY: Double?
+  public var fingerY: Double?
   /// A height change or insert was applied in this frame (excluded from decay calibration).
-  public let heightChangeApplied: Bool
+  public var heightChangeApplied: Bool
   /// Index of the UI update (frame) the sample belongs to.
   public var frame: Int
   /// Taken by the backstop observer after a commit outside the UI update cycle (a second commit in the
@@ -65,11 +76,17 @@ public struct ProbeSample: Hashable, Sendable, Codable {
   public var rows: [RowObservation]
   /// Rows whose layout changed in this frame's batch (height changes, inserts, removals).
   public var changedRows: [TimelineRowID]
+  /// Store order, at this sample, of the changed rows still in the store (height changes and inserts).
+  public var changedOrders: [Int]
+  /// Store order, at this sample, of every anchor pinned so far in the phase (on screen or not), so a
+  /// bridge row can be proven rigid with an anchor that is not on screen.
+  public var anchorOrders: [RowOrder]
 
   public init(
     timestamp: Double, topAnchor: AnchorObservation?, secondaryAnchor: AnchorObservation? = nil,
     intendedScrollDelta: Double = 0, fingerY: Double? = nil, heightChangeApplied: Bool = false, frame: Int? = nil,
-    outOfCycle: Bool = false, touching: Bool = false, rows: [RowObservation] = [], changedRows: [TimelineRowID] = []
+    outOfCycle: Bool = false, touching: Bool = false, rows: [RowObservation] = [], changedRows: [TimelineRowID] = [],
+    changedOrders: [Int] = [], anchorOrders: [RowOrder] = []
   ) {
     self.timestamp = timestamp
     self.topAnchor = topAnchor
@@ -82,6 +99,42 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     self.touching = touching
     self.rows = rows
     self.changedRows = changedRows
+    self.changedOrders = changedOrders
+    self.anchorOrders = anchorOrders
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case timestamp, topAnchor, secondaryAnchor, intendedScrollDelta, fingerY, heightChangeApplied, frame, outOfCycle
+    case touching, rows, changedRows, changedOrders, anchorOrders
+  }
+
+  /// Fields added after the first reports decode with their defaults, so older reports replay.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    timestamp = try container.decode(Double.self, forKey: .timestamp)
+    topAnchor = try container.decodeIfPresent(AnchorObservation.self, forKey: .topAnchor)
+    secondaryAnchor = try container.decodeIfPresent(AnchorObservation.self, forKey: .secondaryAnchor)
+    intendedScrollDelta = try container.decodeIfPresent(Double.self, forKey: .intendedScrollDelta) ?? 0
+    fingerY = try container.decodeIfPresent(Double.self, forKey: .fingerY)
+    heightChangeApplied = try container.decodeIfPresent(Bool.self, forKey: .heightChangeApplied) ?? false
+    frame = try container.decodeIfPresent(Int.self, forKey: .frame) ?? Int((timestamp * 1_000_000).rounded())
+    outOfCycle = try container.decodeIfPresent(Bool.self, forKey: .outOfCycle) ?? false
+    touching = try container.decodeIfPresent(Bool.self, forKey: .touching) ?? false
+    rows = try container.decodeIfPresent([RowObservation].self, forKey: .rows) ?? []
+    changedRows = try container.decodeIfPresent([TimelineRowID].self, forKey: .changedRows) ?? []
+    changedOrders = try container.decodeIfPresent([Int].self, forKey: .changedOrders) ?? []
+    anchorOrders = try container.decodeIfPresent([RowOrder].self, forKey: .anchorOrders) ?? []
+  }
+
+  /// Store order of `rowID` at this sample: from the anchor orders or the observed rows.
+  public func order(of rowID: TimelineRowID) -> Int? {
+    anchorOrders.first { $0.rowID == rowID }?.order ?? rows.first { $0.rowID == rowID }?.order
+  }
+
+  /// The single on-screen observation of `rowID` (`nil` when not on screen or shown more than once).
+  public func uniqueRow(_ rowID: TimelineRowID) -> RowObservation? {
+    let matches = rows.filter { $0.rowID == rowID }
+    return matches.count == 1 ? matches[0] : nil
   }
 
   /// The observation of `rowID` in this sample: an anchor or one of the rows.
@@ -147,7 +200,8 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
   public let samples: [ProbeSample]
   /// Relaunch restore only: the saved anchor's window y (ruler + saved offset).
   public let savedAnchorMinY: Double?
-  /// Fling only: deceleration factor per millisecond, calibrated per run (nominal 0.998).
+  /// Fling only: deceleration factor per millisecond. `nil` (the probe's default) calibrates it from the
+  /// phase (`DecayCalibration`); tests may fix it.
   public let decayPerMillisecond: Double?
   /// Display frames in which the display link fired without a sampled commit after it (0 when the probe
   /// accounted for every frame).
@@ -273,6 +327,8 @@ public struct ProbePhaseResult: Hashable, Sendable, Codable {
   public var maxEnvelopeWidth = 0.0
   /// Samples at which the anchor was handed over to a new row, each judged through a bridge row.
   public var handoffs: [Int] = []
+  /// Fling: the decay factor per millisecond the phase was judged with (calibrated from the phase).
+  public var decayPerMillisecond: Double?
 
   public var verdict: ProbeVerdict {
     if !failures.isEmpty { return .failed }

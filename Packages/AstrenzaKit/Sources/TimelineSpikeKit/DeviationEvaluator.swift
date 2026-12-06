@@ -44,7 +44,8 @@ public struct DeviationEvaluator: Sendable {
       stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
       expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures,
       inconclusive: context.inconclusive, excusedSamples: context.excusedSamples,
-      maxEnvelopeWidth: context.maxEnvelopeWidth, handoffs: context.handoffs)
+      maxEnvelopeWidth: context.maxEnvelopeWidth, handoffs: context.handoffs,
+      decayPerMillisecond: context.decayPerMillisecond)
   }
 
   // MARK: Presence
@@ -92,115 +93,141 @@ public struct DeviationEvaluator: Sendable {
     }
   }
 
-  // MARK: Scripted scroll: |y - (y0 - sum of intended deltas)|
+  // MARK: Scripted scroll: chain motion = -(sum of intended deltas)
 
   private func evaluateScripted(_ context: inout PhaseContext) {
-    var pinned: TimelineRowID?
-    var predicted: Double?
-    var height = 0.0
+    let chain = buildChain(&context)
+    context.handoffs = chain.handoffs
+    var base: Double?
+    var intended = 0.0
     for (index, sample) in context.phase.samples.enumerated() {
-      // Advance the prediction by this sample's intended delta before looking at the observation.
-      predicted = predicted.map { $0 - sample.intendedScrollDelta }
-      guard let observation = sample.topAnchor else {
-        context.fail(.missingAnchor, anchor: "top", sample: index)
+      guard let position = chain.positions[index] else {
+        base = nil
         continue
       }
-      if let pinnedID = pinned, pinnedID != observation.rowID {
-        if let predictedY = predicted, context.phase.viewport.isVisible(minY: predictedY, height: height) {
-          context.fail(.illegalRepick, anchor: "top", sample: index)
-          return
-        }
-        predicted = nil
-      }
-      pinned = observation.rowID
-      guard let minY = present(observation, &context, label: "top", sample: index) else { continue }
-      height = observation.height
-      guard let predictedY = predicted else {
-        predicted = minY
+      guard let start = base, !chain.startsSegment(index) else {
+        base = position
+        intended = 0
         continue
       }
-      checkScrollingPosition(
-        &context, observedY: minY, predictedY: predictedY, height: height, sample: index)
+      intended += sample.intendedScrollDelta
+      context.record(abs(position - start + intended), threshold: threshold, anchor: "top", sample: index)
     }
   }
 
-  // MARK: Real drag: anchor.minY - fingerY constant once the content follows the finger (`FingerLock`)
+  // MARK: Real drag
 
   private func evaluateDrag(_ context: inout PhaseContext) {
-    var pinned: TimelineRowID?
-    var lock = FingerLock()
-    var height = 0.0
+    let chain = buildChain(&context)
+    context.handoffs = chain.handoffs
+    judgeFingerLocked(&context, chain: chain, range: context.phase.samples.indices)
+  }
+
+  /// Finger-locked samples of a real drag (and of a fling before its lift), against the independent
+  /// finger and the list's own pan gesture recognizer (see `FingerLock`):
+  /// - Until the pan began the content must be still. From the update in which it began until the
+  ///   content follows, the observed displacement is judged against `FingerLock.expectedDisplacements`
+  ///   (the nearer of the two references; content lagging behind the pan or moving early deviates).
+  /// - Lock at content follow: the first displacement is judged the same way; from there on
+  ///   `anchor - finger` stays at the lock offset. When the two references disagree by more than the
+  ///   threshold, a layout change in that sample is not judged frame by frame (inconclusive).
+  /// - The finger travelling `FingerLock.maximumSlop` or more from touch-down while the content is still
+  ///   fails, also when the content starts later.
+  /// - A gesture the list's recognizer never began is not delivered: inconclusive (the interaction is
+  ///   repeated), and the content must still not move.
+  func judgeFingerLocked(_ context: inout PhaseContext, chain: AnchorChain, range: Range<Int>) {
+    let samples = context.phase.samples
+    let gesture = context.phase.gesture
+    let touchDown = gesture?.touchDownFingerY ?? samples.first?.fingerY
+    let pan = touchDown == nil ? nil : panReference(gesture)
+    if pan == nil { context.fail(.gestureNotDelivered, anchor: "top", sample: nil) }
+    var start: Double?
+    var offset: Double?
+    var following = false
     var reportedNotFollowing = false
-    for (index, sample) in context.phase.samples.enumerated() {
-      guard let fingerY = sample.fingerY else {
+    for index in range {
+      guard let finger = samples[index].fingerY else {
         context.fail(.missingFinger, anchor: "top", sample: index)
         continue
       }
-      guard let observation = sample.topAnchor else {
-        context.fail(.missingAnchor, anchor: "top", sample: index)
+      guard let position = chain.positions[index] else { continue }
+      guard let base = start, !chain.startsSegment(index) else {
+        start = position
+        // After a break, a drag that was already following re-locks on the new segment.
+        offset = following ? position - finger : nil
         continue
       }
-      if let pinnedID = pinned, pinnedID != observation.rowID {
-        if let predictedY = lock.predictedY(fingerY: fingerY),
-          context.phase.viewport.isVisible(minY: predictedY, height: height)
-        {
-          context.fail(.illegalRepick, anchor: "top", sample: index)
-          return
-        }
-        lock.repick()
+      if let offset {
+        context.record(abs(position - (finger + offset)), threshold: threshold, anchor: "top", sample: index)
+        continue
       }
-      pinned = observation.rowID
-      guard let minY = present(observation, &context, label: "top", sample: index) else { continue }
-      height = observation.height
-      switch lock.update(minY: minY, fingerY: fingerY) {
-      case .waiting(let fingerTravel):
-        if abs(fingerTravel) > FingerLock.maximumSlop && !reportedNotFollowing {
+      var expected = [0.0]
+      if let pan, let touchDown, samples[index].frame >= pan.frame {
+        expected = FingerLock.expectedDisplacements(finger: finger, touchDown: touchDown, panBegan: pan.y)
+      }
+      let moved = position - base
+      let deviation = expected.map { abs(moved - $0) }.min() ?? 0
+      context.record(deviation, threshold: threshold, anchor: "top", sample: index)
+      let ambiguous = (expected.max() ?? 0) - (expected.min() ?? 0) > threshold
+      let sample = samples[index]
+      if ambiguous && (sample.heightChangeApplied || !sample.changedRows.isEmpty) {
+        // The two references disagree: a layout change here cannot be judged frame by frame.
+        context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index)
+      }
+      if abs(moved) > FingerLock.stillTolerance {
+        offset = position - finger
+        following = true
+      } else {
+        if let touchDown, abs(finger - touchDown) >= FingerLock.maximumSlop, !reportedNotFollowing {
           reportedNotFollowing = true
           context.fail(.contentDidNotFollowFinger, anchor: "top", sample: index)
         }
-      case .locked(let leadExcess):
-        context.record(leadExcess, threshold: threshold, anchor: "top", sample: index)
-      case .tracking(let predictedY):
-        checkScrollingPosition(&context, observedY: minY, predictedY: predictedY, height: height, sample: index)
       }
     }
   }
 
-  /// Shared scroll check: deviation from the predicted position, and an observed exit is never
-  /// excused while the predicted position is still visible.
-  func checkScrollingPosition(
-    _ context: inout PhaseContext, observedY: Double, predictedY: Double, height: Double, sample: Int
-  ) {
-    let viewport = context.phase.viewport
-    if !viewport.isVisible(minY: observedY, height: height) && viewport.isVisible(minY: predictedY, height: height) {
-      context.fail(.observedExitWhilePredictedVisible, anchor: "top", sample: sample)
-    }
-    context.record(abs(observedY - predictedY), threshold: threshold, anchor: "top", sample: sample)
+  /// The frame the list's pan began in and the finger position then; `nil` when it never began.
+  private func panReference(_ gesture: GestureRecord?) -> (frame: Int, y: Double)? {
+    guard let gesture, gesture.panBegan, let frame = gesture.panBeganFrame, let y = gesture.panBeganFingerY
+    else { return nil }
+    return (frame, y)
   }
 
   // MARK: Relaunch restore
 
+  /// A blank or hidden timeline (no row visible in the viewport) may show first. The first sample that
+  /// presents any timeline content must show the saved row at the saved position (within the
+  /// threshold); from there on the saved row must stay there.
   private func evaluateRestore(_ context: inout PhaseContext) {
     guard let saved = context.phase.savedAnchorMinY else {
       context.fail(.anchorNeverAppeared, anchor: "top", sample: nil)
       return
     }
-    var appeared = false
+    var presented = false
     for (index, sample) in context.phase.samples.enumerated() {
-      guard let observation = sample.topAnchor, observation.minY != nil, observation.height > 0 else {
-        // Before the first appearance a missing anchor is expected; afterwards it is a failure.
-        if appeared { _ = present(sample.topAnchor, &context, label: "top", sample: index) }
+      let content = sample.rows.contains(where: \.visible)
+      let observation = sample.topAnchor
+      let shown = observation.flatMap { $0.minY != nil && $0.height > 0 ? $0 : nil }
+      if !presented {
+        guard content || shown != nil else { continue }
+        presented = true
+        guard let shown, let minY = shown.minY,
+          context.phase.viewport.isVisible(minY: minY, height: shown.height)
+        else {
+          context.fail(.restoreShowedOtherContentFirst, anchor: "top", sample: index)
+          return
+        }
+        let deviation = abs(minY - saved)
+        if deviation > threshold {
+          context.fail(.restoreAppearedAtWrongPosition(points: deviation), anchor: "top", sample: index)
+        }
+        context.record(deviation, threshold: threshold, anchor: "top", sample: index)
         continue
       }
-      guard let minY = observation.minY else { continue }
-      let deviation = abs(minY - saved)
-      if !appeared && deviation > threshold {
-        context.fail(.restoreAppearedAtWrongPosition(points: deviation), anchor: "top", sample: index)
-      }
-      appeared = true
-      context.record(deviation, threshold: threshold, anchor: "top", sample: index)
+      guard let minY = present(observation, &context, label: "top", sample: index) else { continue }
+      context.record(abs(minY - saved), threshold: threshold, anchor: "top", sample: index)
     }
-    if !appeared { context.fail(.anchorNeverAppeared, anchor: "top", sample: nil) }
+    if !presented { context.fail(.anchorNeverAppeared, anchor: "top", sample: nil) }
   }
 }
 
@@ -213,6 +240,7 @@ struct PhaseContext {
   var excusedSamples: [Int] = []
   var maxEnvelopeWidth = 0.0
   var handoffs: [Int] = []
+  var decayPerMillisecond: Double?
 
   /// Records a failure, or (for an inconclusive reason) why the phase cannot be judged.
   mutating func fail(_ reason: ProbeFailureReason, anchor: String, sample: Int?) {

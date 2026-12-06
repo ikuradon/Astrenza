@@ -1,21 +1,27 @@
 import Foundation
 
-/// Fling (deceleration after a real lift) judged against an exponential decay with factor `k` per
+/// Fling: a real drag, the lift, and the deceleration after it, judged on the anchor chain
+/// (`AnchorChain`, continuous across handoffs) against an exponential decay with factor `k` per
 /// millisecond (calibrated per phase).
 ///
-/// - Sample 0 is taken at the lift. Motion onset, the first interval in which the anchor moves, is not
-///   a decay step: right after the lift it still carries the last finger movement (the lift is delivered
-///   before the commit with that movement), and a deceleration that starts a few frames after the lift
-///   starts mid-frame. The model seeds from the interval after the onset; until the onset the anchor is
-///   still.
+/// - Before the lift the content is finger-locked (`DeviationEvaluator.judgeFingerLocked`).
+/// - Onset: the deceleration starts from the chain position at the lift sample with the velocity the
+///   list's pan gesture recognizer reported at its end (`GestureRecord.liftVelocity`), measured from the
+///   finger and therefore independent of the content and of any height change. The first post-lift
+///   samples are judged against that trajectory, so a jump at the onset cannot be absorbed into the
+///   model. Without that velocity the onset is unresolved (inconclusive).
 /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
 /// - Hitch windows: an interval longer than `lateFactor` x the phase's median frame interval is late. A
 ///   scroll view then lags at the late frame and catches up over the next frames, so the late sample and
 ///   the next `windowLength - 1` samples are excused from the per-frame check. Each excused sample must
 ///   lie inside the envelope between the last on-time position and the decay trajectory extrapolated
 ///   from it, widened by the threshold on both sides, and must not move against the deceleration. The
-///   first sample after the window is judged by its position against that trajectory (in the stopping
-///   range, where the per-frame check allows a stop, against the envelope), and the model then re-seeds. More than `maximumExcusedFraction` excused samples fails the phase.
+///   trajectory needs a valid motion estimate from judged on-time samples before the window (the onset
+///   velocity, or `velocitySpan` of on-time history); without one the window is unevaluable
+///   (inconclusive). The first on-time sample after the window is judged by its position against that
+///   trajectory (in the stopping range against the envelope), and the model then re-seeds.
+/// - Every excused sample counts against `maximumExcusedFraction`. A height change on an excused sample
+///   is not judged frame by frame: the phase is inconclusive (and the interaction repeated).
 enum FlingJudge {
   static let lateFactor = 1.5
   static let windowLength = 3
@@ -28,14 +34,61 @@ enum FlingJudge {
   static let velocitySpan = 0.05
   static let velocitySpanLimit = 0.12
 
+  /// Onset fit: on-time samples within this many seconds after the lift, at least this many.
+  static let onsetSpan = 0.2
+  static let minimumOnsetSamples = 4
+
+  /// Distance travelled after `elapsedMs` per unit initial velocity (points per ms) under the decay.
+  static func decayShape(elapsedMs: Double, decay: Double) -> Double {
+    guard elapsedMs > 0 else { return 0 }
+    return decay < 1 ? (1 - pow(decay, elapsedMs)) / -log(decay) : elapsedMs
+  }
+
+  /// Excused samples of a fling from the lift on (`from`): each late sample by interval with the next
+  /// `windowLength - 1` samples (as before), and each stall (`stalled`) with the next `windowLength`
+  /// samples: the sample after a stall is the one the previous sampler saw late. Windows chain.
+  static func excusedSamples(samples: [ProbeSample], chain: AnchorChain, from lift: Int, killThreshold: Double)
+    -> [Bool]
+  {
+    var excused = Array(repeating: false, count: samples.count)
+    let late = excusedSamples(timestamps: samples[lift...].map(\.timestamp))
+    for (offset, isExcused) in late.enumerated() where isExcused { excused[lift + offset] = true }
+    for index in (lift + 1)..<samples.count
+    where stalled(samples: samples, chain: chain, index: index, killThreshold: killThreshold) {
+      for window in index...min(index + windowLength, samples.count - 1) { excused[window] = true }
+    }
+    excused[lift] = false
+    return excused
+  }
+
+  /// A UI update in which the list rendered nothing new while it was moving: every row on screen at
+  /// exactly its previous position, no layout change, and the list moved more than `killThreshold` per
+  /// frame on average over the three intervals before. The previous sampler did not see such updates at
+  /// all (no commit, so the next sample came late and opened a hitch window); the probe now samples them,
+  /// and they open the same hitch window themselves.
+  static func stalled(samples: [ProbeSample], chain: AnchorChain, index: Int, killThreshold: Double) -> Bool {
+    guard index >= 4 else { return false }
+    let sample = samples[index]
+    let previous = samples[index - 1]
+    guard !sample.rows.isEmpty, sample.rows == previous.rows, sample.changedRows.isEmpty,
+      !sample.heightChangeApplied, sample.topAnchor == previous.topAnchor
+    else { return false }
+    var moved = 0.0
+    for earlier in (index - 3)..<index {
+      guard let now = chain.positions[earlier], let before = chain.positions[earlier - 1] else { return false }
+      moved += abs(now - before)
+    }
+    return moved / 3 > killThreshold
+  }
+
   /// Median interval between samples, seconds (the phase's frame duration).
   static func medianInterval(timestamps: [Double]) -> Double {
     let intervals = zip(timestamps.dropFirst(), timestamps).map { $0 - $1 }.sorted()
     return intervals.isEmpty ? 0 : intervals[intervals.count / 2]
   }
 
-  /// Which samples are excused: a late sample and the `windowLength - 1` samples after it. Sample 0
-  /// (the lift) has no interval and is never excused.
+  /// Which samples are excused: a late sample and the `windowLength - 1` samples after it. Sample 0 has
+  /// no interval and is never excused.
   static func excusedSamples(timestamps: [Double]) -> [Bool] {
     guard timestamps.count > 2 else { return Array(repeating: false, count: timestamps.count) }
     let intervals = zip(timestamps.dropFirst(), timestamps).map { $0 - $1 }
@@ -57,6 +110,8 @@ struct FlingState {
   var time: Double
   var velocity: Double
   var displacement: Double
+  /// The velocity is a valid independent estimate (onset velocity, or `velocitySpan` of judged history).
+  var validVelocity: Bool
 
   /// Position on the decay trajectory at `time` (exponential velocity decay with `decay` per ms).
   func trajectory(at time: Double, decay: Double) -> Double {
@@ -68,30 +123,118 @@ struct FlingState {
 
 extension DeviationEvaluator {
   func evaluateFling(_ context: inout PhaseContext) {
-    guard let decay = context.phase.decayPerMillisecond else {
+    let samples = context.phase.samples
+    let chain = buildChain(&context)
+    context.handoffs = chain.handoffs
+    guard context.phase.gesture?.panBegan == true, let lift = context.phase.liftIndex, lift < samples.count, lift > 0
+    else {
+      // Not delivered to the list, or the lift was never seen inside the phase: judged as a drag only
+      // (the content must not move without the gesture), never a pass.
+      judgeFingerLocked(&context, chain: chain, range: samples.indices)
+      if context.phase.gesture?.panBegan == true { context.fail(.unresolvedOnset, anchor: "top", sample: nil) }
+      return
+    }
+    judgeFingerLocked(&context, chain: chain, range: 0..<lift)
+    let excused = FlingJudge.excusedSamples(samples: samples, chain: chain, from: lift, killThreshold: killThreshold)
+    // Every excused sample counts, whether or not the rest of the phase can be judged.
+    let judged = samples.count - lift - 1
+    let excusedCount = excused[(lift + 1)...].filter { $0 }.count
+    if Double(excusedCount) > FlingJudge.maximumExcusedFraction * Double(judged) {
+      context.fail(.tooManyExcusedSamples(excused: excusedCount, judged: judged), anchor: "top", sample: nil)
+    }
+    let calibrated = DecayCalibration.calibrate(
+      timestamps: samples[lift...].map(\.timestamp), positions: Array(chain.positions[lift...]),
+      excused: Array(excused[lift...]),
+      changed: samples[lift...].map { $0.heightChangeApplied || !$0.changedRows.isEmpty })
+    guard let decay = context.phase.decayPerMillisecond ?? calibrated else {
       context.fail(.missingDecayFactor, anchor: "top", sample: nil)
       return
     }
-    let samples = context.phase.samples
-    let timestamps = samples.map(\.timestamp)
-    var walker = FlingWalker(
-      evaluator: self, decay: decay, excused: FlingJudge.excusedSamples(timestamps: timestamps),
-      frameMs: FlingJudge.medianInterval(timestamps: timestamps) * 1_000)
-    for (index, sample) in samples.enumerated() where index >= context.phase.liftIndex ?? 0 {
-      guard walker.step(&context, index: index, sample: sample) else { return }
+    context.decayPerMillisecond = decay
+    let frameMs = FlingJudge.medianInterval(timestamps: samples[lift...].map(\.timestamp)) * 1_000
+    guard let onset = resolveOnset(&context, chain: chain, lift: lift, excused: excused, decay: decay) else { return }
+    var walker = FlingWalker(evaluator: self, decay: decay, excused: excused, frameMs: frameMs)
+    walker.start(lift: lift, y: onset.y, time: samples[lift].timestamp, velocity: onset.velocity)
+    for index in (lift + 1)..<samples.count {
+      walker.step(&context, index: index, chain: chain)
     }
     if let last = walker.lastDisplacement, abs(last) > stopThreshold {
       context.fail(.decelerationDidNotFinish, anchor: "top", sample: samples.count - 1)
     }
-    let judged = samples.count - 1
-    if Double(context.excusedSamples.count) > FlingJudge.maximumExcusedFraction * Double(judged) {
-      context.fail(
-        .tooManyExcusedSamples(excused: context.excusedSamples.count, judged: judged), anchor: "top", sample: nil)
+  }
+
+  /// The deceleration starts at the lift sample from the finger-locked position (the list follows the
+  /// finger until the lift; `judgeFingerLocked` holds `anchor - finger` constant) with an initial velocity
+  /// fitted with the start fixed at that sample's time. The fit uses the on-time samples of the first
+  /// `FlingJudge.onsetSpan` seconds, before the first height change when at least
+  /// `FlingJudge.minimumOnsetSamples` qualify (then the velocity is independent of the mutation), and
+  /// every on-time sample of that span must lie on the fitted trajectory. With the start and its position
+  /// fixed, a jump at the onset cannot be absorbed by the velocity (see `FlingJudge`).
+  ///
+  /// The lift sample must be finger-locked. When it is not and the lift event preceded the previous UI
+  /// update (the list started decelerating before the lift sample, at a time the probe cannot see), the
+  /// onset is unresolved (inconclusive); otherwise the lift sample's deviation is judged.
+  private func resolveOnset(
+    _ context: inout PhaseContext, chain: AnchorChain, lift: Int, excused: [Bool], decay: Double
+  ) -> (y: Double, velocity: Double)? {
+    let samples = context.phase.samples
+    guard let y = chain.positions[lift], !chain.startsSegment(lift), let finger = samples[lift].fingerY,
+      let offset = fingerOffset(chain: chain, samples: samples, before: lift)
+    else {
+      context.fail(.unresolvedOnset, anchor: "top", sample: lift)
+      return nil
     }
+    let liftDeviation = y - (finger + offset)
+    if abs(liftDeviation) > threshold {
+      let liftTime = context.phase.gesture?.liftTime ?? samples[lift].timestamp
+      if liftTime < samples[lift - 1].timestamp {
+        context.fail(.unresolvedOnset, anchor: "top", sample: lift)
+        return nil
+      }
+    }
+    context.record(abs(liftDeviation), threshold: threshold, anchor: "top", sample: lift)
+    let start = samples[lift].timestamp
+    let window = ((lift + 1)..<samples.count).filter { index in
+      !excused[index] && chain.positions[index] != nil && samples[index].timestamp - start <= FlingJudge.onsetSpan
+    }
+    let firstChange = window.first { samples[$0].heightChangeApplied || !samples[$0].changedRows.isEmpty }
+    let clean = window.filter { index in firstChange.map { index < $0 } ?? true }
+    let fitted = clean.count >= FlingJudge.minimumOnsetSamples ? clean : window
+    guard fitted.count >= FlingJudge.minimumOnsetSamples else {
+      context.fail(.unresolvedOnset, anchor: "top", sample: lift)
+      return nil
+    }
+    let shape = { (index: Int) in
+      FlingJudge.decayShape(elapsedMs: (samples[index].timestamp - start) * 1_000, decay: decay)
+    }
+    let numerator = fitted.reduce(0.0) { $0 + shape($1) * ((chain.positions[$1] ?? y) - y) }
+    let denominator = fitted.reduce(0.0) { $0 + shape($1) * shape($1) }
+    guard denominator > 0 else {
+      context.fail(.unresolvedOnset, anchor: "top", sample: lift)
+      return nil
+    }
+    let velocity = numerator / denominator
+    for index in window {
+      guard let position = chain.positions[index] else { continue }
+      context.record(abs(position - (y + velocity * shape(index))), threshold: threshold, anchor: "top", sample: index)
+    }
+    return (y, velocity)
+  }
+
+  /// `anchor - finger` once the content follows the finger (the last finger-locked sample before `index`).
+  private func fingerOffset(chain: AnchorChain, samples: [ProbeSample], before index: Int) -> Double? {
+    guard let start = chain.positions[0] else { return nil }
+    for candidate in stride(from: index - 1, through: 0, by: -1) {
+      guard let position = chain.positions[candidate], let finger = samples[candidate].fingerY else { continue }
+      if abs(position - start) > FingerLock.stillTolerance || chain.startsSegment(candidate) {
+        return position - finger
+      }
+    }
+    return nil
   }
 }
 
-/// One observed position of the pinned anchor and its displacement since the previous sample.
+/// One chain position and its displacement since the previous sample.
 private struct FlingPoint {
   let index: Int
   let time: Double
@@ -99,83 +242,67 @@ private struct FlingPoint {
   let displacement: Double
 }
 
-/// Walks a fling phase sample by sample (see `FlingJudge`).
+/// Walks the deceleration sample by sample (see `FlingJudge`).
 private struct FlingWalker {
   let evaluator: DeviationEvaluator
   let decay: Double
   let excused: [Bool]
   let frameMs: Double
-  var pinned: TimelineRowID?
-  var height = 0.0
-  /// First usable position (the lift sample, or the first sample after an early re-pick).
-  var origin: Double?
   var previous: (y: Double, time: Double)?
   var state: FlingState?
-  /// Excused samples before the model was seeded, judged once it is.
-  var pending: [FlingPoint] = []
-  /// Recent on-time points of the pinned anchor, for the trajectory velocity.
+  /// Recent on-time points, for the trajectory velocity.
   var history: [FlingPoint] = []
   var lastDisplacement: Double?
-  /// The pinned anchor was re-picked: the next position of the new anchor becomes the base.
-  var rebase = false
-  /// The anchor has moved since the lift (motion onset seen).
-  var moving = false
 
-  /// Returns `false` when evaluation of the phase must stop.
-  mutating func step(_ context: inout PhaseContext, index: Int, sample: ProbeSample) -> Bool {
-    guard let observation = sample.topAnchor else {
-      context.fail(.missingAnchor, anchor: "top", sample: index)
-      return true
+  /// Seeds the model at the lift sample with the onset velocity (points per millisecond).
+  mutating func start(lift: Int, y: Double, time: Double, velocity: Double) {
+    state = FlingState(
+      index: lift, y: y, time: time, velocity: velocity, displacement: velocity * frameMs, validVelocity: true)
+    previous = (y, time)
+  }
+
+  mutating func step(_ context: inout PhaseContext, index: Int, chain: AnchorChain) {
+    let sample = context.phase.samples[index]
+    let changed = sample.heightChangeApplied || !sample.changedRows.isEmpty
+    guard let y = chain.positions[index] else {
+      previous = nil
+      return
     }
-    if let pinnedID = pinned, pinnedID != observation.rowID {
-      guard repick(context.phase.viewport, time: sample.timestamp) else {
-        context.fail(.illegalRepick, anchor: "top", sample: index)
-        return false
-      }
+    defer { previous = (y, sample.timestamp) }
+    guard let last = previous, !chain.startsSegment(index) else {
+      // Broken chain (already inconclusive): keep the velocity, re-base the position.
+      rebase(y: y, time: sample.timestamp, index: index)
+      if changed { context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index) }
+      return
     }
-    pinned = observation.rowID
-    guard let minY = evaluator.present(observation, &context, label: "top", sample: index) else { return true }
-    height = observation.height
-    defer { previous = (minY, sample.timestamp) }
-    guard let last = previous, !rebase else {
-      startBase(index: index, time: sample.timestamp, y: minY)
-      return true
-    }
-    let point = FlingPoint(index: index, time: sample.timestamp, y: minY, displacement: minY - last.y)
+    let point = FlingPoint(index: index, time: sample.timestamp, y: y, displacement: y - last.y)
     lastDisplacement = point.displacement
-    if index < excused.count && excused[index] {
+    if excused[index] {
+      if changed { context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index) }
       judgeExcused(&context, point)
     } else if let state {
       judgeOnTime(&context, point, state: state, lastY: last.y, interval: (point.time - last.time) * 1_000)
-    } else if !moving {
-      moving = abs(point.displacement) > FlingJudge.reversalTolerance
-    } else {
-      seed(&context, point, interval: (point.time - last.time) * 1_000)
     }
-    return true
   }
 
-  /// First position of the phase or of a re-picked anchor.
-  private mutating func startBase(index: Int, time: Double, y: Double) {
-    rebase = false
+  private mutating func rebase(y: Double, time: Double, index: Int) {
     history = []
-    if state != nil {
-      state?.y = y
-      state?.time = time
-      state?.index = index
-    } else {
-      origin = y
-    }
+    guard let state else { return }
+    let elapsed = (time - state.time) * 1_000
+    self.state = FlingState(
+      index: index, y: y, time: time, velocity: state.velocity * pow(decay, elapsed),
+      displacement: state.displacement * pow(decay, elapsed), validVelocity: false)
   }
 
-  /// Regular frame: per-frame decay; first sample after a hitch window: position on the trajectory.
+  /// Regular frame: per-frame decay; the first frame after the lift and the first sample after a hitch
+  /// window: position on the trajectory.
   private mutating func judgeOnTime(
     _ context: inout PhaseContext, _ point: FlingPoint, state: FlingState, lastY: Double, interval: Double
   ) {
     let predictedY: Double
-    if state.index == point.index - 1 {
-      let predicted = state.displacement * pow(decay, interval)
-      predictedY = lastY + predicted
+    let onset = state.index == point.index - 1 && history.isEmpty
+    if state.index == point.index - 1 && !onset {
+      predictedY = lastY + state.displacement * pow(decay, interval)
       // Killed momentum is judged on the smoothed velocity: a single pixel-aligned displacement can read
       // 0.67 pt for a true 0.4 pt per frame, and the next frame then legitimately shows no movement.
       let expected = state.velocity * interval * pow(decay, interval)
@@ -184,7 +311,7 @@ private struct FlingWalker {
       }
     } else {
       predictedY = state.trajectory(at: point.time, decay: decay)
-      if abs(state.velocity) * frameMs < evaluator.killThreshold {
+      if !onset && abs(state.velocity) * frameMs < evaluator.killThreshold {
         // Stopping range (where the per-frame check allows a stop): the list may have stopped anywhere
         // along the trajectory during the hitch.
         judgeEnvelope(&context, point, from: state.y, to: predictedY, direction: state.velocity)
@@ -192,41 +319,36 @@ private struct FlingWalker {
         return
       }
     }
-    evaluator.checkScrollingPosition(
-      &context, observedY: point.y, predictedY: predictedY, height: height, sample: point.index)
+    context.record(abs(point.y - predictedY), threshold: evaluator.threshold, anchor: "top", sample: point.index)
     self.state = onTimeState(point, interval: interval)
   }
 
   /// State at an on-time point. The velocity comes from the on-time history over `velocitySpan` when
-  /// available (exponential decay integrated back), otherwise from the last interval.
+  /// available (exponential decay integrated back), otherwise from the last interval (not valid for an
+  /// envelope).
   private mutating func onTimeState(_ point: FlingPoint, interval: Double) -> FlingState {
     history.removeAll { point.time - $0.time > FlingJudge.velocitySpanLimit }
-    var state = FlingState(point, interval: interval)
-    if let earlier = history.last(where: { point.time - $0.time >= FlingJudge.velocitySpan }) {
+    var state = FlingState(
+      index: point.index, y: point.y, time: point.time, velocity: point.displacement / max(interval, 1e-9),
+      displacement: point.displacement, validVelocity: false)
+    if let earlier = history.last(where: { point.time - $0.time >= FlingJudge.velocitySpan - 1e-6 }) {
       let span = (point.time - earlier.time) * 1_000
       let moved = point.y - earlier.y
       state.velocity = decay < 1 ? moved * -log(decay) / (pow(decay, -span) - 1) : moved / span
+      state.validVelocity = true
+    } else if let current = self.state, current.validVelocity {
+      // Until the history spans `velocitySpan`: the onset velocity (decayed) is still the estimate.
+      state.velocity = current.velocity * pow(decay, (point.time - current.time) * 1_000)
+      state.validVelocity = true
     }
     history.append(point)
     return state
   }
 
-  /// The first on-time interval after the lift seeds the model; excused samples before it are judged
-  /// against the envelope between the origin and this sample.
-  private mutating func seed(_ context: inout PhaseContext, _ point: FlingPoint, interval: Double) {
-    state = onTimeState(point, interval: interval)
-    if let origin {
-      for item in pending {
-        judgeEnvelope(&context, item, from: origin, to: point.y, direction: point.displacement)
-      }
-    }
-    pending = []
-  }
-
   private mutating func judgeExcused(_ context: inout PhaseContext, _ point: FlingPoint) {
     context.excusedSamples.append(point.index)
-    guard let state else {
-      pending.append(point)
+    guard let state, state.validVelocity else {
+      context.fail(.unevaluableHitchWindow, anchor: "top", sample: point.index)
       return
     }
     judgeEnvelope(
@@ -246,29 +368,5 @@ private struct FlingWalker {
     if direction != 0 && point.displacement * (direction > 0 ? 1 : -1) < -FlingJudge.reversalTolerance {
       context.fail(.motionReversed, anchor: "top", sample: point.index)
     }
-  }
-
-  /// The pinned anchor changed. Allowed only once its predicted position has left the viewport; the
-  /// velocity (shared by all rows) carries over to the new anchor, whose position becomes the base.
-  private mutating func repick(_ viewport: ProbeViewport, time: Double) -> Bool {
-    if let state {
-      let predictedY = state.trajectory(at: time, decay: decay)
-      if viewport.isVisible(minY: predictedY, height: height) { return false }
-      let elapsed = (time - state.time) * 1_000
-      self.state?.velocity = state.velocity * pow(decay, elapsed)
-      self.state?.displacement = state.displacement * pow(decay, elapsed)
-    } else {
-      pending = []
-    }
-    rebase = true
-    return true
-  }
-}
-
-extension FlingState {
-  fileprivate init(_ point: FlingPoint, interval: Double) {
-    self.init(
-      index: point.index, y: point.y, time: point.time, velocity: point.displacement / max(interval, 1e-9),
-      displacement: point.displacement)
   }
 }
