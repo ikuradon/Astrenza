@@ -1,0 +1,392 @@
+import SwiftUI
+import TimelineSpikeKit
+
+/// Called when a row first appears, so its resolves start (environment, set by `TimelineListView`).
+struct TimelineRowActivation: Sendable {
+  let handler: @MainActor @Sendable (TimelineRowID) -> Void
+
+  static let none = TimelineRowActivation { _ in }
+}
+
+extension EnvironmentValues {
+  @Entry var timelineRowActivation = TimelineRowActivation.none
+}
+
+/// The shared timeline row. Implements the plan 4.5(a) layout policy: every part reserves its space
+/// before it resolves, so only user-started expands and deliberately unclamped growth change height.
+/// Every list implementation uses this view unchanged.
+struct TimelineRowView: View {
+  let row: TimelineRowModel
+  @Environment(\.timelineRowActivation) private var activation
+
+  var body: some View {
+    let state = row.state
+    content(state)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
+      .padding(.bottom, CGFloat(state.extraHeight))
+      .overlay(alignment: .bottom) {
+        // Deliberately unclamped growth (a "missed case"); drawn so it is visible while testing.
+        if state.extraHeight > 0 {
+          Rectangle().fill(Color.orange.opacity(0.15)).frame(height: CGFloat(state.extraHeight))
+        }
+      }
+      .opacity(state.isDimmedByMute ? 0.35 : 1)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(TimelineRowMarker(rowID: row.id))
+      .onAppear { activation.handler(row.id) }
+  }
+
+  @ViewBuilder
+  private func content(_ state: RowResolveState) -> some View {
+    switch row.event.kind {
+    case .gap:
+      GapRowContent()
+    case .note, .repost:
+      HStack(alignment: .top, spacing: 10) {
+        AvatarView(resolved: state.isResolved(.authorProfile), seed: row.event.author.id)
+        VStack(alignment: .leading, spacing: 6) {
+          NameLine(author: row.event.author, state: state)
+          NoteContent(event: row.event, state: state)
+          ActionBar(counts: state.counts)
+        }
+      }
+    }
+  }
+}
+
+// MARK: - Fixed lines
+
+private struct AvatarView: View {
+  let resolved: Bool
+  let seed: Int
+  @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
+
+  var body: some View {
+    Circle()
+      .fill(resolved ? Color(hue: Double(seed % 36) / 36, saturation: 0.5, brightness: 0.8) : Color.gray.opacity(0.25))
+      .frame(width: size, height: size)
+  }
+}
+
+private struct NameLine: View {
+  let author: SyntheticAuthor
+  let state: RowResolveState
+  @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
+  @ScaledMetric(relativeTo: .subheadline) private var nip05Width = TimelineLayoutPolicy.nip05SlotWidth
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Text(state.isResolved(.authorProfile) ? author.displayName : author.shortNpub)
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1)
+      // NIP-05: fixed slot, empty until verified.
+      Image(systemName: "checkmark.seal.fill")
+        .font(.caption)
+        .foregroundStyle(.tint)
+        .opacity(author.hasNIP05 && state.isResolved(.nip05) ? 1 : 0)
+        .frame(width: nip05Width)
+      Spacer(minLength: 4)
+      Text("2m").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+    }
+    .frame(height: height)
+  }
+}
+
+private struct SingleLine: View {
+  let text: String
+  let systemImage: String
+  let baseHeight: CGFloat
+  @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
+
+  var body: some View {
+    Label(text, systemImage: systemImage)
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+      .truncationMode(.tail)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: baseHeight * scale)
+  }
+}
+
+private struct ActionBar: View {
+  let counts: ActionCounts
+  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.actionBarHeight
+
+  var body: some View {
+    HStack {
+      item("bubble.left", counts.replies)
+      item("arrow.2.squarepath", counts.reposts)
+      item("heart", counts.reactions)
+      item("bolt", counts.zapSats)
+    }
+    .font(.footnote)
+    .foregroundStyle(.secondary)
+    .frame(height: height)
+  }
+
+  private func item(_ symbol: String, _ count: Int) -> some View {
+    Label {
+      Text(count, format: .number).monospacedDigit()
+    } icon: {
+      Image(systemName: symbol)
+    }
+    .lineLimit(1)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+private struct GapRowContent: View {
+  @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.gapRowHeight
+
+  var body: some View {
+    Label("Load more", systemImage: "arrow.down.circle")
+      .font(.callout.weight(.medium))
+      .foregroundStyle(.tint)
+      .frame(maxWidth: .infinity)
+      .frame(height: height)
+  }
+}
+
+// MARK: - Note content
+
+private struct NoteContent: View {
+  let event: SyntheticEvent
+  let state: RowResolveState
+  @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      switch event.kind {
+      case .repost(let target):
+        SingleLine(
+          text: "reposted a note", systemImage: "arrow.2.squarepath",
+          baseHeight: TimelineLayoutPolicy.repostHeaderHeight)
+        QuoteCard(
+          author: target, resolved: state.isResolved(.repostTarget), muted: false, isLong: true,
+          placeholder: "Reposted note")
+      case .note:
+        if let parent = event.replyTo {
+          SingleLine(
+            text: "replying to @"
+              + (state.isResolved(.replyParentProfile) ? parent.displayName : parent.shortNpub),
+            systemImage: "arrowshape.turn.up.left", baseHeight: TimelineLayoutPolicy.replyContextHeight)
+        }
+        if let warning = event.contentWarning, !state.isContentRevealed {
+          ContentWarningCover(reason: warning)
+        } else {
+          revealedContent
+        }
+      case .gap:
+        EmptyView()
+      }
+    }
+  }
+
+  @ViewBuilder private var revealedContent: some View {
+    BodyText(textBody: event.body, state: state)
+    if let media = event.media {
+      MediaBox(media: media, resolved: state.isResolved(.media))
+    }
+    if let preview = event.linkPreview {
+      LinkPreviewCard(preview: preview, resolved: state.isResolved(.linkPreview))
+    }
+    if let quote = event.quote {
+      QuoteCard(
+        author: quote.author, resolved: state.isResolved(.quote), muted: quote.authorIsMuted, isLong: quote.isLong,
+        placeholder: quote.source == .quote ? "Quoted note" : "Referenced note")
+    }
+  }
+}
+
+private struct BodyText: View {
+  let textBody: TextBody
+  let state: RowResolveState
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @ScaledMetric(relativeTo: .footnote) private var showMoreHeight = TimelineLayoutPolicy.showMoreHeight
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      text
+        .font(.body)
+        .lineLimit(textBody.isLong && !state.isExpanded ? TimelineLayoutPolicy.collapsedLineLimit : nil)
+        .fixedSize(horizontal: false, vertical: true)
+      if textBody.isLong {
+        Text(state.isExpanded ? "Show less" : "Show more")
+          .font(.footnote.weight(.medium))
+          .foregroundStyle(.tint)
+          .frame(height: showMoreHeight)
+      }
+    }
+  }
+
+  private var text: Text {
+    textBody.segments.reduce(Text(verbatim: "")) { partial, segment in
+      Text("\(partial)\(Text(segment: segment, state: state, dynamicTypeSize: dynamicTypeSize))")
+    }
+  }
+}
+
+extension Text {
+  /// One inline segment. Every late-resolving segment keeps the same metrics before and after it resolves.
+  @MainActor
+  fileprivate init(segment: BodySegment, state: RowResolveState, dynamicTypeSize: DynamicTypeSize) {
+    switch segment {
+    case .text(let string):
+      self = Text(verbatim: string)
+    case .customEmoji:
+      // Fixed box sized to the line: the same symbol before and after the image "loads".
+      let loaded = state.isResolved(.customEmoji)
+      self = Text(Image(systemName: "square.fill"))
+        .foregroundStyle(loaded ? Color.orange : Color.gray.opacity(0.3))
+    case .mention(let author):
+      self = MentionLabelImage.text(for: author, resolved: state.isResolved(.mentionProfiles), size: dynamicTypeSize)
+    case .noteLink(let link):
+      self = Text(verbatim: link).foregroundStyle(Color.accentColor)
+    }
+  }
+}
+
+private struct ContentWarningCover: View {
+  let reason: String
+  @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.contentWarningHeight
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: 8)
+      .fill(Color.gray.opacity(0.15))
+      .frame(height: height)
+      .overlay {
+        Label("Content warning: \(reason)", systemImage: "eye.slash").font(.footnote).lineLimit(1)
+      }
+  }
+}
+
+private struct MediaBox: View {
+  let media: MediaAttachment
+  let resolved: Bool
+
+  var body: some View {
+    switch media {
+    case .single(let kind, let dim):
+      cell(symbol: kind == .video ? "play.rectangle.fill" : "photo.fill")
+        .aspectRatio(TimelineLayoutPolicy.mediaAspect(kind: kind, dim: dim), contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    case .gallery(let count):
+      Color.clear
+        .aspectRatio(TimelineLayoutPolicy.galleryAspect(count: count), contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .overlay { grid(count: count) }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+  }
+
+  /// A media cell: the box never depends on the loaded content, which is cropped to fit.
+  private func cell(symbol: String) -> some View {
+    Rectangle()
+      .fill(resolved ? Color.teal.opacity(0.35) : Color.gray.opacity(0.2))
+      .overlay {
+        if resolved {
+          Image(systemName: symbol).resizable().scaledToFill().padding(24).foregroundStyle(.white.opacity(0.8))
+        }
+      }
+      .clipped()
+  }
+
+  @ViewBuilder
+  private func grid(count: Int) -> some View {
+    let symbol = "photo.fill"
+    switch count {
+    case 2:
+      HStack(spacing: 2) {
+        cell(symbol: symbol)
+        cell(symbol: symbol)
+      }
+    case 3:
+      HStack(spacing: 2) {
+        cell(symbol: symbol)
+        VStack(spacing: 2) {
+          cell(symbol: symbol)
+          cell(symbol: symbol)
+        }
+      }
+    default:
+      VStack(spacing: 2) {
+        HStack(spacing: 2) {
+          cell(symbol: symbol)
+          cell(symbol: symbol)
+        }
+        HStack(spacing: 2) {
+          cell(symbol: symbol)
+          cell(symbol: symbol)
+        }
+      }
+    }
+  }
+}
+
+private struct LinkPreviewCard: View {
+  let preview: LinkPreview
+  let resolved: Bool
+  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.linkPreviewHeight
+
+  var body: some View {
+    let loaded = resolved && !preview.fetchFails
+    HStack(spacing: 10) {
+      Rectangle()
+        .fill(loaded ? Color.indigo.opacity(0.35) : Color.gray.opacity(0.2))
+        .aspectRatio(1, contentMode: .fit)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(loaded ? "A synthetic article title that may be long enough to truncate" : preview.url)
+          .font(.footnote.weight(.semibold))
+          .lineLimit(2)
+        Text("example.com").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(height: height)
+    .clipped()
+    .background(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
+  }
+}
+
+private struct QuoteCard: View {
+  let author: SyntheticAuthor
+  let resolved: Bool
+  let muted: Bool
+  let isLong: Bool
+  let placeholder: String
+  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.quoteCardHeight
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: 8)
+      .stroke(Color.gray.opacity(0.3))
+      .frame(height: height)
+      .overlay(alignment: .topLeading) { content.padding(10) }
+      .clipped()
+  }
+
+  @ViewBuilder private var content: some View {
+    if !resolved {
+      Label(placeholder, systemImage: "quote.opening").font(.footnote).foregroundStyle(.secondary)
+    } else if muted {
+      Label("Muted quote", systemImage: "speaker.slash").font(.footnote).foregroundStyle(.secondary)
+    } else {
+      // The resolved quote is clamped to the card; "show more" opens it (not in the timeline).
+      VStack(alignment: .leading, spacing: 4) {
+        Text(author.displayName).font(.footnote.weight(.semibold)).lineLimit(1)
+        Text(
+          isLong
+            ? String(repeating: "A long quoted note that is clamped to the fixed card height. ", count: 6)
+            : "A short quoted note."
+        )
+        .font(.footnote)
+        .lineLimit(3)
+        if isLong {
+          Text("Show more").font(.caption.weight(.medium)).foregroundStyle(.tint)
+        }
+      }
+    }
+  }
+}

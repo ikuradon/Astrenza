@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A1000000000000000000B001 /* AstrenzaCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C001 /* AstrenzaCore */; };
+		A1000000000000000000B002 /* TimelineSpikeKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C002 /* TimelineSpikeKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +45,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000000000000000000B001 /* AstrenzaCore in Frameworks */,
+				A1000000000000000000B002 /* TimelineSpikeKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -96,6 +98,7 @@
 			name = Astrenza;
 			packageProductDependencies = (
 				A1000000000000000000C001 /* AstrenzaCore */,
+				A1000000000000000000C002 /* TimelineSpikeKit */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -422,6 +425,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = AstrenzaCore;
+		};
+		A1000000000000000000C002 /* TimelineSpikeKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = TimelineSpikeKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,0 +1,45 @@
+import CoreGraphics
+import Foundation
+import TimelineSpikeKit
+
+/// Reserved sizes of the plan 4.5(a) layout policy. Heights are base values at the default Dynamic
+/// Type size; `TimelineRowView` scales them with `@ScaledMetric`, so they are fixed for a given size.
+enum TimelineLayoutPolicy {
+  static let avatarSize: CGFloat = 40
+  static let nameLineHeight: CGFloat = 22
+  static let nip05SlotWidth: CGFloat = 18
+  static let replyContextHeight: CGFloat = 18
+  static let repostHeaderHeight: CGFloat = 18
+  static let showMoreHeight: CGFloat = 22
+  static let contentWarningHeight: CGFloat = 64
+  static let linkPreviewHeight: CGFloat = 72
+  static let quoteCardHeight: CGFloat = 112
+  static let actionBarHeight: CGFloat = 28
+  static let gapRowHeight: CGFloat = 48
+  /// Lines of a long text body before "show more".
+  static let collapsedLineLimit = 6
+
+  /// Default aspect (width / height) for media without `imeta dim`. PROPOSED, pending owner.
+  static let defaultVideoAspect: CGFloat = 16.0 / 9.0
+  static let defaultImageAspect: CGFloat = 4.0 / 3.0
+  /// Very tall or very wide `dim` values are clamped to this aspect range (cropped to fit).
+  static let aspectRange: ClosedRange<CGFloat> = 0.75...3.0
+
+  /// Aspect of the single-media box, known before the media loads.
+  static func mediaAspect(kind: MediaKind, dim: MediaDimension?) -> CGFloat {
+    guard let dim, dim.width > 0, dim.height > 0 else {
+      return kind == .video ? defaultVideoAspect : defaultImageAspect
+    }
+    let aspect = CGFloat(dim.width) / CGFloat(dim.height)
+    return min(max(aspect, aspectRange.lowerBound), aspectRange.upperBound)
+  }
+
+  /// Aspect of the fixed gallery grid box by item count. PROPOSED, pending owner.
+  static func galleryAspect(count: Int) -> CGFloat {
+    switch count {
+    case 2: 2
+    case 3: 3.0 / 2.0
+    default: 1
+    }
+  }
+}
