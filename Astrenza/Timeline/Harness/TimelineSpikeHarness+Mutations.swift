@@ -142,52 +142,75 @@ extension TimelineSpikeHarness {
         problem = error
         continue
       }
-      guard let viewport, let top = probe.currentTopAnchor(viewport: viewport) else {
-        problem = "no top anchor after the gap setup"
+      // The post is pinned as the phase's top anchor: it must be visible with its top inside the viewport
+      // (within the threshold), and the gap must lie above it.
+      guard let viewport, let window = probe.window, let post = ProbeGeometry.onScreen(survivor, in: window).first,
+        ProbeGeometry.isVisible(post.clipped, viewport: viewport), Double(post.frame.minY) >= Double(viewport.minY) - 1,
+        Double(post.frame.minY) < Double(viewport.maxY) - 1
+      else {
+        problem = "the post \(survivor.rawValue) below the gap is not visible at the top of the viewport"
         continue
       }
-      guard top.rowID == survivor else {
-        problem = "top anchor is \(top.rowID.rawValue), not the post \(survivor.rawValue) below the gap"
-        continue
-      }
-      if let window = probe.window, let gap = ProbeGeometry.onScreen(gapID, in: window).first,
-        Double(gap.frame.maxY) > top.minY + 1
-      {
+      if let gap = ProbeGeometry.onScreen(gapID, in: window).first, gap.frame.maxY > post.frame.minY + 1 {
         problem = "the gap is not above the post \(survivor.rawValue)"
         continue
       }
+      let offset = Double(post.frame.minY) - Double(viewport.rulerY)
       report.notes.append(
-        "gap setup: post \(survivor.rawValue) at offset \(String(format: "%.2f", top.offset)) below gap \(gapID.rawValue)"
-      )
+        "gap setup: post \(survivor.rawValue) at offset \(String(format: "%.2f", offset)) below gap \(gapID.rawValue)")
       return .success(survivor)
     }
     return .failure(SetupProblem(message: "gap setup failed: \(problem)"))
   }
 
   /// Expand: a row that actually grows when expanded (long text or a content warning), visible below the
-  /// top anchor. Scrolls (unmeasured, validated) so the row right above the target is the top anchor.
+  /// top anchor. Scrolls (unmeasured) so the row above the next expandable row is the top anchor, then
+  /// picks the target from the geometry actually shown: the first expandable row below the current top
+  /// anchor, visible in the viewport. Retried up to three times.
   func prepareExpand(_ store: TimelineStore) async -> Result<TimelineRowID, SetupProblem> {
     guard let viewport, let top = probe.currentTopAnchor(viewport: viewport), let topIndex = store.index(of: top.rowID)
     else { return .failure(SetupProblem(message: "no top anchor before the expand setup")) }
-    let eligible = store.rows.indices.dropFirst(topIndex + 1).first { index in
-      let row = store.rows[index]
+    if let target = visibleExpandable(store, below: topIndex, viewport: viewport) { return .success(target) }
+    var problem = "not attempted"
+    var candidate = nextExpandable(store, after: topIndex)
+    for _ in 0..<3 {
+      // The next candidate when the row above this one is too tall to show it below the top anchor.
+      guard let next = candidate else { break }
+      candidate = nextExpandable(store, after: next)
+      if let error = await jump(store, to: TimelineAnchor(rowID: store.rows[next - 1].id, offset: 0)) {
+        problem = error
+        continue
+      }
+      let anchor = probe.currentTopAnchor(viewport: viewport)
+      problem =
+        "after a jump to \(store.rows[next - 1].id.rawValue) the top anchor is "
+        + "\(anchor.map { "\($0.rowID.rawValue) at \(Int($0.minY))" } ?? "none")"
+      if let anchor, let index = store.index(of: anchor.rowID),
+        let target = visibleExpandable(store, below: index, viewport: viewport)
+      {
+        return .success(target)
+      }
+    }
+    return .failure(SetupProblem(message: "expand setup: \(problem); no expandable row visible below it"))
+  }
+
+  /// Index of the first expandable row after `index`.
+  private func nextExpandable(_ store: TimelineStore, after index: Int) -> Int? {
+    store.rows.indices.dropFirst(index + 1).first { candidate in
+      let row = store.rows[candidate]
       return !row.state.isExpanded && (row.event.body.isLong || row.event.contentWarning != nil)
     }
-    guard let targetIndex = eligible else {
-      return .failure(SetupProblem(message: "no expandable row below the anchor"))
-    }
-    let target = store.rows[targetIndex].id
-    let above = store.rows[targetIndex - 1].id
-    if let error = await jump(store, to: TimelineAnchor(rowID: above, offset: 0)) {
-      return .failure(SetupProblem(message: "expand setup: \(error)"))
-    }
-    guard let anchor = probe.currentTopAnchor(viewport: viewport), let anchorIndex = store.index(of: anchor.rowID),
-      anchorIndex < targetIndex, let window = probe.window,
-      let shown = ProbeGeometry.onScreen(target, in: window).first,
-      Double(shown.frame.minY) < Double(viewport.maxY) - 1, Double(shown.frame.minY) >= Double(viewport.minY)
-    else {
-      return .failure(SetupProblem(message: "expand target \(target.rawValue) is not visible below the top anchor"))
-    }
-    return .success(target)
   }
+
+  /// The first expandable row below the top anchor at `topIndex`, if it starts inside the viewport.
+  private func visibleExpandable(_ store: TimelineStore, below topIndex: Int, viewport: TimelineViewport)
+    -> TimelineRowID?
+  {
+    guard let index = nextExpandable(store, after: topIndex), let window = probe.window,
+      let shown = ProbeGeometry.onScreen(store.rows[index].id, in: window).first,
+      Double(shown.frame.minY) < Double(viewport.maxY) - 1, Double(shown.frame.minY) >= Double(viewport.minY)
+    else { return nil }
+    return store.rows[index].id
+  }
+
 }

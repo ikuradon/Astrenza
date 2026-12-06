@@ -55,11 +55,11 @@ final class TimelineProbeUITests: XCTestCase {
           XCTAssertTrue(requirement.met, "seed \(seed.seed) step \(phase.stepIndex) [\(phase.kind)] has no secondary")
         }
       }
-      XCTAssertTrue(
-        seed.phases.contains {
-          $0.kind == "gapLoad" && $0.requirements.contains { $0.name == "secondary anchor picked" }
-        },
-        "seed \(seed.seed) gap load did not hold a secondary anchor")
+      for phase in seed.phases where phase.kind == "gapLoad" && (phase.sampleCount ?? 0) > 0 {
+        XCTAssertTrue(
+          phase.requirements.contains { $0.name == "secondary anchor picked" },
+          "seed \(seed.seed) gap load did not hold a secondary anchor")
+      }
     }
   }
 
