@@ -66,6 +66,16 @@ struct FlingJudgeTests {
     #expect(result.passed, "\(result.failures)")
   }
 
+  @Test func decelerationStartingFramesAfterTheLiftPasses() {
+    // Still for three frames after the lift, a partial first frame, then the deceleration.
+    let base = fling(liftMove: 0)
+    var points = base
+    for index in 1...3 { points[index].y = base[0].y }
+    for index in 4..<points.count { points[index].y = base[index - 3].y - 1.67 }
+    let result = evaluate(points)
+    #expect(result.passed, "\(result.failures)")
+  }
+
   @Test func hitchLagAndCatchUpPasses() {
     let result = evaluate(dropFrame(fling(), at: 40))
     #expect(result.passed, "\(result.failures)")
@@ -99,6 +109,15 @@ struct FlingJudgeTests {
     let result = evaluate(points)
     #expect(!result.passed)
     #expect(result.failures.contains { $0.sampleIndex == 43 })
+  }
+
+  @Test func stopDuringHitchAtTheEndPasses() {
+    // Slow tail (about 0.17 pt per frame): the list stops during a long hitch.
+    var points = fling(frames: 120, initial: -0.4, decay: 0.9995)
+    points = dropFrame(dropFrame(dropFrame(points, at: 90), at: 90), at: 90)
+    for index in 90..<points.count { points[index].y = points[89].y }
+    let result = evaluate(points, decay: 0.9995)
+    #expect(!reasons(result).contains { if case .deviationExceeded = $0 { true } else { false } }, "\(result.failures)")
   }
 
   @Test func tooManyHitchesFail() {
