@@ -1,0 +1,210 @@
+import SwiftUI
+import TimelineSpikeKit
+import UIKit
+
+/// Anchor bookkeeping, batch apply, measuring ahead of scrolling, and restore.
+extension CollectionTimelineController {
+  /// A row and its top's offset from the ruler (the top of the visible content), in points.
+  struct Reference {
+    var id: TimelineRowID
+    var offset: CGFloat
+  }
+
+  /// The ruler in content coordinates.
+  var rulerY: CGFloat {
+    guard let collectionView else { return 0 }
+    return collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+  }
+
+  /// The top anchor from the layout: the first row whose top is at or below the ruler, else the row
+  /// containing the ruler (the binding rule of `TimelineAnchor`).
+  func currentReference() -> Reference? {
+    guard !ids.isEmpty, layout.count == ids.count else { return nil }
+    let ruler = rulerY
+    let containing = layout.firstIndex(endingBelow: ruler)
+    guard containing < layout.count else { return nil }
+    var index = containing
+    if layout.top(of: containing) < ruler && containing + 1 < layout.count { index = containing + 1 }
+    return Reference(id: ids[index], offset: layout.top(of: index) - ruler)
+  }
+
+  /// Performs `change` (heights, rows) and moves the content so `reference` (default: the current top
+  /// anchor) keeps its offset from the ruler. Runs before the frame is committed.
+  /// `mutable`: the probe sensitivity mutants apply to this compensation (store batches and Dynamic
+  /// Type changes, not setup work such as restore).
+  func preservingAnchor(reference explicit: Reference? = nil, mutable: Bool = false, _ change: () -> Void) {
+    let reference = explicit ?? currentReference()
+    change()
+    guard let reference, let index = indexByID[reference.id], let collectionView else { return }
+    let target = layout.top(of: index) - reference.offset - collectionView.adjustedContentInset.top
+    compensate(by: target - collectionView.contentOffset.y, mutant: mutable ? mutant : nil)
+  }
+
+  /// Shifts `contentOffset` by `delta` (the mutants deliberately get this wrong).
+  func compensate(by delta: CGFloat, mutant: CollectionTimelineMutant?) {
+    guard delta != 0, let collectionView else { return }
+    switch mutant {
+    case nil:
+      setOffsetY(collectionView.contentOffset.y + delta)
+    case .partial:
+      setOffsetY(collectionView.contentOffset.y + delta * 0.9)
+    case .late:
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let collectionView = self.collectionView else { return }
+        self.setOffsetY(collectionView.contentOffset.y + delta)
+      }
+    }
+  }
+
+  func setOffsetY(_ y: CGFloat) {
+    guard let collectionView else { return }
+    isAdjusting = true
+    UIView.performWithoutAnimation {
+      collectionView.contentOffset.y = y
+    }
+    isAdjusting = false
+  }
+
+  // MARK: Batches
+
+  /// Applies one store batch in one step, synchronously inside the store's display-link tick.
+  func apply(_ batch: TimelineApplyBatch) {
+    guard let heightCache, collectionView != nil else {
+      // Not laid out yet: only follow the row order; the first layout measures what it shows.
+      ids = batch.rowIDs
+      rebuildIndex()
+      return
+    }
+    let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
+    preservingAnchor(reference: referenceSurviving(batch.removedIDs), mutable: true) {
+      var changes: [Int: CGFloat] = [:]
+      for id in batch.updatedIDs where heightCache.isMeasured(id) {
+        guard let row = store.row(id), let index = indexByID[id] else { continue }
+        let old = heightCache.height(id)
+        let new = heightCache.measure(row)
+        if new != old { changes[index] = new }
+      }
+      for id in batch.removedIDs { heightCache.forget(id) }
+      if structural {
+        applyStructure(batch)
+      } else {
+        layout.updateHeights(changes)
+      }
+    }
+    ensureMeasured()
+    reportReadingAnchor()
+  }
+
+  /// Inserts and removals without animation; heights for the new order.
+  private func applyStructure(_ batch: TimelineApplyBatch) {
+    guard let collectionView else { return }
+    let deleted = batch.removedIDs.compactMap { indexByID[$0] }.map { IndexPath(item: $0, section: 0) }
+    UIView.performWithoutAnimation {
+      collectionView.performBatchUpdates {
+        ids = batch.rowIDs
+        rebuildIndex()
+        updateLayoutHeights()
+        let inserted = batch.insertedIDs.compactMap { indexByID[$0] }.map { IndexPath(item: $0, section: 0) }
+        collectionView.deleteItems(at: deleted)
+        collectionView.insertItems(at: inserted)
+      }
+    }
+  }
+
+  /// The top anchor, or when it is removed in this batch the next surviving row below it.
+  private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
+    guard let reference = currentReference() else { return nil }
+    guard !removed.isEmpty, removed.contains(reference.id), var index = indexByID[reference.id] else {
+      return reference
+    }
+    let removedSet = Set(removed)
+    while index < ids.count && removedSet.contains(ids[index]) { index += 1 }
+    guard index < ids.count else { return nil }
+    return Reference(id: ids[index], offset: layout.top(of: index) - rulerY)
+  }
+
+  // MARK: Measuring ahead
+
+  /// Measures every unmeasured row within `prefetchScreens` viewport heights of the visible area, so
+  /// rows never enter the screen with an estimated height. Estimate-to-measured changes above the
+  /// anchor are compensated like any other height change.
+  func ensureMeasured() {
+    guard let collectionView, let heightCache, collectionView.bounds.height > 0, layout.count == ids.count else {
+      return
+    }
+    let margin = collectionView.bounds.height * prefetchScreens
+    for _ in 0..<8 {
+      let range = layout.indices(
+        from: collectionView.contentOffset.y - margin,
+        to: collectionView.contentOffset.y + collectionView.bounds.height + margin)
+      let missing = range.filter { !heightCache.isMeasured(ids[$0]) }
+      guard !missing.isEmpty else { return }
+      preservingAnchor {
+        var changes: [Int: CGFloat] = [:]
+        for index in missing {
+          guard let row = store.row(ids[index]) else { continue }
+          changes[index] = heightCache.measure(row)
+        }
+        layout.updateHeights(changes)
+      }
+    }
+  }
+
+  /// Measures the rows around the current reference (used after a size or width change).
+  func measureAroundReference() {
+    guard let collectionView, let heightCache, let reference = currentReference(),
+      let index = indexByID[reference.id]
+    else { return }
+    let rowsPerScreen = Int(collectionView.bounds.height / 40) + 1
+    for nearby in max(0, index - rowsPerScreen)..<min(ids.count, index + 2 * rowsPerScreen) {
+      if let row = store.row(ids[nearby]) { heightCache.measure(row) }
+    }
+  }
+
+  // MARK: Restore and reading position
+
+  /// Re-arms itself on every change of `store.pendingRestore`.
+  func observeRestoreRequests() {
+    withObservationTracking {
+      _ = store.pendingRestore
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        self?.observeRestoreRequests()
+        self?.applyPendingRestore()
+      }
+    }
+  }
+
+  /// Places the requested row at the requested offset (measured first, so it lands exactly), measures
+  /// the rows around it, and reports the restore done. Runs before the collection view lays out.
+  func applyPendingRestore() {
+    guard let anchor = store.pendingRestore, let collectionView, let heightCache,
+      collectionView.bounds.height > 0, let index = indexByID[anchor.rowID], let row = store.row(anchor.rowID)
+    else { return }
+    let height = heightCache.measure(row)
+    layout.updateHeights([index: height])
+    let place = {
+      self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
+    }
+    place()
+    ensureMeasured()
+    place()
+    store.didRestore()
+    store.readingAnchor = anchor
+  }
+
+  /// Reports the current top anchor as the reading position.
+  func reportReadingAnchor() {
+    guard let reference = currentReference() else { return }
+    let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
+    if store.readingAnchor != anchor { store.readingAnchor = anchor }
+  }
+}
+
+extension CollectionTimelineController: UICollectionViewDelegate {
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    guard !isAdjusting else { return }
+    ensureMeasured()
+    reportReadingAnchor()
+  }
+}
