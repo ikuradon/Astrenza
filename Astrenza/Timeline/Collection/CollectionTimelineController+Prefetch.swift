@@ -1,0 +1,77 @@
+import QuartzCore
+import UIKit
+
+/// Measures rows ahead of time, one row per frame (plan 4.5 c, prefetch), so a scroll rarely
+/// has to measure a row synchronously when it comes within `prefetchScreens` of the viewport.
+extension CollectionTimelineController {
+  /// Rows up to this many viewport heights away are measured ahead.
+  static let aheadScreens: CGFloat = 3
+
+  func startMeasuringAhead() {
+    guard aheadLink == nil else { return }
+    let target = CollectionFrameTarget { [weak self] in self?.measureAhead() }
+    let link = CADisplayLink(target: target, selector: #selector(CollectionFrameTarget.step(_:)))
+    link.add(to: .main, forMode: .common)
+    aheadLink = link
+    aheadTarget = target
+  }
+
+  func stopMeasuringAhead() {
+    aheadLink?.invalidate()
+    aheadLink = nil
+    aheadTarget = nil
+  }
+
+  /// One slice per frame: re-checks one stale row near the viewport, else measures the unmeasured row
+  /// nearest the viewport (below and above alternately). Any height difference is compensated.
+  private func measureAhead() {
+    guard let collectionView else { return }
+    // Only while the list rests: during a drag, a fling or a scripted scroll every frame counts.
+    let offset = collectionView.contentOffset.y
+    defer { lastAheadOffset = offset }
+    guard !collectionView.isTracking, !collectionView.isDecelerating, offset == lastAheadOffset else { return }
+    guard let heightCache, collectionView.bounds.height > 0, layout.count == ids.count,
+      let index = nextRowToMeasure(in: collectionView, heightCache), let row = store.row(ids[index])
+    else { return }
+    let old = heightCache.isMeasured(ids[index]) ? heightCache.height(ids[index]) : nil
+    let new = heightCache.measure(row)
+    guard new != old else { return }
+    preservingAnchor { layout.updateHeights([index: new]) }
+  }
+
+  private func nextRowToMeasure(in collectionView: UICollectionView, _ heightCache: RowHeightCache) -> Int? {
+    let reach = collectionView.bounds.height * Self.aheadScreens
+    let ahead = layout.indices(
+      from: collectionView.contentOffset.y - reach,
+      to: collectionView.contentOffset.y + collectionView.bounds.height + reach)
+    if let stale = heightCache.stale.lazy.compactMap({ self.indexByID[$0] }).first(where: { ahead.contains($0) }) {
+      return stale
+    }
+    let visible = layout.indices(
+      from: collectionView.contentOffset.y, to: collectionView.contentOffset.y + collectionView.bounds.height)
+    var below = visible.upperBound
+    var above = visible.lowerBound - 1
+    while below < ahead.upperBound || above >= ahead.lowerBound {
+      for index in [below, above] where ahead.contains(index) && !heightCache.isMeasured(ids[index]) {
+        return index
+      }
+      below += 1
+      above -= 1
+    }
+    return nil
+  }
+}
+
+/// `CADisplayLink` needs an Objective-C target; this one forwards to a closure.
+@MainActor
+final class CollectionFrameTarget: NSObject {
+  private let handler: @MainActor () -> Void
+
+  init(handler: @escaping @MainActor () -> Void) {
+    self.handler = handler
+  }
+
+  @objc func step(_ link: CADisplayLink) {
+    handler()
+  }
+}

@@ -79,10 +79,22 @@ extension CollectionTimelineController {
     preservingAnchor(reference: referenceSurviving(batch.removedIDs), mutable: true) {
       var changes: [Int: CGFloat] = [:]
       for id in batch.updatedIDs where heightCache.isMeasured(id) {
-        guard let row = store.row(id), let index = indexByID[id] else { continue }
+        guard let index = indexByID[id] else { continue }
         let old = heightCache.height(id)
-        let new = heightCache.measure(row)
-        if new != old { changes[index] = new }
+        switch batch.heightChanges[id] {
+        case .some(.some(let points)):
+          // Announced growth: applied from the delta now (no measuring in the frame), verified by a
+          // measurement in an idle frame.
+          changes[index] = heightCache.assume(id, height: old + CGFloat(points))
+        case .some(.none):
+          // Growth of unknown size (user-started expand): measured now.
+          guard let row = store.row(id) else { continue }
+          let new = heightCache.measure(row)
+          if new != old { changes[index] = new }
+        case .none:
+          // Other updates keep the height by the layout policy (4.5 a); re-checked in an idle frame.
+          heightCache.markStale(id)
+        }
       }
       for id in batch.removedIDs { heightCache.forget(id) }
       if structural {

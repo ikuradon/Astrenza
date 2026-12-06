@@ -27,6 +27,9 @@ final class CollectionTimelineController: UIViewController {
   var isAdjusting = false
   /// Rows measured before they scroll into view: this many viewport heights above and below.
   let prefetchScreens: CGFloat = 1
+  var aheadLink: CADisplayLink?
+  var aheadTarget: CollectionFrameTarget?
+  var lastAheadOffset: CGFloat = .nan
 
   init(
     store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -46,6 +49,7 @@ final class CollectionTimelineController: UIViewController {
 
   isolated deinit {
     if let applyToken { store.removeApplyObserver(applyToken) }
+    stopMeasuringAhead()
   }
 
   // MARK: View
@@ -69,6 +73,7 @@ final class CollectionTimelineController: UIViewController {
     rebuildIndex()
     applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
     observeRestoreRequests()
+    startMeasuringAhead()
   }
 
   /// Runs after the collection view got its frame and before it lays out its cells, so a restore

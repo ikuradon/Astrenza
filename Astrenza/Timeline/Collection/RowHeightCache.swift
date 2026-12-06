@@ -15,7 +15,7 @@ final class RowHeightCache {
   private(set) var key: Key
   private let scale: CGFloat
   private var heights: [TimelineRowID: CGFloat] = [:]
-  private let host = UIHostingController(rootView: AnyView(EmptyView()))
+  private let host = UIHostingController<CollectionRowContent?>(rootView: nil)
   /// Number of measurements and their total time, for diagnostics.
   private(set) var measurements = 0
   private(set) var measuringSeconds = 0.0
@@ -29,13 +29,31 @@ final class RowHeightCache {
   func reset(to key: Key) {
     self.key = key
     heights.removeAll(keepingCapacity: true)
+    stale.removeAll()
   }
 
   func cached(_ id: TimelineRowID) -> CGFloat? { heights[id] }
 
   func isMeasured(_ id: TimelineRowID) -> Bool { heights[id] != nil }
 
-  func forget(_ id: TimelineRowID) { heights[id] = nil }
+  func forget(_ id: TimelineRowID) {
+    heights[id] = nil
+    stale.remove(id)
+  }
+
+  /// Measured rows whose state changed without an announced height change, to re-check when idle.
+  private(set) var stale: Set<TimelineRowID> = []
+
+  func markStale(_ id: TimelineRowID) { stale.insert(id) }
+
+  /// Takes a height computed from an announced change; it is re-measured in an idle frame.
+  @discardableResult
+  func assume(_ id: TimelineRowID, height: CGFloat) -> CGFloat {
+    let height = aligned(height)
+    heights[id] = height
+    stale.insert(id)
+    return height
+  }
 
   /// Measured height, or the estimate when the row was not measured yet.
   func height(_ id: TimelineRowID) -> CGFloat {
@@ -49,11 +67,11 @@ final class RowHeightCache {
   @discardableResult
   func measure(_ row: TimelineRowModel) -> CGFloat {
     let start = CACurrentMediaTime()
-    host.rootView = AnyView(
-      CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none))
+    host.rootView = CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none)
     let fitted = host.sizeThatFits(in: CGSize(width: key.width, height: .greatestFiniteMagnitude))
     let height = aligned(fitted.height)
     heights[row.id] = height
+    stale.remove(row.id)
     measurements += 1
     measuringSeconds += CACurrentMediaTime() - start
     return height
