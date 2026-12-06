@@ -78,32 +78,9 @@ extension CollectionTimelineController {
       return
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
-    if diagnostics != nil {
-      let growth = batch.heightChanges.map { "\($0.key.rawValue):\($0.value.map { String($0) } ?? "?")" }
-      log(
-        "batch", delta: batch.scrollDelta, rows: batch.layoutChangedRows,
-        detail: "updated \(batch.updatedIDs.count) growth [\(growth.joined(separator: " "))]")
-    }
+    logBatch(batch)
     preservingAnchor(reference: referenceSurviving(batch.removedIDs), mutable: true) {
-      var changes: [Int: CGFloat] = [:]
-      for id in batch.updatedIDs where heightCache.isMeasured(id) {
-        guard let index = indexByID[id] else { continue }
-        let old = heightCache.height(id)
-        switch batch.heightChanges[id] {
-        case .some(.some(let points)):
-          // Announced growth: applied from the delta now (no measuring in the frame), verified by a
-          // measurement in an idle frame.
-          changes[index] = heightCache.assume(id, height: old + CGFloat(points))
-        case .some(.none):
-          // Growth of unknown size (user-started expand): measured now.
-          guard let row = store.row(id) else { continue }
-          let new = heightCache.measure(row)
-          if new != old { changes[index] = new }
-        case .none:
-          // Other updates keep the height by the layout policy (4.5 a); re-checked in an idle frame.
-          heightCache.markStale(id)
-        }
-      }
+      let changes = updatedHeights(batch, heightCache)
       for id in batch.removedIDs { heightCache.forget(id) }
       if structural {
         applyStructure(batch)
@@ -114,6 +91,38 @@ extension CollectionTimelineController {
     applyScrollRequests(batch)
     ensureMeasured()
     reportReadingAnchor()
+  }
+
+  /// New heights of the batch's updated rows that were measured before, by layout index.
+  private func updatedHeights(_ batch: TimelineApplyBatch, _ heightCache: RowHeightCache) -> [Int: CGFloat] {
+    var changes: [Int: CGFloat] = [:]
+    for id in batch.updatedIDs where heightCache.isMeasured(id) {
+      guard let index = indexByID[id] else { continue }
+      let old = heightCache.height(id)
+      switch batch.heightChanges[id] {
+      case .some(.some(let points)):
+        // Announced growth: applied from the delta now (no measuring in the frame), verified by a
+        // measurement in an idle frame.
+        changes[index] = heightCache.assume(id, height: old + CGFloat(points))
+      case .some(.none):
+        // Growth of unknown size (user-started expand): measured now.
+        guard let row = store.row(id) else { continue }
+        let new = heightCache.measure(row)
+        if new != old { changes[index] = new }
+      case .none:
+        // Other updates keep the height by the layout policy (4.5 a); re-checked in an idle frame.
+        heightCache.markStale(id)
+      }
+    }
+    return changes
+  }
+
+  private func logBatch(_ batch: TimelineApplyBatch) {
+    guard diagnostics != nil else { return }
+    let growth = batch.heightChanges.map { "\($0.key.rawValue):\($0.value.map { String($0) } ?? "?")" }
+    log(
+      "batch", delta: batch.scrollDelta, rows: batch.layoutChangedRows,
+      detail: "updated \(batch.updatedIDs.count) growth [\(growth.joined(separator: " "))]")
   }
 
   /// Scripted-scroll contract (`TimelineScrollRequest`): after this batch's compensation, in the same
