@@ -17,6 +17,11 @@ env:
   PREFERRED_XCODE: "27"
   # iOS simulator runtime major version to test against.
   IOS_RUNTIME_MAJOR: "26"
+  # Timeline implementation the anchor probe UI test (testAnchorProbe, 20 seeds, then relaunch restore)
+  # runs on; empty skips it. Set to the implementation chosen by the M1 spike.
+  TIMELINE_IMPL: ""
+  # Optional xcodebuild -only-testing filter for the app test step (empty runs every test).
+  TEST_ONLY: ""
 
 jobs:
   lint:
