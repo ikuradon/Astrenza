@@ -76,6 +76,8 @@ extension TimelineSpikeHarness {
     } else {
       updateSeed { $0.setupError = "the implementation persisted no reading anchor" }
     }
+    probe.listViewport = { [weak store] in store?.viewport }
+    defer { probe.listViewport = nil }
     probe.beginPhase(
       ProbePhaseSpec(
         stepIndex: step.index, kind: .relaunchRestore, checksSecondaryAnchor: false, viewport: savedViewport,
@@ -90,21 +92,28 @@ extension TimelineSpikeHarness {
       frames += 1
       return self.now - phaseStart >= step.duration && frames >= Self.minimumRestoreFrames && store.viewport.maxY > 0
     }
+    // Each sample is judged against the list's ruler at that sample plus the saved offset.
     var phase = await finishPhase(
-      step, seed: seed, startTime: phaseStart, savedAnchorMinY: Double(savedViewport.rulerY) + saved.offset)
+      step, seed: seed, startTime: phaseStart, savedAnchorMinY: Double(savedViewport.rulerY) + saved.offset,
+      savedAnchorOffset: saved.offset)
     validateRestore(&phase, store: store, saved: saved, savedViewport: savedViewport)
     return phase
   }
 
   static let minimumRestoreFrames = 60
+  /// Ruler difference between the saved and the restored list that counts as a move (floating-point noise
+  /// of layout, far below a pixel).
+  static let rulerTolerance = 0.01
 
-  /// The saved position is only meaningful in the saved viewport (else a setup error), and the samples
-  /// only with the observer order verified in this launch (else inconclusive).
+  /// The restore is judged against the contemporaneous ruler; a restored list whose ruler moved at all
+  /// from the saved one (more than `rulerTolerance`, sub-pixel noise), or whose viewport differs by more
+  /// than 0.5 pt, is still a setup error. The samples count only with the observer order verified in this
+  /// launch (else inconclusive).
   private func validateRestore(
     _ phase: inout SpikePhaseReport, store: TimelineStore, saved: SpikeCheckpoint, savedViewport: TimelineViewport
   ) {
     let shown = store.viewport
-    if abs(shown.rulerY - savedViewport.rulerY) > 0.5 || abs(shown.minY - savedViewport.minY) > 0.5
+    if abs(shown.rulerY - savedViewport.rulerY) > Self.rulerTolerance || abs(shown.minY - savedViewport.minY) > 0.5
       || abs(shown.maxY - savedViewport.maxY) > 0.5
     {
       updateSeed {

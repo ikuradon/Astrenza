@@ -79,13 +79,21 @@ struct SpikePhaseFault: Codable, Sendable {
 
 /// How often a fling stalls (no motion, then a catch-up; `ProbePhaseResult.stalledSamples`) in the
 /// sample right after a sample that presented a height change, against the same after the other
-/// samples of the deceleration. A stall after a change is never a pass (its mutation window makes the
-/// interaction inconclusive); this measures how often an implementation stutters after a change.
+/// samples of the deceleration. Counted by the batch timing (a batch tagged on the sample) and by the
+/// observed presentation (`ProbePhaseResult.observedChanges`: the rows' presented geometry changed). A
+/// stall right after an observed change is judged (never excused); one after a tagged change inside its
+/// mutation window makes the interaction inconclusive. This measures how often an implementation
+/// stutters after a change.
 struct PostChangeStalls: Codable, Sendable {
   var changeSamples = 0
   var changeFollowedByStall = 0
   var otherSamples = 0
   var otherFollowedByStall = 0
+  /// By observed presentation: samples whose presented geometry changed, those followed by a stall, and
+  /// the stalls judged because of it (`ProbePhaseResult.unexcusedStalls`).
+  var observedChangeSamples = 0
+  var observedChangeFollowedByStall = 0
+  var unexcusedStalls = 0
   /// Stall rates after change samples and after the others, and their ratio.
   private(set) var changeStallRate: Double?
   private(set) var otherStallRate: Double?
@@ -94,11 +102,17 @@ struct PostChangeStalls: Codable, Sendable {
   init() {}
 
   /// Samples from the lift to the second-to-last of a fling record.
-  init(record: ProbePhaseRecord, stalled: [Int]) {
+  init(record: ProbePhaseRecord, stalled: [Int], observedChanges: [Int] = [], unexcused: [Int] = []) {
     guard let lift = record.liftIndex, lift < record.samples.count - 1 else { return }
     let stalls = Set(stalled)
+    let observed = Set(observedChanges)
+    unexcusedStalls = unexcused.count
     for index in lift..<(record.samples.count - 1) {
       let followed = stalls.contains(index + 1)
+      if observed.contains(index) {
+        observedChangeSamples += 1
+        if followed { observedChangeFollowedByStall += 1 }
+      }
       if record.samples[index].heightChangeApplied {
         changeSamples += 1
         if followed { changeFollowedByStall += 1 }
@@ -115,6 +129,9 @@ struct PostChangeStalls: Codable, Sendable {
     changeFollowedByStall += other.changeFollowedByStall
     otherSamples += other.otherSamples
     otherFollowedByStall += other.otherFollowedByStall
+    observedChangeSamples += other.observedChangeSamples
+    observedChangeFollowedByStall += other.observedChangeFollowedByStall
+    unexcusedStalls += other.unexcusedStalls
     updateRates()
   }
 

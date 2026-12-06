@@ -21,6 +21,9 @@ env:
   # scenario, then a cold relaunch restore per seed, judged strictly) runs on; empty skips it.
   TIMELINE_IMPL: "collection"
   TIMELINE_SEEDS: "1-20"
+  # Shared runners hitch: an interaction that is inconclusive only because of a hitch or stall window
+  # gets up to this many attempts beyond the usual three (failures are never repeated).
+  TIMELINE_HITCH_RETRIES: "3"
   # Optional xcodebuild -only-testing filter for the app test step (empty runs every test).
   TEST_ONLY: ""
 
@@ -97,43 +100,76 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  config:
+    name: Timeline candidate configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      implementation: ${{ steps.candidate.outputs.implementation }}
+    steps:
+      - id: candidate
+        name: Candidate under test
+        run: |
+          echo "implementation=$TIMELINE_IMPL" >> "$GITHUB_OUTPUT"
+          if [[ -z "$TIMELINE_IMPL" ]]; then
+            echo "::notice title=Timeline candidate gate disabled::TIMELINE_IMPL is unset; the candidate gate job is skipped and is not a pass."
+          fi
+
   candidate:
     name: Timeline candidate gate
+    needs: config
+    # Skipped (not green) when no candidate is configured.
+    if: needs.config.outputs.implementation != ''
     runs-on: macos-26
-    # 20 seeds through the full scenario with real drags and flings, then 20 cold restore launches.
-    timeout-minutes: 50
+    # 20 seeds through the full scenario with real drags and flings, then 20 cold restore launches, then
+    # the candidate's own smoothness soak. Every launch dumps its samples and diagnostics.
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select Xcode
-        if: env.TIMELINE_IMPL != ''
         run: .github/scripts/select-xcode.sh
 
       - name: Pick simulator destination
-        if: env.TIMELINE_IMPL != ''
         run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
 
       - name: Build app
-        if: env.TIMELINE_IMPL != ''
         run: make build DESTINATION="$DESTINATION"
 
       - name: Candidate gate (UI test)
-        if: env.TIMELINE_IMPL != ''
-        timeout-minutes: 42
+        timeout-minutes: 60
         run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/CandidateReports" TEST_ONLY=AstrenzaUITests/TimelineCandidateUITests TIMELINE_IMPL="$TIMELINE_IMPL" TIMELINE_SEEDS="$TIMELINE_SEEDS" RESULT_BUNDLE="$RUNNER_TEMP/CandidateResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
 
       - name: Candidate gate (strict report)
-        if: always() && env.TIMELINE_IMPL != ''
+        if: always()
         run: |
           shopt -s nullglob
           reports=("$RUNNER_TEMP/CandidateReports/uitest-probe-$TIMELINE_IMPL.json" "$RUNNER_TEMP/CandidateReports/uitest-restore-$TIMELINE_IMPL-"*.json)
           python3 scripts/spike-report.py --strict-candidate "$TIMELINE_IMPL" --seeds "$TIMELINE_SEEDS" "${reports[@]}"
 
+      - name: Candidate smoothness soak (UI test)
+        if: always()
+        timeout-minutes: 10
+        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/CandidateReports" TEST_ONLY=AstrenzaUITests/TimelineSmoothnessUITests TIMELINE_IMPL="$TIMELINE_IMPL"
+
+      - name: Collect candidate reports and diagnostics
+        if: always()
+        run: .github/scripts/collect-probe-reports.sh "$RUNNER_TEMP/CandidateReports"
+
       - name: Upload candidate reports
-        if: always() && env.TIMELINE_IMPL != ''
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: CandidateReports
           path: ${{ runner.temp }}/CandidateReports
           retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload candidate test results on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: CandidateResults
+          path: ${{ runner.temp }}/CandidateResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
+          retention-days: 7
           if-no-files-found: ignore

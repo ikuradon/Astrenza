@@ -43,6 +43,7 @@ struct SpikeStatus: Decodable {
     let delivered: Bool
     let requirements: [Requirement]
     let attempts: [Phase]
+    let hitchRetries: Int?
 
     var isInteraction: Bool { kind == "drag" || kind == "fling" }
   }
@@ -100,6 +101,8 @@ struct SpikeStatus: Decodable {
   struct InteractionCounts {
     let interactions: Int
     let repeated: Int
+    /// Attempts beyond the usual three, for hitch-window inconclusives.
+    let hitchRetries: Int
     let inconclusive: Int
   }
 
@@ -108,6 +111,7 @@ struct SpikeStatus: Decodable {
     let phases = seeds.flatMap(\.phases).filter(\.isInteraction)
     return InteractionCounts(
       interactions: phases.count, repeated: phases.flatMap(\.attempts).count,
+      hitchRetries: phases.compactMap(\.hitchRetries).reduce(0, +),
       inconclusive: phases.filter { $0.status == "inconclusive" }.count)
   }
 }
@@ -225,10 +229,14 @@ enum SpikeEnvironment {
 enum ProbeRun {
   static let timeScale = SpikeEnvironment.value("TIMELINE_TIME_SCALE") ?? "1"
 
+  /// Further attempts of an interaction inconclusive only because of a hitch or stall window
+  /// (`TIMELINE_HITCH_RETRIES`, set on CI).
+  static let hitchRetries = SpikeEnvironment.value("TIMELINE_HITCH_RETRIES") ?? "0"
+
   static func arguments(implementation: String, scenario: String, seeds: String) -> [String] {
     [
       "-TimelineImplementation", implementation, "-TimelineScenario", scenario, "-TimelineSeeds", seeds,
-      "-TimelineTimeScale", timeScale,
+      "-TimelineTimeScale", timeScale, "-TimelineHitchRetries", hitchRetries,
     ]
   }
 
@@ -246,13 +254,14 @@ enum ProbeRun {
   /// returns that launch's status.
   @MainActor
   static func coldRestore(
-    implementation: String, seed: UInt64, testCase: XCTestCase
+    implementation: String, seed: UInt64, testCase: XCTestCase, extraArguments: [String] = []
   ) throws -> SpikeStatus {
     let driver = SpikeProbeDriver(
       arguments: arguments(implementation: implementation, scenario: "full", seeds: "\(seed)"))
-    driver.launch(extraArguments: [
-      "-TimelineRestore", "YES", "-TimelineReportName", "uitest-restore-\(implementation)-\(seed)",
-    ])
+    driver.launch(
+      extraArguments: [
+        "-TimelineRestore", "YES", "-TimelineReportName", "uitest-restore-\(implementation)-\(seed)",
+      ] + extraArguments)
     defer {
       driver.attachStatus(to: testCase, name: "restore-\(implementation)-\(seed)-status.json")
       driver.app.terminate()
@@ -275,8 +284,8 @@ enum ProbeRun {
         + "\($0.otherFollowedByStall)/\($0.otherSamples)"
     }
     return "\(label) [\(status.implementation) \(status.scenario)]: \(seeds.joined(separator: "; ")); "
-      + "interactions \(counts.interactions), repeated attempts \(counts.repeated), inconclusive after retries "
-      + "\(counts.inconclusive)\(stalls ?? ""); "
+      + "interactions \(counts.interactions), repeated attempts \(counts.repeated) (beyond 3 for hitch windows "
+      + "\(counts.hitchRetries)), inconclusive after retries \(counts.inconclusive)\(stalls ?? ""); "
       + "observer order verified \(order.samplingAfterCommitVerified) during scroll \(order.verifiedDuringScroll), "
       + "out-of-cycle commits \(order.outOfCycleCommits), display frames without update "
       + "\(order.displayFramesWithoutUpdate); seconds per seed \(status.secondsPerSeed ?? 0)"

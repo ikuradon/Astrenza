@@ -11,7 +11,10 @@ import Foundation
 /// Interactions additionally cross-check the observed geometry: a row seen once in two consecutive samples
 /// whose height changed outside every window was not presented where its batch was tagged (or changed
 /// without a batch). Such a sample opens a window like a batch, and the interaction is inconclusive
-/// (`unattributedHeightChange`).
+/// (`unattributedHeightChange`). The transition from the commit right before the touch-down
+/// (`ProbePhaseRecord.preTouchSample`) to sample 0 is cross-checked the same way. Every observed change is
+/// also recorded inside windows (`observedChanges`): a stall right after one is never excused
+/// (`FlingJudge`).
 ///
 /// Where an affected sample is one the evaluator cannot judge against an independent reference (the first
 /// touched sample, the lift, the fling onset, a hitch window or its exit, a handoff), the interaction is
@@ -26,6 +29,9 @@ struct MutationWindows {
   private(set) var affected: [Bool]
   /// Samples at which an observed height change lay outside every window.
   private(set) var unattributed: [Int] = []
+  /// Samples whose presented geometry changed against the previous sample (sample 0: against the pre-touch
+  /// commit), inside or outside windows. Interactions only.
+  private(set) var observedChanges: [Int] = []
   /// The sample right before the phase (pre-touch) lies in the window of a batch tagged before the phase.
   let beforeStartAffected: Bool
 
@@ -42,12 +48,15 @@ struct MutationWindows {
     for (index, sample) in samples.enumerated() where sample.isTaggedChange {
       open(at: index)
     }
-    guard crossCheckGeometry else { return }
-    for index in samples.indices.dropFirst() where !affected[index] {
-      if Self.observedHeightChange(from: samples[index - 1], to: samples[index]) {
-        unattributed.append(index)
-        open(at: index)
-      }
+    guard crossCheckGeometry, !samples.isEmpty else { return }
+    let changed = samples.indices.map { index -> Bool in
+      let previous = index == 0 ? record.preTouchSample : samples[index - 1]
+      return previous.map { Self.observedHeightChange(from: $0, to: samples[index]) } ?? false
+    }
+    observedChanges = samples.indices.filter { changed[$0] }
+    for index in samples.indices where changed[index] && !affected[index] {
+      unattributed.append(index)
+      open(at: index)
     }
   }
 

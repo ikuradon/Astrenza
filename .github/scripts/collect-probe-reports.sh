@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Collects the timeline probe report JSON files into the directory given as $1 and prints a summary of
-# each. The UI tests make the app write its reports there directly (PROBE_REPORT_DIR); reports are also
-# copied from the app's data container on the simulator in $DESTINATION (platform=iOS Simulator,id=<UDID>)
-# when it still exists. Never fails the job.
+# each. The UI tests make the app write its reports there directly (PROBE_REPORT_DIR); reports and the
+# implementation's diagnostics logs (*diagnostics*.json) are also copied from the app's data container on
+# the simulator in $DESTINATION (platform=iOS Simulator,id=<UDID>) when it still exists. Never fails the
+# job.
 set -uo pipefail
 
 out=${1:?usage: collect-probe-reports.sh <output directory>}
@@ -21,6 +22,9 @@ if ((${#reports[@]} == 0)); then
   exit 0
 fi
 for report in "${reports[@]}"; do
-  python3 scripts/spike-report.py "$report" || true
+  case "$(basename "$report")" in
+    *diagnostics*) echo "diagnostics: $(basename "$report")" ;;
+    *) python3 scripts/spike-report.py "$report" || true ;;
+  esac
 done
 exit 0

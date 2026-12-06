@@ -1,7 +1,7 @@
 import XCTest
 
 /// Smoothness during scripted swipes while late resolves, top inserts and a gap load are active
-/// (plan 4.5 d; the gap load is applied only while the list scrolls). Reports the mutation breakdown
+/// (plan 4.5 d; the gap load is applied only while the list scrolls, and the test requires it). Reports the mutation breakdown
 /// (all, and while scrolling), and `XCTOSSignpostMetric.scrollingAndDecelerationMetric` and the app's
 /// display-link hitch estimate. The 5 ms/s limit is asserted only on a device; on the simulator this
 /// is a smoke check that reports the numbers.
@@ -39,8 +39,12 @@ final class TimelineSmoothnessUITests: XCTestCase {
     print(
       "gap load while scrolling: \(mutations["gapLoads", default: 0] > 0), growth while scrolling: "
         + "\(mutations["heightChanges", default: 0] > 0) (\(implementation))")
+    // Full scrolling participation: growth, top inserts and the gap load all applied while the list
+    // scrolled, and the gap load only then.
     XCTAssertGreaterThan(status.hitchMeasuredSeconds, 0, "no scrolling was measured")
     XCTAssertGreaterThan(mutations["heightChanges", default: 0], 0, "no growth was applied while the list scrolled")
+    XCTAssertGreaterThan(mutations["inserted", default: 0], 0, "no top insert was applied while the list scrolled")
+    XCTAssertGreaterThan(mutations["gapLoads", default: 0], 0, "no gap load was applied while the list scrolled")
     XCTAssertEqual(
       mutations["gapLoads", default: 0], total["gapLoads", default: 0], "a gap load was applied while not scrolling")
     #if !targetEnvironment(simulator)

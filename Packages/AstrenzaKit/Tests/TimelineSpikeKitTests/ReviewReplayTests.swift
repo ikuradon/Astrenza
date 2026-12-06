@@ -144,15 +144,18 @@ struct ReviewReplayTests {
     #expect(TestList.evaluate(pre).passed, "a still first sample against the pre-touch commit")
   }
 
+  /// Carry 3: sample 0 is in the window. Carry 4: the pre-touch commit (its reference) is. Carry 5: judged.
   @Test func dragFirstSampleInABatchWindowIsInconclusive() {
     let built = TestGesture(lift: false).build()
-    var drag = record(built, kind: .drag)
-    drag.commitsSinceChangeBeforeStart = 3
-    let result = TestList.evaluate(drag)
-    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.firstSample)), "\(result.inconclusive)")
+    for carry in [3, 4] {
+      var drag = record(built, kind: .drag)
+      drag.commitsSinceChangeBeforeStart = carry
+      let result = TestList.evaluate(drag)
+      #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.firstSample)), "carry \(carry)")
+    }
     var later = record(built, kind: .drag)
-    later.commitsSinceChangeBeforeStart = 4
-    #expect(TestList.evaluate(later).passed, "a batch four commits before the phase")
+    later.commitsSinceChangeBeforeStart = 5
+    #expect(TestList.evaluate(later).passed, "a batch five commits before the phase")
   }
 
   // MARK: N3 incoming row on a handoff

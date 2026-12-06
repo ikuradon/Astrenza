@@ -45,14 +45,30 @@ extension AnchorProbe {
       phase.diagnostics.faultSampleIndex = phase.samples.count
     }
     recordDiagnostics(&phase, top: top, in: window)
+    noteContentFollow(&phase, top: top)
     remember(&phase, top: top, secondary: secondary)
-    phase.samples.append(
-      ProbeSample(
-        timestamp: updateTimestamp, topAnchor: top, secondaryAnchor: secondary,
-        intendedScrollDelta: changes.intendedDelta, fingerY: finger.fingerY.map(Double.init),
-        heightChangeApplied: changes.layoutChanged, frame: updateIndex, outOfCycle: outOfCycle,
-        touching: finger.isTouching, rows: rows, changedRows: changes.rows, changedOrders: changedOrders,
-        anchorOrders: anchorOrders, appliedRequests: changes.requests))
+    var sample = ProbeSample(
+      timestamp: updateTimestamp, topAnchor: top, secondaryAnchor: secondary,
+      intendedScrollDelta: changes.intendedDelta, fingerY: finger.fingerY.map(Double.init),
+      heightChangeApplied: changes.layoutChanged, frame: updateIndex, outOfCycle: outOfCycle,
+      touching: finger.isTouching, rows: rows, changedRows: changes.rows, changedOrders: changedOrders,
+      anchorOrders: anchorOrders, appliedRequests: changes.requests)
+    if kind == .relaunchRestore, let list = listViewport?(), list.maxY > list.minY {
+      // The restore is judged against the list's contemporaneous ruler and visible region.
+      sample.rulerY = Double(list.rulerY)
+      sample.listViewport = list.probeViewport
+    }
+    phase.samples.append(sample)
+  }
+
+  /// Drag and fling: records the sample in which the content first followed the finger after the pan
+  /// began (moved from the first sample's position on the same row).
+  private func noteContentFollow(_ phase: inout ActivePhase, top: AnchorObservation?) {
+    guard phase.contentFollowedAtSample == nil, phase.gesture?.panBegan == true, let top, let y = top.minY,
+      let first = phase.samples.first?.topAnchor, first.rowID == top.rowID, let start = first.minY,
+      abs(y - start) > Self.contentFollowTolerance
+    else { return }
+    phase.contentFollowedAtSample = phase.samples.count
   }
 
   /// Keeps the anchors' latest positions (references for duplicates, the motion for handoff prediction).
@@ -149,13 +165,15 @@ extension ProbePhaseRecord {
         heightChangeApplied: sample.heightChangeApplied, frame: sample.frame, outOfCycle: sample.outOfCycle,
         touching: sample.touching, rows: sample.rows, changedRows: sample.changedRows,
         changedOrders: sample.changedOrders, anchorOrders: sample.anchorOrders,
-        appliedRequests: sample.appliedRequests)
+        appliedRequests: sample.appliedRequests, rulerY: sample.rulerY, listViewport: sample.listViewport)
     }
-    return ProbePhaseRecord(
+    var copy = ProbePhaseRecord(
       stepIndex: stepIndex, kind: kind, checksSecondaryAnchor: true, viewport: viewport,
       expectedFrames: expectedFrames, coveredFrames: coveredFrames, samples: samples,
       savedAnchorMinY: savedAnchorMinY, decayPerMillisecond: decayPerMillisecond,
       framesWithoutSample: framesWithoutSample, gesture: gesture, liftIndex: liftIndex,
       commitsSinceChangeBeforeStart: commitsSinceChangeBeforeStart, preTouchSample: preTouchSample)
+    copy.savedAnchorOffset = savedAnchorOffset
+    return copy
   }
 }

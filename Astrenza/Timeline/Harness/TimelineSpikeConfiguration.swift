@@ -31,6 +31,9 @@ struct TimelineSpikeConfiguration: Equatable {
   var soak = false
   var reportName = "timeline-probe"
   var dumpSamples = false
+  /// Further attempts of an interaction that is inconclusive only because of a hitch or stall window
+  /// (`-TimelineHitchRetries`, CI; at most `TimelineSpikeHarness.maximumHitchRetries`).
+  var hitchRetries = 0
   /// Simulator only (UI tests on CI): a second directory for the report file, because the app's data
   /// container is not guaranteed to survive the test run.
   var reportCopyDirectory: String?
@@ -65,6 +68,7 @@ struct TimelineSpikeConfiguration: Equatable {
     configuration.soak = defaults.bool(forKey: "TimelineSoak")
     configuration.reportName = defaults.string(forKey: "TimelineReportName") ?? configuration.reportName
     configuration.dumpSamples = defaults.bool(forKey: "TimelineDumpSamples")
+    configuration.hitchRetries = defaults.integer(forKey: "TimelineHitchRetries")
     #if targetEnvironment(simulator)
       configuration.reportCopyDirectory = defaults.string(forKey: "TimelineReportCopyDirectory")
     #endif
