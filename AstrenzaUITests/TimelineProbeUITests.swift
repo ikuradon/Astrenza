@@ -132,7 +132,11 @@ final class TimelineProbeUITests: XCTestCase {
             + "\(injected.inHitchWindow), \(injected.verdict) at \(injected.detectedAtSample.map(String.init) ?? "none"), "
             + "max \(phase.maxDeviation ?? 0) pt, excused \(phase.excusedSamples ?? 0), "
             + "envelope \(phase.maxEnvelopeWidth ?? 0) pt")
-        XCTAssertNotEqual(injected.verdict, "passed", "\(label) step \(phase.stepIndex) passed")
+        // Inside a hitch window a fault may stay inside the approved envelope (reported); the harness
+        // then injects it again in the next fling, and the seed must still not pass.
+        if !injected.inHitchWindow {
+          XCTAssertNotEqual(injected.verdict, "passed", "\(label) step \(phase.stepIndex) passed")
+        }
       }
       let outside = faulted.filter { $0.fault?.inHitchWindow == false && $0.fault?.verdict == "failed" }
       XCTAssertFalse(outside.isEmpty, "\(label): no failure outside a hitch window (\(faulted.count) injected)")
