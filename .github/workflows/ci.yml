@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Preferred Xcode major version. The select step falls back to the newest installed Xcode.
+  PREFERRED_XCODE: "27"
+  # iOS simulator runtime major version to test against.
+  IOS_RUNTIME_MAJOR: "26"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select Xcode
+        run: .github/scripts/select-xcode.sh
+
+      - name: Install SwiftLint
+        # Uses the runner image's SwiftLint when present; otherwise installs it from Homebrew.
+        run: |
+          if ! command -v swiftlint >/dev/null 2>&1; then
+            brew install swiftlint
+          fi
+          echo "SwiftLint $(swiftlint version) at $(command -v swiftlint)"
+
+      - name: Lint
+        run: make lint
+
+  build-test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select Xcode
+        run: .github/scripts/select-xcode.sh
+
+      - name: Pick simulator destination
+        run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
+
+      - name: Test AstrenzaKit (swift test)
+        run: make test-package
+
+      - name: Build app
+        run: make build DESTINATION="$DESTINATION"
+
+      - name: Test app
+        run: make test-app DESTINATION="$DESTINATION"
