@@ -254,12 +254,16 @@ struct SpikeCheckpoint: Codable, Sendable {
   }
 }
 
-/// Writes reports to the app's Documents directory. Never logs the location.
+/// Writes reports to the app's Documents directory, and to `copyDirectory` when given. Never logs
+/// either location.
 enum SpikeReportWriter {
-  static func write(_ text: String, name: String) {
-    guard let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
-    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let url = directory.appendingPathComponent("\(name).json")
-    try? Data(text.utf8).write(to: url, options: .atomic)
+  static func write(_ text: String, name: String, copyDirectory: String? = nil) {
+    var directories = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).prefix(1).map { $0 }
+    if let copyDirectory { directories.append(URL(fileURLWithPath: copyDirectory, isDirectory: true)) }
+    let data = Data(text.utf8)
+    for directory in directories {
+      try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try? data.write(to: directory.appendingPathComponent("\(name).json"), options: .atomic)
+    }
   }
 }

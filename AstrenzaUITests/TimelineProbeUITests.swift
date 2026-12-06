@@ -6,6 +6,7 @@ import XCTest
 /// - `TIMELINE_SEEDS` (default `1-20`), `TIMELINE_SCENARIO` (default `full`), `TIMELINE_TIME_SCALE` (default 1)
 /// - `TIMELINE_NEGATIVE_SEEDS` (default `1-2`), `TIMELINE_STATIC_SEEDS` (default `1-5`),
 ///   `TIMELINE_RESTORE_SEEDS` (default `1-3`)
+/// - `PROBE_REPORT_DIR`: simulator only, a directory where the app also writes its full report files
 final class TimelineProbeUITests: XCTestCase {
   private let timeScale = SpikeEnvironment.value("TIMELINE_TIME_SCALE") ?? "1"
 
@@ -40,7 +41,8 @@ final class TimelineProbeUITests: XCTestCase {
   func testNaivePassesStaticScenario() throws {
     let seeds = SpikeEnvironment.value("TIMELINE_STATIC_SEEDS") ?? "1-5"
     let driver = SpikeProbeDriver(arguments: arguments(implementation: "naive", scenario: "staticOnly", seeds: seeds))
-    driver.launch(extraArguments: ["-TimelineReportName", "uitest-static"])
+    // Raw samples: this run is the calibration ground truth for real drags and flings.
+    driver.launch(extraArguments: ["-TimelineReportName", "uitest-static", "-TimelineDumpSamples", "YES"])
     defer { driver.attachStatus(to: self, name: "static-status.json") }
     let status = try driver.run(until: ["done"], timeout: timeout(seeds: seeds, perSeed: 120))
     XCTAssertTrue(status.observerOrder.samplingAfterCommitVerified, "probe sampled before a commit")

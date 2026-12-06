@@ -246,7 +246,11 @@ final class TimelineSpikeHarness {
   func publish(writeFile: Bool = false) {
     report.observerOrder = probe.orderReport
     status = report.compact.json()
-    if writeFile { SpikeReportWriter.write(report.json(pretty: true), name: configuration.reportName) }
+    if writeFile {
+      SpikeReportWriter.write(
+        report.json(pretty: true), name: configuration.reportName,
+        copyDirectory: configuration.reportCopyDirectory)
+    }
   }
 
   func finishReport() {

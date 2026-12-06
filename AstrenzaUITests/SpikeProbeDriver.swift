@@ -59,7 +59,13 @@ final class SpikeProbeDriver {
   private(set) var lastJSON = ""
 
   init(arguments: [String]) {
-    app.launchArguments = ["-TimelineSpike", "YES", "-TimelineInteractive", "YES"] + arguments
+    var base = ["-TimelineSpike", "YES", "-TimelineInteractive", "YES"]
+    // Simulator: the app also writes its full report files here (the app's data container may not
+    // survive the test run).
+    if let directory = SpikeEnvironment.value("PROBE_REPORT_DIR") {
+      base += ["-TimelineReportCopyDirectory", directory]
+    }
+    app.launchArguments = base + arguments
   }
 
   func launch(extraArguments: [String] = []) {

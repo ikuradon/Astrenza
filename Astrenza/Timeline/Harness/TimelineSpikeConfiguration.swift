@@ -18,6 +18,7 @@ import TimelineSpikeKit
 /// | `-TimelineSoak YES` | Smoothness soak: resolves, inserts and gap loads while a test scrolls |
 /// | `-TimelineReportName name` | Report file name in Documents (default `timeline-probe`) |
 /// | `-TimelineDumpSamples YES` | Include raw samples in the report file |
+/// | `-TimelineReportCopyDirectory dir` | Simulator only: also write the report into this directory |
 struct TimelineSpikeConfiguration: Equatable {
   var implementation: TimelineImplementation
   var seeds: [UInt64]
@@ -30,6 +31,9 @@ struct TimelineSpikeConfiguration: Equatable {
   var soak = false
   var reportName = "timeline-probe"
   var dumpSamples = false
+  /// Simulator only (UI tests on CI): a second directory for the report file, because the app's data
+  /// container is not guaranteed to survive the test run.
+  var reportCopyDirectory: String?
 
   var seed: UInt64 { seeds.first ?? 1 }
 
@@ -61,6 +65,9 @@ struct TimelineSpikeConfiguration: Equatable {
     configuration.soak = defaults.bool(forKey: "TimelineSoak")
     configuration.reportName = defaults.string(forKey: "TimelineReportName") ?? configuration.reportName
     configuration.dumpSamples = defaults.bool(forKey: "TimelineDumpSamples")
+    #if targetEnvironment(simulator)
+      configuration.reportCopyDirectory = defaults.string(forKey: "TimelineReportCopyDirectory")
+    #endif
     return configuration
   }
 
