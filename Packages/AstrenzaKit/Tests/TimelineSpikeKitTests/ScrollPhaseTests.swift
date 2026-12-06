@@ -238,7 +238,7 @@ struct DragTests {
     gesture.panBeganFrame = 2
     let result = reviewReplay(gesture: gesture)
     #expect(result.verdict != .passed)
-    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+    #expect(result.inconclusiveReasons.contains(.mutationOverlaps(.lockFrame)))
   }
 
   @Test func exactlyFortyPointsWithoutContentMovementFails() {

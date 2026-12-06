@@ -5,13 +5,24 @@ import Foundation
 /// ancestor, which is not on screen).
 public struct AnchorObservation: Hashable, Sendable, Codable {
   public let rowID: TimelineRowID
+  /// Raw (unclipped) position and height of the row's marker: the row's geometry.
   public let minY: Double?
   public let height: Double
+  /// The raw rect overlaps the viewport but no part of it survives clipping by its clipping ancestors
+  /// (kept separately from the raw position, which stays the row's geometry).
+  public let hiddenByClipping: Bool
 
-  public init(rowID: TimelineRowID, minY: Double?, height: Double) {
+  public init(rowID: TimelineRowID, minY: Double?, height: Double, hiddenByClipping: Bool = false) {
     self.rowID = rowID
     self.minY = minY
     self.height = height
+    self.hiddenByClipping = hiddenByClipping
+  }
+
+  /// Whether the observed marker is visible in `viewport` after clipping.
+  public func isVisible(in viewport: ProbeViewport) -> Bool {
+    guard let minY, !hiddenByClipping else { return false }
+    return viewport.isVisible(minY: minY, height: height)
   }
 
   public static func missing(_ rowID: TimelineRowID) -> AnchorObservation {
@@ -81,12 +92,14 @@ public struct ProbeSample: Hashable, Sendable, Codable {
   /// Store order, at this sample, of every anchor pinned so far in the phase (on screen or not), so a
   /// bridge row can be proven rigid with an anchor that is not on screen.
   public var anchorOrders: [RowOrder]
+  /// Ids of the harness requests (scripted mutations) applied in the batch this sample presents.
+  public var appliedRequests: [Int]
 
   public init(
     timestamp: Double, topAnchor: AnchorObservation?, secondaryAnchor: AnchorObservation? = nil,
     intendedScrollDelta: Double = 0, fingerY: Double? = nil, heightChangeApplied: Bool = false, frame: Int? = nil,
     outOfCycle: Bool = false, touching: Bool = false, rows: [RowObservation] = [], changedRows: [TimelineRowID] = [],
-    changedOrders: [Int] = [], anchorOrders: [RowOrder] = []
+    changedOrders: [Int] = [], anchorOrders: [RowOrder] = [], appliedRequests: [Int] = []
   ) {
     self.timestamp = timestamp
     self.topAnchor = topAnchor
@@ -101,11 +114,12 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     self.changedRows = changedRows
     self.changedOrders = changedOrders
     self.anchorOrders = anchorOrders
+    self.appliedRequests = appliedRequests
   }
 
   private enum CodingKeys: String, CodingKey {
     case timestamp, topAnchor, secondaryAnchor, intendedScrollDelta, fingerY, heightChangeApplied, frame, outOfCycle
-    case touching, rows, changedRows, changedOrders, anchorOrders
+    case touching, rows, changedRows, changedOrders, anchorOrders, appliedRequests
   }
 
   /// Fields added after the first reports decode with their defaults, so older reports replay.
@@ -124,7 +138,11 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     changedRows = try container.decodeIfPresent([TimelineRowID].self, forKey: .changedRows) ?? []
     changedOrders = try container.decodeIfPresent([Int].self, forKey: .changedOrders) ?? []
     anchorOrders = try container.decodeIfPresent([RowOrder].self, forKey: .anchorOrders) ?? []
+    appliedRequests = try container.decodeIfPresent([Int].self, forKey: .appliedRequests) ?? []
   }
+
+  /// A batch that changes layout (height change, insert, removal) was tagged on this sample.
+  public var isTaggedChange: Bool { heightChangeApplied || !changedRows.isEmpty }
 
   /// Store order of `rowID` at this sample: from the anchor orders or the observed rows.
   public func order(of rowID: TimelineRowID) -> Int? {
@@ -164,9 +182,10 @@ public struct ProbeViewport: Hashable, Sendable, Codable {
   /// 1 pt threshold. The probe's anchor selection and the evaluator's validation both use `isVisible`.
   public static let visibilityTolerance = 0.01
 
-  /// A rect is visible when it overlaps the viewport by more than `visibilityTolerance`.
+  /// A rect is visible when its interval overlaps the viewport's by more than `visibilityTolerance`
+  /// (a zero-height or sub-tolerance rect is never visible).
   public func isVisible(minY rectMinY: Double, height: Double) -> Bool {
-    rectMinY + height > minY + Self.visibilityTolerance && rectMinY < maxY - Self.visibilityTolerance
+    min(maxY, rectMinY + height) - max(minY, rectMinY) > Self.visibilityTolerance
   }
 }
 
@@ -215,12 +234,19 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
   public var gesture: GestureRecord?
   /// Fling: index of the first sample taken after the lift (samples before it are finger-locked).
   public var liftIndex: Int?
+  /// Presented commits from the last layout batch tagged before the phase to the phase's first sample
+  /// (1 = the commit right before it); `nil` when none was recent. Leading samples within
+  /// `MutationWindows.trailingSamples` of that batch are mutation-affected.
+  public var commitsSinceChangeBeforeStart: Int?
+  /// Drag and fling: the rows the probe saw in the commit right before the touch-down (`nil` when that
+  /// commit was not observed). The first touched sample is judged against it.
+  public var preTouchSample: ProbeSample?
 
   public init(
     stepIndex: Int, kind: ProbePhaseKind, checksSecondaryAnchor: Bool, viewport: ProbeViewport, expectedFrames: Int,
     coveredFrames: Int? = nil, samples: [ProbeSample], savedAnchorMinY: Double? = nil,
     decayPerMillisecond: Double? = nil, framesWithoutSample: Int = 0, gesture: GestureRecord? = nil,
-    liftIndex: Int? = nil
+    liftIndex: Int? = nil, commitsSinceChangeBeforeStart: Int? = nil, preTouchSample: ProbeSample? = nil
   ) {
     self.stepIndex = stepIndex
     self.kind = kind
@@ -234,140 +260,7 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
     self.framesWithoutSample = framesWithoutSample
     self.gesture = gesture
     self.liftIndex = liftIndex
-  }
-}
-
-/// Why a phase failed, or (`isInconclusive`) why it could not be judged. An inconclusive phase never
-/// counts as a pass.
-public enum ProbeFailureReason: Hashable, Sendable, Codable {
-  case noSamples
-  /// Committed frames the probe did not sample (`missing` of `expected`).
-  case unsampledFrames(missing: Int, expected: Int)
-  case missingAnchor
-  case zeroSizedAnchor
-  case anchorLeftViewport
-  /// The pinned anchor id changed where re-picking is not allowed (outside scroll phases), or the old
-  /// anchor was still observed inside the viewport.
-  case illegalRepick
-  /// During scroll, the anchor was observed outside the viewport while its predicted position was visible.
-  case observedExitWhilePredictedVisible
-  case deviationExceeded(points: Double)
-  case missingFinger
-  /// Real drag: the finger travelled `FingerLock.maximumSlop` or more while the content stayed still.
-  case contentDidNotFollowFinger
-  case momentumKilled
-  /// Fling: the anchor moved against the direction of the deceleration.
-  case motionReversed
-  /// Fling: more than `FlingJudge.maximumExcusedFraction` of the samples fell in hitch windows, so the
-  /// phase cannot be judged frame by frame.
-  case tooManyExcusedSamples(excused: Int, judged: Int)
-  case decelerationDidNotFinish
-  case missingDecayFactor
-  case anchorNeverAppeared
-  case restoreAppearedAtWrongPosition(points: Double)
-  /// Restore: the first frame that presented timeline content did not show the saved row.
-  case restoreShowedOtherContentFirst
-  // Inconclusive: the phase could not be judged; never a pass.
-  /// An anchor handoff without a row observed in both frames that is rigid with the old anchor.
-  case handoffWithoutBridge
-  /// A hitch window that cannot be judged (no valid motion estimate before it).
-  case unevaluableHitchWindow
-  /// A height change landed on a sample that is not judged frame by frame (hitch window, motion onset).
-  case heightChangeOnUnjudgedSample
-  /// Fling: the deceleration could not be connected to the finger-locked motion before the lift.
-  case unresolvedOnset
-  /// Fling: the touches skipped a frame shortly before the lift (the finger stood still for a frame while
-  /// touching, then caught up), so the scroll view's release velocity is not measured on the same
-  /// motion the probe saw.
-  case touchGapBeforeLift
-  /// Drag or fling: the list's pan gesture recognizer never began (the gesture was not delivered).
-  case gestureNotDelivered
-
-  /// The phase could not be judged; it never passes and may be repeated.
-  public var isInconclusive: Bool {
-    switch self {
-    case .handoffWithoutBridge, .unevaluableHitchWindow, .heightChangeOnUnjudgedSample, .unresolvedOnset,
-      .touchGapBeforeLift, .gestureNotDelivered:
-      true
-    default: false
-    }
-  }
-}
-
-public struct ProbeFailure: Hashable, Sendable, Codable, CustomStringConvertible {
-  public let seed: UInt64
-  public let stepIndex: Int
-  public let kind: ProbePhaseKind
-  public let anchor: String
-  public let sampleIndex: Int?
-  public let timestamp: Double?
-  public let reason: ProbeFailureReason
-
-  public var description: String {
-    let at = sampleIndex.map { " sample \($0) t=\(timestamp ?? 0)" } ?? ""
-    let label = reason.isInconclusive ? " (inconclusive)" : ""
-    return "seed \(seed) step \(stepIndex) [\(kind.rawValue)] \(anchor) anchor\(at): \(reason)\(label)"
-  }
-}
-
-public enum ProbeVerdict: String, Hashable, Sendable, Codable {
-  case passed
-  case failed
-  /// Could not be judged. Never counts as a pass.
-  case inconclusive
-}
-
-public struct ProbePhaseResult: Hashable, Sendable, Codable {
-  public let stepIndex: Int
-  public let kind: ProbePhaseKind
-  public let sampleCount: Int
-  /// Frames covered by the probe (see `ProbePhaseRecord.coveredFrames`).
-  public let coveredFrames: Int
-  public let expectedFrames: Int
-  /// Largest deviation over all frames (transients included), across all held anchors.
-  public let maxDeviation: Double
-  /// Definite failures.
-  public let failures: [ProbeFailure]
-  /// Reasons the phase could not be judged (empty when it was judged).
-  public var inconclusive: [ProbeFailure] = []
-  /// Fling: sample indices in hitch windows, judged against the envelope instead of frame by frame.
-  public var excusedSamples: [Int] = []
-  /// Fling: stalls (observed motion below 1/3 pt while more than 0.5 pt was predicted), each opening a
-  /// hitch window like a late frame.
-  public var stalledSamples: [Int] = []
-  /// Fling: widest envelope used for an excused sample, points (including the 2 x 1.0 pt widening).
-  public var maxEnvelopeWidth = 0.0
-  /// Samples at which the anchor was handed over to a new row, each judged through a bridge row.
-  public var handoffs: [Int] = []
-  /// Fling: the decay factor per millisecond the phase was judged with (calibrated from the phase).
-  public var decayPerMillisecond: Double?
-
-  public var verdict: ProbeVerdict {
-    if !failures.isEmpty { return .failed }
-    return inconclusive.isEmpty ? .passed : .inconclusive
-  }
-
-  public var passed: Bool { verdict == .passed }
-}
-
-public struct ProbeEvaluationReport: Hashable, Sendable, Codable {
-  public let seed: UInt64
-  public let phases: [ProbePhaseResult]
-
-  public var passed: Bool { phases.allSatisfy(\.passed) }
-  public var failures: [ProbeFailure] { phases.flatMap(\.failures) }
-
-  /// One line per phase, every line naming the seed.
-  public var summary: String {
-    var lines = ["seed \(seed): \(passed ? "PASS" : "FAIL")"]
-    for phase in phases {
-      let maxText = String(format: "%.3f", phase.maxDeviation)
-      lines.append(
-        "seed \(seed) step \(phase.stepIndex) [\(phase.kind.rawValue)] max \(maxText) pt, "
-          + "\(phase.coveredFrames)/\(phase.expectedFrames) frames (\(phase.sampleCount) samples), "
-          + phase.verdict.rawValue)
-      lines.append(contentsOf: (phase.failures + phase.inconclusive).prefix(5).map { "  \($0)" })
-    }
-    return lines.joined(separator: "\n")
+    self.commitsSinceChangeBeforeStart = commitsSinceChangeBeforeStart
+    self.preTouchSample = preTouchSample
   }
 }

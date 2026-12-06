@@ -29,8 +29,15 @@ public enum AnchorHandoff {
 /// Each step from sample `i - 1` to `i` is measured on the anchor pinned at `i - 1`: directly when it is
 /// observed in both samples, otherwise through a bridge row observed once in both samples and proven
 /// rigid with that anchor in sample `i` (same store distance in both samples, no height change between
-/// them). A step without either is not measured: the chain breaks (`Link.broken`), which makes the phase
-/// inconclusive, and a new segment starts at the new anchor.
+/// them, and the sample outside every mutation window, where a batch could replace rows at an equal store
+/// distance). A step without either is not measured: the chain breaks (`Link.broken`), which makes the
+/// phase inconclusive, and a new segment starts at the new anchor.
+///
+/// On a handoff the incoming row (the new anchor, the row the user reads from now on) is judged too when
+/// it was visible in the previous sample and is observed in both: its step must match the measured step
+/// within the threshold. On a mutation-affected handoff the two references may legitimately differ (a row
+/// between them changed), so a disagreement, or a missing incoming reference, makes the phase
+/// inconclusive instead.
 struct AnchorChain {
   enum Link: Equatable {
     /// First position of a segment (phase start, or after a break).
@@ -58,6 +65,7 @@ struct AnchorChain {
 extension DeviationEvaluator {
   /// Builds the chain of a scroll phase and reports handoff and presence failures on the way.
   func buildChain(_ context: inout PhaseContext) -> AnchorChain {
+    let windows = context.windows
     let samples = context.phase.samples
     let viewport = context.phase.viewport
     var chain = AnchorChain(
@@ -90,8 +98,12 @@ extension DeviationEvaluator {
           context.fail(.illegalRepick, anchor: "top", sample: index)
         }
       }
-      guard let step = motion(of: old.rowID, from: previous, to: sample) else {
-        context.fail(.handoffWithoutBridge, anchor: "top", sample: index)
+      let measured = motion(of: old.rowID, from: previous, to: sample, bridges: !windows[index])
+      if measured == nil { context.fail(.handoffWithoutBridge, anchor: "top", sample: index) }
+      guard let step = measured,
+        checkIncoming(&context, old: old.rowID, new: current.rowID, step: step.motion, index: index)
+      else {
+        // Not measured: a new segment starts at the new anchor (the phase is inconclusive).
         position = current.minY
         chain.positions[index] = position
         chain.links[index] = .broken
@@ -106,13 +118,16 @@ extension DeviationEvaluator {
   }
 
   /// Motion from `previous` to `sample` of the content held by `rowID` (the anchor pinned at `previous`).
+  /// `bridges: false` measures the anchor itself only.
   func motion(
-    of rowID: TimelineRowID, from previous: ProbeSample, to sample: ProbeSample
+    of rowID: TimelineRowID, from previous: ProbeSample, to sample: ProbeSample, bridges: Bool = true
   ) -> (motion: Double, link: AnchorChain.Link)? {
     let before = previous.topAnchor?.rowID == rowID ? previous.topAnchor?.minY : nil
     let after = sample.topAnchor?.rowID == rowID ? sample.topAnchor?.minY : sample.uniqueRow(rowID)?.minY
     if let before, let after { return (after - before, .anchor) }
-    guard let anchorBefore = previous.order(of: rowID), let anchorAfter = sample.order(of: rowID) else { return nil }
+    guard bridges, let anchorBefore = previous.order(of: rowID), let anchorAfter = sample.order(of: rowID) else {
+      return nil
+    }
     struct Bridge {
       let distance: Int
       let motion: Double
@@ -134,6 +149,37 @@ extension DeviationEvaluator {
       }
     }
     return best.map { ($0.motion, .bridge($0.id)) }
+  }
+
+  /// The incoming row of a handoff at `index` (see `AnchorChain`). Returns `false` when the handoff cannot
+  /// be judged (reported as inconclusive here).
+  private func checkIncoming(
+    _ context: inout PhaseContext, old: TimelineRowID, new: TimelineRowID, step: Double, index: Int
+  ) -> Bool {
+    let windows = context.windows
+    guard old != new else { return true }
+    let samples = context.phase.samples
+    let previous = samples[index - 1]
+    let sample = samples[index]
+    let after = sample.topAnchor?.rowID == new ? sample.topAnchor?.minY : sample.uniqueRow(new)?.minY
+    let before = previous.uniqueRow(new)
+    guard let after, let before, before.visible else {
+      if windows[index] {
+        context.fail(.mutationOverlaps(.handoff), anchor: "incoming", sample: index)
+        return false
+      }
+      return true
+    }
+    let disagreement = abs((after - before.minY) - step)
+    if windows[index] {
+      guard disagreement <= threshold else {
+        context.fail(.mutationOverlaps(.handoff), anchor: "incoming", sample: index)
+        return false
+      }
+      return true
+    }
+    context.record(disagreement, threshold: threshold, anchor: "incoming", sample: index)
+    return true
   }
 
   /// The old anchor is no longer on screen although the measured motion puts it inside the viewport by
