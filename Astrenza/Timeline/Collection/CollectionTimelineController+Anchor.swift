@@ -73,6 +73,7 @@ extension CollectionTimelineController {
       // Not laid out yet: only follow the row order; the first layout measures what it shows.
       ids = batch.rowIDs
       rebuildIndex()
+      applyScrollRequests(batch)
       return
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
@@ -103,8 +104,17 @@ extension CollectionTimelineController {
         layout.updateHeights(changes)
       }
     }
+    applyScrollRequests(batch)
     ensureMeasured()
     reportReadingAnchor()
+  }
+
+  /// Scripted-scroll contract (`TimelineScrollRequest`): after this batch's compensation, in the same
+  /// update, the content moves by exactly the requested deltas (unrounded, not animated).
+  private func applyScrollRequests(_ batch: TimelineApplyBatch) {
+    guard !batch.scrollRequests.isEmpty else { return }
+    if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
+    for request in batch.scrollRequests { store.didApplyScroll(request.id) }
   }
 
   /// Inserts and removals without animation; heights for the new order.
