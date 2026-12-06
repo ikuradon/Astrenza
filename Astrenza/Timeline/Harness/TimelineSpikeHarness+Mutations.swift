@@ -194,12 +194,33 @@ extension TimelineSpikeHarness {
     return .failure(SetupProblem(message: "expand setup: \(problem); no expandable row visible below it"))
   }
 
-  /// Index of the first expandable row after `index`.
+  /// Index of the first row after `index` that grows when expanded: long text or a content warning
+  /// whose revealed content is taller than the cover (a content warning over a short body shrinks when
+  /// revealed). Measured with the row view at the list's width and the current text size.
   private func nextExpandable(_ store: TimelineStore, after index: Int) -> Int? {
     store.rows.indices.dropFirst(index + 1).first { candidate in
       let row = store.rows[candidate]
-      return !row.state.isExpanded && (row.event.body.isLong || row.event.contentWarning != nil)
+      guard !row.state.isExpanded, row.event.body.isLong || row.event.contentWarning != nil else { return false }
+      return expandedGrowth(of: row) >= Self.minimumExpandGrowth
     }
+  }
+
+  /// Points an expand target must grow by (the requirement "grows the visible row" checks 1 pt).
+  static let minimumExpandGrowth: CGFloat = 2
+
+  /// Height after `.expand` minus the current height, measured off screen.
+  private func expandedGrowth(of row: TimelineRowModel) -> CGFloat {
+    guard let width = probe.window?.bounds.width, width > 0 else { return 0 }
+    var expanded = row.state
+    expanded.isExpanded = true
+    expanded.isContentRevealed = true
+    let measure = { (state: RowResolveState) -> CGFloat in
+      let host = UIHostingController(
+        rootView: TimelineRowView(row: TimelineRowModel(event: row.event, state: state))
+          .dynamicTypeSize(self.dynamicTypeSize))
+      return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+    return measure(expanded) - measure(row.state)
   }
 
   /// The first expandable row below the top anchor at `topIndex`, if it starts inside the viewport.
