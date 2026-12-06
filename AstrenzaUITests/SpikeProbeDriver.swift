@@ -8,6 +8,7 @@ struct SpikeStatus: Decodable {
     let fromY: Double
     let toY: Double
     let duration: Double
+    let attempt: Int?
   }
 
   struct Fault: Decodable {
@@ -106,7 +107,7 @@ final class SpikeProbeDriver {
         lastState = status.state
         if states.contains(status.state) { return status }
         if let request = status.request {
-          let key = "\(status.currentSeed ?? 0)/\(status.currentStep ?? 0)"
+          let key = "\(status.currentSeed ?? 0)/\(status.currentStep ?? 0)/\(request.attempt ?? 1)"
           let attempts = performed[key, default: 0]
           if attempts < 3 {
             performed[key] = attempts + 1

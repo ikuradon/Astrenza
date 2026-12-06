@@ -4,8 +4,6 @@ import Foundation
 public struct DeviationEvaluator: Sendable {
   /// Maximum allowed deviation over all frames, points (inclusive).
   public var threshold = 1.0
-  /// A phase needs at least this fraction of expected frames, or the probe is considered dead.
-  public var minimumSampleFraction = 0.9
   /// Fling: predicted per-frame displacement above which a stopped anchor counts as killed momentum.
   public var killThreshold = 0.5
   /// Fling: the phase must end with the predicted per-frame displacement below this.
@@ -20,11 +18,14 @@ public struct DeviationEvaluator: Sendable {
   public func evaluate(seed: UInt64, phase: ProbePhaseRecord) -> ProbePhaseResult {
     var context = PhaseContext(seed: seed, phase: phase)
     let covered = phase.coveredFrames ?? phase.samples.count
+    // Every committed frame must be sampled: a frame the probe did not see can hide a jump.
+    let missing = max(0, phase.expectedFrames - covered) + phase.framesWithoutSample
     if phase.samples.isEmpty {
       context.fail(.noSamples, anchor: "top", sample: nil)
-    } else if Double(covered) < minimumSampleFraction * Double(phase.expectedFrames) {
+    } else if missing > 0 {
       context.fail(
-        .insufficientSamples(observed: covered, expected: phase.expectedFrames), anchor: "top", sample: nil)
+        .unsampledFrames(missing: missing, expected: phase.expectedFrames + phase.framesWithoutSample), anchor: "top",
+        sample: nil)
     }
     if !phase.samples.isEmpty {
       switch phase.kind {
@@ -42,7 +43,8 @@ public struct DeviationEvaluator: Sendable {
     return ProbePhaseResult(
       stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
       expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures,
-      excusedSamples: context.excusedSamples, maxEnvelopeWidth: context.maxEnvelopeWidth)
+      inconclusive: context.inconclusive, excusedSamples: context.excusedSamples,
+      maxEnvelopeWidth: context.maxEnvelopeWidth, handoffs: context.handoffs)
   }
 
   // MARK: Presence
@@ -207,14 +209,21 @@ struct PhaseContext {
   let phase: ProbePhaseRecord
   var maxDeviation = 0.0
   var failures: [ProbeFailure] = []
+  var inconclusive: [ProbeFailure] = []
   var excusedSamples: [Int] = []
   var maxEnvelopeWidth = 0.0
+  var handoffs: [Int] = []
 
+  /// Records a failure, or (for an inconclusive reason) why the phase cannot be judged.
   mutating func fail(_ reason: ProbeFailureReason, anchor: String, sample: Int?) {
-    failures.append(
-      ProbeFailure(
-        seed: seed, stepIndex: phase.stepIndex, kind: phase.kind, anchor: anchor, sampleIndex: sample,
-        timestamp: sample.map { phase.samples[$0].timestamp }, reason: reason))
+    let failure = ProbeFailure(
+      seed: seed, stepIndex: phase.stepIndex, kind: phase.kind, anchor: anchor, sampleIndex: sample,
+      timestamp: sample.map { phase.samples[$0].timestamp }, reason: reason)
+    if reason.isInconclusive {
+      if !inconclusive.contains(where: { $0.reason == reason && $0.anchor == anchor }) { inconclusive.append(failure) }
+    } else {
+      failures.append(failure)
+    }
   }
 
   mutating func record(_ deviation: Double, threshold: Double, anchor: String, sample: Int) {

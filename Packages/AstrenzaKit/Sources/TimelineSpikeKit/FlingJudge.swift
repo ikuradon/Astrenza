@@ -77,7 +77,7 @@ extension DeviationEvaluator {
     var walker = FlingWalker(
       evaluator: self, decay: decay, excused: FlingJudge.excusedSamples(timestamps: timestamps),
       frameMs: FlingJudge.medianInterval(timestamps: timestamps) * 1_000)
-    for (index, sample) in samples.enumerated() {
+    for (index, sample) in samples.enumerated() where index >= context.phase.liftIndex ?? 0 {
       guard walker.step(&context, index: index, sample: sample) else { return }
     }
     if let last = walker.lastDisplacement, abs(last) > stopThreshold {

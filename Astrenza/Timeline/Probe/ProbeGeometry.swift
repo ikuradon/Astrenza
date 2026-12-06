@@ -5,6 +5,11 @@ import UIKit
 /// Geometry the anchor probe reads. Positions always come from presentation layers converted up to
 /// the window's presentation layer, never from a scroll view's `contentOffset`, so the probe measures
 /// what was committed for display and works the same for every list implementation.
+///
+/// A marker counts only where it can be on screen: its frame is clipped by every ancestor that clips
+/// (`clipsToBounds`, for example the scroll view), and a marker whose clipped frame is empty (a view
+/// parked outside the scroll view, a cell in a reuse pool) is ignored. "Visible" additionally means
+/// that the clipped frame overlaps the viewport.
 @MainActor
 enum ProbeGeometry {
   /// The view's bounds in window coordinates, from the presentation tree. `nil` until the layer and
@@ -30,25 +35,83 @@ enum ProbeGeometry {
     return false
   }
 
-  /// Markers of a row that are in `window` and not hidden.
-  static func shownMarkers(for rowID: TimelineRowID, in window: UIWindow) -> [TimelineRowMarkerView] {
-    TimelineRowMarkerRegistry.shared.markers(for: rowID).filter { $0.window === window && !isEffectivelyHidden($0) }
+  /// The part of `frame` (window coordinates) left after clipping by every clipping ancestor of `view`.
+  static func clipped(_ frame: CGRect, of view: UIView, in window: UIWindow) -> CGRect {
+    var result = frame
+    var ancestor = view.superview
+    while let current = ancestor, !result.isNull {
+      if current.clipsToBounds, let bounds = presentationFrame(of: current, in: window) {
+        result = result.intersection(bounds)
+      }
+      ancestor = current.superview
+    }
+    return result.intersection(window.bounds)
   }
 
-  /// Frames of every shown row marker, for anchor picking.
-  static func rowFrames(in window: UIWindow) -> [RowFrame] {
+  /// One marker as the probe sees it.
+  struct MarkerFrame {
+    let marker: TimelineRowMarkerView
+    /// Unclipped presentation frame (the row's geometry).
+    let frame: CGRect
+    /// The frame after clipping; not empty.
+    let clipped: CGRect
+  }
+
+  /// Shown markers of a row that can be on screen (non-empty clipped frame).
+  static func onScreen(_ rowID: TimelineRowID, in window: UIWindow) -> [MarkerFrame] {
+    TimelineRowMarkerRegistry.shared.markers(for: rowID).compactMap { onScreen($0, in: window) }
+  }
+
+  static func onScreen(_ marker: TimelineRowMarkerView, in window: UIWindow) -> MarkerFrame? {
+    guard marker.window === window, !isEffectivelyHidden(marker), let frame = presentationFrame(of: marker, in: window)
+    else { return nil }
+    let clipped = clipped(frame, of: marker, in: window)
+    guard !clipped.isNull, clipped.height > 0.01 || frame.height <= 0.01 else { return nil }
+    return MarkerFrame(marker: marker, frame: frame, clipped: clipped)
+  }
+
+  /// Markers of a row that are in `window`, not hidden and on screen.
+  static func shownMarkers(for rowID: TimelineRowID, in window: UIWindow) -> [TimelineRowMarkerView] {
+    onScreen(rowID, in: window).map(\.marker)
+  }
+
+  static func isVisible(_ clipped: CGRect, viewport: TimelineViewport) -> Bool {
+    clipped.maxY > viewport.minY + 0.01 && clipped.minY < viewport.maxY - 0.01
+  }
+
+  /// Frames of every row whose marker is visible in the viewport, for anchor picking.
+  static func rowFrames(in window: UIWindow, viewport: TimelineViewport) -> [RowFrame] {
     TimelineRowMarkerRegistry.shared.allMarkers.compactMap { marker in
-      guard marker.window === window, !isEffectivelyHidden(marker),
-        let frame = presentationFrame(of: marker, in: window)
-      else { return nil }
-      return RowFrame(rowID: marker.rowID, minY: Double(frame.minY), height: Double(frame.height))
+      guard let shown = onScreen(marker, in: window), isVisible(shown.clipped, viewport: viewport) else { return nil }
+      return RowFrame(rowID: marker.rowID, minY: Double(shown.frame.minY), height: Double(shown.frame.height))
     }
   }
 
-  /// Where the row's marker is. With more than one shown marker for the row (cell reuse, a view
+  /// Every on-screen row with its visibility, sorted by position (bridges and restore content).
+  static func rowObservations(
+    in window: UIWindow, viewport: TimelineViewport, order: (TimelineRowID) -> Int?
+  ) -> [RowObservation] {
+    var byRow: [TimelineRowID: [MarkerFrame]] = [:]
+    for marker in TimelineRowMarkerRegistry.shared.allMarkers {
+      if let shown = onScreen(marker, in: window) { byRow[marker.rowID, default: []].append(shown) }
+    }
+    var rows: [RowObservation] = []
+    for (rowID, frames) in byRow {
+      // Duplicates on screen are all reported: the evaluator judges each.
+      for shown in frames {
+        rows.append(
+          RowObservation(
+            rowID: rowID, minY: Double(shown.frame.minY), height: Double(shown.frame.height), order: order(rowID),
+            visible: isVisible(shown.clipped, viewport: viewport)))
+      }
+    }
+    return rows.sorted { ($0.minY, $0.rowID.rawValue) < ($1.minY, $1.rowID.rawValue) }
+  }
+
+  /// Where the row's marker is. Only on-screen markers count; with more than one (cell reuse, a view
   /// kept alive), the one farthest from `reference` is reported, so duplicates can never hide a jump.
   static func observe(_ rowID: TimelineRowID, in window: UIWindow, reference: Double?) -> AnchorObservation {
-    let frames = shownMarkers(for: rowID, in: window).compactMap { presentationFrame(of: $0, in: window) }
+    let frames = onScreen(rowID, in: window).map(\.frame)
     guard !frames.isEmpty else { return .missing(rowID) }
     let chosen =
       reference.flatMap { reference in
@@ -58,8 +121,9 @@ enum ProbeGeometry {
   }
 
   /// The scroll view that hosts the list: among visible, scroll-enabled scroll views whose window frame
-  /// contains the viewport's centre, the one with the tallest content. Works for SwiftUI `ScrollView`
-  /// and `List` (both backed by `UIScrollView` subclasses) and for `UICollectionView`.
+  /// contains the viewport's centre, the one with the tallest content. Used only to observe the list's
+  /// pan gesture recognizer, to tell whether the list is at rest, and for fault injection; the probe never
+  /// moves the list through it.
   static func listScrollView(in window: UIWindow, viewport: TimelineViewport) -> UIScrollView? {
     let centre = CGPoint(x: window.bounds.midX, y: (viewport.minY + viewport.maxY) / 2)
     var best: UIScrollView?

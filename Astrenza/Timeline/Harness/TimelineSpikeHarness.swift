@@ -32,6 +32,13 @@ final class TimelineSpikeHarness {
   @ObservationIgnored var faultReset: (() -> Void)?
   /// The configured fault was injected in the current seed.
   @ObservationIgnored var faultInjected = false
+  /// Runs once at the next display-link frame (before its commit); used to undo a coverage fault.
+  @ObservationIgnored var pendingFrameAction: (() -> Void)?
+  /// The workload of the phase being measured (requested and applied mutations, requirements).
+  @ObservationIgnored var currentWorkload: PhaseWorkload?
+  @ObservationIgnored var batchSequence = 0
+  /// Soak: whether the list is being scrolled right now (mutations then count as concurrent).
+  @ObservationIgnored var soakScrolling: (() -> Bool)?
   let evaluator = DeviationEvaluator()
 
   init(configuration: TimelineSpikeConfiguration) {
@@ -91,12 +98,16 @@ final class TimelineSpikeHarness {
       faultReset = nil
       growthPlacement = .none
       updateSeed { $0.seconds = CACurrentMediaTime() - startTime }
-      updateSeed { $0.passed = $0.setupError == nil && $0.phases.allSatisfy { $0.status != .failed } }
+      updateSeed {
+        $0.passed =
+          $0.setupError == nil && $0.phases.allSatisfy { $0.status != .failed && $0.status != .inconclusive }
+      }
       publish(writeFile: true)
     }
     let scenario = SpikeScenario(seed: seed, kind: configuration.scenario, timeScale: configuration.timeScale)
     let store = makeStore(seed: seed)
     mutationLog = []
+    batchSequence = 0
     dynamicTypeSize = .large
     if let error = await waitForList(store) {
       updateSeed { $0.setupError = error }
@@ -130,11 +141,33 @@ final class TimelineSpikeHarness {
   }
 
   func show(_ store: TimelineStore) {
-    store.addApplyObserver { [weak self] batch in
-      if batch.changesLayout { self?.probe.noteHeightChange() }
-    }
+    store.addApplyObserver { [weak self] batch in self?.batchApplied(batch) }
+    probe.rowOrder = { [weak store] id in store?.index(of: id) }
     self.store = store
     generation += 1
+  }
+
+  /// Every applied batch: tells the probe what changed in this frame and logs the workload (F12).
+  private func batchApplied(_ batch: TimelineApplyBatch) {
+    let rows = batch.layoutChangedRows
+    if batch.changesLayout { probe.noteLayoutChange(rows: rows) }
+    if !batch.scrollRequests.isEmpty { probe.addIntendedScrollDelta(Double(batch.scrollDelta)) }
+    guard batch.changesLayout || !batch.scrollRequests.isEmpty else { return }
+    batchSequence += 1
+    let entry = SpikeAppliedMutation(
+      batch: batchSequence, frame: probe.updateIndex + 1, step: report.currentStep,
+      sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
+      removed: batch.removedIDs.map(\.rawValue),
+      heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
+      scroll: Double(batch.scrollDelta))
+    currentWorkload?.applied.append(entry)
+    if configuration.mode == "scenario" { updateSeed { $0.appliedMutations.append(entry) } }
+    if configuration.soak, let scrolling = soakScrolling, scrolling() {
+      report.soakMutationsWhileScrolling["batches", default: 0] += 1
+      report.soakMutationsWhileScrolling["inserted", default: 0] += batch.insertedIDs.count
+      report.soakMutationsWhileScrolling["removed", default: 0] += batch.removedIDs.count
+      report.soakMutationsWhileScrolling["heightChanges", default: 0] += batch.heightChanges.count
+    }
   }
 
   func allowsGrowth(_ id: TimelineRowID, in store: TimelineStore) -> Bool {
@@ -148,15 +181,16 @@ final class TimelineSpikeHarness {
   func waitForList(_ store: TimelineStore) async -> String? {
     let ready = await wait(timeout: 10) { [probe] in
       guard store.viewport.maxY > store.viewport.minY, let window = probe.window else { return false }
-      return !ProbeGeometry.rowFrames(in: window).isEmpty
+      return !ProbeGeometry.rowObservations(in: window, viewport: store.viewport, order: { _ in nil })
+        .filter(\.visible).isEmpty
     }
-    guard ready else { return "the list showed no rows within 10 s" }
+    guard ready, let window = probe.window else { return "the list showed no rows within 10 s" }
     if let viewport {
       if abs(viewport.rulerY - store.viewport.rulerY) > 0.5 {
         report.notes.append("ruler differs between seeds: \(viewport.rulerY) vs \(store.viewport.rulerY)")
       }
     } else {
-      if let window = probe.window, let expected = Self.navigationBarBottom(in: window),
+      if let expected = Self.navigationBarBottom(in: window),
         abs(expected - Double(store.viewport.rulerY)) > 0.5
       {
         return "the list's ruler \(store.viewport.rulerY) is not at the navigation bar bottom \(expected)"
@@ -179,7 +213,8 @@ final class TimelineSpikeHarness {
     return nil
   }
 
-  /// Unmeasured jump through the restore API. Returns an error when the implementation does not apply it.
+  /// Unmeasured jump through the restore API. Returns an error when the implementation does not apply it
+  /// or the row is not visible afterwards (the starting geometry of every setup is validated).
   func jump(_ store: TimelineStore, to anchor: TimelineAnchor) async -> String? {
     store.requestRestore(anchor)
     // Setup only (not measured): generous, because a far jump in a lazy list is slow on CI simulators.
@@ -187,24 +222,33 @@ final class TimelineSpikeHarness {
       return "the implementation did not apply a restore request within 15 s"
     }
     _ = await wait(timeout: 0.5) { false }
+    let viewport = self.viewport ?? store.viewport
     let shown = await wait(timeout: 3) { [probe] in
       guard let window = probe.window else { return false }
-      return !ProbeGeometry.shownMarkers(for: anchor.rowID, in: window).isEmpty
+      return ProbeGeometry.onScreen(anchor.rowID, in: window).contains {
+        ProbeGeometry.isVisible($0.clipped, viewport: viewport)
+      }
     }
+    // Two more frames: the geometry must be at rest, not mid-correction.
+    _ = await wait(frames: 2)
     if !shown, let window = probe.window {
-      let rows = ProbeGeometry.rowFrames(in: window).sorted { $0.minY < $1.minY }.prefix(6)
+      let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport).sorted { $0.minY < $1.minY }.prefix(6)
       let all = TimelineRowMarkerRegistry.shared.markers(for: anchor.rowID)
       report.notes.append(
         "jump to \(anchor.rowID): markers \(all.count) in-window \(all.filter { $0.window != nil }.count); visible "
           + rows.map { "\($0.rowID)@\(Int($0.minY))" }.joined(separator: " "))
     }
-    return shown ? nil : "row \(anchor.rowID) was not shown after a restore request"
+    return shown ? nil : "row \(anchor.rowID) was not visible after a restore request"
   }
 
   // MARK: Frames and waiting
 
   func frame(_ link: CADisplayLink) {
     now = link.timestamp
+    if let action = pendingFrameAction {
+      pendingFrameAction = nil
+      action()
+    }
     stepTick?(link.timestamp)
     var ready: [(FrameWaiter, Bool)] = []
     waiters.removeAll { waiter in

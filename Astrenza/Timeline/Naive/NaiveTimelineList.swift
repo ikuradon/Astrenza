@@ -2,13 +2,19 @@ import SwiftUI
 import TimelineSpikeKit
 
 /// Negative control without any anchoring or offset compensation: `ScrollView` + `LazyVStack`, no
-/// `scrollPosition` binding (that would let SwiftUI anchor). Expected to fail the anchor probe when
+/// scroll-target layout (that would let SwiftUI anchor to a view). Expected to fail the anchor probe when
 /// rows above the reading position grow or are inserted, and to pass when nothing changes height.
 ///
-/// Restore requests are honoured only at row level (`ScrollViewReader.scrollTo(id, anchor: .top)`,
-/// the offset is ignored), and the reported reading anchor is the top anchor at the end of a scroll.
+/// - Scripted scroll (`TimelineScrollRequest`): applied in the apply observer with
+///   `ScrollPosition.scrollTo(y:)` relative to the offset tracked by `onScrollGeometryChange`.
+/// - Restore requests are honoured only at row level (`ScrollViewReader.scrollTo(id, anchor: .top)`,
+///   the offset is ignored, and the top of the timeline shows first): the wrong-content-first control
+///   of the restore check.
+/// - The reported reading anchor is the top anchor at the end of a scroll.
 struct NaiveTimelineList: View {
   let store: TimelineStore
+  @State private var position = ScrollPosition(y: 0)
+  @State private var tracker = ScrollTracker()
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -23,6 +29,13 @@ struct NaiveTimelineList: View {
         }
         // Height changes and inserts are never animated.
         .transaction { $0.disablesAnimations = true }
+      }
+      .scrollPosition($position)
+      .onScrollGeometryChange(for: CGFloat.self) { geometry in
+        // `scrollTo(y:)` is measured from the top of the content, without the top inset.
+        geometry.contentOffset.y + geometry.contentInsets.top
+      } action: { _, offset in
+        tracker.offsetY = offset
       }
       .onChange(of: store.pendingRestore, initial: true) { _, anchor in
         guard let anchor else { return }
@@ -41,6 +54,20 @@ struct NaiveTimelineList: View {
       }
       .onScrollPhaseChange { _, phase in
         if phase == .idle { reportReadingAnchor() }
+      }
+      .onAppear {
+        tracker.observer = store.addApplyObserver { [tracker, store] batch in
+          guard !batch.scrollRequests.isEmpty else { return }
+          tracker.offsetY += batch.scrollDelta
+          var transaction = Transaction()
+          transaction.disablesAnimations = true
+          withTransaction(transaction) { position.scrollTo(y: tracker.offsetY) }
+          for request in batch.scrollRequests { store.didApplyScroll(request.id) }
+        }
+      }
+      .onDisappear {
+        if let token = tracker.observer { store.removeApplyObserver(token) }
+        tracker.observer = nil
       }
     }
     .accessibilityIdentifier("timeline.list")
@@ -65,4 +92,11 @@ struct NaiveTimelineList: View {
       store.readingAnchor = TimelineAnchor(rowID: top.frame.rowID, offset: CGFloat(top.offset))
     }
   }
+}
+
+/// Scroll offset the naive list tracks without re-rendering (not observed).
+@MainActor
+private final class ScrollTracker {
+  var offsetY: CGFloat = 0
+  var observer: Int?
 }

@@ -34,6 +34,28 @@ struct TimelineViewport: Hashable, Sendable {
   }
 }
 
+/// Scripted-scroll contract (binding for every implementation): the probe's only way to scroll the list.
+///
+/// The harness calls `TimelineStore.requestScroll(by:)`; the store delivers the request in the next
+/// `TimelineApplyBatch` (`scrollRequests`), together with every other change of that frame, to every apply
+/// observer (`TimelineStore.addApplyObserver`; SwiftUI implementations register one too). The
+/// implementation must:
+/// - move its content by exactly `delta` points (positive = the content moves up, the user reads further
+///   down) through its own supported scrolling API (`UICollectionView`: `contentOffset`; SwiftUI:
+///   `ScrollPosition.scrollTo(y:)` relative to the offset it tracks with `onScrollGeometryChange`), within
+///   the same UI update in which the batch is applied, so that it is part of that update's commit,
+///   together with any anchor compensation of the same batch;
+/// - apply the delta unrounded (the harness sends whole device pixels) and never animate it;
+/// - call `TimelineStore.didApplyScroll(_:)` with the request id in that same update.
+///
+/// The probe judges the anchor against the requested deltas, measured in window geometry. The harness
+/// never sends a request while a finger is down or the list is decelerating.
+struct TimelineScrollRequest: Hashable, Sendable {
+  let id: Int
+  /// Points; positive = content moves up. Whole device pixels.
+  let delta: CGFloat
+}
+
 /// One coalesced apply: everything that changed in one display frame. Exactly one batch per frame.
 struct TimelineApplyBatch: Sendable {
   /// Display-link timestamp of the frame.
@@ -49,8 +71,18 @@ struct TimelineApplyBatch: Sendable {
   /// Rows whose height is expected to change: scheduled growth in points, or `nil` when the amount
   /// is not known up front (user-started expand).
   let heightChanges: [TimelineRowID: Double?]
+  /// Scripted scroll to apply in this update (see `TimelineScrollRequest`), in request order.
+  var scrollRequests: [TimelineScrollRequest] = []
 
   var changesLayout: Bool {
     !insertedIDs.isEmpty || !removedIDs.isEmpty || !heightChanges.isEmpty
   }
+
+  /// Rows whose layout changes in this batch (inserted, removed, height changed).
+  var layoutChangedRows: [TimelineRowID] {
+    insertedIDs + removedIDs + heightChanges.keys.sorted { $0.rawValue < $1.rawValue }
+  }
+
+  /// Sum of the scripted scroll deltas of this batch.
+  var scrollDelta: CGFloat { scrollRequests.reduce(0) { $0 + $1.delta } }
 }

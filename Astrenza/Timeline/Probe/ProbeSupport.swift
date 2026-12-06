@@ -16,16 +16,16 @@ struct ProbePhaseSpec {
 
 /// Per-phase facts the evaluator does not judge, kept for the report.
 struct ProbePhaseDiagnostics: Codable, Sendable {
-  /// Run-loop observer callbacks while the phase was active.
+  /// Samples taken (post-commit and backstop) while the phase was active.
   var callbacks = 0
-  /// Callbacks in the same frame whose observations were identical to the previous sample.
-  var duplicateSamplesSkipped = 0
-  /// Re-picks of the top anchor (scroll phases, predicted position left the viewport).
+  /// Samples taken after a commit outside the UI update cycle.
+  var outOfCycleSamples = 0
+  /// Handoffs of the top anchor (scroll phases, the pinned row was observed outside the viewport).
   var repicks = 0
   /// Largest |presentation - model| y of the top anchor marker. Non-zero means an animation was in
   /// flight (height changes must not animate).
   var maxPresentationModelGap = 0.0
-  /// No row started in the lower half of the viewport, so the secondary anchor was not checked.
+  /// The phase required a secondary anchor and no row qualified (the phase cannot pass).
   var secondaryUnavailable = false
   /// Fling: the decay factor could not be calibrated from this phase and the nominal value was used.
   var decayIsNominal = false
@@ -71,96 +71,27 @@ struct HitchEstimator: Sendable {
 struct ActivePhase {
   let spec: ProbePhaseSpec
   let startFrame: Int
+  /// UI updates (post-commit callbacks) while the phase was active, and those sampled.
   var expectedFrames = 0
   var coveredFrames = 0
-  var lastCoveredFrame = -1
-  var lastSampleFrame = -1
+  /// Display-link callbacks while the phase was active, and those without a sampled commit after them.
+  var displayFrames = 0
+  var framesWithoutSample = 0
   var samples: [ProbeSample] = []
   var topID: TimelineRowID?
   var secondaryID: TimelineRowID?
   var lastTopY: Double?
   var lastTopID: TimelineRowID?
   var lastSecondaryY: Double?
-  var predictor = ScrollPredictor()
+  /// The pinned anchor was observed outside the viewport; the next sample hands it over.
+  var handoffPending = false
+  var gesture: GestureRecord?
   var diagnostics = ProbePhaseDiagnostics()
 
   init(spec: ProbePhaseSpec, startFrame: Int) {
     self.spec = spec
     self.startFrame = startFrame
     self.topID = spec.pinnedTopID
-  }
-}
-
-/// Mirrors `DeviationEvaluator`'s prediction of the top anchor in scroll phases, so the probe re-picks
-/// only when the evaluator would allow it. Fling uses the nominal decay (the evaluator uses the
-/// calibrated one); the re-pick margin covers the difference.
-struct ScrollPredictor {
-  var height = 0.0
-  // Scripted scroll.
-  var predictedY: Double?
-  // Drag.
-  var fingerLock = FingerLock()
-  // Fling.
-  /// The lift sample was seen; the interval after it can carry finger movement and does not seed.
-  var sawLift = false
-  var previousY: Double?
-  var previousTime: Double?
-  var previousDisplacement: Double?
-  var kind: ProbePhaseKind?
-
-  func predict(timestamp: Double, intended: Double, fingerY: Double?) -> Double? {
-    switch kind {
-    case .scriptedScroll:
-      return predictedY.map { $0 - intended }
-    case .drag:
-      return fingerY.flatMap(fingerLock.predictedY(fingerY:))
-    case .fling:
-      guard let previousY, let previousTime, let previousDisplacement else { return nil }
-      return previousY + previousDisplacement * pow(DecayCalibration.nominal, (timestamp - previousTime) * 1_000)
-    default:
-      return nil
-    }
-  }
-
-  mutating func repick(timestamp: Double) {
-    switch kind {
-    case .scriptedScroll:
-      predictedY = nil
-    case .drag:
-      fingerLock.repick()
-    case .fling:
-      if let previousTime, let displacement = previousDisplacement {
-        previousDisplacement = displacement * pow(DecayCalibration.nominal, (timestamp - previousTime) * 1_000)
-      }
-      previousY = nil
-    default:
-      break
-    }
-  }
-
-  mutating func update(
-    observation: AnchorObservation?, kind: ProbePhaseKind, timestamp: Double, intended: Double, fingerY: Double?
-  ) {
-    self.kind = kind
-    if kind == .scriptedScroll { predictedY = predictedY.map { $0 - intended } }
-    guard let observation, let minY = observation.minY, observation.height > 0 else { return }
-    height = observation.height
-    switch kind {
-    case .scriptedScroll:
-      if predictedY == nil { predictedY = minY }
-    case .drag:
-      if let fingerY { _ = fingerLock.update(minY: minY, fingerY: fingerY) }
-    case .fling:
-      guard sawLift else {
-        sawLift = true
-        return
-      }
-      if let previousY { previousDisplacement = minY - previousY }
-      previousY = minY
-      previousTime = timestamp
-    default:
-      break
-    }
   }
 }
 

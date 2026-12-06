@@ -71,6 +71,12 @@ final class TimelineStore {
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var activated: Set<TimelineRowID> = []
   @ObservationIgnored private var queuedMutations: [TimelineMutation] = []
+  @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
+  @ObservationIgnored private var nextScrollID = 0
+  /// Ids of scroll requests the implementation reported as applied.
+  @ObservationIgnored private(set) var appliedScrollIDs: Set<Int> = []
+  /// Ids of scroll requests delivered in a batch.
+  @ObservationIgnored private(set) var deliveredScrollIDs: [Int] = []
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
   @ObservationIgnored private var nextObserverID = 0
   @ObservationIgnored private var displayLink: CADisplayLink?
@@ -135,6 +141,20 @@ final class TimelineStore {
     queuedMutations.append(mutation)
   }
 
+  /// Scripted-scroll contract: queues a scroll of `delta` points (positive = content moves up), delivered
+  /// with the next batch. Returns the request id.
+  @discardableResult
+  func requestScroll(by delta: CGFloat) -> Int {
+    nextScrollID += 1
+    queuedScrolls.append(TimelineScrollRequest(id: nextScrollID, delta: delta))
+    return nextScrollID
+  }
+
+  /// The implementation applied the scroll request `id` (same UI update as its batch).
+  func didApplyScroll(_ id: Int) {
+    appliedScrollIDs.insert(id)
+  }
+
   func acknowledgeNewPosts() {
     newPostsCount = 0
   }
@@ -179,14 +199,18 @@ final class TimelineStore {
       }?.items ?? []
     let mutations = queuedMutations
     queuedMutations.removeAll()
-    guard !due.isEmpty || !mutations.isEmpty else { return }
+    let scrolls = queuedScrolls
+    queuedScrolls.removeAll()
+    guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }
     var builder = BatchBuilder()
     for resolve in due { apply(resolve.effect, to: resolve.rowID, &builder) }
     for mutation in mutations { apply(mutation, &builder) }
-    let batch = TimelineApplyBatch(
+    var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
-    for handler in observers.values { handler(batch) }
+    batch.scrollRequests = scrolls
+    deliveredScrollIDs.append(contentsOf: scrolls.map(\.id))
+    for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 
   private func apply(_ effect: ResolveEffect, to id: TimelineRowID, _ builder: inout BatchBuilder) {

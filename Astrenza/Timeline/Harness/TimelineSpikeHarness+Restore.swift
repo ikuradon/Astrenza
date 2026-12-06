@@ -8,7 +8,7 @@ extension TimelineSpikeHarness {
   // MARK: Relaunch restore
 
   func checkpoint(_ step: ScenarioStep, store: TimelineStore, seed: UInt64) -> SpikePhaseReport {
-    guard let viewport, let top = probe.currentTopAnchor(rulerY: Double(viewport.rulerY)) else {
+    guard let viewport, let top = probe.currentTopAnchor(viewport: viewport) else {
       return failedPhase(step, reason: "no anchor to checkpoint")
     }
     store.persistReadingAnchor()
@@ -21,12 +21,14 @@ extension TimelineSpikeHarness {
     return SpikePhaseReport(stepIndex: step.index, kind: step.phase).skipping("measured after relaunch")
   }
 
+  /// Measures the restore of each saved checkpoint. Only a launch with exactly one seed is a cold
+  /// restore; the candidate gate requires one launch per seed.
   func runRestore() async {
     let restoreStep = SpikeScenario(seed: 1, kind: .full, timeScale: configuration.timeScale).steps.last
     let step = ScenarioStep(
       index: restoreStep?.index ?? 0, action: .relaunchCheckpoint, phase: .relaunchRestore,
       duration: max(restoreStep?.duration ?? 2, 1), growthPlacement: .none)
-    var cold = true
+    var cold = configuration.seeds.count == 1
     for seed in configuration.seeds {
       let startTime = CACurrentMediaTime()
       report.currentSeed = seed
@@ -100,7 +102,8 @@ extension TimelineSpikeHarness {
   // MARK: Smoothness soak
 
   /// Keeps resolves (all growth allowed), top inserts and a gap load running while a UI test scrolls.
-  /// Only the hitch estimate is reported; the anchor is not judged.
+  /// Only the hitch estimate is reported; the anchor is not judged. Mutations applied while the list is
+  /// scrolling are counted (`soakMutationsWhileScrolling`), so the hitch number is tied to a workload.
   func runSoak() async {
     let seed = configuration.seed
     let store = makeStore(seed: seed)
@@ -115,11 +118,12 @@ extension TimelineSpikeHarness {
     report.state = .soaking
     var driver = SoakDriver(seed: seed, start: now)
     var nextPublish = now + 1
+    soakScrolling = { [weak self] in self?.probe.hitch.active ?? false }
     stepTick = { [weak self] now in
       guard let self, let window = self.probe.window, let viewport = self.viewport else { return }
       let scrollView = ProbeGeometry.listScrollView(in: window, viewport: viewport)
       self.probe.hitch.active = scrollView.map { $0.isDragging || $0.isDecelerating } ?? false
-      driver.tick(now: now, store: store, window: window)
+      driver.tick(now: now, store: store, window: window, viewport: viewport)
       if now >= nextPublish {
         nextPublish = now + 1
         self.report.hitchMillisecondsPerSecond = self.probe.hitch.millisecondsPerSecond
@@ -148,13 +152,15 @@ private struct SoakDriver {
   }
 
   @MainActor
-  mutating func tick(now: Double, store: TimelineStore, window: UIWindow) {
+  mutating func tick(now: Double, store: TimelineStore, window: UIWindow, viewport: TimelineViewport) {
     if now >= nextInsert {
       store.enqueue(.insertAtTop(count: generator.int(in: 1...5)))
       nextInsert = now + generator.double(in: 0.3...1.2)
     }
     if now >= nextGrowth {
-      let rows = ProbeGeometry.rowFrames(in: window)
+      // Visible rows only, in a stable order (position, then id), so the seed picks the same kind of row.
+      let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
+        .sorted { ($0.minY, $0.rowID.rawValue) < ($1.minY, $1.rowID.rawValue) }
       if !rows.isEmpty {
         let row = rows[generator.int(in: 0...(rows.count - 1))]
         store.enqueue(.growth(row.rowID, points: Double(generator.int(in: ResolveScheduleBuilder.growthRange))))

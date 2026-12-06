@@ -71,15 +71,20 @@ public enum RelativeRowTarget: Hashable, Sendable, Codable {
   case belowTopAnchor(rows: Int)
   /// The top anchor row itself.
   case topAnchor
+  /// A row below the top anchor whose top is inside the viewport: the `rank`-th such row in store order
+  /// (wrapping around the rows available). Resolved by the harness from the probe's geometry.
+  case visibleBelowTopAnchor(rank: Int)
 
-  /// Index of the target given the top anchor index, or `nil` when it falls outside the rows.
+  /// Index of the target given the top anchor index, or `nil` when it falls outside the rows or needs
+  /// geometry (`visibleBelowTopAnchor`).
   public func resolve(topAnchorIndex: Int, rowCount: Int) -> Int? {
-    let index =
-      switch self {
-      case .aboveTopAnchor(let rows): topAnchorIndex - rows
-      case .belowTopAnchor(let rows): topAnchorIndex + rows
-      case .topAnchor: topAnchorIndex
-      }
+    let index: Int
+    switch self {
+    case .aboveTopAnchor(let rows): index = topAnchorIndex - rows
+    case .belowTopAnchor(let rows): index = topAnchorIndex + rows
+    case .topAnchor: index = topAnchorIndex
+    case .visibleBelowTopAnchor: return nil
+    }
     return (0..<rowCount).contains(index) ? index : nil
   }
 }
@@ -154,7 +159,8 @@ public struct ScenarioStep: Hashable, Sendable {
   public let duration: Double
   /// Which rows may grow (per-event growth resolves and injections).
   public let growthPlacement: GrowthPlacement
-  /// Growth placed by the script, so that drags and flings always see growth above the anchor.
+  /// Growth placed by the script, so that drags and flings always see growth above the anchor. Offsets
+  /// are from the phase start; for a fling, from the lift (growth during the deceleration).
   public let injectedGrowth: [GrowthInjection]
 
   public init(
@@ -248,9 +254,19 @@ public struct SpikeScenario: Hashable, Sendable {
       }
     }
 
+    func growthInside(_ count: Int, within seconds: Double) -> [GrowthInjection] {
+      (0..<count).map { _ in
+        GrowthInjection(
+          offset: generator.double(in: 0.2...seconds) * timeScale,
+          target: .visibleBelowTopAnchor(rank: generator.int(in: 0...3)),
+          points: Double(generator.int(in: ResolveScheduleBuilder.growthRange)))
+      }
+    }
+
     builder.add(.hold, .idle, seconds: 1, growth: .none)
     builder.add(.hold, .resolves, seconds: 3, growth: .aboveAnchors, inject: growthAbove(3, within: 3))
-    builder.add(.hold, .resolves, seconds: 2, growth: .belowTopAnchor)
+    // Growth inside the viewport, below the top anchor: only the top anchor is held.
+    builder.add(.hold, .resolves, seconds: 2, growth: .belowTopAnchor, inject: growthInside(2, within: 1.5))
 
     var inserts: [TopInsert] = []
     var offset = 0.0
@@ -276,9 +292,10 @@ public struct SpikeScenario: Hashable, Sendable {
     builder.add(
       .drag(distance: -generator.double(in: 200...400), duration: 1.5), .drag, seconds: 1.5, growth: .aboveAnchors,
       inject: growthAbove(3, within: 1.5))
+    // Fling growth lands during the deceleration (offsets from the lift).
     builder.add(
       .fling(distance: -generator.double(in: 300...500)), .fling, seconds: 1.5, growth: .aboveAnchors,
-      inject: growthAbove(4, within: 1.5))
+      inject: growthAbove(4, within: 1.0))
 
     builder.add(.gapLoad(count: generator.int(in: 20...60)), .gapLoad, seconds: 1.5, growth: .aboveAnchors)
     builder.add(

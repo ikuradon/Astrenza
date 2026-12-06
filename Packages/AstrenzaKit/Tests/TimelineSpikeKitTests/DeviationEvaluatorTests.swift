@@ -107,7 +107,7 @@ struct DeviationEvaluatorStaticTests {
   @Test func deadProbeFails() {
     let samples = (0..<80).map { sample($0, y: 300) }
     let result = evaluate(phase(.idle, samples, expected: 100))
-    #expect(reasons(result) == [.insufficientSamples(observed: 80, expected: 100)])
+    #expect(reasons(result) == [.unsampledFrames(missing: 20, expected: 100)])
     #expect(evaluate(phase(.idle, [], expected: 100)).failures.map(\.reason).contains(.noSamples))
   }
 
@@ -118,7 +118,7 @@ struct DeviationEvaluatorStaticTests {
       stepIndex: 0, kind: .idle, checksSecondaryAnchor: false, viewport: viewport, expectedFrames: 100,
       coveredFrames: 80, samples: samples)
     let result = evaluate(record)
-    #expect(reasons(result) == [.insufficientSamples(observed: 80, expected: 100)])
+    #expect(reasons(result) == [.unsampledFrames(missing: 20, expected: 100)])
     #expect(result.coveredFrames == 80)
     #expect(result.sampleCount == 160)
   }
