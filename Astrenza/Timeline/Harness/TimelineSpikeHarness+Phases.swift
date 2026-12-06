@@ -242,13 +242,16 @@ extension TimelineSpikeHarness {
     }
   }
 
-  /// Inside a hitch window a fault may hide in the envelope: inject again in the next fling so the seed
-  /// also has an injection that the per-frame check sees.
+  /// Inside a hitch window a fault may hide in the envelope, an inconclusive attempt does not judge it,
+  /// and a phase may fail earlier for another reason without reaching it: inject again in the next
+  /// interaction so the seed also has an injection that the per-frame check sees.
   private func rearmFaultIfHidden(_ phase: SpikePhaseReport, seed: UInt64) {
-    guard let fault = phase.fault, fault.inHitchWindow || phase.status == .inconclusive else { return }
+    guard let fault = phase.fault,
+      fault.inHitchWindow || phase.status == .inconclusive || fault.detectedAtSample == nil
+    else { return }
     faultInjected = false
     report.notes.append(
-      "seed \(seed) step \(phase.stepIndex): fault in a hitch window or inconclusive; injecting again")
+      "seed \(seed) step \(phase.stepIndex): fault in a hitch window, inconclusive or not detected; injecting again")
   }
 
   func interactionRequest(

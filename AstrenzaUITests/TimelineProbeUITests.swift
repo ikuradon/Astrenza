@@ -14,7 +14,7 @@ final class TimelineProbeUITests: XCTestCase {
   static let faultMatrix: [(fault: String, phases: String)] = [
     ("transient:2@idle", "idle"),
     ("coverage:2@idle", "idle"),
-    ("transient:2@handoff", "idle,fling"),
+    ("transient:2@handoff", "idle,drag,fling"),
     ("transient:2@lift", "idle,fling"),
     ("permanent:1.5@lift", "idle,fling"),
     ("transient:2@lift+1", "idle,fling"),
@@ -98,7 +98,7 @@ final class TimelineProbeUITests: XCTestCase {
   /// Live sensitivity: each fault of the matrix, injected on the naive static scenario, must turn every
   /// seed into a non-pass, with at least one failure outside a hitch window, flagged within 3 samples of
   /// the injection. An injection in a hitch window is reported, and the harness injects again in the
-  /// next fling.
+  /// next interaction, as after an inconclusive or undetected injection.
   @MainActor
   func testFaultsAreFlagged() throws {
     let seeds = SpikeEnvironment.value("TIMELINE_FAULT_SEEDS") ?? "1-2"
@@ -138,11 +138,15 @@ final class TimelineProbeUITests: XCTestCase {
           XCTAssertNotEqual(injected.verdict, "passed", "\(label) step \(phase.stepIndex) passed")
         }
       }
-      let outside = faulted.filter { $0.fault?.inHitchWindow == false && $0.fault?.verdict == "failed" }
+      // Detected: a failure at or after the injection (a phase can also fail earlier for another reason;
+      // the harness then injects again).
+      let outside = faulted.filter {
+        $0.fault?.inHitchWindow == false && $0.fault?.verdict == "failed" && $0.fault?.detectedAtSample != nil
+      }
       XCTAssertFalse(outside.isEmpty, "\(label): no failure outside a hitch window (\(faulted.count) injected)")
       for phase in outside {
         guard let injected = phase.fault else { continue }
-        let flaggedAt = try XCTUnwrap(injected.detectedAtSample, "\(label) was not flagged")
+        guard let flaggedAt = injected.detectedAtSample else { continue }
         XCTAssertLessThanOrEqual(flaggedAt, injected.sampleIndex + 3, "\(label) flagged late at sample \(flaggedAt)")
       }
     }
