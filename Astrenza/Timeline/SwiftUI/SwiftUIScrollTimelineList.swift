@@ -3,10 +3,12 @@ import TimelineSpikeKit
 
 /// The `.swiftUI` implementation. Pure SwiftUI API (no UIKit view or scroll view access).
 ///
-/// Variant `anchored` (default): a `ScrollView` whose content is `AnchoredStackLayout`, a custom layout
+/// Variant `anchored`: a `ScrollView` whose content is `AnchoredStackLayout`, a custom layout
 /// over a window of rows that keeps the reading anchor fixed in content coordinates (see
 /// `AnchoredTimelineList`). Variant `lazy` (`-TimelineSwiftUIVariant lazy`): `LazyVStack` with
 /// `ScrollPosition` compensation after layout, the plan's first candidate, kept for the comparison.
+/// On this branch the default is variant `deferred` (`anchored` with height changes deferred while the
+/// list decelerates), so the candidate gate judges it.
 struct SwiftUIScrollTimelineList: View {
   let store: TimelineStore
 
@@ -28,7 +30,7 @@ enum SwiftUITimelineVariant: String {
   case lazyNative
 
   static var current: SwiftUITimelineVariant {
-    UserDefaults.standard.string(forKey: "TimelineSwiftUIVariant").flatMap(Self.init(rawValue:)) ?? .anchored
+    UserDefaults.standard.string(forKey: "TimelineSwiftUIVariant").flatMap(Self.init(rawValue:)) ?? .deferred
   }
 }
 
