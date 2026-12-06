@@ -30,6 +30,7 @@ final class CollectionTimelineController: UIViewController {
   var aheadLink: CADisplayLink?
   var aheadTarget: CollectionFrameTarget?
   var lastAheadOffset: CGFloat = .nan
+  let diagnostics = CollectionDiagnostics.fromLaunchArguments()
 
   init(
     store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -50,6 +51,7 @@ final class CollectionTimelineController: UIViewController {
   isolated deinit {
     if let applyToken { store.removeApplyObserver(applyToken) }
     stopMeasuringAhead()
+    diagnostics?.write(seed: store.seed)
   }
 
   // MARK: View
@@ -173,6 +175,13 @@ final class CollectionTimelineController: UIViewController {
   func rebuildIndex() {
     indexByID.removeAll(keepingCapacity: true)
     for (index, id) in ids.enumerated() { indexByID[id] = index }
+  }
+
+  /// Records a diagnostics event (only with `-TimelineCollectionDiagnostics YES`).
+  func log(_ kind: String, delta: CGFloat? = nil, rows: [TimelineRowID]? = nil, detail: String? = nil) {
+    diagnostics?.record(
+      kind, frame: store.currentTime, scrollView: collectionView, delta: delta.map(Double.init),
+      rows: rows?.map(\.rawValue), detail: detail)
   }
 
   /// Pushes cached or estimated heights for every row into the layout.

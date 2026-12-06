@@ -36,6 +36,7 @@ extension CollectionTimelineController {
     let old = heightCache.isMeasured(ids[index]) ? heightCache.height(ids[index]) : nil
     let new = heightCache.measure(row)
     guard new != old else { return }
+    log("measureAhead", delta: new - (old ?? heightCache.estimate), rows: [ids[index]])
     preservingAnchor { layout.updateHeights([index: new]) }
   }
 

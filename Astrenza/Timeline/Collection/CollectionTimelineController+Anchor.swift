@@ -43,6 +43,7 @@ extension CollectionTimelineController {
   /// Shifts `contentOffset` by `delta` (the mutants deliberately get this wrong).
   func compensate(by delta: CGFloat, mutant: CollectionTimelineMutant?) {
     guard delta != 0, let collectionView else { return }
+    log("compensate", delta: delta, detail: mutant?.rawValue)
     switch mutant {
     case nil:
       setOffsetY(collectionView.contentOffset.y + delta)
@@ -77,6 +78,12 @@ extension CollectionTimelineController {
       return
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
+    if diagnostics != nil {
+      let growth = batch.heightChanges.map { "\($0.key.rawValue):\($0.value.map { String($0) } ?? "?")" }
+      log(
+        "batch", delta: batch.scrollDelta, rows: batch.layoutChangedRows,
+        detail: "updated \(batch.updatedIDs.count) growth [\(growth.joined(separator: " "))]")
+    }
     preservingAnchor(reference: referenceSurviving(batch.removedIDs), mutable: true) {
       var changes: [Int: CGFloat] = [:]
       for id in batch.updatedIDs where heightCache.isMeasured(id) {
@@ -161,6 +168,7 @@ extension CollectionTimelineController {
         to: collectionView.contentOffset.y + collectionView.bounds.height + margin)
       let missing = range.filter { !heightCache.isMeasured(ids[$0]) }
       guard !missing.isEmpty else { return }
+      log("measureNear", rows: missing.map { ids[$0] })
       preservingAnchor {
         var changes: [Int: CGFloat] = [:]
         for index in missing {
@@ -226,6 +234,7 @@ extension CollectionTimelineController {
 extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     guard !isAdjusting else { return }
+    log("scroll")
     ensureMeasured()
     reportReadingAnchor()
   }
