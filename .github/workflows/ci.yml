@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Preferred Xcode major version. The select step falls back to the newest installed Xcode.
+  PREFERRED_XCODE: "27"
+  # iOS simulator runtime major version to test against.
+  IOS_RUNTIME_MAJOR: "26"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select Xcode
+        run: .github/scripts/select-xcode.sh
+
+      - name: Install SwiftLint
+        # Uses the runner image's SwiftLint when present; otherwise installs it from Homebrew.
+        run: |
+          if ! command -v swiftlint >/dev/null 2>&1; then
+            brew install swiftlint
+          fi
+          echo "SwiftLint $(swiftlint version) at $(command -v swiftlint)"
+
+      - name: Lint
+        run: make lint
+
+  build-test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select Xcode
+        run: .github/scripts/select-xcode.sh
+
+      - name: Pick simulator destination
+        run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
+
+      - name: Test AstrenzaKit (swift test)
+        run: make test-package
+
+      - name: Build app
+        run: make build DESTINATION="$DESTINATION"
+
+      - name: Test app
+        timeout-minutes: 10
+        run: make test-app DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: TestResults
+          path: ${{ runner.temp }}/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
