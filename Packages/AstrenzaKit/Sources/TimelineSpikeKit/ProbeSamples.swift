@@ -159,9 +159,14 @@ public struct ProbeViewport: Hashable, Sendable, Codable {
     self.maxY = maxY
   }
 
-  /// A rect is visible when any part of it overlaps the viewport.
+  /// Points a rect must overlap the viewport by to count as visible: absorbs floating-point noise of
+  /// presentation geometry (a row edge at 115.99999999985 against a viewport edge at 116), far below the
+  /// 1 pt threshold. The probe's anchor selection and the evaluator's validation both use `isVisible`.
+  public static let visibilityTolerance = 0.01
+
+  /// A rect is visible when it overlaps the viewport by more than `visibilityTolerance`.
   public func isVisible(minY rectMinY: Double, height: Double) -> Bool {
-    rectMinY + height > minY && rectMinY < maxY
+    rectMinY + height > minY + Self.visibilityTolerance && rectMinY < maxY - Self.visibilityTolerance
   }
 }
 

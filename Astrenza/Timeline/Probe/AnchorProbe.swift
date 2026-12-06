@@ -242,10 +242,16 @@ final class AnchorProbe {
     phase.diagnostics.callbacks += 1
     let kind = phase.spec.kind
     let viewport = phase.spec.viewport
+    // The secondary anchor is picked with the top anchor, and on the first sample when the top anchor
+    // was pinned up front (gap load).
+    let picksSecondary = phase.topID == nil || phase.samples.isEmpty
     if phase.topID == nil {
       pick(&phase, in: window)
     } else if phase.handoffPending && !outOfCycle && kind.allowsRepick {
       handOver(&phase, in: window)
+    }
+    if picksSecondary && phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
+      pickSecondary(&phase, in: window)
     }
     let top = phase.topID.map { ProbeGeometry.observe($0, in: window, reference: phase.lastTopY) }
     if kind.allowsRepick, let top, AnchorHandoff.allowsHandoff(after: top, viewport: viewport.probeViewport) {
@@ -304,13 +310,17 @@ final class AnchorProbe {
       phase.pinnedIDs.append(picked.frame.rowID)
       phase.lastTopY = picked.frame.minY
     }
-    if phase.spec.checksSecondaryAnchor,
+  }
+
+  private func pickSecondary(_ phase: inout ActivePhase, in window: UIWindow) {
+    let viewport = phase.spec.viewport
+    guard
       let secondary = AnchorPicker.secondaryAnchor(
-        rows: rows, viewport: viewport.probeViewport, excluding: phase.topID)
-    {
-      phase.secondaryID = secondary.rowID
-      phase.lastSecondaryY = secondary.minY
-    }
+        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), viewport: viewport.probeViewport,
+        excluding: phase.topID)
+    else { return }
+    phase.secondaryID = secondary.rowID
+    phase.lastSecondaryY = secondary.minY
   }
 }
 
@@ -363,36 +373,5 @@ extension ProbePhaseRecord {
       expectedFrames: expectedFrames, coveredFrames: coveredFrames, samples: samples,
       savedAnchorMinY: savedAnchorMinY, decayPerMillisecond: decayPerMillisecond,
       framesWithoutSample: framesWithoutSample, gesture: gesture, liftIndex: liftIndex)
-  }
-}
-
-/// Records the list's pan gesture recognizer: when it began (the finger y at that moment) and the
-/// velocity at its end. A target-action observer only; it never changes the recognizer.
-@MainActor
-final class PanGestureRecorder: NSObject {
-  var onBegan: ((CGFloat) -> Void)?
-  var onEnded: ((CGFloat) -> Void)?
-  private weak var recognizer: UIPanGestureRecognizer?
-  private weak var window: UIWindow?
-
-  func attach(to recognizer: UIPanGestureRecognizer?, window: UIWindow?) {
-    guard recognizer !== self.recognizer else { return }
-    detach()
-    self.recognizer = recognizer
-    self.window = window
-    recognizer?.addTarget(self, action: #selector(handle(_:)))
-  }
-
-  func detach() {
-    recognizer?.removeTarget(self, action: #selector(handle(_:)))
-    recognizer = nil
-  }
-
-  @objc private func handle(_ recognizer: UIPanGestureRecognizer) {
-    switch recognizer.state {
-    case .began: onBegan?(recognizer.location(in: window).y)
-    case .ended, .cancelled: onEnded?(recognizer.velocity(in: window).y)
-    default: break
-    }
   }
 }

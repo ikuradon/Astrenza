@@ -20,6 +20,33 @@ private func scripted(
 }
 
 struct ScriptedScrollTests {
+  @Test func visibilityAbsorbsGeometryNoiseAtTheViewportEdge() {
+    let viewport = ProbeViewport(minY: 116, maxY: 840)
+    // Bottom edge at 115.99999999985 (measured on a real fling) and within the tolerance: not visible.
+    #expect(!viewport.isVisible(minY: 15.99999999985, height: 100))
+    #expect(!viewport.isVisible(minY: 16.005, height: 100))
+    #expect(!viewport.isVisible(minY: 839.995, height: 100))
+    #expect(viewport.isVisible(minY: 16.02, height: 100))
+    #expect(viewport.isVisible(minY: 839.98, height: 100))
+  }
+
+  @Test func anchorLeavingAtTheViewportEdgeWithGeometryNoisePasses() {
+    // Smooth -0.33 pt/frame motion; the anchor's bottom edge lands on 99.99999999985 against the
+    // viewport top at 100, then leaves: no exit while predicted visible, and the handoff is bridged.
+    let edge = 360
+    let frames = (0..<(edge + 30)).map { index in
+      Frame(
+        time: Double(index) * TestList.frameSeconds, top: -100 - 1.5e-10 + 0.33 * Double(edge - index),
+        heights: Array(repeating: 100, count: 20), delta: index == 0 ? 0 : 0.33)
+    }
+    let samples = TestList.samples(frames, scroll: true)
+    #expect(samples[edge].topAnchor?.rowID == TestList.id(1))
+    #expect(samples[edge].topAnchor.flatMap(\.minY).map { abs($0 + 1.5e-10) < 1e-12 } == true)
+    let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
+    #expect(!result.handoffs.isEmpty)
+  }
+
   @Test func scrollWithHandoffsPasses() {
     let samples = TestList.samples(scripted(), scroll: true)
     let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
