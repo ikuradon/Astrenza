@@ -43,10 +43,14 @@ probe. Launching the app with `-TimelineSpike YES` shows the spike harness inste
 make spike-probe IMPL=naive SEEDS=1-5 SCENARIO=full EXPECT=fail
 make spike-probe IMPL=naive SEEDS=1-5 SCENARIO=staticOnly FAULT=transient:2 EXPECT=fail
 
-# UI tests (real drags and flings, relaunch restore, smoothness); TIMELINE_IMPL selects the
-# implementation for the full anchor-probe test:
+# UI tests (real drags and flings, faults injected mid-fling, relaunch restore, smoothness);
+# TIMELINE_IMPL selects the implementation for the full anchor-probe test:
 make test-ui TIMELINE_IMPL=collection TIMELINE_SEEDS=1-20
 ```
+
+Real flings are judged against an exponential decay calibrated per phase. Frames that arrive late
+(hitches) open a short window in which the scroll view may lag and catch up; samples in it are judged
+against an envelope instead of frame by frame (`Packages/AstrenzaKit/Sources/TimelineSpikeKit/FlingJudge.swift`).
 
 ## Project layout
 

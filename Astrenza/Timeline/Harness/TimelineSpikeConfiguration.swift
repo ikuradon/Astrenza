@@ -14,7 +14,7 @@ import TimelineSpikeKit
 /// | `-TimelineInteractive YES` | XCUITest performs real drags and flings; otherwise they are skipped |
 /// | `-TimelinePhases idle,relaunchRestore` | Run only steps of these phase kinds |
 /// | `-TimelineRestore YES` | Measure the relaunch restore of the saved checkpoints |
-/// | `-TimelineFault transient:2\|permanent:1.5` | Shift the list container in the first idle phase |
+/// | `-TimelineFault transient:2\|permanent:1.5[@idle\|@fling]` | Shift the list content in the first idle phase or mid-fling |
 /// | `-TimelineSoak YES` | Smoothness soak: resolves, inserts and gap loads while a test scrolls |
 /// | `-TimelineReportName name` | Report file name in Documents (default `timeline-probe`) |
 /// | `-TimelineDumpSamples YES` | Include raw samples in the report file |

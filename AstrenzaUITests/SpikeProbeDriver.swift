@@ -10,6 +10,12 @@ struct SpikeStatus: Decodable {
     let duration: Double
   }
 
+  struct Fault: Decodable {
+    let sampleIndex: Int
+    let inHitchWindow: Bool
+    let detectedAtSample: Int?
+  }
+
   struct Phase: Decodable {
     let stepIndex: Int
     let kind: String
@@ -19,6 +25,9 @@ struct SpikeStatus: Decodable {
     let sampleCount: Int?
     let travel: Double?
     let failures: [String]
+    let excusedSamples: Int?
+    let maxEnvelopeWidth: Double?
+    let fault: Fault?
   }
 
   struct Seed: Decodable {

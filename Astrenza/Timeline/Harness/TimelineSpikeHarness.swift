@@ -30,6 +30,8 @@ final class TimelineSpikeHarness {
   @ObservationIgnored var viewport: TimelineViewport?
   @ObservationIgnored var now = CACurrentMediaTime()
   @ObservationIgnored var faultReset: (() -> Void)?
+  /// The configured fault was injected in the current seed.
+  @ObservationIgnored var faultInjected = false
   let evaluator = DeviationEvaluator()
 
   init(configuration: TimelineSpikeConfiguration) {
@@ -83,6 +85,7 @@ final class TimelineSpikeHarness {
     report.currentSeed = seed
     report.seeds.append(SpikeSeedReport(seed: seed))
     publish()
+    faultInjected = false
     defer {
       faultReset?()
       faultReset = nil

@@ -40,18 +40,39 @@ struct SpikeFault: Codable, Sendable, Equatable {
     case permanent
   }
 
+  /// Where the fault is injected.
+  enum Phase: String, Codable, Sendable {
+    /// Halfway through the first idle phase of each seed.
+    case idle
+    /// Mid-deceleration of the first real fling of each seed (needs XCUITest).
+    case fling
+  }
+
   let kind: Kind
   let points: Double
+  let phase: Phase
 
-  /// Parses `transient:2` or `permanent:1.5`.
+  /// Parses `transient:2`, `permanent:1.5` or with a phase, `transient:2@fling` (default `idle`).
   init?(argument: String) {
-    let parts = argument.split(separator: ":")
-    guard parts.count == 2, let kind = Kind(rawValue: String(parts[0])), let points = Double(parts[1]) else {
-      return nil
-    }
+    let target = argument.split(separator: "@")
+    let parts = target[0].split(separator: ":")
+    guard parts.count == 2, target.count <= 2, let kind = Kind(rawValue: String(parts[0])),
+      let points = Double(parts[1]), let phase = Phase(rawValue: target.count == 2 ? String(target[1]) : "idle")
+    else { return nil }
     self.kind = kind
     self.points = points
+    self.phase = phase
   }
+}
+
+/// A fault injected in a phase, and whether the judge flagged it.
+struct SpikePhaseFault: Codable, Sendable {
+  /// First sample that saw the shift.
+  let sampleIndex: Int
+  /// Fling: the sample fell in a hitch window (judged against the envelope).
+  let inHitchWindow: Bool
+  /// First failing sample at or after `sampleIndex`; `nil` when the fault was not flagged.
+  let detectedAtSample: Int?
 }
 
 enum SpikePhaseStatus: String, Codable, Sendable {
@@ -75,6 +96,11 @@ struct SpikePhaseReport: Codable, Sendable {
   var travel: Double?
   var seconds: Double?
   var failures: [String] = []
+  /// Fling: samples excused in hitch windows (judged against the envelope), and the widest envelope.
+  var excusedSamples: Int?
+  var maxEnvelopeWidth: Double?
+  /// Fault injected in this phase, if any.
+  var fault: SpikePhaseFault?
   var diagnostics: ProbePhaseDiagnostics?
   /// Raw samples, only with `-TimelineDumpSamples YES`.
   var samples: [ProbeSample]?

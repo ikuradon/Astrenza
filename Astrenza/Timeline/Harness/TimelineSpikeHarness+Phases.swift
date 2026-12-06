@@ -44,6 +44,8 @@ extension TimelineSpikeHarness {
   }
 
   static let interactionAttempts = 3
+  /// Seconds after the lift at which a fling fault is injected (deceleration well under way).
+  static let flingFaultDelay = 0.3
   /// Below this anchor travel a real drag or fling is treated as not delivered.
   static let minimumInteractionTravel = 10.0
 
@@ -68,7 +70,7 @@ extension TimelineSpikeHarness {
     let startTime = now
     growthPlacement = step.growthPlacement
     var actions = timedActions(step, store: store)
-    if let fault = configuration.fault, step.index == 0, step.phase == .idle {
+    if let fault = configuration.fault, fault.phase == .idle, step.index == 0, step.phase == .idle {
       actions.add(at: step.duration / 2) { [weak self] in self?.injectFault(fault) }
     }
     probe.hitch.active = scroller != nil
@@ -119,6 +121,7 @@ extension TimelineSpikeHarness {
     }
     growthPlacement = step.growthPlacement
     var actions = timedActions(step, store: store)
+    if request.kind == .fling { scheduleFlingFault(in: &actions) }
     stepTick = { now in actions.fire(elapsed: now - startTime) }
     _ = await wait(timeout: request.kind == .drag ? 30 : 15) { [weak self] in
       guard let self else { return true }
@@ -137,6 +140,15 @@ extension TimelineSpikeHarness {
       return !self.probe.finger.isTouching && self.listIsAtRest()
     }
     return phase
+  }
+
+  /// Fling fault: mid-deceleration, and only while the list is moving (an undelivered fling is retried).
+  private func scheduleFlingFault(in actions: inout TimedActions) {
+    guard let fault = configuration.fault, fault.phase == .fling, !faultInjected else { return }
+    actions.add(at: Self.flingFaultDelay) { [weak self] in
+      guard let self, self.now - self.probe.lastMotionTimestamp < 0.05 else { return }
+      self.injectFault(fault)
+    }
   }
 
   func interactionRequest(
@@ -231,6 +243,15 @@ extension TimelineSpikeHarness {
     phase.travel = Self.travel(of: record.samples)
     phase.seconds = now - startTime
     phase.failures = result.failures.map(\.description)
+    if record.kind == .fling {
+      phase.excusedSamples = result.excusedSamples.count
+      phase.maxEnvelopeWidth = result.maxEnvelopeWidth
+    }
+    if let faultIndex = diagnostics.faultSampleIndex {
+      phase.fault = SpikePhaseFault(
+        sampleIndex: faultIndex, inHitchWindow: result.excusedSamples.contains(faultIndex),
+        detectedAtSample: result.failures.compactMap(\.sampleIndex).filter { $0 >= faultIndex }.min())
+    }
     phase.diagnostics = diagnostics
     if configuration.dumpSamples { phase.samples = record.samples }
     if probe.hitch.activeSeconds > 0 {
@@ -276,6 +297,7 @@ extension TimelineSpikeHarness {
     let original = layer.sublayerTransform
     layer.sublayerTransform = CATransform3DTranslate(original, 0, CGFloat(fault.points), 0)
     probe.faultArmed = true
+    faultInjected = true
     let reset = { layer.sublayerTransform = original }
     switch fault.kind {
     case .transient: probe.afterNextSample = reset

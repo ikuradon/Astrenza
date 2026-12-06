@@ -8,7 +8,7 @@
 #   SEEDS        1-20 | 1,4,7                                    (default 1-20)
 #   SCENARIO     full | staticOnly                               (default full)
 #   TIME_SCALE   multiplies delays and durations                 (default 1)
-#   FAULT        transient:2 | permanent:1.5 | permanent:0.5     (default none)
+#   FAULT        transient:2 | permanent:1.5 | permanent:0.5     (default none; @fling needs XCUITest)
 #   PHASES       comma-separated phase kinds to run              (default all)
 #   EXPECT       pass | fail: exit status expectation            (default pass)
 #   REPORT_DIR   copy the report JSON files here                 (default none)

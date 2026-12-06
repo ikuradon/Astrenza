@@ -5,7 +5,7 @@ import XCTest
 /// - `TIMELINE_IMPL`: implementation for `testAnchorProbe` (skipped when unset) and `testRestore`
 /// - `TIMELINE_SEEDS` (default `1-20`), `TIMELINE_SCENARIO` (default `full`), `TIMELINE_TIME_SCALE` (default 1)
 /// - `TIMELINE_NEGATIVE_SEEDS` (default `1-2`), `TIMELINE_STATIC_SEEDS` (default `1-5`),
-///   `TIMELINE_RESTORE_SEEDS` (default `1-3`)
+///   `TIMELINE_RESTORE_SEEDS` (default `1-3`), `TIMELINE_FAULT_SEEDS` (default `1-3`)
 /// - `PROBE_REPORT_DIR`: simulator only, a directory where the app also writes its full report files
 final class TimelineProbeUITests: XCTestCase {
   private let timeScale = SpikeEnvironment.value("TIMELINE_TIME_SCALE") ?? "1"
@@ -54,6 +54,41 @@ final class TimelineProbeUITests: XCTestCase {
         XCTAssertGreaterThan(
           phase.travel ?? 0, 30, "seed \(seed.seed) step \(phase.stepIndex) [\(phase.kind)] did not scroll")
       }
+    }
+  }
+
+  /// Live sensitivity during real flings: a 2 pt one-commit transient and a 1.5 pt permanent shift
+  /// injected mid-deceleration on the naive static scenario must both be flagged, inside a hitch window
+  /// or not (the report says which).
+  @MainActor
+  func testFaultDuringFlingIsFlagged() throws {
+    let seeds = SpikeEnvironment.value("TIMELINE_FAULT_SEEDS") ?? "1-3"
+    for fault in ["transient:2@fling", "permanent:1.5@fling"] {
+      let name = fault.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "@", with: "-")
+      var base = arguments(implementation: "naive", scenario: "staticOnly", seeds: seeds)
+      base += ["-TimelinePhases", "idle,fling", "-TimelineFault", fault]
+      let driver = SpikeProbeDriver(arguments: base)
+      driver.launch(extraArguments: ["-TimelineReportName", "uitest-fault-\(name)", "-TimelineDumpSamples", "YES"])
+      defer { driver.attachStatus(to: self, name: "fault-\(name)-status.json") }
+      let status = try driver.run(until: ["done"], timeout: timeout(seeds: seeds, perSeed: 90))
+      XCTAssertEqual(status.seeds.count, SpikeEnvironment.seedCount(seeds))
+      for seed in status.seeds {
+        let faulted = seed.phases.filter { $0.fault != nil }
+        XCTAssertEqual(faulted.count, 1, "\(fault) seed \(seed.seed): injected in \(faulted.count) phases")
+        for phase in faulted {
+          guard let injected = phase.fault else { continue }
+          XCTAssertEqual(phase.kind, "fling")
+          let detected = try XCTUnwrap(
+            injected.detectedAtSample,
+            "\(fault) seed \(seed.seed) was not flagged (hitch window: \(injected.inHitchWindow))")
+          XCTAssertLessThanOrEqual(
+            detected, injected.sampleIndex + 3, "\(fault) seed \(seed.seed) flagged late at sample \(detected)")
+          print(
+            "fault \(fault) seed \(seed.seed): sample \(injected.sampleIndex), hitch window \(injected.inHitchWindow), "
+              + "flagged at \(detected), max \(phase.maxDeviation ?? 0) pt")
+        }
+      }
+      driver.app.terminate()
     }
   }
 
