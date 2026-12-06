@@ -208,6 +208,23 @@ struct AnchorPickerTests {
     #expect(picked?.offset == 30)
   }
 
+  /// Measured (seed 12): a row placed at offset 0 reported minY 115.99999999988358 with the ruler at 116.
+  @Test func rowAtTheRulerWithConversionNoiseIsTheTopAnchor() {
+    let rows = [
+      RowFrame(rowID: TimelineRowID("a"), minY: 115.99999999988358, height: 150),
+      RowFrame(rowID: TimelineRowID("b"), minY: 265.99999999988358, height: 400),
+    ]
+    #expect(AnchorPicker.topAnchor(rows: rows, rulerY: 116)?.frame.rowID == TimelineRowID("a"))
+    let above = [
+      RowFrame(rowID: TimelineRowID("a"), minY: 115.98, height: 150),
+      RowFrame(rowID: TimelineRowID("b"), minY: 265.98, height: 400),
+    ]
+    #expect(AnchorPicker.topAnchor(rows: above, rulerY: 116)?.frame.rowID == TimelineRowID("b"), "beyond the tolerance")
+    let viewport = ProbeViewport(minY: 116, maxY: 800)
+    let mid = [RowFrame(rowID: TimelineRowID("m"), minY: 457.99999999988358, height: 100)]
+    #expect(AnchorPicker.midAnchor(rows: mid, viewport: viewport)?.rowID == TimelineRowID("m"))
+  }
+
   @Test func fallsBackToRowContainingRuler() {
     let rows = [RowFrame(rowID: TimelineRowID("tall"), minY: 0, height: 2_000)]
     let picked = AnchorPicker.topAnchor(rows: rows, rulerY: 120)

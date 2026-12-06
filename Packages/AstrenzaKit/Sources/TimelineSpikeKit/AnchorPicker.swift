@@ -68,10 +68,14 @@ public struct RowFrame: Hashable, Sendable {
 /// Picks anchors with the binding rule shared by every implementation.
 public enum AnchorPicker {
   /// The top anchor: the first row whose top is at or below the ruler, else the row containing the
-  /// ruler. Returns the row and its offset from the ruler (`minY - rulerY`).
+  /// ruler. Returns the row and its offset from the ruler (`minY - rulerY`). "At the ruler" allows
+  /// `ProbeViewport.visibilityTolerance` (content-to-window conversion noise at a large content offset puts
+  /// a row placed exactly at the ruler a few 1e-10 pt above it); the app's selection and the evaluator
+  /// both pick through this function.
   public static func topAnchor(rows: [RowFrame], rulerY: Double) -> (frame: RowFrame, offset: Double)? {
+    let tolerance = ProbeViewport.visibilityTolerance
     let visible = rows.filter { $0.height > 0 }.sorted { $0.minY < $1.minY }
-    if let first = visible.first(where: { $0.minY >= rulerY }) {
+    if let first = visible.first(where: { $0.minY >= rulerY - tolerance }) {
       return (first, first.minY - rulerY)
     }
     if let containing = visible.last(where: { $0.minY <= rulerY && $0.minY + $0.height > rulerY }) {
@@ -80,10 +84,12 @@ public enum AnchorPicker {
     return nil
   }
 
-  /// The secondary anchor: the first row whose top is at or below the viewport's middle.
+  /// The secondary anchor: the first row whose top is at or below the viewport's middle (same tolerance).
   public static func midAnchor(rows: [RowFrame], viewport: ProbeViewport) -> RowFrame? {
     let middle = (viewport.minY + viewport.maxY) / 2
-    return rows.filter { $0.height > 0 && $0.minY >= middle && $0.minY < viewport.maxY }.min { $0.minY < $1.minY }
+    let tolerance = ProbeViewport.visibilityTolerance
+    return rows.filter { $0.height > 0 && $0.minY >= middle - tolerance && $0.minY < viewport.maxY }
+      .min { $0.minY < $1.minY }
   }
 
   /// The secondary anchor of a phase that holds two anchors: `midAnchor`, else the lowest row whose top
