@@ -24,25 +24,73 @@ ORDER = {
 }
 
 
-def measured_phase(index, kind):
+def row(row_id, height=100):
+    return {"rowID": {"rawValue": row_id}, "minY": 120, "height": height, "order": 3, "visible": True}
+
+
+def sample(applied=(), changed=(), height=100, secondary=True):
+    entry = {"timestamp": 0, "appliedRequests": list(applied), "changedRows": [{"rawValue": item} for item in changed],
+             "rows": [row("e00003", height)], "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": 100}}
+    if secondary:
+        entry["secondaryAnchor"] = {"rowID": {"rawValue": "e00009"}, "minY": 500, "height": 100}
+    return entry
+
+
+def step_workload(index, kind, ids):
+    """Requirements, requested mutations and dumped samples of one step, as the harness reports them."""
+    requirements, requested, samples = [], [], [sample(), sample()]
+    def tagged(name, mutation, row_id=None):
+        request = next(ids)
+        requirements.append({"name": name.format(request=request), "met": True})
+        requested.append({"step": index, "offset": 0, "kind": mutation, "rowID": row_id, "request": request})
+        samples.append(sample(applied=[request], changed=[row_id] if row_id else []))
+    evidence = report_module.STEP_EVIDENCE.get(index, {})
+    for _ in range(evidence.get("growth", 0)):
+        tagged("growth aboveTopAnchor(rows: 2) +40 on e00002 (request {request}) applied, presented and observed",
+               "growth", "e00002")
+    if kind == "topInserts":
+        tagged("top insert of 3 (request {request}) applied and presented", "insertAtTop")
+        requirements.append({"name": "every top insert applied in a sampled frame", "met": True})
+    if kind == "expandBelowAnchor":
+        tagged("expand e00004 (request {request}) presented and grows the visible row", "expand", "e00004")
+    if kind == "gapLoad":
+        tagged("gap gap-1 (request {request}) loaded with 30 rows in a sampled frame", "loadGap", "gap-1")
+    if kind == "mute":
+        tagged("mute of e00004's author (request {request}) applied, presented and dimmed", "mute", "e00004")
+    if kind == "dynamicType":
+        requirements.append({"name": "Dynamic Type xLarge changed an observed row height", "met": True})
+        requested.append({"step": index, "offset": 0, "kind": "dynamicType xLarge"})
+        samples.append(sample(height=130))
+    if index in report_module.SECONDARY_STEPS:
+        requirements.append({"name": "secondary anchor picked", "met": True})
+    return requirements, requested, samples
+
+
+def measured_phase(index, kind, ids=None, requested=None):
+    requirements, mutations, samples = step_workload(index, kind, ids if ids is not None else iter(range(1, 999)))
+    if requested is not None:
+        requested += mutations
     phase = {
-        "stepIndex": index, "kind": kind, "status": "passed", "maxDeviation": 0.2, "sampleCount": 99,
-        "coveredFrames": 99, "expectedFrames": 99, "travel": 400, "failures": [], "inconclusive": [],
-        "delivered": kind in ("drag", "fling"), "requirements": [{"name": "growth", "met": True}], "attempts": [],
+        "stepIndex": index, "kind": kind, "status": "passed", "maxDeviation": 0.2, "sampleCount": len(samples),
+        "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 400, "failures": [],
+        "inconclusive": [], "delivered": kind in ("drag", "fling"), "requirements": requirements, "attempts": [],
+        "samples": samples,
     }
     return phase
 
 
 def seed_report(seed):
     phases = []
+    requested = []
+    ids = iter(range(1, 999))
     for index, kind in enumerate(report_module.EXPECTED_PHASES):
         if kind == "relaunchRestore":
             phases.append({"stepIndex": index, "kind": kind, "status": "skipped", "skipped": "measured after relaunch",
                            "failures": [], "inconclusive": [], "requirements": [], "attempts": []})
         else:
-            phases.append(measured_phase(index, kind))
+            phases.append(measured_phase(index, kind, ids, requested))
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.EXPECTED_PHASES), "phases": phases,
-            "restorePending": True, "coldLaunch": False, "seconds": 60}
+            "restorePending": True, "coldLaunch": False, "seconds": 60, "requestedMutations": requested}
 
 
 def base_report(mode, seeds, state):
@@ -60,6 +108,7 @@ def probe_report():
 def restore_report(seed):
     report = base_report("restore", [seed], "done")
     phase = measured_phase(report_module.RESTORE_STEP, "relaunchRestore")
+    phase["requirements"] = []
     report["seeds"] = [{"seed": seed, "passed": True, "plannedPhases": [], "phases": [phase],
                         "restorePending": False, "coldLaunch": True, "seconds": 3}]
     return report
@@ -152,6 +201,73 @@ class StrictCandidateTests(unittest.TestCase):
 
     def test_phase_filter_fails(self):
         self.fails(lambda reports: reports[0].update(phaseFilter=["idle"]), "filtered run")
+
+    # Stripped evidence (G1c B5): the checker requires the scenario's evidence, not what the report lists.
+
+    def test_stripped_requirements_fail(self):
+        def change(reports):
+            for seed in reports[0]["seeds"]:
+                for phase in seed["phases"]:
+                    phase.pop("requirements", None)
+        self.fails(change, "every phase's requirements deleted")
+        def empty(reports):
+            for phase in reports[0]["seeds"][0]["phases"]:
+                phase["requirements"] = []
+        self.fails(empty, "empty requirement arrays")
+
+    def test_missing_samples_fail(self):
+        self.fails(lambda reports: reports[0]["seeds"][0]["phases"][3].pop("samples"), "no dumped samples")
+
+    def test_fewer_growth_requirements_than_the_scenario_fail(self):
+        self.fails(lambda reports: reports[0]["seeds"][0]["phases"][1]["requirements"].pop(0),
+                   "two of three growth requirements")
+        self.fails(lambda reports: reports[0]["seeds"][1]["phases"][7].update(requirements=[]), "fling without growth")
+
+    def test_request_not_requested_in_the_step_fails(self):
+        self.fails(lambda reports: reports[0]["seeds"][0].update(requestedMutations=[]), "no requested mutations")
+
+    def test_request_in_no_sample_fails(self):
+        def change(reports):
+            for sample in reports[0]["seeds"][0]["phases"][4]["samples"]:
+                sample["appliedRequests"] = []
+        self.fails(change, "expand request presented by no sample")
+
+    def test_duplicate_request_fails(self):
+        def change(reports):
+            requirements = reports[0]["seeds"][0]["phases"][1]["requirements"]
+            requirements.append(dict(requirements[0]))
+            requirements.pop(1)
+        self.fails(change, "one growth request counted twice")
+
+    def test_gap_row_in_no_sample_fails(self):
+        def change(reports):
+            for sample in reports[0]["seeds"][0]["phases"][8]["samples"]:
+                sample["changedRows"] = []
+        self.fails(change, "gap row never presented")
+
+    def test_dynamic_type_without_observed_change_fails(self):
+        def change(reports):
+            for sample in reports[0]["seeds"][0]["phases"][9]["samples"]:
+                sample["rows"] = [row("e00003")]
+        self.fails(change, "no observed height change")
+
+    def test_missing_secondary_fails(self):
+        self.fails(lambda reports: reports[0]["seeds"][0]["phases"][1]["samples"][0].pop("secondaryAnchor"),
+                   "a sample without the secondary anchor")
+
+    def test_stripped_evidence_cli_replay_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, report in enumerate(green()):
+                for seed in report["seeds"]:
+                    for phase in seed["phases"]:
+                        phase.pop("requirements", None)
+                path = os.path.join(directory, f"report{index}.json")
+                with open(path, "w") as handle:
+                    json.dump(report, handle)
+                paths.append(path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1)
 
     def test_strict_ignores_the_expectation_flag(self):
         with tempfile.TemporaryDirectory() as directory:

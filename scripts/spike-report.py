@@ -15,9 +15,16 @@ delivered and measured, every required mutation observed, the sampling order ver
 and exactly one cold restore launch per seed (no duplicates) that finished, passed, measured the restore
 phase with full coverage and verified the observer order. Strict mode ignores --expect: only an actual
 pass exits 0. A static-only, filtered or partial run is never green.
+
+The workload evidence of each mandatory step is required independently of what the report lists
+(`STEP_EVIDENCE`, from the full scenario): the minimum number of met requirements of each kind, each tagged
+request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
+phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
+height change visible in those samples, and the secondary anchor held where the step holds one.
 """
 import argparse
 import json
+import re
 import sys
 
 
@@ -46,9 +53,10 @@ def describe(report):
         phases = [phase for seed in report["seeds"] for phase in seed["phases"]]
         interactions = [phase for phase in phases if phase["kind"] in ("drag", "fling")]
         repeated = sum(len(phase.get("attempts", [])) for phase in interactions)
+        hitch = sum(phase.get("hitchRetries") or 0 for phase in interactions)
         final = sum(1 for phase in interactions if phase["status"] == "inconclusive")
-        print(f"  interactions {len(interactions)}, repeated attempts {repeated}, "
-              f"inconclusive after retries {final}")
+        print(f"  interactions {len(interactions)}, repeated attempts {repeated} (beyond 3 for hitch windows: "
+              f"{hitch}), inconclusive after retries {final}")
     for note in report.get("notes", []):
         print(f"  note: {note}")
     for seed in report["seeds"]:
@@ -79,6 +87,91 @@ EXPECTED_PHASES = [
 ]
 RESTORE_STEP = len(EXPECTED_PHASES) - 1
 KNOWN_MODES = {"scenario", "restore", "soak"}
+
+# Requirement kinds: name pattern (first group = request id where tagged) and the requested mutation kind.
+EVIDENCE_KINDS = {
+    "growth": (r"^growth .+ \(request (\d+)\) applied, presented and observed$", "growth"),
+    "topInsert": (r"^top insert of \d+ \(request (\d+)\) applied and presented$", "insertAtTop"),
+    "allTopInserts": (r"^every top insert applied in a sampled frame$", None),
+    "expand": (r"^expand \S+ \(request (\d+)\) presented and grows the visible row$", "expand"),
+    "gap": (r"^gap \S+ \(request (\d+)\) loaded with \d+ rows in a sampled frame$", "loadGap"),
+    "dynamicType": (r"^Dynamic Type \S+ changed an observed row height$", None),
+    "mute": (r"^mute of \S+'s author \(request (\d+)\) applied, presented and dimmed$", "mute"),
+}
+# Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
+# counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
+# gated injections but must exercise at least one.
+STEP_EVIDENCE = {
+    1: {"growth": 3}, 2: {"growth": 2}, 3: {"topInsert": 1, "allTopInserts": 1}, 4: {"expand": 1},
+    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
+    10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
+}
+# Steps that hold a secondary anchor (`ScenarioStep.checksSecondaryAnchor`).
+SECONDARY_STEPS = {0, 1, 3, 8, 11, 12}
+MISSING_SECONDARY = "secondary-unavailable"
+
+
+def raw_id(value):
+    """A row id as the report encodes it ({"rawValue": ...} or a plain string)."""
+    return value.get("rawValue") if isinstance(value, dict) else value
+
+
+def observed_height_change(samples, minimum=0.5):
+    """A row seen once in two consecutive samples changed height by more than `minimum`."""
+    for previous, sample in zip(samples, samples[1:]):
+        def unique(rows):
+            ids = [raw_id(row.get("rowID")) for row in rows]
+            return {raw_id(row.get("rowID")): row for row in rows if ids.count(raw_id(row.get("rowID"))) == 1}
+        before, after = unique(previous.get("rows", [])), unique(sample.get("rows", []))
+        if any(abs(after[key].get("height", 0) - before[key].get("height", 0)) > minimum
+               for key in after.keys() & before.keys()):
+            return True
+    return False
+
+
+def check_evidence(seed, phase, step, problems):
+    """The step's workload evidence, independent of which requirements the report lists."""
+    index = phase.get("stepIndex")
+    samples = phase.get("samples") or []
+    if not samples or len(samples) != phase.get("sampleCount"):
+        problems.append(f"{step} has no dumped samples to check its evidence against")
+    applied = {request for sample in samples for request in sample.get("appliedRequests", [])}
+    requested = {(item.get("request"), item.get("kind")) for item in seed.get("requestedMutations", [])
+                 if item.get("step") == index}
+    met = [item["name"] for item in phase.get("requirements", []) if item.get("met")]
+    seen_ids = []
+    for kind, minimum in STEP_EVIDENCE.get(index, {}).items():
+        pattern, mutation = EVIDENCE_KINDS[kind]
+        matches = [re.match(pattern, name) for name in met]
+        matches = [match for match in matches if match]
+        if len(matches) < minimum:
+            problems.append(f"{step} evidence: {len(matches)} met {kind} requirements, at least {minimum} required")
+        for match in matches:
+            if not match.groups():
+                continue
+            request = int(match.group(1))
+            seen_ids.append(request)
+            if (request, mutation) not in requested:
+                problems.append(f"{step} evidence: request {request} ({kind}) was not requested in this step")
+            if request not in applied:
+                problems.append(f"{step} evidence: request {request} ({kind}) is in no dumped sample")
+        if kind == "gap" and matches:
+            gaps = {item.get("rowID") for item in seed.get("requestedMutations", [])
+                    if item.get("step") == index and item.get("kind") == "loadGap"}
+            changed = {raw_id(row) for sample in samples for row in sample.get("changedRows", [])}
+            if not gaps & changed:
+                problems.append(f"{step} evidence: the loaded gap row is in no dumped sample")
+        if kind == "dynamicType" and matches and not observed_height_change(samples):
+            problems.append(f"{step} evidence: no observed row height change in the dumped samples")
+    duplicates = sorted({request for request in seen_ids if seen_ids.count(request) > 1})
+    if duplicates:
+        problems.append(f"{step} evidence: requests {duplicates} counted twice")
+    if index in SECONDARY_STEPS:
+        if "secondary anchor picked" not in met:
+            problems.append(f"{step} evidence: no secondary anchor picked")
+        if samples and any(raw_id((sample.get("secondaryAnchor") or {}).get("rowID")) in (None, MISSING_SECONDARY)
+                           for sample in samples):
+            problems.append(f"{step} evidence: a dumped sample holds no secondary anchor")
 
 
 def seed_list(text):
@@ -121,6 +214,7 @@ def check_seed(seed, problems):
                 problems.append(f"{step} checkpoint not saved")
             continue
         check_measured(phase, step, problems)
+        check_evidence(seed, phase, step, problems)
         if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
             problems.append(f"{step} interaction not delivered or not measured")
 
