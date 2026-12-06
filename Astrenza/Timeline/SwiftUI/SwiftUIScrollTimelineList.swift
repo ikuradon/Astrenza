@@ -13,6 +13,7 @@ struct SwiftUIScrollTimelineList: View {
   var body: some View {
     switch SwiftUITimelineVariant.current {
     case .anchored: AnchoredTimelineList(store: store)
+    case .deferred: AnchoredTimelineList(store: store, defersWhileDecelerating: true)
     case .lazy: SwiftUILazyTimelineList(store: store)
     case .lazyNative: SwiftUILazyTimelineList(store: store, compensates: false)
     }
@@ -21,6 +22,8 @@ struct SwiftUIScrollTimelineList: View {
 
 enum SwiftUITimelineVariant: String {
   case anchored
+  /// `anchored`, and height changes wait while the list decelerates (see `AnchoredTimelineList`).
+  case deferred
   case lazy
   case lazyNative
 
@@ -50,6 +53,8 @@ final class AnchoredWindow {
   private(set) var firstID: TimelineRowID?
   private(set) var lastID: TimelineRowID?
   private(set) var pin: AnchoredPin
+  /// Bumped to run a layout pass without any other change.
+  private(set) var layoutGeneration = 0
 
   init(store: TimelineStore, anchor: TimelineAnchor?) {
     let rowID = anchor?.rowID ?? store.rows.first?.id ?? TimelineRowID("")
@@ -77,6 +82,10 @@ final class AnchoredWindow {
     if lastID != rows[upper].id { lastID = rows[upper].id }
   }
 
+  func relayout() {
+    layoutGeneration += 1
+  }
+
   /// Puts `rowID`'s top at content y `y` in the next layout pass.
   func pin(_ rowID: TimelineRowID, at y: CGFloat) {
     pin = AnchoredPin(rowID: rowID, y: y, generation: pin.generation + 1)
@@ -95,26 +104,32 @@ final class AnchoredWindow {
 ///   leave it do not move the anchor.
 struct AnchoredTimelineList: View {
   let store: TimelineStore
+  /// While the list decelerates, every laid-out row keeps its slot and height changes wait for the first
+  /// layout pass after the deceleration ends or a touch begins (a grown row is clipped to its old slot
+  /// meanwhile). Drags do not defer. SwiftUI's `ScrollView` skips one deceleration frame after every pass that re-places
+  /// its content, so applying a change mid-fling stutters.
+  var defersWhileDecelerating = false
   @State private var position: ScrollPosition
   @State private var window: AnchoredWindow
   @State private var layoutState = AnchoredStackState()
   @State private var tracker = AnchoredScrollTracker()
 
-  init(store: TimelineStore) {
+  init(store: TimelineStore, defersWhileDecelerating: Bool = false) {
     self.store = store
+    self.defersWhileDecelerating = defersWhileDecelerating
     _window = State(initialValue: AnchoredWindow(store: store, anchor: store.pendingRestore))
     _position = State(initialValue: ScrollPosition(y: AnchoredContentSpace.base))
   }
 
   var body: some View {
     ScrollView {
-      AnchoredStackLayout(state: layoutState, pin: window.pin, contentHeight: AnchoredContentSpace.height) {
+      AnchoredStackLayout(
+        state: layoutState, pin: window.pin, contentHeight: AnchoredContentSpace.height,
+        generation: window.layoutGeneration
+      ) {
         ForEach(window.rows(in: store)) { row in
-          VStack(spacing: 0) {
-            TimelineRowView(row: row)
-            Divider()
-          }
-          .layoutValue(key: AnchoredRowIDKey.self, value: row.id)
+          rowView(row)
+            .layoutValue(key: AnchoredRowIDKey.self, value: row.id)
         }
       }
       // Height changes and inserts are never animated.
@@ -133,6 +148,7 @@ struct AnchoredTimelineList: View {
     }
     .onScrollPhaseChange { _, phase in
       tracker.phase = phase
+      updateDeferral(phase)
       if phase == .idle {
         rebaseIfNeeded()
         reportReadingAnchor()
@@ -155,6 +171,21 @@ struct AnchoredTimelineList: View {
       tracker.observer = nil
     }
     .accessibilityIdentifier("timeline.list")
+  }
+
+  @ViewBuilder
+  private func rowView(_ row: TimelineRowModel) -> some View {
+    let content = VStack(spacing: 0) {
+      TimelineRowView(row: row)
+      Divider()
+    }
+    if defersWhileDecelerating {
+      // A deferred row stays clipped to its slot until the change is applied.
+      HeldSlotLayout(state: layoutState, rowID: row.id, generation: window.layoutGeneration) { content }
+        .clipped()
+    } else {
+      content
+    }
   }
 
   // MARK: Batches and scripted scroll
@@ -182,6 +213,20 @@ struct AnchoredTimelineList: View {
     var transaction = Transaction()
     transaction.disablesAnimations = true
     withTransaction(transaction) { position.scrollTo(y: y) }
+  }
+
+  /// Holds slots while decelerating; when the deceleration ends, applies the waiting changes in one pass
+  /// (anchored like any other change).
+  private func updateDeferral(_ phase: ScrollPhase) {
+    guard defersWhileDecelerating else { return }
+    let holds = phase == .decelerating
+    guard holds != layoutState.holdsSlots else { return }
+    layoutState.holdsSlots = holds
+    if !holds {
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { window.relayout() }
+    }
   }
 
   // MARK: Window

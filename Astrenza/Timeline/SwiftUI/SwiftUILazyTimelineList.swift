@@ -132,7 +132,7 @@ struct SwiftUILazyTimelineList: View {
 /// Scroll state the list tracks without re-rendering (not observed).
 @MainActor
 private final class LazyScrollTracker {
-  static let space = "timeline.content"
+  nonisolated static let space = "timeline.content"
   var offsetY: CGFloat = 0
   var visibleTop: CGFloat = 0
   var visibleBottom: CGFloat = 0

@@ -30,6 +30,8 @@ struct AnchoredStackLayout: Layout {
   let state: AnchoredStackState
   let pin: AnchoredPin
   let contentHeight: CGFloat
+  /// Changing it runs a layout pass (deferred height changes are applied in it).
+  var generation = 0
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     CGSize(width: proposal.width ?? 0, height: contentHeight)
@@ -44,8 +46,8 @@ struct AnchoredStackLayout: Layout {
     }
     for (index, subview) in subviews.enumerated() {
       subview.place(
-        at: CGPoint(x: bounds.minX, y: bounds.minY + placement[index]), anchor: .topLeading,
-        proposal: ProposedViewSize(width: width, height: heights[index]))
+        at: CGPoint(x: bounds.minX, y: bounds.minY + placement[index].y), anchor: .topLeading,
+        proposal: ProposedViewSize(width: width, height: placement[index].height))
     }
   }
 }
@@ -72,11 +74,14 @@ final class AnchoredStackState {
   private var appliedPin = -1
   /// The row the last pass held in place, and where.
   private(set) var heldRowID: TimelineRowID?
+  /// Keep every row that was placed before in its slot (its previous top and height); rows new to the
+  /// window are measured. Set while the list decelerates when height changes are deferred.
+  var holdsSlots = false
   /// Layout passes, for diagnostics.
   private(set) var passes = 0
 
   /// Content y of every row's top, for this pass.
-  func place(ids: [TimelineRowID?], heights: [CGFloat], pin: AnchoredPin) -> [CGFloat] {
+  func place(ids: [TimelineRowID?], heights: [CGFloat], pin: AnchoredPin) -> [(y: CGFloat, height: CGFloat)] {
     passes += 1
     let count = ids.count
     guard count > 0 else { return [] }
@@ -88,6 +93,12 @@ final class AnchoredStackState {
       reference = heldReference(ids: ids)
     }
     let (refIndex, refY) = reference ?? (0, visibleTop)
+    var heights = heights
+    if holdsSlots {
+      for index in 0..<count {
+        if let id = ids[index], let slot = slots[id] { heights[index] = slot.height }
+      }
+    }
     var tops = [CGFloat](repeating: 0, count: count)
     tops[refIndex] = refY
     var y = refY
@@ -112,7 +123,7 @@ final class AnchoredStackState {
     slots = next
     order = nextOrder
     heldRowID = ids[refIndex]
-    return tops
+    return zip(tops, heights).map { ($0, $1) }
   }
 
   /// The top anchor of the previous pass at the current ruler, among the rows still present: the first
@@ -146,10 +157,38 @@ final class AnchoredStackState {
 
   func slot(_ id: TimelineRowID) -> AnchoredSlot? { slots[id] }
 
+  /// The height a row keeps while slots are held; `nil` when it is free to resize.
+  func heldHeight(of id: TimelineRowID) -> CGFloat? {
+    holdsSlots ? slots[id]?.height : nil
+  }
+
   /// First and last laid-out rows with their slots.
   var edges: (first: (TimelineRowID, AnchoredSlot), last: (TimelineRowID, AnchoredSlot))? {
     guard let firstID = order.first, let lastID = order.last, let first = slots[firstID], let last = slots[lastID]
     else { return nil }
     return ((firstID, first), (lastID, last))
+  }
+}
+
+/// One row of the `deferred` variant: while its slot is held, reports the slot's height and places the
+/// row at its natural height inside it (the caller clips), so a height change inside the row neither
+/// resizes nor re-places anything. Otherwise it is transparent.
+struct HeldSlotLayout: Layout {
+  let state: AnchoredStackState
+  let rowID: TimelineRowID
+  /// Changing it runs a layout pass (see `AnchoredStackLayout.generation`).
+  var generation = 0
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+    let held = MainActor.assumeIsolated { state.heldHeight(of: rowID) }
+    return CGSize(width: proposal.width ?? natural.width, height: held ?? natural.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for subview in subviews {
+      subview.place(
+        at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
   }
 }
