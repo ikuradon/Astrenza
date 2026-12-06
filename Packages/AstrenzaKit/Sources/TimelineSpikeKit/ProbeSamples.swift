@@ -94,12 +94,17 @@ public struct ProbeSample: Hashable, Sendable, Codable {
   public var anchorOrders: [RowOrder]
   /// Ids of the harness requests (scripted mutations) applied in the batch this sample presents.
   public var appliedRequests: [Int]
+  /// Relaunch restore: the list's ruler and visible region when the sample was taken (contemporaneous;
+  /// `nil` while the list had not reported them).
+  public var rulerY: Double?
+  public var listViewport: ProbeViewport?
 
   public init(
     timestamp: Double, topAnchor: AnchorObservation?, secondaryAnchor: AnchorObservation? = nil,
     intendedScrollDelta: Double = 0, fingerY: Double? = nil, heightChangeApplied: Bool = false, frame: Int? = nil,
     outOfCycle: Bool = false, touching: Bool = false, rows: [RowObservation] = [], changedRows: [TimelineRowID] = [],
-    changedOrders: [Int] = [], anchorOrders: [RowOrder] = [], appliedRequests: [Int] = []
+    changedOrders: [Int] = [], anchorOrders: [RowOrder] = [], appliedRequests: [Int] = [], rulerY: Double? = nil,
+    listViewport: ProbeViewport? = nil
   ) {
     self.timestamp = timestamp
     self.topAnchor = topAnchor
@@ -115,11 +120,13 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     self.changedOrders = changedOrders
     self.anchorOrders = anchorOrders
     self.appliedRequests = appliedRequests
+    self.rulerY = rulerY
+    self.listViewport = listViewport
   }
 
   private enum CodingKeys: String, CodingKey {
     case timestamp, topAnchor, secondaryAnchor, intendedScrollDelta, fingerY, heightChangeApplied, frame, outOfCycle
-    case touching, rows, changedRows, changedOrders, anchorOrders, appliedRequests
+    case touching, rows, changedRows, changedOrders, anchorOrders, appliedRequests, rulerY, listViewport
   }
 
   /// Fields added after the first reports decode with their defaults, so older reports replay.
@@ -139,6 +146,8 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     changedOrders = try container.decodeIfPresent([Int].self, forKey: .changedOrders) ?? []
     anchorOrders = try container.decodeIfPresent([RowOrder].self, forKey: .anchorOrders) ?? []
     appliedRequests = try container.decodeIfPresent([Int].self, forKey: .appliedRequests) ?? []
+    rulerY = try container.decodeIfPresent(Double.self, forKey: .rulerY)
+    listViewport = try container.decodeIfPresent(ProbeViewport.self, forKey: .listViewport)
   }
 
   /// A batch that changes layout (height change, insert, removal) was tagged on this sample.
@@ -224,6 +233,9 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
   public let samples: [ProbeSample]
   /// Relaunch restore only: the saved anchor's window y (ruler + saved offset).
   public let savedAnchorMinY: Double?
+  /// Relaunch restore only: the saved offset from the ruler. With it, each sample is judged against its
+  /// own contemporaneous ruler (`ProbeSample.rulerY`) plus this offset, and its own visible region.
+  public var savedAnchorOffset: Double?
   /// Fling only: deceleration factor per millisecond. `nil` (the probe's default) calibrates it from the
   /// phase (`DecayCalibration`); tests may fix it.
   public let decayPerMillisecond: Double?

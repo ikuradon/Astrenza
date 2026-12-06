@@ -30,6 +30,9 @@ import Foundation
 ///   position against that trajectory at every speed, and the model then re-seeds. Off the trajectory in
 ///   the stopping range but inside the envelope (where the list may have come to a physical stop) is
 ///   ambiguous: inconclusive, never a pass.
+/// - A stall on the sample right after an observed presentation change (`MutationWindows.observedChanges`,
+///   inside a mutation window or not) is never excused: the change made the list skip a frame, which is
+///   visible stutter. It is judged like any other sample.
 /// - Every excused sample counts against `maximumExcusedFraction`.
 enum FlingJudge {
   static let lateFactor = 1.5
@@ -60,49 +63,6 @@ enum FlingJudge {
   static let geometryNoise = 1e-9
   /// ... while the predicted motion of that frame exceeds this (points).
   static let stallPredictedMotion = 0.5
-
-  /// Excused samples of a fling from its origin on (`from`): each late sample by interval, and each stall
-  /// (`stalled`), with the next `windowLength - 1` samples. A stall is treated like a late frame: the
-  /// scroll view's deceleration skipped a frame and advances twice in the next. Windows chain.
-  static func excusedSamples(samples: [ProbeSample], chain: AnchorChain, from lift: Int) -> [Bool] {
-    var excused = Array(repeating: false, count: samples.count)
-    let late = excusedSamples(timestamps: samples[lift...].map(\.timestamp))
-    for (offset, isExcused) in late.enumerated() where isExcused { excused[lift + offset] = true }
-    for index in stalledSamples(samples: samples, chain: chain, from: lift) {
-      for window in index..<min(index + windowLength, samples.count) { excused[window] = true }
-    }
-    excused[lift] = false
-    return excused
-  }
-
-  /// Stalls after the origin: samples whose observed chain motion is below `stallMotion` while the motion
-  /// predicted for that frame exceeds `stallPredictedMotion`. The prediction extrapolates the mean
-  /// velocity over the three intervals before (all with positions) through the nominal decay over the
-  /// sample's own interval. Height changes do not exempt a sample: a height change on a stalled (excused)
-  /// sample makes the phase inconclusive.
-  static func stalledSamples(samples: [ProbeSample], chain: AnchorChain, from lift: Int) -> [Int] {
-    var stalls: [Int] = []
-    for index in (lift + 1)..<samples.count where index >= 4 {
-      guard let now = chain.positions[index], let before = chain.positions[index - 1],
-        !chain.startsSegment(index), abs(now - before) < stallMotion - geometryNoise
-      else { continue }
-      var moved = 0.0
-      var valid = true
-      for earlier in (index - 3)..<index {
-        guard let current = chain.positions[earlier], let previous = chain.positions[earlier - 1] else {
-          valid = false
-          break
-        }
-        moved += abs(current - previous)
-      }
-      let span = (samples[index - 1].timestamp - samples[index - 4].timestamp) * 1_000
-      guard valid, span > 0 else { continue }
-      let elapsed = (samples[index].timestamp - samples[index - 1].timestamp) * 1_000
-      let predicted = moved / span * decayShape(elapsedMs: elapsed, decay: DecayCalibration.nominal)
-      if predicted > stallPredictedMotion { stalls.append(index) }
-    }
-    return stalls
-  }
 
   /// Median interval between samples, seconds (the phase's frame duration).
   static func medianInterval(timestamps: [Double]) -> Double {
@@ -163,8 +123,11 @@ extension DeviationEvaluator {
     checkInteractionWindows(&context, chain: chain)
     judgeFingerLocked(&context, chain: chain, range: 0..<lift)
     let origin = FlingOnset.origin(samples: samples, lift: lift)
-    let excused = FlingJudge.excusedSamples(samples: samples, chain: chain, from: origin)
-    context.stalledSamples = FlingJudge.stalledSamples(samples: samples, chain: chain, from: origin)
+    let excused = FlingJudge.excusedSamples(samples: samples, chain: chain, from: origin, windows: context.windows)
+    context.stalledSamples = FlingJudge.stalledSamples(
+      samples: samples, chain: chain, from: origin, windows: context.windows)
+    context.unexcusedStalls = FlingJudge.nonExcusableStalls(
+      samples: samples, chain: chain, from: origin, windows: context.windows)
     // Every excused sample counts, whether or not the rest of the phase can be judged.
     let judged = samples.count - origin - 1
     let excusedCount = excused[(origin + 1)...].filter { $0 }.count

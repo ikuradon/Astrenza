@@ -79,14 +79,23 @@ struct TestList {
     return result
   }
 
+  /// Drag and fling records get the commit right before the touch-down (`preTouchSample`): the rows of
+  /// sample 0 one frame earlier, unless `preTouch` is false.
   static func record(
     _ kind: ProbePhaseKind, _ samples: [ProbeSample], gesture: GestureRecord? = nil, liftIndex: Int? = nil,
-    decay: Double? = nil, expected: Int? = nil, saved: Double? = nil
+    decay: Double? = nil, expected: Int? = nil, saved: Double? = nil, preTouch: Bool = true
   ) -> ProbePhaseRecord {
-    ProbePhaseRecord(
+    let touched = kind == .drag || kind == .fling
+    return ProbePhaseRecord(
       stepIndex: 3, kind: kind, checksSecondaryAnchor: false, viewport: viewport,
       expectedFrames: expected ?? samples.count, samples: samples, savedAnchorMinY: saved,
-      decayPerMillisecond: decay, gesture: gesture, liftIndex: liftIndex)
+      decayPerMillisecond: decay, gesture: gesture, liftIndex: liftIndex,
+      preTouchSample: touched && preTouch ? samples.first.map(preTouchSample(before:)) : nil)
+  }
+
+  /// The idle commit right before `first`, showing the same rows.
+  static func preTouchSample(before first: ProbeSample) -> ProbeSample {
+    ProbeSample(timestamp: first.timestamp - frameSeconds, topAnchor: nil, frame: first.frame - 1, rows: first.rows)
   }
 
   static func evaluate(_ record: ProbePhaseRecord) -> ProbePhaseResult {

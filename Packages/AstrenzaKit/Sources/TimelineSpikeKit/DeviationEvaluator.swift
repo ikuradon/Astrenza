@@ -49,6 +49,8 @@ public struct DeviationEvaluator: Sendable {
       maxEnvelopeWidth: context.maxEnvelopeWidth, handoffs: context.handoffs,
       decayPerMillisecond: context.decayPerMillisecond)
     result.stalledSamples = context.stalledSamples
+    result.unexcusedStalls = context.unexcusedStalls
+    result.observedChanges = context.windows.observedChanges
     return result
   }
 
@@ -100,28 +102,6 @@ public struct DeviationEvaluator: Sendable {
     }
   }
 
-  // MARK: Scripted scroll: chain motion = -(sum of intended deltas)
-
-  private func evaluateScripted(_ context: inout PhaseContext) {
-    let chain = buildChain(&context)
-    context.handoffs = chain.handoffs
-    var base: Double?
-    var intended = 0.0
-    for (index, sample) in context.phase.samples.enumerated() {
-      guard let position = chain.positions[index] else {
-        base = nil
-        continue
-      }
-      guard let start = base, !chain.startsSegment(index) else {
-        base = position
-        intended = 0
-        continue
-      }
-      intended += sample.intendedScrollDelta
-      context.record(abs(position - start + intended), threshold: threshold, anchor: "top", sample: index)
-    }
-  }
-
   // MARK: Real drag
 
   private func evaluateDrag(_ context: inout PhaseContext) {
@@ -143,7 +123,10 @@ public struct DeviationEvaluator: Sendable {
   }
 
   /// The first touched sample against the commit right before the touch-down: the content does not move
-  /// before the pan begins. A first sample in a mutation window has no independent reference.
+  /// before the pan begins. It seeds the drag, so it must be judged against that independent reference:
+  /// a first sample in a mutation window (a batch, or a presentation change observed against the pre-touch
+  /// commit), or one whose reference is affected by a batch, missing, or already inside the pan, is
+  /// inconclusive.
   private func judgeFirstTouchedSample(_ context: inout PhaseContext, chain: AnchorChain, pan: (frame: Int, y: Double)?)
   {
     let samples = context.phase.samples
@@ -152,10 +135,13 @@ public struct DeviationEvaluator: Sendable {
       context.fail(.mutationOverlaps(.firstSample), anchor: "top", sample: 0)
       return
     }
+    guard let y = chain.positions[0], let anchor = first.topAnchor else { return }
     guard let before = context.phase.preTouchSample, !context.windows.beforeStartAffected,
-      pan.map({ $0.frame > first.frame }) ?? true, let anchor = first.topAnchor, let y = chain.positions[0],
-      let row = before.uniqueRow(anchor.rowID)
-    else { return }
+      pan.map({ $0.frame > first.frame }) ?? true, let row = before.uniqueRow(anchor.rowID)
+    else {
+      context.fail(.mutationOverlaps(.firstSample), anchor: "top", sample: 0)
+      return
+    }
     context.record(abs(y - row.minY), threshold: threshold, anchor: "top", sample: 0)
   }
 
@@ -234,45 +220,6 @@ public struct DeviationEvaluator: Sendable {
     else { return nil }
     return (frame, y)
   }
-
-  // MARK: Relaunch restore
-
-  /// A blank or hidden timeline (no row visible in the viewport) may show first. The first sample that
-  /// presents any timeline content must show the saved row at the saved position (within the
-  /// threshold); from there on the saved row must stay there.
-  private func evaluateRestore(_ context: inout PhaseContext) {
-    guard let saved = context.phase.savedAnchorMinY else {
-      context.fail(.anchorNeverAppeared, anchor: "top", sample: nil)
-      return
-    }
-    var presented = false
-    for (index, sample) in context.phase.samples.enumerated() {
-      let content = sample.rows.contains(where: \.visible)
-      let observation = sample.topAnchor
-      let shown = observation.flatMap { $0.minY != nil && $0.height > 0 ? $0 : nil }
-      if !presented {
-        guard content || shown?.isVisible(in: context.phase.viewport) == true else { continue }
-        presented = true
-        // The saved row must be what is shown: visible after clipping, not merely positioned there.
-        guard let shown, let minY = shown.minY, shown.isVisible(in: context.phase.viewport) else {
-          context.fail(.restoreShowedOtherContentFirst, anchor: "top", sample: index)
-          return
-        }
-        let deviation = abs(minY - saved)
-        if deviation > threshold {
-          context.fail(.restoreAppearedAtWrongPosition(points: deviation), anchor: "top", sample: index)
-        }
-        context.record(deviation, threshold: threshold, anchor: "top", sample: index)
-        continue
-      }
-      guard let minY = present(observation, &context, label: "top", sample: index) else { continue }
-      if observation?.isVisible(in: context.phase.viewport) == false {
-        context.fail(.anchorLeftViewport, anchor: "top", sample: index)
-      }
-      context.record(abs(minY - saved), threshold: threshold, anchor: "top", sample: index)
-    }
-    if !presented { context.fail(.anchorNeverAppeared, anchor: "top", sample: nil) }
-  }
 }
 
 struct PhaseContext {
@@ -284,6 +231,7 @@ struct PhaseContext {
   var inconclusive: [ProbeFailure] = []
   var excusedSamples: [Int] = []
   var stalledSamples: [Int] = []
+  var unexcusedStalls: [Int] = []
   var maxEnvelopeWidth = 0.0
   var handoffs: [Int] = []
   var decayPerMillisecond: Double?

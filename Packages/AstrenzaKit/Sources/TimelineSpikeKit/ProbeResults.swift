@@ -52,13 +52,26 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   case touchGapBeforeLift
   /// Drag or fling: the list's pan gesture recognizer never began (the gesture was not delivered).
   case gestureNotDelivered
+  /// Restore: a sample showed the timeline before the list reported its ruler, so the saved offset has
+  /// no contemporaneous reference.
+  case restoreRulerUnknown
 
   /// The phase could not be judged; it never passes and may be repeated.
   public var isInconclusive: Bool {
     switch self {
     case .handoffWithoutBridge, .unevaluableHitchWindow, .mutationOverlaps, .ambiguousStop, .unattributedHeightChange,
-      .unresolvedOnset, .touchGapBeforeLift, .gestureNotDelivered:
+      .unresolvedOnset, .touchGapBeforeLift, .gestureNotDelivered, .restoreRulerUnknown:
       true
+    default: false
+    }
+  }
+
+  /// Inconclusive only because a hitch or stall window could not be judged (a late frame or a stall per
+  /// `FlingJudge`, which the runner can cause): the interactions the harness may repeat beyond its usual
+  /// attempts.
+  public var isHitchWindowInconclusive: Bool {
+    switch self {
+    case .mutationOverlaps(.hitchWindow), .mutationOverlaps(.windowExit), .unevaluableHitchWindow: true
     default: false
     }
   }
@@ -127,6 +140,12 @@ public struct ProbePhaseResult: Hashable, Sendable, Codable {
   /// Fling: stalls (observed motion below 1/3 pt while more than 0.5 pt was predicted), each opening a
   /// hitch window like a late frame.
   public var stalledSamples: [Int] = []
+  /// Fling: stalls on the sample right after an observed presentation change, judged like any other
+  /// sample (never excused).
+  public var unexcusedStalls: [Int] = []
+  /// Interactions: samples whose presented row geometry changed against the previous sample (sample 0:
+  /// against the commit before the touch-down), inside mutation windows or not.
+  public var observedChanges: [Int] = []
   /// Fling: widest envelope used for an excused sample, points (including the 2 x 1.0 pt widening).
   public var maxEnvelopeWidth = 0.0
   /// Samples at which the anchor was handed over to a new row, each judged through a bridge row.
