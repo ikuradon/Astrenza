@@ -19,11 +19,19 @@
 			remoteGlobalIDString = A10000000000000000000101;
 			remoteInfo = Astrenza;
 		};
+		A1000000000000000000D002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000101;
+			remoteInfo = Astrenza;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000201 /* Astrenza.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Astrenza.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000202 /* AstrenzaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstrenzaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000203 /* AstrenzaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AstrenzaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -35,6 +43,11 @@
 		A10000000000000000000302 /* AstrenzaTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = AstrenzaTests;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000303 /* AstrenzaUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AstrenzaUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -56,6 +69,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000403 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -64,6 +84,7 @@
 			children = (
 				A10000000000000000000301 /* Astrenza */,
 				A10000000000000000000302 /* AstrenzaTests */,
+				A10000000000000000000303 /* AstrenzaUITests */,
 				A10000000000000000000502 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -73,6 +94,7 @@
 			children = (
 				A10000000000000000000201 /* Astrenza.app */,
 				A10000000000000000000202 /* AstrenzaTests.xctest */,
+				A10000000000000000000203 /* AstrenzaUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -127,6 +149,29 @@
 			productReference = A10000000000000000000202 /* AstrenzaTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A10000000000000000000103 /* AstrenzaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000703 /* Build configuration list for PBXNativeTarget "AstrenzaUITests" */;
+			buildPhases = (
+				A10000000000000000000605 /* Sources */,
+				A10000000000000000000403 /* Frameworks */,
+				A10000000000000000000606 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1000000000000000000E002 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000303 /* AstrenzaUITests */,
+			);
+			name = AstrenzaUITests;
+			packageProductDependencies = (
+			);
+			productName = AstrenzaUITests;
+			productReference = A10000000000000000000203 /* AstrenzaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -141,6 +186,10 @@
 						CreatedOnToolsVersion = 26.0;
 					};
 					A10000000000000000000102 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = A10000000000000000000101;
+					};
+					A10000000000000000000103 = {
 						CreatedOnToolsVersion = 26.0;
 						TestTargetID = A10000000000000000000101;
 					};
@@ -165,6 +214,7 @@
 			targets = (
 				A10000000000000000000101 /* Astrenza */,
 				A10000000000000000000102 /* AstrenzaTests */,
+				A10000000000000000000103 /* AstrenzaUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -178,6 +228,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000604 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000606 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -201,6 +258,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000605 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -208,6 +272,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000101 /* Astrenza */;
 			targetProxy = A1000000000000000000D001 /* PBXContainerItemProxy */;
+		};
+		A1000000000000000000E002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000101 /* Astrenza */;
+			targetProxy = A1000000000000000000D002 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -381,6 +450,38 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000831 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.ikuradon.astrenza.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Astrenza;
+			};
+			name = Debug;
+		};
+		A10000000000000000000832 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.ikuradon.astrenza.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Astrenza;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -407,6 +508,15 @@
 			buildConfigurations = (
 				A10000000000000000000821 /* Debug */,
 				A10000000000000000000822 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000703 /* Build configuration list for PBXNativeTarget "AstrenzaUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000831 /* Debug */,
+				A10000000000000000000832 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
