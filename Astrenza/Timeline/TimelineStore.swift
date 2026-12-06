@@ -141,8 +141,24 @@ final class TimelineStore {
     queuedMutations.append(mutation)
   }
 
-  /// Scripted-scroll contract: queues a scroll of `delta` points (positive = content moves up), delivered
-  /// with the next batch. Returns the request id.
+  /// Queues a scroll of `delta` points (positive = content moves up), delivered with the next batch.
+  /// Returns the request id.
+  ///
+  /// Scripted-scroll contract, the same for every implementation and judged by the anchor probe:
+  /// 1. Each request arrives in the next apply batch (`TimelineApplyBatch.scrollRequests`), together
+  ///    with that batch's height changes.
+  /// 2. The implementation applies the batch's layout changes and its scrolls in the same UI update,
+  ///    keeping the held anchor compensated for the changes, and reports every id with
+  ///    `didApplyScroll(_:)` in that update. A request not reported as applied fails the phase.
+  /// 3. Over the phase, the held content must move by exactly the requested deltas, within 1 pt on
+  ///    every presented frame. Positions come from presentation geometry clipped to the list's scroll
+  ///    view: a row outside the clip is not on screen.
+  /// 4. One handoff rule for the probe and the evaluator (`AnchorHandoff`): the held anchor is handed
+  ///    over only after it was observed entirely outside the viewport by more than 2 pt, or not on
+  ///    screen; the next sample pins the top anchor among the rows visible in it (overlap above
+  ///    `ProbeViewport.visibilityTolerance`). The handoff frame is judged through a bridge row seen once
+  ///    in both samples at the same store-order distance with no changed row in between; without one
+  ///    the phase is inconclusive.
   @discardableResult
   func requestScroll(by delta: CGFloat) -> Int {
     nextScrollID += 1

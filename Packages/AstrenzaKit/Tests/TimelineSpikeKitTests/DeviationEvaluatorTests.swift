@@ -34,17 +34,6 @@ private func reasons(_ result: ProbePhaseResult) -> [ProbeFailureReason] {
   result.failures.map(\.reason)
 }
 
-/// Positions of a decelerating scroll: displacement per frame decays by `decay^frameMs`.
-private func flingPositions(start: Double, initial: Double, frames: Int, decay: Double = 0.998) -> [Double] {
-  var positions = [start]
-  var displacement = initial
-  for _ in 1..<frames {
-    positions.append(positions[positions.count - 1] + displacement)
-    displacement *= pow(decay, frame * 1_000)
-  }
-  return positions
-}
-
 struct DeviationEvaluatorStaticTests {
   @Test func staticPhaseWithSubPointNoisePasses() {
     let samples = (0..<120).map { sample($0, y: 300 + ($0.isMultiple(of: 2) ? 0.4 : -0.3)) }
@@ -111,6 +100,21 @@ struct DeviationEvaluatorStaticTests {
     #expect(evaluate(phase(.idle, [], expected: 100)).failures.map(\.reason).contains(.noSamples))
   }
 
+  /// Review replay (F3): 99 identical positions for 100 expected frames fail (one frame not sampled).
+  @Test func reviewReplayOneUnsampledFrameFails() {
+    let samples = (0..<99).map { sample($0, y: 300) }
+    let result = evaluate(phase(.idle, samples, expected: 100))
+    #expect(reasons(result) == [.unsampledFrames(missing: 1, expected: 100)])
+  }
+
+  @Test func displayFrameWithoutSampledCommitFails() {
+    let samples = (0..<100).map { sample($0, y: 300) }
+    let record = ProbePhaseRecord(
+      stepIndex: 0, kind: .idle, checksSecondaryAnchor: false, viewport: viewport, expectedFrames: 100,
+      samples: samples, framesWithoutSample: 1)
+    #expect(reasons(evaluate(record)) == [.unsampledFrames(missing: 1, expected: 101)])
+  }
+
   @Test func coverageCountsFramesNotSamples() {
     // Two samples per frame (two commits) in only 80 of 100 frames: still a dead probe.
     let samples = (0..<160).map { sample($0, y: 300) }
@@ -142,139 +146,7 @@ struct DeviationEvaluatorStaticTests {
   }
 }
 
-struct DeviationEvaluatorScrollTests {
-  @Test func scriptedScrollFollowingIntendedDeltasPasses() {
-    var y = 400.0
-    let samples = (0..<60).map { index -> ProbeSample in
-      let delta = index == 0 ? 0 : 5.0
-      y -= delta
-      return sample(index, y: y + 0.3, delta: delta)
-    }
-    #expect(evaluate(phase(.scriptedScroll, samples)).passed)
-  }
-
-  @Test func scriptedScrollRepickAfterPredictedExitPasses() {
-    var samples: [ProbeSample] = []
-    var y = 150.0
-    for index in 0..<40 {
-      let delta = index == 0 ? 0 : 10.0
-      y -= delta
-      // Old anchor (height 120) is predicted out of the viewport once y + 120 <= 100.
-      if y + 120 <= 100 {
-        samples.append(sample(index, y: y + 300, id: TimelineRowID("next"), delta: delta))
-      } else {
-        samples.append(sample(index, y: y, delta: delta))
-      }
-    }
-    let result = evaluate(phase(.scriptedScroll, samples))
-    #expect(result.passed, "\(result.failures)")
-  }
-
-  @Test func scriptedScrollRepickWhilePredictedVisibleFails() {
-    let samples = (0..<20).map { index in
-      sample(index, y: 400 - Double(index) * 5, id: TimelineRowID(index < 10 ? "a" : "b"), delta: index == 0 ? 0 : 5)
-    }
-    #expect(reasons(evaluate(phase(.scriptedScroll, samples))) == [.illegalRepick])
-  }
-
-  @Test func observedExitDuringScrollWhilePredictedVisibleFails() {
-    let samples = (0..<20).map { index in
-      // Intended: 5 pt per frame. Observed: the anchor jumps far above the viewport at frame 10.
-      sample(index, y: index == 10 ? -200 : 400 - Double(index) * 5, delta: index == 0 ? 0 : 5)
-    }
-    let result = evaluate(phase(.scriptedScroll, samples))
-    #expect(reasons(result).contains(.observedExitWhilePredictedVisible))
-    #expect(!result.passed)
-  }
-
-  @Test func dragWithFingerLockPasses() {
-    // The content follows from the first finger move (no slop lag).
-    let samples = (0..<60).map { index -> ProbeSample in
-      let finger = index == 0 ? 600 : 590 - Double(index) * 4
-      return sample(index, y: finger - 250 + (index.isMultiple(of: 3) ? 0.5 : 0), finger: finger)
-    }
-    let result = evaluate(phase(.drag, samples))
-    #expect(result.passed, "\(result.failures)")
-  }
-
-  @Test func dragLaggingByTouchSlopPasses() {
-    // The finger moves 8 pt (slop) before the content starts; the content then lags by 8 pt for the rest
-    // of the drag, which is still a constant finger lock.
-    let samples = (0..<60).map { index -> ProbeSample in
-      let finger = 600 - Double(index) * 4
-      return sample(index, y: index < 3 ? 350 : finger - 250 + 8, finger: finger)
-    }
-    let result = evaluate(phase(.drag, samples))
-    #expect(result.passed, "\(result.failures)")
-    #expect(result.maxDeviation < 1e-9)
-  }
-
-  @Test func dragJumpBeforeContentFollowsFails() {
-    // A 30 pt layout jump (in the finger direction) while the finger moved 2 pt is not the start of scrolling.
-    let samples = (0..<30).map { index -> ProbeSample in
-      let finger = 600 - Double(index) * 2
-      return sample(index, y: index < 2 ? 350 : finger - 250 - 26, finger: finger)
-    }
-    let result = evaluate(phase(.drag, samples))
-    #expect(reasons(result).contains(.deviationExceeded(points: 28)))
-  }
-
-  @Test func dragWhereContentNeverFollowsFails() {
-    let samples = (0..<30).map { sample($0, y: 350, finger: 600 - Double($0) * 4) }
-    #expect(reasons(evaluate(phase(.drag, samples))) == [.contentDidNotFollowFinger])
-  }
-
-  @Test func dragWithAnchorSlippingFails() {
-    let samples = (0..<60).map { index -> ProbeSample in
-      let finger = 600 - Double(index) * 4
-      return sample(index, y: finger - 250 + (index > 30 ? 3 : 0), finger: finger)
-    }
-    #expect(reasons(evaluate(phase(.drag, samples))).contains(.deviationExceeded(points: 3)))
-  }
-
-  @Test func dragWithoutFingerFails() {
-    let samples = (0..<10).map { sample($0, y: 300 - Double($0), finger: $0 == 5 ? nil : 500 - Double($0)) }
-    #expect(reasons(evaluate(phase(.drag, samples))) == [.missingFinger])
-  }
-
-  @Test func decelerationWithCorrectDecayPasses() {
-    let positions = flingPositions(start: 500, initial: -30, frames: 240)
-    let samples = positions.enumerated().map { sample($0.offset, y: $0.element) }
-    let result = evaluate(phase(.fling, samples, decay: 0.998))
-    #expect(result.passed, "\(result.failures)")
-  }
-
-  @Test func decelerationKilledFails() {
-    var positions = flingPositions(start: 500, initial: -30, frames: 240)
-    for index in 40..<positions.count { positions[index] = positions[39] }
-    let result = evaluate(phase(.fling, positions.enumerated().map { sample($0.offset, y: $0.element) }, decay: 0.998))
-    #expect(reasons(result).contains(.momentumKilled))
-  }
-
-  @Test func decelerationCutShortFails() {
-    let positions = flingPositions(start: 500, initial: -30, frames: 30)
-    let result = evaluate(phase(.fling, positions.enumerated().map { sample($0.offset, y: $0.element) }, decay: 0.998))
-    #expect(reasons(result) == [.decelerationDidNotFinish])
-  }
-
-  @Test func decelerationWithUncompensatedGrowthFails() {
-    var positions = flingPositions(start: 500, initial: -30, frames: 240)
-    for index in 50..<positions.count { positions[index] += 40 }
-    let result = evaluate(phase(.fling, positions.enumerated().map { sample($0.offset, y: $0.element) }, decay: 0.998))
-    #expect(!result.passed)
-  }
-
-  @Test func decayCalibrationRecoversFactorAndSkipsGrowthFrames() {
-    var positions = flingPositions(start: 500, initial: -30, frames: 120, decay: 0.997)
-    var samples = positions.enumerated().map { sample($0.offset, y: $0.element) }
-    positions[60] += 50
-    samples[60] = ProbeSample(
-      timestamp: 60 * frame, topAnchor: AnchorObservation(rowID: anchorID, minY: positions[60], height: 120),
-      heightChangeApplied: true)
-    let calibrated = DecayCalibration.calibrate(samples: samples)
-    #expect(calibrated.map { abs($0 - 0.997) < 0.0001 } == true)
-  }
-
+struct DeviationEvaluatorRestoreTests {
   @Test func relaunchRestoreAtSavedPositionPasses() {
     let samples = (0..<30).map { sample($0, y: $0 < 5 ? nil : 250.4) }
     #expect(evaluate(phase(.relaunchRestore, samples, saved: 250)).passed)
@@ -289,6 +161,31 @@ struct DeviationEvaluatorScrollTests {
   @Test func relaunchRestoreThatNeverAppearsFails() {
     let samples = (0..<30).map { sample($0, y: nil) }
     #expect(reasons(evaluate(phase(.relaunchRestore, samples, saved: 250))) == [.anchorNeverAppeared])
+  }
+
+  /// Review replay (F4): the first 58 of 60 frames present other timeline content without the saved
+  /// row, the last two place it exactly.
+  @Test func reviewReplayOtherContentFirstFails() {
+    let other = RowObservation(rowID: TimelineRowID("e00001"), minY: 100, height: 120, order: 0, visible: true)
+    let samples = (0..<60).map { index -> ProbeSample in
+      var sample = sample(index, y: index < 58 ? nil : 250)
+      sample.rows = index < 58 ? [other] : []
+      return sample
+    }
+    let result = evaluate(phase(.relaunchRestore, samples, saved: 250))
+    #expect(reasons(result).contains(.restoreShowedOtherContentFirst))
+    #expect(!result.passed)
+  }
+
+  @Test func relaunchRestoreAfterBlankFramesPasses() {
+    // A blank (or hidden) timeline first: no row visible in the viewport. Then the saved row in place.
+    let saved = RowObservation(rowID: anchorID, minY: 250, height: 120, order: 3, visible: true)
+    let samples = (0..<30).map { index -> ProbeSample in
+      var sample = sample(index, y: index < 10 ? nil : 250)
+      sample.rows = index < 10 ? [] : [saved]
+      return sample
+    }
+    #expect(evaluate(phase(.relaunchRestore, samples, saved: 250)).passed)
   }
 
   @Test func reportSummaryNamesTheSeedOnEveryLine() {

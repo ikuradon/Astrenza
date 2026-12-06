@@ -27,8 +27,6 @@ struct ProbePhaseDiagnostics: Codable, Sendable {
   var maxPresentationModelGap = 0.0
   /// The phase required a secondary anchor and no row qualified (the phase cannot pass).
   var secondaryUnavailable = false
-  /// Fling: the decay factor could not be calibrated from this phase and the nominal value was used.
-  var decayIsNominal = false
   /// Fault injection: index of the first sample that saw the injected shift.
   var faultSampleIndex: Int?
   /// Longest interval between display-link callbacks during the phase, seconds (main-thread stalls).
@@ -79,6 +77,8 @@ struct ActivePhase {
   var framesWithoutSample = 0
   var samples: [ProbeSample] = []
   var topID: TimelineRowID?
+  /// Every top anchor pinned in the phase, oldest first (their store order goes into each sample).
+  var pinnedIDs: [TimelineRowID] = []
   var secondaryID: TimelineRowID?
   var lastTopY: Double?
   var lastTopID: TimelineRowID?
@@ -92,6 +92,7 @@ struct ActivePhase {
     self.spec = spec
     self.startFrame = startFrame
     self.topID = spec.pinnedTopID
+    self.pinnedIDs = spec.pinnedTopID.map { [$0] } ?? []
   }
 }
 

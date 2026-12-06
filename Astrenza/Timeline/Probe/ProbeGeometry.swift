@@ -75,8 +75,9 @@ enum ProbeGeometry {
     onScreen(rowID, in: window).map(\.marker)
   }
 
+  /// The evaluator's visibility rule (`ProbeViewport.isVisible`), so selection and validation agree.
   static func isVisible(_ clipped: CGRect, viewport: TimelineViewport) -> Bool {
-    clipped.maxY > viewport.minY + 0.01 && clipped.minY < viewport.maxY - 0.01
+    viewport.probeViewport.isVisible(minY: Double(clipped.minY), height: Double(clipped.height))
   }
 
   /// Frames of every row whose marker is visible in the viewport, for anchor picking.

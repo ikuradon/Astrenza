@@ -15,6 +15,8 @@
 #   APP          path to the built Astrenza.app (default DerivedData Debug-iphonesimulator)
 #   TIMEOUT      seconds per launch                              (default 1800)
 #   EXTRA_ARGS   more launch arguments, e.g. "-TimelineDumpSamples YES"
+#   STRICT       1: judge the reports with the strict candidate gate (spike-report.py --strict-candidate);
+#                without XCUITest the real drags and flings are skipped, so a strict run here never passes
 set -euo pipefail
 
 BUNDLE_ID=io.github.ikuradon.astrenza
@@ -51,7 +53,7 @@ xcrun simctl install "$DEVICE" "$APP"
 xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
 DATA=$(xcrun simctl get_app_container "$DEVICE" "$BUNDLE_ID" data)
 NAME="probe-${IMPL}-${SCENARIO}"
-rm -f "$DATA/Documents/$NAME.json" "$DATA/Documents/$NAME-restore.json"
+rm -f "$DATA/Documents/$NAME.json"
 
 args=(-TimelineSpike YES -TimelineImplementation "$IMPL" -TimelineSeeds "$SEEDS" -TimelineScenario "$SCENARIO"
   -TimelineTimeScale "$TIME_SCALE")
@@ -81,11 +83,17 @@ xcrun simctl launch "$DEVICE" "$BUNDLE_ID" "${args[@]}" -TimelineReportName "$NA
 state=$(wait_report "$DATA/Documents/$NAME.json")
 reports=("$DATA/Documents/$NAME.json")
 if [[ "$state" == awaitingRelaunch ]]; then
-  xcrun simctl terminate "$DEVICE" "$BUNDLE_ID"
-  xcrun simctl launch "$DEVICE" "$BUNDLE_ID" "${args[@]}" -TimelineRestore YES -TimelineReportName "$NAME-restore" \
-    >/dev/null
-  state=$(wait_report "$DATA/Documents/$NAME-restore.json")
-  reports+=("$DATA/Documents/$NAME-restore.json")
+  # Cold restore: one launch per seed, so each seed is restored right after a cold launch.
+  for seed in $(python3 -c 'import json,sys; print(" ".join(str(s) for s in json.load(open(sys.argv[1]))["plannedSeeds"]))' \
+    "$DATA/Documents/$NAME.json"); do
+    xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
+    rm -f "$DATA/Documents/$NAME-restore-$seed.json"
+    xcrun simctl launch "$DEVICE" "$BUNDLE_ID" "${args[@]}" -TimelineSeeds "$seed" -TimelineRestore YES \
+      -TimelineReportName "$NAME-restore-$seed" >/dev/null
+    state=$(wait_report "$DATA/Documents/$NAME-restore-$seed.json")
+    reports+=("$DATA/Documents/$NAME-restore-$seed.json")
+    [[ "$state" == timeout ]] && break
+  done
 fi
 xcrun simctl terminate "$DEVICE" "$BUNDLE_ID" 2>/dev/null || true
 echo "wall time: $((SECONDS - started)) s"
@@ -98,4 +106,6 @@ if [[ -n "${REPORT_DIR:-}" ]]; then
   cp "${reports[@]}" "$REPORT_DIR"/
 fi
 
-python3 "$(dirname "$0")/spike-report.py" --expect "$EXPECT" "${reports[@]}"
+strict=()
+[[ "${STRICT:-}" == 1 ]] && strict=(--strict-candidate "$IMPL" --seeds "$SEEDS")
+python3 "$(dirname "$0")/spike-report.py" --expect "$EXPECT" "${strict[@]}" "${reports[@]}"

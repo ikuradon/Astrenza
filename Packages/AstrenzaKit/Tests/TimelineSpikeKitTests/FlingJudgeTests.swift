@@ -3,133 +3,249 @@ import Testing
 
 @testable import TimelineSpikeKit
 
-private let anchorID = TimelineRowID("e00200")
-private let viewport = ProbeViewport(minY: 100, maxY: 800)
-private let frameMs = 1_000.0 / 60
+private func evaluate(_ built: TestGesture.Built, decay: Double? = nil) -> ProbePhaseResult {
+  TestList.evaluate(
+    TestList.record(
+      .fling, TestList.samples(built.frames, scroll: true), gesture: built.gesture, liftIndex: built.liftIndex,
+      decay: decay))
+}
 
-/// A fling sampled at 60 Hz: sample 0 at the lift, the lift interval moves `liftMove`, then the
-/// displacement starts at `initial` and decays by `decay` per millisecond. Positions are pixel aligned
-/// (1/3 pt) like on a 3x screen.
-private func fling(
-  frames: Int = 150, start: Double = 600, liftMove: Double = -8, initial: Double = -8, decay: Double = 0.998
-) -> [(time: Double, y: Double)] {
-  var exact = [start, start + liftMove]
-  var displacement = initial
-  while exact.count < frames {
-    exact.append(exact[exact.count - 1] + displacement)
-    displacement *= pow(decay, frameMs)
+/// Replaces the deceleration with positions from `y(time since lift)`; `times` gives each sample's time
+/// since the lift (default: one frame apart).
+private func withDeceleration(
+  _ built: TestGesture.Built, times: [Double]? = nil, position: (Double) -> Double
+) -> TestGesture.Built {
+  var built = built
+  let lift = built.lift
+  let liftTime = built.frames[lift].time
+  let count = built.frames.count - lift
+  let offsets = times ?? (0..<count).map { Double($0) * TestList.frameSeconds }
+  built.frames.removeSubrange((lift + offsets.count)...)
+  for (index, offset) in offsets.enumerated() {
+    built.frames[lift + index].time = liftTime + offset
+    built.frames[lift + index].top = TestList.aligned(position(offset * 1_000))
   }
-  return exact.enumerated().map { (Double($0.offset) * frameMs / 1_000, ($0.element * 3).rounded() / 3) }
-}
-
-/// Drops frame `index`: the next sample arrives two frames after the previous one, but the list has only
-/// advanced by one frame (lag); the sample after that has caught up.
-private func dropFrame(_ points: [(time: Double, y: Double)], at index: Int) -> [(time: Double, y: Double)] {
-  var result = points
-  result[index + 1].y = points[index].y
-  result.remove(at: index)
-  return result
-}
-
-private func evaluate(_ points: [(time: Double, y: Double)], decay: Double? = nil) -> ProbePhaseResult {
-  let samples = points.map {
-    ProbeSample(timestamp: $0.time, topAnchor: AnchorObservation(rowID: anchorID, minY: $0.y, height: 120))
-  }
-  let record = ProbePhaseRecord(
-    stepIndex: 5, kind: .fling, checksSecondaryAnchor: false, viewport: viewport, expectedFrames: samples.count,
-    samples: samples, decayPerMillisecond: decay ?? DecayCalibration.calibrate(samples: samples))
-  return DeviationEvaluator().evaluate(seed: 7, phase: record)
-}
-
-private func reasons(_ result: ProbePhaseResult) -> [ProbeFailureReason] {
-  result.failures.map(\.reason)
+  return built
 }
 
 struct FlingJudgeTests {
-  @Test func calibrationSeesThroughPixelAlignment() {
-    let samples = fling().map {
-      ProbeSample(timestamp: $0.time, topAnchor: AnchorObservation(rowID: anchorID, minY: $0.y, height: 120))
-    }
-    let decay = DecayCalibration.calibrate(samples: samples)
-    #expect(decay.map { abs($0 - 0.998) < 0.0002 } == true, "\(String(describing: decay))")
-  }
-
-  @Test func pixelAlignedFlingPasses() {
-    let result = evaluate(fling())
-    #expect(result.passed, "\(result.failures)")
+  @Test func realFlingPasses() {
+    let result = evaluate(TestGesture().build())
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
     #expect(result.excusedSamples.isEmpty)
+    #expect(result.decayPerMillisecond.map { abs($0 - 0.998) < 0.0002 } == true)
+    #expect(!result.handoffs.isEmpty)
   }
 
-  @Test func liftIntervalWithFingerMovementDoesNotSeed() {
-    // The lift interval still carries the last finger movement (17 pt), then the deceleration starts at 8.
-    let result = evaluate(fling(liftMove: -17))
+  @Test func calibrationSeesThroughPixelAlignment() {
+    let built = TestGesture(decay: 0.997).build()
+    let result = evaluate(built)
+    #expect(
+      result.decayPerMillisecond.map { abs($0 - 0.997) < 0.0002 } == true,
+      "\(String(describing: result.decayPerMillisecond))")
     #expect(result.passed, "\(result.failures)")
   }
 
-  @Test func decelerationStartingFramesAfterTheLiftPasses() {
-    // Still for three frames after the lift, a partial first frame, then the deceleration.
-    let base = fling(liftMove: 0)
-    var points = base
-    for index in 1...3 { points[index].y = base[0].y }
-    for index in 4..<points.count { points[index].y = base[index - 3].y - 1.67 }
-    let result = evaluate(points)
-    #expect(result.passed, "\(result.failures)")
+  /// Review replay (F2): 60 Hz, the same 100 pt row, y0 = 500 at the lift, two clean -8 pt intervals,
+  /// then decay at 0.998/ms; +5 pt on every position from sample 1 on, with a height change at sample 1.
+  @Test func reviewReplayPermanentJumpAtOnsetFails() {
+    func replay(jump: Double) -> ProbePhaseResult {
+      var built = TestGesture(step: -8).build()
+      let lift = built.lift
+      let base = built.frames[lift].top
+      var displacement = -8.0
+      var y = base
+      for index in (lift + 1)..<built.frames.count {
+        y += displacement
+        if index - lift >= 2 { displacement *= pow(0.998, 1_000.0 / 60) }
+        built.frames[index].top = y
+        built.frames[index].shift = jump
+      }
+      built.frames[lift + 1].changed = [3]
+      return evaluate(built)
+    }
+    #expect(replay(jump: 0).passed, "\(replay(jump: 0).failures)")
+    let result = replay(jump: 5)
+    #expect(result.verdict == .failed)
+    #expect(result.maxDeviationExceeded > 3)
   }
 
-  @Test func hitchLagAndCatchUpPasses() {
-    let result = evaluate(dropFrame(fling(), at: 40))
-    #expect(result.passed, "\(result.failures)")
-    #expect(result.excusedSamples == [40, 41, 42])
-    #expect(result.maxEnvelopeWidth > 2)
+  @Test func permanentShiftAtTheLiftFails() {
+    for frames in [1, 2] {
+      var built = TestGesture().build()
+      for index in (built.lift + frames)..<built.frames.count { built.frames[index].shift = 1.5 }
+      let result = evaluate(built)
+      #expect(result.verdict == .failed, "permanent 1.5 pt \(frames) frame(s) after the lift")
+    }
   }
 
-  @Test func hitchAtTheLiftPasses() {
-    let result = evaluate(dropFrame(fling(liftMove: -17), at: 1))
-    #expect(result.passed, "\(result.failures)")
-    #expect(result.excusedSamples == [1, 2, 3])
+  @Test func oneCommitShiftAtTheLiftFails() {
+    for frames in [0, 1, 2] {
+      var built = TestGesture().build()
+      built.frames[built.lift + frames].shift = 2
+      let result = evaluate(built)
+      #expect(result.verdict == .failed, "one-commit 2 pt \(frames) frame(s) after the lift")
+    }
+  }
+
+  @Test func midFlingShiftsFail() {
+    var permanent = TestGesture().build()
+    for index in (permanent.lift + 20)..<permanent.frames.count { permanent.frames[index].shift = 1.5 }
+    #expect(evaluate(permanent).verdict == .failed)
+    var transient = TestGesture().build()
+    transient.frames[transient.lift + 20].shift = 2
+    #expect(evaluate(transient).verdict == .failed)
+  }
+
+  @Test func liftSampleNotFingerLockedFails() {
+    var built = TestGesture().build()
+    built.frames[built.lift].shift = 4
+    built.gesture.liftTime = built.frames[built.lift].time - 0.004
+    #expect(evaluate(built).verdict == .failed)
+  }
+
+  @Test func earlyLiftEventIsInconclusive() {
+    // The lift event preceded the previous update, and the lift sample already moved on: the onset is
+    // before the lift sample and cannot be resolved.
+    var built = TestGesture().build()
+    let lift = built.lift
+    built.gesture.liftTime = built.frames[lift - 1].time - 0.008
+    built.frames[lift].top -= 6
+    let result = evaluate(built)
+    #expect(result.verdict == .inconclusive)
+    #expect(result.inconclusiveReasons.contains(.unresolvedOnset))
+  }
+
+  @Test func killedMomentumFails() {
+    var built = TestGesture().build()
+    let stop = built.lift + 15
+    for index in stop..<built.frames.count { built.frames[index].top = built.frames[stop].top }
+    #expect(evaluate(built).verdict == .failed)
+  }
+
+  @Test func decelerationCutShortFails() {
+    var built = TestGesture().build()
+    built.frames.removeSubrange((built.lift + 25)...)
+    #expect(evaluate(built).reasons.contains(.decelerationDidNotFinish))
+  }
+
+  @Test func uncompensatedGrowthMidFlingFails() {
+    var built = TestGesture().build()
+    let at = built.lift + 30
+    built.frames[at].changed = [2]
+    for index in at..<built.frames.count { built.frames[index].shift = 40 }
+    #expect(evaluate(built).verdict == .failed)
+  }
+
+  // MARK: Hitch windows
+
+  private func velocity(_ built: TestGesture.Built) -> Double { -12 / (TestList.frameSeconds * 1_000) }
+
+  private func trajectory(_ built: TestGesture.Built) -> (Double) -> Double {
+    let top = built.frames[built.lift].top
+    let speed = velocity(built)
+    return { top + speed * FlingJudge.decayShape(elapsedMs: $0, decay: 0.998) }
+  }
+
+  @Test func lateFrameThatCatchesUpPasses() {
+    // Frame 20 after the lift arrives 33 ms late (one dropped frame) and the list is on its trajectory.
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 20..<times.count { times[index] += TestList.frameSeconds }
+    let result = evaluate(withDeceleration(built, times: times, position: trajectory(built)))
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
+    #expect(result.excusedSamples.count == 3)
+  }
+
+  @Test func stalledUpdateThatCatchesUpPasses() {
+    // One UI update in which the list rendered nothing new, then it is back on its trajectory.
+    var built = TestGesture().build()
+    let stall = built.lift + 20
+    built.frames[stall].top = built.frames[stall - 1].top
+    let result = evaluate(built)
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
+    #expect(result.excusedSamples == Array(stall...(stall + 3)))
+  }
+
+  /// Review hitch replay (F5): y(t) = 500 - 0.48 (1 - 0.998^t) / -ln 0.998, 50 ms added to the timestamps
+  /// from index 25 on, +2 pt only at index 25. With a height change on that sample it is not judged
+  /// frame by frame: never a pass (the interaction is repeated).
+  @Test func reviewHitchReplayWithHeightChangeNeverPasses() {
+    let built = TestGesture(step: -8).build()
+    var times = (0..<120).map { Double($0) * TestList.frameSeconds }
+    for index in 25..<times.count { times[index] += 0.05 }
+    let top = built.frames[built.lift].top
+    var replay = withDeceleration(built, times: times) {
+      top - 0.48 * FlingJudge.decayShape(elapsedMs: $0, decay: 0.998)
+    }
+    replay.frames[replay.lift + 25].shift = 2
+    replay.frames[replay.lift + 25].changed = [4]
+    let result = evaluate(replay)
+    #expect(result.verdict != .passed)
+    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
   }
 
   @Test func jumpInsideHitchWindowBeyondTheEnvelopeFails() {
-    var points = dropFrame(fling(), at: 40)
-    points[41].y += 12
-    let result = evaluate(points)
-    #expect(reasons(result).contains { if case .deviationExceeded = $0 { true } else { false } })
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 20..<times.count { times[index] += TestList.frameSeconds }
+    var shifted = withDeceleration(built, times: times, position: trajectory(built))
+    shifted.frames[shifted.lift + 21].shift = -12
+    #expect(evaluate(shifted).verdict == .failed)
   }
 
   @Test func reversalInsideHitchWindowFails() {
-    var points = dropFrame(fling(), at: 40)
-    points[41].y = points[40].y + 0.67
-    points[42].y = points[40].y
-    #expect(reasons(evaluate(points)).contains(.motionReversed))
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 20..<times.count { times[index] += TestList.frameSeconds }
+    var reversed = withDeceleration(built, times: times, position: trajectory(built))
+    let index = reversed.lift + 21
+    reversed.frames[index].top = reversed.frames[index - 1].top + 0.67
+    #expect(evaluate(reversed).reasons.contains(.motionReversed))
   }
 
-  @Test func persistentShiftInsideHitchWindowIsCaughtAtTheExit() {
-    var points = dropFrame(fling(), at: 40)
-    for index in 41..<points.count { points[index].y += 1.5 }
-    let result = evaluate(points)
-    #expect(!result.passed)
-    #expect(result.failures.contains { $0.sampleIndex == 43 })
+  @Test func permanentShiftInsideHitchWindowIsCaughtAtTheExit() {
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 20..<times.count { times[index] += TestList.frameSeconds }
+    var shifted = withDeceleration(built, times: times, position: trajectory(built))
+    for index in (shifted.lift + 21)..<shifted.frames.count { shifted.frames[index].shift = 1.5 }
+    #expect(evaluate(shifted).verdict == .failed)
   }
 
-  @Test func stopDuringHitchAtTheEndPasses() {
-    // Slow tail (about 0.17 pt per frame): the list stops during a long hitch.
-    var points = fling(frames: 120, initial: -0.4, decay: 0.9995)
-    points = dropFrame(dropFrame(dropFrame(points, at: 90), at: 90), at: 90)
-    for index in 90..<points.count { points[index].y = points[89].y }
-    let result = evaluate(points, decay: 0.9995)
-    #expect(!reasons(result).contains { if case .deviationExceeded = $0 { true } else { false } }, "\(result.failures)")
+  @Test func hitchRightAfterTheLiftWithoutVelocityIsJudgedFromTheOnsetFit() {
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 1..<times.count { times[index] += TestList.frameSeconds }
+    let result = evaluate(withDeceleration(built, times: times, position: trajectory(built)))
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
   }
 
   @Test func tooManyHitchesFail() {
-    var points = fling(frames: 200)
-    for index in stride(from: 150, to: 10, by: -4) { points = dropFrame(points, at: index) }
-    let result = evaluate(points, decay: 0.998)
-    #expect(reasons(result).contains { if case .tooManyExcusedSamples = $0 { true } else { false } })
+    let built = TestGesture().build()
+    var times: [Double] = [0]
+    for index in 1..<151 { times.append(times[index - 1] + TestList.frameSeconds * (index.isMultiple(of: 4) ? 2 : 1)) }
+    let result = evaluate(withDeceleration(built, times: times, position: trajectory(built)))
+    #expect(
+      result.reasons.contains { if case .tooManyExcusedSamples = $0 { true } else { false } },
+      "\(result.failures) \(result.inconclusive)")
   }
 
   @Test func excusedSamplesFollowLateIntervals() {
-    let times = [0, 16.7, 33.3, 66.7, 83.3, 100, 116.7, 133.3].map { $0 / 1_000 }
+    let times = [0.0, 0.016, 0.033, 0.066, 0.083, 0.1, 0.116, 0.133]
     let excused = FlingJudge.excusedSamples(timestamps: times)
     #expect(excused == [false, false, false, true, true, true, false, false])
+  }
+
+  @Test func calibrationExcludesIntervalsTouchingExcusedSamples() {
+    let times = (0..<80).map { Double($0) * TestList.frameSeconds }
+    var positions: [Double?] = times.map { 500 - 0.6 * FlingJudge.decayShape(elapsedMs: $0 * 1_000, decay: 0.997) }
+    var excused = Array(repeating: false, count: 80)
+    excused[30] = true
+    positions[31] = (positions[31] ?? 0) - 30
+    excused[31] = true
+    let decay = DecayCalibration.calibrate(
+      timestamps: times, positions: positions, excused: excused, changed: Array(repeating: false, count: 80))
+    #expect(decay.map { abs($0 - 0.997) < 0.0001 } == true)
   }
 }

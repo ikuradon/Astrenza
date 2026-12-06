@@ -126,10 +126,13 @@ struct SpikePhaseReport: Codable, Sendable {
   var maxEnvelopeWidth: Double?
   /// Anchor handoffs judged through a bridge row.
   var handoffs: Int?
+  /// Fling: first sample after the lift, and the decay factor per millisecond it was judged with.
+  var liftIndex: Int?
+  var decayPerMillisecond: Double?
   /// Fault injected in this phase, if any.
   var fault: SpikePhaseFault?
   /// Drag and fling: the gesture reached the list (its pan gesture recognizer began).
-  var delivered: Bool?
+  var delivered = false
   var gesture: GestureRecord?
   /// What the phase had to exercise (mutations applied and observed), and whether it did.
   var requirements: [SpikeRequirement] = []
@@ -175,6 +178,8 @@ struct SpikeSeedReport: Codable, Sendable {
   let seed: UInt64
   var passed = false
   var setupError: String?
+  /// Phase kinds of the steps this seed runs, in order (the full inventory unless phases are filtered).
+  var plannedPhases: [ProbePhaseKind] = []
   var phases: [SpikePhaseReport] = []
   /// A relaunch checkpoint was saved; the restore is measured in the next launch.
   var restorePending = false
@@ -196,6 +201,8 @@ struct SpikeRunReport: Codable, Sendable {
   var interactive: Bool
   var fault: SpikeFault?
   var plannedSeeds: [UInt64]
+  /// `-TimelinePhases`: only steps of these kinds run (never a candidate run).
+  var phaseFilter: [ProbePhaseKind]?
   var state = SpikeRunState.starting
   var request: SpikeInteractionRequest?
   var currentSeed: UInt64?
@@ -217,7 +224,8 @@ struct SpikeRunReport: Codable, Sendable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case implementation, scenario, mode, timeScale, interactive, fault, plannedSeeds, state, request, currentSeed
+    case implementation, scenario, mode, timeScale, interactive, fault, plannedSeeds, phaseFilter, state, request
+    case currentSeed
     case currentStep, seeds, observerOrder, hitchMillisecondsPerSecond, hitchMeasuredSeconds
     case soakMutationsWhileScrolling, viewport, notes, passed, secondsPerSeed
   }
@@ -244,6 +252,7 @@ struct SpikeRunReport: Codable, Sendable {
     interactive = try container.decode(Bool.self, forKey: .interactive)
     fault = try container.decodeIfPresent(SpikeFault.self, forKey: .fault)
     plannedSeeds = try container.decode([UInt64].self, forKey: .plannedSeeds)
+    phaseFilter = try container.decodeIfPresent([ProbePhaseKind].self, forKey: .phaseFilter)
     state = try container.decode(SpikeRunState.self, forKey: .state)
     request = try container.decodeIfPresent(SpikeInteractionRequest.self, forKey: .request)
     currentSeed = try container.decodeIfPresent(UInt64.self, forKey: .currentSeed)
@@ -267,6 +276,7 @@ struct SpikeRunReport: Codable, Sendable {
     try container.encode(interactive, forKey: .interactive)
     try container.encodeIfPresent(fault, forKey: .fault)
     try container.encode(plannedSeeds, forKey: .plannedSeeds)
+    try container.encodeIfPresent(phaseFilter, forKey: .phaseFilter)
     try container.encode(state, forKey: .state)
     try container.encodeIfPresent(request, forKey: .request)
     try container.encodeIfPresent(currentSeed, forKey: .currentSeed)
