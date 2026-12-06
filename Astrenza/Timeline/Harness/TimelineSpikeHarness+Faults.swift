@@ -49,11 +49,13 @@ extension TimelineSpikeHarness {
       let incoming = AnchorPicker.topAnchor(
         rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY)),
       incoming.frame.rowID != probe.pinnedTopID,
-      let marker = ProbeGeometry.onScreen(incoming.frame.rowID, in: window).first?.marker
+      let host = ProbeGeometry.onScreen(incoming.frame.rowID, in: window).first?.marker.superview
     else { return }
-    let layer = marker.layer
-    let original = layer.transform
-    layer.transform = CATransform3DTranslate(original, 0, CGFloat(fault.points), 0)
+    // The marker is hosted by the row (SwiftUI owns its frame and transform): shift it through its
+    // host's sublayer transform, which moves the marker alone.
+    let layer = host.layer
+    let original = layer.sublayerTransform
+    layer.sublayerTransform = CATransform3DTranslate(original, 0, CGFloat(fault.points), 0)
     faultInjected = true
     if fault.tagged { probe.noteLayoutChange(rows: []) }
     probe.faultArmed = true
@@ -61,7 +63,7 @@ extension TimelineSpikeHarness {
     let previous = faultReset
     faultReset = {
       previous?()
-      layer.transform = original
+      layer.sublayerTransform = original
     }
   }
 }
