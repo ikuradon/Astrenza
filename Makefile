@@ -12,8 +12,23 @@ SWIFT_FORMAT ?= xcrun swift-format
 SWIFTLINT    ?= swiftlint
 # Optional xcresult path for `make test-app`; must not exist yet (xcodebuild refuses to overwrite it).
 RESULT_BUNDLE ?=
+# Optional test filter for `make test-app`, e.g. TEST_ONLY=AstrenzaUITests/TimelineProbeUITests.
+TEST_ONLY ?=
 
-FORMAT_PATHS := Astrenza AstrenzaTests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
+# Timeline row-stability spike (plan 4.5 d). `make spike-probe` runs the anchor probe in the app on a
+# simulator without XCTest (real drags and flings are skipped); the UI tests read the TIMELINE_*
+# variables below (passed to the test runner with the TEST_RUNNER_ prefix).
+IMPL       ?= naive
+SEEDS      ?= 1-20
+SCENARIO   ?= full
+TIME_SCALE ?= 1
+FAULT      ?=
+EXPECT     ?= pass
+TIMELINE_ENV := $(foreach var,TIMELINE_IMPL TIMELINE_SEEDS TIMELINE_SCENARIO TIMELINE_TIME_SCALE \
+  TIMELINE_NEGATIVE_SEEDS TIMELINE_STATIC_SEEDS TIMELINE_RESTORE_SEEDS,\
+  $(if $($(var)),TEST_RUNNER_$(var)='$($(var))'))
+
+FORMAT_PATHS := Astrenza AstrenzaTests AstrenzaUITests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
 
 XCODEBUILD = xcodebuild \
   -project $(PROJECT) \
@@ -22,7 +37,7 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-package
+.PHONY: format lint build test test-app test-ui test-package spike-probe
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -37,8 +52,18 @@ build:
 
 test: test-package test-app
 
+# UI tests drive one simulator and read the app's container afterwards, so tests run serially.
 test-app:
-	$(XCODEBUILD) $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') test
+	env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
+	  $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(if $(TEST_ONLY),-only-testing:$(TEST_ONLY)) test
+
+test-ui:
+	$(MAKE) test-app TEST_ONLY=AstrenzaUITests
+
+spike-probe: build
+	DESTINATION='$(DESTINATION)' IMPL='$(IMPL)' SEEDS='$(SEEDS)' SCENARIO='$(SCENARIO)' TIME_SCALE='$(TIME_SCALE)' \
+	  FAULT='$(FAULT)' EXPECT='$(EXPECT)' APP='$(DERIVED_DATA)/Build/Products/Debug-iphonesimulator/Astrenza.app' \
+	  scripts/spike-probe.sh
 
 test-package:
 	cd $(PACKAGE_DIR) && swift test
