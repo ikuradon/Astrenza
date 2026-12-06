@@ -106,4 +106,19 @@ struct FlingOnsetTests {
     let stillSamples = TestList.samples(still.frames, scroll: true)
     #expect(FlingOnset.origin(samples: stillSamples, lift: still.lift) == still.lift - 1)
   }
+
+  /// Measured (static seed 5): the finger moved one pixel into the lift sample (703 to 703.333..., a
+  /// difference of 0.33333333333326 in floating point) and the list followed it there: the lift sample is
+  /// finger-locked, so it is the origin.
+  @Test func onePixelFingerMoveIntoTheLiftIsAMove() {
+    let id = TimelineRowID("r")
+    let fingers = [696.3333333333333, 703, 703.3333333333333, 703.3333333333333]
+    let samples = fingers.enumerated().map { index, finger in
+      ProbeSample(
+        timestamp: Double(index) / 60, topAnchor: AnchorObservation(rowID: id, minY: 500, height: 100),
+        fingerY: finger, frame: index, touching: index < 2)
+    }
+    #expect(abs(fingers[2] - fingers[1]) < FlingJudge.stallMotion, "the trace is below 1/3 in floating point")
+    #expect(FlingOnset.origin(samples: samples, lift: 2) == 2)
+  }
 }

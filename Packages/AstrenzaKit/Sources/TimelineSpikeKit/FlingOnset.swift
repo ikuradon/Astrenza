@@ -34,7 +34,8 @@ struct FlingOnset {
   /// did not (7, apart from one stall at the lift).
   static func origin(samples: [ProbeSample], lift: Int) -> Int {
     guard lift >= 1, let now = samples[lift].fingerY, let before = samples[lift - 1].fingerY else { return lift }
-    return abs(now - before) < FlingJudge.stallMotion ? lift - 1 : lift
+    // A one-pixel move (1/3 pt on a 3x screen, with floating-point noise) is a move.
+    return abs(now - before) < FlingJudge.stallMotion - FlingJudge.geometryNoise ? lift - 1 : lift
   }
 }
 
