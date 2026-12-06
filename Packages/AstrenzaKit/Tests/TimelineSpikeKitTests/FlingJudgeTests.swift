@@ -104,6 +104,38 @@ struct FlingJudgeTests {
     #expect(evaluate(built).verdict == .failed)
   }
 
+  /// Measured: the finger lifted 12 ms before the next UI update, and the list applied its first
+  /// deceleration step in that update. The deceleration starts at the previous, finger-locked sample.
+  private func deceleratingInTheLiftSample() -> TestGesture.Built {
+    var built = TestGesture().build()
+    let lift = built.lift
+    let original = built.frames
+    for index in (lift - 1)..<(original.count - 1) {
+      built.frames[index].top = original[index + 1].top
+      built.frames[index].finger = original[lift].finger
+      built.frames[index].touching = index < lift
+    }
+    built.frames.removeLast()
+    built.gesture.liftTime = built.frames[lift].time - 0.012
+    return built
+  }
+
+  @Test func decelerationStartingInTheLiftSamplePasses() {
+    let result = evaluate(deceleratingInTheLiftSample())
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
+  }
+
+  @Test func faultsWhenDeceleratingInTheLiftSampleFail() {
+    for offset in [0, 1, 2] {
+      var transient = deceleratingInTheLiftSample()
+      transient.frames[transient.lift + offset].shift = 2
+      #expect(evaluate(transient).verdict == .failed, "one-commit 2 pt at lift+\(offset)")
+      var permanent = deceleratingInTheLiftSample()
+      for index in (permanent.lift + offset)..<permanent.frames.count { permanent.frames[index].shift = 1.5 }
+      #expect(evaluate(permanent).verdict == .failed, "permanent 1.5 pt from lift+\(offset)")
+    }
+  }
+
   @Test func earlyLiftEventIsInconclusive() {
     // The lift event preceded the previous update, and the lift sample already moved on: the onset is
     // before the lift sample and cannot be resolved.

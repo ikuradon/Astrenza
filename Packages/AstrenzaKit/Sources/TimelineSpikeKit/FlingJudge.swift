@@ -117,6 +117,13 @@ enum FlingJudge {
   }
 }
 
+/// Where the deceleration starts: sample, chain position, and initial velocity (points per millisecond).
+struct FlingOnset {
+  let index: Int
+  let y: Double
+  let velocity: Double
+}
+
 /// Last on-time state of a fling: position, velocity (points per millisecond) and displacement.
 struct FlingState {
   var index: Int
@@ -169,8 +176,8 @@ extension DeviationEvaluator {
     let frameMs = FlingJudge.medianInterval(timestamps: samples[lift...].map(\.timestamp)) * 1_000
     guard let onset = resolveOnset(&context, chain: chain, lift: lift, excused: excused, decay: decay) else { return }
     var walker = FlingWalker(evaluator: self, decay: decay, excused: excused, frameMs: frameMs)
-    walker.start(lift: lift, y: onset.y, time: samples[lift].timestamp, velocity: onset.velocity)
-    for index in (lift + 1)..<samples.count {
+    walker.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
+    for index in (onset.index + 1)..<samples.count {
       walker.step(&context, index: index, chain: chain)
     }
     if let last = walker.lastDisplacement, abs(last) > stopThreshold {
@@ -186,30 +193,35 @@ extension DeviationEvaluator {
   /// every on-time sample of that span must lie on the fitted trajectory. With the start and its position
   /// fixed, a jump at the onset cannot be absorbed by the velocity (see `FlingJudge`).
   ///
-  /// The lift sample must be finger-locked. When it is not and the lift event preceded the previous UI
-  /// update (the list started decelerating before the lift sample, at a time the probe cannot see), the
-  /// onset is unresolved (inconclusive); otherwise the lift sample's deviation is judged.
+  /// The start is the lift sample when it is still finger-locked. When it is not, the finger lifted
+  /// between the previous UI update and the lift sample, and the list applied its first deceleration
+  /// step in the lift sample (measured: the lift event 12 ms before that update). The start is then the
+  /// previous sample, finger-locked by the drag judge, and the lift sample is judged against the fitted
+  /// trajectory like every onset sample, so a jump on it still fails. When the lift event preceded the
+  /// previous update, no sample is known to be finger-locked at the start: the onset is unresolved
+  /// (inconclusive).
   private func resolveOnset(
     _ context: inout PhaseContext, chain: AnchorChain, lift: Int, excused: [Bool], decay: Double
-  ) -> (y: Double, velocity: Double)? {
+  ) -> FlingOnset? {
     let samples = context.phase.samples
-    guard let y = chain.positions[lift], !chain.startsSegment(lift), let finger = samples[lift].fingerY,
+    guard let liftY = chain.positions[lift], !chain.startsSegment(lift), let finger = samples[lift].fingerY,
       let offset = fingerOffset(chain: chain, samples: samples, before: lift)
     else {
       context.fail(.unresolvedOnset, anchor: "top", sample: lift)
       return nil
     }
-    let liftDeviation = y - (finger + offset)
-    if abs(liftDeviation) > threshold {
+    var origin = lift
+    if abs(liftY - (finger + offset)) > threshold {
       let liftTime = context.phase.gesture?.liftTime ?? samples[lift].timestamp
-      if liftTime < samples[lift - 1].timestamp {
+      guard liftTime >= samples[lift - 1].timestamp, chain.positions[lift - 1] != nil else {
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
         return nil
       }
+      origin = lift - 1
     }
-    context.record(abs(liftDeviation), threshold: threshold, anchor: "top", sample: lift)
-    let start = samples[lift].timestamp
-    let window = ((lift + 1)..<samples.count).filter { index in
+    guard let y = chain.positions[origin] else { return nil }
+    let start = samples[origin].timestamp
+    let window = ((origin + 1)..<samples.count).filter { index in
       !excused[index] && chain.positions[index] != nil && samples[index].timestamp - start <= FlingJudge.onsetSpan
     }
     let firstChange = window.first { samples[$0].heightChangeApplied || !samples[$0].changedRows.isEmpty }
@@ -233,7 +245,7 @@ extension DeviationEvaluator {
       guard let position = chain.positions[index] else { continue }
       context.record(abs(position - (y + velocity * shape(index))), threshold: threshold, anchor: "top", sample: index)
     }
-    return (y, velocity)
+    return FlingOnset(index: origin, y: y, velocity: velocity)
   }
 
   /// `anchor - finger` once the content follows the finger (the last finger-locked sample before `index`).
