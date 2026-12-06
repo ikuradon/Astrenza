@@ -124,7 +124,7 @@ extension TimelineSpikeHarness {
         nextPublish = now + 1
         self.report.hitchMillisecondsPerSecond = self.probe.hitch.millisecondsPerSecond
         self.report.hitchMeasuredSeconds = self.probe.hitch.activeSeconds
-        self.publish()
+        self.publish(writeFile: true)
       }
     }
     publish(writeFile: true)
