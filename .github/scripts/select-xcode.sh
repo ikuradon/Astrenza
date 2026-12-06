@@ -1,16 +1,33 @@
 #!/usr/bin/env bash
-# Selects the newest installed Xcode matching $PREFERRED_XCODE (major version), falling back to the
-# newest installed Xcode. Always prints the toolchain and simulator runtimes so failures are diagnosable.
+# Selects the newest installed Xcode whose reported version matches $PREFERRED_XCODE (major version),
+# falling back to the newest installed Xcode. Bundles are ranked by the version each one reports, so an
+# unversioned Xcode.app can win over Xcode_x.y.app. Always prints the toolchain and simulator runtimes
+# so failures are diagnosable.
 set -euo pipefail
 
 preferred="${PREFERRED_XCODE:-}"
+
+# Prints "<version> <bundle path>" for every Xcode bundle under /Applications.
+list_xcodes() {
+  local app version
+  for app in /Applications/Xcode*.app; do
+    [[ -d "$app" ]] || continue
+    version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+    [[ -n "$version" ]] && echo "$version $app"
+  done
+}
+
+all="$(list_xcodes | sort -V)"
+echo "Installed Xcode bundles:"
+echo "${all:-<none>}"
+
 candidate=""
-if [[ -n "$preferred" ]]; then
-  candidate="$(ls -d /Applications/Xcode_"${preferred}"*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+if [[ -n "$preferred" && -n "$all" ]]; then
+  candidate="$(echo "$all" | awk -v major="$preferred" '{ split($1, v, "."); if (v[1] == major) print }' | tail -n 1 | cut -d' ' -f2- || true)"
 fi
 if [[ -z "$candidate" ]]; then
   echo "::warning::No Xcode ${preferred} found; falling back to the newest installed Xcode."
-  candidate="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+  candidate="$(echo "$all" | tail -n 1 | cut -d' ' -f2- || true)"
 fi
 
 if [[ -n "$candidate" ]]; then

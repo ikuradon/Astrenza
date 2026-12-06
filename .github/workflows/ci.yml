@@ -24,7 +24,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select Xcode
         run: .github/scripts/select-xcode.sh
@@ -45,7 +45,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select Xcode
         run: .github/scripts/select-xcode.sh
@@ -60,4 +60,14 @@ jobs:
         run: make build DESTINATION="$DESTINATION"
 
       - name: Test app
-        run: make test-app DESTINATION="$DESTINATION"
+        timeout-minutes: 10
+        run: make test-app DESTINATION="$DESTINATION" RESULT_BUNDLE=TestResults.xcresult
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: TestResults
+          path: TestResults.xcresult
+          retention-days: 7
+          if-no-files-found: ignore

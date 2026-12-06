@@ -21,3 +21,4 @@ xcuserdata/
 .swiftpm/xcode/package.xcworkspace/xcuserdata/
 Packages/*/.swiftpm/
 Package.resolved.orig
+*.xcresult

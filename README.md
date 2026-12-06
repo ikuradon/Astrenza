@@ -7,7 +7,8 @@ Planning documents live in [`docs/`](docs/); the v1 plan is [`docs/plan/v1-plan.
 
 ## Requirements
 
-- Xcode 27 with the iOS 26 SDK or later, and an iOS 26.x simulator runtime
+- Xcode 26.6 or 27.0 (both verified; CI currently uses Xcode 26.6) with the iOS 26 SDK or later
+- An iOS 26.x simulator runtime (verified with iOS 26.5)
 - [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`)
 - `swift-format` ships with Xcode (`xcrun swift-format`)
 
