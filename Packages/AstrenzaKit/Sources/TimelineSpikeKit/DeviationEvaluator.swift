@@ -179,11 +179,11 @@ public struct DeviationEvaluator: Sendable {
       if abs(moved) > FingerLock.stillTolerance {
         offset = position - finger
         following = true
-      } else {
-        if let touchDown, abs(finger - touchDown) >= FingerLock.maximumSlop, !reportedNotFollowing {
-          reportedNotFollowing = true
-          context.fail(.contentDidNotFollowFinger, anchor: "top", sample: index)
-        }
+      } else if !reportedNotFollowing,
+        FingerLock.notFollowing(finger: finger, touchDown: touchDown, frame: samples[index].frame, panFrame: pan?.frame)
+      {
+        reportedNotFollowing = true
+        context.fail(.contentDidNotFollowFinger, anchor: "top", sample: index)
       }
     }
   }

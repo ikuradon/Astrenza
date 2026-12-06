@@ -271,6 +271,34 @@ struct DragTests {
     #expect(result.reasons.contains(.contentDidNotFollowFinger))
   }
 
+  /// Measured (collection, seed 16): 100 ms without an update after touch-down, then the pan began in
+  /// the frame the finger reached 41.3 pt of travel; the content followed from the next frame (travel
+  /// since the pan began).
+  private func panBeganAfterAGap(followFrom start: Int) -> ProbePhaseResult {
+    let fingers = [727.33, 708, 686, 674.33, 662, 649.33, 636.33, 623, 609.67, 596]
+    let id = TimelineRowID("r000")
+    let samples = fingers.indices.map { index in
+      let top = 531.33 + (index >= start ? fingers[index] - 686 : 0)
+      return ProbeSample(
+        timestamp: index == 0 ? 0 : 0.1 + Double(index - 1) / 60,
+        topAnchor: AnchorObservation(rowID: id, minY: top, height: 400),
+        fingerY: fingers[index], frame: index, touching: true,
+        rows: [RowObservation(rowID: id, minY: top, height: 400, order: 0, visible: true)])
+    }
+    var gesture = GestureRecord()
+    gesture.touchDownFingerY = 727.33
+    gesture.panBegan = true
+    gesture.panBeganFrame = 2
+    gesture.panBeganFingerY = 686
+    return TestList.evaluate(TestList.record(.drag, samples, gesture: gesture))
+  }
+
+  @Test func panBeganAfterAGapPastTheSlopPasses() {
+    let result = panBeganAfterAGap(followFrom: 2)
+    #expect(result.passed, "\(result.failures)")
+    #expect(panBeganAfterAGap(followFrom: 4).verdict == .failed, "content still after the pan began")
+  }
+
   @Test func gestureNotDeliveredIsInconclusive() {
     var built = TestGesture(lift: false).build()
     built.gesture.panBegan = false

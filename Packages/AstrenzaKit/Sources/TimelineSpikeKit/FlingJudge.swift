@@ -201,6 +201,9 @@ private struct FlingWalker {
   /// Recent on-time points, for the trajectory velocity.
   var history: [FlingPoint] = []
   var lastDisplacement: Double?
+  /// A height change landed on an unjudged sample since the last on-time state: the trajectory across it
+  /// cannot separate the list's compensation from the hitch (the phase is already inconclusive).
+  var unjudgedChange = false
 
   /// Seeds the model at the lift sample with the onset velocity (points per millisecond).
   mutating func start(lift: Int, y: Double, time: Double, velocity: Double) {
@@ -220,13 +223,19 @@ private struct FlingWalker {
     guard let last = previous, !chain.startsSegment(index) else {
       // Broken chain (already inconclusive): keep the velocity, re-base the position.
       rebase(y: y, time: sample.timestamp, index: index)
-      if changed { context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index) }
+      if changed {
+        context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index)
+        unjudgedChange = true
+      }
       return
     }
     let point = FlingPoint(index: index, time: sample.timestamp, y: y, displacement: y - last.y)
     lastDisplacement = point.displacement
     if excused[index] {
-      if changed { context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index) }
+      if changed {
+        context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index)
+        unjudgedChange = true
+      }
       judgeExcused(&context, point)
     } else if let state {
       judgeOnTime(&context, point, state: state, lastY: last.y, interval: (point.time - last.time) * 1_000)
@@ -258,6 +267,13 @@ private struct FlingWalker {
         context.fail(.momentumKilled, anchor: "top", sample: point.index)
       }
     } else {
+      if unjudgedChange {
+        // The exit of a hitch window that holds an unjudged height change: not judged against the
+        // trajectory across that change; the model re-seeds here (the phase is inconclusive and repeated).
+        unjudgedChange = false
+        self.state = onTimeState(point, interval: interval)
+        return
+      }
       predictedY = state.trajectory(at: point.time, decay: decay)
       if !onset && abs(state.velocity) * frameMs < evaluator.killThreshold {
         // Stopping range (where the per-frame check allows a stop): the list may have stopped anywhere

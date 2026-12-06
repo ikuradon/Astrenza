@@ -231,6 +231,24 @@ struct FlingJudgeTests {
     #expect(evaluate(shifted).verdict == .failed)
   }
 
+  /// Measured (collection, seed 9): a 150 ms hitch, a batch of height changes on the catch-up sample,
+  /// then the first judged sample 1.47 pt off the trajectory extrapolated across that batch. The
+  /// interaction is inconclusive and repeated, never passed; jumps after the window are still judged.
+  @Test func windowExitAfterAnUnjudgedHeightChangeIsInconclusive() {
+    let built = TestGesture().build()
+    var times = (0..<151).map { Double($0) * TestList.frameSeconds }
+    for index in 20..<times.count { times[index] += TestList.frameSeconds }
+    var shifted = withDeceleration(built, times: times, position: trajectory(built))
+    shifted.frames[shifted.lift + 20].changed = [40]
+    for index in (shifted.lift + 21)..<shifted.frames.count { shifted.frames[index].shift = 1.5 }
+    let result = evaluate(shifted)
+    #expect(result.verdict == .inconclusive, "\(result.failures)")
+    #expect(result.inconclusiveReasons.contains(.heightChangeOnUnjudgedSample))
+    var later = shifted
+    later.frames[later.lift + 30].shift += 2
+    #expect(evaluate(later).verdict == .failed, "a jump after the window")
+  }
+
   @Test func hitchRightAfterTheLiftWithoutVelocityIsJudgedFromTheOnsetFit() {
     let built = TestGesture().build()
     var times = (0..<151).map { Double($0) * TestList.frameSeconds }
