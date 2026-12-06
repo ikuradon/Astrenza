@@ -15,6 +15,12 @@ import UIKit
 ///   row was observed entirely outside the viewport (or no longer on screen): the new top anchor is picked
 ///   at the next sample. Every sample also records the rows on screen, so the evaluator judges the
 ///   handoff frame through a bridge row seen in both frames.
+/// - Attribution: a batch is tagged on the sample of the commit that follows its apply (the UI update it
+///   was applied in), in or out of a phase, post-commit or backstop. The commits since the last tagged
+///   batch before a phase go into the record (`ProbePhaseRecord.commitsSinceChangeBeforeStart`), so a
+///   batch presented in the phase's first commits is covered by its mutation window.
+/// - A phase ends at the next display frame after `endPhase` is called, so the interval after its last
+///   sample is checked for a frame without a sampled commit too.
 @MainActor
 final class AnchorProbe {
   /// Displacement per frame below which the anchor counts as not moving.
@@ -48,12 +54,20 @@ final class AnchorProbe {
   /// Set by the fault injector in the frame it shifts the list; the next sample records its index.
   var faultArmed = false
 
-  private var phase: ActivePhase?
-  private var pendingIntendedDelta = 0.0
-  private var pendingLayoutChange = false
-  private var pendingChangedRows: [TimelineRowID] = []
+  /// The active phase (internal for the sampling extension, `AnchorProbe+Sampling`).
+  var phase: ActivePhase?
+  private var pending = PendingChanges()
+  /// Commits seen since attach (post-commit and backstop), and the one the latest layout change was
+  /// tagged on.
+  private(set) var commitCount = 0
+  private var lastChangeCommit: Int?
+  /// Rows observed at idle commits while `capturesIdleRows` (the reference of the first touched sample).
+  var capturesIdleRows = false
+  private var lastIdle: (commit: Int, sample: ProbeSample)?
+  private var closing: CheckedContinuation<Void, Never>?
+  private var closedPhase: ActivePhase?
   /// Timestamp of the last frame in which the pinned top anchor moved.
-  private(set) var lastMotionTimestamp = 0.0
+  var lastMotionTimestamp = 0.0
 
   var isAttached: Bool { window != nil }
   var isPhaseActive: Bool { phase != nil }
@@ -136,13 +150,38 @@ final class AnchorProbe {
   /// Scroll requested through the scripted-scroll contract in this frame's batch (points, positive =
   /// content moves up); goes into the next sample.
   func addIntendedScrollDelta(_ delta: Double) {
-    pendingIntendedDelta += delta
+    pending.intendedDelta += delta
   }
 
   /// A batch that changes layout was applied in this frame.
   func noteLayoutChange(rows: [TimelineRowID]) {
-    pendingLayoutChange = true
-    pendingChangedRows.append(contentsOf: rows)
+    pending.layoutChanged = true
+    pending.rows.append(contentsOf: rows)
+  }
+
+  /// Tagged mutation requests applied in this frame (`TimelineApplyBatch.requestIDs`).
+  func noteAppliedRequests(_ ids: [Int]) {
+    pending.requests.append(contentsOf: ids)
+  }
+
+  /// Commits since the latest layout change was tagged (`nil` when none since attach).
+  var commitsSinceLayoutChange: Int? { lastChangeCommit.map { commitCount - $0 } }
+
+  /// Points the pinned top anchor moved in the latest sample (0 before two samples of the same row).
+  var anchorSpeed: Double { abs(phase?.lastTopMotion ?? 0) }
+
+  /// The pinned top anchor is pending a handoff, or moving at its current speed (with 50% slack) it
+  /// leaves the viewport by the handoff margin within `count` samples.
+  func handoffExpected(withinSamples count: Int) -> Bool {
+    guard let phase else { return false }
+    if phase.handoffPending { return true }
+    guard let y = phase.lastTopY, let height = phase.lastTopHeight, let motion = phase.lastTopMotion,
+      abs(motion) > 0.01
+    else { return false }
+    let viewport = phase.spec.viewport.probeViewport
+    let distance =
+      motion < 0 ? (y + height) - (viewport.minY - AnchorHandoff.margin) : (viewport.maxY + AnchorHandoff.margin) - y
+    return distance <= abs(motion) * 1.5 * Double(count)
   }
 
   /// Observe the list's own pan gesture recognizer during drags and flings (independent gesture record).
@@ -152,12 +191,14 @@ final class AnchorProbe {
 
   // MARK: Phases
 
+  /// Starts a phase. Changes applied in the frame being built stay pending: they are tagged on the
+  /// phase's first sample (and earlier ones count through `commitsSinceChangeBeforeStart`).
   func beginPhase(_ spec: ProbePhaseSpec) {
-    pendingIntendedDelta = 0
-    pendingLayoutChange = false
-    pendingChangedRows = []
     lastMotionTimestamp = frameTimestamp
     phase = ActivePhase(spec: spec, startFrame: updateIndex)
+    if let lastIdle, lastIdle.commit == commitCount, capturesIdleRows {
+      phase?.preTouchSample = lastIdle.sample
+    }
     if spec.kind == .drag || spec.kind == .fling {
       var gesture = GestureRecord()
       if finger.isTouching { gesture.touchDownFingerY = finger.touchDownY.map(Double.init) }
@@ -165,10 +206,16 @@ final class AnchorProbe {
     }
   }
 
-  /// Ends the active phase and returns what the evaluator needs. `savedAnchorMinY` is for relaunch restore.
-  func endPhase(savedAnchorMinY: Double? = nil) -> (record: ProbePhaseRecord, diagnostics: ProbePhaseDiagnostics)? {
-    guard var phase else { return nil }
-    self.phase = nil
+  /// Ends the active phase at the next display frame (which checks the interval after the last sample for
+  /// a frame without a sampled commit) and returns what the evaluator needs. `savedAnchorMinY` is for
+  /// relaunch restore.
+  func endPhase(savedAnchorMinY: Double? = nil) async -> (
+    record: ProbePhaseRecord, diagnostics: ProbePhaseDiagnostics
+  )? {
+    guard self.phase != nil, closing == nil else { return nil }
+    await withCheckedContinuation { closing = $0 }
+    guard var phase = closedPhase else { return nil }
+    closedPhase = nil
     var liftIndex: Int?
     if phase.spec.kind == .fling, let liftFrame = phase.gesture?.liftFrame {
       // The decay factor is calibrated by the evaluator from the phase's chain.
@@ -179,7 +226,8 @@ final class AnchorProbe {
       viewport: phase.spec.viewport.probeViewport, expectedFrames: phase.expectedFrames,
       coveredFrames: phase.coveredFrames, samples: phase.samples, savedAnchorMinY: savedAnchorMinY,
       framesWithoutSample: phase.framesWithoutSample, gesture: phase.gesture,
-      liftIndex: liftIndex)
+      liftIndex: liftIndex, commitsSinceChangeBeforeStart: phase.commitsSinceChangeBeforeStart,
+      preTouchSample: phase.preTouchSample)
     if phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
       // Required but not found: recorded as missing, so the phase cannot pass.
       phase.diagnostics.secondaryUnavailable = true
@@ -203,6 +251,13 @@ final class AnchorProbe {
     frameTimestamp = link.timestamp
     hitch.record(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
     phase?.displayFrames += 1
+    if let closing {
+      // The interval after the phase's last sample is checked: the phase ends here.
+      closedPhase = phase
+      phase = nil
+      self.closing = nil
+      closing.resume()
+    }
     orderCheck.frameFired()
     onFrame?(link)
   }
@@ -212,10 +267,13 @@ final class AnchorProbe {
     updateTimestamp = modelTime
     updateSinceDisplayLink = true
     orderCheck.postCommit(scrolling: phase?.spec.kind.allowsRepick ?? false)
+    commitCount += 1
     if phase != nil, let window {
       phase?.expectedFrames += 1
       takeSample(in: window, outOfCycle: false)
       phase?.coveredFrames += 1
+    } else {
+      idleCommit(outOfCycle: false)
     }
     orderCheck.sampleWasTaken()
     if phase != nil, let action = afterNextSample {
@@ -227,151 +285,41 @@ final class AnchorProbe {
   /// Between UI updates: a commit outside the update cycle is sampled as well.
   private func backstopFired() {
     guard orderCheck.checkOutOfCycleCommit() else { return }
+    commitCount += 1
     if phase != nil, let window {
       phase?.diagnostics.outOfCycleSamples += 1
       takeSample(in: window, outOfCycle: true)
+    } else {
+      idleCommit(outOfCycle: true)
     }
     orderCheck.sampleWasTaken()
   }
 
-  // MARK: Sampling
-
-  private func takeSample(in window: UIWindow, outOfCycle: Bool) {
-    guard var phase else { return }
-    defer { self.phase = phase }
-    phase.diagnostics.callbacks += 1
-    let kind = phase.spec.kind
-    let viewport = phase.spec.viewport
-    // The secondary anchor is picked with the top anchor, and on the first sample when the top anchor
-    // was pinned up front (gap load).
-    let picksSecondary = phase.topID == nil || phase.samples.isEmpty
-    if phase.topID == nil {
-      pick(&phase, in: window)
-    } else if phase.handoffPending && !outOfCycle && kind.allowsRepick {
-      handOver(&phase, in: window)
+  /// A commit outside every phase: its batch is tagged (attribution for the next phase), and while
+  /// `capturesIdleRows` the rows it presented are kept as the reference of a first touched sample.
+  private func idleCommit(outOfCycle: Bool) {
+    let changes = consumePending()
+    guard capturesIdleRows, let window, let viewport = idleViewport else {
+      lastIdle = nil
+      return
     }
-    if picksSecondary && phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
-      pickSecondary(&phase, in: window)
-    }
-    let top = phase.topID.map { ProbeGeometry.observe($0, in: window, reference: phase.lastTopY) }
-    if kind.allowsRepick, let top, AnchorHandoff.allowsHandoff(after: top, viewport: viewport.probeViewport) {
-      phase.handoffPending = true
-    }
-    let secondary = phase.secondaryID.map { ProbeGeometry.observe($0, in: window, reference: phase.lastSecondaryY) }
-    let rows = ProbeGeometry.rowObservations(in: window, viewport: viewport, order: rowOrder)
-
-    let intended = outOfCycle ? 0 : pendingIntendedDelta
-    let layoutChanged = outOfCycle ? false : pendingLayoutChange
-    let changedRows = outOfCycle ? [] : pendingChangedRows
-    let changedOrders = changedRows.compactMap(rowOrder)
-    let anchorOrders = phase.pinnedIDs.compactMap { id in rowOrder(id).map { RowOrder(rowID: id, order: $0) } }
-    if !outOfCycle {
-      pendingIntendedDelta = 0
-      pendingLayoutChange = false
-      pendingChangedRows = []
-    }
-    if faultArmed {
-      faultArmed = false
-      phase.diagnostics.faultSampleIndex = phase.samples.count
-    }
-    recordDiagnostics(&phase, top: top, in: window)
-    phase.lastTopY = top?.minY ?? phase.lastTopY
-    phase.lastTopID = top?.rowID
-    phase.lastSecondaryY = secondary?.minY ?? phase.lastSecondaryY
-    phase.samples.append(
+    lastIdle = (
+      commitCount,
       ProbeSample(
-        timestamp: updateTimestamp, topAnchor: top, secondaryAnchor: secondary, intendedScrollDelta: intended,
-        fingerY: finger.fingerY.map(Double.init), heightChangeApplied: layoutChanged, frame: updateIndex,
-        outOfCycle: outOfCycle, touching: finger.isTouching, rows: rows, changedRows: changedRows,
-        changedOrders: changedOrders, anchorOrders: anchorOrders))
+        timestamp: updateTimestamp, topAnchor: nil, frame: updateIndex, outOfCycle: outOfCycle,
+        rows: ProbeGeometry.rowObservations(in: window, viewport: viewport, order: rowOrder),
+        changedRows: changes.rows)
+    )
   }
 
-  /// The pinned top anchor was observed outside the viewport (or off screen) at the previous sample:
-  /// pin the current top anchor. The evaluator judges this frame through a bridge row.
-  private func handOver(_ phase: inout ActivePhase, in window: UIWindow) {
-    phase.handoffPending = false
-    let viewport = phase.spec.viewport
-    guard
-      let picked = AnchorPicker.topAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY)),
-      picked.frame.rowID != phase.topID
-    else { return }
-    phase.topID = picked.frame.rowID
-    phase.pinnedIDs.append(picked.frame.rowID)
-    phase.lastTopY = picked.frame.minY
-    phase.diagnostics.repicks += 1
-  }
+  /// Viewport of the idle row capture.
+  var idleViewport: TimelineViewport?
 
-  private func pick(_ phase: inout ActivePhase, in window: UIWindow) {
-    let viewport = phase.spec.viewport
-    let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
-    if let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(viewport.rulerY)) {
-      phase.topID = picked.frame.rowID
-      phase.pinnedIDs.append(picked.frame.rowID)
-      phase.lastTopY = picked.frame.minY
-    }
-  }
-
-  private func pickSecondary(_ phase: inout ActivePhase, in window: UIWindow) {
-    let viewport = phase.spec.viewport
-    guard
-      let secondary = AnchorPicker.secondaryAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), viewport: viewport.probeViewport,
-        excluding: phase.topID)
-    else { return }
-    phase.secondaryID = secondary.rowID
-    phase.lastSecondaryY = secondary.minY
-  }
-}
-
-/// The top anchor picked with the binding rule at one moment.
-struct ProbeTopAnchor {
-  let rowID: TimelineRowID
-  /// Row top minus the ruler.
-  let offset: Double
-  let minY: Double
-}
-
-extension AnchorProbe {
-  /// The top anchor right now, picked with the binding rule (for checkpoints and setup checks).
-  func currentTopAnchor(viewport: TimelineViewport) -> ProbeTopAnchor? {
-    guard let window,
-      let picked = AnchorPicker.topAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY))
-    else { return nil }
-    return ProbeTopAnchor(rowID: picked.frame.rowID, offset: picked.offset, minY: picked.frame.minY)
-  }
-
-  private func recordDiagnostics(_ phase: inout ActivePhase, top: AnchorObservation?, in window: UIWindow) {
-    guard let top, let minY = top.minY else { return }
-    if let last = phase.lastTopY, phase.lastTopID == top.rowID, abs(minY - last) > Self.motionThreshold {
-      lastMotionTimestamp = frameTimestamp
-    }
-    if let marker = ProbeGeometry.shownMarkers(for: top.rowID, in: window).first {
-      let model = Double(ProbeGeometry.modelFrame(of: marker, in: window).minY)
-      phase.diagnostics.maxPresentationModelGap = max(phase.diagnostics.maxPresentationModelGap, abs(model - minY))
-    }
-  }
-}
-
-extension ProbePhaseRecord {
-  /// The phase required a secondary anchor and none could be pinned: every sample records it as missing.
-  func withMissingSecondary() -> ProbePhaseRecord {
-    let missing = AnchorObservation.missing(TimelineRowID("secondary-unavailable"))
-    var samples = self.samples
-    for index in samples.indices {
-      let sample = samples[index]
-      samples[index] = ProbeSample(
-        timestamp: sample.timestamp, topAnchor: sample.topAnchor, secondaryAnchor: missing,
-        intendedScrollDelta: sample.intendedScrollDelta, fingerY: sample.fingerY,
-        heightChangeApplied: sample.heightChangeApplied, frame: sample.frame, outOfCycle: sample.outOfCycle,
-        touching: sample.touching, rows: sample.rows, changedRows: sample.changedRows,
-        changedOrders: sample.changedOrders, anchorOrders: sample.anchorOrders)
-    }
-    return ProbePhaseRecord(
-      stepIndex: stepIndex, kind: kind, checksSecondaryAnchor: true, viewport: viewport,
-      expectedFrames: expectedFrames, coveredFrames: coveredFrames, samples: samples,
-      savedAnchorMinY: savedAnchorMinY, decayPerMillisecond: decayPerMillisecond,
-      framesWithoutSample: framesWithoutSample, gesture: gesture, liftIndex: liftIndex)
+  /// Takes the changes of the commit just made and tags it when one changed layout.
+  func consumePending() -> PendingChanges {
+    let changes = pending
+    pending = PendingChanges()
+    if changes.layoutChanged { lastChangeCommit = commitCount }
+    return changes
   }
 }

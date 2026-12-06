@@ -16,7 +16,9 @@ public struct DeviationEvaluator: Sendable {
   }
 
   public func evaluate(seed: UInt64, phase: ProbePhaseRecord) -> ProbePhaseResult {
-    var context = PhaseContext(seed: seed, phase: phase)
+    let interaction = phase.kind == .drag || phase.kind == .fling
+    var context = PhaseContext(
+      seed: seed, phase: phase, windows: MutationWindows(record: phase, crossCheckGeometry: interaction))
     let covered = phase.coveredFrames ?? phase.samples.count
     // Every committed frame must be sampled: a frame the probe did not see can hide a jump.
     let missing = max(0, phase.expectedFrames - covered) + phase.framesWithoutSample
@@ -84,10 +86,13 @@ public struct DeviationEvaluator: Sendable {
         pinned = id
       }
       guard let minY = present(observation, &context, label: label, sample: index), let observation else { continue }
-      if !context.phase.viewport.isVisible(minY: minY, height: observation.height) {
+      if !observation.isVisible(in: context.phase.viewport) {
         context.fail(.anchorLeftViewport, anchor: label, sample: index)
       }
       guard let y0 = baseline else {
+        // The baseline has no reference before it: a batch that may present in it makes the phase
+        // unjudgeable.
+        if context.windows[index] { context.fail(.mutationOverlaps(.baseline), anchor: label, sample: index) }
         baseline = minY
         continue
       }
@@ -122,7 +127,36 @@ public struct DeviationEvaluator: Sendable {
   private func evaluateDrag(_ context: inout PhaseContext) {
     let chain = buildChain(&context)
     context.handoffs = chain.handoffs
+    checkInteractionWindows(&context, chain: chain)
     judgeFingerLocked(&context, chain: chain, range: context.phase.samples.indices)
+  }
+
+  /// Interactions: a handoff frame in a mutation window, or an observed height change outside every
+  /// window, cannot be judged against an independent reference (inconclusive, the interaction is repeated).
+  func checkInteractionWindows(_ context: inout PhaseContext, chain: AnchorChain) {
+    if let first = context.windows.unattributed.first {
+      context.fail(.unattributedHeightChange, anchor: "top", sample: first)
+    }
+    if let handoff = chain.handoffs.first(where: { context.windows[$0] }) {
+      context.fail(.mutationOverlaps(.handoff), anchor: "top", sample: handoff)
+    }
+  }
+
+  /// The first touched sample against the commit right before the touch-down: the content does not move
+  /// before the pan begins. A first sample in a mutation window has no independent reference.
+  private func judgeFirstTouchedSample(_ context: inout PhaseContext, chain: AnchorChain, pan: (frame: Int, y: Double)?)
+  {
+    let samples = context.phase.samples
+    guard let first = samples.first else { return }
+    if context.windows[0] {
+      context.fail(.mutationOverlaps(.firstSample), anchor: "top", sample: 0)
+      return
+    }
+    guard let before = context.phase.preTouchSample, !context.windows.beforeStartAffected,
+      pan.map({ $0.frame > first.frame }) ?? true, let anchor = first.topAnchor, let y = chain.positions[0],
+      let row = before.uniqueRow(anchor.rowID)
+    else { return }
+    context.record(abs(y - row.minY), threshold: threshold, anchor: "top", sample: 0)
   }
 
   /// Finger-locked samples of a real drag (and of a fling before its lift), against the independent
@@ -143,6 +177,7 @@ public struct DeviationEvaluator: Sendable {
     let touchDown = gesture?.touchDownFingerY ?? samples.first?.fingerY
     let pan = touchDown == nil ? nil : panReference(gesture)
     if pan == nil { context.fail(.gestureNotDelivered, anchor: "top", sample: nil) }
+    if range.lowerBound == 0 { judgeFirstTouchedSample(&context, chain: chain, pan: pan) }
     var start: Double?
     var offset: Double?
     var following = false
@@ -168,14 +203,7 @@ public struct DeviationEvaluator: Sendable {
         expected = FingerLock.expectedDisplacements(finger: finger, touchDown: touchDown, panBegan: pan.y)
       }
       let moved = position - base
-      let deviation = expected.map { abs(moved - $0) }.min() ?? 0
-      context.record(deviation, threshold: threshold, anchor: "top", sample: index)
-      let ambiguous = (expected.max() ?? 0) - (expected.min() ?? 0) > threshold
-      let sample = samples[index]
-      if ambiguous && (sample.heightChangeApplied || !sample.changedRows.isEmpty) {
-        // The two references disagree: a layout change here cannot be judged frame by frame.
-        context.fail(.heightChangeOnUnjudgedSample, anchor: "top", sample: index)
-      }
+      judgeLockFrame(&context, moved: moved, expected: expected, index: index)
       if abs(moved) > FingerLock.stillTolerance {
         offset = position - finger
         following = true
@@ -185,6 +213,18 @@ public struct DeviationEvaluator: Sendable {
         reportedNotFollowing = true
         context.fail(.contentDidNotFollowFinger, anchor: "top", sample: index)
       }
+    }
+  }
+
+  /// A sample before the content follows the finger: `moved` must match one of the `expected`
+  /// displacements. When the two references disagree by more than the threshold, a layout change in
+  /// that sample cannot be judged frame by frame (inconclusive).
+  private func judgeLockFrame(_ context: inout PhaseContext, moved: Double, expected: [Double], index: Int) {
+    let deviation = expected.map { abs(moved - $0) }.min() ?? 0
+    context.record(deviation, threshold: threshold, anchor: "top", sample: index)
+    let ambiguous = (expected.max() ?? 0) - (expected.min() ?? 0) > threshold
+    if ambiguous && context.windows[index] {
+      context.fail(.mutationOverlaps(.lockFrame), anchor: "top", sample: index)
     }
   }
 
@@ -211,11 +251,10 @@ public struct DeviationEvaluator: Sendable {
       let observation = sample.topAnchor
       let shown = observation.flatMap { $0.minY != nil && $0.height > 0 ? $0 : nil }
       if !presented {
-        guard content || shown != nil else { continue }
+        guard content || shown?.isVisible(in: context.phase.viewport) == true else { continue }
         presented = true
-        guard let shown, let minY = shown.minY,
-          context.phase.viewport.isVisible(minY: minY, height: shown.height)
-        else {
+        // The saved row must be what is shown: visible after clipping, not merely positioned there.
+        guard let shown, let minY = shown.minY, shown.isVisible(in: context.phase.viewport) else {
           context.fail(.restoreShowedOtherContentFirst, anchor: "top", sample: index)
           return
         }
@@ -227,6 +266,9 @@ public struct DeviationEvaluator: Sendable {
         continue
       }
       guard let minY = present(observation, &context, label: "top", sample: index) else { continue }
+      if observation?.isVisible(in: context.phase.viewport) == false {
+        context.fail(.anchorLeftViewport, anchor: "top", sample: index)
+      }
       context.record(abs(minY - saved), threshold: threshold, anchor: "top", sample: index)
     }
     if !presented { context.fail(.anchorNeverAppeared, anchor: "top", sample: nil) }
@@ -236,6 +278,7 @@ public struct DeviationEvaluator: Sendable {
 struct PhaseContext {
   let seed: UInt64
   let phase: ProbePhaseRecord
+  let windows: MutationWindows
   var maxDeviation = 0.0
   var failures: [ProbeFailure] = []
   var inconclusive: [ProbeFailure] = []

@@ -46,6 +46,9 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Strict report checker fixtures
+        run: make test-scripts
+
   build-test:
     name: Build and test
     runs-on: macos-26

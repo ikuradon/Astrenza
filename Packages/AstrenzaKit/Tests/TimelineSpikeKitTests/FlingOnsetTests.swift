@@ -86,15 +86,39 @@ struct FlingOnsetTests {
     #expect(evaluate(built).verdict == .failed)
   }
 
-  @Test func earlyLiftEventIsInconclusive() {
-    // The lift event preceded the previous update, and the lift sample already moved on: the onset is
-    // before the lift sample and cannot be resolved.
+  @Test func liftSampleAheadOfTheFingerFails() {
+    // The finger moved into the lift sample, so the list still follows it there (the origin comes from
+    // the finger record, never from the anchor): a lift sample already 6 pt further on is a jump, even
+    // with the lift event before the previous update.
     var built = TestGesture().build()
     let lift = built.lift
     built.gesture.liftTime = built.frames[lift - 1].time - 0.008
     built.frames[lift].top -= 6
     let result = evaluate(built)
-    #expect(result.verdict == .inconclusive)
-    #expect(result.inconclusiveReasons.contains(.unresolvedOnset))
+    #expect(result.verdict == .failed)
+  }
+
+  @Test func originComesFromTheFingerRecord() {
+    let moving = TestGesture().build()
+    let samples = TestList.samples(moving.frames, scroll: true)
+    #expect(FlingOnset.origin(samples: samples, lift: moving.lift) == moving.lift)
+    let still = deceleratingInTheLiftSample()
+    let stillSamples = TestList.samples(still.frames, scroll: true)
+    #expect(FlingOnset.origin(samples: stillSamples, lift: still.lift) == still.lift - 1)
+  }
+
+  /// Measured (static seed 5): the finger moved one pixel into the lift sample (703 to 703.333..., a
+  /// difference of 0.33333333333326 in floating point) and the list followed it there: the lift sample is
+  /// finger-locked, so it is the origin.
+  @Test func onePixelFingerMoveIntoTheLiftIsAMove() {
+    let id = TimelineRowID("r")
+    let fingers = [696.3333333333333, 703, 703.3333333333333, 703.3333333333333]
+    let samples = fingers.enumerated().map { index, finger in
+      ProbeSample(
+        timestamp: Double(index) / 60, topAnchor: AnchorObservation(rowID: id, minY: 500, height: 100),
+        fingerY: finger, frame: index, touching: index < 2)
+    }
+    #expect(abs(fingers[2] - fingers[1]) < FlingJudge.stallMotion, "the trace is below 1/3 in floating point")
+    #expect(FlingOnset.origin(samples: samples, lift: 2) == 2)
   }
 }

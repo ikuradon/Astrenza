@@ -258,10 +258,10 @@ public struct SpikeScenario: Hashable, Sendable {
 
   private static func fullSteps(timeScale: Double, using generator: inout SeededGenerator) -> [ScenarioStep] {
     var builder = StepBuilder(timeScale: timeScale)
-    func growthAbove(_ count: Int, within seconds: Double) -> [GrowthInjection] {
+    func growthAbove(_ count: Int, within seconds: Double, from start: Double = 0) -> [GrowthInjection] {
       (0..<count).map { _ in
         GrowthInjection(
-          offset: generator.double(in: 0...seconds) * timeScale,
+          offset: generator.double(in: start...seconds) * timeScale,
           target: .aboveTopAnchor(rows: generator.int(in: 1...6)),
           points: Double(generator.int(in: ResolveScheduleBuilder.growthRange)))
       }
@@ -300,10 +300,11 @@ public struct SpikeScenario: Hashable, Sendable {
     builder.add(
       .drag(distance: -generator.double(in: 200...400), duration: 1.5), .drag, seconds: 1.5, growth: .aboveAnchors,
       inject: growthAbove(3, within: 1.5))
-    // Fling growth lands during the deceleration (offsets from the lift).
+    // Fling growth lands during the deceleration (offsets from the lift), after the onset and before the
+    // stopping range, where every presented sample can be judged against the trajectory.
     builder.add(
       .fling(distance: -generator.double(in: 300...500)), .fling, seconds: 1.5, growth: .aboveAnchors,
-      inject: growthAbove(4, within: 1.0))
+      inject: growthAbove(4, within: 0.65, from: 0.3))
 
     builder.add(.gapLoad(count: generator.int(in: 20...60)), .gapLoad, seconds: 1.5, growth: .aboveAnchors)
     builder.add(

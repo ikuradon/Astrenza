@@ -7,11 +7,14 @@ Usage:
 
 Exit 0 when the reports meet the expectation, 1 otherwise.
 
---strict-candidate is the candidate gate: the probe report must be the named implementation, the full
-scenario without a phase filter, exactly the given seeds, each with the full phase inventory, every
-phase passed (none skipped or inconclusive), every real interaction delivered and measured, every
-required mutation observed, the sampling order verified while scrolling, and one cold restore report
-per seed that passed. A static-only, filtered or partial run is never green.
+--strict-candidate is the candidate gate, the same checks as the candidate XCTest: the probe report must
+be the named implementation, the full scenario without a phase filter, in its terminal state and passed,
+exactly the given seeds, each with the full scenario's steps in order (step indices and kinds), every
+phase passed (none skipped or inconclusive) with every committed frame sampled, every real interaction
+delivered and measured, every required mutation observed, the sampling order verified while scrolling,
+and exactly one cold restore launch per seed (no duplicates) that finished, passed, measured the restore
+phase with full coverage and verified the observer order. Strict mode ignores --expect: only an actual
+pass exits 0. A static-only, filtered or partial run is never green.
 """
 import argparse
 import json
@@ -35,6 +38,17 @@ def describe(report):
         f"{order.get('outOfCycleCommits')}; display frames without update {order.get('displayFramesWithoutUpdate')}"
     )
     print(f"  hitch estimate: {report['hitchMillisecondsPerSecond']:.2f} ms/s over {report['hitchMeasuredSeconds']:.1f} s")
+    if report.get("soakMutations") or report.get("soakMutationsWhileScrolling"):
+        print(f"  soak mutations: {report.get('soakMutations')}; while scrolling: "
+              f"{report.get('soakMutationsWhileScrolling')}")
+    if report.get("mode") == "scenario":
+        print(f"  flings: {describe_stalls(post_change_stalls(report))}")
+        phases = [phase for seed in report["seeds"] for phase in seed["phases"]]
+        interactions = [phase for phase in phases if phase["kind"] in ("drag", "fling")]
+        repeated = sum(len(phase.get("attempts", [])) for phase in interactions)
+        final = sum(1 for phase in interactions if phase["status"] == "inconclusive")
+        print(f"  interactions {len(interactions)}, repeated attempts {repeated}, "
+              f"inconclusive after retries {final}")
     for note in report.get("notes", []):
         print(f"  note: {note}")
     for seed in report["seeds"]:
@@ -52,15 +66,19 @@ def describe(report):
                 f"  longest frame {(phase.get('diagnostics') or {}).get('longestFrameInterval', 0) * 1000:.0f} ms"
                 + (f"  excused {phase.get('excusedSamples')} stalls {phase.get('stalledSamples')}"
                    if phase["kind"] == "fling" else "")
+                + (f"  attempts {len(phase.get('attempts', [])) + 1}" if phase["kind"] in ("drag", "fling") else "")
             )
             for failure in phase.get("failures", [])[:3] + phase.get("inconclusive", [])[:3]:
                 print(f"        {failure}")
 
 
-REQUIRED_PHASES = {
-    "idle", "resolves", "topInserts", "expandBelowAnchor", "scriptedScroll", "drag", "fling", "gapLoad",
-    "dynamicType", "mute", "relaunchRestore",
-}
+# The full scenario's steps, in order (`SpikeScenario.fullSteps`): step index = position.
+EXPECTED_PHASES = [
+    "idle", "resolves", "resolves", "topInserts", "expandBelowAnchor", "scriptedScroll", "drag", "fling",
+    "gapLoad", "dynamicType", "dynamicType", "mute", "resolves", "relaunchRestore",
+]
+RESTORE_STEP = len(EXPECTED_PHASES) - 1
+KNOWN_MODES = {"scenario", "restore", "soak"}
 
 
 def seed_list(text):
@@ -71,88 +89,149 @@ def seed_list(text):
     return seeds
 
 
+def check_measured(phase, step, problems):
+    """A measured phase: passed, sampled, every committed frame covered, requirements observed."""
+    if phase.get("skipped") or phase.get("status") != "passed":
+        problems.append(f"{step} {phase.get('skipped') or phase.get('status')}")
+    if not phase.get("sampleCount"):
+        problems.append(f"{step} has no samples")
+    expected = phase.get("expectedFrames") or 0
+    if expected <= 0 or (phase.get("coveredFrames") or 0) < expected:
+        problems.append(f"{step} frame coverage {phase.get('coveredFrames')}/{phase.get('expectedFrames')}")
+    unmet = [item["name"] for item in phase.get("requirements", []) if not item["met"]]
+    if unmet:
+        problems.append(f"{step} required but not observed: {unmet}")
+
+
 def check_seed(seed, problems):
     label = f"seed {seed['seed']}"
-    if not seed["passed"] or seed.get("setupError"):
+    if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
     if not seed.get("restorePending"):
         problems.append(f"{label} saved no relaunch checkpoint")
-    planned = seed.get("plannedPhases", [])
-    missing = REQUIRED_PHASES - set(planned)
-    if missing:
-        problems.append(f"{label} does not plan {sorted(missing)}")
-    if [phase["kind"] for phase in seed["phases"]] != planned:
-        problems.append(f"{label} phase inventory differs from the plan")
-    for phase in seed["phases"]:
-        step = f"{label} step {phase['stepIndex']} [{phase['kind']}]"
-        if phase["kind"] == "relaunchRestore":
+    if seed.get("plannedPhases") != EXPECTED_PHASES:
+        problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the full scenario")
+    measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
+    if measured != list(enumerate(EXPECTED_PHASES)):
+        problems.append(f"{label} phases {measured} differ from the full scenario's ordered steps")
+    for phase in seed.get("phases", []):
+        step = f"{label} step {phase.get('stepIndex')} [{phase.get('kind')}]"
+        if phase.get("kind") == "relaunchRestore":
             if phase.get("skipped") != "measured after relaunch":
                 problems.append(f"{step} checkpoint not saved")
             continue
-        if phase.get("skipped") or phase["status"] != "passed":
-            problems.append(f"{step} {phase.get('skipped') or phase['status']}")
-        if not phase.get("sampleCount"):
-            problems.append(f"{step} has no samples")
-        unmet = [item["name"] for item in phase.get("requirements", []) if not item["met"]]
-        if unmet:
-            problems.append(f"{step} required but not observed: {unmet}")
-        if phase["kind"] in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
+        check_measured(phase, step, problems)
+        if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
             problems.append(f"{step} interaction not delivered or not measured")
 
 
+def check_restore(report, implementation, problems):
+    """One cold restore launch; returns its seed number, or None when it is not one."""
+    seeds = report.get("seeds", [])
+    if report.get("implementation") != implementation or len(seeds) != 1:
+        problems.append("a restore report is not a single-seed launch of this implementation")
+        return None
+    seed = seeds[0]
+    label = f"restore of seed {seed.get('seed')}"
+    if report.get("state") != "done":
+        problems.append(f"{label} ended in state {report.get('state')!r}")
+    if not report.get("passed") or not seed.get("passed") or seed.get("setupError"):
+        problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
+    if not seed.get("coldLaunch"):
+        problems.append(f"{label} was not cold")
+    if not (report.get("observerOrder") or {}).get("samplingAfterCommitVerified"):
+        problems.append(f"{label}: observer order not verified in the restore launch")
+    phases = seed.get("phases", [])
+    if [(phase.get("stepIndex"), phase.get("kind")) for phase in phases] != [(RESTORE_STEP, "relaunchRestore")]:
+        problems.append(f"{label} has no measured relaunchRestore phase")
+    for phase in phases:
+        check_measured(phase, label, problems)
+    return seed.get("seed")
+
+
 def strict_candidate(implementation, seeds, reports):
-    """Returns the reasons the reports are not a green candidate run (empty when they are)."""
+    """Returns the reasons the reports are not a green candidate run (empty when they are). The same
+    checks as the candidate XCTest (`TimelineCandidateUITests`)."""
     problems = []
-    probes = [report for report in reports if report["mode"] == "scenario"]
-    restores = [report for report in reports if report["mode"] == "restore"]
+    for report in reports:
+        if report.get("mode") not in KNOWN_MODES or report.get("mode") == "soak":
+            problems.append(f"unexpected report mode {report.get('mode')!r}")
+    probes = [report for report in reports if report.get("mode") == "scenario"]
+    restores = [report for report in reports if report.get("mode") == "restore"]
     if len(probes) != 1:
-        return [f"expected one probe report, found {len(probes)}"]
+        return problems + [f"expected one probe report, found {len(probes)}"]
     probe = probes[0]
-    order = probe["observerOrder"]
+    order = probe.get("observerOrder") or {}
     expected = [("implementation", implementation), ("scenario", "full"), ("plannedSeeds", seeds),
                 ("state", "awaitingRelaunch"), ("phaseFilter", None)]
     for key, value in expected:
         if probe.get(key) != value:
             problems.append(f"{key} is {probe.get(key)!r}, expected {value!r}")
-    if [seed["seed"] for seed in probe["seeds"]] != seeds:
+    if not probe.get("passed"):
+        problems.append("the probe report did not pass")
+    if [seed.get("seed") for seed in probe.get("seeds", [])] != seeds:
         problems.append("measured seeds differ from the planned seeds")
     if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
         problems.append("sampling order not verified while scrolling")
-    for seed in probe["seeds"]:
+    for seed in probe.get("seeds", []):
         check_seed(seed, problems)
-    restored = {}
+    restored = []
     for report in restores:
-        if report.get("implementation") != implementation or len(report["seeds"]) != 1:
-            problems.append("a restore report is not a single-seed launch of this implementation")
-            continue
-        restored[report["seeds"][0]["seed"]] = report["seeds"][0]
-    for seed in seeds:
-        result = restored.get(seed)
-        if result is None or not result.get("coldLaunch") or not result["passed"]:
-            problems.append(f"seed {seed}: no passed cold restore")
+        seed = check_restore(report, implementation, problems)
+        if seed is not None:
+            restored.append(seed)
+    duplicates = sorted({seed for seed in restored if restored.count(seed) > 1})
+    if duplicates:
+        problems.append(f"duplicate restore reports for seeds {duplicates}")
+    if sorted(set(restored)) != sorted(seeds):
+        problems.append(f"restored seeds {sorted(set(restored))} differ from the planned seeds")
     return problems
+
+
+def post_change_stalls(report):
+    """The post-change stall metric of a report: (change samples, followed by a stall, other samples,
+    followed by a stall)."""
+    stalls = report.get("postChangeStalls") or {}
+    return (stalls.get("changeSamples", 0), stalls.get("changeFollowedByStall", 0), stalls.get("otherSamples", 0),
+            stalls.get("otherFollowedByStall", 0))
+
+
+def describe_stalls(stalls):
+    change, change_stalls, other, other_stalls = stalls
+    rate = lambda count, total: f"{count}/{total} ({count / total:.1%})" if total else f"{count}/0"
+    ratio = (change_stalls / change) / (other_stalls / other) if change and other and other_stalls else None
+    return (f"stall after a height-change sample {rate(change_stalls, change)}, after other samples "
+            f"{rate(other_stalls, other)}, ratio {f'{ratio:.1f}' if ratio is not None else 'n/a'}")
 
 
 def max_deviation(seed):
     return max([p.get("maxDeviation") or 0 for p in seed["phases"]] or [0])
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--expect", choices=["pass", "fail"], default="pass")
     parser.add_argument("--strict-candidate", metavar="IMPL", help="candidate gate for this implementation")
     parser.add_argument("--seeds", default="1-20", help="candidate seeds (strict mode)")
     parser.add_argument("reports", nargs="+")
-    options = parser.parse_args()
-    reports = [json.load(open(path)) for path in options.reports]
+    options = parser.parse_args(argv)
+    reports = []
+    for path in options.reports:
+        with open(path) as handle:
+            reports.append(json.load(handle))
     for report in reports:
         describe(report)
-    passed = all(report["passed"] for report in reports)
     if options.strict_candidate:
+        # The candidate gate requires an actual pass: the expectation flag does not apply.
         problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports)
         for problem in problems[:40]:
             print(f"  strict: {problem}")
-        passed = not problems
+        probe = next((report for report in reports if report.get("mode") == "scenario"), None)
+        if probe is not None:
+            print(f"  strict summary: {describe_stalls(post_change_stalls(probe))}")
+        print(f"overall: {'PASS' if not problems else 'FAIL'} (strict candidate gate)")
+        return 0 if not problems else 1
+    passed = all(report["passed"] for report in reports)
     print(f"overall: {'PASS' if passed else 'FAIL'} (expected {options.expect})")
     return 0 if passed == (options.expect == "pass") else 1
 
