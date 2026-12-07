@@ -62,6 +62,8 @@ public struct World {
   public internal(set) var store = InMemoryStore()
   public internal(set) var records = WorldRecords()
   public var pagers: [PagerMachine] = []
+  /// Page caps the relays were shown to cut at; seeds later pagers.
+  public internal(set) var pageCaps = ObservedPageCaps()
   var setups: [RelayURL: WorldRelaySetup] = [:]
   var queue: [Queued] = []
   var sequence = 0
@@ -132,7 +134,10 @@ public struct World {
   /// Starts paging a filter on a relay; returns the pager's index.
   @discardableResult
   public mutating func startPager(relay: RelayURL, filter: Filter, until: Int64, pageLimit: Int) -> Int {
-    pagers.append(PagerMachine(relay: relay, filter: filter, until: until, pageLimit: pageLimit))
+    pagers.append(
+      PagerMachine(
+        relay: relay, filter: filter, until: until, pageLimit: pageLimit,
+        maxLimit: sessions[relay]?.requests.limits.maxLimit, knownCap: pageCaps.cap(relay: relay, now: clock.now)))
     let index = pagers.count - 1
     runPager(index, pagers[index].handle(.start))
     runDeferred()

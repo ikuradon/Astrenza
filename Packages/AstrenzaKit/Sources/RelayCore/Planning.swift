@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 
 /// What a relay says about itself in NIP-11 `limitation`. Absent fields mean "not advertised".
@@ -40,6 +41,9 @@ public struct LearnedLimits: Hashable, Sendable {
   public var classes: Set<RelayClass> = []
 
   public init() {}
+
+  /// How long a learned entry holds before the relay gets another chance.
+  public static let lifetime = Interval.hours(24 * 7)
 
   /// A shape the relay closed this often is not sent to it again.
   public static let refusedShapeThreshold = 3

@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 import NostrTestSupport
 import Testing
@@ -37,11 +38,14 @@ struct PagerTests {
 
   /// Runs the pager against the relay until it stops; returns its commands and the fetched filters.
   static func run(
-    _ relay: PagedRelay, limit: Int, until: Int64 = 2000, since: Int64? = nil
+    _ relay: PagedRelay, limit: Int, until: Int64 = 2000, since: Int64? = nil, maxLimit: Int? = nil,
+    knownCap: Int? = nil
   ) -> Run {
     var filter = base
     filter.since = since
-    var pager = PagerMachine(relay: Self.relay, filter: filter, until: until, pageLimit: limit, maxPages: 50)
+    var pager = PagerMachine(
+      relay: Self.relay, filter: filter, until: until, pageLimit: limit, maxLimit: maxLimit, knownCap: knownCap,
+      maxPages: 50)
     var commands: [PagerMachine.Command] = []
     var fetches: [Filter] = []
     var pending = pager.handle(.start)
@@ -162,6 +166,61 @@ struct PagerTests {
     #expect(Self.completed(run.commands).isEmpty)
     #expect(run.pager.saturatedSeconds == [1700])
     #expect(run.pager.status == .stalled(.saturatedSecond(1700)))
+  }
+
+  @Test func theAdvertisedMaxLimitIsTheCapEstimate() {
+    // The relay clamps every page to max_limit 3; a boundary second with 4 events must not look complete.
+    let events = Self.notes([1500, 1500, 1500, 1500])
+    let run = Self.run(PagedRelay(events: events, cap: 3), limit: 10, maxLimit: 3)
+    #expect(run.pager.capEstimate == 3)
+    #expect(run.fetches.allSatisfy { $0.limit == 3 })
+    #expect(Self.completed(run.commands).isEmpty)
+    #expect(run.pager.status == .stalled(.saturatedSecond(1500)))
+  }
+
+  @Test func aBoundaryAtSinceIsStillConfirmedAgainstOlderHistory() {
+    // Resuming down to earlier coverage: the cut second is `since` itself, and older events exist below it.
+    let events = Self.notes([1500, 1500, 1500, 1500, 1200, 1100])
+    let run = Self.run(PagedRelay(events: events, cap: 2), limit: 10, since: 1500)
+    #expect(Self.completed(run.commands).isEmpty)
+    #expect(run.pager.status == .stalled(.saturatedSecond(1500)))
+    #expect(run.pager.provenCap == 2)
+  }
+
+  @Test func aBoundaryAtSinceWithOlderHistoryAndNoCapCompletes() {
+    let events = Self.notes([1900, 1500, 1500, 1200])
+    let run = Self.run(PagedRelay(events: events), limit: 10, since: 1500)
+    #expect(run.fetches.last?.since == nil)
+    #expect(run.pager.seen.count == 3)
+    #expect(Self.completed(run.commands).map(\.since) == [1500])
+  }
+
+  @Test func aSeededCapCatchesACutSecondThatIsTheOldestHistory() {
+    // Without older history nothing on this relay can prove the cut ...
+    let events = Self.notes([1500, 1500, 1500])
+    let unseeded = Self.run(PagedRelay(events: events, cap: 2), limit: 10)
+    #expect(Self.completed(unseeded.commands).count == 1)  // The recorded known limit (decision 0002).
+    // ... but a cap the relay showed earlier does.
+    let seeded = Self.run(PagedRelay(events: events, cap: 2), limit: 10, knownCap: 2)
+    #expect(Self.completed(seeded.commands).isEmpty)
+    #expect(seeded.pager.status == .stalled(.saturatedSecond(1500)))
+  }
+
+  @Test func aProvenCapIsReportedForLaterPagers() {
+    let events = Self.notes(Array(stride(from: 1900, through: 1000, by: -100)))
+    let run = Self.run(PagedRelay(events: events, cap: 2), limit: 5)
+    #expect(run.pager.provenCap == 2)
+    #expect(Self.run(PagedRelay(events: events), limit: 5).pager.provenCap == nil)
+  }
+
+  @Test func observedPageCapsKeepTheSmallestAndExpire() {
+    var caps = ObservedPageCaps()
+    caps.record(5, relay: Self.relay, at: .zero)
+    caps.record(3, relay: Self.relay, at: .seconds(10))
+    caps.record(4, relay: Self.relay, at: .seconds(20))
+    #expect(caps.cap(relay: Self.relay, now: .seconds(30)) == 3)
+    #expect(caps.cap(relay: RelayURL("wss://other.example"), now: .seconds(30)) == nil)
+    #expect(caps.cap(relay: Self.relay, now: .seconds(10) + LearnedLimits.lifetime) == nil)
   }
 
   @Test func sameSecondEventsAreNotLostAtAPageBoundary() {

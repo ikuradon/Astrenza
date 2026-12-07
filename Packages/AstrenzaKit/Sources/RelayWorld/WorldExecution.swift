@@ -115,6 +115,7 @@ extension World {
 
   mutating func runPager(_ index: Int, _ commands: [PagerMachine.Command]) {
     let relay = pagers[index].relay
+    if let cap = pagers[index].provenCap { pageCaps.record(cap, relay: relay, at: clock.now) }
     for command in commands {
       switch command {
       case .fetch(let filter):

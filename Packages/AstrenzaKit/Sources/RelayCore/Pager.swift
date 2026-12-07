@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 
 /// A time range of one relay and filter shape that the relay is known to have sent completely, both ends inclusive
@@ -52,9 +53,15 @@ public enum PagerStatus: Hashable, Sendable {
 ///   not final, and one `auth` hint keeps the whole range from completing (it ends stalled on AUTH instead). A timeout, CLOSED or a lost connection never
 ///   completes. Completion is decided on EOSE only.
 /// - A boundary page that returns as many events as the relay's page cap, all already seen, means that second may hold
-///   more than the relay returns: the range stays partial and the second is reported. The cap is the requested limit,
-///   lowered whenever a page is shown to have been cut short (a later request brought older events it should have
-///   held), which catches relays that silently return fewer than `limit`.
+///   more than the relay returns: the range stays partial and the second is reported. The cap starts at the limit the
+///   relay is sent (the page limit clamped to `max_limit`) or a smaller cap the relay showed before (`knownCap`), and is
+///   lowered whenever a page is shown to have been cut short (a later request brought events it should have held),
+///   which catches relays that silently return fewer than `limit`. A cap shown that way is `provenCap`, for the caller
+///   to remember per relay (`ObservedPageCaps`).
+/// - When the boundary second is `since` itself, the follow-up drops `since`: the boundary page again without it, and
+///   if that brings only the boundary second, one older event (below `since`) proves the second was cut.
+/// - Known limit (decision 0002): a silent cap never observed on the relay, cutting a second that is the oldest history
+///   the relay holds, cannot be proven by REQ paging; such a range is marked complete.
 public struct PagerMachine: Hashable, Sendable {
   public enum Input: Hashable, Sendable {
     case start
@@ -72,18 +79,26 @@ public struct PagerMachine: Hashable, Sendable {
     case none
     case page(until: Int64)
     case confirm(boundary: Int64, boundaryCount: Int)
+    /// The boundary page again without `since` (the boundary second is `since`).
+    case boundaryWithoutSince(boundary: Int64, boundaryCount: Int)
+    /// One event older than the boundary second, which is `since`.
+    case olderThanSince(boundary: Int64, boundaryCount: Int)
   }
 
   public let relay: RelayURL
   public let filter: Filter
   public let upper: Int64
   public let pageLimit: Int
+  /// The limit each page is sent with: `pageLimit` clamped to the relay's `max_limit`.
+  public let requestLimit: Int
   public let maxPages: Int
   public private(set) var status: PagerStatus = .idle
   public private(set) var seen: Set<EventID> = []
   public private(set) var oldest: Int64?
   /// The most events the relay is believed to return in one page.
   public private(set) var capEstimate: Int
+  /// The smallest page this relay was shown to cut short (it returned that many while more matched).
+  public private(set) var provenCap: Int?
   public private(set) var saturatedSeconds: Set<Int64> = []
   public private(set) var pagesSent = 0
   /// The relay hinted `auth` on some page: what it sent may be filtered for an unauthenticated reader.
@@ -92,8 +107,12 @@ public struct PagerMachine: Hashable, Sendable {
   /// Count of the previous page that brought new events, kept to detect a cut-short page.
   private var previousCount: Int?
 
-  /// `filter` gives authors, kinds and an optional `since`; its `until` and `limit` are replaced.
-  public init(relay: RelayURL, filter: Filter, until upper: Int64, pageLimit: Int, maxPages: Int = 100) {
+  /// `filter` gives authors, kinds and an optional `since`; its `until` and `limit` are replaced. `maxLimit` is the
+  /// relay's advertised `max_limit`, `knownCap` a page cap it showed before (`ObservedPageCaps`).
+  public init(
+    relay: RelayURL, filter: Filter, until upper: Int64, pageLimit: Int, maxLimit: Int? = nil, knownCap: Int? = nil,
+    maxPages: Int = 100
+  ) {
     self.relay = relay
     var base = filter.normalized
     base.until = nil
@@ -102,7 +121,8 @@ public struct PagerMachine: Hashable, Sendable {
     self.upper = upper
     self.pageLimit = pageLimit
     self.maxPages = maxPages
-    capEstimate = pageLimit
+    requestLimit = max(1, min(pageLimit, maxLimit ?? .max))
+    capEstimate = max(1, min(requestLimit, knownCap ?? .max))
   }
 
   private var since: Int64 { filter.since ?? 0 }
@@ -118,7 +138,15 @@ public struct PagerMachine: Hashable, Sendable {
       let current = waiting
       waiting = .none
       if let reason = Self.stallReason(for: outcome) { return stall(reason) }
-      return received(events, outcome: outcome, after: current)
+      if outcome.hints.contains(.auth) { authHinted = true }
+      switch current {
+      case .boundaryWithoutSince(let boundary, let boundaryCount):
+        return boundaryAnswered(events, boundary: boundary, boundaryCount: boundaryCount)
+      case .olderThanSince(let boundary, let boundaryCount):
+        if !events.isEmpty { cutShort(boundary: boundary, count: boundaryCount) }
+        return finish()
+      default: return received(events, outcome: outcome, after: current)
+      }
     }
   }
 
@@ -127,14 +155,13 @@ public struct PagerMachine: Hashable, Sendable {
       switch current {
       case .page(let until): until
       case .confirm(let boundary, _): boundary - 1
-      case .none: upper
+      default: upper
       }
     let inRange = events.filter { $0.createdAt >= since && $0.createdAt <= limitUntil }
     let count = Set(inRange.map(\.id)).count
     let fresh = inRange.filter { seen.insert($0.id).inserted }
     if !fresh.isEmpty { learnCap(after: current) }
     if let freshOldest = fresh.map(\.createdAt).min() { oldest = min(oldest ?? freshOldest, freshOldest) }
-    if outcome.hints.contains(.auth) { authHinted = true }
     if outcome.allFinish, outcome.hints.isDisjoint(with: [.more, .auth]) { return finish() }
     if !fresh.isEmpty {
       previousCount = count
@@ -145,12 +172,38 @@ public struct PagerMachine: Hashable, Sendable {
 
   /// New events arrived that an earlier page could have held: that page was cut short.
   private mutating func learnCap(after current: Waiting) {
-    if let previousCount, previousCount < capEstimate { capEstimate = previousCount }
+    if let previousCount, previousCount < capEstimate { prove(cap: previousCount) }
     if case .confirm(let boundary, let boundaryCount) = current {
       // Older events exist although the boundary page returned only its own second: it was capped there.
-      capEstimate = min(capEstimate, boundaryCount)
-      saturatedSeconds.insert(boundary)
+      cutShort(boundary: boundary, count: boundaryCount)
     }
+  }
+
+  private mutating func prove(cap: Int) {
+    guard cap > 0 else { return }
+    capEstimate = min(capEstimate, cap)
+    provenCap = min(provenCap ?? cap, cap)
+  }
+
+  /// The page of the boundary second returned `count` events while older ones matched: that second was cut.
+  private mutating func cutShort(boundary: Int64, count: Int) {
+    prove(cap: count)
+    saturatedSeconds.insert(boundary)
+  }
+
+  /// The boundary second (`since`) asked again without `since`. Events below it mean the relay had room past the
+  /// second, so the second is whole; otherwise one older event decides.
+  private mutating func boundaryAnswered(_ events: [Event], boundary: Int64, boundaryCount: Int) -> [Command] {
+    let second = events.filter { $0.createdAt == boundary }
+    let fresh = second.filter { seen.insert($0.id).inserted }
+    if !fresh.isEmpty { prove(cap: boundaryCount) }
+    if events.contains(where: { $0.createdAt < boundary }) { return finish() }
+    let count = Set(second.map(\.id)).count
+    if count >= capEstimate {
+      saturatedSeconds.insert(boundary)
+      return finish()
+    }
+    return request(until: boundary - 1, waiting: .olderThanSince(boundary: boundary, boundaryCount: count))
   }
 
   private mutating func nothingNew(count: Int, hints: Set<EOSEHint>, after current: Waiting) -> [Command] {
@@ -164,8 +217,11 @@ public struct PagerMachine: Hashable, Sendable {
     if hints.contains(.more) { return stall(.relayHasMore) }
     guard case .page(let until) = current else { return finish() }
     let boundary = oldest ?? until
-    guard boundary > since else { return finish() }
-    return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
+    if boundary > since {
+      return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
+    }
+    guard count > 0 else { return finish() }
+    return request(until: boundary, waiting: .boundaryWithoutSince(boundary: boundary, boundaryCount: count))
   }
 
   private mutating func next(until: Int64) -> [Command] {
@@ -178,7 +234,14 @@ public struct PagerMachine: Hashable, Sendable {
     waiting = next
     var page = filter
     page.until = until
-    page.limit = pageLimit
+    page.limit = requestLimit
+    switch next {
+    case .boundaryWithoutSince: page.since = nil
+    case .olderThanSince:
+      page.since = nil
+      page.limit = 1
+    default: break
+    }
     return [.fetch(page)]
   }
 
@@ -208,5 +271,29 @@ public struct PagerMachine: Hashable, Sendable {
       }
     }
     return outcome.ends.isEmpty ? .refused("no answer") : nil
+  }
+}
+
+/// Page caps relays were shown to cut at (`PagerMachine.provenCap`), kept in memory per relay so a later pager starts
+/// from them. An entry lives `LearnedLimits.lifetime` from when it was last lowered.
+public struct ObservedPageCaps: Hashable, Sendable {
+  struct Entry: Hashable, Sendable {
+    var cap: Int
+    var at: Instant
+  }
+
+  private var entries: [RelayURL: Entry] = [:]
+
+  public init() {}
+
+  /// Keeps the smallest cap seen within the lifetime.
+  public mutating func record(_ cap: Int, relay: RelayURL, at now: Instant) {
+    if let entry = entries[relay], now - entry.at < LearnedLimits.lifetime, entry.cap <= cap { return }
+    entries[relay] = Entry(cap: cap, at: now)
+  }
+
+  public func cap(relay: RelayURL, now: Instant) -> Int? {
+    guard let entry = entries[relay], now - entry.at < LearnedLimits.lifetime else { return nil }
+    return entry.cap
   }
 }
