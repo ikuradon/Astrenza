@@ -148,8 +148,9 @@ struct G1cReplayTests {
 
   /// B3: the standard 60 Hz 3x fling (decay 0.998). A batch is tagged on sample 40 for the row directly
   /// above the anchor; the row presents +2 pt on sample 43, compensated -2 pt so the held post stays on
-  /// its trajectory. With `hold`, the content then holds for sample 44 and catches up on 45.
-  private func stallAfterPresentation(hold: Bool, change: Bool = true) -> (ProbePhaseResult, Int) {
+  /// its trajectory. With `hold`, the content then holds for sample 44 and catches up on 45. `lateMs`
+  /// delays sample 44's timestamp (a late callback on the stalled frame, G1d).
+  private func stallAfterPresentation(hold: Bool, change: Bool = true, lateMs: Double = 0) -> (ProbePhaseResult, Int) {
     var built = TestGesture().build()
     let samples = TestList.samples(built.frames, scroll: true)
     let grown = (samples[43].topAnchor.map { TestList.order(of: $0.rowID) } ?? 0) - 1
@@ -161,9 +162,10 @@ struct G1cReplayTests {
       }
     }
     if hold { built.frames[44].top = built.frames[43].top }
+    var presented = TestList.samples(built.frames, scroll: true)
+    presented[44].timestamp += lateMs / 1_000
     let record = TestList.record(
-      .fling, TestList.samples(built.frames, scroll: true), gesture: built.gesture, liftIndex: built.liftIndex,
-      decay: 0.998)
+      .fling, presented, gesture: built.gesture, liftIndex: built.liftIndex, decay: 0.998)
     return (TestList.evaluate(record), grown)
   }
 
@@ -184,6 +186,21 @@ struct G1cReplayTests {
     let (runner, _) = stallAfterPresentation(hold: true, change: false)
     #expect(runner.stalledSamples.contains(44) && runner.unexcusedStalls.isEmpty)
     #expect(runner.passed, "\(runner.failures)")
+  }
+
+  /// G1d: the same stall on a late callback (+9 ms on sample 44, no frame missing). The late window must
+  /// not excuse it: it fails on the trajectory, and no reported unexcused stall is among the excused
+  /// samples. The late frame without the stall still passes.
+  @Test func reviewReplayLateStallAfterObservedPresentationNeverPasses() {
+    let (replay, _) = stallAfterPresentation(hold: true, lateMs: 9)
+    #expect(replay.unexcusedStalls == [44], "\(replay.unexcusedStalls)")
+    #expect(!replay.excusedSamples.contains(44), "\(replay.excusedSamples)")
+    #expect(replay.verdict == .failed, "max \(replay.maxDeviation)")
+    #expect(replay.failures.contains { $0.sampleIndex == 44 }, "\(replay.failures)")
+    #expect(Set(replay.excusedSamples).isDisjoint(with: replay.unexcusedStalls))
+    let (late, _) = stallAfterPresentation(hold: false, lateMs: 9)
+    #expect(late.unexcusedStalls.isEmpty)
+    #expect(late.verdict != .failed, "late frame without a stall: \(late.failures)")
   }
 
   /// B3: the stall predictor ignores motion in mutation windows and at observed changes. Slow clean

@@ -25,6 +25,9 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   /// phase cannot be judged frame by frame.
   case tooManyExcusedSamples(excused: Int, judged: Int)
   case decelerationDidNotFinish
+  /// Fling: a stall right after an observed presentation change was judged inside a hitch window. The
+  /// judge never excuses such a stall; this guards that invariant.
+  case postChangeStallExcused
   case missingDecayFactor
   case anchorNeverAppeared
   case restoreAppearedAtWrongPosition(points: Double)

@@ -21,6 +21,13 @@ The workload evidence of each mandatory step is required independently of what t
 request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
 phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
 height change visible in those samples, and the secondary anchor held where the step holds one.
+
+The verdict's raw evidence is required too: every measured phase (scenario and cold restore) dumps one
+sample per counted sample, with strictly increasing frame identities that account for the claimed frame
+coverage, and every sample carries rows and top-anchor geometry (a restore may start with blank frames).
+Static phases are re-judged from those samples (the pinned anchor stays within 1 pt), and each cold restore
+is re-judged against the checkpoint the probe report saved for its seed: every presented sample shows the
+saved row, unclipped, at its own ruler plus the saved offset.
 """
 import argparse
 import json
@@ -174,6 +181,106 @@ def check_evidence(seed, phase, step, problems):
             problems.append(f"{step} evidence: a dumped sample holds no secondary anchor")
 
 
+THRESHOLD = 1.0
+# Steps whose pinned top anchor must not move (`ProbePhaseKind` static phases).
+STATIC_KINDS = {"idle", "resolves", "topInserts", "expandBelowAnchor", "gapLoad", "dynamicType", "mute"}
+
+
+def usable_anchor(sample):
+    """The sample's top anchor when it carries the geometry the verdict uses (row, position, height)."""
+    anchor = sample.get("topAnchor") or {}
+    if raw_id(anchor.get("rowID")) is None or not isinstance(anchor.get("minY"), (int, float)):
+        return None
+    if not isinstance(anchor.get("height"), (int, float)) or anchor["height"] <= 0:
+        return None
+    return anchor
+
+
+def check_samples(phase, step, problems, blank_prefix=False):
+    """The phase's dumped samples: one per counted sample, unique frames in order that account for the
+    claimed coverage, and each with the rows and top-anchor geometry the verdict was computed from (a
+    restore may start with blank frames before the list presents content: `blank_prefix`). Returns the
+    samples with usable geometry, or None."""
+    samples = phase.get("samples")
+    if not isinstance(samples, list) or not samples or len(samples) != phase.get("sampleCount"):
+        problems.append(f"{step} has no dumped samples matching its sample count")
+        return None
+    frames = [sample.get("frame") for sample in samples]
+    if any(not isinstance(frame, int) for frame in frames) or any(b <= a for a, b in zip(frames, frames[1:])):
+        problems.append(f"{step} dumped samples have no strictly increasing frame identities")
+        return None
+    if len(frames) < (phase.get("coveredFrames") or 0) or (phase.get("coveredFrames") or 0) < (
+            phase.get("expectedFrames") or 1):
+        problems.append(f"{step} claims {phase.get('coveredFrames')}/{phase.get('expectedFrames')} covered frames "
+                        f"but dumps {len(frames)} sampled frames")
+    usable = []
+    presented = not blank_prefix
+    for index, sample in enumerate(samples):
+        anchor = usable_anchor(sample)
+        rows = sample.get("rows")
+        if not presented:
+            shows = anchor is not None or any(row.get("visible") for row in rows or [])
+            if not shows:
+                continue
+            presented = True
+        if anchor is None or not isinstance(rows, list) or not rows:
+            problems.append(f"{step} sample {index} has no rows or no top-anchor geometry")
+            return None
+        usable.append(sample)
+    if not usable:
+        problems.append(f"{step} no dumped sample presents the timeline")
+        return None
+    return usable
+
+
+def check_static_geometry(phase, step, problems):
+    """A static phase: the pinned top anchor, re-read from the dumped samples, never moves more than the
+    threshold from its first observed position."""
+    samples = check_samples(phase, step, problems)
+    if not samples or phase.get("kind") not in STATIC_KINDS:
+        return
+    pinned = raw_id(samples[0]["topAnchor"]["rowID"])
+    start = samples[0]["topAnchor"]["minY"]
+    for index, sample in enumerate(samples):
+        anchor = sample["topAnchor"]
+        if raw_id(anchor["rowID"]) != pinned:
+            problems.append(f"{step} sample {index}: top anchor {raw_id(anchor['rowID'])} is not the pinned {pinned}")
+            return
+        if abs(anchor["minY"] - start) > THRESHOLD:
+            problems.append(f"{step} sample {index}: pinned anchor moved {abs(anchor['minY'] - start):.3f} pt "
+                            f"in the dumped samples")
+            return
+
+
+def check_restore_geometry(phase, checkpoint, label, problems):
+    """Re-judges a cold restore from its dumped samples: blank frames may come first; the first sample that
+    presents content and every later one shows the saved row at its own ruler plus the saved offset."""
+    samples = check_samples(phase, label, problems, blank_prefix=True)
+    if not samples:
+        return
+    saved = raw_id((checkpoint or {}).get("rowID"))
+    offset = (checkpoint or {}).get("offset")
+    if saved is None or not isinstance(offset, (int, float)):
+        problems.append(f"{label} carries no saved checkpoint to judge the restore against")
+        return
+    for index, sample in enumerate(samples):
+        anchor = sample["topAnchor"]
+        ruler = sample.get("rulerY")
+        if raw_id(anchor["rowID"]) != saved:
+            problems.append(f"{label}: presented sample {index} shows {raw_id(anchor['rowID'])}, not the saved {saved}")
+            return
+        if anchor.get("hiddenByClipping"):
+            problems.append(f"{label}: presented sample {index} shows the saved row clipped")
+            return
+        if not isinstance(ruler, (int, float)):
+            problems.append(f"{label}: presented sample {index} has no contemporaneous ruler")
+            return
+        if abs(anchor["minY"] - (ruler + offset)) > THRESHOLD:
+            problems.append(f"{label}: presented sample {index} is {abs(anchor['minY'] - (ruler + offset)):.3f} pt "
+                            f"from the saved position")
+            return
+
+
 def seed_list(text):
     seeds = []
     for part in text.split(","):
@@ -202,6 +309,8 @@ def check_seed(seed, problems):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
     if not seed.get("restorePending"):
         problems.append(f"{label} saved no relaunch checkpoint")
+    if raw_id((seed.get("checkpoint") or {}).get("rowID")) is None:
+        problems.append(f"{label} reports no saved checkpoint")
     if seed.get("plannedPhases") != EXPECTED_PHASES:
         problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the full scenario")
     measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
@@ -214,13 +323,15 @@ def check_seed(seed, problems):
                 problems.append(f"{step} checkpoint not saved")
             continue
         check_measured(phase, step, problems)
+        check_static_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
         if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
             problems.append(f"{step} interaction not delivered or not measured")
 
 
-def check_restore(report, implementation, problems):
-    """One cold restore launch; returns its seed number, or None when it is not one."""
+def check_restore(report, implementation, problems, saved=None):
+    """One cold restore launch; returns its seed number, or None when it is not one. `saved`: the
+    checkpoint the probe report recorded for each seed."""
     seeds = report.get("seeds", [])
     if report.get("implementation") != implementation or len(seeds) != 1:
         problems.append("a restore report is not a single-seed launch of this implementation")
@@ -238,8 +349,16 @@ def check_restore(report, implementation, problems):
     phases = seed.get("phases", [])
     if [(phase.get("stepIndex"), phase.get("kind")) for phase in phases] != [(RESTORE_STEP, "relaunchRestore")]:
         problems.append(f"{label} has no measured relaunchRestore phase")
+    checkpoint = seed.get("checkpoint")
+    expected = (saved or {}).get(seed.get("seed"))
+    if expected is not None and (
+            raw_id((checkpoint or {}).get("rowID")) != raw_id(expected.get("rowID"))
+            or abs(((checkpoint or {}).get("offset") or 0) - (expected.get("offset") or 0)) > 1e-6
+            or not isinstance((checkpoint or {}).get("offset"), (int, float))):
+        problems.append(f"{label} restored checkpoint {checkpoint} differs from the saved one {expected}")
     for phase in phases:
         check_measured(phase, label, problems)
+        check_restore_geometry(phase, checkpoint, label, problems)
     return seed.get("seed")
 
 
@@ -270,8 +389,9 @@ def strict_candidate(implementation, seeds, reports):
     for seed in probe.get("seeds", []):
         check_seed(seed, problems)
     restored = []
+    saved = {seed.get("seed"): seed.get("checkpoint") for seed in probe.get("seeds", []) if seed.get("checkpoint")}
     for report in restores:
-        seed = check_restore(report, implementation, problems)
+        seed = check_restore(report, implementation, problems, saved)
         if seed is not None:
             restored.append(seed)
     duplicates = sorted({seed for seed in restored if restored.count(seed) > 1})

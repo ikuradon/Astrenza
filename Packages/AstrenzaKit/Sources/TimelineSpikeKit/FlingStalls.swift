@@ -5,7 +5,8 @@ extension FlingJudge {
   /// Excused samples of a fling from its origin on (`from`): each late sample by interval, and each stall
   /// (`stalled`), with the next `windowLength - 1` samples. A stall is treated like a late frame: the
   /// scroll view's deceleration skipped a frame and advances twice in the next. Windows chain. A stall
-  /// right after an observed presentation change opens no window (`nonExcusableStalls`).
+  /// right after an observed presentation change opens no window and is never excused, even when it is
+  /// late or falls in another window (`nonExcusableStalls`): it is judged against the trajectory.
   static func excusedSamples(
     samples: [ProbeSample], chain: AnchorChain, from lift: Int, windows: MutationWindows
   ) -> [Bool] {
@@ -17,6 +18,7 @@ extension FlingJudge {
     where !nonExcusable.contains(index) {
       for window in index..<min(index + windowLength, samples.count) { excused[window] = true }
     }
+    for index in nonExcusable { excused[index] = false }
     excused[lift] = false
     return excused
   }

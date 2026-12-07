@@ -132,17 +132,17 @@ How the plan meets it:
 | Avatar and name line | Fixed height; placeholder avatar circle and a name skeleton of the same height. The npub short form is shown until kind 0 arrives | No |
 | NIP-05 badge | Fixed slot on the name line, empty until verified | No |
 | Reply context ("replying to @name") | One fixed line; shows the short npub until the parent author's kind 0 arrives, then truncates the name to fit | No |
-| Repost (kind 6/16) whose target is not yet stored | Fixed-height "reposted note" placeholder, clamped like a quote card; the alternative of holding the row back until the target resolves is PROPOSED, pending owner | No |
+| Repost (kind 6/16) whose target is not yet stored | Fixed-height "reposted note" placeholder, clamped like a quote card (owner decision 2026-12-07; the row is not held back until the target resolves) | No |
 | Text body | Laid out from the event content at once. Custom emoji (NIP-30) render in a fixed box sized to the line height, so the line height does not change when the image loads | Only when "show more" expands it, which the user starts |
 | Inline `nostr:npub`/`nprofile` mentions | Shown as `@` plus the short npub; when kind 0 arrives, the display name is truncated to the same width, so lines do not rewrap | No |
 | Inline `nostr:note`/`nevent`/`naddr` references | Rendered as the same fixed-height quote card (row below), at most one card per post; further references stay inline links | No |
 | Content warning (NIP-36) | Known from the event's own tags, so the collapsed cover is laid out at once | Only when the user reveals it |
-| Images and video | Single item: box sized from the NIP-92 `imeta` `dim`; without `dim`, a fixed aspect (proposed 16:9 for video, 4:3 for images; PROPOSED, pending owner) with the media cropped to fit (aspect-fill) | No; a loaded image never changes the box |
-| Several images (gallery) | Fixed grid box (layout by item count, PROPOSED, pending owner), cells crop to fit | No |
+| Images and video | Single item: box sized from the NIP-92 `imeta` `dim`; without `dim`, a fixed aspect (16:9 for video, 4:3 for images; owner decision 2026-12-07) with the media cropped to fit (aspect-fill) | No; a loaded image never changes the box |
+| Several images (gallery) | Fixed grid box by item count: 2:1 for two, 3:2 for three, 1:1 for four or more (owner decision 2026-12-07; recheck with real content), cells crop to fit | No |
 | Link preview | Fixed-height card placeholder shown as soon as a URL is detected; a failed fetch keeps the card with the bare URL | No |
 | Quoted or referenced note | Fixed-height quote card placeholder; the resolved quote is clamped to that height with a "show more". If the quoted author turns out to be muted, the card keeps its size and shows "muted quote" | No |
 | Reaction / repost / zap counts | Fixed-height action bar always present; counts change text only | No |
-| Mute evaluation | Done before a row is first shown (ingest + materialiser), never after | A row is never added or removed for mute reasons while it is visible; a mute added by the user collapses rows only on the next refresh, or keeps the rows' size and dims them (PROPOSED, pending owner) |
+| Mute evaluation | Done before a row is first shown (ingest + materialiser), never after | A row is never added or removed for mute reasons while it is visible; a mute added by the user dims the affected rows at once at the same size, and collapses them on the next refresh (owner decision 2026-12-07) |
 
 Rule: every row's height is known when it is first shown, except for growth the user starts. Anything else that would grow a row (late image `dim`, a longer quote) is clamped to the reserved box. Growth that is still possible (user-started expands, Dynamic Type changes, rotation, a missed case found later) is handled by the anchor rule in (b), never by accepting a jump.
 
@@ -150,7 +150,7 @@ Rule: every row's height is known when it is first shown, except for growth the 
 
 Height changes during a drag or deceleration are the classic failure: changing `contentOffset` during momentum can stop the momentum or jump. The spike must show the chosen implementation compensates without either.
 
-When the user is already at the very top and new posts arrive, the behaviour (keep the anchor and show a "N new" pill, or show the newest posts) is PROPOSED, pending owner; the anchor rule applies whenever the user is not at the top.
+When the user is already at the very top and new posts arrive, the list keeps the anchor and shows an "N new" pill (owner decision 2026-12-07), so the anchor rule applies everywhere.
 
 **(c) Batching.** Resolvers (profiles, NIP-05, previews, quotes, counts) write to the Store. The materialiser combines changes into one snapshot per display frame (or a 100 ms window under load) and applies one diff to the list. Rows off screen are measured before they scroll into view (prefetch). No row changes height in the middle of a scroll gesture unless the anchor compensates in that same frame.
 
