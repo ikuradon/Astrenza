@@ -112,6 +112,22 @@ struct SessionTests {
     #expect(session.auth.context.isOwnRelay)
   }
 
+  @Test func theAuthTimeoutsAreConfigured() {
+    var session = RelaySession(
+      relay: Self.relay, policy: .keep, auth: AuthContext(isOwnRelay: true, hasSigner: true),
+      random: SeededRandom(seed: 1), authConfig: AuthConfig(timeout: .seconds(7), signingTimeout: .seconds(40)))
+    _ = session.handle(.foreground, now: .zero)
+    _ = session.handle(.opened, now: .zero)
+    _ = session.handle(.submit(RequestSpec(id: RequestID("a"), mode: .fetch, filters: [Self.filter])), now: .zero)
+    // A refusal before any challenge waits for one with the relay timeout ...
+    let refused = session.handle(
+      .received(.closed(subscriptionID: "rc-f1", reason: RelayReason("auth-required: x"))), now: .seconds(1))
+    #expect(refused.contains(.schedule(.auth, at: .seconds(8))))
+    // ... and the signer gets the signing timeout.
+    let challenged = session.handle(.received(.auth(challenge: "c")), now: .seconds(2))
+    #expect(challenged.contains(.schedule(.auth, at: .seconds(42))))
+  }
+
   @Test func aReadOnlyAccountReportsTheRouteAndEndsTheRequest() {
     var session = Self.session(signer: false)
     _ = session.handle(.foreground, now: .zero)

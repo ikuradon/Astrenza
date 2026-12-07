@@ -23,6 +23,19 @@ public struct AuthContext: Hashable, Sendable {
   }
 }
 
+/// How long an AUTH round may wait before the messages it holds end.
+public struct AuthConfig: Hashable, Sendable {
+  /// For a challenge or the relay's OK.
+  public var timeout: Interval
+  /// For the signer (a remote signer may need the user's approval).
+  public var signingTimeout: Interval
+
+  public init(timeout: Interval = .seconds(30), signingTimeout: Interval = .seconds(120)) {
+    self.timeout = timeout
+    self.signingTimeout = signingTimeout
+  }
+}
+
 /// The unsigned NIP-42 event the signer is asked to sign: kind 22242 with the relay and challenge tags.
 public struct AuthTemplate: Hashable, Sendable {
   public static let kind = 22242
@@ -113,13 +126,15 @@ public struct AuthMachine: Hashable, Sendable {
   private var answerOnly = false
   private var timeoutScheduled = false
   /// How long AUTH may wait for a challenge or the relay's OK before the held messages end.
-  public var timeout: Interval = .seconds(30)
+  public var timeout: Interval
   /// How long AUTH may wait for the signer.
-  public var signingTimeout: Interval = .seconds(120)
+  public var signingTimeout: Interval
 
-  public init(relay: RelayURL, context: AuthContext) {
+  public init(relay: RelayURL, context: AuthContext, config: AuthConfig = AuthConfig()) {
     self.relay = relay
     self.context = context
+    timeout = config.timeout
+    signingTimeout = config.signingTimeout
   }
 
   private var permission: AuthAnswer? {

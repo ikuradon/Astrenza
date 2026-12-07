@@ -74,12 +74,13 @@ public struct RelaySession: Hashable, Sendable {
 
   public init(
     relay: RelayURL, policy: ConnectionPolicy, auth context: AuthContext, random: SeededRandom,
-    connectionConfig: ConnectionConfig = ConnectionConfig(), requestConfig: RequestConfig = RequestConfig()
+    connectionConfig: ConnectionConfig = ConnectionConfig(), requestConfig: RequestConfig = RequestConfig(),
+    authConfig: AuthConfig = AuthConfig()
   ) {
     self.relay = relay
     connection = ConnectionMachine(policy: policy, config: connectionConfig, random: random)
     requests = RequestMachine(config: requestConfig)
-    auth = AuthMachine(relay: relay, context: context)
+    auth = AuthMachine(relay: relay, context: context, config: authConfig)
   }
 
   public mutating func handle(_ input: SessionInput, now: Instant) -> [SessionCommand] {
