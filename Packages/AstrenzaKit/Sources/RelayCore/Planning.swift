@@ -30,8 +30,17 @@ public enum RelayClass: String, Hashable, Comparable, Sendable {
   public static func < (lhs: RelayClass, rhs: RelayClass) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// Limits learned from a relay's refusals (decision 0002, "Transport"); persisted per relay by the shell.
+/// Limits learned from a relay's refusals (decision 0002, "Transport"); persisted per relay by the shell. Every entry
+/// except the rate ladder (which resets on the next success) carries the time it was last learned and expires after
+/// `lifetime`, so one odd refusal text cannot pin a relay for good; the concurrency cap expires the same way (the
+/// advertised value is then tried again) rather than probing upward.
 public struct LearnedLimits: Hashable, Sendable {
+  public enum Entry: Hashable, Sendable {
+    case concurrencyCap
+    case shape(FilterShape)
+    case relayClass(RelayClass)
+  }
+
   /// Concurrent subscriptions the relay accepted before it refused with "too many subscriptions".
   public var concurrencyCap: Int?
   /// Steps on the rate ladder per message type (`REQ`, `EVENT`, `COUNT`).
@@ -39,8 +48,39 @@ public struct LearnedLimits: Hashable, Sendable {
   /// How often the relay closed a request of each filter shape for a reason other than AUTH or rate.
   public var refusedShapes: [FilterShape: Int] = [:]
   public var classes: Set<RelayClass> = []
+  /// When each entry was last learned.
+  public var learnedAt: [Entry: Instant] = [:]
 
   public init() {}
+
+  /// Every entry, whether or not it has a time.
+  var entries: [Entry] {
+    (concurrencyCap == nil ? [] : [.concurrencyCap]) + refusedShapes.keys.map { .shape($0) }
+      + classes.map { .relayClass($0) }
+  }
+
+  /// Entries learned `lifetime` ago or earlier removed; nil when none had expired.
+  public func expired(at now: Instant) -> LearnedLimits? {
+    let stale = learnedAt.filter { now - $0.value >= Self.lifetime }.keys
+    guard !stale.isEmpty else { return nil }
+    var fresh = self
+    for entry in stale { fresh.forget(entry) }
+    return fresh
+  }
+
+  /// Entries restored without a time start their lifetime now.
+  public mutating func stampUndated(at now: Instant) {
+    for entry in entries where learnedAt[entry] == nil { learnedAt[entry] = now }
+  }
+
+  public mutating func forget(_ entry: Entry) {
+    learnedAt[entry] = nil
+    switch entry {
+    case .concurrencyCap: concurrencyCap = nil
+    case .shape(let shape): refusedShapes[shape] = nil
+    case .relayClass(let relayClass): classes.remove(relayClass)
+    }
+  }
 
   /// How long a learned entry holds before the relay gets another chance.
   public static let lifetime = Interval.hours(24 * 7)

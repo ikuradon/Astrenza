@@ -79,6 +79,7 @@ public struct RequestMachine: Hashable, Sendable {
 
   public mutating func handle(_ input: RequestInput, now: Instant) -> [RequestCommand] {
     var commands: [RequestCommand] = []
+    expireLearned(now: now, &commands)
     switch input {
     case .submit, .cancel, .publish, .probe: caller(input, &commands)
     case .connected: connected = true
@@ -86,7 +87,7 @@ public struct RequestMachine: Hashable, Sendable {
     case .received(let message): received(message, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
     case .information(let information): self.information = information
-    case .restoreLearned(let learned): self.learned = learned
+    case .restoreLearned(let learned): restore(learned, now: now)
     case .replayAfterAuth: replayAfterAuth()
     case .failAwaitingAuth(let reason): failAwaitingAuth(reason: reason, &commands)
     }

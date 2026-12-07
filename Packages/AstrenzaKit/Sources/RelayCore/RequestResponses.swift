@@ -50,6 +50,7 @@ extension RequestMachine {
     subscriptions[id]?.eoseReceived = true
     commands.append(.cancel(.eoseIdle(subscriptionID: id)))
     resetRateLevel(subscription.operation.rawValue, &commands)
+    shapesServed(subscription, &commands)
     if subscription.mode == .stream {
       commands.append(.caughtUp(subscription.request, .eose(hints: hints)))
     } else {
@@ -90,7 +91,7 @@ extension RequestMachine {
         concurrencyRefused(id, activeBefore: activeBefore, endAs: .closed(reason), now: now, &commands)
       } else {
         commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
-        learnRefusal(of: subscription, reason: reason.raw, &commands)
+        learnRefusal(of: subscription, reason: reason, now: now, &commands)
         end(id, .closed(reason), &commands)
       }
     }
@@ -173,7 +174,10 @@ enum RefusalText {
 
   static func relayClass(_ text: String) -> RelayClass? {
     let text = text.lowercased()
-    if text.contains("search") && (text.contains("only") || text.contains("required")) { return .searchOnly }
+    let searchOnly = [
+      "search-only", "search only", "only search", "only nip-50", "search queries only", "requires search",
+    ]
+    if searchOnly.contains(where: text.contains) { return .searchOnly }
     if text.contains("write-only") || text.contains("write only") || text.contains("writeonly")
       || text.contains("does not serve reads") || text.contains("reads are not")
     {

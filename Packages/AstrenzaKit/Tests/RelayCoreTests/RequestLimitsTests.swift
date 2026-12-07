@@ -155,4 +155,65 @@ struct RequestLimitsTests {
     #expect(RequestHarness.finished(closed).keys.sorted() == [RequestID("a"), RequestID("b")])
     #expect(RequestHarness.sent(closed).isEmpty)
   }
+
+  static func refuse(_ harness: inout RequestHarness, _ name: String, _ text: String) {
+    harness.send(RequestMachineTests.fetch(name))
+    let id = RequestHarness.reqIDs(harness.commands).last ?? ""
+    harness.receive(.closed(subscriptionID: id, reason: RelayReason(text)))
+  }
+
+  @Test func errorClosesDoNotCountAgainstAShape() {
+    var harness = RequestHarness()
+    for round in 1...4 { Self.refuse(&harness, "e\(round)", "error: shutting down idle subscription") }
+    #expect(harness.machine.learned.refusedShapes.isEmpty)
+    #expect(RequestHarness.reqIDs(harness.send(RequestMachineTests.fetch("next"))).count == 1)
+  }
+
+  @Test func anEOSEForTheShapeResetsItsRefusals() {
+    var harness = RequestHarness()
+    Self.refuse(&harness, "r1", "blocked: busy")
+    Self.refuse(&harness, "r2", "blocked: busy")
+    harness.send(RequestMachineTests.fetch("ok"))
+    harness.receive(.eose(subscriptionID: RequestHarness.reqIDs(harness.commands).last ?? "", hints: nil))
+    #expect(harness.machine.learned.refusedShapes.isEmpty)
+    Self.refuse(&harness, "r3", "blocked: busy")
+    Self.refuse(&harness, "r4", "blocked: busy")
+    #expect(RequestHarness.reqIDs(harness.send(RequestMachineTests.fetch("still"))).count == 1)
+  }
+
+  @Test(
+    arguments: [
+      ("unsupported: search is not supported, only ids and authors", nil),
+      ("restricted: this is a search-only relay", RelayClass.searchOnly),
+      ("restricted: only NIP-50 search queries are served", RelayClass.searchOnly),
+      ("restricted: this relay is write-only", RelayClass.writeOnly),
+      ("blocked: only paying members may read", nil),
+    ] as [(String, RelayClass?)])
+  func relayClassesNeedExplicitWording(_ text: String, _ expected: RelayClass?) {
+    #expect(RefusalText.relayClass(text) == expected)
+  }
+
+  @Test func learnedEntriesExpire() {
+    var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 4))
+    for round in 1...3 { Self.refuse(&harness, "r\(round)", "blocked: filter too broad") }
+    for name in ["a", "b", "c"] {
+      harness.send(.submit(RequestSpec(id: RequestID(name), mode: .stream, filters: [Filter(kinds: [7])])))
+    }
+    harness.receive(.closed(subscriptionID: "rc-s6", reason: RelayReason("error: too many subscriptions")))
+    #expect(harness.machine.limits.maxSubscriptions == 2)
+    #expect(harness.machine.learned.isRefused(RequestMachineTests.notes.shape))
+    harness.advance(to: .zero + LearnedLimits.lifetime)
+    let later = harness.send(RequestMachineTests.fetch("later"))
+    #expect(harness.machine.limits.maxSubscriptions == 4)
+    #expect(!harness.machine.learned.isRefused(RequestMachineTests.notes.shape))
+    #expect(later.contains { if case .persistLearned = $0 { true } else { false } })
+  }
+
+  @Test func restoredEntriesWithoutATimeStartTheirLifetimeOnRestore() {
+    var harness = RequestHarness()
+    var learned = LearnedLimits()
+    learned.classes = [.writeOnly]
+    harness.send(.restoreLearned(learned))
+    #expect(harness.machine.learned.learnedAt[.relayClass(.writeOnly)] == .zero)
+  }
 }

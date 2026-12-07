@@ -4,10 +4,22 @@ import NostrKit
 // Limits learned from refusals (decision 0002, "Transport"): the concurrency ladder, the rate ladder, the per-filter
 // memory and relay classes. Every change is emitted as `persistLearned`.
 extension RequestMachine {
-  mutating func lowerConcurrencyCap(to cap: Int, _ commands: inout [RequestCommand]) {
+  mutating func expireLearned(now: Instant, _ commands: inout [RequestCommand]) {
+    guard let fresh = learned.expired(at: now) else { return }
+    learned = fresh
+    commands.append(.persistLearned(learned))
+  }
+
+  mutating func restore(_ learned: LearnedLimits, now: Instant) {
+    self.learned = learned
+    self.learned.stampUndated(at: now)
+  }
+
+  mutating func lowerConcurrencyCap(to cap: Int, now: Instant, _ commands: inout [RequestCommand]) {
     let cap = max(1, cap)
     guard cap < limits.maxSubscriptions else { return }
     learned.concurrencyCap = cap
+    learned.learnedAt[.concurrencyCap] = now
     commands.append(.diagnostic(.concurrencyCapLearned(cap)))
     commands.append(.persistLearned(learned))
   }
@@ -17,7 +29,7 @@ extension RequestMachine {
   mutating func concurrencyRefused(
     _ id: String, activeBefore: Int, endAs ending: ChunkEnd, now: Instant, _ commands: inout [RequestCommand]
   ) {
-    lowerConcurrencyCap(to: activeBefore - 1, &commands)
+    lowerConcurrencyCap(to: activeBefore - 1, now: now, &commands)
     let refusals = (subscriptions[id]?.concurrencyRefusals ?? 0) + 1
     guard refusals < config.concurrencyRefusalLimit else {
       commands.append(.diagnostic(.closed(subscriptionID: id, RelayReason("concurrency refused \(refusals) times"))))
@@ -53,17 +65,22 @@ extension RequestMachine {
   }
 
   /// A refusal that is not AUTH, rate or concurrency: remember the filter shapes (a shape closed often is not sent
-  /// again) and a relay class if the text names one (read requests then leave this relay).
-  mutating func learnRefusal(of subscription: Subscription, reason: String, _ commands: inout [RequestCommand]) {
-    for shape in Set(subscription.filters.map(\.shape)).sorted() {
+  /// again; `error:` is the relay's own trouble and does not count) and a relay class if the text names one (read
+  /// requests then leave this relay).
+  mutating func learnRefusal(
+    of subscription: Subscription, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
+  ) {
+    for shape in Set(subscription.filters.map(\.shape)).sorted() where reason.prefix != .error {
       let count = learned.refusedShapes[shape, default: 0] + 1
       learned.refusedShapes[shape] = count
+      learned.learnedAt[.shape(shape)] = now
       if count == LearnedLimits.refusedShapeThreshold {
         commands.append(.diagnostic(.filterShapeRefused(shape, count: count)))
       }
     }
-    if let relayClass = RefusalText.relayClass(reason), !learned.classes.contains(relayClass) {
+    if let relayClass = RefusalText.relayClass(reason.raw), !learned.classes.contains(relayClass) {
       learned.classes.insert(relayClass)
+      learned.learnedAt[.relayClass(relayClass)] = now
       commands.append(.diagnostic(.relayClassLearned(relayClass)))
       // Read requests still waiting leave this relay.
       let queued = subscriptions.values.filter { if case .queued = $0.phase { true } else { false } }
@@ -71,6 +88,14 @@ extension RequestMachine {
         end(waiting.id, .refused("relay is \(relayClass.rawValue)"), &commands)
       }
     }
+    commands.append(.persistLearned(learned))
+  }
+
+  /// The relay answered a subscription in full: its shapes are served after all.
+  mutating func shapesServed(_ subscription: Subscription, _ commands: inout [RequestCommand]) {
+    let served = Set(subscription.filters.map(\.shape)).filter { learned.refusedShapes[$0] != nil }
+    guard !served.isEmpty else { return }
+    for shape in served { learned.forget(.shape(shape)) }
     commands.append(.persistLearned(learned))
   }
 }
