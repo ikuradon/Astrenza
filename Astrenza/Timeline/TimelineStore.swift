@@ -87,6 +87,9 @@ final class TimelineStore {
   @ObservationIgnored private var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var activated: Set<TimelineRowID> = []
+  /// Authors muted so far: rows by them that arrive later (a top insert or gap fill, also one held while the mute
+  /// applied) are dimmed when they are inserted.
+  @ObservationIgnored private var mutedAuthors: Set<Int> = []
   @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
   /// Changes the list holds, in the order they were held (`TimelineStore+GrowthHold`).
   @ObservationIgnored var heldGrowth: [HeldGrowth] = []
@@ -319,6 +322,7 @@ final class TimelineStore {
       builder.updated.insert(id)
       builder.heightChanges[id] = .some(nil)
     case .muteAuthor(let authorID):
+      mutedAuthors.insert(authorID)
       for model in rows where model.event.author.id == authorID {
         model.update { $0.isDimmedByMute = true }
         builder.updated.insert(model.id)
@@ -331,6 +335,7 @@ final class TimelineStore {
   private func register(_ models: [TimelineRowModel], _ builder: inout BatchBuilder) {
     rebuildIndex()
     for model in models {
+      if mutedAuthors.contains(model.event.author.id) { model.update { $0.isDimmedByMute = true } }
       builder.inserted.append(model.id)
       activate(model.id)
     }
@@ -382,19 +387,5 @@ private struct BatchBuilder {
     case .some(.none): break
     case .none: heightChanges[id] = .some(points)
     }
-  }
-}
-
-/// `CADisplayLink` needs an Objective-C target; this one forwards to a closure.
-@MainActor
-private final class DisplayLinkTarget: NSObject {
-  private let handler: @MainActor (CADisplayLink) -> Void
-
-  init(handler: @escaping @MainActor (CADisplayLink) -> Void) {
-    self.handler = handler
-  }
-
-  @objc func step(_ link: CADisplayLink) {
-    handler(link)
   }
 }

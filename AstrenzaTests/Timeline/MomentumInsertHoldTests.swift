@@ -85,6 +85,43 @@ struct MomentumInsertHoldTests {
     #expect(store.holdLog.held == 0)
   }
 
+  /// A mute that arrives while a top insert and a gap load are held (decision 0002, M2b-6a/M4): the rows they
+  /// insert at the release are dimmed when their author is the muted one, like the rows already shown.
+  @Test func muteWhileAnInsertIsHeldDimsTheHeldRows() throws {
+    let store = makeStore()
+    let hold = FakeHold()
+    store.growthHold = hold
+    var batches: [TimelineApplyBatch] = []
+    store.addApplyObserver { batches.append($0) }
+    let gap = try #require(store.gapID)
+    // The rows the insert and the gap fill will create (each id prefix has its own seeded stream).
+    var upcoming = SyntheticTimeline(seed: 5, count: 200)
+    let inserted = upcoming.topInserts.makeEvents(count: 20)
+    let filled = upcoming.gapFill.makeEvents(count: 20)
+    let author = try #require(inserted.first?.author.id)
+    hold.decelerating = true
+    store.tick(now: store.currentTime + 0.016)
+    store.enqueue(.insertAtTop(count: 20), request: 1)
+    store.enqueue(.loadGap(gap, count: 20), request: 2)
+    store.tick(now: store.currentTime + 0.016)
+    store.enqueue(.muteAuthor(authorID: author), request: 3)
+    store.tick(now: store.currentTime + 0.016)
+    #expect(batches.map(\.requestIDs) == [[3]] && store.heldGrowthCount == 2, "the mute waited or the insert did not")
+    hold.decelerating = false
+    store.tick(now: store.currentTime + 0.016)
+    #expect(batches.map(\.requestIDs) == [[3], [1, 2]])
+    let arrived = Set((inserted + filled).map(\.id))
+    let byAuthor = store.rows.filter { arrived.contains($0.id) && $0.event.author.id == author }
+    let others = store.rows.filter { arrived.contains($0.id) && $0.event.author.id != author }
+    let heldDimmed = byAuthor.allSatisfy { $0.state.isDimmedByMute }
+    let othersDimmed = others.contains { $0.state.isDimmedByMute }
+    let allDimmed = store.rows.filter { $0.event.author.id == author }.allSatisfy { $0.state.isDimmedByMute }
+    #expect(!byAuthor.isEmpty, "no inserted row by the muted author")
+    #expect(heldDimmed, "a held row by the muted author is not dimmed")
+    #expect(!othersDimmed, "a row by another author is dimmed")
+    #expect(allDimmed, "a row by the muted author is not dimmed")
+  }
+
   /// Mute changes no layout: it applies at once during a momentum.
   @Test func muteIsNotHeld() {
     let store = makeStore()
