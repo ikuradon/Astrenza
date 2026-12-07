@@ -49,10 +49,16 @@ extension CollectionTimelineController: TimelineGrowthHold {
   /// view's bounds, which reach under the bars).
   static let growthHoldMargin: CGFloat = 50
 
-  func pollMomentum() -> GrowthHoldRelease? {
+  /// The scroll state the hold reads, in one place: the scroll view's deceleration and touch, polled (not
+  /// taken from the delegate: `isDecelerating` is the state UIKit scrolls with). Nil without a list.
+  var scrollMotion: (decelerating: Bool, tracking: Bool)? {
     guard let collectionView else { return nil }
-    // Polled, not taken from the delegate: `isDecelerating` is the state UIKit scrolls with.
-    let release = momentum.poll(decelerating: collectionView.isDecelerating, tracking: collectionView.isTracking)
+    return (collectionView.isDecelerating, collectionView.isTracking)
+  }
+
+  func pollMomentum() -> GrowthHoldRelease? {
+    guard let motion = scrollMotion else { return nil }
+    let release = momentum.poll(decelerating: motion.decelerating, tracking: motion.tracking)
     if let release { log("holdRelease", detail: release.rawValue) }
     return release
   }
@@ -66,8 +72,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
   var releasesPerFrame: Bool { momentum.perFrame }
 
   var isDecelerating: Bool {
-    guard let collectionView else { return false }
-    return collectionView.isDecelerating && !collectionView.isTracking
+    guard let motion = scrollMotion else { return false }
+    return motion.decelerating && !motion.tracking
   }
 
   /// The row's layout frame intersects the visible region widened by `growthHoldMargin`.
