@@ -24,18 +24,20 @@ ORDER = {
 }
 
 
-def row(row_id, height=100):
-    return {"rowID": {"rawValue": row_id}, "minY": 120, "height": height, "order": 3, "visible": True}
+def row(row_id, height=100, min_y=120):
+    return {"rowID": {"rawValue": row_id}, "minY": min_y, "height": height, "order": 3, "visible": True}
 
 
 CHECKPOINT = {"rowID": {"rawValue": "e00003"}, "offset": 20, "rulerY": 100}
 
 
 def sample(applied=(), changed=(), height=100, secondary=True):
+    """One dumped sample: the top anchor (and the secondary anchor) with the rows they were read from."""
     entry = {"timestamp": 0, "appliedRequests": list(applied), "changedRows": [{"rawValue": item} for item in changed],
-             "rows": [row("e00003", height)], "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": 100},
-             "rulerY": 100}
+             "rows": [row("e00003", height)],
+             "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": height}, "rulerY": 100}
     if secondary:
+        entry["rows"].append(row("e00009", 100, 500))
         entry["secondaryAnchor"] = {"rowID": {"rawValue": "e00009"}, "minY": 500, "height": 100}
     return entry
 
@@ -82,6 +84,7 @@ def measured_phase(index, kind, ids=None, requested=None):
     }
     for frame, entry in enumerate(samples):
         entry["frame"] = frame
+        entry["timestamp"] = frame / 60
     return phase
 
 
@@ -103,7 +106,8 @@ def seed_report(seed):
 def base_report(mode, seeds, state):
     return {"implementation": IMPL, "scenario": "full", "mode": mode, "timeScale": 1, "interactive": True,
             "plannedSeeds": seeds, "state": state, "seeds": [], "observerOrder": dict(ORDER),
-            "hitchMillisecondsPerSecond": 0, "hitchMeasuredSeconds": 0, "notes": [], "passed": True}
+            "hitchMillisecondsPerSecond": 0, "hitchMeasuredSeconds": 0, "notes": [], "passed": True,
+            "viewport": [100, 100, 800]}
 
 
 def probe_report():
@@ -367,6 +371,144 @@ class StrictCandidateTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1,
                                      strip.__name__)
+
+    # Incomplete evidence (G1e item 2): each replay of the review starts from green() and must fail through
+    # the CLI, as the review ran it.
+
+    def cli_exit(self, reports):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, report in enumerate(reports):
+                path = os.path.join(directory, f"report{index}.json")
+                with open(path, "w") as handle:
+                    json.dump(report, handle)
+                paths.append(path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths)
+
+    def replay_fails(self, change, reason):
+        reports = copy.deepcopy(green())
+        change(reports)
+        self.assertNotEqual(problems(reports), [], reason)
+        self.assertEqual(self.cli_exit(reports), 1, reason)
+
+    def test_cli_runs_green_fixture(self):
+        self.assertEqual(self.cli_exit(green()), 0)
+
+    @staticmethod
+    def fling_samples(reports):
+        return reports[0]["seeds"][0]["phases"][7]["samples"]
+
+    def test_replay_unusable_fling_trajectory_fails(self):
+        """B2.1: seed 1 step 7 without timestamps, with rows [{}], frame identities with holes (100 + 2 *
+        index, summary counters unchanged) and sample 1's top anchor 9 pt off its row."""
+        def no_timestamps(reports):
+            for entry in self.fling_samples(reports):
+                entry.pop("timestamp")
+        def empty_rows(reports):
+            for entry in self.fling_samples(reports):
+                entry["rows"] = [{}]
+        def holes(reports):
+            for index, entry in enumerate(self.fling_samples(reports)):
+                entry["frame"] = 100 + 2 * index
+        def anchor_off_its_row(reports):
+            self.fling_samples(reports)[1]["topAnchor"]["minY"] += 9
+        def all_of_them(reports):
+            for change in (no_timestamps, empty_rows, holes, anchor_off_its_row):
+                change(reports)
+        for change in (all_of_them, no_timestamps, empty_rows, holes, anchor_off_its_row):
+            self.replay_fails(change, change.__name__)
+
+    def test_fling_samples_out_of_order_fail(self):
+        def backwards(reports):
+            samples = self.fling_samples(reports)
+            samples[1]["timestamp"] = samples[0]["timestamp"] - 0.001
+        self.replay_fails(backwards, "a fling sample earlier than the one before it")
+        def unidentified_row(reports):
+            self.fling_samples(reports)[2]["rows"].append({"minY": 300, "height": 50, "visible": True})
+        self.replay_fails(unidentified_row, "a row without an id")
+        def frame_counter_short(reports):
+            reports[0]["seeds"][0]["phases"][7].update(coveredFrames=2, expectedFrames=2)
+        self.replay_fails(frame_counter_short, "summary counters below the dumped frames")
+
+    def test_out_of_cycle_commit_sharing_its_update_is_rejected(self):
+        """A second commit in one update (`outOfCycle`, sampled with the same frame identity) is rejected by
+        the strict frame order: a false rejection the gate accepts (the current reports have none), never
+        a false acceptance."""
+        def out_of_cycle(reports):
+            phase = reports[0]["seeds"][0]["phases"][7]
+            extra = copy.deepcopy(phase["samples"][1])
+            extra["outOfCycle"] = True
+            phase["samples"].insert(2, extra)
+            phase["sampleCount"] = len(phase["samples"])
+        reports = copy.deepcopy(green())
+        out_of_cycle(reports)
+        self.assertTrue(any("strictly increasing frame identities" in problem for problem in problems(reports)))
+
+    def test_replay_secondary_without_position_fails(self):
+        """B2.2: secondaryAnchor.minY removed from every required secondary step of seed 1."""
+        def no_position(reports):
+            for phase in reports[0]["seeds"][0]["phases"]:
+                if phase["stepIndex"] in report_module.SECONDARY_STEPS:
+                    for entry in phase["samples"]:
+                        entry["secondaryAnchor"].pop("minY")
+        self.replay_fails(no_position, "secondary identity only")
+        def no_height(reports):
+            for entry in reports[0]["seeds"][0]["phases"][1]["samples"]:
+                entry["secondaryAnchor"].pop("height")
+        self.replay_fails(no_height, "secondary without height")
+        def off_its_row(reports):
+            reports[0]["seeds"][0]["phases"][3]["samples"][1]["secondaryAnchor"]["minY"] += 2
+        self.replay_fails(off_its_row, "secondary position differs from its row")
+        def moved(reports):
+            entry = reports[0]["seeds"][0]["phases"][8]["samples"][2]
+            entry["secondaryAnchor"]["minY"] += 1.5
+            next(row for row in entry["rows"] if row["rowID"]["rawValue"] == "e00009")["minY"] += 1.5
+        self.replay_fails(moved, "pinned secondary anchor 1.5 pt off in one dumped sample")
+
+    def test_replay_restore_without_save_side_offset_fails(self):
+        """B2.3: the scenario checkpoint without its offset; the restore checkpoint at offset 0 and the
+        restored samples at their ruler. There is no save-side offset to judge against."""
+        def stripped(reports):
+            reports[0]["seeds"][0]["checkpoint"].pop("offset")
+            reports[1]["seeds"][0]["checkpoint"]["offset"] = 0
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["topAnchor"]["minY"] = entry["rulerY"]
+                entry["rows"][0]["minY"] = entry["rulerY"]
+        self.replay_fails(stripped, "save-side checkpoint without an offset")
+        def null_offset(reports):
+            reports[0]["seeds"][0]["checkpoint"]["offset"] = None
+        self.replay_fails(null_offset, "save-side offset null")
+
+    def test_restore_judged_against_the_save_side_offset(self):
+        """Both checkpoints agree only in the restore's copy: the restore is judged against the save side."""
+        def moved_copy(reports):
+            reports[0]["seeds"][0]["checkpoint"]["offset"] = 25
+        self.replay_fails(moved_copy, "restore copy differs from the save side")
+
+    def test_replay_restore_row_outside_the_viewport_fails(self):
+        """B2.3, second replay: matching checkpoint offsets of -280, ruler 100, the saved row at -180 with
+        height 100 (wholly above the viewport 100-800) and marked not visible."""
+        def offscreen(reports, visible=False):
+            for report in reports[:2]:
+                report["seeds"][0]["checkpoint"]["offset"] = -280
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["rulerY"] = 100
+                entry["topAnchor"].update(minY=-180, height=100)
+                entry["rows"][0].update(minY=-180, height=100, visible=visible)
+        self.replay_fails(offscreen, "saved row outside the viewport and not visible")
+        self.replay_fails(lambda reports: offscreen(reports, visible=True), "saved row outside the viewport")
+        def not_visible(reports):
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["rows"][0]["visible"] = False
+        self.replay_fails(not_visible, "saved row in the viewport but marked not visible")
+        def own_viewport(reports):
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["listViewport"] = {"minY": 300, "maxY": 800}
+        self.replay_fails(own_viewport, "saved row outside the sample's own viewport")
+        def no_viewport(reports):
+            reports[1].pop("viewport")
+        self.replay_fails(no_viewport, "no viewport to check the saved row against")
 
     def test_strict_ignores_the_expectation_flag(self):
         with tempfile.TemporaryDirectory() as directory:

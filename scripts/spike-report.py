@@ -23,11 +23,16 @@ phase's dumped samples (the candidate gate always dumps samples), the loaded gap
 height change visible in those samples, and the secondary anchor held where the step holds one.
 
 The verdict's raw evidence is required too: every measured phase (scenario and cold restore) dumps one
-sample per counted sample, with strictly increasing frame identities that account for the claimed frame
-coverage, and every sample carries rows and top-anchor geometry (a restore may start with blank frames).
-Static phases are re-judged from those samples (the pinned anchor stays within 1 pt), and each cold restore
-is re-judged against the checkpoint the probe report saved for its seed: every presented sample shows the
-saved row, unclipped, at its own ruler plus the saved offset.
+sample per counted sample, each with a timestamp (non-decreasing), with strictly increasing, contiguous
+frame identities whose count equals the claimed covered and expected frames (an out-of-cycle commit that
+shares its update's frame identity is rejected too: a false rejection, never a false acceptance), and
+every sample carries usable rows (id, position, height, visibility) and top-anchor geometry that matches
+the anchor's own row (a restore may start with blank frames). Static phases are re-judged from those
+samples (the pinned anchor stays within 1 pt), and so is the secondary anchor where the step holds one
+(position and height, matching its row). Each cold restore is re-judged against the checkpoint the probe
+report saved for its seed (an explicit numeric offset; there is no default): every presented sample shows
+the saved row, unclipped, marked visible and intersecting the viewport, at its own ruler plus the
+save-side offset.
 """
 import argparse
 import json
@@ -186,31 +191,70 @@ THRESHOLD = 1.0
 STATIC_KINDS = {"idle", "resolves", "topInserts", "expandBelowAnchor", "gapLoad", "dynamicType", "mute"}
 
 
-def usable_anchor(sample):
-    """The sample's top anchor when it carries the geometry the verdict uses (row, position, height)."""
-    anchor = sample.get("topAnchor") or {}
-    if raw_id(anchor.get("rowID")) is None or not isinstance(anchor.get("minY"), (int, float)):
+# Anchor geometry must equal its row's (both come from the same presentation frame).
+GEOMETRY_TOLERANCE = 1e-6
+# Points a rect must overlap the viewport by to count as visible (`ProbeViewport.visibilityTolerance`).
+VISIBILITY_TOLERANCE = 0.01
+
+
+def number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def usable_anchor(sample, key="topAnchor"):
+    """The sample's anchor when it carries the geometry the verdict uses (row, position, height)."""
+    anchor = sample.get(key) or {}
+    if raw_id(anchor.get("rowID")) is None or not number(anchor.get("minY")):
         return None
-    if not isinstance(anchor.get("height"), (int, float)) or anchor["height"] <= 0:
+    if not number(anchor.get("height")) or anchor["height"] <= 0:
         return None
     return anchor
 
 
+def usable_row(row):
+    """A row observation with id, position, height and visibility."""
+    return (isinstance(row, dict) and raw_id(row.get("rowID")) is not None and number(row.get("minY"))
+            and number(row.get("height")) and row["height"] > 0 and isinstance(row.get("visible"), bool))
+
+
+def anchor_row(sample, anchor):
+    """The sample's single row of `anchor`'s id when its geometry matches the anchor's, else None."""
+    rows = [row for row in sample.get("rows") or [] if raw_id(row.get("rowID")) == raw_id(anchor.get("rowID"))]
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    if (abs(row["minY"] - anchor["minY"]) > GEOMETRY_TOLERANCE
+            or abs(row["height"] - anchor["height"]) > GEOMETRY_TOLERANCE):
+        return None
+    return row
+
+
 def check_samples(phase, step, problems, blank_prefix=False):
-    """The phase's dumped samples: one per counted sample, unique frames in order that account for the
-    claimed coverage, and each with the rows and top-anchor geometry the verdict was computed from (a
-    restore may start with blank frames before the list presents content: `blank_prefix`). Returns the
-    samples with usable geometry, or None."""
+    """The phase's dumped samples: one per counted sample, each with a timestamp (non-decreasing), with
+    unique, contiguous frames in order whose count is the claimed coverage, and each with usable rows and
+    top-anchor geometry that matches the anchor's row (a restore may start with blank frames before the
+    list presents content: `blank_prefix`). Returns the samples with usable geometry, or None."""
     samples = phase.get("samples")
     if not isinstance(samples, list) or not samples or len(samples) != phase.get("sampleCount"):
         problems.append(f"{step} has no dumped samples matching its sample count")
         return None
+    if any(not isinstance(sample, dict) for sample in samples):
+        problems.append(f"{step} dumps a sample that is not an object")
+        return None
+    times = [sample.get("timestamp") for sample in samples]
+    if any(not number(time) for time in times) or any(b < a for a, b in zip(times, times[1:])):
+        problems.append(f"{step} dumped samples have no timestamps in order")
+        return None
     frames = [sample.get("frame") for sample in samples]
-    if any(not isinstance(frame, int) for frame in frames) or any(b <= a for a, b in zip(frames, frames[1:])):
+    if any(not isinstance(frame, int) or isinstance(frame, bool) for frame in frames) or any(
+            b <= a for a, b in zip(frames, frames[1:])):
         problems.append(f"{step} dumped samples have no strictly increasing frame identities")
         return None
-    if len(frames) < (phase.get("coveredFrames") or 0) or (phase.get("coveredFrames") or 0) < (
-            phase.get("expectedFrames") or 1):
+    if any(b != a + 1 for a, b in zip(frames, frames[1:])):
+        problems.append(f"{step} dumped frame identities have holes ({frames[0]}..{frames[-1]} for {len(frames)} "
+                        f"samples)")
+        return None
+    if not (len(frames) == phase.get("coveredFrames") == phase.get("expectedFrames")):
         problems.append(f"{step} claims {phase.get('coveredFrames')}/{phase.get('expectedFrames')} covered frames "
                         f"but dumps {len(frames)} sampled frames")
     usable = []
@@ -219,12 +263,18 @@ def check_samples(phase, step, problems, blank_prefix=False):
         anchor = usable_anchor(sample)
         rows = sample.get("rows")
         if not presented:
-            shows = anchor is not None or any(row.get("visible") for row in rows or [])
+            shows = anchor is not None or any(isinstance(row, dict) and row.get("visible") for row in rows or [])
             if not shows:
                 continue
             presented = True
         if anchor is None or not isinstance(rows, list) or not rows:
             problems.append(f"{step} sample {index} has no rows or no top-anchor geometry")
+            return None
+        if not all(usable_row(row) for row in rows):
+            problems.append(f"{step} sample {index} has a row without id, position, height or visibility")
+            return None
+        if anchor_row(sample, anchor) is None:
+            problems.append(f"{step} sample {index}: the top anchor's position or height differs from its row")
             return None
         usable.append(sample)
     if not usable:
@@ -252,16 +302,55 @@ def check_static_geometry(phase, step, problems):
             return
 
 
-def check_restore_geometry(phase, checkpoint, label, problems):
-    """Re-judges a cold restore from its dumped samples: blank frames may come first; the first sample that
-    presents content and every later one shows the saved row at its own ruler plus the saved offset."""
+def check_secondary_geometry(phase, step, problems):
+    """A step that holds a secondary anchor: every dumped sample carries its position and height, matching
+    its row, and the pinned secondary anchor never moves more than the threshold."""
+    samples = phase.get("samples")
+    if not isinstance(samples, list) or not samples:
+        return
+    pinned = None
+    start = None
+    for index, sample in enumerate(samples):
+        anchor = usable_anchor(sample, "secondaryAnchor") if isinstance(sample, dict) else None
+        if anchor is None or raw_id(anchor.get("rowID")) == MISSING_SECONDARY:
+            problems.append(f"{step} sample {index} has no secondary-anchor position and height")
+            return
+        if anchor_row(sample, anchor) is None:
+            problems.append(f"{step} sample {index}: the secondary anchor's position or height differs from its row")
+            return
+        if pinned is None:
+            pinned, start = raw_id(anchor["rowID"]), anchor["minY"]
+        if raw_id(anchor["rowID"]) != pinned:
+            problems.append(f"{step} sample {index}: secondary anchor {raw_id(anchor['rowID'])} is not the pinned "
+                            f"{pinned}")
+            return
+        if abs(anchor["minY"] - start) > THRESHOLD:
+            problems.append(f"{step} sample {index}: pinned secondary anchor moved {abs(anchor['minY'] - start):.3f} "
+                            f"pt in the dumped samples")
+            return
+
+
+def sample_viewport(sample, viewport):
+    """The sample's visible region: its own (contemporaneous) one, else the report's (ruler, minY, maxY)."""
+    own = sample.get("listViewport") or {}
+    if number(own.get("minY")) and number(own.get("maxY")):
+        return own["minY"], own["maxY"]
+    if isinstance(viewport, list) and len(viewport) == 3 and all(number(value) for value in viewport):
+        return viewport[1], viewport[2]
+    return None
+
+
+def check_restore_geometry(phase, checkpoint, viewport, label, problems):
+    """Re-judges a cold restore from its dumped samples against the save-side `checkpoint`: blank frames
+    may come first; the first sample that presents content and every later one shows the saved row,
+    unclipped, marked visible and intersecting the viewport, at its own ruler plus the saved offset."""
     samples = check_samples(phase, label, problems, blank_prefix=True)
     if not samples:
         return
     saved = raw_id((checkpoint or {}).get("rowID"))
     offset = (checkpoint or {}).get("offset")
-    if saved is None or not isinstance(offset, (int, float)):
-        problems.append(f"{label} carries no saved checkpoint to judge the restore against")
+    if saved is None or not number(offset):
+        problems.append(f"{label} has no save-side checkpoint (row and offset) to judge the restore against")
         return
     for index, sample in enumerate(samples):
         anchor = sample["topAnchor"]
@@ -272,7 +361,13 @@ def check_restore_geometry(phase, checkpoint, label, problems):
         if anchor.get("hiddenByClipping"):
             problems.append(f"{label}: presented sample {index} shows the saved row clipped")
             return
-        if not isinstance(ruler, (int, float)):
+        row = anchor_row(sample, anchor)
+        region = sample_viewport(sample, viewport)
+        if row is None or region is None or row.get("visible") is not True or (
+                min(region[1], row["minY"] + row["height"]) - max(region[0], row["minY"]) <= VISIBILITY_TOLERANCE):
+            problems.append(f"{label}: presented sample {index} does not show the saved row visible in the viewport")
+            return
+        if not number(ruler):
             problems.append(f"{label}: presented sample {index} has no contemporaneous ruler")
             return
         if abs(anchor["minY"] - (ruler + offset)) > THRESHOLD:
@@ -309,8 +404,9 @@ def check_seed(seed, problems):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
     if not seed.get("restorePending"):
         problems.append(f"{label} saved no relaunch checkpoint")
-    if raw_id((seed.get("checkpoint") or {}).get("rowID")) is None:
-        problems.append(f"{label} reports no saved checkpoint")
+    if raw_id((seed.get("checkpoint") or {}).get("rowID")) is None or not number(
+            (seed.get("checkpoint") or {}).get("offset")):
+        problems.append(f"{label} reports no saved checkpoint with a measured offset")
     if seed.get("plannedPhases") != EXPECTED_PHASES:
         problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the full scenario")
     measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
@@ -324,6 +420,8 @@ def check_seed(seed, problems):
             continue
         check_measured(phase, step, problems)
         check_static_geometry(phase, step, problems)
+        if phase.get("stepIndex") in SECONDARY_STEPS:
+            check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
         if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
             problems.append(f"{step} interaction not delivered or not measured")
@@ -349,16 +447,17 @@ def check_restore(report, implementation, problems, saved=None):
     phases = seed.get("phases", [])
     if [(phase.get("stepIndex"), phase.get("kind")) for phase in phases] != [(RESTORE_STEP, "relaunchRestore")]:
         problems.append(f"{label} has no measured relaunchRestore phase")
-    checkpoint = seed.get("checkpoint")
-    expected = (saved or {}).get(seed.get("seed"))
-    if expected is not None and (
-            raw_id((checkpoint or {}).get("rowID")) != raw_id(expected.get("rowID"))
-            or abs(((checkpoint or {}).get("offset") or 0) - (expected.get("offset") or 0)) > 1e-6
-            or not isinstance((checkpoint or {}).get("offset"), (int, float))):
+    checkpoint = seed.get("checkpoint") or {}
+    expected = (saved or {}).get(seed.get("seed")) or {}
+    if raw_id(expected.get("rowID")) is None or not number(expected.get("offset")):
+        problems.append(f"{label} has no save-side checkpoint with a measured offset")
+    elif (raw_id(checkpoint.get("rowID")) != raw_id(expected.get("rowID")) or not number(checkpoint.get("offset"))
+            or abs(checkpoint["offset"] - expected["offset"]) > 1e-6):
         problems.append(f"{label} restored checkpoint {checkpoint} differs from the saved one {expected}")
     for phase in phases:
         check_measured(phase, label, problems)
-        check_restore_geometry(phase, checkpoint, label, problems)
+        # Judged against the save side: the restore's own copy of the checkpoint is not independent.
+        check_restore_geometry(phase, expected, report.get("viewport"), label, problems)
     return seed.get("seed")
 
 
