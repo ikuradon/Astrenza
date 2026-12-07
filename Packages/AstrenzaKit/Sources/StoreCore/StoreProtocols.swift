@@ -26,29 +26,30 @@ public struct InsertResult: Hashable, Sendable {
   public init() {}
 }
 
-/// Events, shared across accounts (plan 5.3). Writes are synchronous: the world loop writes inline, and the GRDB store
-/// (M2b-4) implements the same protocol over its own queue.
+/// Events, shared across accounts (plan 5.3). Calls are synchronous: the world loop writes inline, and the GRDB store
+/// (M2b-4) implements the same protocol over its own queue. Every call can throw (a database write or read can fail).
 public protocol EventStore {
   /// Inserts verified events idempotently and records which relay sent each one (`event_seen`). Replaceable kinds
   /// (0, 3, 10000-19999) keep only the newest per author and kind, addressable kinds (30000-39999) per author, kind and
   /// `d` tag; on equal `created_at` the lower id wins (NIP-01).
-  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult
   /// Stored events matching the filter, newest first (ties by lower id first, NIP-01), at most `limit`.
-  func events(matching filter: Filter) -> [Event]
-  func event(id: EventID) -> Event?
+  func events(matching filter: Filter) throws -> [Event]
+  func event(id: EventID) throws -> Event?
   /// The relays an event was received from.
-  func relays(seen id: EventID) -> Set<RelayURL>
+  func relays(seen id: EventID) throws -> Set<RelayURL>
 }
 
-/// Filter shapes and completed intervals per relay (decision 0002, "Coverage per author").
+/// Filter shapes and completed intervals per account and relay (decision 0002, "Coverage per author": what one
+/// account's REQs proved says nothing about another account's view, which AUTH can change).
 public protocol CoverageStore {
-  /// Records the shape of a REQ actually sent to a relay.
-  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL)
-  func filterShapes(relay: RelayURL) -> Set<FilterShape>
+  /// Records the shape of a REQ actually sent to a relay for an account.
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) throws
+  func filterShapes(relay: RelayURL, account: PublicKey) throws -> Set<FilterShape>
   /// Records a completed interval (only after EOSE, from the pager). Overlapping and adjacent intervals merge.
-  mutating func recordCompleted(_ interval: CoverageInterval)
-  /// Completed intervals of a relay and shape, merged and sorted.
-  func completedIntervals(relay: RelayURL, shape: FilterShape) -> [ClosedRange<Int64>]
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws
+  /// Completed intervals of an account, relay and shape, merged and sorted.
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) throws -> [ClosedRange<Int64>]
 }
 
 public typealias SyncStore = CoverageStore & EventStore

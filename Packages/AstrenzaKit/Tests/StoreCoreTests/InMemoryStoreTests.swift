@@ -50,10 +50,60 @@ private struct ForgetfulStore: SyncStore {
   func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
   func event(id: EventID) -> Event? { base.event(id: id) }
   func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
-  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL) { base.recordFilterShape(shape, relay: relay) }
-  func filterShapes(relay: RelayURL) -> Set<FilterShape> { base.filterShapes(relay: relay) }
-  mutating func recordCompleted(_ interval: CoverageInterval) { intervals.append(interval.since...interval.until) }
-  func completedIntervals(relay: RelayURL, shape: FilterShape) -> [ClosedRange<Int64>] { intervals }
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {
+    base.recordFilterShape(shape, relay: relay, account: account)
+  }
+  func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> {
+    base.filterShapes(relay: relay, account: account)
+  }
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    intervals.append(interval.since...interval.until)
+  }
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
+    intervals
+  }
+}
+
+/// A store that keeps one coverage for every account: the suite must reject it.
+private struct AccountBlindStore: SyncStore {
+  var base = InMemoryStore()
+  let anyone = TestSigner(label: "store-account-blind").publicKey
+
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult {
+    base.insert(events, from: relay)
+  }
+  func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
+  func event(id: EventID) -> Event? { base.event(id: id) }
+  func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {
+    base.recordFilterShape(shape, relay: relay, account: anyone)
+  }
+  func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> {
+    base.filterShapes(relay: relay, account: anyone)
+  }
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    base.recordCompleted(interval, account: anyone)
+  }
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
+    base.completedIntervals(relay: relay, shape: shape, account: anyone)
+  }
+}
+
+/// A store whose writes fail: callers see the error.
+private struct FailingStore: SyncStore {
+  struct WriteFailed: Error {}
+  var base = InMemoryStore()
+
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { throw WriteFailed() }
+  func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
+  func event(id: EventID) -> Event? { base.event(id: id) }
+  func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) throws {
+    throw WriteFailed()
+  }
+  func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> { [] }
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws { throw WriteFailed() }
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] { [] }
 }
 
 struct StoreConformanceMutantTests {
@@ -61,5 +111,17 @@ struct StoreConformanceMutantTests {
   func theSuiteRejectsABrokenStore(_ name: String) {
     var store = ForgetfulStore()
     #expect(throws: StoreConformance.Failure.self) { try StoreConformance.run(name, on: &store) }
+  }
+
+  @Test func theSuiteRejectsAStoreWithoutAccountScope() {
+    var store = AccountBlindStore()
+    #expect(throws: StoreConformance.Failure.self) {
+      try StoreConformance.run("coverage is kept per account", on: &store)
+    }
+  }
+
+  @Test func aFailingWriteReachesTheSuite() {
+    var store = FailingStore()
+    #expect(throws: FailingStore.WriteFailed.self) { try StoreConformance.run("insert is idempotent", on: &store) }
   }
 }

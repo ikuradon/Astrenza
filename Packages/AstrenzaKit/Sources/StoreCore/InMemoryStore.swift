@@ -6,8 +6,13 @@ public struct InMemoryStore: SyncStore, Sendable {
   private var byID: [EventID: Event] = [:]
   private var replaceable: [ReplaceableKey: EventID] = [:]
   private var seen: [EventID: Set<RelayURL>] = [:]
-  private var shapes: [RelayURL: Set<FilterShape>] = [:]
-  private var coverage: [RelayURL: [FilterShape: [ClosedRange<Int64>]]] = [:]
+  private var shapes: [CoverageKey: Set<FilterShape>] = [:]
+  private var coverage: [CoverageKey: [FilterShape: [ClosedRange<Int64>]]] = [:]
+
+  struct CoverageKey: Hashable, Sendable {
+    let account: PublicKey
+    let relay: RelayURL
+  }
 
   public init() {}
 
@@ -48,20 +53,23 @@ public struct InMemoryStore: SyncStore, Sendable {
 
   public func relays(seen id: EventID) -> Set<RelayURL> { seen[id] ?? [] }
 
-  public mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL) {
-    shapes[relay, default: []].insert(shape)
+  public mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {
+    shapes[CoverageKey(account: account, relay: relay), default: []].insert(shape)
   }
 
-  public func filterShapes(relay: RelayURL) -> Set<FilterShape> { shapes[relay] ?? [] }
+  public func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> {
+    shapes[CoverageKey(account: account, relay: relay)] ?? []
+  }
 
-  public mutating func recordCompleted(_ interval: CoverageInterval) {
+  public mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) {
     guard interval.since <= interval.until else { return }
-    var ranges = coverage[interval.relay, default: [:]][interval.shape, default: []]
+    let key = CoverageKey(account: account, relay: interval.relay)
+    var ranges = coverage[key, default: [:]][interval.shape, default: []]
     ranges.append(interval.since...interval.until)
-    coverage[interval.relay, default: [:]][interval.shape] = ClosedRange.merged(ranges)
+    coverage[key, default: [:]][interval.shape] = ClosedRange.merged(ranges)
   }
 
-  public func completedIntervals(relay: RelayURL, shape: FilterShape) -> [ClosedRange<Int64>] {
-    coverage[relay]?[shape] ?? []
+  public func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
+    coverage[CoverageKey(account: account, relay: relay)]?[shape] ?? []
   }
 }

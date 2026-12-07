@@ -105,7 +105,7 @@ extension World {
       records.violations.append("unverifiable event \(event.id) from \(relay)")
       return
     }
-    _ = store.insert([verified], from: relay)
+    storing { _ = try $0.insert([verified], from: relay) }
     if pagerOfRequest[id] != nil { pageEvents[id, default: []].append(event) }
   }
 
@@ -127,7 +127,7 @@ extension World {
         pagerOfRequest[id] = PagerPiece(pager: index, piece: piece)
         submit(RequestSpec(id: id, mode: .fetch, filters: [filter]), to: relay)
       case .completed(let interval):
-        store.recordCompleted(interval)
+        storing { try $0.recordCompleted(interval, account: World.account) }
         records.completed.append(interval)
       case .stalled(let reason):
         records.stalls[relay, default: []].append(reason)
@@ -224,6 +224,15 @@ extension World {
     guard after < before, input != .resetBackoff else { return }
     if !commands.contains(.health(.healthy)) {
       records.violations.append("backoff reset without a healthy connection on \(relay) at \(clock.now)")
+    }
+  }
+
+  /// A store write; a failure is a violation of the run.
+  mutating func storing(_ write: (inout InMemoryStore) throws -> Void) {
+    do {
+      try write(&store)
+    } catch {
+      records.violations.append("store write failed: \(error)")
     }
   }
 

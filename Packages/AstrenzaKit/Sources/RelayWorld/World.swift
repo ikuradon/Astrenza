@@ -80,6 +80,8 @@ public struct World {
   var deferred: [Deferred] = []
   var depth = 0
   let signer: TestSigner?
+  /// The account the world syncs for (coverage is kept per account).
+  public static let account = TestSigner(label: "world-account").publicKey
   /// A cap on processed steps, so a loop that never settles fails instead of hanging.
   public var stepLimit = 200_000
   var steps = 0
@@ -127,7 +129,9 @@ public struct World {
 
   public mutating func submit(_ spec: RequestSpec, to relay: RelayURL) {
     records.submitted[spec.id] = spec.mode
-    for filter in spec.filters { store.recordFilterShape(filter.shape, relay: relay) }
+    for filter in spec.filters {
+      storing { try $0.recordFilterShape(filter.shape, relay: relay, account: Self.account) }
+    }
     input(.submit(spec), to: relay)
   }
 
