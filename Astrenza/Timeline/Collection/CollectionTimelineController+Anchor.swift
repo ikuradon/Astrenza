@@ -16,28 +16,35 @@ extension CollectionTimelineController {
     return collectionView.contentOffset.y + collectionView.adjustedContentInset.top
   }
 
-  /// The top anchor from the layout: the first visible row whose top is at or below the ruler, else the row
-  /// containing the ruler (the binding rule of `TimelineAnchor`, as `AnchorPicker.topAnchor` picks it).
-  /// "At the ruler" allows the binding rule's tolerance: a row whose top sits on the ruler but a few 1e-10 pt
-  /// above it in content coordinates is the anchor, not the row below it (otherwise a growth of that row would
-  /// be compensated against the next row and move the row on screen by the whole growth). "Visible" is the
-  /// picker's rule too (overlaps the viewport by more than the tolerance): when the row containing the ruler
-  /// fills the viewport, it is the anchor, not the next row below the screen (compensating against that row
-  /// would move the only visible row by its own growth).
+  /// The top anchor from the layout, picked by the shared picker (`AnchorPicker.topAnchor`, rule R6 of
+  /// `TimelineAnchor`) over the rows that reach into the visible area, in content coordinates: the row
+  /// containing the ruler while more than half of it is visible (of its own height or of the visible area's),
+  /// else the next visible row, else the containing row. The picker's tolerance applies: a row whose top sits
+  /// on the ruler but a few 1e-10 pt above it in content coordinates is the anchor, not the row below it
+  /// (otherwise a growth of that row would be compensated against the next row and move it on screen by the
+  /// whole growth); and only a visible row can take over from the containing row (compensating against a row
+  /// below the screen would move the only visible row by its own growth).
   func currentReference() -> Reference? {
     guard !ids.isEmpty, layout.count == ids.count, let collectionView else { return nil }
     let ruler = rulerY
+    let inset = collectionView.adjustedContentInset
+    let bottom = ruler + collectionView.bounds.height - inset.top - inset.bottom
     let tolerance = CGFloat(ProbeViewport.visibilityTolerance)
-    let containing = layout.firstIndex(endingBelow: ruler + tolerance)
-    guard containing < layout.count else { return nil }
-    var index = containing
-    if layout.top(of: containing) < ruler - tolerance && containing + 1 < layout.count {
-      let inset = collectionView.adjustedContentInset
-      let bottom = ruler + collectionView.bounds.height - inset.top - inset.bottom
-      let next = layout.frame(of: containing + 1)
-      if min(next.maxY, bottom) - max(next.minY, ruler) > tolerance { index = containing + 1 }
+    // From the row before the one ending below the ruler (a row ending within the tolerance of it) to the
+    // first row starting at or below the bottom: every row the picker can choose.
+    var index = max(0, layout.firstIndex(endingBelow: ruler - tolerance) - 1)
+    var rows: [RowFrame] = []
+    while index < layout.count {
+      let frame = layout.frame(of: index)
+      rows.append(RowFrame(rowID: ids[index], minY: Double(frame.minY), height: Double(frame.height)))
+      if frame.minY >= bottom { break }
+      index += 1
     }
-    return Reference(id: ids[index], offset: layout.top(of: index) - ruler)
+    guard
+      let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(ruler), bottomY: Double(bottom)),
+      let pickedIndex = indexByID[picked.frame.rowID]
+    else { return nil }
+    return Reference(id: ids[pickedIndex], offset: layout.top(of: pickedIndex) - ruler)
   }
 
   /// Performs `change` (heights, rows) and moves the content so `reference` (default: the current top

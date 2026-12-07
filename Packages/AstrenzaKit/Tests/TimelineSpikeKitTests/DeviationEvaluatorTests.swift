@@ -196,38 +196,121 @@ struct DeviationEvaluatorRestoreTests {
   }
 }
 
+/// Anchor rule R6 (decision 0002): the row containing the ruler is the anchor while strictly more than half of it
+/// is visible (of its own height, or of the visible area's height); otherwise the next visible row; the
+/// containing row when no later row is visible. Viewport here: ruler at 120, bottom at 720 (600 pt).
 struct AnchorPickerTests {
-  @Test func picksFirstRowAtOrBelowRuler() {
-    let rows = [
-      RowFrame(rowID: TimelineRowID("a"), minY: 50, height: 100),
-      RowFrame(rowID: TimelineRowID("b"), minY: 150, height: 100),
-      RowFrame(rowID: TimelineRowID("c"), minY: 250, height: 100),
-    ]
-    let picked = AnchorPicker.topAnchor(rows: rows, rulerY: 120)
+  static let viewport = ProbeViewport(minY: 120, maxY: 720)
+
+  static func pick(_ rows: [RowFrame]) -> (frame: RowFrame, offset: Double)? {
+    AnchorPicker.topAnchor(rows: rows, viewport: viewport)
+  }
+
+  static func row(_ id: String, _ minY: Double, _ height: Double) -> RowFrame {
+    RowFrame(rowID: TimelineRowID(id), minY: minY, height: height)
+  }
+
+  @Test func picksFirstRowAtOrBelowRulerWithoutAContainingRow() {
+    let picked = Self.pick([Self.row("a", 20, 100), Self.row("b", 150, 100), Self.row("c", 250, 100)])
     #expect(picked?.frame.rowID == TimelineRowID("b"))
     #expect(picked?.offset == 30)
   }
 
+  /// A tall post fills the screen with a 1 pt sliver of the next row visible: the tall post is the anchor
+  /// (its visible part, 599 pt, is more than half of the visible area).
+  @Test func tallPostWithASliverOfTheNextRowIsTheAnchor() {
+    let picked = Self.pick([Self.row("tall", -1_120, 1_839), Self.row("next", 719, 200)])
+    #expect(picked?.frame.rowID == TimelineRowID("tall"))
+    #expect(picked?.offset == -1_240)
+  }
+
+  /// The top row scrolled almost past (2 pt of it left below the ruler): the next row is the anchor.
+  @Test func topRowScrolledAlmostPastHandsTheAnchorToTheNextRow() {
+    let picked = Self.pick([Self.row("top", -78, 200), Self.row("next", 122, 150), Self.row("after", 272, 150)])
+    #expect(picked?.frame.rowID == TimelineRowID("next"))
+    #expect(picked?.offset == 2)
+  }
+
+  /// A short top row with more than half of its own height below the ruler is the anchor.
+  @Test func shortTopRowMoreThanHalfVisibleIsTheAnchor() {
+    let picked = Self.pick([Self.row("short", 60, 121), Self.row("next", 181, 150)])
+    #expect(picked?.frame.rowID == TimelineRowID("short"))
+    #expect(picked?.offset == -60)
+  }
+
+  /// Exactly half visible is not more than half, on each criterion.
+  @Test func exactlyHalfVisibleIsNotEnough() {
+    // Own height: 60 of 120 pt below the ruler, far less than half of the visible area.
+    let ownHalf = Self.pick([Self.row("top", 60, 120), Self.row("next", 180, 150)])
+    #expect(ownHalf?.frame.rowID == TimelineRowID("next"))
+    // Visible area: 300 of 600 pt shown of a 1000 pt row (30 % of its own height).
+    let areaHalf = Self.pick([Self.row("tall", -580, 1_000), Self.row("next", 420, 400)])
+    #expect(areaHalf?.frame.rowID == TimelineRowID("next"))
+    // A hair more than half on either criterion keeps the containing row.
+    #expect(Self.pick([Self.row("top", 60.5, 120), Self.row("next", 180.5, 150)])?.frame.rowID == TimelineRowID("top"))
+    #expect(
+      Self.pick([Self.row("tall", -579.5, 1_000), Self.row("next", 420.5, 400)])?.frame.rowID == TimelineRowID("tall"))
+  }
+
+  /// A row less than half visible stays the anchor when no later row is visible: none follows it, or the next
+  /// one starts at the bottom of the visible area.
+  @Test func containingRowStaysWhenNoLaterRowIsVisible() {
+    // 130 pt shown of 2250 pt, in a 880 pt area: not more than half on either criterion.
+    let area = ProbeViewport(minY: 120, maxY: 1_000)
+    let tall = Self.row("tall", -2_000, 2_250)
+    #expect(AnchorPicker.topAnchor(rows: [tall], viewport: area)?.frame.rowID == TimelineRowID("tall"))
+    #expect(
+      AnchorPicker.topAnchor(rows: [tall, Self.row("next", 250, 100)], viewport: area)?.frame.rowID
+        == TimelineRowID("next"))
+    // 40 pt shown of 140 pt in a 180 pt area; the next row starts at the bottom edge (not visible).
+    let short = ProbeViewport(minY: 120, maxY: 300)
+    let rows = [Self.row("top", 20, 140), Self.row("hidden", 300, 100)]
+    #expect(AnchorPicker.topAnchor(rows: rows, viewport: short)?.frame.rowID == TimelineRowID("top"))
+    #expect(AnchorPicker.topAnchor(rows: rows, viewport: short)?.offset == -100)
+  }
+
   /// Measured (seed 12): a row placed at offset 0 reported minY 115.99999999988358 with the ruler at 116.
+  /// Within the tolerance a row at the ruler is the anchor, and the row above, which ends at the ruler
+  /// within the same noise, does not contain it.
   @Test func rowAtTheRulerWithConversionNoiseIsTheTopAnchor() {
+    let viewport = ProbeViewport(minY: 116, maxY: 800)
     let rows = [
+      RowFrame(rowID: TimelineRowID("z"), minY: -34.00000000011642, height: 150.00000000000003),
       RowFrame(rowID: TimelineRowID("a"), minY: 115.99999999988358, height: 150),
       RowFrame(rowID: TimelineRowID("b"), minY: 265.99999999988358, height: 400),
     ]
-    #expect(AnchorPicker.topAnchor(rows: rows, rulerY: 116)?.frame.rowID == TimelineRowID("a"))
-    let above = [
-      RowFrame(rowID: TimelineRowID("a"), minY: 115.98, height: 150),
-      RowFrame(rowID: TimelineRowID("b"), minY: 265.98, height: 400),
+    #expect(AnchorPicker.topAnchor(rows: rows, viewport: viewport)?.frame.rowID == TimelineRowID("a"))
+    let below = [
+      RowFrame(rowID: TimelineRowID("z"), minY: -33.99999999988358, height: 150),
+      RowFrame(rowID: TimelineRowID("a"), minY: 116.00000000011642, height: 150),
     ]
-    #expect(AnchorPicker.topAnchor(rows: above, rulerY: 116)?.frame.rowID == TimelineRowID("b"), "beyond the tolerance")
-    let viewport = ProbeViewport(minY: 116, maxY: 800)
+    #expect(AnchorPicker.topAnchor(rows: below, viewport: viewport)?.frame.rowID == TimelineRowID("a"))
     let mid = [RowFrame(rowID: TimelineRowID("m"), minY: 457.99999999988358, height: 100)]
     #expect(AnchorPicker.midAnchor(rows: mid, viewport: viewport)?.rowID == TimelineRowID("m"))
   }
 
-  @Test func fallsBackToRowContainingRuler() {
-    let rows = [RowFrame(rowID: TimelineRowID("tall"), minY: 0, height: 2_000)]
-    let picked = AnchorPicker.topAnchor(rows: rows, rulerY: 120)
+  /// The probe's and the evaluator's handoff successor (`AnchorHandoff.successor`) is the R6 anchor among the
+  /// visible rows: the tall post with a sliver of the next row, and the next row after a top row scrolled almost
+  /// past.
+  @Test func handoffSuccessorIsTheR6Anchor() {
+    func sample(_ rows: [RowFrame]) -> ProbeSample {
+      ProbeSample(
+        timestamp: 0, topAnchor: nil,
+        rows: rows.enumerated().map { index, row in
+          RowObservation(
+            rowID: row.rowID, minY: row.minY, height: row.height, order: index,
+            visible: Self.viewport.isVisible(minY: row.minY, height: row.height))
+        })
+    }
+    let tall = sample([Self.row("gone", -1_300, 180), Self.row("tall", -1_120, 1_839), Self.row("next", 719, 200)])
+    #expect(AnchorHandoff.successor(in: tall, viewport: Self.viewport) == TimelineRowID("tall"))
+    let past = sample([Self.row("top", -78, 200), Self.row("next", 122, 150), Self.row("after", 272, 150)])
+    #expect(AnchorHandoff.successor(in: past, viewport: Self.viewport) == TimelineRowID("next"))
+  }
+
+  /// The earlier rule's fallback: a row containing the ruler that fills the visible area is the anchor.
+  @Test func rowFillingTheViewportIsTheAnchor() {
+    let picked = Self.pick([Self.row("tall", 0, 2_000)])
     #expect(picked?.frame.rowID == TimelineRowID("tall"))
     #expect(picked?.offset == -120)
   }

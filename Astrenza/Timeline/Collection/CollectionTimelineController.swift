@@ -5,8 +5,7 @@ import UIKit
 /// Owns the collection view, the row order it shows, the height cache and the anchor compensation.
 ///
 /// Every change of geometry goes through `preservingAnchor(_:)`: it records the reference row (the
-/// top anchor: the first row whose top is at or below the ruler, else the row containing the ruler)
-/// and its offset from the ruler, performs the change, and moves `contentOffset` so that row is back
+/// top anchor by rule R6, `currentReference()`) and its offset from the ruler, performs the change, and moves `contentOffset` so that row is back
 /// at the same offset before the frame is committed.
 @MainActor
 final class CollectionTimelineController: UIViewController {

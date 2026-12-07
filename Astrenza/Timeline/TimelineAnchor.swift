@@ -5,8 +5,10 @@ import TimelineSpikeKit
 /// The reading position every timeline implementation must keep (plan 4.5 b).
 ///
 /// Contract for implementations (binding for the spike):
-/// - The anchor is the top anchor: the first row whose top is at or below `TimelineViewport.rulerY`,
-///   else the row containing the ruler (`AnchorPicker.topAnchor`). `offset` is the row top minus the ruler.
+/// - The anchor is the top anchor (rule R6, `AnchorPicker.topAnchor`): the row containing
+///   `TimelineViewport.rulerY` while more than half of it is visible (of its own height or of the visible
+///   area's), else the next visible row (the containing row when none is). `offset` is the row top minus
+///   the ruler.
 /// - After any batch (`TimelineApplyBatch`): resolves, unclamped growth, top inserts, gap load, expand,
 ///   mute dimming, or a Dynamic Type change, the anchor row's top must stay at `rulerY + offset` within
 ///   1 pt on every rendered frame, transients included, also during drag and deceleration.

@@ -67,21 +67,45 @@ public struct RowFrame: Hashable, Sendable {
 
 /// Picks anchors with the binding rule shared by every implementation.
 public enum AnchorPicker {
-  /// The top anchor: the first row whose top is at or below the ruler, else the row containing the
-  /// ruler. Returns the row and its offset from the ruler (`minY - rulerY`). "At the ruler" allows
+  /// The top anchor (anchor rule R6, owner decision 2026-12-08, decision 0002). The ruler is the top edge of
+  /// the visible area (`rulerY`), which ends at `bottomY`. The row that contains the ruler is the anchor while
+  /// it is more than half visible: its visible part below the ruler (clipped at `bottomY`) is strictly more
+  /// than half of its own height, or strictly more than half of the visible area's height (a post taller
+  /// than the screen that fills most of it stays the anchor). Otherwise the next visible row is the anchor;
+  /// if no later row is visible, the containing row stays the anchor. Without a row containing the ruler,
+  /// the first row whose top is at or below the ruler is the anchor.
+  ///
+  /// Returns the row and its offset from the ruler (`minY - rulerY`). "At the ruler" allows
   /// `ProbeViewport.visibilityTolerance` (content-to-window conversion noise at a large content offset puts
-  /// a row placed exactly at the ruler a few 1e-10 pt above it); the app's selection and the evaluator
-  /// both pick through this function.
-  public static func topAnchor(rows: [RowFrame], rulerY: Double) -> (frame: RowFrame, offset: Double)? {
+  /// a row placed exactly at the ruler a few 1e-10 pt above it): such a row does not contain the ruler, and a
+  /// row ending within the tolerance below the ruler does not either. The container's reference, the probe,
+  /// the evaluator, the simulation and the restore all pick through this function.
+  public static func topAnchor(
+    rows: [RowFrame], rulerY: Double, bottomY: Double
+  ) -> (frame: RowFrame, offset: Double)? {
     let tolerance = ProbeViewport.visibilityTolerance
-    let visible = rows.filter { $0.height > 0 }.sorted { $0.minY < $1.minY }
-    if let first = visible.first(where: { $0.minY >= rulerY - tolerance }) {
-      return (first, first.minY - rulerY)
+    let sorted = rows.filter { $0.height > 0 }.sorted { $0.minY < $1.minY }
+    guard
+      let index = sorted.lastIndex(where: {
+        $0.minY < rulerY - tolerance && $0.minY + $0.height > rulerY + tolerance
+      })
+    else {
+      return sorted.first { $0.minY >= rulerY - tolerance }.map { ($0, $0.minY - rulerY) }
     }
-    if let containing = visible.last(where: { $0.minY <= rulerY && $0.minY + $0.height > rulerY }) {
+    let containing = sorted[index]
+    let shown = min(containing.minY + containing.height, bottomY) - rulerY
+    if shown > containing.height / 2 || shown > (bottomY - rulerY) / 2 {
       return (containing, containing.minY - rulerY)
     }
-    return nil
+    let area = ProbeViewport(minY: rulerY, maxY: bottomY)
+    let next = sorted[(index + 1)...].first { area.isVisible(minY: $0.minY, height: $0.height) }
+    let anchor = next ?? containing
+    return (anchor, anchor.minY - rulerY)
+  }
+
+  /// `topAnchor(rows:rulerY:bottomY:)` with the viewport's top as the ruler.
+  public static func topAnchor(rows: [RowFrame], viewport: ProbeViewport) -> (frame: RowFrame, offset: Double)? {
+    topAnchor(rows: rows, rulerY: viewport.minY, bottomY: viewport.maxY)
   }
 
   /// The secondary anchor: the first row whose top is at or below the viewport's middle (same tolerance).

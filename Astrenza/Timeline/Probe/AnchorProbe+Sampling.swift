@@ -91,7 +91,8 @@ extension AnchorProbe {
     let viewport = phase.spec.viewport
     guard
       let picked = AnchorPicker.topAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY)),
+        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY),
+        bottomY: Double(viewport.maxY)),
       picked.frame.rowID != phase.topID
     else { return }
     phase.topID = picked.frame.rowID
@@ -103,7 +104,8 @@ extension AnchorProbe {
   private func pick(_ phase: inout ActivePhase, in window: UIWindow) {
     let viewport = phase.spec.viewport
     let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
-    if let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(viewport.rulerY)) {
+    if let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(viewport.rulerY), bottomY: Double(viewport.maxY))
+    {
       phase.topID = picked.frame.rowID
       phase.pinnedIDs.append(picked.frame.rowID)
       phase.lastTopY = picked.frame.minY
@@ -135,7 +137,8 @@ extension AnchorProbe {
   func currentTopAnchor(viewport: TimelineViewport) -> ProbeTopAnchor? {
     guard let window,
       let picked = AnchorPicker.topAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY))
+        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY),
+        bottomY: Double(viewport.maxY))
     else { return nil }
     return ProbeTopAnchor(rowID: picked.frame.rowID, offset: picked.offset, minY: picked.frame.minY)
   }

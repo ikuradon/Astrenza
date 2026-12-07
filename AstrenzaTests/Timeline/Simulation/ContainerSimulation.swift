@@ -45,7 +45,7 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
 /// SwiftUI cells measured through the real path) in a window, stepped frame by frame with a test clock:
 /// no display link, no timers, no sleeping. Every frame sets an explicit time, applies the user's scroll for
 /// that frame, runs the store's tick and the controller's measure-ahead step, lays the window out, and then
-/// checks the laid-out geometry: the anchored row (picked like the probe, `AnchorPicker.topAnchor`) must be
+/// checks the laid-out geometry: the anchored row (picked like the probe, `AnchorPicker.topAnchor`, rule R6) must be
 /// within 1.0 pt of where the scripted motion puts it, and while the list decelerates no measured row may
 /// change height.
 @MainActor
@@ -213,7 +213,7 @@ final class ContainerSimulation {
 
   /// The probe's top anchor in the laid-out geometry and its offset from the ruler.
   func topAnchor() -> (frame: RowFrame, offset: Double)? {
-    AnchorPicker.topAnchor(rows: visibleRows(), rulerY: Double(viewport.minY))
+    AnchorPicker.topAnchor(rows: visibleRows(), rulerY: Double(viewport.minY), bottomY: Double(viewport.maxY))
   }
 
   /// Laid-out heights of every measured row.

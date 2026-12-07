@@ -107,13 +107,45 @@ enum RecordedTraces {
 
   private static func trace(_ entry: Entry) -> Trace {
     let phase = entry.phase
-    let samples = phase.samples ?? []
+    let viewport = ProbeViewport(minY: entry.viewport[1], maxY: entry.viewport[2])
+    let dumped = phase.samples ?? []
+    let samples = phase.kind.allowsRepick ? repinned(dumped, viewport: viewport) : dumped
     var record = ProbePhaseRecord(
       stepIndex: phase.stepIndex, kind: phase.kind, checksSecondaryAnchor: false,
-      viewport: ProbeViewport(minY: entry.viewport[1], maxY: entry.viewport[2]),
+      viewport: viewport,
       expectedFrames: phase.expectedFrames ?? samples.count, coveredFrames: phase.coveredFrames, samples: samples,
       gesture: phase.gesture, liftIndex: phase.liftIndex)
     record.savedAnchorOffset = entry.savedAnchorOffset
     return Trace(name: entry.name, seed: entry.seed, record: record)
+  }
+
+  /// The traces were recorded by the probe before anchor rule R6 (decision 0002), which pinned the first row
+  /// whose top was at or below the ruler. The judge validates every handoff with the R6 successor, so the
+  /// top anchors are pinned again on the dumped geometry as the R6 probe pins them (first sample, then the
+  /// successor in the sample after the pinned row left the viewport; never on an out-of-cycle commit). A
+  /// sample whose pinned row is unchanged keeps its dumped observation; the rows themselves are untouched.
+  static func repinned(_ samples: [ProbeSample], viewport: ProbeViewport) -> [ProbeSample] {
+    var pinned: TimelineRowID?
+    var pinnedIDs: [TimelineRowID] = []
+    var pending = false
+    var result: [ProbeSample] = []
+    for var sample in samples {
+      if pinned == nil || (pending && !sample.outOfCycle) {
+        pending = false
+        if let next = AnchorHandoff.successor(in: sample, viewport: viewport), next != pinned {
+          pinned = next
+          pinnedIDs.append(next)
+        }
+      }
+      if let pinned, sample.topAnchor?.rowID != pinned {
+        let observed = sample.rows.filter { $0.rowID == pinned }
+        sample.topAnchor = AnchorObservation(
+          rowID: pinned, minY: observed.count == 1 ? observed[0].minY : nil, height: observed.first?.height ?? 0)
+      }
+      sample.anchorOrders = pinnedIDs.compactMap { id in sample.order(of: id).map { RowOrder(rowID: id, order: $0) } }
+      if AnchorHandoff.allowsHandoff(after: sample.topAnchor, viewport: viewport) { pending = true }
+      result.append(sample)
+    }
+    return result
   }
 }
