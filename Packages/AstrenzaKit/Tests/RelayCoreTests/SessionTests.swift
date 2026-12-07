@@ -69,6 +69,43 @@ struct SessionTests {
     #expect(!late.contains { if case .signAuth = $0 { true } else { false } })
   }
 
+  @Test func aDeadLazyRelayIsTriedOncePerBackoffStep() {
+    var session = Self.session(policy: .lazy)
+    var clock = ManualClock<SessionTimer>()
+    var opens: [Int64] = []
+    func run(_ input: SessionInput) {
+      var pending = [input]
+      while !pending.isEmpty {
+        let output = session.handle(pending.removeFirst(), now: clock.now)
+        for command in output {
+          switch command {
+          case .schedule(let timer, let at): clock.schedule(timer, at: at)
+          case .cancel(let timer): clock.cancel(timer)
+          case .open:
+            opens.append(clock.now.milliseconds)
+            pending.append(.closed(code: nil))  // The relay is dead: every attempt fails at once.
+          default: break
+          }
+        }
+      }
+    }
+    func advance(to instant: Instant) {
+      while let timer = clock.popNext(notAfter: instant) { run(.timer(timer)) }
+      _ = clock.advance(to: instant)
+    }
+    run(.foreground)
+    // 20 fetches in 200 ms, as a caller retrying on `interrupted` would send them.
+    for index in 0..<20 {
+      advance(to: Instant(milliseconds: Int64(index) * 10))
+      run(.submit(RequestSpec(id: RequestID("f\(index)"), mode: .fetch, filters: [Self.filter])))
+    }
+    #expect(opens == [0], "one attempt, then the backoff: \(opens)")
+    // The pending reconnect still fires at the first backoff step (1 s, ±20 %).
+    advance(to: .seconds(2))
+    #expect(opens.count == 2, "\(opens)")
+    #expect((800...1200).contains(opens.last ?? 0))
+  }
+
   @Test func theAuthContextCanBeUpdated() {
     var session = Self.session(own: false)
     _ = session.handle(.authContext(AuthContext(isOwnRelay: true, hasSigner: true)), now: .zero)

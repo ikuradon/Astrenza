@@ -16,10 +16,10 @@ extension ConnectionMachine {
     case .open, .connecting:
       graceRunning = true
       schedule(.idleGrace, at: now + config.idleGrace, &commands)
-    case .waiting:
-      cancel(.reconnect, &commands)
-      phase = .idle
-    default: break
+    default:
+      // A pending reconnect stays scheduled: new demand during the backoff waits for it, and when it fires with no
+      // demand the relay stays idle.
+      break
     }
   }
 
