@@ -113,14 +113,14 @@ extension World {
     deferred.append(.page(index, events, outcome))
   }
 
-  mutating func runPager(_ index: Int, _ commands: [PagerMachine.Command]) {
+  mutating func runPager(_ index: Int, _ commands: [RangePager.Command]) {
     let relay = pagers[index].relay
     if let cap = pagers[index].provenCap { pageCaps.record(cap, relay: relay, at: clock.now) }
     for command in commands {
       switch command {
-      case .fetch(let filter):
-        let id = nextRequestID("page\(index)")
-        pagerOfRequest[id] = index
+      case .fetch(let piece, let filter):
+        let id = nextRequestID("page\(index).\(piece)")
+        pagerOfRequest[id] = PagerPiece(pager: index, piece: piece)
         submit(RequestSpec(id: id, mode: .fetch, filters: [filter]), to: relay)
       case .completed(let interval):
         store.recordCompleted(interval)
@@ -134,15 +134,15 @@ extension World {
   /// Work that must wait until the commands of the current input are all carried out (so a pager's next REQ never
   /// goes out before the CLOSE that freed its slot).
   enum Deferred: Hashable, Sendable {
-    case page(Int, [Event], RequestOutcome)
+    case page(PagerPiece, [Event], RequestOutcome)
   }
 
   mutating func runDeferred() {
     while !deferred.isEmpty {
       let next = deferred.removeFirst()
       switch next {
-      case .page(let index, let events, let outcome):
-        runPager(index, pagers[index].handle(.page(events, outcome)))
+      case .page(let target, let events, let outcome):
+        runPager(target.pager, pagers[target.pager].handle(.page(piece: target.piece, events, outcome)))
       }
     }
   }
@@ -231,4 +231,10 @@ extension WorldMessage {
     if case .input = self { return false }
     return true
   }
+}
+
+/// One piece of one range pager: the target of a page request.
+struct PagerPiece: Hashable, Sendable {
+  let pager: Int
+  let piece: Int
 }

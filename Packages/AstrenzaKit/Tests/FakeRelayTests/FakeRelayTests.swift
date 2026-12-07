@@ -147,6 +147,16 @@ struct FakeRelayTests {
     #expect(!dropping.connected)
   }
 
+  @Test func aMessageOverMaxMessageLengthIsRefusedAndAdvertised() {
+    var relay = Self.relay({ $0.maxMessageLength = 60 }, events: Self.history([100]))
+    #expect(relay.config.information.maxMessageLength == 60)
+    let long = relay.receive(.req(subscriptionID: "s", filters: [Self.notes])).messages
+    #expect(long == [.notice("error: message too large")])
+    #expect(relay.subscriptions.isEmpty)
+    let short = relay.receive(.req(subscriptionID: "s", filters: [Filter(kinds: [1])])).messages
+    #expect(Self.eventIDs(short).count == 1)
+  }
+
   @Test func sameSecondTiesAreOrderedById() {
     let events = Self.history([100, 100, 100])
     var relay = Self.relay(events: events)

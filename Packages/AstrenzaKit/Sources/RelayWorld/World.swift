@@ -61,7 +61,7 @@ public struct World {
   public internal(set) var fakes: [RelayURL: FakeRelay] = [:]
   public internal(set) var store = InMemoryStore()
   public internal(set) var records = WorldRecords()
-  public var pagers: [PagerMachine] = []
+  public var pagers: [RangePager] = []
   /// Page caps the relays were shown to cut at; seeds later pagers.
   public internal(set) var pageCaps = ObservedPageCaps()
   var setups: [RelayURL: WorldRelaySetup] = [:]
@@ -70,7 +70,7 @@ public struct World {
   var random: SeededRandom
   var lastDelivery: [String: Instant] = [:]
   var transportOpen: Set<RelayURL> = []
-  var pagerOfRequest: [RequestID: Int] = [:]
+  var pagerOfRequest: [RequestID: PagerPiece] = [:]
   var pageEvents: [RequestID: [Event]] = [:]
   var requestNumber = 0
   /// Connection number per relay: messages of an earlier connection are dropped on delivery.
@@ -134,10 +134,11 @@ public struct World {
   /// Starts paging a filter on a relay; returns the pager's index.
   @discardableResult
   public mutating func startPager(relay: RelayURL, filter: Filter, until: Int64, pageLimit: Int) -> Int {
+    let requests = sessions[relay]?.requests ?? RequestMachine()
     pagers.append(
-      PagerMachine(
-        relay: relay, filter: filter, until: until, pageLimit: pageLimit,
-        maxLimit: sessions[relay]?.requests.limits.maxLimit, knownCap: pageCaps.cap(relay: relay, now: clock.now)))
+      RangePager(
+        relay: relay, filter: filter, until: until, pageLimit: pageLimit, limits: requests.limits,
+        learned: requests.learned, knownCap: pageCaps.cap(relay: relay, now: clock.now)))
     let index = pagers.count - 1
     runPager(index, pagers[index].handle(.start))
     runDeferred()
