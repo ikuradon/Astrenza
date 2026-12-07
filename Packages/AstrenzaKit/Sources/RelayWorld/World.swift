@@ -259,6 +259,8 @@ public struct WorldRecords: Sendable {
   public var completed: [CoverageInterval] = []
   public var stalls: [RelayURL: [PagerStall]] = [:]
   public var noticesReceived: [RelayURL: Int] = [:]
+  /// Every publish report per event, in order (true: accepted).
+  public var published: [EventID: [Bool]] = [:]
   /// Checks made while running (backoff resets); empty when everything held.
   public var violations: [String] = []
 

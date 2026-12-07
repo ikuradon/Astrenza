@@ -97,4 +97,80 @@ struct PagingScenarioTests {
     #expect(Self.status(world) == .stalled(.auth), "seed \(seed): \(String(describing: Self.status(world)))")
     #expect(world.records.completed.isEmpty)
   }
+
+  /// Four notes of the busy author in one second, older than everything else it posted.
+  static let oldCluster = (0..<4).map { copy in
+    busy.sign(createdAt: World.epoch + 10, kind: 1, content: "old cluster \(copy)")
+  }
+
+  @Test(arguments: Pool.seeds)
+  func aMaxLimitBelowThePageLimitKeepsAFullSecondPartial(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.maxLimit = 3
+    config.sendsHints = random.int64(in: 0...1) == 1
+    let author = Pool.authors[Int(random.int64(in: 0...3))]
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: Pool.notes)])
+    world.broadcast(.foreground)
+    let filter = Filter(authors: [author.publicKey], kinds: [1])
+    world.startPager(
+      relay: config.url, filter: filter, until: Pool.newest + 10, pageLimit: Int(random.int64(in: 4...10)))
+    world.run(for: .minutes(10))
+    #expect(world.records.completed.isEmpty, "seed \(seed): the five-note second completed")
+    let status = Self.status(world)
+    #expect(
+      { if case .stalled(.saturatedSecond) = status { true } else { false } }(),
+      "seed \(seed): \(String(describing: status))")
+    #expect(world.pagers.first?.pieces.allSatisfy { $0.requestLimit == 3 } == true)
+  }
+
+  @Test(arguments: Pool.seeds)
+  func resumingDownToACutSecondAtSinceStaysPartial(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.silentCap = Int(random.int64(in: 2...4))
+    let events =
+      Array(Self.busyNotes.prefix(Int(random.int64(in: 5...30)))) + Self.oldCluster
+      + [Self.busy.sign(createdAt: World.epoch + 5, kind: 1, content: "older than the cluster")]
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)])
+    world.broadcast(.foreground)
+    // Earlier coverage ends at the cluster second: this range resumes down to it.
+    var filter = Filter(authors: [Self.busy.publicKey], kinds: [1])
+    filter.since = World.epoch + 10
+    world.startPager(relay: config.url, filter: filter, until: World.epoch + 4000, pageLimit: 10)
+    world.run(for: .minutes(10))
+    #expect(world.records.completed.isEmpty, "seed \(seed): a cut second at since completed")
+    #expect(Self.status(world) == .stalled(.saturatedSecond(World.epoch + 10)), "seed \(seed)")
+  }
+
+  @Test(arguments: Pool.seeds)
+  func aCapShownEarlierCatchesACutSecondThatIsTheOldestHistory(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.silentCap = 2
+    let events = Array(Self.busyNotes.prefix(Int(random.int64(in: 10...30)))) + Self.oldCluster
+    func world(proveTheCapFirst: Bool) -> World {
+      var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)])
+      world.broadcast(.foreground)
+      let filter = Filter(authors: [Self.busy.publicKey], kinds: [1])
+      if proveTheCapFirst {
+        // A first range over the newer notes shows the relay returns 2 where 5 were asked for.
+        var newer = filter
+        newer.since = World.epoch + 2500
+        world.startPager(relay: config.url, filter: newer, until: World.epoch + 4000, pageLimit: 5)
+        world.run(for: .minutes(5))
+      }
+      // The second range holds only the cluster, the oldest history the relay has.
+      world.startPager(relay: config.url, filter: filter, until: World.epoch + 100, pageLimit: 5)
+      world.run(for: .minutes(5))
+      return world
+    }
+    let seeded = world(proveTheCapFirst: true)
+    #expect(seeded.pageCaps.cap(relay: config.url, now: seeded.clock.now) == 2)
+    #expect(seeded.pagers.last?.status == .stalled(.saturatedSecond(World.epoch + 10)), "seed \(seed)")
+    #expect(!seeded.records.completed.contains { $0.until == World.epoch + 100 })
+    // Without the earlier proof this is the known limit decision 0002 records: the range completes.
+    let unseeded = world(proveTheCapFirst: false)
+    #expect(unseeded.pagers.last?.status == .done, "seed \(seed)")
+  }
 }

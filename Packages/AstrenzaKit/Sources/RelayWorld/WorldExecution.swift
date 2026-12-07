@@ -47,6 +47,7 @@ extension World {
       records.diagnostics[relay, default: []].append(diagnostic)
       if case .notice = diagnostic { records.noticesReceived[relay, default: 0] += 1 }
     case .persistLearned(let learned): records.learned[relay] = learned
+    case .published(let id, let accepted, _): records.published[id, default: []].append(accepted)
     case .health(let health):
       records.health[relay, default: []].append("\(clock.now.milliseconds) \(health)")
       if health == .healthy { checkHealthy(relay) }

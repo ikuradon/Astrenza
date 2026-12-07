@@ -76,9 +76,10 @@ struct ScenarioTests {
       #expect(pager.status != .paging, "seed \(seed) \(pager.relay): pager still running")
     }
     for interval in world.records.completed {
-      let held = Set(world.relayHolds(interval).map(\.id))
-      let stored = Set(held.compactMap { world.store.event(id: $0)?.id })
-      #expect(held == stored, "seed \(seed): \(interval) complete but \(held.count - stored.count) unfetched")
+      // Seen from this relay, not just stored from any relay.
+      let held = world.relayHolds(interval).map(\.id)
+      let unfetched = held.filter { !world.store.relays(seen: $0).contains(interval.relay) }
+      #expect(unfetched.isEmpty, "seed \(seed): \(interval) complete but \(unfetched.count) unfetched")
     }
     let capped = Pool.url(0)
     #expect(!world.records.completed.contains { $0.relay == capped }, "seed \(seed): a saturated second completed")
@@ -143,7 +144,8 @@ struct ScenarioTests {
     ]
     var world = World(seed: seed, relays: setups)
     world.broadcast(.foreground)
-    Workload(drops: false, steps: 30).run(&world, seed: seed)
+    Workload(drops: true, steps: 30).run(&world, seed: seed)
+    var replayedToEOSE = 0
     for (index, setup) in setups.enumerated() {
       let relay = setup.config.url
       let fake = world.fakes[relay]
@@ -156,13 +158,22 @@ struct ScenarioTests {
       let asked = world.records.askedUser.filter { $0 == relay }.count
       #expect(asked <= 1, "seed \(seed) \(relay): asked \(asked) times")
       if index != 1 { #expect(asked == 0, "seed \(seed) \(relay): asked although the answer is known") }
-      // Each refused request is replayed at most once: at most two REQs per subscription id.
-      let reqs = world.wire(relay, ">").filter { $0.hasPrefix("[\"REQ\"") }
-      let perSubscription = Dictionary(grouping: reqs) { $0.split(separator: ",").dropFirst().first ?? "" }
-      #expect(perSubscription.values.allSatisfy { $0.count <= 2 }, "seed \(seed) \(relay): replayed more than once")
+      // Each refused request is replayed at most once per connection: at most two REQs per subscription id.
+      for (number, reqs) in world.reqsPerConnection(relay).enumerated() {
+        #expect(reqs.values.allSatisfy { $0 <= 2 }, "seed \(seed) \(relay) connection \(number): \(reqs)")
+      }
+      // On a relay that may authenticate, a fetch refused for AUTH is replayed and ends with EOSE (or is interrupted
+      // by a drop); it is never left waiting or ended as refused.
+      guard permitted, setup.config.authRequiredForReads else { continue }
+      for id in world.refusedForAuth(relay) where world.records.submitted[id] == .fetch {
+        let ends = world.records.outcomes[id]?.ends ?? []
+        #expect(!ends.isEmpty, "seed \(seed) \(id): never ended")
+        #expect(ends.allSatisfy { $0.isEOSE || $0 == .interrupted }, "seed \(seed) \(id): \(ends)")
+        if world.records.outcomes[id]?.allEOSE == true { replayedToEOSE += 1 }
+      }
     }
-    // Relays that may authenticate do, and their fetches then end with EOSE.
     #expect(world.records.authenticated.contains(Pool.url(0)), "seed \(seed): own relay authenticated")
+    #expect(replayedToEOSE > 0, "seed \(seed): no refused fetch was replayed to its EOSE")
     #expect(world.records.violations.isEmpty, "seed \(seed): \(world.records.violations)")
   }
 

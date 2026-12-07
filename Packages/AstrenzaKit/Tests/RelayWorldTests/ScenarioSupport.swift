@@ -113,6 +113,33 @@ extension World {
     return fakes[interval.relay]?.events.filter(filter.matches) ?? []
   }
 
+  /// REQs sent per subscription id, one dictionary per connection (split at each `opened`).
+  func reqsPerConnection(_ relay: RelayURL) -> [[String: Int]] {
+    var connections: [[String: Int]] = [[:]]
+    let opened = " \(relay.string) opened"
+    let sent = " \(relay.string) > [\"REQ\",\""
+    for line in records.log {
+      if line.hasSuffix(opened) {
+        connections.append([:])
+      } else if let range = line.range(of: sent) {
+        let id = line[range.upperBound...].prefix { $0 != "\"" }
+        connections[connections.count - 1][String(id), default: 0] += 1
+      }
+    }
+    return connections
+  }
+
+  /// Requests whose REQ the relay closed with `auth-required`.
+  func refusedForAuth(_ relay: RelayURL) -> Set<RequestID> {
+    let prefix = "[\"CLOSED\",\""
+    var refused: Set<RequestID> = []
+    for line in wire(relay, "<") where line.hasPrefix(prefix) && line.contains("auth-required") {
+      let id = line.dropFirst(prefix.count).prefix { $0 != "\"" }
+      refused.formUnion(records.subscriptionOwners["\(relay.string) \(id)"] ?? [])
+    }
+    return refused
+  }
+
   /// Wire log lines for one relay, client to relay (`>`) or relay to client (`<`).
   func wire(_ relay: RelayURL, _ direction: String) -> [String] {
     let marker = " \(relay.string) \(direction) "
