@@ -483,6 +483,52 @@ class CheckHoldTests(unittest.TestCase):
         self.fails(lambda phase: phase["hold"].update(structureWhileDecelerating=[5]), "a recorded batch",
                    "while the list decelerated")
 
+    def repeated_fling(self, earlier_frame):
+        """The green fling as the second attempt of a repeated interaction: its samples start at update 100, and
+        the seed's log also holds a structural batch of the same step logged at `earlier_frame` (by default the
+        first attempt's stop release, which inserted its held top insert; that attempt's evidence was discarded)."""
+        phase = green_fling()
+        for sample in phase["samples"]:
+            sample["frame"] += 100
+        phase["hold"]["releases"][0]["frame"] += 100
+        log = applied_log(phase)
+        log[0]["frame"] += 100
+        log.insert(0, {"batch": 1, "frame": earlier_frame, "step": 7, "sample": RELEASE, "inserted": ["i0000"],
+                       "removed": [], "heightChanges": {"e00001": 40}, "scroll": 0, "requests": [5, 6]})
+        return phase, log
+
+    def test_earlier_attempts_structural_release_is_not_judged(self):
+        phase, log = self.repeated_fling(earlier_frame=40)
+        self.assertEqual(problems(phase, log), [])
+
+    def test_structural_batch_inside_the_judged_attempt_fails(self):
+        # Mid-deceleration (sample 3, before the stop at sample 6), and at the attempt's first update.
+        for frame in (103, 100):
+            phase, log = self.repeated_fling(earlier_frame=frame)
+            found = problems(phase, log)
+            self.assertTrue(any("batch 1 at sample" in problem and "rows outside a release" in problem
+                                for problem in found), f"{frame}: {found}")
+
+    def test_structural_batch_without_a_logged_update_fails(self):
+        for frame in (None, -1, 2.5, "40"):
+            phase, log = self.repeated_fling(earlier_frame=frame)
+            if frame is None:
+                del log[0]["frame"]
+            found = problems(phase, log)
+            self.assertTrue(any("batch 1 inserted or removed rows but has no logged update" in problem
+                                for problem in found), f"{frame!r}: {found}")
+
+    def test_mutant_still_fails_as_a_later_attempt(self):
+        for recorded in (True, False):
+            phase, log = self.mutant_fling(recorded)
+            for sample in phase["samples"]:
+                sample["frame"] += 100
+            phase["hold"]["releases"][0]["frame"] += 100
+            for entry in log:
+                entry["frame"] += 100
+            found = problems(phase, log)
+            self.assertTrue(any("rows outside a release" in problem for problem in found), f"{recorded}: {found}")
+
     def test_fixture_is_not_mutated(self):
         phase = green_fling()
         before = copy.deepcopy(phase)

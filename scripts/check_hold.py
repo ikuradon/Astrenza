@@ -30,7 +30,9 @@ counters:
   it (an expand: none), it inserts at least the rows of its held top inserts and gap loads, and it removes each
   released gap row;
 - no batch of the step's workload log inserts or removes rows unless it is a release's batch: a top insert or
-  gap load applied while the list decelerated (not held) fails;
+  gap load applied while the list decelerated (not held) fails; only batches logged from the judged attempt's
+  first sample on are judged (an earlier, repeated attempt's batches are not), and such a batch without a
+  logged update fails;
 - a released row seen once in the samples before and at the release grew by at least its announced points
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
@@ -407,17 +409,30 @@ def check_exercise_growth(exercise, release, items, samples, step, problems):
         problems.append(f"{step} hold: the exercise row {row} grew {grown:.3f} pt at its release, announced {points}")
 
 
-def check_structure(hold, releases, applied, phase_step, step, problems):
+def check_structure(hold, releases, applied, samples, phase_step, step, problems):
     """No batch inserted or removed rows while the list decelerated: the harness's own record is empty, and every
-    batch of the step's workload log that inserts or removes rows is a release's batch."""
+    batch of the step's workload log that inserts or removes rows in the judged attempt is a release's batch."""
     recorded = hold["structureWhileDecelerating"]
     if not is_list_of(recorded, is_count) or recorded:
         problems.append(f"{step} hold: batches {recorded} inserted or removed rows while the list decelerated")
     if applied is None:
         return
     released = {(release.get("batch") or {}).get("sequence") for release in releases}
+    # The phase is its judged attempt: an interaction repeated after an inconclusive attempt logs the earlier
+    # attempt's batches (its own stop release among them) under the same step, but that attempt's hold evidence
+    # was discarded with it, so `releases` cannot account for them. Every other check here finds its batch by
+    # sequence from this attempt's releases; this one scans the step, so it judges only the batches logged from
+    # the judged attempt's first sample's update on. An entry without a logged update cannot be placed and fails.
+    first = samples[0].get("frame") if samples and isinstance(samples[0], dict) else None
     for entry in applied:
         if entry.get("step") != phase_step or not (entry.get("inserted") or entry.get("removed")):
+            continue
+        frame = entry.get("frame")
+        if not is_count(frame):
+            problems.append(f"{step} hold: batch {entry.get('batch')} inserted or removed rows but has no logged "
+                            f"update ({frame!r}) to place it in an attempt")
+            continue
+        if is_count(first) and frame < first:
             continue
         if entry.get("batch") not in released:
             problems.append(f"{step} hold: batch {entry.get('batch')} at sample {entry.get('sample')} inserted "
@@ -534,6 +549,6 @@ def check_hold(phase, step, problems, applied=None, requested=None):
             if travel > STOPPED_TRAVEL:
                 problems.append(f"{step} hold: the top anchor travelled {travel:.3f} pt after the release at sample "
                                 f"{release['sample']} (released while the list still moved)")
-    check_structure(hold, releases, applied, phase.get("stepIndex"), step, problems)
+    check_structure(hold, releases, applied, samples, phase.get("stepIndex"), step, problems)
     check_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)
     check_insert_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)
