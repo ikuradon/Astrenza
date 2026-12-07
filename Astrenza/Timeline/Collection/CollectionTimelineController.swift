@@ -31,6 +31,8 @@ final class CollectionTimelineController: UIViewController {
   var aheadTarget: CollectionFrameTarget?
   var lastAheadOffset: CGFloat = .nan
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
+  /// The momentum hold's latch (`CollectionTimelineController+Hold`).
+  var momentum: MomentumLatch
 
   init(
     store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -40,6 +42,7 @@ final class CollectionTimelineController: UIViewController {
     self.dynamicTypeSize = dynamicTypeSize
     self.activation = activation
     self.mutant = mutant
+    self.momentum = MomentumLatch(perFrame: mutant == .perFrameHold)
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -75,7 +78,7 @@ final class CollectionTimelineController: UIViewController {
     ids = store.rows.map(\.id)
     rebuildIndex()
     applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
-    store.growthHold = { [weak self] id in self?.holdsGrowth(of: id) ?? false }
+    store.growthHold = self
     observeRestoreRequests()
     startMeasuringAhead()
   }
