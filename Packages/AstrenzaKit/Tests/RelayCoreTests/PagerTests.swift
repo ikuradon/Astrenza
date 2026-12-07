@@ -270,6 +270,13 @@ struct PagerTests {
     #expect(pager.handle(.page([], RequestOutcome(ends: [.eose(hints: [.finish])]))).isEmpty)
   }
 
+  @Test func aPageAnsweredInSeveralREQsIsNotMerged() {
+    var pager = PagerMachine(relay: Self.relay, filter: Self.base, until: 2000, pageLimit: 10)
+    _ = pager.handle(.start)
+    let split = RequestOutcome(ends: [.eose(hints: [.finish]), .eose(hints: [.finish])])
+    #expect(pager.handle(.page(Self.notes([1500]), split)) == [.stalled(.limitsChanged)])
+  }
+
   @Test func theBudgetStopsEndlessPaging() {
     let events = Self.notes(Array(stride(from: 1999, through: 1980, by: -1)))
     var pager = PagerMachine(relay: Self.relay, filter: Self.base, until: 2000, pageLimit: 2, maxPages: 3)

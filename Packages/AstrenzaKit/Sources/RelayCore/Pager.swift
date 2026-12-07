@@ -35,6 +35,9 @@ public enum PagerStall: Hashable, Sendable {
   case relayHasMore
   /// The page budget ran out.
   case pageBudget
+  /// The relay's limits changed since the range was planned (a page came back in several REQs, or `max_limit` or
+  /// `max_message_length` differ): the caller starts a new pager with the new limits.
+  case limitsChanged
 }
 
 public enum PagerStatus: Hashable, Sendable {
@@ -270,7 +273,10 @@ public struct PagerMachine: Hashable, Sendable {
       case .counted: return .refused("unexpected COUNT answer")
       }
     }
-    return outcome.ends.isEmpty ? .refused("no answer") : nil
+    if outcome.ends.isEmpty { return .refused("no answer") }
+    // One page is one filter; several ends mean the request machine split it with limits this pager was not planned
+    // for, and merging the chunks could move the cursor past unfetched events.
+    return outcome.ends.count > 1 ? .limitsChanged : nil
   }
 }
 

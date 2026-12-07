@@ -62,6 +62,17 @@ struct RangePagerTests {
     #expect(pager.handle(.page(piece: 0, [], RequestOutcome(ends: [.eose(hints: [.finish])]))).isEmpty)
   }
 
+  @Test func limitsThatChangeAfterPlanningStallTheRange() {
+    let open = EffectiveLimits(information: RelayInformation(), learned: LearnedLimits())
+    for information in [RelayInformation(maxLimit: 3), RelayInformation(maxMessageLength: 180)] {
+      var pager = RangePager(relay: Self.relay, filter: Self.filter, until: 2000, pageLimit: 5, limits: open)
+      _ = pager.handle(.start)
+      #expect(pager.handle(.limits(open)).isEmpty, "unchanged limits change nothing")
+      let changed = EffectiveLimits(information: information, learned: LearnedLimits())
+      #expect(pager.handle(.limits(changed)) == [.stalled(.limitsChanged)])
+    }
+  }
+
   @Test func withoutLimitsTheFilterIsOnePiece() {
     let limits = EffectiveLimits(information: RelayInformation(), learned: LearnedLimits())
     let pager = RangePager(relay: Self.relay, filter: Self.filter, until: 2000, pageLimit: 5, limits: limits)

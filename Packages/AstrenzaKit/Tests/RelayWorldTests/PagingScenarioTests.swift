@@ -173,4 +173,26 @@ struct PagingScenarioTests {
     let unseeded = world(proveTheCapFirst: false)
     #expect(unseeded.pagers.last?.status == .done, "seed \(seed)")
   }
+
+  @Test(arguments: Pool.seeds)
+  func relayLimitsLearnedAfterAPagerStartsNeverCompleteItEarly(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    let events = Array(Self.busyNotes.prefix(Int(random.int64(in: 12...30)))) + Array(Self.sparseNotes.prefix(1))
+    let late: RelayInformation =
+      random.int64(in: 0...1) == 1 ? RelayInformation(maxMessageLength: 180) : RelayInformation(maxLimit: 2)
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.maxMessageLength = late.maxMessageLength
+    config.maxLimit = late.maxLimit
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)])
+    // The session starts without the relay's NIP-11 limits; they arrive just after the pager is planned.
+    world.input(.information(RelayInformation()), to: config.url)
+    world.broadcast(.foreground)
+    world.startPager(relay: config.url, filter: Self.filter, until: World.epoch + 4000, pageLimit: 5)
+    world.input(.information(late), to: config.url)
+    world.run(for: .minutes(10))
+    for interval in world.records.completed {
+      #expect(Self.unfetched(world, relay: config.url, filter: Self.filter) == 0, "seed \(seed): \(interval) early")
+    }
+    #expect(Self.status(world) != .done, "seed \(seed): planned with other limits, yet done")
+  }
 }

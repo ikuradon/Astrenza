@@ -148,6 +148,10 @@ extension World {
       let next = deferred.removeFirst()
       switch next {
       case .page(let target, let events, let outcome):
+        let relay = pagers[target.pager].relay
+        if let limits = sessions[relay]?.requests.limits {
+          runPager(target.pager, pagers[target.pager].handle(.limits(limits)))
+        }
         runPager(target.pager, pagers[target.pager].handle(.page(piece: target.piece, events, outcome)))
       case .authPending(let index):
         runPager(index, pagers[index].handle(.authPending))

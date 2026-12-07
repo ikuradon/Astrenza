@@ -10,6 +10,8 @@ public struct RangePager: Hashable, Sendable {
     case start
     /// The relay asked for AUTH and the user has not answered yet: nothing here can complete meanwhile.
     case authPending
+    /// The relay's current limits (sent before each page, and when they change).
+    case limits(EffectiveLimits)
     /// The events of a piece's last fetch and how it ended.
     case page(piece: Int, [Event], RequestOutcome)
   }
@@ -27,6 +29,9 @@ public struct RangePager: Hashable, Sendable {
   public private(set) var pieces: [PagerMachine] = []
   public private(set) var status: PagerStatus = .idle
   private var planningError: PlanningError?
+  /// The limits the pieces were planned with.
+  public let plannedMaxLimit: Int?
+  public let plannedMaxMessageLength: Int?
 
   /// `limits` and `learned` are the relay's, as its session plans with them; `knownCap` a page cap the relay showed
   /// before (`ObservedPageCaps`).
@@ -41,6 +46,8 @@ public struct RangePager: Hashable, Sendable {
     base.limit = nil
     self.filter = base
     self.upper = upper
+    plannedMaxLimit = limits.maxLimit
+    plannedMaxMessageLength = limits.maxMessageLength
     // Plan with the window and limit every page carries, so each piece fits on its own at any `until`.
     var sizing = base
     sizing.until = upper
@@ -73,6 +80,9 @@ public struct RangePager: Hashable, Sendable {
       for index in pieces.indices { commands += translate(pieces[index].handle(.start), piece: index) }
       return commands
     case .authPending: return stall(.auth)
+    case .limits(let limits):
+      guard limits.maxLimit != plannedMaxLimit || limits.maxMessageLength != plannedMaxMessageLength else { return [] }
+      return stall(.limitsChanged)
     case .page(let piece, let events, let outcome):
       guard status == .paging, pieces.indices.contains(piece) else { return [] }
       return translate(pieces[piece].handle(.page(events, outcome)), piece: piece)
