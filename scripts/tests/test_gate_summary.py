@@ -75,7 +75,8 @@ class GateSummaryTests(unittest.TestCase):
 
     def test_destination(self):
         devices = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-3": [
-            {"udid": "ABC", "name": "iPhone 17 Pro"}]}}
+            {"udid": "ABC", "name": "my simulator",
+             "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"}]}}
         describe = summary_module.describe_destination
         self.assertEqual(describe("platform=iOS Simulator,id=ABC", devices), "iPhone 17 Pro, iOS 27.3 simulator")
         self.assertEqual(describe("platform=iOS Simulator,name=iPhone 17,OS=26.5", None),

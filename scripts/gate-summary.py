@@ -34,8 +34,8 @@ def load_reports(directory):
 
 
 def describe_destination(destination, devices):
-    """`name, runtime` of the destination: from `simctl list devices -j` output for an `id=` destination,
-    else from its `name=` and `OS=` keys."""
+    """`device type, runtime` of the destination: from `simctl list devices -j` output for an `id=`
+    destination, else from its `name=` and `OS=` keys."""
     keys = dict(part.split("=", 1) for part in destination.split(",") if "=" in part)
     udid = keys.get("id")
     if udid and devices:
@@ -44,7 +44,9 @@ def describe_destination(destination, devices):
                 if device.get("udid") == udid:
                     match = re.search(r"SimRuntime\.(\w+)-(\d+)-(\d+)", runtime)
                     version = f"{match.group(1)} {match.group(2)}.{match.group(3)}" if match else runtime
-                    return f"{device.get('name')}, {version} simulator"
+                    # The device type, not the simulator's own name (which is whatever its creator chose).
+                    kind = (device.get("deviceTypeIdentifier") or "").rpartition("SimDeviceType.")[2]
+                    return f"{kind.replace('-', ' ') or 'unknown device'}, {version} simulator"
     name = keys.get("name", "unknown device")
     return f"{name}, iOS {keys['OS']} simulator" if "OS" in keys else f"{name} simulator"
 
