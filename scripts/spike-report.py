@@ -36,8 +36,12 @@ save-side offset.
 """
 import argparse
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_hold import check_hold  # noqa: E402  (sibling module; the script also runs from other directories)
 
 
 def describe(report):
@@ -423,6 +427,7 @@ def check_seed(seed, problems):
         if phase.get("stepIndex") in SECONDARY_STEPS:
             check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
+        check_hold(phase, step, problems)
         if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
             problems.append(f"{step} interaction not delivered or not measured")
 

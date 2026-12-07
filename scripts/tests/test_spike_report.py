@@ -85,6 +85,12 @@ def measured_phase(index, kind, ids=None, requested=None):
     for frame, entry in enumerate(samples):
         entry["frame"] = frame
         entry["timestamp"] = frame / 60
+    if kind == "fling":
+        # The momentum hold released its held growth in a judged sample after the list stopped (check_hold).
+        if not samples[-1]["changedRows"]:
+            samples[-1]["changedRows"] = [{"rawValue": "e00002"}]
+        phase["hold"] = {"held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
+                         "releaseSamples": [len(samples) - 1], "releaseReasons": ["stopped"]}
     return phase
 
 
@@ -188,6 +194,18 @@ class StrictCandidateTests(unittest.TestCase):
             phases = reports[0]["seeds"][0]["phases"]
             phases[6], phases[7] = phases[7], phases[6]
         self.fails(change, "drag and fling swapped")
+
+    def test_fling_without_hold_evidence_fails(self):
+        def change(reports):
+            fling = next(phase for phase in reports[0]["seeds"][0]["phases"] if phase["kind"] == "fling")
+            del fling["hold"]
+        self.fails(change, "fling phase without hold evidence")
+
+    def test_fling_released_while_decelerating_fails(self):
+        def change(reports):
+            fling = next(phase for phase in reports[0]["seeds"][1]["phases"] if phase["kind"] == "fling")
+            fling["hold"]["releasedWhileDecelerating"] = 1
+        self.fails(change, "held growth released mid-momentum")
 
     def test_restore_observer_order_unverified_fails(self):
         self.fails(lambda reports: reports[1]["observerOrder"].update(samplingAfterCommitVerified=False),
