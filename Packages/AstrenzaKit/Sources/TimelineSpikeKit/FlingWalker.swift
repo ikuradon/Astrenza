@@ -13,8 +13,8 @@ struct FlingWalker {
   let evaluator: DeviationEvaluator
   let decay: Double
   let excused: [Bool]
-  /// Samples the earlier rule (before post-change windows) excused: a mutation window over one of them, or
-  /// over the first sample after them, stays inconclusive as before.
+  /// Samples the earlier rule (before post-change windows) excused: outside post-change windows, a mutation
+  /// window over one of them, or over the first sample after them, stays inconclusive as before.
   let earlierExcused: [Bool]
   /// Samples in a post-change window, and clean on-time samples (`FlingSampleClasses`).
   let postChange: [Bool]
@@ -66,7 +66,7 @@ struct FlingWalker {
       checkReversal(&context, point, direction: state.velocity)
     }
     if postChange[index] {
-      judgePostChange(&context, point, lastY: last.y, interval: (point.time - last.time) * 1_000, exit: exit)
+      judgePostChange(&context, point, lastY: last.y, interval: (point.time - last.time) * 1_000)
     } else {
       judgeOutsidePostChange(&context, point, lastY: last.y, interval: (point.time - last.time) * 1_000, exit: exit)
     }
@@ -117,20 +117,14 @@ struct FlingWalker {
   /// last clean state at its own timestamp; more than the threshold off fails. Only a stall outside
   /// mutation windows then re-seeds the model, as a stall right after a change always did: the catch-up
   /// after it is judged from where the list held.
-  /// A mutation window over a sample the earlier rule excused, or over the exit of such a window, keeps the
-  /// phase inconclusive as before (neither reference is independent), but the sample is still judged, so
-  /// more than the threshold off fails.
+  /// A mutation-affected sample here, late or excused by the earlier rule or the exit of such a window, is
+  /// not inconclusive: the last clean state's trajectory is an independent reference, so it is judged
+  /// strictly against it. Without one (no valid velocity, a broken chain) or off it while stopping
+  /// (`ambiguousStop`) it stays inconclusive.
   private mutating func judgePostChange(
-    _ context: inout PhaseContext, _ point: FlingPoint, lastY: Double, interval: Double, exit: Bool
+    _ context: inout PhaseContext, _ point: FlingPoint, lastY: Double, interval: Double
   ) {
     guard let state else { return }
-    if windows[point.index] && earlierExcused[point.index] {
-      context.fail(.mutationOverlaps(.hitchWindow), anchor: "top", sample: point.index)
-      suspended = true
-    } else if windows[point.index] && exit {
-      context.fail(.mutationOverlaps(.windowExit), anchor: "top", sample: point.index)
-      suspended = true
-    }
     let clean = cleanOnTime[point.index]
     if clean && !suspended {
       judgeOnTime(&context, point, state: state, lastY: lastY, interval: interval)

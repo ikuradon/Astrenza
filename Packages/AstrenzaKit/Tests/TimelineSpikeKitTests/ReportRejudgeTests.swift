@@ -50,7 +50,7 @@ struct ReportRejudgeTests {
       try encoder.encode(rows).write(to: URL(fileURLWithPath: output))
     }
     #expect(!rows.isEmpty, "no fling attempt with samples in \(paths)")
-    // The post-change rule never passes what the earlier rule did not.
+    // The post-change rule never passes what the earlier rule failed.
     #expect(weaker.isEmpty, "\(weaker.map(\.line))")
   }
 }
@@ -118,8 +118,8 @@ struct RejudgedAttempt: Encodable {
   let differences: [Difference]
 
   var changed: Bool { withoutRule.verdict != withRule.verdict || withoutRule.failures != withRule.failures }
-  /// Passed with the rule where the earlier rule did not pass.
-  var weaker: Bool { withRule.verdict == "passed" && withoutRule.verdict != "passed" }
+  /// Passed with the rule where the earlier rule failed.
+  var weaker: Bool { withRule.verdict == "passed" && withoutRule.verdict == "failed" }
 
   init?(file: String, seed: UInt64, attempt: Int, final: Bool, phase: DumpedPhase, viewport: ProbeViewport) {
     guard let samples = phase.samples, !samples.isEmpty else { return nil }

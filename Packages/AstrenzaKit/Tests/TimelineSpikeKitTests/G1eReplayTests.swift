@@ -42,12 +42,17 @@ struct G1eReplayTests {
   /// `change`). Sample `change + after` is `delayMs` late; with `motion` it moves only that far from the
   /// previous sample, otherwise its content is on the deceleration at its own timestamp. Later samples
   /// are back on the deceleration (catch-up on the next sample). A delay of a frame or more is a skipped
-  /// display frame: the rest of the trace is late by the same amount.
-  func trace(change: Int = 43, after: Int, motion: Motion?, delayMs: Double, rule: Bool = true) -> Trace {
+  /// display frame: the rest of the trace is late by the same amount. `tagLead`: samples between the tag
+  /// and the presentation (1 puts the samples right after the change in the batch's mutation window);
+  /// `offset` moves the perturbed sample that far against the deceleration.
+  func trace(
+    change: Int = 43, after: Int, motion: Motion?, delayMs: Double, rule: Bool = true, tagLead: Int = 3,
+    offset: Double = 0
+  ) -> Trace {
     var built = TestGesture().build()
     let clean = TestList.samples(built.frames, scroll: true)
     let grown = (clean[change].topAnchor.map { TestList.order(of: $0.rowID) } ?? 0) - 1
-    built.frames[change - 3].changed = [grown]
+    built.frames[change - tagLead].changed = [grown]
     for index in change..<built.frames.count {
       built.frames[index].heights[grown] += 2
       built.frames[index].shift -= 2
@@ -62,6 +67,7 @@ struct G1eReplayTests {
       let direction: Double = built.velocity < 0 ? -1 : 1
       built.frames[target].top = built.frames[target - 1].top + direction * motion.points
     }
+    built.frames[target].top -= (built.velocity < 0 ? -1 : 1) * offset
     let samples = TestList.samples(built.frames, scroll: true)
     let record = TestList.record(.fling, samples, gesture: built.gesture, liftIndex: built.liftIndex, decay: 0.998)
     var evaluator = DeviationEvaluator()
@@ -132,7 +138,7 @@ struct G1eReplayTests {
   /// at four speeds (changes early to late in the deceleration). Every trace that still passes stays
   /// within the threshold plus one pixel (`FlingJudge.stallMotion`, 1/3 pt: both traces are pixel
   /// aligned; plus `FlingJudge.geometryNoise` for floating point) of the clean trace on every sample, and
-  /// no trace the earlier rule rejected passes. At the speed of the review's replays (change at 43,
+  /// no trace the earlier rule failed passes. At the speed of the review's replays (change at 43,
   /// about 6 pt per frame) every one of them fails.
   @Test(arguments: [43, 80, 100, 120])
   func nearStallsNextToAChangeStayOnTheCleanTraceOrFail(change: Int) {
@@ -143,9 +149,9 @@ struct G1eReplayTests {
         for delay in [0.0, 9, 17] {
           let replay = trace(change: change, after: after, motion: motion, delayMs: delay)
           let label = "change \(change) +\(after) \(motion) +\(Int(delay)) ms"
-          // Never weaker than the earlier rule: what it rejected stays rejected.
+          // Never weaker than the earlier rule on failures: what it failed never passes.
           let earlier = trace(change: change, after: after, motion: motion, delayMs: delay, rule: false).result
-          if earlier.verdict != .passed { #expect(replay.result.verdict != .passed, "\(label): \(earlier.verdict)") }
+          if earlier.verdict == .failed { #expect(replay.result.verdict != .passed, "\(label): \(earlier.verdict)") }
           guard replay.result.passed else { continue }
           passing.append(label)
           let worst = replay.offTrace.max() ?? 0
@@ -155,6 +161,38 @@ struct G1eReplayTests {
       }
     }
     if change == 43 { #expect(passing.isEmpty, "\(passing)") }
+  }
+
+  // MARK: Mutation-affected late samples in the window
+
+  /// The batch is tagged one sample before it presents, so the samples right after the change are in its
+  /// mutation window. A late sample there (+9 ms, or a skipped frame) whose content is on the deceleration
+  /// at its own timestamp is judged against the last clean state's trajectory, an independent reference,
+  /// and passes; the earlier rule left it inconclusive (`mutationOverlaps(.hitchWindow)`).
+  @Test func mutationAffectedLateSampleOnTheTrajectoryPasses() {
+    for delay in [9.0, 17] {
+      for after in 1...2 {
+        let replay = trace(after: after, motion: nil, delayMs: delay, tagLead: 1)
+        let label = "+\(after) +\(Int(delay)) ms"
+        #expect(replay.result.postChangeSamples.contains(43 + after), "\(label)")
+        #expect(replay.result.passed, "\(label): \(replay.result.failures) \(replay.result.inconclusive)")
+        let earlier = trace(after: after, motion: nil, delayMs: delay, rule: false, tagLead: 1).result
+        #expect(
+          earlier.inconclusiveReasons.contains(.mutationOverlaps(.hitchWindow)), "\(label): \(earlier.inconclusive)")
+      }
+    }
+  }
+
+  /// The same sample 1.5 pt behind the deceleration fails (not inconclusive).
+  @Test func mutationAffectedLateSampleOffTheTrajectoryFails() {
+    for delay in [9.0, 17] {
+      for after in 1...2 {
+        let replay = trace(after: after, motion: nil, delayMs: delay, tagLead: 1, offset: 1.5)
+        let label = "+\(after) +\(Int(delay)) ms"
+        #expect(replay.result.verdict == .failed, "\(label): max \(replay.result.maxDeviation)")
+        #expect(replay.result.failures.contains { $0.sampleIndex == 43 + after }, "\(label): \(replay.result.failures)")
+      }
+    }
   }
 
   // MARK: Negatives
