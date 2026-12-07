@@ -25,9 +25,10 @@ public enum ClientMessage: Hashable, Sendable {
     }
   }
 
-  /// Subscription ids are non-empty and at most 64 characters (NIP-01).
+  /// Subscription ids are non-empty and at most 64 characters (NIP-01), counted as UTF-8 bytes: that is what a relay
+  /// can measure, and a grapheme count would let one character of many scalars through.
   public static func isValidSubscriptionID(_ id: String) -> Bool {
-    !id.isEmpty && id.count <= 64
+    !id.isEmpty && id.utf8.count <= 64
   }
 
   public func encoded() throws(NostrEncodingError) -> [UInt8] {

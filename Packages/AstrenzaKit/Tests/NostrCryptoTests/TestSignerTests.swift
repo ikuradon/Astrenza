@@ -66,10 +66,11 @@ struct TestSignerTests {
     }
 
     #expect(rebuilt().verify() == .valid)
+    let zeroID = try #require(EventID(hex: String(repeating: "00", count: 32)))
     for tampered in [
       rebuilt(content: "Original"), rebuilt(createdAt: 1_700_000_001), rebuilt(kind: 7), rebuilt(tags: [["t", "y"]]),
       rebuilt(tags: []), rebuilt(content: "original "),
-      rebuilt(id: try #require(EventID(hex: String(repeating: "00", count: 32)))),
+      rebuilt(id: zeroID),
     ] {
       guard case .idMismatch = tampered.verify() else {
         Issue.record("tampering not detected: \(tampered.rawJSONString)")
@@ -82,7 +83,8 @@ struct TestSignerTests {
     #expect(rebuilt(sig: other.sig).verify() == .invalidSignature)
     var sigBytes = event.sig.bytes
     sigBytes[63] ^= 1
-    #expect(rebuilt(sig: try #require(Signature(bytes: sigBytes))).verify() == .invalidSignature)
+    let flipped = try #require(Signature(bytes: sigBytes))
+    #expect(rebuilt(sig: flipped).verify() == .invalidSignature)
 
     // Bob's key over Alice's signature: the id is recomputed for Bob, the signature is Alice's.
     let bob = TestSigner(label: "bob").publicKey

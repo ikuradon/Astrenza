@@ -48,6 +48,12 @@ struct ClientMessageTests {
       try ClientMessage.req(subscriptionID: long, filters: [Filter()]).encoded()
     }
     #expect(try ClientMessage.close(subscriptionID: String(repeating: "s", count: 64)).encoded().isEmpty == false)
+    // The limit counts UTF-8 bytes, which is what a relay can measure: 16 four-byte emoji pass, 17 do not, and one
+    // grapheme of many scalars is still many bytes.
+    #expect(ClientMessage.isValidSubscriptionID(String(repeating: "\u{1F600}", count: 16)))
+    #expect(!ClientMessage.isValidSubscriptionID(String(repeating: "\u{1F600}", count: 17)))
+    #expect(
+      !ClientMessage.isValidSubscriptionID(String(repeating: "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", count: 4)))
     #expect(throws: NostrEncodingError.noFilters) { try ClientMessage.req(subscriptionID: "s", filters: []).encoded() }
     #expect(throws: NostrEncodingError.noFilters) {
       try ClientMessage.count(subscriptionID: "s", filters: []).encoded()

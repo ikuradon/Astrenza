@@ -179,6 +179,33 @@ struct NIP19Tests {
     #expect(String(text[references[2].range]) == "nostr:\(npub)")
   }
 
+  /// A kind outside `Event.kindRange` cannot name an addressable event, so such an `naddr` is refused.
+  @Test func naddrKindOutOfRange() throws {
+    func naddr(kind: UInt32) -> String {
+      let kindBytes = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: kind >> $0) }
+      let data: [UInt8] = [0, 1, UInt8(ascii: "d"), 2, 32] + Synthetic.pubkeyA.bytes + [3, 4] + kindBytes
+      return Bech32.encode(hrp: "naddr", data: data)
+    }
+    let valid = try NIP19Entity(bech32: naddr(kind: 65_535))
+    #expect(
+      valid
+        == .naddr(AddressPointer(coordinate: EventCoordinate(kind: 65_535, pubkey: Synthetic.pubkeyA, identifier: "d")))
+    )
+    for kind: UInt32 in [65_536, 4_294_967_295] {
+      #expect(throws: NostrDecodingError.self) { try NIP19Entity(bech32: naddr(kind: kind)) }
+    }
+  }
+
+  /// A doubled scheme, a common paste mistake, yields the inner URI; decoding a single URI stays strict.
+  @Test func doubledSchemeInText() throws {
+    let note = try NIP19Entity.note(Synthetic.idA).bech32()
+    let text = "see nostr:nostr:\(note) and NOSTR:nostr:\(note)"
+    let references = NostrURI.references(in: text)
+    #expect(references.map { String(text[$0.range]) } == ["nostr:\(note)", "nostr:\(note)"])
+    #expect(references.map(\.entity) == [.note(Synthetic.idA), .note(Synthetic.idA)])
+    #expect(throws: NostrDecodingError.self) { try NostrURI.entity(from: "nostr:nostr:\(note)") }
+  }
+
   @Test func coordinates() throws {
     let hex = Synthetic.pubkeyA.hex
     #expect(

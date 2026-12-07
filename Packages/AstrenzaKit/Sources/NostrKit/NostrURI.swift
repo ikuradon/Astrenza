@@ -22,7 +22,8 @@ public enum NostrURI {
   }
 
   /// The decodable `nostr:` URIs in `text`, in order (for example the mentions and quotes of a note's content).
-  /// Strings that look like a URI but do not decode are left out.
+  /// Strings that look like a URI but do not decode are left out. A doubled scheme (`nostr:nostr:<entity>`, a common
+  /// paste mistake) yields the inner URI.
   public static func references(in text: String) -> [Reference] {
     let utf8 = text.utf8
     let schemeBytes = Array(scheme.utf8)
@@ -37,8 +38,11 @@ public enum NostrURI {
       while end < utf8.endIndex, isBech32Character(utf8[end]) { end = utf8.index(after: end) }
       if end > afterScheme, let entity = try? NIP19Entity(bech32: String(text[afterScheme..<end])) {
         references.append(Reference(range: index..<end, entity: entity))
+        index = end
+      } else {
+        // Not an entity: look for a scheme again right after this one (`nostr:nostr:...`).
+        index = afterScheme
       }
-      index = end
     }
     return references
   }

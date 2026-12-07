@@ -130,6 +130,7 @@ public enum NIP19Entity: Hashable, Sendable {
       guard let author = fields.author, let kind = fields.kind,
         let identifier = String(validating: special, as: UTF8.self)
       else { throw .invalidBech32("naddr needs an author, a kind and a text identifier") }
+      guard Event.kindRange.contains(kind) else { throw .invalidBech32("naddr kind is out of range") }
       let coordinate = EventCoordinate(kind: kind, pubkey: author, identifier: identifier)
       return .naddr(AddressPointer(coordinate: coordinate, relays: fields.relays))
     }
