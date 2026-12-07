@@ -399,5 +399,5 @@ Decided 2026-12-07/08 before M2b (R1-R14, S1-S4) and recorded in `docs/decisions
 - Each UIKit use and each new dependency gets a short record in `docs/decisions/`.
 - CI tests must give the same verdict on every run, whatever the runner's speed. Timing-dependent checks run locally or on a device. A pull request that touches the timeline runs `make gate-local` and puts its summary in the description.
 - Deterministic tests never wait on wall time: state machines take time as an input, multi-component scenarios run in the single-threaded world loop, quiescence is explicit, and a hang fails at a generous cap.
-- Test data is synthetic (R12): throwaway identities and synthetic, re-signed content only, checked by a scrub check in CI. No real account, key, public key or follow graph of the owner goes into the repository.
+- Test data is synthetic (R12): throwaway identities and synthetic, re-signed content only, checked by a scrub check in CI. No real account, key, public key or follow graph of the owner goes into the repository. Official specification vectors are exempt.
 - Commits and PRs are written as if public: no host names, local paths or internal details.
