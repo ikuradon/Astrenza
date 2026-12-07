@@ -120,12 +120,22 @@ jobs:
     needs: config
     # Skipped (not green) when no candidate is configured.
     if: needs.config.outputs.implementation != ''
+    # KNOWN FAILING, TRACKED, NOT BLOCKING: the owner accepted the collection container with three review
+    # items open (docs/decisions/0001-timeline-row-stability-spike.md, "Decision"; plan 4.5 d). The job
+    # still runs and reports its failures, but does not fail the workflow. Remove `continue-on-error` in
+    # the change that fixes those items: the gate must be blocking and green again before timeline
+    # features build on the container.
+    continue-on-error: true
     runs-on: macos-26
     # 20 seeds through the full scenario with real drags and flings, then 20 cold restore launches, then
     # the candidate's own smoothness soak. Every launch dumps its samples and diagnostics.
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Known-failing gate notice
+        run: |
+          echo "::warning title=Timeline candidate gate is known failing and not blocking::Three review items are open (docs/decisions/0001-timeline-row-stability-spike.md). This job does not fail the workflow until they are fixed; then it must be made blocking again."
 
       - name: Select Xcode
         run: .github/scripts/select-xcode.sh

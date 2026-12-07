@@ -1,11 +1,22 @@
 # 0001: Timeline row-stability spike (M1)
 
-Status: open. Neither candidate passed the strict gate; the next step is an owner decision (options at the end).
+Status: accepted (owner decision 2026-12-07). The timeline list uses the UICollectionView container with the momentum hold, the justified UIKit exception of plan 4.3; cells stay SwiftUI. The strict gate is not yet green: three review items stay open and are the first M2 work (see "Decision").
 Date: 2026-12-08. Milestone M1, plan section 4.5 (d).
 
 ## Owner requirement (verbatim)
 
 > HARD requirement: timeline rows change height after async resolve. Owner, with emphasis: in the previous attempt this failed 10+ times. Timeline row heights change after the row is shown, because data resolves later (author profile/name/avatar, NIP-05, custom emoji, images and video, link previews, quoted/referenced notes, reactions/zap counts, mute evaluation). Treat this as a first-class architecture concern, not polish. Required in the plan and proven early: (a) layout policy that reserves space up front where possible (fixed avatar/name line; media boxes sized from NIP-92 imeta dim or a fixed aspect before load; fixed-height link-preview and quote placeholders) and states which parts can still grow; (b) scroll anchoring: when any row above or inside the viewport changes height, the post the user is reading must not move (and reading-position restore must land exactly); also while new posts are inserted at the top and during gap load-more; (c) batching of resolves so heights settle without visible jumping or scroll stutter. (d) A spike milestone BEFORE feature work: a timeline prototype with synthetic delayed resolves (random delays, random height growth, inserts at top) plus an automated check that the anchored post stays within 1pt and scrolling stays smooth. Evaluate SwiftUI (ScrollView/List with scrollPosition anchoring) against UICollectionView with offset compensation in this spike; if SwiftUI cannot pass, that is the justified UIKit exception the owner allowed.
+
+## Decision
+
+The owner chose option 1 of the final round on 2026-12-07:
+
+- The timeline list is the `UICollectionView` container: a custom stack layout fed by measured heights, height-only changes applied through an invalidation context that carries the anchor compensation (`contentOffsetAdjustment`), structural changes compensated in the same update, SwiftUI cells through `UIHostingConfiguration`, and the momentum hold (growth of rows within 50 pt of the visible region waits while the list decelerates and applies, compensated, when it stops). This is the justified UIKit exception of plan 4.3; nothing else uses UIKit for this reason.
+- The three blocking items of the final independent review stay open and are the first M2 work, before any timeline feature is built on the container:
+  1. The fling judge still passes near-stalls next to a height change: a late frame that moves one pixel instead of holding still, and a stall two frames after the change (replays pass with 5.7-6.0 pt of lag).
+  2. The strict report checker still accepts reports missing evidence the verdict used: fling samples without timestamps or row geometry and with gaps in the frame identities, secondary anchors without positions, a missing saved offset, and a restored row outside the viewport.
+  3. The hold decides per frame from the row's current position, so held growth applies mid-deceleration once the row leaves the 50 pt band; it must latch until the deceleration ends, and the fling verdict must require that held growth was released within the phase.
+- CI: the strict candidate gate (`Timeline candidate gate`, `TIMELINE_IMPL=collection`) keeps running on every pull request and push to `main`, as a tracked, known-failing job that does not block merges (`continue-on-error`). It must be made blocking again (remove `continue-on-error`) in the change that fixes the three items, and must be green before timeline feature work builds on the container.
 
 ## Summary
 
@@ -14,6 +25,27 @@ Date: 2026-12-08. Milestone M1, plan section 4.5 (d).
   - pure SwiftUI `ScrollView`: after 65-87 % of height changes on CI (81-84 % locally), against 2-5 % of other frames;
   - `UICollectionView`: after 2.7 % (local) to 8.7 % (CI) of height changes, against 0.5-1.7 % of other frames, concentrated on rows that are visible while they grow (4 of 9 visible growths on CI, 3 of 66 off-screen).
 - Decision rule (plan 4.5): neither passed, so the spike stops and the owner chooses the next step. The evidence favours the UICollectionView container: its stall is rarer, tied to one specific case (a visible row resizing mid-fling), and has a concrete fix to try; SwiftUI's is systemic.
+- Final round (UICollectionView only): `contentOffsetAdjustment` did not remove the stall; holding visible-row growth until the list stops did (local gate 19/20, the one failure unrelated to growth; CI 14/20 with one failure and five runner-caused inconclusives, and stalls after height changes still above the other frames on the iOS 26 runner). The independent review still found three blocking items, so the spike stopped again; the owner then chose the container (see "Decision").
+
+## Final round (owner option 1)
+
+The owner chose one final bounded round on the UICollectionView container: fix the stall after a visible row grows during deceleration with an invalidation context carrying `contentOffsetAdjustment`; if that does not clear it, hold visible-row growth while the list decelerates and apply it when the list stops (owner-approved fallback); close the two open probe items; one independent review; the same strict gate.
+
+- Invalidation context with `contentOffsetAdjustment`: the compensation is applied inside the collection view's layout update, but the stall after a visible row grows stays. Local gate: 4 of the first 10 seeds failed (seeds 2, 4, 7, 8; 2.5-4.3 pt), each with no movement in the frame after a visible growth and a double step after it.
+- Hold (fallback): while the collection view decelerates, growth of rows within 50 pt of the visible bounds waits in the store and applies, compensated, in the first frame the hold is released. With it, seeds 2, 4, 7 and 8 pass. Full gate:
+
+| | Local (iOS 27.3) | CI (iOS 26) |
+| --- | --- | --- |
+| Strict gate (seeds passed) | 19/20 | 14/20 |
+| Failure | seed 8: the content did not follow the finger before the lift (touch delivery, before any growth) | seed 9 fling 2.65 pt (not classified); seeds 3, 6, 7, 8, 19 inconclusive after retries (runner frame drops, touch gaps before the lift, an ambiguous stop) |
+| Stall after a height change during a fling | 1 of 106 (vs 23 of 4,112 other frames) | 15 of 190 (vs 120 of 6,777), on a runner at about 210 ms/s of hitches |
+| Cold relaunch restore | 20/20, 0.000 pt | 20/20 |
+
+- Probe items: a stall right after a height change is no longer excused when its frame is also late, and the strict checker now re-judges the verdict from the dumped samples (frame identities, anchor geometry, static phases, and each cold restore against the checkpoint the probe saved).
+- Independent review: CHANGES_REQUIRED, with three blocking items, so the round stops here (owner rule):
+  1. Fling traces next to the replayed case still pass with 5.7-6.0 pt of lag: a late frame that moves one pixel instead of holding still, and a stall two frames after the height change. The stall rule only covers a stall in the frame right after the change.
+  2. The strict checker can still pass reports whose evidence the verdict did not use: fling samples without timestamps or row geometry and with gaps in the frame identities, secondary anchors without positions, a missing saved offset, and a restored row outside the viewport.
+  3. The hold decides per frame from the row's current position, so held growth applies mid-deceleration once the row leaves the 50 pt band (seen live in seed 3: a 299 pt growth applied while decelerating, correctly compensated). The fling verdict also does not require that held growth was released within the phase.
 
 ## What was built
 
@@ -76,26 +108,28 @@ A layout test renders rows at 320 and 393 pt widths and two Dynamic Type sizes a
 
 ## Known limits of the probe
 
-- Open review items: a skipped frame after a height change can still be tolerated if that frame is also slightly late (shown in a synthetic replay, not observed in a live run); the strict report check accepts reports whose restore sample recordings or anchor positions were removed (live runs always include them).
+- Open review items: the three blocking items under "Final round" (stall rule limited to the frame right after a change, checker gaps, hold release condition).
 - Release velocity is fitted from clean samples at the start of a fling. A small untagged offset near the lift, around one pixel, can look like real velocity.
 - Coverage follows delivered display callbacks and commit witnesses; offscreen or duplicated markers can limit attribution.
-- Equal seeds reproduce the planned workload, but which rows are visible when changes apply depends on the list and on retries.
+- Equal seeds reproduce the planned workload, but which rows are visible when changes apply depends on the list and on retries. A green fling does not show that a visible-row hold was exercised and released.
+- The hold's "visible" is the layout frame within 50 pt of the visible bounds, not the cells actually mounted on screen.
 - Simulator numbers are smoke evidence; frame pacing on hosted CI runners is poor.
 
 ## Owner decisions
 
-Spike defaults for items marked PROPOSED in plan 4.5:
+Decided by the owner on 2026-12-07 and recorded in plan 4.5:
 
-| Item | Spike default | Recommendation |
-| --- | --- | --- |
-| Repost whose target is not stored yet | Fixed-height placeholder | Keep |
-| Media without `dim` | 16:9 video, 4:3 image, aspect-fill | Keep |
-| Gallery grid | 2:1 / 3:2 / 1:1 boxes by count | Keep, revisit with real content |
-| New posts while at the top | Keep the anchor, show an "N new" pill | Keep |
-| Mute added by the user | Dim in place, collapse on the next refresh | Keep |
+| Item | Decision |
+| --- | --- |
+| Repost whose target is not stored yet | Fixed-height placeholder |
+| Media without `dim` | 4:3 image, 16:9 video, aspect-fill |
+| Gallery grid | 2:1 / 3:2 / 1:1 boxes by count (recheck with real content) |
+| New posts while at the top | Keep the anchor, show an "N new" pill |
+| Mute added by the user | Dim at once, collapse on the next refresh |
+| Visible-row growth during a fling | Held until the list stops, then applied with compensation (spike fallback) |
 
-Next step (open):
+Next step: the owner chose option 1 on 2026-12-07 (see "Decision"). The options were:
 
-1. One bounded round on the UICollectionView container only: try the `contentOffsetAdjustment` fix for the visible-growth stall (seed 8 as the reproducer); if it still skips, hold a visible growing row at its old height until the fling ends (a behaviour choice); close the two open probe items; one independent review; then the same strict gate.
-2. Accept the UICollectionView container now, record the fling stall and the open probe items as M2 work, and keep the gate as a tracked failure until fixed.
-3. Re-plan, for example judging smoothness on a device first, because hosted simulators distort frame pacing.
+1. Choose the UICollectionView container with the hold and make the three blocking review items the first M2 work item, with the strict gate green before timeline feature work builds on the container (chosen).
+2. One more bounded spike round on the three items before deciding.
+3. Re-plan, for example judging smoothness on a device first.
