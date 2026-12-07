@@ -140,6 +140,16 @@ struct TestGesture {
     var frames: [TestList.Frame]
     var gesture: GestureRecord
     var liftIndex: Int?
+    /// Fling: row 0's unaligned top at the lift, the lift time and the initial velocity (points per ms).
+    var liftTop = 0.0
+    var liftTime = 0.0
+    var velocity = 0.0
+    var decay = 1.0
+
+    /// Fling: row 0's top on the deceleration at `time` (unaligned).
+    func decelerationTop(at time: Double) -> Double {
+      liftTop + velocity * FlingJudge.decayShape(elapsedMs: (time - liftTime) * 1_000, decay: decay)
+    }
 
     /// The lift sample (0 for a drag without a lift).
     var lift: Int { liftIndex ?? 0 }
@@ -184,6 +194,8 @@ struct TestGesture {
       frames.append(
         TestList.Frame(time: liftTime + elapsed / 1_000, top: TestList.aligned(y), heights: heights, finger: finger))
     }
-    return Built(frames: frames, gesture: gesture, liftIndex: liftIndex)
+    return Built(
+      frames: frames, gesture: gesture, liftIndex: liftIndex, liftTop: top, liftTime: liftTime, velocity: velocity,
+      decay: decay)
   }
 }

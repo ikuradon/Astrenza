@@ -7,6 +7,8 @@ extension FlingJudge {
   /// scroll view's deceleration skipped a frame and advances twice in the next. Windows chain. A stall
   /// right after an observed presentation change opens no window and is never excused, even when it is
   /// late or falls in another window (`nonExcusableStalls`): it is judged against the trajectory.
+  /// This is the rule before post-change windows (`FlingSampleClasses`), which still uses it for the decay
+  /// calibration and the excused-sample count.
   static func excusedSamples(
     samples: [ProbeSample], chain: AnchorChain, from lift: Int, windows: MutationWindows
   ) -> [Bool] {

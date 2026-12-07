@@ -190,7 +190,9 @@ struct G1cReplayTests {
 
   /// G1d: the same stall on a late callback (+9 ms on sample 44, no frame missing). The late window must
   /// not excuse it: it fails on the trajectory, and no reported unexcused stall is among the excused
-  /// samples. The late frame without the stall still passes.
+  /// samples. The late frame without the stall is right after the change: under the post-change rule
+  /// (G1e) it is judged on the trajectory at its own timestamp, and its content, drawn for the nominal
+  /// time, lags by about 9 ms of motion (3 pt): it fails. Before G1e it was excused.
   @Test func reviewReplayLateStallAfterObservedPresentationNeverPasses() {
     let (replay, _) = stallAfterPresentation(hold: true, lateMs: 9)
     #expect(replay.unexcusedStalls == [44], "\(replay.unexcusedStalls)")
@@ -200,7 +202,8 @@ struct G1cReplayTests {
     #expect(Set(replay.excusedSamples).isDisjoint(with: replay.unexcusedStalls))
     let (late, _) = stallAfterPresentation(hold: false, lateMs: 9)
     #expect(late.unexcusedStalls.isEmpty)
-    #expect(late.verdict != .failed, "late frame without a stall: \(late.failures)")
+    #expect(late.verdict == .failed, "late frame off the trajectory after a change: \(late.failures)")
+    #expect(late.failures.contains { $0.sampleIndex == 44 }, "\(late.failures)")
   }
 
   /// B3: the stall predictor ignores motion in mutation windows and at observed changes. Slow clean

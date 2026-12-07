@@ -8,6 +8,9 @@ public struct DeviationEvaluator: Sendable {
   public var killThreshold = 0.5
   /// Fling: the phase must end with the predicted per-frame displacement below this.
   public var stopThreshold = 0.5
+  /// Fling: samples in a post-change window are never excused (`FlingSampleClasses`). Off only in tests,
+  /// to show what the rule catches.
+  var judgesPostChangeWindows = true
 
   public init() {}
 
@@ -51,6 +54,7 @@ public struct DeviationEvaluator: Sendable {
     result.stalledSamples = context.stalledSamples
     result.unexcusedStalls = context.unexcusedStalls
     result.observedChanges = context.windows.observedChanges
+    result.postChangeSamples = context.postChangeSamples
     return result
   }
 
@@ -232,6 +236,7 @@ struct PhaseContext {
   var excusedSamples: [Int] = []
   var stalledSamples: [Int] = []
   var unexcusedStalls: [Int] = []
+  var postChangeSamples: [Int] = []
   var maxEnvelopeWidth = 0.0
   var handoffs: [Int] = []
   var decayPerMillisecond: Double?
