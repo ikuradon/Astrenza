@@ -1,0 +1,232 @@
+import AstrenzaCore
+import NostrKit
+
+public enum SessionTimer: Hashable, Sendable {
+  case connection(ConnectionTimer)
+  case request(RequestTimer)
+}
+
+public enum SessionInput: Hashable, Sendable {
+  case submit(RequestSpec)
+  case cancel(RequestID)
+  case publish(Event)
+  /// The transport opened.
+  case opened
+  /// The transport closed or failed to open.
+  case closed(code: Int?)
+  case received(RelayMessage)
+  case pong
+  case timer(SessionTimer)
+  case foreground
+  case background
+  case networkPath(available: Bool)
+  case resetBackoff
+  case information(RelayInformation)
+  case restoreLearned(LearnedLimits)
+  case authAnswer(AuthAnswer)
+  case authSigned(Event)
+  case authSigningFailed(String)
+}
+
+/// Connection health as the pool and diagnostics see it.
+public enum ConnectionHealth: Hashable, Sendable {
+  case healthy
+  case suppressed(until: Instant)
+  case unsuppressed
+  case failing(Bool)
+  case closedForGood
+}
+
+public enum SessionCommand: Hashable, Sendable {
+  case open
+  case close(code: Int)
+  case send(ClientMessage)
+  case sendPing
+  case schedule(SessionTimer, at: Instant)
+  case cancel(SessionTimer)
+  case event(RequestID, Event)
+  case caughtUp(RequestID, ChunkEnd)
+  case finished(RequestID, RequestOutcome)
+  case published(EventID, accepted: Bool, reason: RelayReason)
+  case diagnostic(RelayDiagnostic)
+  case persistLearned(LearnedLimits)
+  case health(ConnectionHealth)
+  case askUserForAuth(RelayURL)
+  case rememberAuthAnswer(RelayURL, AuthAnswer)
+  case signAuth(AuthTemplate)
+  case routeCannotServe(RelayURL, reason: String)
+  case authenticated
+}
+
+/// One relay for one account: the connection, request and AUTH machines, wired to each other. Inputs come in arrival
+/// order from the shell (or the world loop); commands that one machine gives another are routed at once, depth first,
+/// so the order of the output is deterministic. Each machine stays the only owner of its state.
+public struct RelaySession: Hashable, Sendable {
+  public let relay: RelayURL
+  public private(set) var connection: ConnectionMachine
+  public private(set) var requests: RequestMachine
+  public private(set) var auth: AuthMachine
+
+  public init(
+    relay: RelayURL, policy: ConnectionPolicy, auth context: AuthContext, random: SeededRandom,
+    connectionConfig: ConnectionConfig = ConnectionConfig(), requestConfig: RequestConfig = RequestConfig()
+  ) {
+    self.relay = relay
+    connection = ConnectionMachine(policy: policy, config: connectionConfig, random: random)
+    requests = RequestMachine(config: requestConfig)
+    auth = AuthMachine(relay: relay, context: context)
+  }
+
+  public mutating func handle(_ input: SessionInput, now: Instant) -> [SessionCommand] {
+    var output: [SessionCommand] = []
+    if case .received(let message) = input {
+      received(message, now, &output)
+    } else if let requestInput = Self.requestInput(input) {
+      request(requestInput, now, &output)
+    } else if let connectionInput = Self.connectionInput(input) {
+      connect(connectionInput, now, &output)
+    } else if let authInput = Self.authInput(input) {
+      authenticate(authInput, now, &output)
+    }
+    return output
+  }
+
+  private static func requestInput(_ input: SessionInput) -> RequestInput? {
+    switch input {
+    case .submit(let spec): .submit(spec)
+    case .cancel(let id): .cancel(id)
+    case .publish(let event): .publish(event)
+    case .information(let information): .information(information)
+    case .restoreLearned(let learned): .restoreLearned(learned)
+    case .timer(.request(let timer)): .timer(timer)
+    default: nil
+    }
+  }
+
+  private static func connectionInput(_ input: SessionInput) -> ConnectionInput? {
+    switch input {
+    case .opened: .opened
+    case .closed(let code): .closed(code: code)
+    case .pong: .pong
+    case .foreground: .foreground
+    case .background: .background
+    case .networkPath(let available): .networkPath(available: available)
+    case .resetBackoff: .resetBackoff
+    case .timer(.connection(let timer)): .timer(timer)
+    default: nil
+    }
+  }
+
+  private static func authInput(_ input: SessionInput) -> AuthMachine.Input? {
+    switch input {
+    case .authAnswer(let answer): .userAnswered(answer)
+    case .authSigned(let event): .signed(event)
+    case .authSigningFailed(let reason): .signingFailed(reason)
+    default: nil
+    }
+  }
+
+  private mutating func received(_ message: RelayMessage, _ now: Instant, _ output: inout [SessionCommand]) {
+    switch message {
+    case .auth(let challenge):
+      authenticate(.challenge(challenge), now, &output)
+    case .ok(let id, let accepted, let reason) where auth.authEventIDs.contains(id):
+      connect(.answered, now, &output)
+      authenticate(.ok(id, accepted: accepted, reason: reason), now, &output)
+    case .event, .eose, .ok:
+      connect(.answered, now, &output)
+      request(.received(message), now, &output)
+    default:
+      request(.received(message), now, &output)
+    }
+  }
+
+  // MARK: - Routing
+
+  private mutating func connect(_ input: ConnectionInput, _ now: Instant, _ output: inout [SessionCommand]) {
+    for command in connection.handle(input, now: now) {
+      if let external = Self.external(command) {
+        output.append(external)
+        continue
+      }
+      switch command {
+      case .sendProbe: request(.probe, now, &output)
+      case .up: request(.connected, now, &output)
+      case .down:
+        authenticate(.disconnected, now, &output)
+        request(.disconnected, now, &output)
+      default: break
+      }
+    }
+  }
+
+  private static func external(_ command: ConnectionCommand) -> SessionCommand? {
+    switch command {
+    case .open: .open
+    case .close(let code): .close(code: code)
+    case .schedule(let timer, let at): .schedule(.connection(timer), at: at)
+    case .cancel(let timer): .cancel(.connection(timer))
+    case .sendPing: .sendPing
+    default: health(command).map(SessionCommand.health)
+    }
+  }
+
+  private static func health(_ command: ConnectionCommand) -> ConnectionHealth? {
+    switch command {
+    case .healthy: .healthy
+    case .suppressed(let until): .suppressed(until: until)
+    case .unsuppressed: .unsuppressed
+    case .failing(let failing): .failing(failing)
+    case .closedForGood: .closedForGood
+    default: nil
+    }
+  }
+
+  private mutating func request(_ input: RequestInput, _ now: Instant, _ output: inout [SessionCommand]) {
+    for command in requests.handle(input, now: now) {
+      if let external = Self.external(command) {
+        output.append(external)
+        continue
+      }
+      switch command {
+      case .authRequired: authenticate(.refused, now, &output)
+      case .demand(let demand): connect(.demand(demand), now, &output)
+      case .probeAnswered: connect(.probeAnswered, now, &output)
+      case .probeUnavailable: output.append(.sendPing)
+      default: break
+      }
+    }
+  }
+
+  private static func external(_ command: RequestCommand) -> SessionCommand? {
+    switch command {
+    case .send(let message): .send(message)
+    case .schedule(let timer, let at): .schedule(.request(timer), at: at)
+    case .cancel(let timer): .cancel(.request(timer))
+    case .event(let id, let event): .event(id, event)
+    case .caughtUp(let id, let end): .caughtUp(id, end)
+    case .finished(let id, let outcome): .finished(id, outcome)
+    case .published(let id, let accepted, let reason): .published(id, accepted: accepted, reason: reason)
+    case .diagnostic(let diagnostic): .diagnostic(diagnostic)
+    case .persistLearned(let learned): .persistLearned(learned)
+    default: nil
+    }
+  }
+
+  private mutating func authenticate(_ input: AuthMachine.Input, _ now: Instant, _ output: inout [SessionCommand]) {
+    for command in auth.handle(input) {
+      switch command {
+      case .askUser(let relay): output.append(.askUserForAuth(relay))
+      case .rememberAnswer(let relay, let answer): output.append(.rememberAuthAnswer(relay, answer))
+      case .sign(let template): output.append(.signAuth(template))
+      case .send(let message): output.append(.send(message))
+      case .authenticated: output.append(.authenticated)
+      case .replay: request(.replayAfterAuth, now, &output)
+      case .fail(let reason):
+        output.append(.diagnostic(.authUnavailable(reason)))
+        request(.failAwaitingAuth(reason: reason), now, &output)
+      case .routeCannotServe(let relay, let reason): output.append(.routeCannotServe(relay, reason: reason))
+      }
+    }
+  }
+}
