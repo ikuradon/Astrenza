@@ -66,6 +66,8 @@ extension CollectionTimelineController {
       setOffsetY(collectionView.contentOffset.y + delta)
     case .partial:
       setOffsetY(collectionView.contentOffset.y + delta * 0.9)
+    case .uncompensated:
+      break
     case .late:
       DispatchQueue.main.async { [weak self] in
         guard let self, let collectionView = self.collectionView else { return }
