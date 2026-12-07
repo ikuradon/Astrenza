@@ -143,9 +143,13 @@ public struct ProbePhaseResult: Hashable, Sendable, Codable {
   /// Fling: stalls (observed motion below 1/3 pt while more than 0.5 pt was predicted), each opening a
   /// hitch window like a late frame.
   public var stalledSamples: [Int] = []
-  /// Fling: stalls on the sample right after an observed presentation change, judged like any other
-  /// sample (never excused).
+  /// Fling: stalls in a post-change window (`postChangeSamples`), judged like any other sample (never
+  /// excused).
   public var unexcusedStalls: [Int] = []
+  /// Fling: samples in post-change windows (from the sample after an observed presentation change through
+  /// at least the third after it and the first clean on-time sample), never excused and judged on the
+  /// trajectory at their own timestamps.
+  public var postChangeSamples: [Int] = []
   /// Interactions: samples whose presented row geometry changed against the previous sample (sample 0:
   /// against the commit before the touch-down), inside mutation windows or not.
   public var observedChanges: [Int] = []

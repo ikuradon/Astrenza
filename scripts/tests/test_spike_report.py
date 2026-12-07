@@ -8,11 +8,32 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(__file__), os.pardir, "spike-report.py")
 spec = importlib.util.spec_from_file_location("spike_report", SCRIPT)
 report_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report_module)
+
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+# A drag and a fling built like real ones, with their judge input (written by the package's
+# ReportRejudgeFixtureTests); both pass the Swift judge.
+with open(os.path.join(FIXTURES, "rejudge-interactions.json")) as fixture_file:
+    INTERACTIONS = json.load(fixture_file)
+
+_rejudge = {}
+
+
+def rejudge_path():
+    """The `spike-rejudge` executable, built once per test run (`swift build`, deterministic)."""
+    if "path" not in _rejudge:
+        _rejudge["path"] = report_module.build_rejudge()
+    return _rejudge["path"]
+
+
+def strict_arguments(seeds="1-2"):
+    return ["--strict-candidate", IMPL, "--seeds", seeds, "--rejudge", rejudge_path()]
+
 
 IMPL = "collection"
 SEEDS = [1, 2]
@@ -24,18 +45,20 @@ ORDER = {
 }
 
 
-def row(row_id, height=100):
-    return {"rowID": {"rawValue": row_id}, "minY": 120, "height": height, "order": 3, "visible": True}
+def row(row_id, height=100, min_y=120):
+    return {"rowID": {"rawValue": row_id}, "minY": min_y, "height": height, "order": 3, "visible": True}
 
 
 CHECKPOINT = {"rowID": {"rawValue": "e00003"}, "offset": 20, "rulerY": 100}
 
 
 def sample(applied=(), changed=(), height=100, secondary=True):
+    """One dumped sample: the top anchor (and the secondary anchor) with the rows they were read from."""
     entry = {"timestamp": 0, "appliedRequests": list(applied), "changedRows": [{"rawValue": item} for item in changed],
-             "rows": [row("e00003", height)], "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": 100},
-             "rulerY": 100}
+             "rows": [row("e00003", height)],
+             "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": height}, "rulerY": 100}
     if secondary:
+        entry["rows"].append(row("e00009", 100, 500))
         entry["secondaryAnchor"] = {"rowID": {"rawValue": "e00009"}, "minY": 500, "height": 100}
     return entry
 
@@ -70,40 +93,101 @@ def step_workload(index, kind, ids):
     return requirements, requested, samples
 
 
-def measured_phase(index, kind, ids=None, requested=None):
+def interaction(kind, samples):
+    """The fixture's drag or fling samples and judge input, carrying the workload's applied requests."""
+    dumped = copy.deepcopy(INTERACTIONS[kind])
+    applied = [request for entry in samples for request in entry["appliedRequests"]]
+    dumped["samples"][len(dumped["samples"]) // 3]["appliedRequests"] = applied
+    return dumped
+
+
+def add_exercise_row(samples, release, points):
+    """The hold exercise row e00004 below the last recorded row, from the sample before the release on: 100 pt
+    tall, `points` taller from the release (the list is at rest there)."""
+    for at in range(release - 1, len(samples)):
+        rows = samples[at]["rows"]
+        last = max(rows, key=lambda entry: entry["minY"])
+        rows.append({"rowID": {"rawValue": "e00004"}, "minY": last["minY"] + last["height"],
+                     "height": 100 + (points if at >= release else 0), "order": last["order"] + 1,
+                     "visible": False})
+
+
+def measured_phase(index, kind, ids=None, requested=None, applied=None):
     requirements, mutations, samples = step_workload(index, kind, ids if ids is not None else iter(range(1, 999)))
     if requested is not None:
         requested += mutations
+    dumped = interaction(kind, samples) if kind in ("drag", "fling") else None
+    if dumped:
+        samples = dumped["samples"]
+    else:
+        for frame, entry in enumerate(samples):
+            entry["frame"] = frame
+            entry["timestamp"] = frame / 60
     phase = {
         "stepIndex": index, "kind": kind, "status": "passed", "maxDeviation": 0.2, "sampleCount": len(samples),
         "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 400, "failures": [],
         "inconclusive": [], "delivered": kind in ("drag", "fling"), "requirements": requirements, "attempts": [],
         "samples": samples,
     }
-    for frame, entry in enumerate(samples):
-        entry["frame"] = frame
+    if dumped:
+        phase.update(travel=report_module.anchor_travel(samples), gesture=dumped["gesture"],
+                     judgeInput=dumped["judgeInput"])
+        if "liftIndex" in dumped:
+            phase["liftIndex"] = dumped["liftIndex"]
+    if kind == "fling":
+        # The momentum hold (check_hold): the hold exercise, +40 pt on e00004, held during the deceleration and
+        # released with the list at rest in one batch, presented by a judged sample that five samples at rest
+        # follow.
+        request = next(ids) if ids is not None else 900
+        if requested is not None:
+            requested.append({"step": index, "offset": 0.4, "kind": "holdExercise", "rowID": "e00004",
+                              "points": 40, "request": request})
+        requirements.append({"name": "hold exercise: growth of a visible row held during the deceleration and "
+                                     "released in the phase", "met": True})
+        # The recorded interaction's samples stay as the judge input has them: the release is a sample that
+        # five recorded samples at rest follow.
+        release = len(samples) - 6
+        samples[release]["changedRows"].append({"rawValue": "e00004"})
+        samples[release]["appliedRequests"].append(request)
+        add_exercise_row(samples, release, 40)
+        if applied is not None:
+            applied.append({"batch": 1, "frame": samples[release]["frame"], "step": index, "sample": release,
+                            "inserted": [], "removed": [], "heightChanges": {"e00004": 40}, "scroll": 0,
+                            "requests": [request]})
+        phase["hold"] = {
+            "held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
+            "releaseSamples": [release], "releaseReasons": ["stopped"],
+            "items": [{"item": 1, "row": "e00004", "kind": "growth", "points": 40, "request": request}],
+            "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1],
+                          "rows": ["e00004"], "requests": [request], "sample": release,
+                          "frame": samples[release]["frame"],
+                          "batch": {"sequence": 1, "rows": ["e00004"], "requests": [request]}}],
+            "pending": [], "exercise": {"request": request, "row": "e00004", "points": 40, "item": 1, "release": 0},
+            "waits": {"listStopped": True, "drained": True, "releaseSettled": True}}
     return phase
 
 
 def seed_report(seed):
     phases = []
     requested = []
+    applied = []
     ids = iter(range(1, 999))
     for index, kind in enumerate(report_module.EXPECTED_PHASES):
         if kind == "relaunchRestore":
             phases.append({"stepIndex": index, "kind": kind, "status": "skipped", "skipped": "measured after relaunch",
                            "failures": [], "inconclusive": [], "requirements": [], "attempts": []})
         else:
-            phases.append(measured_phase(index, kind, ids, requested))
+            phases.append(measured_phase(index, kind, ids, requested, applied))
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.EXPECTED_PHASES), "phases": phases,
             "restorePending": True, "coldLaunch": False, "seconds": 60, "requestedMutations": requested,
-            "checkpoint": dict(CHECKPOINT)}
+            "appliedMutations": applied, "checkpoint": dict(CHECKPOINT)}
 
 
 def base_report(mode, seeds, state):
     return {"implementation": IMPL, "scenario": "full", "mode": mode, "timeScale": 1, "interactive": True,
             "plannedSeeds": seeds, "state": state, "seeds": [], "observerOrder": dict(ORDER),
-            "hitchMillisecondsPerSecond": 0, "hitchMeasuredSeconds": 0, "notes": [], "passed": True}
+            "hitchMillisecondsPerSecond": 0, "hitchMeasuredSeconds": 0, "notes": [], "passed": True,
+            "viewport": [100, 100, 800]}
 
 
 def probe_report():
@@ -126,7 +210,7 @@ def green():
 
 
 def problems(reports):
-    return report_module.strict_candidate(IMPL, SEEDS, reports)
+    return report_module.strict_candidate(IMPL, SEEDS, reports, report_module.swift_rejudge(rejudge_path()))
 
 
 class StrictCandidateTests(unittest.TestCase):
@@ -184,6 +268,18 @@ class StrictCandidateTests(unittest.TestCase):
             phases = reports[0]["seeds"][0]["phases"]
             phases[6], phases[7] = phases[7], phases[6]
         self.fails(change, "drag and fling swapped")
+
+    def test_fling_without_hold_evidence_fails(self):
+        def change(reports):
+            fling = next(phase for phase in reports[0]["seeds"][0]["phases"] if phase["kind"] == "fling")
+            del fling["hold"]
+        self.fails(change, "fling phase without hold evidence")
+
+    def test_fling_released_while_decelerating_fails(self):
+        def change(reports):
+            fling = next(phase for phase in reports[0]["seeds"][1]["phases"] if phase["kind"] == "fling")
+            fling["hold"]["releasedWhileDecelerating"] = 1
+        self.fails(change, "held growth released mid-momentum")
 
     def test_restore_observer_order_unverified_fails(self):
         self.fails(lambda reports: reports[1]["observerOrder"].update(samplingAfterCommitVerified=False),
@@ -274,7 +370,7 @@ class StrictCandidateTests(unittest.TestCase):
                     json.dump(report, handle)
                 paths.append(path)
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1)
+                self.assertEqual(report_module.main(strict_arguments() + paths), 1)
 
     # Raw evidence for the verdict (G1d item 2): samples, frame identities and geometry are re-checked.
 
@@ -336,6 +432,7 @@ class StrictCandidateTests(unittest.TestCase):
         phase["samples"] = [dict(blank, frame=0), dict(blank, frame=1)] + phase["samples"]
         for frame, entry in enumerate(phase["samples"]):
             entry["frame"] = frame
+            entry["timestamp"] = frame / 60
         phase.update(sampleCount=len(phase["samples"]), coveredFrames=len(phase["samples"]),
                      expectedFrames=len(phase["samples"]))
         self.assertEqual(problems(reports), [])
@@ -365,8 +462,326 @@ class StrictCandidateTests(unittest.TestCase):
                         json.dump(report, handle)
                     paths.append(path)
                 with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1,
+                    self.assertEqual(report_module.main(strict_arguments() + paths), 1,
                                      strip.__name__)
+
+    # Incomplete evidence (G1e item 2): each replay of the review starts from green() and must fail through
+    # the CLI, as the review ran it.
+
+    def cli_exit(self, reports):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, report in enumerate(reports):
+                path = os.path.join(directory, f"report{index}.json")
+                with open(path, "w") as handle:
+                    json.dump(report, handle)
+                paths.append(path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return report_module.main(strict_arguments() + paths)
+
+    def replay_fails(self, change, reason):
+        reports = copy.deepcopy(green())
+        change(reports)
+        self.assertNotEqual(problems(reports), [], reason)
+        self.assertEqual(self.cli_exit(reports), 1, reason)
+
+    def test_cli_runs_green_fixture(self):
+        self.assertEqual(self.cli_exit(green()), 0)
+
+    @staticmethod
+    def fling_samples(reports):
+        return reports[0]["seeds"][0]["phases"][7]["samples"]
+
+    def test_replay_unusable_fling_trajectory_fails(self):
+        """B2.1: seed 1 step 7 without timestamps, with rows [{}], frame identities with holes (100 + 2 *
+        index, summary counters unchanged) and sample 1's top anchor 9 pt off its row."""
+        def no_timestamps(reports):
+            for entry in self.fling_samples(reports):
+                entry.pop("timestamp")
+        def empty_rows(reports):
+            for entry in self.fling_samples(reports):
+                entry["rows"] = [{}]
+        def holes(reports):
+            for index, entry in enumerate(self.fling_samples(reports)):
+                entry["frame"] = 100 + 2 * index
+        def anchor_off_its_row(reports):
+            self.fling_samples(reports)[1]["topAnchor"]["minY"] += 9
+        def all_of_them(reports):
+            for change in (no_timestamps, empty_rows, holes, anchor_off_its_row):
+                change(reports)
+        for change in (all_of_them, no_timestamps, empty_rows, holes, anchor_off_its_row):
+            self.replay_fails(change, change.__name__)
+
+    def test_fling_samples_out_of_order_fail(self):
+        def backwards(reports):
+            samples = self.fling_samples(reports)
+            samples[1]["timestamp"] = samples[0]["timestamp"] - 0.001
+        self.replay_fails(backwards, "a fling sample earlier than the one before it")
+        def unidentified_row(reports):
+            self.fling_samples(reports)[2]["rows"].append({"minY": 300, "height": 50, "visible": True})
+        self.replay_fails(unidentified_row, "a row without an id")
+        def frame_counter_short(reports):
+            reports[0]["seeds"][0]["phases"][7].update(coveredFrames=2, expectedFrames=2)
+        self.replay_fails(frame_counter_short, "summary counters below the dumped frames")
+
+    def test_out_of_cycle_commit_sharing_its_update_is_rejected(self):
+        """A second commit in one update (`outOfCycle`, sampled with the same frame identity and update time)
+        is rejected by the strict frame and time order: a false rejection the gate accepts (the current reports have none), never
+        a false acceptance."""
+        def out_of_cycle(reports):
+            phase = reports[0]["seeds"][0]["phases"][7]
+            extra = copy.deepcopy(phase["samples"][1])
+            extra["outOfCycle"] = True
+            phase["samples"].insert(2, extra)
+            phase["sampleCount"] = len(phase["samples"])
+        reports = copy.deepcopy(green())
+        out_of_cycle(reports)
+        self.assertTrue(any("strictly increasing frame identities" in problem or "strictly increasing timestamps"
+                            in problem for problem in problems(reports)))
+
+    def test_replay_secondary_without_position_fails(self):
+        """B2.2: secondaryAnchor.minY removed from every required secondary step of seed 1."""
+        def no_position(reports):
+            for phase in reports[0]["seeds"][0]["phases"]:
+                if phase["stepIndex"] in report_module.SECONDARY_STEPS:
+                    for entry in phase["samples"]:
+                        entry["secondaryAnchor"].pop("minY")
+        self.replay_fails(no_position, "secondary identity only")
+        def no_height(reports):
+            for entry in reports[0]["seeds"][0]["phases"][1]["samples"]:
+                entry["secondaryAnchor"].pop("height")
+        self.replay_fails(no_height, "secondary without height")
+        def off_its_row(reports):
+            reports[0]["seeds"][0]["phases"][3]["samples"][1]["secondaryAnchor"]["minY"] += 2
+        self.replay_fails(off_its_row, "secondary position differs from its row")
+        def moved(reports):
+            entry = reports[0]["seeds"][0]["phases"][8]["samples"][2]
+            entry["secondaryAnchor"]["minY"] += 1.5
+            next(row for row in entry["rows"] if row["rowID"]["rawValue"] == "e00009")["minY"] += 1.5
+        self.replay_fails(moved, "pinned secondary anchor 1.5 pt off in one dumped sample")
+
+    def test_replay_restore_without_save_side_offset_fails(self):
+        """B2.3: the scenario checkpoint without its offset; the restore checkpoint at offset 0 and the
+        restored samples at their ruler. There is no save-side offset to judge against."""
+        def stripped(reports):
+            reports[0]["seeds"][0]["checkpoint"].pop("offset")
+            reports[1]["seeds"][0]["checkpoint"]["offset"] = 0
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["topAnchor"]["minY"] = entry["rulerY"]
+                entry["rows"][0]["minY"] = entry["rulerY"]
+        self.replay_fails(stripped, "save-side checkpoint without an offset")
+        def null_offset(reports):
+            reports[0]["seeds"][0]["checkpoint"]["offset"] = None
+        self.replay_fails(null_offset, "save-side offset null")
+
+    def test_restore_judged_against_the_save_side_offset(self):
+        """Both checkpoints agree only in the restore's copy: the restore is judged against the save side."""
+        def moved_copy(reports):
+            reports[0]["seeds"][0]["checkpoint"]["offset"] = 25
+        self.replay_fails(moved_copy, "restore copy differs from the save side")
+
+    def test_replay_restore_row_outside_the_viewport_fails(self):
+        """B2.3, second replay: matching checkpoint offsets of -280, ruler 100, the saved row at -180 with
+        height 100 (wholly above the viewport 100-800) and marked not visible."""
+        def offscreen(reports, visible=False):
+            for report in reports[:2]:
+                report["seeds"][0]["checkpoint"]["offset"] = -280
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["rulerY"] = 100
+                entry["topAnchor"].update(minY=-180, height=100)
+                entry["rows"][0].update(minY=-180, height=100, visible=visible)
+        self.replay_fails(offscreen, "saved row outside the viewport and not visible")
+        self.replay_fails(lambda reports: offscreen(reports, visible=True), "saved row outside the viewport")
+        def not_visible(reports):
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["rows"][0]["visible"] = False
+        self.replay_fails(not_visible, "saved row in the viewport but marked not visible")
+        def own_viewport(reports):
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["listViewport"] = {"minY": 300, "maxY": 800}
+        self.replay_fails(own_viewport, "saved row outside the sample's own viewport")
+        def no_viewport(reports):
+            reports[1].pop("viewport")
+        self.replay_fails(no_viewport, "no viewport to check the saved row against")
+
+    # Judged again (second review, item 2): drags and flings are re-judged by the Swift judge from their
+    # dumped samples and judge input, travel is recomputed from the samples, and every number is finite.
+
+    def rejudged_problem(self, reports, step="seed 1 step 7 [fling]"):
+        return [problem for problem in problems(reports) if problem.startswith(f"{step} judged again")]
+
+    def test_replay_drawn_jump_fails(self):
+        """9 pt added to seed 1 step 7 sample 1, in its top anchor and in the anchor's row (consistent
+        geometry, a drawn jump); the report still says passed."""
+        def jump(reports):
+            entry = self.fling_samples(reports)[1]
+            entry["topAnchor"]["minY"] += 9
+            next(row for row in entry["rows"] if row["rowID"] == entry["topAnchor"]["rowID"])["minY"] += 9
+        self.replay_fails(jump, "drawn 9 pt jump")
+        reports = copy.deepcopy(green())
+        jump(reports)
+        self.assertTrue(any("failed" in problem for problem in self.rejudged_problem(reports)), problems(reports))
+
+    def test_replay_jump_in_the_deceleration_fails(self):
+        """A 3 pt jump of the whole content mid-deceleration (anchor and every row) in seed 2's fling."""
+        def jump(reports):
+            for entry in reports[0]["seeds"][1]["phases"][7]["samples"][100:]:
+                entry["topAnchor"]["minY"] -= 3
+                for row_entry in entry["rows"]:
+                    row_entry["minY"] -= 3
+        self.replay_fails(jump, "3 pt jump mid-deceleration")
+
+    def test_replay_zero_timestamps_with_claimed_travel_fails(self):
+        """Every timestamp of seed 1's fling set to zero; the phase still claims its travel."""
+        def zero(reports):
+            for entry in self.fling_samples(reports):
+                entry["timestamp"] = 0
+        self.replay_fails(zero, "all timestamps zero")
+        reports = copy.deepcopy(green())
+        zero(reports)
+        self.assertTrue(self.rejudged_problem(reports), problems(reports))
+
+    def test_claimed_travel_is_recomputed(self):
+        def overclaimed(reports):
+            reports[0]["seeds"][0]["phases"][6]["travel"] += 50
+        self.replay_fails(overclaimed, "drag claims 50 pt more travel than its samples show")
+        def unmoved(reports):
+            phase = reports[0]["seeds"][0]["phases"][6]
+            for entry in phase["samples"]:
+                entry["topAnchor"] = copy.deepcopy(phase["samples"][0]["topAnchor"])
+                entry["rows"] = copy.deepcopy(phase["samples"][0]["rows"])
+            phase["travel"] = 400
+        self.replay_fails(unmoved, "a drag that never moved claims 400 pt")
+
+    def test_replay_nan_checkpoint_offsets_fail(self):
+        """Both of seed 1's checkpoint offsets NaN, the restored row at 600 pt."""
+        def nan_offsets(reports):
+            for report in reports[:2]:
+                report["seeds"][0]["checkpoint"]["offset"] = float("nan")
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["topAnchor"]["minY"] = 600
+                entry["rows"][0]["minY"] = 600
+        self.replay_fails(nan_offsets, "NaN checkpoint offsets")
+
+    def test_non_finite_numbers_fail_anywhere(self):
+        def infinite_row(reports):
+            reports[0]["seeds"][0]["phases"][0]["samples"][1]["rows"][1]["minY"] = float("inf")
+        self.replay_fails(infinite_row, "an infinite secondary row position")
+        def nan_counter(reports):
+            reports[1]["hitchMillisecondsPerSecond"] = float("nan")
+        self.replay_fails(nan_counter, "NaN in a summary number")
+        def nan_string(reports):
+            reports[0]["seeds"][1]["phases"][7]["samples"][50]["topAnchor"]["minY"] = "nan"
+        self.replay_fails(nan_string, "the app's string for NaN")
+
+    def test_drag_and_fling_need_their_judge_input(self):
+        self.replay_fails(lambda reports: reports[0]["seeds"][0]["phases"][7].pop("judgeInput"), "no judge input")
+        def other_lift(reports):
+            reports[0]["seeds"][1]["phases"][7]["judgeInput"]["liftIndex"] += 2
+        self.replay_fails(other_lift, "judge input lift differs from the reported lift")
+        def no_pre_touch(reports):
+            reports[0]["seeds"][0]["phases"][6]["judgeInput"].pop("preTouchSample")
+        self.replay_fails(no_pre_touch, "drag judged without the commit before the touch-down")
+
+    def test_strict_needs_the_swift_rejudge(self):
+        found = report_module.strict_candidate(IMPL, SEEDS, green())
+        self.assertEqual(found, ["drags and flings were not judged again (no Swift re-judge)"])
+
+    # Hold evidence through the strict path (second re-review, R2-1): the workload log and the requested
+    # exercise are required, and the exercise row is observed growing. Replays A, B and C of the review, each
+    # alone and together, fail through strict_candidate and the CLI.
+
+    @staticmethod
+    def replay_a(reports):
+        """A: no workload log in any seed, every release batch renumbered 999999."""
+        for seed in reports[0]["seeds"]:
+            seed.pop("appliedMutations", None)
+            for release in seed["phases"][7]["hold"]["releases"]:
+                release["batch"]["sequence"] = 999999
+
+    @staticmethod
+    def replay_b(reports):
+        """B: the holdExercise request and the hold-exercise requirement removed from every fling."""
+        for seed in reports[0]["seeds"]:
+            seed["requestedMutations"] = [entry for entry in seed["requestedMutations"]
+                                          if entry["kind"] != "holdExercise"]
+            fling = seed["phases"][7]
+            fling["requirements"] = [item for item in fling["requirements"]
+                                     if not item["name"].startswith("hold exercise: ")]
+
+    @staticmethod
+    def replay_c(reports):
+        """C: the exercise row removed from every fling sample."""
+        for seed in reports[0]["seeds"]:
+            exercise = seed["phases"][7]["hold"]["exercise"]["row"]
+            for entry in seed["phases"][7]["samples"]:
+                entry["rows"] = [row_entry for row_entry in entry["rows"]
+                                 if row_entry["rowID"]["rawValue"] != exercise]
+
+    def test_review_replays_a_b_c_fail(self):
+        expected = {
+            self.replay_a: "no workload log",
+            self.replay_b: "not exactly one holdExercise request",
+            self.replay_c: "the exercise row e00004 is not seen once",
+        }
+        for replay, message in expected.items():
+            self.replay_fails(replay, replay.__doc__)
+            reports = copy.deepcopy(green())
+            replay(reports)
+            found = problems(reports)
+            self.assertTrue(any(message in problem for problem in found), f"{replay.__doc__}: {found}")
+        def together(reports):
+            for replay in expected:
+                replay(reports)
+        self.replay_fails(together, "A, B and C together")
+
+    def test_missing_or_malformed_workload_log_fails(self):
+        for value in (None, {}, [None]):
+            def change(reports, value=value):
+                reports[0]["seeds"][1]["appliedMutations"] = value
+            self.replay_fails(change, f"appliedMutations {value!r}")
+
+    def test_hold_exercise_requirement_is_required(self):
+        def unmet(reports):
+            for item in reports[0]["seeds"][0]["phases"][7]["requirements"]:
+                if item["name"].startswith("hold exercise: "):
+                    item["met"] = False
+        self.replay_fails(unmet, "hold-exercise requirement not met")
+        def dropped(reports):
+            fling = reports[0]["seeds"][1]["phases"][7]
+            fling["requirements"] = [item for item in fling["requirements"]
+                                     if not item["name"].startswith("hold exercise: ")]
+        reports = copy.deepcopy(green())
+        dropped(reports)
+        self.assertTrue(any("met holdExercise requirements" in problem for problem in problems(reports)),
+                        problems(reports))
+        self.replay_fails(dropped, "hold-exercise requirement removed")
+
+    def test_strict_path_passes_the_log_and_requests_to_check_hold(self):
+        """spike-report.py hands check_hold the seed's appliedMutations and requestedMutations: a release batch
+        that is not in the log is reported as such (not as a missing log), and so is a logged growth that
+        differs from the announced one."""
+        calls = []
+        original = report_module.check_hold
+        def recording(phase, step, found, *arguments):
+            calls.append((phase.get("kind"), arguments))
+            return original(phase, step, found, *arguments)
+        reports = green()
+        with mock.patch.object(report_module, "check_hold", recording):
+            self.assertEqual(problems(reports), [])
+        seeds = reports[0]["seeds"]
+        flings = [arguments for kind, arguments in calls if kind == "fling"]
+        self.assertEqual(flings, [(seed["appliedMutations"], seed["requestedMutations"]) for seed in seeds])
+        def renumbered(reports):
+            reports[0]["seeds"][0]["phases"][7]["hold"]["releases"][0]["batch"]["sequence"] = 999999
+        reports = copy.deepcopy(green())
+        renumbered(reports)
+        self.assertTrue(any("not exactly one entry of the workload log" in problem for problem in problems(reports)),
+                        problems(reports))
+        reports = copy.deepcopy(green())
+        reports[0]["seeds"][1]["appliedMutations"][0]["heightChanges"]["e00004"] = 4
+        self.assertTrue(any("e00004 was logged with 4" in problem for problem in problems(reports)),
+                        problems(reports))
 
     def test_strict_ignores_the_expectation_flag(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -378,7 +793,7 @@ class StrictCandidateTests(unittest.TestCase):
                 with open(path, "w") as handle:
                     json.dump(report, handle)
                 paths.append(path)
-            arguments = ["--strict-candidate", IMPL, "--seeds", "1-2"]
+            arguments = strict_arguments()
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(report_module.main(arguments + ["--expect", "fail"] + paths), 1)
                 self.assertEqual(report_module.main(arguments + paths), 1)

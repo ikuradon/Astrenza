@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+import TimelineSpikeKit
+
+@testable import Astrenza
+
+/// The deterministic tier of the timeline gate (plan 4.5 b, c): the real collection container, stepped frame
+/// by frame with a test clock through every workload of the synthetic scenario. Same verdict on every run,
+/// whatever the machine's speed.
+@MainActor
+@Suite(.serialized)
+struct ContainerSimulationTests {
+  @Test(arguments: 1...20)
+  func anchorStaysAndGrowthIsHeldWhileDecelerating(seed: Int) {
+    let result = ScenarioSimulation.run(seed: UInt64(seed))
+    print(result.summary)
+    #expect(result.violations.isEmpty, "\(result.violations.prefix(8).map(\.description))")
+    let exercise = result.exercise
+    // Every workload kind was exercised (a run that skipped one would pass vacuously).
+    #expect(exercise.growthAbove > 0, "no growth above the anchor")
+    #expect(exercise.growthBelow > 0, "no growth at or below the anchor")
+    #expect(exercise.topInsertedRows > 0, "no top insert")
+    #expect(exercise.gapRowsInserted > 0, "no gap load")
+    #expect(abs(exercise.expandGrowth) >= 1, "the expand did not change the row's height")
+    #expect(exercise.dynamicTypeChanges == 2, "a Dynamic Type change did not change a row's height")
+    #expect(exercise.mutedRows > 0, "no muted row")
+    #expect(exercise.scripted > 0 && exercise.dragged > 0, "no scroll")
+    #expect(exercise.holds.count == 2, "\(exercise.holds)")
+    #expect(exercise.holds.first?.hasPrefix("stopped") == true && exercise.holds.last?.hasPrefix("touch") == true)
+    #expect(exercise.farGrowth == 1, "no growth far above the screen before the drag back")
+    #expect(exercise.restoreError != nil, "no restore measured")
+  }
+
+  /// Each probe sensitivity mutant fails the simulation, in every seed tried, by the rule it breaks.
+  @Test(arguments: [
+    (CollectionTimelineMutant.late, SimulationViolation.Kind.anchorMoved),
+    (.partial, .anchorMoved),
+    (.uncompensated, .anchorMoved),
+    (.perFrameHold, .heightChangedWhileDecelerating),
+  ])
+  func mutantIsCaught(_ mutant: CollectionTimelineMutant, by kind: SimulationViolation.Kind) {
+    for seed in ContainerSimulationTests.mutantSeeds {
+      let result = ScenarioSimulation.run(seed: seed, mutant: mutant)
+      print(result.summary)
+      #expect(result.violations.contains { $0.kind == kind }, "mutant \(mutant.rawValue) passed seed \(seed)")
+    }
+  }
+
+  static let mutantSeeds: [UInt64] = [1, 2, 3]
+
+  /// A jump that takes the pinned row off screen while the commanded scroll keeps it in view is caught: the
+  /// uncompensated mutant (seed 1, no resolves, e00100 at +40 pt, a moving phase whose 1 pt scroll comes with
+  /// +1800 pt on e00099 above it) pushes e00100 below the screen, where the 1 pt scroll puts it at +39 pt. The
+  /// real container keeps it there.
+  @Test(arguments: [nil, CollectionTimelineMutant.uncompensated])
+  func growthThatPushesThePinOffScreen(mutant: CollectionTimelineMutant?) {
+    let sim = ContainerSimulation(seed: 1, mutant: mutant)
+    defer { sim.tearDown() }
+    let store = sim.store
+    store.resolvesEnabled = false
+    let pinned = TimelineRowID("e00100")
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 40))
+    sim.controller.applyPendingRestore()
+    sim.idle(8)
+    sim.begin("growth above while scrolling", moving: true)
+    sim.step(scroll: 1) { store.enqueue(.growth(TimelineRowID("e00099"), points: 1_800)) }
+    let row = sim.visibleRows().first { $0.rowID == pinned }
+    if mutant == nil {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(row.map { abs($0.minY - Double(sim.viewport.minY) - 39) < 1e-6 } == true, "\(sim.state())")
+    } else {
+      #expect(row == nil, "the mutant left e00100 on screen")
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("e00100 left the viewport") },
+        "\(sim.violations.map(\.description))")
+    }
+  }
+}

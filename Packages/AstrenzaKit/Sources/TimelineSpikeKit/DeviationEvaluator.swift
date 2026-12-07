@@ -8,6 +8,10 @@ public struct DeviationEvaluator: Sendable {
   public var killThreshold = 0.5
   /// Fling: the phase must end with the predicted per-frame displacement below this.
   public var stopThreshold = 0.5
+  /// Fling: samples in a post-change window are never excused (`FlingSampleClasses`), and every failure
+  /// the earlier rule finds is kept (`keepEarlierRuleFailures`). Off only in tests, to show what the rule
+  /// catches.
+  var judgesPostChangeWindows = true
 
   public init() {}
 
@@ -42,6 +46,7 @@ public struct DeviationEvaluator: Sendable {
         evaluateStatic(&context, anchor: \.secondaryAnchor, label: "secondary")
       }
     }
+    if phase.kind == .fling && judgesPostChangeWindows { keepEarlierRuleFailures(&context, seed: seed) }
     var result = ProbePhaseResult(
       stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
       expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures,
@@ -51,7 +56,26 @@ public struct DeviationEvaluator: Sendable {
     result.stalledSamples = context.stalledSamples
     result.unexcusedStalls = context.unexcusedStalls
     result.observedChanges = context.windows.observedChanges
+    result.postChangeSamples = context.postChangeSamples
     return result
+  }
+
+  /// Never weaker than the rule before post-change windows on failures: a fling is also judged without
+  /// them, and every failure that judgement finds on a sample the post-change rule did not fail is added
+  /// (with its deviation). The two rules judge some samples against different references (the earlier
+  /// rule re-seeds at a stall right after a change and judges the catch-up from there; the post-change
+  /// rule keeps the last clean state's trajectory), so neither failure set contains the other.
+  private func keepEarlierRuleFailures(_ context: inout PhaseContext, seed: UInt64) {
+    var earlier = self
+    earlier.judgesPostChangeWindows = false
+    let result = earlier.evaluate(seed: seed, phase: context.phase)
+    let failed = Set(context.failures.map(\.sampleIndex))
+    for failure in result.failures where !failed.contains(failure.sampleIndex) {
+      context.failures.append(failure)
+      if case .deviationExceeded(let points) = failure.reason {
+        context.maxDeviation = max(context.maxDeviation, points)
+      }
+    }
   }
 
   // MARK: Presence
@@ -232,6 +256,7 @@ struct PhaseContext {
   var excusedSamples: [Int] = []
   var stalledSamples: [Int] = []
   var unexcusedStalls: [Int] = []
+  var postChangeSamples: [Int] = []
   var maxEnvelopeWidth = 0.0
   var handoffs: [Int] = []
   var decayPerMillisecond: Double?

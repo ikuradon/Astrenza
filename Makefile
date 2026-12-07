@@ -28,7 +28,7 @@ FAULT      ?=
 EXPECT     ?= pass
 TIMELINE_ENV := $(foreach var,TIMELINE_IMPL TIMELINE_SEEDS TIMELINE_SCENARIO TIMELINE_TIME_SCALE \
   TIMELINE_NEGATIVE_SEEDS TIMELINE_STATIC_SEEDS TIMELINE_RESTORE_SEEDS TIMELINE_FAULT_SEEDS TIMELINE_FAULTS \
-  TIMELINE_HITCH_RETRIES PROBE_REPORT_DIR,\
+  TIMELINE_HITCH_RETRIES TIMELINE_COLLECTION_MUTANT PROBE_REPORT_DIR,\
   $(if $($(var)),TEST_RUNNER_$(var)='$($(var))'))
 
 FORMAT_PATHS := Astrenza AstrenzaTests AstrenzaUITests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
@@ -40,7 +40,7 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe
+.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -71,6 +71,20 @@ spike-probe: build
 
 test-package:
 	cd $(PACKAGE_DIR) && swift test
+
+# The live timeline gate, run locally before a pull request on the simulator in DESTINATION (not a CI check:
+# the seeded probe depends on the machine's frame timing): the candidate gate UI test over GATE_SEEDS with a
+# cold restore per seed, the strict checker on its reports, the probe UI tests (negative control, static
+# scenario, fault matrix, restore control) and the smoothness soak smoke check. Prints a markdown summary for
+# the pull request body (also in GATE_DIR/summary.md); fails when any step failed. See scripts/gate-local.sh.
+#   make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'
+GATE_IMPL  ?= collection
+GATE_SEEDS ?= 1-20
+GATE_DIR   ?= $(DERIVED_DATA)/LocalGate
+
+gate-local:
+	DESTINATION='$(DESTINATION)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
+	  DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
 
 # The strict candidate checker against its fixtures (a complete run passes, weaker reports fail).
 test-scripts:

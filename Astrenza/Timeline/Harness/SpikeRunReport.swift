@@ -90,8 +90,14 @@ struct SpikePhaseReport: Codable, Sendable {
   /// Interactions: attempts made beyond the usual ones for hitch-window inconclusives.
   var hitchRetries: Int?
   var diagnostics: ProbePhaseDiagnostics?
+  /// Fling: what the list's momentum hold did in this phase (attempt).
+  var hold: SpikeHoldEvidence?
   /// Raw samples, only with `-TimelineDumpSamples YES`.
   var samples: [ProbeSample]?
+  /// With the samples: everything else the evaluator judged the phase with (gesture, lift, the commit
+  /// before the touch-down, commits since a change before the start, viewport), so the report can be
+  /// judged again from the report alone (`ReportRejudge`, the strict candidate checker).
+  var judgeInput: ProbeJudgeInput?
 }
 
 /// A required mutation or condition of a phase.
@@ -294,6 +300,7 @@ extension SpikePhaseReport {
   var compact: SpikePhaseReport {
     var phase = self
     phase.samples = nil
+    phase.judgeInput = nil
     phase.diagnostics = nil
     phase.gesture = nil
     phase.failures = Array(failures.prefix(2))

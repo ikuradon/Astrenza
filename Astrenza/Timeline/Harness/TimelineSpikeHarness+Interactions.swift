@@ -70,7 +70,10 @@ extension TimelineSpikeHarness {
       (probe.finger.onTouchBegan, probe.finger.onTouchEnded) = (nil, nil)
       probe.capturesIdleRows = false
       growthWindowOpen = nil
+      stopHoldRecording(store)
     }
+    // Fling: the list's momentum hold is recorded from before the touch-down.
+    let recorder = request.kind == .fling ? startHoldRecording(store) : nil
     publishRequest(request)
     let workload = PhaseWorkload(step: step.index)
     currentWorkload = workload
@@ -84,10 +87,12 @@ extension TimelineSpikeHarness {
     growthWindowOpen = { [weak self] in self?.interactionAllowsGrowth(request, times: times) ?? false }
     // Drag: offsets from touch-down. Fling: offsets from the lift (growth during the deceleration).
     var actions = timedActions(step, store: store, workload: workload)
+    var exercise = recorder.map { holdExerciseActions(step, workload: workload, recorder: $0) } ?? TimedActions()
     var fired: [Double] = []
     stepTick = { [weak self] now in
       if let origin = request.kind == .drag ? times.start : times.lift {
         fired += actions.fire(elapsed: now - origin).map { _ in now }
+        fired += exercise.fire(elapsed: now - origin).map { _ in now }
       }
       self?.interactionFault(kind: request.kind, times: times, now: now)
     }
@@ -99,7 +104,8 @@ extension TimelineSpikeHarness {
     growthWindowOpen = nil
     let interactionEnd = request.kind == .drag ? (times.lift ?? now) : probe.lastMotionTimestamp
     let dropped = checkActions(&actions, fired: fired, end: interactionEnd, step: step, workload: workload)
-    var phase = await finishPhase(step, seed: seed, startTime: startTime, workload: workload)
+    var phase = await finishInteractionPhase(
+      step, seed: seed, startTime: startTime, workload: workload, recorder: recorder)
     phase.droppedInjections = dropped
     rearmFaultIfHidden(phase, seed: seed)
     await settle()

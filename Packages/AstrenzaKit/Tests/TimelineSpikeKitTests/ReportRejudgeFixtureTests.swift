@@ -1,0 +1,171 @@
+import Foundation
+import Testing
+
+@testable import TimelineSpikeKit
+
+/// `ReportRejudge` (the `spike-rejudge` command the strict candidate checker runs) on a drag and a fling
+/// built like real ones (`TestGesture`), and the fixture the checker's tests use
+/// (`scripts/tests/fixtures/rejudge-interactions.json`): the same drag and fling with their judge input.
+/// `TIMELINE_WRITE_REJUDGE_FIXTURE=1 swift test --filter ReportRejudgeFixtureTests` rewrites the fixture.
+struct ReportRejudgeFixtureTests {
+  /// One dumped phase as the harness writes it (the fields `ReportRejudge` reads).
+  struct DumpedInteraction: Codable, Equatable {
+    var stepIndex: Int
+    var kind: ProbePhaseKind
+    var sampleCount: Int
+    var expectedFrames: Int
+    var coveredFrames: Int
+    var liftIndex: Int?
+    var gesture: GestureRecord?
+    var samples: [ProbeSample]
+    var judgeInput: ProbeJudgeInput
+  }
+
+  struct Fixture: Codable, Equatable {
+    var drag: DumpedInteraction
+    var fling: DumpedInteraction
+  }
+
+  static let fixtureURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("../../../../scripts/tests/fixtures/rejudge-interactions.json").standardized
+
+  /// The scenario's drag (step 6) and fling (step 7): rows of 150 pt; the fling carries a compensated
+  /// +2 pt growth of the row above its anchor mid-deceleration (tagged three samples before it presents)
+  /// and a tagged batch on its last sample (the hold's release after the list stopped), both passing.
+  static func fixture() -> Fixture {
+    let heights = Array(repeating: 150.0, count: 80)
+    let drag = TestGesture(lift: false, heights: heights).build()
+    var fling = TestGesture(heights: heights).build()
+    let clean = TestList.samples(fling.frames, scroll: true)
+    let grown = (clean[43].topAnchor.map { TestList.order(of: $0.rowID) } ?? 0) - 1
+    fling.frames[40].changed = [grown]
+    for index in 43..<fling.frames.count {
+      fling.frames[index].heights[grown] += 2
+      fling.frames[index].shift -= 2
+    }
+    fling.frames[fling.frames.count - 1].changed = [grown]
+    return Fixture(
+      drag: dumped(TestList.record(.drag, TestList.samples(drag.frames, scroll: true), gesture: drag.gesture), step: 6),
+      fling: dumped(
+        TestList.record(
+          .fling, TestList.samples(fling.frames, scroll: true), gesture: fling.gesture, liftIndex: fling.liftIndex),
+        step: 7))
+  }
+
+  static func dumped(_ record: ProbePhaseRecord, step: Int) -> DumpedInteraction {
+    DumpedInteraction(
+      stepIndex: step, kind: record.kind, sampleCount: record.samples.count, expectedFrames: record.expectedFrames,
+      coveredFrames: record.samples.count, liftIndex: record.liftIndex, gesture: record.gesture,
+      samples: record.samples,
+      judgeInput: {
+        var input = ProbeJudgeInput(record)
+        input.coveredFrames = record.samples.count
+        return input
+      }())
+  }
+
+  /// A report with one seed holding `phases`.
+  static func report(_ phases: [DumpedInteraction]) throws -> Data {
+    struct Seed: Encodable {
+      let seed: UInt64
+      let phases: [DumpedInteraction]
+    }
+    struct Report: Encodable {
+      let seeds: [Seed]
+    }
+    return try JSONEncoder().encode(Report(seeds: [Seed(seed: 1, phases: phases)]))
+  }
+
+  @Test func fixtureIsCurrent() throws {
+    let fixture = Self.fixture()
+    if ProcessInfo.processInfo.environment["TIMELINE_WRITE_REJUDGE_FIXTURE"] == "1" {
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.sortedKeys]
+      try encoder.encode(fixture).write(to: Self.fixtureURL)
+    }
+    let stored = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: Self.fixtureURL))
+    #expect(stored == fixture, "rewrite with TIMELINE_WRITE_REJUDGE_FIXTURE=1")
+  }
+
+  @Test func judgeInputRebuildsTheRecord() throws {
+    let built = TestGesture().build()
+    var record = TestList.record(
+      .fling, TestList.samples(built.frames, scroll: true), gesture: built.gesture, liftIndex: built.liftIndex,
+      decay: 0.998)
+    record.commitsSinceChangeBeforeStart = 2
+    let input = try JSONDecoder().decode(ProbeJudgeInput.self, from: JSONEncoder().encode(ProbeJudgeInput(record)))
+    #expect(input.record(stepIndex: record.stepIndex, kind: record.kind, samples: record.samples) == record)
+  }
+
+  @Test func fixtureInteractionsPass() throws {
+    let fixture = Self.fixture()
+    let verdicts = try ReportRejudge.rejudge(Self.report([fixture.drag, fixture.fling]))
+    #expect(verdicts.map(\.verdict) == ["passed", "passed"], "\(verdicts)")
+    #expect(verdicts.map(\.step) == [6, 7])
+  }
+
+  /// The review's replay: 9 pt added to the fling's sample 1, in its top anchor and in the anchor's row
+  /// (consistent geometry, a drawn jump).
+  @Test func drawnJumpFails() throws {
+    var fling = Self.fixture().fling
+    let anchor = try #require(fling.samples[1].topAnchor)
+    fling.samples[1].topAnchor = AnchorObservation(
+      rowID: anchor.rowID, minY: (anchor.minY ?? 0) + 9, height: anchor.height,
+      hiddenByClipping: anchor.hiddenByClipping)
+    let index = try #require(fling.samples[1].rows.firstIndex { $0.rowID == anchor.rowID })
+    let row = fling.samples[1].rows[index]
+    fling.samples[1].rows[index] = RowObservation(
+      rowID: row.rowID, minY: row.minY + 9, height: row.height, order: row.order, visible: row.visible)
+    let verdict = try ReportRejudge.rejudge(Self.report([fling]))
+    #expect(verdict.map(\.verdict) == ["failed"], "\(verdict)")
+  }
+
+  /// The review's replay: every timestamp zero. Neither phase is judged on it; one repeated timestamp is
+  /// enough.
+  @Test func zeroOrRepeatedTimestampsAreUnjudgeable() throws {
+    var fixture = Self.fixture()
+    for index in fixture.fling.samples.indices { fixture.fling.samples[index].timestamp = 0 }
+    for index in fixture.drag.samples.indices { fixture.drag.samples[index].timestamp = 0 }
+    var repeated = Self.fixture().fling
+    repeated.samples[60].timestamp = repeated.samples[59].timestamp
+    let verdicts = try ReportRejudge.rejudge(Self.report([fixture.drag, fixture.fling, repeated]))
+    #expect(verdicts.map(\.verdict) == ["unjudgeable", "unjudgeable", "unjudgeable"], "\(verdicts)")
+  }
+
+  /// Without the judge input, or with a summary that differs from it, the phase is not judged.
+  @Test func missingOrInconsistentInputIsUnjudgeable() throws {
+    let fixture = Self.fixture()
+    struct Stripped: Encodable {
+      let stepIndex: Int
+      let kind: ProbePhaseKind
+      let samples: [ProbeSample]
+    }
+    struct Seed: Encodable {
+      let seed: UInt64
+      let phases: [Stripped]
+    }
+    struct Report: Encodable {
+      let seeds: [Seed]
+    }
+    let stripped = try JSONEncoder().encode(
+      Report(seeds: [Seed(seed: 1, phases: [Stripped(stepIndex: 7, kind: .fling, samples: fixture.fling.samples)])]))
+    #expect(try ReportRejudge.rejudge(stripped).map(\.verdict) == ["unjudgeable"])
+    var fewer = fixture.fling
+    fewer.judgeInput.expectedFrames -= 1
+    var lift = fixture.fling
+    lift.liftIndex = (lift.liftIndex ?? 0) + 1
+    var count = fixture.drag
+    count.sampleCount += 1
+    let verdicts = try ReportRejudge.rejudge(Self.report([fewer, lift, count]))
+    #expect(verdicts.map(\.verdict) == ["unjudgeable", "unjudgeable", "unjudgeable"], "\(verdicts)")
+  }
+
+  /// A non-finite number does not decode: the command fails rather than judging it.
+  @Test func nonFiniteNumbersDoNotDecode() throws {
+    let data = try Self.report([Self.fixture().fling])
+    let text = try #require(String(data: data, encoding: .utf8))
+    let range = try #require(text.range(of: #""minY":"#))
+    let broken = text.replacingCharacters(in: range, with: #""minY":NaN,"ignored":"#)
+    #expect(throws: (any Error).self) { try ReportRejudge.rejudge(Data(broken.utf8)) }
+  }
+}

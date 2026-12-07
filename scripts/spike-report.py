@@ -7,8 +7,9 @@ Usage:
 
 Exit 0 when the reports meet the expectation, 1 otherwise.
 
---strict-candidate is the candidate gate, the same checks as the candidate XCTest: the probe report must
-be the named implementation, the full scenario without a phase filter, in its terminal state and passed,
+--strict-candidate is the candidate gate. It is not the same set of checks as the candidate XCTest
+(`TimelineCandidateUITests`, which reads the reported status and hold counters): it reads the full reports
+and re-derives the verdicts from the dumped evidence. The probe report must be the named implementation, the full scenario without a phase filter, in its terminal state and passed,
 exactly the given seeds, each with the full scenario's steps in order (step indices and kinds), every
 phase passed (none skipped or inconclusive) with every committed frame sampled, every real interaction
 delivered and measured, every required mutation observed, the sampling order verified while scrolling,
@@ -20,19 +21,41 @@ The workload evidence of each mandatory step is required independently of what t
 (`STEP_EVIDENCE`, from the full scenario): the minimum number of met requirements of each kind, each tagged
 request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
 phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
-height change visible in those samples, and the secondary anchor held where the step holds one.
+height change visible in those samples, the secondary anchor held where the step holds one, and the fling's
+met hold-exercise requirement. Each fling's momentum hold evidence is re-derived by `check_hold.py` against
+the seed's workload log (`appliedMutations`) and requested mutations (`requestedMutations`), both required.
 
 The verdict's raw evidence is required too: every measured phase (scenario and cold restore) dumps one
-sample per counted sample, with strictly increasing frame identities that account for the claimed frame
-coverage, and every sample carries rows and top-anchor geometry (a restore may start with blank frames).
-Static phases are re-judged from those samples (the pinned anchor stays within 1 pt), and each cold restore
-is re-judged against the checkpoint the probe report saved for its seed: every presented sample shows the
-saved row, unclipped, at its own ruler plus the saved offset.
+sample per counted sample, each with a timestamp (strictly increasing), with strictly increasing, contiguous
+frame identities whose count equals the claimed covered and expected frames (an out-of-cycle commit that
+shares its update's frame identity is rejected too: a false rejection, never a false acceptance), and
+every sample carries usable rows (id, position, height, visibility) and top-anchor geometry that matches
+the anchor's own row (a restore may start with blank frames). Static phases are re-judged from those
+samples (the pinned anchor stays within 1 pt), and so is the secondary anchor where the step holds one
+(position and height, matching its row). Each cold restore is re-judged against the checkpoint the probe
+report saved for its seed (an explicit numeric offset; there is no default): every presented sample shows
+the saved row, unclipped, marked visible and intersecting the viewport, at its own ruler plus the
+save-side offset.
+
+Drags and flings are judged again from their dumped samples and judge input (gesture, lift, the commit
+before the touch-down, commits since a change before the start: `judgeInput`) by the shared Swift judge
+(`spike-rejudge`, built from Packages/AstrenzaKit with `swift build` unless --rejudge names it): the final
+attempt of every drag and fling must pass that re-judge, whatever verdict the report states. Their
+travel is recomputed from the samples (the claimed travel must match it, and exceed 30 pt). Every number
+in every report must be finite (no NaN or infinity, also not as the strings the app writes for them),
+and dumped sample timestamps must strictly increase (one presentation per sample).
 """
 import argparse
 import json
+import math
+import os
 import re
+import subprocess
 import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_hold import check_hold  # noqa: E402  (sibling module; the script also runs from other directories)
 
 
 def describe(report):
@@ -104,13 +127,16 @@ EVIDENCE_KINDS = {
     "gap": (r"^gap \S+ \(request (\d+)\) loaded with \d+ rows in a sampled frame$", "loadGap"),
     "dynamicType": (r"^Dynamic Type \S+ changed an observed row height$", None),
     "mute": (r"^mute of \S+'s author \(request (\d+)\) applied, presented and dimmed$", "mute"),
+    # The fling's momentum hold exercise; check_hold ties it to its holdExercise request.
+    "holdExercise": (r"^hold exercise: growth of a visible row held during the deceleration and released in the "
+                     r"phase$", None),
 }
 # Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
 # counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
 # gated injections but must exercise at least one.
 STEP_EVIDENCE = {
     1: {"growth": 3}, 2: {"growth": 2}, 3: {"topInsert": 1, "allTopInserts": 1}, 4: {"expand": 1},
-    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
+    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1, "holdExercise": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
     10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
 }
 # Steps that hold a secondary anchor (`ScenarioStep.checksSecondaryAnchor`).
@@ -186,31 +212,100 @@ THRESHOLD = 1.0
 STATIC_KINDS = {"idle", "resolves", "topInserts", "expandBelowAnchor", "gapLoad", "dynamicType", "mute"}
 
 
-def usable_anchor(sample):
-    """The sample's top anchor when it carries the geometry the verdict uses (row, position, height)."""
-    anchor = sample.get("topAnchor") or {}
-    if raw_id(anchor.get("rowID")) is None or not isinstance(anchor.get("minY"), (int, float)):
+# Anchor geometry must equal its row's (both come from the same presentation frame).
+GEOMETRY_TOLERANCE = 1e-6
+# Points a rect must overlap the viewport by to count as visible (`ProbeViewport.visibilityTolerance`).
+VISIBILITY_TOLERANCE = 0.01
+
+
+def number(value):
+    """A finite JSON number (not a bool, NaN or infinity)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+# How the app encodes non-finite numbers (`SpikeRunReport.json`).
+NON_FINITE_STRINGS = {"nan", "inf", "-inf"}
+
+
+def non_finite(value, path="report"):
+    """Paths of every non-finite number in `value` (NaN or infinity, or the app's strings for them)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return [path]
+    if isinstance(value, str) and value.lower() in NON_FINITE_STRINGS:
+        return [path]
+    if isinstance(value, dict):
+        return [found for key, item in value.items() for found in non_finite(item, f"{path}.{key}")]
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in non_finite(item, f"{path}[{index}]")]
+    return []
+
+
+def anchor_travel(samples):
+    """Sum of |frame-to-frame movement| of the top anchor while it stays on one row (the harness's
+    `travel`), from the dumped samples."""
+    total = 0.0
+    for previous, sample in zip(samples, samples[1:]):
+        before, after = previous.get("topAnchor") or {}, sample.get("topAnchor") or {}
+        if (raw_id(before.get("rowID")) is not None and raw_id(before.get("rowID")) == raw_id(after.get("rowID"))
+                and number(before.get("minY")) and number(after.get("minY"))):
+            total += abs(after["minY"] - before["minY"])
+    return total
+
+
+def usable_anchor(sample, key="topAnchor"):
+    """The sample's anchor when it carries the geometry the verdict uses (row, position, height)."""
+    anchor = sample.get(key) or {}
+    if raw_id(anchor.get("rowID")) is None or not number(anchor.get("minY")):
         return None
-    if not isinstance(anchor.get("height"), (int, float)) or anchor["height"] <= 0:
+    if not number(anchor.get("height")) or anchor["height"] <= 0:
         return None
     return anchor
 
 
+def usable_row(row):
+    """A row observation with id, position, height and visibility."""
+    return (isinstance(row, dict) and raw_id(row.get("rowID")) is not None and number(row.get("minY"))
+            and number(row.get("height")) and row["height"] > 0 and isinstance(row.get("visible"), bool))
+
+
+def anchor_row(sample, anchor):
+    """The sample's single row of `anchor`'s id when its geometry matches the anchor's, else None."""
+    rows = [row for row in sample.get("rows") or [] if raw_id(row.get("rowID")) == raw_id(anchor.get("rowID"))]
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    if (abs(row["minY"] - anchor["minY"]) > GEOMETRY_TOLERANCE
+            or abs(row["height"] - anchor["height"]) > GEOMETRY_TOLERANCE):
+        return None
+    return row
+
+
 def check_samples(phase, step, problems, blank_prefix=False):
-    """The phase's dumped samples: one per counted sample, unique frames in order that account for the
-    claimed coverage, and each with the rows and top-anchor geometry the verdict was computed from (a
-    restore may start with blank frames before the list presents content: `blank_prefix`). Returns the
-    samples with usable geometry, or None."""
+    """The phase's dumped samples: one per counted sample, each with a timestamp (strictly increasing), with
+    unique, contiguous frames in order whose count is the claimed coverage, and each with usable rows and
+    top-anchor geometry that matches the anchor's row (a restore may start with blank frames before the
+    list presents content: `blank_prefix`). Returns the samples with usable geometry, or None."""
     samples = phase.get("samples")
     if not isinstance(samples, list) or not samples or len(samples) != phase.get("sampleCount"):
         problems.append(f"{step} has no dumped samples matching its sample count")
         return None
+    if any(not isinstance(sample, dict) for sample in samples):
+        problems.append(f"{step} dumps a sample that is not an object")
+        return None
+    times = [sample.get("timestamp") for sample in samples]
+    if any(not number(time) for time in times) or any(b <= a for a, b in zip(times, times[1:])):
+        problems.append(f"{step} dumped samples have no strictly increasing timestamps")
+        return None
     frames = [sample.get("frame") for sample in samples]
-    if any(not isinstance(frame, int) for frame in frames) or any(b <= a for a, b in zip(frames, frames[1:])):
+    if any(not isinstance(frame, int) or isinstance(frame, bool) for frame in frames) or any(
+            b <= a for a, b in zip(frames, frames[1:])):
         problems.append(f"{step} dumped samples have no strictly increasing frame identities")
         return None
-    if len(frames) < (phase.get("coveredFrames") or 0) or (phase.get("coveredFrames") or 0) < (
-            phase.get("expectedFrames") or 1):
+    if any(b != a + 1 for a, b in zip(frames, frames[1:])):
+        problems.append(f"{step} dumped frame identities have holes ({frames[0]}..{frames[-1]} for {len(frames)} "
+                        f"samples)")
+        return None
+    if not (len(frames) == phase.get("coveredFrames") == phase.get("expectedFrames")):
         problems.append(f"{step} claims {phase.get('coveredFrames')}/{phase.get('expectedFrames')} covered frames "
                         f"but dumps {len(frames)} sampled frames")
     usable = []
@@ -219,12 +314,18 @@ def check_samples(phase, step, problems, blank_prefix=False):
         anchor = usable_anchor(sample)
         rows = sample.get("rows")
         if not presented:
-            shows = anchor is not None or any(row.get("visible") for row in rows or [])
+            shows = anchor is not None or any(isinstance(row, dict) and row.get("visible") for row in rows or [])
             if not shows:
                 continue
             presented = True
         if anchor is None or not isinstance(rows, list) or not rows:
             problems.append(f"{step} sample {index} has no rows or no top-anchor geometry")
+            return None
+        if not all(usable_row(row) for row in rows):
+            problems.append(f"{step} sample {index} has a row without id, position, height or visibility")
+            return None
+        if anchor_row(sample, anchor) is None:
+            problems.append(f"{step} sample {index}: the top anchor's position or height differs from its row")
             return None
         usable.append(sample)
     if not usable:
@@ -252,16 +353,55 @@ def check_static_geometry(phase, step, problems):
             return
 
 
-def check_restore_geometry(phase, checkpoint, label, problems):
-    """Re-judges a cold restore from its dumped samples: blank frames may come first; the first sample that
-    presents content and every later one shows the saved row at its own ruler plus the saved offset."""
+def check_secondary_geometry(phase, step, problems):
+    """A step that holds a secondary anchor: every dumped sample carries its position and height, matching
+    its row, and the pinned secondary anchor never moves more than the threshold."""
+    samples = phase.get("samples")
+    if not isinstance(samples, list) or not samples:
+        return
+    pinned = None
+    start = None
+    for index, sample in enumerate(samples):
+        anchor = usable_anchor(sample, "secondaryAnchor") if isinstance(sample, dict) else None
+        if anchor is None or raw_id(anchor.get("rowID")) == MISSING_SECONDARY:
+            problems.append(f"{step} sample {index} has no secondary-anchor position and height")
+            return
+        if anchor_row(sample, anchor) is None:
+            problems.append(f"{step} sample {index}: the secondary anchor's position or height differs from its row")
+            return
+        if pinned is None:
+            pinned, start = raw_id(anchor["rowID"]), anchor["minY"]
+        if raw_id(anchor["rowID"]) != pinned:
+            problems.append(f"{step} sample {index}: secondary anchor {raw_id(anchor['rowID'])} is not the pinned "
+                            f"{pinned}")
+            return
+        if abs(anchor["minY"] - start) > THRESHOLD:
+            problems.append(f"{step} sample {index}: pinned secondary anchor moved {abs(anchor['minY'] - start):.3f} "
+                            f"pt in the dumped samples")
+            return
+
+
+def sample_viewport(sample, viewport):
+    """The sample's visible region: its own (contemporaneous) one, else the report's (ruler, minY, maxY)."""
+    own = sample.get("listViewport") or {}
+    if number(own.get("minY")) and number(own.get("maxY")):
+        return own["minY"], own["maxY"]
+    if isinstance(viewport, list) and len(viewport) == 3 and all(number(value) for value in viewport):
+        return viewport[1], viewport[2]
+    return None
+
+
+def check_restore_geometry(phase, checkpoint, viewport, label, problems):
+    """Re-judges a cold restore from its dumped samples against the save-side `checkpoint`: blank frames
+    may come first; the first sample that presents content and every later one shows the saved row,
+    unclipped, marked visible and intersecting the viewport, at its own ruler plus the saved offset."""
     samples = check_samples(phase, label, problems, blank_prefix=True)
     if not samples:
         return
     saved = raw_id((checkpoint or {}).get("rowID"))
     offset = (checkpoint or {}).get("offset")
-    if saved is None or not isinstance(offset, (int, float)):
-        problems.append(f"{label} carries no saved checkpoint to judge the restore against")
+    if saved is None or not number(offset):
+        problems.append(f"{label} has no save-side checkpoint (row and offset) to judge the restore against")
         return
     for index, sample in enumerate(samples):
         anchor = sample["topAnchor"]
@@ -272,7 +412,13 @@ def check_restore_geometry(phase, checkpoint, label, problems):
         if anchor.get("hiddenByClipping"):
             problems.append(f"{label}: presented sample {index} shows the saved row clipped")
             return
-        if not isinstance(ruler, (int, float)):
+        row = anchor_row(sample, anchor)
+        region = sample_viewport(sample, viewport)
+        if row is None or region is None or row.get("visible") is not True or (
+                min(region[1], row["minY"] + row["height"]) - max(region[0], row["minY"]) <= VISIBILITY_TOLERANCE):
+            problems.append(f"{label}: presented sample {index} does not show the saved row visible in the viewport")
+            return
+        if not number(ruler):
             problems.append(f"{label}: presented sample {index} has no contemporaneous ruler")
             return
         if abs(anchor["minY"] - (ruler + offset)) > THRESHOLD:
@@ -309,8 +455,9 @@ def check_seed(seed, problems):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
     if not seed.get("restorePending"):
         problems.append(f"{label} saved no relaunch checkpoint")
-    if raw_id((seed.get("checkpoint") or {}).get("rowID")) is None:
-        problems.append(f"{label} reports no saved checkpoint")
+    if raw_id((seed.get("checkpoint") or {}).get("rowID")) is None or not number(
+            (seed.get("checkpoint") or {}).get("offset")):
+        problems.append(f"{label} reports no saved checkpoint with a measured offset")
     if seed.get("plannedPhases") != EXPECTED_PHASES:
         problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the full scenario")
     measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
@@ -324,9 +471,88 @@ def check_seed(seed, problems):
             continue
         check_measured(phase, step, problems)
         check_static_geometry(phase, step, problems)
+        if phase.get("stepIndex") in SECONDARY_STEPS:
+            check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
-        if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
-            problems.append(f"{step} interaction not delivered or not measured")
+        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"))
+        if phase.get("kind") in ("drag", "fling"):
+            check_interaction(phase, step, problems)
+
+
+# Points an interaction must move the content (`travel`) to count as measured.
+MINIMUM_TRAVEL = 30
+
+
+def check_interaction(phase, step, problems):
+    """A drag or fling: delivered, and its travel, recomputed from the dumped samples, matches the claimed
+    one and is long enough to measure. (The verdict is judged again by `check_rejudged`.)"""
+    samples = phase.get("samples")
+    travel = anchor_travel(samples) if isinstance(samples, list) and all(isinstance(x, dict) for x in samples) else 0
+    claimed = phase.get("travel")
+    if not number(claimed) or abs(claimed - travel) > GEOMETRY_TOLERANCE * max(1.0, travel):
+        problems.append(f"{step} claims {claimed} pt of travel; its dumped samples travel {travel:.3f} pt")
+    if not phase.get("delivered") or travel <= MINIMUM_TRAVEL:
+        problems.append(f"{step} interaction not delivered or not measured")
+
+
+class RejudgeError(Exception):
+    """The Swift re-judge could not run on a report."""
+
+
+PACKAGE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "Packages", "AstrenzaKit")
+
+
+def build_rejudge():
+    """Builds `spike-rejudge` from the package (`swift build`) and returns its path."""
+    command = ["swift", "build", "--package-path", PACKAGE_DIR, "--product", "spike-rejudge"]
+    built = subprocess.run(command, capture_output=True, text=True)
+    if built.returncode != 0:
+        raise RejudgeError(f"swift build failed: {(built.stderr or built.stdout).strip()[-400:]}")
+    path = subprocess.run(command[:4] + ["--show-bin-path"], capture_output=True, text=True)
+    executable = os.path.join(path.stdout.strip(), "spike-rejudge")
+    if path.returncode != 0 or not os.access(executable, os.X_OK):
+        raise RejudgeError("spike-rejudge was not built")
+    return executable
+
+
+def swift_rejudge(executable):
+    """A re-judge function: runs `executable` on a report (a dict) and returns its verdicts."""
+    def rejudge(report):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "report.json")
+            with open(path, "w") as handle:
+                json.dump(report, handle, allow_nan=False)
+            completed = subprocess.run([executable, path], capture_output=True, text=True)
+        if completed.returncode != 0:
+            raise RejudgeError(completed.stderr.strip()[-400:] or f"exit {completed.returncode}")
+        return json.loads(completed.stdout)
+    return rejudge
+
+
+def check_rejudged(probe, rejudge, problems):
+    """Every seed's final drag and fling, judged again by the Swift judge from the dumped samples and
+    judge input, passes."""
+    if rejudge is None:
+        problems.append("drags and flings were not judged again (no Swift re-judge)")
+        return
+    try:
+        verdicts = rejudge(probe)
+    except (RejudgeError, ValueError, OSError) as error:
+        problems.append(f"drags and flings could not be judged again: {error}")
+        return
+    judged = {(item.get("seed"), item.get("step")): item for item in verdicts if isinstance(item, dict)}
+    for seed in probe.get("seeds", []):
+        for phase in seed.get("phases", []):
+            if phase.get("kind") not in ("drag", "fling"):
+                continue
+            step = f"seed {seed.get('seed')} step {phase.get('stepIndex')} [{phase.get('kind')}]"
+            verdict = judged.get((seed.get("seed"), phase.get("stepIndex")))
+            if verdict is None:
+                problems.append(f"{step} was not judged again")
+            elif verdict.get("verdict") != "passed":
+                reasons = (verdict.get("failures") or []) + (verdict.get("inconclusive") or [])
+                problems.append(f"{step} judged again from its samples: {verdict.get('verdict')} "
+                                f"{verdict.get('problem') or ''} {reasons[:2]}".rstrip())
 
 
 def check_restore(report, implementation, problems, saved=None):
@@ -349,26 +575,33 @@ def check_restore(report, implementation, problems, saved=None):
     phases = seed.get("phases", [])
     if [(phase.get("stepIndex"), phase.get("kind")) for phase in phases] != [(RESTORE_STEP, "relaunchRestore")]:
         problems.append(f"{label} has no measured relaunchRestore phase")
-    checkpoint = seed.get("checkpoint")
-    expected = (saved or {}).get(seed.get("seed"))
-    if expected is not None and (
-            raw_id((checkpoint or {}).get("rowID")) != raw_id(expected.get("rowID"))
-            or abs(((checkpoint or {}).get("offset") or 0) - (expected.get("offset") or 0)) > 1e-6
-            or not isinstance((checkpoint or {}).get("offset"), (int, float))):
+    checkpoint = seed.get("checkpoint") or {}
+    expected = (saved or {}).get(seed.get("seed")) or {}
+    if raw_id(expected.get("rowID")) is None or not number(expected.get("offset")):
+        problems.append(f"{label} has no save-side checkpoint with a measured offset")
+    elif (raw_id(checkpoint.get("rowID")) != raw_id(expected.get("rowID")) or not number(checkpoint.get("offset"))
+            or abs(checkpoint["offset"] - expected["offset"]) > 1e-6):
         problems.append(f"{label} restored checkpoint {checkpoint} differs from the saved one {expected}")
     for phase in phases:
         check_measured(phase, label, problems)
-        check_restore_geometry(phase, checkpoint, label, problems)
+        # Judged against the save side: the restore's own copy of the checkpoint is not independent.
+        check_restore_geometry(phase, expected, report.get("viewport"), label, problems)
     return seed.get("seed")
 
 
-def strict_candidate(implementation, seeds, reports):
-    """Returns the reasons the reports are not a green candidate run (empty when they are). The same
-    checks as the candidate XCTest (`TimelineCandidateUITests`)."""
+def strict_candidate(implementation, seeds, reports, rejudge=None):
+    """Returns the reasons the reports are not a green candidate run (empty when they are). Not the same
+    checks as the candidate XCTest (`TimelineCandidateUITests`, which reads the reported status and hold
+    counters): this checker re-derives the verdicts from the dumped evidence (samples, workload log, hold
+    releases) and judges drags and flings again with the Swift judge (`rejudge`: a report dict to its
+    verdicts, see `swift_rejudge`; without it the run is not green)."""
     problems = []
     for report in reports:
         if report.get("mode") not in KNOWN_MODES or report.get("mode") == "soak":
             problems.append(f"unexpected report mode {report.get('mode')!r}")
+        found = non_finite(report)
+        if found:
+            problems.append(f"{report.get('mode')} report has non-finite numbers at {found[:3]}")
     probes = [report for report in reports if report.get("mode") == "scenario"]
     restores = [report for report in reports if report.get("mode") == "restore"]
     if len(probes) != 1:
@@ -388,6 +621,7 @@ def strict_candidate(implementation, seeds, reports):
         problems.append("sampling order not verified while scrolling")
     for seed in probe.get("seeds", []):
         check_seed(seed, problems)
+    check_rejudged(probe, rejudge, problems)
     restored = []
     saved = {seed.get("seed"): seed.get("checkpoint") for seed in probe.get("seeds", []) if seed.get("checkpoint")}
     for report in restores:
@@ -427,6 +661,8 @@ def main(argv=None):
     parser.add_argument("--expect", choices=["pass", "fail"], default="pass")
     parser.add_argument("--strict-candidate", metavar="IMPL", help="candidate gate for this implementation")
     parser.add_argument("--seeds", default="1-20", help="candidate seeds (strict mode)")
+    parser.add_argument("--rejudge", metavar="PATH",
+                        help="spike-rejudge executable (strict mode; default: built with swift build)")
     parser.add_argument("reports", nargs="+")
     options = parser.parse_args(argv)
     reports = []
@@ -437,7 +673,12 @@ def main(argv=None):
         describe(report)
     if options.strict_candidate:
         # The candidate gate requires an actual pass: the expectation flag does not apply.
-        problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports)
+        rejudge = None
+        try:
+            rejudge = swift_rejudge(options.rejudge or build_rejudge())
+        except RejudgeError as error:
+            print(f"  strict: no Swift re-judge: {error}")
+        problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports, rejudge)
         for problem in problems[:40]:
             print(f"  strict: {problem}")
         probe = next((report for report in reports if report.get("mode") == "scenario"), None)

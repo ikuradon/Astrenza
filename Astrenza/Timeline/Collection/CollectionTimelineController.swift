@@ -31,6 +31,14 @@ final class CollectionTimelineController: UIViewController {
   var aheadTarget: CollectionFrameTarget?
   var lastAheadOffset: CGFloat = .nan
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
+  /// The momentum hold's latch (`CollectionTimelineController+Hold`).
+  var momentum: MomentumLatch
+  /// Test seam: the scroll state `scrollMotion` reads instead of the collection view's. `nil` in the app.
+  var momentumSource: (any TimelineMomentumSource)?
+  /// A Dynamic Type size or width that arrived during a momentum: the rebuild that re-measures every row waits
+  /// for the end of the momentum like growth (`CollectionTimelineController+Hold`). Until then the cells keep
+  /// the previous size and every row keeps its height.
+  var heldRebuild: RowHeightCache.Key?
 
   init(
     store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -40,7 +48,9 @@ final class CollectionTimelineController: UIViewController {
     self.dynamicTypeSize = dynamicTypeSize
     self.activation = activation
     self.mutant = mutant
+    self.momentum = MomentumLatch(perFrame: mutant == .perFrameHold)
     super.init(nibName: nil, bundle: nil)
+    layout.invalidatesHandedItems = mutant != .nearInvalidation
   }
 
   @available(*, unavailable)
@@ -50,7 +60,9 @@ final class CollectionTimelineController: UIViewController {
 
   isolated deinit {
     if let applyToken { store.removeApplyObserver(applyToken) }
-    store.growthHold = nil
+    // `store.growthHold` is weak: it already reads nil if it was this controller, and a hold that another
+    // controller installed on the store since then is not this controller's to clear. What this controller
+    // held is released by the store's next tick (`detached`).
     stopMeasuringAhead()
     diagnostics?.write(seed: store.seed)
   }
@@ -75,7 +87,7 @@ final class CollectionTimelineController: UIViewController {
     ids = store.rows.map(\.id)
     rebuildIndex()
     applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
-    store.growthHold = { [weak self] id in self?.holdsGrowth(of: id) ?? false }
+    store.growthHold = self
     observeRestoreRequests()
     startMeasuringAhead()
   }
@@ -86,9 +98,10 @@ final class CollectionTimelineController: UIViewController {
     super.viewDidLayoutSubviews()
     extendUnderBars()
     guard let collectionView, collectionView.bounds.width > 0 else { return }
-    let key = RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: collectionView.bounds.width)
-    if let heightCache {
-      if heightCache.key != key { reset(to: key) }
+    let key = RowHeightCache.Key(
+      dynamicTypeSize: heldRebuild?.dynamicTypeSize ?? dynamicTypeSize, width: collectionView.bounds.width)
+    if heightCache != nil {
+      rebuild(to: key)
     } else {
       heightCache = RowHeightCache(key: key, scale: view.window?.screen.scale ?? traitCollection.displayScale)
       layout.setHeights(ids.map { _ in heightCache?.estimate ?? 0 })
@@ -132,11 +145,29 @@ final class CollectionTimelineController: UIViewController {
   /// Environment changes from SwiftUI (Dynamic Type size, row activation).
   func update(dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation) {
     self.activation = activation
-    guard dynamicTypeSize != self.dynamicTypeSize else { return }
-    self.dynamicTypeSize = dynamicTypeSize
+    guard let heightCache else {
+      self.dynamicTypeSize = dynamicTypeSize
+      return
+    }
+    rebuild(
+      to: RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: heldRebuild?.width ?? heightCache.key.width))
+  }
+
+  /// Applies a new Dynamic Type size or width now, or, during a momentum, when the momentum ends (no row
+  /// changes height while the list decelerates; `pollMomentum()` applies it in the release tick).
+  func rebuild(to key: RowHeightCache.Key) {
     guard let collectionView, let heightCache else { return }
-    reset(to: RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: heightCache.key.width))
-    collectionView.reconfigureItems(at: collectionView.indexPathsForVisibleItems)
+    if momentum.isActive || isDecelerating {
+      heldRebuild = key == heightCache.key ? nil : key
+      if heldRebuild != nil { log("holdRebuild", detail: "\(key)") }
+      return
+    }
+    heldRebuild = nil
+    guard key != heightCache.key else { return }
+    let typeChanged = key.dynamicTypeSize != dynamicTypeSize
+    dynamicTypeSize = key.dynamicTypeSize
+    reset(to: key)
+    if typeChanged { collectionView.reconfigureItems(at: collectionView.indexPathsForVisibleItems) }
   }
 
   /// New size or width: forget every height, re-measure the rows near the viewport, keep the anchor.

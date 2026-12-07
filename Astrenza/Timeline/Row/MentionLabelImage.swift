@@ -32,7 +32,9 @@ enum MentionLabelImage {
   }
 
   static func render(author: SyntheticAuthor, resolved: Bool, size: DynamicTypeSize) -> Rendered {
-    let key = "\(author.id)|\(resolved)|\(size)"
+    // Keyed by what is drawn (the box comes from the short npub, the label from it or the name), not by
+    // the author id: two authors with one id (synthetic timelines of different seeds) differ in width.
+    let key = "\(author.shortNpub)|\(author.displayName)|\(resolved)|\(size)"
     if let cached = cache[key] { return cached }
     let font = font(for: size)
     let box = boxSize(for: author, size: size)

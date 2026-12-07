@@ -168,7 +168,10 @@ extension TimelineSpikeHarness {
           .min(), verdict: phase.status.rawValue)
     }
     phase.diagnostics = diagnostics
-    if configuration.dumpSamples { phase.samples = record.samples }
+    if configuration.dumpSamples {
+      phase.samples = record.samples
+      phase.judgeInput = ProbeJudgeInput(record)
+    }
     if probe.hitch.activeSeconds > 0 {
       report.hitchMillisecondsPerSecond = probe.hitch.millisecondsPerSecond
       report.hitchMeasuredSeconds = probe.hitch.activeSeconds

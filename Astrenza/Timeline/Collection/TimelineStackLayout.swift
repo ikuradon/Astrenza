@@ -9,6 +9,13 @@ final class TimelineStackLayout: UICollectionViewLayout {
   /// `tops[i]` is the top of item `i`; `tops[count]` is the content height.
   private var tops: [CGFloat] = [0]
   private var width: CGFloat = 0
+  /// Lowest and highest item index handed to UIKit since the last full invalidation. UIKit keeps the
+  /// attributes it was given and does not ask again when an item scrolls back into view, so a height change
+  /// must invalidate every handed item it moves, however far from the viewport.
+  private var handed: ClosedRange<Int>?
+  /// Whether `commitHeightChanges` invalidates the handed items it moves (`false` only for the
+  /// `nearInvalidation` probe sensitivity mutant, which restores the earlier defect).
+  var invalidatesHandedItems = true
 
   var count: Int { heights.count }
 
@@ -70,6 +77,11 @@ final class TimelineStackLayout: UICollectionViewLayout {
       context.invalidateItems(at: (lower..<near.upperBound).map { IndexPath(item: $0, section: 0) })
     }
     if first < heights.count { context.invalidateItems(at: [IndexPath(item: first, section: 0)]) }
+    if invalidatesHandedItems, let handed {
+      let low = max(first, handed.lowerBound)
+      let high = min(handed.upperBound, heights.count - 1)
+      if low <= high { context.invalidateItems(at: (low...high).map { IndexPath(item: $0, section: 0) }) }
+    }
     context.contentOffsetAdjustment = CGPoint(x: 0, y: offsetAdjustment)
     context.contentSizeAdjustment = CGSize(width: 0, height: pendingSizeAdjustment)
     pendingSizeAdjustment = 0
@@ -103,7 +115,19 @@ final class TimelineStackLayout: UICollectionViewLayout {
     return first..<end
   }
 
+  /// Records items whose attributes UIKit now holds.
+  private func hand(_ range: Range<Int>) {
+    guard let first = range.first, let last = range.last else { return }
+    handed = handed.map { min($0.lowerBound, first)...max($0.upperBound, last) } ?? first...last
+  }
+
   // MARK: UICollectionViewLayout
+
+  override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
+    // UIKit drops every attribute it holds on a full invalidation.
+    if context.invalidateEverything { handed = nil }
+    super.invalidateLayout(with: context)
+  }
 
   override func prepare() {
     super.prepare()
@@ -115,11 +139,14 @@ final class TimelineStackLayout: UICollectionViewLayout {
   }
 
   override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
-    indices(from: rect.minY, to: rect.maxY).map(attributes(for:))
+    let range = indices(from: rect.minY, to: rect.maxY)
+    hand(range)
+    return range.map(attributes(for:))
   }
 
   override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
     guard indexPath.item < heights.count else { return nil }
+    hand(indexPath.item..<indexPath.item + 1)
     return attributes(for: indexPath.item)
   }
 

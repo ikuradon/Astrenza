@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# The live timeline gate, run locally before a pull request (`make gate-local`): the seeded anchor probe
+# depends on the simulator's frame timing, so it is not a CI check. On the simulator in $DESTINATION, in
+# order (every step runs even when an earlier one failed):
+#   candidate  TimelineCandidateUITests: every seed through the full scenario, then a cold restore per seed
+#   strict     the strict checker on the candidate's reports (spike-report.py --strict-candidate)
+#   probe      TimelineProbeUITests: negative control, static scenario, fault matrix, restore control
+#   soak       TimelineSmoothnessUITests: the smoothness soak smoke check
+# An inconclusive drag or fling is repeated up to 3 times and a failure never (the probe driver's rule); no
+# extra hitch-window retries. Reports, logs, result bundles and the collection list's diagnostics go to
+# $GATE_DIR; the markdown summary for the pull request body is printed at the end and kept in
+# $GATE_DIR/summary.md. Exits non-zero when a step failed.
+#
+# Environment: DESTINATION (required), IMPL (default collection), SEEDS (default 1-20),
+# GATE_DIR (default DerivedData/LocalGate), MAKE (default make), DERIVED_DATA (passed to make when set).
+set -uo pipefail
+
+destination=${DESTINATION:?set DESTINATION, e.g. platform=iOS Simulator,id=<UDID>}
+implementation=${IMPL:-collection}
+seeds=${SEEDS:-1-20}
+out=${GATE_DIR:-DerivedData/LocalGate}
+make_command=${MAKE:-make}
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root" || exit 1
+[[ $out == /* ]] || out="$root/$out"
+
+# Only the settings below reach the test runner (no hitch retries, no mutant, no other knob from the shell or
+# from the calling make's command line).
+while IFS= read -r variable; do unset "$variable"; done < <(compgen -e | grep -E '^(TEST_RUNNER_|TIMELINE_)')
+unset MAKEFLAGS MFLAGS MAKEOVERRIDES
+
+rm -rf "$out"
+mkdir -p "$out/logs" "$out/candidate" "$out/probe" "$out/soak"
+: >"$out/steps.tsv"
+failed=0
+
+run() {
+  local name=$1
+  shift
+  echo "== $name: $*"
+  "$@" >"$out/logs/$name.log" 2>&1
+  local code=$?
+  printf '%s\t%s\n' "$name" "$code" >>"$out/steps.tsv"
+  grep -E 'Test Suite .* (passed|failed)|Executed [0-9]+ tests?|^overall:|\*\* TEST (SUCCEEDED|FAILED) \*\*' \
+    "$out/logs/$name.log" | tail -n 4
+  echo "== $name: exit $code"
+  ((code == 0)) || failed=1
+}
+
+app_test() {
+  local name=$1 filter=$2
+  shift 2
+  run "$name" "$make_command" test-app DESTINATION="$destination" ${DERIVED_DATA:+DERIVED_DATA="$DERIVED_DATA"} \
+    TEST_ONLY="$filter" TIMELINE_IMPL="$implementation" PROBE_REPORT_DIR="$out/$name" \
+    RESULT_BUNDLE="$out/$name.xcresult" "$@"
+}
+
+app_test candidate AstrenzaUITests/TimelineCandidateUITests TIMELINE_SEEDS="$seeds"
+
+shopt -s nullglob
+reports=("$out/candidate/uitest-probe-$implementation.json" "$out/candidate/uitest-restore-$implementation-"*.json)
+shopt -u nullglob
+run strict python3 scripts/spike-report.py --strict-candidate "$implementation" --seeds "$seeds" "${reports[@]}"
+
+app_test probe AstrenzaUITests/TimelineProbeUITests
+app_test soak AstrenzaUITests/TimelineSmoothnessUITests
+
+# The collection list's diagnostics logs stay in the app's data container (on an id= destination).
+udid=${destination##*id=}
+udid=${udid%%,*}
+if [[ $destination == *id=* ]] && data=$(xcrun simctl get_app_container "$udid" io.github.ikuradon.astrenza data 2>/dev/null); then
+  mkdir -p "$out/diagnostics"
+  cp "$data"/Documents/*diagnostics*.json "$out/diagnostics"/ 2>/dev/null || true
+fi
+
+commit=$(git rev-parse --short=12 HEAD)
+git diff --quiet HEAD -- || commit="$commit (uncommitted changes)"
+xcrun simctl list devices -j >"$out/devices.json" 2>/dev/null || true
+python3 scripts/gate-summary.py --implementation "$implementation" --seeds "$seeds" --candidate "$out/candidate" \
+  --reports "$out/probe" --reports "$out/soak" --logs "$out/logs" --steps "$out/steps.tsv" --commit "$commit" \
+  --destination "$destination" --devices "$out/devices.json" >"$out/summary.md"
+echo
+cat "$out/summary.md"
+exit "$failed"

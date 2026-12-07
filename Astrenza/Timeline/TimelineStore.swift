@@ -62,10 +62,22 @@ final class TimelineStore {
   /// Decides whether an unclamped growth for a row may apply now (scenario growth placement).
   /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
   @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
-  /// Set by the list implementation: growth of a row it must not resize right now (for example a visible
-  /// row while the list decelerates, plan 4.5 c). Held growth (resolves and growth mutations) stays
-  /// pending and applies in the first frame the hold is released, as one batch.
-  @ObservationIgnored var growthHold: (@MainActor (TimelineRowID) -> Bool)?
+  /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Every change that
+  /// resizes a row and that it holds (growth resolves, growth and expand mutations) waits in the store and
+  /// applies, as one batch, in the first tick after the hold releases it. Every hold and release is logged in
+  /// `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
+  @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
+    didSet { holdGeneration += 1 }
+  }
+  /// Counts assignments of `growthHold`; `heldGeneration` is the one the held items were held under. Items
+  /// held by a list that another list replaced are released (`detached`), not left to the new list's latch.
+  @ObservationIgnored var holdGeneration = 0
+  @ObservationIgnored var heldGeneration = 0
+  /// Hold and release events since the store was created (counts are per row and growth item). Written
+  /// only by `TimelineStore+GrowthHold`.
+  @ObservationIgnored var holdLog = GrowthHoldLog()
+  /// Called inside the tick that releases held growth, before the batch reaches the apply observers.
+  @ObservationIgnored var onHoldRelease: (@MainActor (GrowthHoldLog.Release) -> Void)?
   /// When `false`, rows never schedule resolves (static scenario).
   @ObservationIgnored var resolvesEnabled: Bool
 
@@ -75,6 +87,8 @@ final class TimelineStore {
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var activated: Set<TimelineRowID> = []
   @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
+  /// Changes the list holds, in the order they were held (`TimelineStore+GrowthHold`).
+  @ObservationIgnored var heldGrowth: [HeldGrowth] = []
   @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
   @ObservationIgnored private var nextScrollID = 0
   /// Ids of scroll requests the implementation reported as applied.
@@ -193,7 +207,7 @@ final class TimelineStore {
     pendingRestore = nil
   }
 
-  var pendingResolveCount: Int { coalescer.pendingCount }
+  var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
 
   // MARK: Display link
 
@@ -216,17 +230,18 @@ final class TimelineStore {
 
   /// Applies every due resolve and every queued mutation as one batch. Called once per frame by the
   /// display link; tests call it directly.
+  ///
+  /// Momentum hold (plan 4.5 c): the list is asked once per tick whether its momentum ended
+  /// (`TimelineGrowthHold.pollMomentum()`); if so, everything it held applies in this batch. Growth the
+  /// harness gate lets through (`growthGate`), and every other change that resizes a row (expand), that the
+  /// list holds (`holds(_:)`) moves out of the resolve coalescer and the mutation queue into the held list,
+  /// where it is not offered to the gate again: the gate admitted it, the list only defers it.
   func tick(now: Double) {
     currentTime = now
-    let gate = growthGate
-    let hold = growthHold
-    let due =
-      coalescer.tick(now: now) { resolve in
-        !resolve.effect.isGrowth || (gate?(resolve.rowID) ?? true) && !(hold?(resolve.rowID) ?? false)
-      }?.items ?? []
-    let held = queuedMutations.map { Self.isHeld($0.mutation, by: hold) }
-    let mutations = zip(queuedMutations, held).filter { !$0.1 }.map(\.0)
-    queuedMutations = zip(queuedMutations, held).filter(\.1).map(\.0)
+    let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
+    // Released growth was due earlier than anything offered now: it applies first, in hold order.
+    let due = releasedResolves + dueResolves(now: now)
+    let mutations = releasedMutations + dueMutations()
     let scrolls = queuedScrolls
     queuedScrolls.removeAll()
     guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }
@@ -242,10 +257,33 @@ final class TimelineStore {
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 
-  /// A growth mutation of a row the list holds (`growthHold`).
-  private static func isHeld(_ mutation: TimelineMutation, by hold: (@MainActor (TimelineRowID) -> Bool)?) -> Bool {
-    guard let hold, case .growth(let id, _) = mutation else { return false }
-    return hold(id)
+  /// Due resolves the harness gate lets through; growth the list holds moves to the held list.
+  private func dueResolves(now: Double) -> [ScheduledResolve] {
+    let gate = growthGate
+    var due: [ScheduledResolve] = []
+    let offered = coalescer.tick(now: now) { !$0.effect.isGrowth || (gate?($0.rowID) ?? true) }?.items ?? []
+    for resolve in offered {
+      if resolve.effect.isGrowth, let hold = growthHold, hold.holds(resolve.rowID) {
+        holdGrowth(.resolve(resolve))
+      } else {
+        due.append(resolve)
+      }
+    }
+    return due
+  }
+
+  /// Queued mutations; those that resize a row (growth, expand) and that the list holds move to the held list.
+  private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
+    var due: [(mutation: TimelineMutation, request: Int?)] = []
+    for queued in queuedMutations {
+      if let id = queued.mutation.resizedRow, let hold = growthHold, hold.holds(id) {
+        holdGrowth(.mutation(queued.mutation, request: queued.request))
+      } else {
+        due.append(queued)
+      }
+    }
+    queuedMutations.removeAll()
+    return due
   }
 
   private func apply(_ effect: ResolveEffect, to id: TimelineRowID, _ builder: inout BatchBuilder) {
