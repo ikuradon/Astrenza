@@ -151,13 +151,15 @@ public struct PagerMachine: Hashable, Sendable {
 
   private mutating func nothingNew(count: Int, hints: Set<EOSEHint>, after current: Waiting) -> [Command] {
     if hints.contains(.auth) { return stall(.auth) }
-    if hints.contains(.more) { return stall(.relayHasMore) }
-    guard case .page(let until) = current else { return finish() }
-    let boundary = oldest ?? until
-    if count > 0, count >= capEstimate {
+    if case .page(let until) = current, count > 0, count >= capEstimate {
+      // A full page of the boundary second, all seen: the second may hold more than the relay returns.
+      let boundary = oldest ?? until
       saturatedSeconds.insert(boundary)
       return stall(.saturatedSecond(boundary))
     }
+    if hints.contains(.more) { return stall(.relayHasMore) }
+    guard case .page(let until) = current else { return finish() }
+    let boundary = oldest ?? until
     guard boundary > since else { return finish() }
     return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
   }

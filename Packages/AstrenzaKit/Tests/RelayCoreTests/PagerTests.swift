@@ -123,6 +123,14 @@ struct PagerTests {
     #expect(run.pager.status == .stalled(.saturatedSecond(1500)))
   }
 
+  @Test func aSaturatedSecondIsReportedEvenWhenTheRelaySaysMore() {
+    var relay = PagedRelay(events: Self.notes([1900, 1700, 1700, 1700, 1700, 1600]), cap: 2)
+    relay.hints = { returned, matching in returned.count == matching.count ? [.finish] : [.more] }
+    let run = Self.run(relay, limit: 5)
+    #expect(Self.completed(run.commands).isEmpty)
+    #expect(run.pager.status == .stalled(.saturatedSecond(1700)))
+  }
+
   @Test func aSaturatedSecondFoundOnlyByTheConfirmationStaysPartial() {
     // The first page is all one second, cut at a silent cap; nothing tells the cap until the confirmation brings
     // older events.
