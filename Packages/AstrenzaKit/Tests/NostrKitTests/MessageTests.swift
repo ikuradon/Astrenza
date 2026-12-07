@@ -103,9 +103,37 @@ struct RelayMessageTests {
     #expect(
       try Self.decode("[\"EOSE\",\"sub4\",[\"auth\",\"finish\",\"later\"]]")
         == .eose(subscriptionID: "sub4", hints: [.auth, .finish, .unknown("later")]))
-    #expect(throws: NostrDecodingError.self) { try Self.decode("[\"EOSE\",\"s\",\"finish\"]") }
-    #expect(throws: NostrDecodingError.self) { try Self.decode("[\"EOSE\",\"s\",[1]]") }
     #expect(throws: NostrDecodingError.self) { try Self.decode("[\"EOSE\"]") }
+  }
+
+  /// NIP-67 hints are advisory, so a malformed hints element must not drop the EOSE itself.
+  @Test func eoseToleratesMalformedHints() throws {
+    #expect(try Self.decode("[\"EOSE\",\"s\",\"finish\"]") == .eose(subscriptionID: "s", hints: nil))
+    #expect(try Self.decode("[\"EOSE\",\"s\",{\"a\":1}]") == .eose(subscriptionID: "s", hints: nil))
+    #expect(try Self.decode("[\"EOSE\",\"s\",null]") == .eose(subscriptionID: "s", hints: nil))
+    #expect(try Self.decode("[\"EOSE\",\"s\",[1]]") == .eose(subscriptionID: "s", hints: []))
+    #expect(
+      try Self.decode("[\"EOSE\",\"s\",[\"more\",null,[\"finish\"],\"finish\"]]")
+        == .eose(subscriptionID: "s", hints: [.more, .finish]))
+  }
+
+  /// Params are advisory too: an unreadable one is dropped, the reason kept. CLOSED, like OK, survives a relay that
+  /// leaves out the message.
+  @Test func reasonsTolerateMalformedParamsAndMissingMessage() throws {
+    #expect(
+      try Self.decode("[\"CLOSED\",\"s\",\"x\",{}]") == .closed(subscriptionID: "s", reason: RelayReason("x")))
+    #expect(
+      try Self.decode("[\"CLOSED\",\"s\",\"x\",[\"1\"]]") == .closed(subscriptionID: "s", reason: RelayReason("x")))
+    #expect(
+      try Self.decode("[\"OK\",\"\(Self.id)\",false,\"blocked: x\",true]")
+        == .ok(eventID: Synthetic.idA, accepted: false, reason: RelayReason("blocked: x")))
+    #expect(
+      try Self.decode("[\"NEG-ERR\",\"n\",\"closed: x\",{}]")
+        == .negErr(subscriptionID: "n", reason: RelayReason("closed: x")))
+    #expect(try Self.decode("[\"CLOSED\",\"s\"]") == .closed(subscriptionID: "s", reason: RelayReason("")))
+    // A reason that is there but not a string is still malformed.
+    #expect(throws: NostrDecodingError.self) { try Self.decode("[\"CLOSED\",\"s\",1]") }
+    #expect(throws: NostrDecodingError.self) { try Self.decode("[\"OK\",\"\(Self.id)\",true,{}]") }
   }
 
   @Test(arguments: [
@@ -186,8 +214,8 @@ struct RelayMessageTests {
     "[\"COUNT\",\"q\",{}]", "[\"COUNT\",\"q\",{\"count\":-1}]", "[\"COUNT\",\"q\",{\"count\":1.5}]",
     "[\"COUNT\",\"q\"]",
     "[\"NEG-MSG\",\"n\",\"6\"]", "[\"NEG-MSG\",\"n\",\"zz\"]", "[\"NOTICE\"]", "[\"NOTICE\",1]", "[\"AUTH\",{}]",
-    "[\"EVENT\",\"s\"]", "[\"EVENT\",\"s\",{}]", "[\"EVENT\",1,{}]", "[\"CLOSED\",\"s\"]",
-    "[\"CLOSED\",\"s\",\"x\",{}]",
+    "[\"EVENT\",\"s\"]", "[\"EVENT\",\"s\",{}]", "[\"EVENT\",1,{}]", "[\"CLOSED\"]",
+    "[\"NEG-ERR\",\"n\"]",
   ])
   func rejectsMalformed(_ text: String) {
     #expect(throws: NostrDecodingError.self) { try Self.decode(text) }

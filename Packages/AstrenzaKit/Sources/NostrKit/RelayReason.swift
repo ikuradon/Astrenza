@@ -142,15 +142,15 @@ enum MessageParts {
   }
 
   /// A reason string at `index` and the optional params element after it: a string, or a number kept as written
-  /// (some relays send the NEG-ERR limit as one).
+  /// (some relays send the NEG-ERR limit as one). Params are advisory, so any other value reads as no params rather
+  /// than failing the whole message.
   static func reason(_ elements: [JSONNode], _ index: Int) throws(NostrDecodingError) -> RelayReason {
     let message = try string(elements, index, "reason")
     guard index + 1 < elements.count else { return RelayReason(message) }
     switch elements[index + 1].value {
     case .string(let string): return RelayReason(message, params: string)
     case .number(let text): return RelayReason(message, params: text)
-    case .null: return RelayReason(message)
-    default: throw .invalidField("params")
+    default: return RelayReason(message)
     }
   }
 }

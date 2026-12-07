@@ -1,11 +1,14 @@
 /// A message from a relay to a client (NIP-01, NIP-42, NIP-45, NIP-67, NIP-77).
 ///
-/// Decoding tolerates extra trailing elements (NIP-67 relies on that) and rejects missing or mistyped ones. A
-/// message type this codec does not know throws `NostrDecodingError.unknownMessageType` so the caller can log it.
+/// Decoding tolerates extra trailing elements (NIP-67 relies on that) and rejects missing or mistyped required ones;
+/// advisory elements (EOSE hints, reason params) that do not read are dropped, and a missing OK or CLOSED message
+/// reads as empty. A message type this codec does not know throws `NostrDecodingError.unknownMessageType` so the
+/// caller can log it.
 public enum RelayMessage: Hashable, Sendable {
   case event(subscriptionID: String, event: Event)
   case ok(eventID: EventID, accepted: Bool, reason: RelayReason)
-  /// `hints` is nil when the relay sent no NIP-67 element, and may be empty when it sent an empty array.
+  /// `hints` is nil when the relay sent no NIP-67 array, and may be empty when it sent an empty array or only
+  /// non-string hints.
   case eose(subscriptionID: String, hints: [EOSEHint]?)
   case closed(subscriptionID: String, reason: RelayReason)
   case notice(String)
@@ -46,10 +49,13 @@ public enum RelayMessage: Hashable, Sendable {
     },
     "OK": { (elements, _) throws(NostrDecodingError) -> RelayMessage in try decodeOK(elements) },
     "EOSE": { (elements, _) throws(NostrDecodingError) -> RelayMessage in
-      .eose(subscriptionID: try MessageParts.subscriptionID(elements), hints: try hints(elements))
+      .eose(subscriptionID: try MessageParts.subscriptionID(elements), hints: hints(elements))
     },
     "CLOSED": { (elements, _) throws(NostrDecodingError) -> RelayMessage in
-      .closed(subscriptionID: try MessageParts.subscriptionID(elements), reason: try MessageParts.reason(elements, 2))
+      // Like OK: a relay that leaves out the message is read as an empty message.
+      .closed(
+        subscriptionID: try MessageParts.subscriptionID(elements),
+        reason: elements.count >= 3 ? try MessageParts.reason(elements, 2) : RelayReason(""))
     },
     "NOTICE": { (elements, _) throws(NostrDecodingError) -> RelayMessage in
       .notice(try MessageParts.string(elements, 1, "message"))
@@ -79,15 +85,11 @@ public enum RelayMessage: Hashable, Sendable {
     return .ok(eventID: eventID, accepted: accepted, reason: reason)
   }
 
-  private static func hints(_ elements: [JSONNode]) throws(NostrDecodingError) -> [EOSEHint]? {
-    guard elements.count >= 3 else { return nil }
-    guard let array = elements[2].arrayValue else { throw .invalidField("EOSE hints") }
-    var hints: [EOSEHint] = []
-    for element in array {
-      guard let string = element.stringValue else { throw .invalidField("EOSE hints") }
-      hints.append(EOSEHint(string))
-    }
-    return hints
+  /// NIP-67 hints are advisory: a third element that is not an array reads as no hints, and a hint that is not a
+  /// string is skipped, so a malformed hint never costs the client the EOSE itself.
+  private static func hints(_ elements: [JSONNode]) -> [EOSEHint]? {
+    guard elements.count >= 3, let array = elements[2].arrayValue else { return nil }
+    return array.compactMap { $0.stringValue.map(EOSEHint.init) }
   }
 
   private static func countResult(_ elements: [JSONNode]) throws(NostrDecodingError) -> CountResult {
