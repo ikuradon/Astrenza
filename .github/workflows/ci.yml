@@ -17,6 +17,15 @@ env:
   PREFERRED_XCODE: "27"
   # iOS simulator runtime major version to test against.
   IOS_RUNTIME_MAJOR: "26"
+  # Timeline implementation the candidate gate (TimelineCandidateUITests: 20 seeds through the full
+  # scenario, then a cold relaunch restore per seed, judged strictly) runs on; empty skips it.
+  TIMELINE_IMPL: "collection"
+  TIMELINE_SEEDS: "1-20"
+  # Shared runners hitch: an interaction that is inconclusive only because of a hitch or stall window
+  # gets up to this many attempts beyond the usual three (failures are never repeated).
+  TIMELINE_HITCH_RETRIES: "3"
+  # Optional xcodebuild -only-testing filter for the app test step (empty runs every test).
+  TEST_ONLY: ""
 
 jobs:
   lint:
@@ -40,10 +49,16 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Strict report checker fixtures
+        run: make test-scripts
+
   build-test:
     name: Build and test
     runs-on: macos-26
-    timeout-minutes: 30
+    # Includes the timeline anchor-probe smoke and control UI tests (negative control, static scenario
+    # with real drags and flings, fault matrix, restore control, smoothness smoke check). The candidate
+    # gate runs in its own job.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -60,8 +75,21 @@ jobs:
         run: make build DESTINATION="$DESTINATION"
 
       - name: Test app
-        timeout-minutes: 10
-        run: make test-app DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+        timeout-minutes: 38
+        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/ProbeReports" TEST_SKIP=AstrenzaUITests/TimelineCandidateUITests RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+
+      - name: Collect timeline probe reports
+        if: always()
+        run: .github/scripts/collect-probe-reports.sh "$RUNNER_TEMP/ProbeReports"
+
+      - name: Upload timeline probe reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ProbeReports
+          path: ${{ runner.temp }}/ProbeReports
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Upload test results on failure
         if: failure()
@@ -69,5 +97,95 @@ jobs:
         with:
           name: TestResults
           path: ${{ runner.temp }}/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
+
+  config:
+    name: Timeline candidate configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      implementation: ${{ steps.candidate.outputs.implementation }}
+    steps:
+      - id: candidate
+        name: Candidate under test
+        run: |
+          echo "implementation=$TIMELINE_IMPL" >> "$GITHUB_OUTPUT"
+          if [[ -z "$TIMELINE_IMPL" ]]; then
+            echo "::notice title=Timeline candidate gate disabled::TIMELINE_IMPL is unset; the candidate gate job is skipped and is not a pass."
+          fi
+
+  candidate:
+    name: Timeline candidate gate
+    needs: config
+    # Skipped (not green) when no candidate is configured.
+    if: needs.config.outputs.implementation != ''
+    # KNOWN FAILING, TRACKED, NOT BLOCKING: the owner accepted the collection container with three review
+    # items open (docs/decisions/0001-timeline-row-stability-spike.md, "Decision"; plan 4.5 d). The job
+    # still runs and reports its failures (an error annotation when it fails), but does not fail the
+    # workflow. Remove `continue-on-error`, the known-failing notice and the failure annotation step in the
+    # change that fixes those items: the gate must be blocking and green again before timeline features
+    # build on the container.
+    continue-on-error: true
+    runs-on: macos-26
+    # 20 seeds through the full scenario with real drags and flings, then 20 cold restore launches, then
+    # the candidate's own smoothness soak. Every launch dumps its samples and diagnostics.
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Known-failing gate notice
+        run: |
+          echo "::warning title=Timeline candidate gate is known failing and not blocking::Three review items are open (docs/decisions/0001-timeline-row-stability-spike.md). This job does not fail the workflow until they are fixed; then it must be made blocking again."
+
+      - name: Select Xcode
+        run: .github/scripts/select-xcode.sh
+
+      - name: Pick simulator destination
+        run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: make build DESTINATION="$DESTINATION"
+
+      - name: Candidate gate (UI test)
+        timeout-minutes: 60
+        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/CandidateReports" TEST_ONLY=AstrenzaUITests/TimelineCandidateUITests TIMELINE_IMPL="$TIMELINE_IMPL" TIMELINE_SEEDS="$TIMELINE_SEEDS" RESULT_BUNDLE="$RUNNER_TEMP/CandidateResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+
+      - name: Candidate gate (strict report)
+        if: always()
+        run: |
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP/CandidateReports/uitest-probe-$TIMELINE_IMPL.json" "$RUNNER_TEMP/CandidateReports/uitest-restore-$TIMELINE_IMPL-"*.json)
+          python3 scripts/spike-report.py --strict-candidate "$TIMELINE_IMPL" --seeds "$TIMELINE_SEEDS" "${reports[@]}"
+
+      - name: Candidate smoothness soak (UI test)
+        if: always()
+        timeout-minutes: 10
+        run: make test-app DESTINATION="$DESTINATION" PROBE_REPORT_DIR="$RUNNER_TEMP/CandidateReports" TEST_ONLY=AstrenzaUITests/TimelineSmoothnessUITests TIMELINE_IMPL="$TIMELINE_IMPL"
+
+      - name: Collect candidate reports and diagnostics
+        if: always()
+        run: .github/scripts/collect-probe-reports.sh "$RUNNER_TEMP/CandidateReports"
+
+      - name: Known-failing gate result
+        if: failure()
+        run: |
+          echo "::error title=Timeline candidate gate FAILED (known, not blocking)::See the failed steps above. Tracked in docs/decisions/0001-timeline-row-stability-spike.md; this job must be made blocking again when the open items are fixed."
+
+      - name: Upload candidate reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: CandidateReports
+          path: ${{ runner.temp }}/CandidateReports
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload candidate test results on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: CandidateResults
+          path: ${{ runner.temp }}/CandidateResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           retention-days: 7
           if-no-files-found: ignore

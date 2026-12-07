@@ -1,0 +1,66 @@
+import SwiftUI
+import TimelineSpikeKit
+
+/// `UICollectionView` implementation of the timeline (plan 4.3, 4.5 b).
+///
+/// - Cells are SwiftUI (`UIHostingConfiguration` showing `TimelineRowView`).
+/// - Row heights are measured up front with an offscreen sizing host and cached per row, Dynamic Type
+///   size and width; `TimelineStackLayout` stacks the cached heights, so there is no estimate-to-actual
+///   self-sizing pass that could move rows on screen.
+/// - Every store batch is applied synchronously in the store's apply observer (before the frame is
+///   committed): heights of changed rows are re-measured, inserts and removals are applied without
+///   animation, and `contentOffset` is shifted so the anchor row keeps its offset from the ruler.
+struct CollectionTimelineList: View {
+  let store: TimelineStore
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.timelineRowActivation) private var activation
+
+  var body: some View {
+    CollectionTimelineRepresentable(store: store, dynamicTypeSize: dynamicTypeSize, activation: activation)
+      .accessibilityIdentifier("timeline.list")
+  }
+}
+
+private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
+  let store: TimelineStore
+  let dynamicTypeSize: DynamicTypeSize
+  let activation: TimelineRowActivation
+
+  func makeUIViewController(context: Context) -> CollectionTimelineController {
+    CollectionTimelineController(
+      store: store, dynamicTypeSize: dynamicTypeSize, activation: activation,
+      mutant: CollectionTimelineMutant.fromLaunchArguments())
+  }
+
+  func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {
+    controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
+  }
+}
+
+/// The SwiftUI content of one cell, and of the sizing host that measures it.
+struct CollectionRowContent: View {
+  let row: TimelineRowModel
+  let dynamicTypeSize: DynamicTypeSize
+  let activation: TimelineRowActivation
+
+  var body: some View {
+    TimelineRowView(row: row)
+      // The separator draws over the row's bottom edge and does not change its height.
+      .overlay(alignment: .bottom) { Divider() }
+      .environment(\.dynamicTypeSize, dynamicTypeSize)
+      .environment(\.timelineRowActivation, activation)
+  }
+}
+
+/// Probe sensitivity mutants, selected with `-TimelineCollectionMutant late|partial`. Without the
+/// argument the implementation is unchanged.
+enum CollectionTimelineMutant: String, Sendable {
+  /// Applies every compensation one run-loop turn late (a one-frame transient).
+  case late
+  /// Compensates only 90 % of every height delta.
+  case partial
+
+  static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> CollectionTimelineMutant? {
+    defaults.string(forKey: "TimelineCollectionMutant").flatMap(CollectionTimelineMutant.init(rawValue:))
+  }
+}

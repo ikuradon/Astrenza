@@ -32,12 +32,34 @@ The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`. Overr
 make test DESTINATION='platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
 ```
 
+## Timeline row-stability spike
+
+The M1 spike (plan section 4.5) compares timeline list implementations with an in-process anchor
+probe. Launching the app with `-TimelineSpike YES` shows the spike harness instead of the app; see
+`Astrenza/Timeline/Harness/TimelineSpikeConfiguration.swift` for all launch arguments.
+
+```sh
+# Run the probe in the app on a simulator without XCTest (real drags and flings are skipped):
+make spike-probe IMPL=naive SEEDS=1-5 SCENARIO=full EXPECT=fail
+make spike-probe IMPL=naive SEEDS=1-5 SCENARIO=staticOnly FAULT=transient:2 EXPECT=fail
+
+# UI tests (real drags and flings, faults injected mid-fling, relaunch restore, smoothness);
+# TIMELINE_IMPL selects the implementation for the full anchor-probe test:
+make test-ui TIMELINE_IMPL=collection TIMELINE_SEEDS=1-20
+```
+
+Real flings are judged against an exponential decay calibrated per phase. Frames that arrive late
+(hitches) open a short window in which the scroll view may lag and catch up; samples in it are judged
+against an envelope instead of frame by frame (`Packages/AstrenzaKit/Sources/TimelineSpikeKit/FlingJudge.swift`).
+
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
 | `Astrenza/` | SwiftUI app target |
 | `AstrenzaTests/` | App unit tests (Swift Testing) |
+| `AstrenzaUITests/` | UI tests (XCUITest), including the timeline anchor probe |
+| `scripts/` | Developer scripts (timeline probe runner and report printer) |
 | `Packages/AstrenzaKit/` | Local Swift package with UI-free modules |
 | `docs/` | Plans and design decisions |
 

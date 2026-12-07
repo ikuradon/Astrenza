@@ -52,7 +52,7 @@ Criteria V1-2 and V1-3 measure the owner-decided requirements UX-2 and UX-5; the
 - V1-4 Muted content never renders, including in replies, reposts, quotes, notifications and DMs from muted users (mute engine unit tests plus a UI test per surface).
 - V1-5 No private key leaves the Keychain except through an explicit export action; NIP-46 accounts never hold a private key on device.
 - V1-6 BIP-340 and NIP-44 pass their official test vectors. NIP-59/NIP-17 (which have no official vectors) pass round-trip tests and interop with at least two other maintained clients, chosen at M6 start by current NIP-17 support and recorded in `docs/decisions/`.
-- V1-7 (TL-1, hard requirement) Row stability: while rows resolve late and grow, while posts are inserted at the top and during gap load-more, the anchored post moves at most 1 pt on every rendered frame (in-process probe, section 4.5 d), and reading-position restore lands within 1 pt. Kept as a regression test in CI from M1 on.
+- V1-7 (TL-1, hard requirement) Row stability: while rows resolve late and grow, while posts are inserted at the top and during gap load-more, the anchored post moves at most 1 pt on every rendered frame (in-process probe, section 4.5 d), and reading-position restore lands within 1 pt. Kept as a regression test in CI from M1 on; known failing and not blocking until the three open review items of section 4.5 d are fixed at the start of M2, then blocking again.
 
 ## 3. Repository layout
 
@@ -103,9 +103,9 @@ The UI reads only from the Store. Network results land in the Store first. This 
 
 SwiftUI for everything by default: navigation, compose, profiles, settings, DMs, sheets, gestures on rows.
 
-Expected UIKit exception (to be confirmed with a spike in M1, not assumed):
+UIKit exception (confirmed by the M1 spike; owner decision 2026-12-07, `docs/decisions/0001-timeline-row-stability-spike.md`):
 
-- **Timeline list.** To meet UX-2, UX-3 and the hard requirement TL-1 (section 4.5) the timeline needs (a) inserting newer posts above the viewport without moving the visible post, (b) restoring an exact scroll position by event id + offset, (c) gap rows that load more in place, (d) stable 120 Hz with variable-height rich rows. SwiftUI `List`/`LazyVStack` with `scrollPosition(id:)` and `defaultScrollAnchor` cover part of this on iOS 26, but prepend-without-jump and precise restoration have historically been unreliable. Plan: build the timeline behind a `TimelineListView` SwiftUI API; spike both a pure SwiftUI implementation and a `UICollectionView` (compositional layout + diffable data source) host with SwiftUI cells via `UIHostingConfiguration`. The full requirement, layout policy and spike are in section 4.5 (TL-1); pick by its automated checks plus V1-1 and V1-2. If UIKit wins, it is confined to that one container; cells stay SwiftUI.
+- **Timeline list.** To meet UX-2, UX-3 and the hard requirement TL-1 (section 4.5) the timeline needs (a) inserting newer posts above the viewport without moving the visible post, (b) restoring an exact scroll position by event id + offset, (c) gap rows that load more in place, (d) stable 120 Hz with variable-height rich rows. SwiftUI `List`/`LazyVStack` with `scrollPosition(id:)` and `defaultScrollAnchor` cover part of this on iOS 26, but prepend-without-jump and precise restoration have historically been unreliable. Plan: build the timeline behind a `TimelineListView` SwiftUI API; spike both a pure SwiftUI implementation and a `UICollectionView` (compositional layout + diffable data source) host with SwiftUI cells via `UIHostingConfiguration`. The full requirement, layout policy and spike are in section 4.5 (TL-1); pick by its automated checks plus V1-1 and V1-2. If UIKit wins, it is confined to that one container; cells stay SwiftUI. Outcome: pure SwiftUI failed the spike; the owner chose the `UICollectionView` container (custom stack layout fed by measured heights, same-frame offset compensation, growth of visible rows held while the list decelerates) as the justified UIKit exception; cells stay SwiftUI.
 - Anything else that needs UIKit is recorded in `docs/decisions/` with the reason before it is merged.
 
 ### 4.4 Navigation and gestures
@@ -132,17 +132,17 @@ How the plan meets it:
 | Avatar and name line | Fixed height; placeholder avatar circle and a name skeleton of the same height. The npub short form is shown until kind 0 arrives | No |
 | NIP-05 badge | Fixed slot on the name line, empty until verified | No |
 | Reply context ("replying to @name") | One fixed line; shows the short npub until the parent author's kind 0 arrives, then truncates the name to fit | No |
-| Repost (kind 6/16) whose target is not yet stored | Fixed-height "reposted note" placeholder, clamped like a quote card; the alternative of holding the row back until the target resolves is PROPOSED, pending owner | No |
+| Repost (kind 6/16) whose target is not yet stored | Fixed-height "reposted note" placeholder, clamped like a quote card (owner decision 2026-12-07; the row is not held back until the target resolves) | No |
 | Text body | Laid out from the event content at once. Custom emoji (NIP-30) render in a fixed box sized to the line height, so the line height does not change when the image loads | Only when "show more" expands it, which the user starts |
 | Inline `nostr:npub`/`nprofile` mentions | Shown as `@` plus the short npub; when kind 0 arrives, the display name is truncated to the same width, so lines do not rewrap | No |
 | Inline `nostr:note`/`nevent`/`naddr` references | Rendered as the same fixed-height quote card (row below), at most one card per post; further references stay inline links | No |
 | Content warning (NIP-36) | Known from the event's own tags, so the collapsed cover is laid out at once | Only when the user reveals it |
-| Images and video | Single item: box sized from the NIP-92 `imeta` `dim`; without `dim`, a fixed aspect (proposed 16:9 for video, 4:3 for images; PROPOSED, pending owner) with the media cropped to fit (aspect-fill) | No; a loaded image never changes the box |
-| Several images (gallery) | Fixed grid box (layout by item count, PROPOSED, pending owner), cells crop to fit | No |
+| Images and video | Single item: box sized from the NIP-92 `imeta` `dim`; without `dim`, a fixed aspect (16:9 for video, 4:3 for images; owner decision 2026-12-07) with the media cropped to fit (aspect-fill) | No; a loaded image never changes the box |
+| Several images (gallery) | Fixed grid box by item count: 2:1 for two, 3:2 for three, 1:1 for four or more (owner decision 2026-12-07; recheck with real content), cells crop to fit | No |
 | Link preview | Fixed-height card placeholder shown as soon as a URL is detected; a failed fetch keeps the card with the bare URL | No |
 | Quoted or referenced note | Fixed-height quote card placeholder; the resolved quote is clamped to that height with a "show more". If the quoted author turns out to be muted, the card keeps its size and shows "muted quote" | No |
 | Reaction / repost / zap counts | Fixed-height action bar always present; counts change text only | No |
-| Mute evaluation | Done before a row is first shown (ingest + materialiser), never after | A row is never added or removed for mute reasons while it is visible; a mute added by the user collapses rows only on the next refresh, or keeps the rows' size and dims them (PROPOSED, pending owner) |
+| Mute evaluation | Done before a row is first shown (ingest + materialiser), never after | A row is never added or removed for mute reasons while it is visible; a mute added by the user dims the affected rows at once at the same size, and collapses them on the next refresh (owner decision 2026-12-07) |
 
 Rule: every row's height is known when it is first shown, except for growth the user starts. Anything else that would grow a row (late image `dim`, a longer quote) is clamped to the reserved box. Growth that is still possible (user-started expands, Dynamic Type changes, rotation, a missed case found later) is handled by the anchor rule in (b), never by accepting a jump.
 
@@ -150,7 +150,7 @@ Rule: every row's height is known when it is first shown, except for growth the 
 
 Height changes during a drag or deceleration are the classic failure: changing `contentOffset` during momentum can stop the momentum or jump. The spike must show the chosen implementation compensates without either.
 
-When the user is already at the very top and new posts arrive, the behaviour (keep the anchor and show a "N new" pill, or show the newest posts) is PROPOSED, pending owner; the anchor rule applies whenever the user is not at the top.
+When the user is already at the very top and new posts arrive, the list keeps the anchor and shows an "N new" pill (owner decision 2026-12-07), so the anchor rule applies everywhere.
 
 **(c) Batching.** Resolvers (profiles, NIP-05, previews, quotes, counts) write to the Store. The materialiser combines changes into one snapshot per display frame (or a 100 ms window under load) and applies one diff to the list. Rows off screen are measured before they scroll into view (prefetch). No row changes height in the middle of a scroll gesture unless the anchor compensates in that same frame.
 
@@ -174,6 +174,8 @@ Automated checks:
 - **Where it runs.** The anchor probe runs on the iOS simulator in CI. Hitch numbers are only meaningful on a device, so the smoothness test is run by hand from Xcode on the owner's iPhone, installed with the free personal team (D18), with the simulator result reported only as a smoke check. CI cannot run device tests.
 
 Decision rule: if both implementations pass, SwiftUI is used. If only the UICollectionView container passes, it is the justified UIKit exception; cells stay SwiftUI. If neither passes within the time box, stop and take options to the owner. The spike report goes to `docs/decisions/`, with measurements for both implementations.
+
+Outcome (owner decision 2026-12-07): neither candidate passed every seed of the strict gate. The owner chose the UICollectionView container with the momentum hold (growth of rows within 50 pt of the visible region waits while the list decelerates and applies, compensated, when it stops). Three items from the final independent review stay open and are the first M2 work: (1) the fling judge still passes near-stalls next to a height change (a late frame that moves one pixel, a stall two frames after the change); (2) the strict report checker still accepts reports missing evidence the verdict used (fling trajectories, secondary positions, the saved offset, restored-row visibility); (3) the hold must latch held growth until the deceleration ends instead of releasing it when a row leaves the 50 pt band, and the fling verdict must require that held growth was released within the phase. Until they are fixed, the strict candidate gate runs in CI as a tracked, known-failing job that does not block merges; it is made blocking again when they are fixed, and no timeline feature is built on the container before it is green.
 
 Every task and pull request that touches the timeline quotes the owner requirement above verbatim.
 
@@ -299,8 +301,8 @@ App Store note: in 2023 Apple told Damus that zaps on posts break guideline 3.1.
 | M | Content | Exit criteria |
 | --- | --- | --- |
 | M0 | Skeleton: app + test targets, local package, lint/format, CI | Builds, launches on iOS 26.5 simulator, CI green |
-| M1 | Timeline row-stability spike (section 4.5 d), before any feature work. NostrKit + NostrCrypto (events, NIP-19, BIP-340, NIP-44 vectors) may run in parallel because they touch no UI | Anchor probe passes for the chosen implementation over all seeds (V1-7) in simulator CI, and the hitch test passes on the owner's iPhone (manual run); spike report and UIKit decision in `docs/decisions/`; all vectors pass |
-| M2 | RelayPool, Store, read-only account (npub), home timeline built on the M1 container, with the 4.5 layout policy, resume position (UX-2) and gap load-more (UX-3), reorderable tabs (UX-6), profiles, threads, NIP-05 | V1-1, V1-2, V1-7 with real relays: simulator in CI, timings on the owner's iPhone (manual run) |
+| M1 | Timeline row-stability spike (section 4.5 d), before any feature work. NostrKit + NostrCrypto (events, NIP-19, BIP-340, NIP-44 vectors) may run in parallel because they touch no UI | Anchor probe passes for the chosen implementation over all seeds (V1-7) in simulator CI, and the hitch test passes on the owner's iPhone (manual run); spike report and UIKit decision in `docs/decisions/`. Outcome: the spike report and the UIKit decision are recorded; by owner decision (2026-12-07) M1 closes with the strict gate not yet green, and the all-seeds gate moves to the start of M2 (section 4.5 d); all vectors pass |
+| M2 | First: fix the three open review items (section 4.5 d) and make the strict candidate gate blocking and green again; no timeline feature work on the container before that. Then RelayPool, Store, read-only account (npub), home timeline built on the M1 container, with the 4.5 layout policy, resume position (UX-2) and gap load-more (UX-3), reorderable tabs (UX-6), profiles, threads, NIP-05 | V1-1, V1-2, V1-7 with real relays: simulator in CI, timings on the owner's iPhone (manual run) |
 | M3 | LocalKeySigner, compose/post/reply/repost/react, follow, NIP-65 editor, outbox writes, swipe actions (UX-1) and long-press quick actions (UX-7) | Events accepted by relays; contact list safety test |
 | M4 | Multiple accounts with fast switching (UX-5), NIP-51 mute list + fine-grained local mutes (UX-4) | V1-3, V1-4 |
 | M5 | NIP-46 RemoteSigner | Bunker and nostrconnect flows against at least two signers chosen at M5 start; `get_public_key`, `secret` check, `auth_url` and `switch_relays` covered by tests |

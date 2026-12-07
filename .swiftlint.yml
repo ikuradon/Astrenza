@@ -3,6 +3,7 @@
 included:
   - Astrenza
   - AstrenzaTests
+  - AstrenzaUITests
   - Packages
 
 excluded:

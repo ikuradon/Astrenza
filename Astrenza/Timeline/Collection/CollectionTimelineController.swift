@@ -1,0 +1,204 @@
+import SwiftUI
+import TimelineSpikeKit
+import UIKit
+
+/// Owns the collection view, the row order it shows, the height cache and the anchor compensation.
+///
+/// Every change of geometry goes through `preservingAnchor(_:)`: it records the reference row (the
+/// top anchor: the first row whose top is at or below the ruler, else the row containing the ruler)
+/// and its offset from the ruler, performs the change, and moves `contentOffset` so that row is back
+/// at the same offset before the frame is committed.
+@MainActor
+final class CollectionTimelineController: UIViewController {
+  let store: TimelineStore
+  let mutant: CollectionTimelineMutant?
+  private(set) var dynamicTypeSize: DynamicTypeSize
+  private(set) var activation: TimelineRowActivation
+
+  /// Row order the collection view shows; follows `store.rows` batch by batch.
+  var ids: [TimelineRowID] = []
+  var indexByID: [TimelineRowID: Int] = [:]
+  let layout = TimelineStackLayout()
+  private(set) var collectionView: UICollectionView?
+  var heightCache: RowHeightCache?
+  private var cellRegistration: UICollectionView.CellRegistration<UICollectionViewCell, TimelineRowID>?
+  private var applyToken: Int?
+  /// Set while the controller itself changes `contentOffset`, so `scrollViewDidScroll` does not re-enter.
+  var isAdjusting = false
+  /// Rows measured before they scroll into view: this many viewport heights above and below.
+  let prefetchScreens: CGFloat = 1
+  var aheadLink: CADisplayLink?
+  var aheadTarget: CollectionFrameTarget?
+  var lastAheadOffset: CGFloat = .nan
+  let diagnostics = CollectionDiagnostics.fromLaunchArguments()
+
+  init(
+    store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
+    mutant: CollectionTimelineMutant?
+  ) {
+    self.store = store
+    self.dynamicTypeSize = dynamicTypeSize
+    self.activation = activation
+    self.mutant = mutant
+    super.init(nibName: nil, bundle: nil)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  isolated deinit {
+    if let applyToken { store.removeApplyObserver(applyToken) }
+    store.growthHold = nil
+    stopMeasuringAhead()
+    diagnostics?.write(seed: store.seed)
+  }
+
+  // MARK: View
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    let collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
+    collectionView.contentInsetAdjustmentBehavior = .never
+    collectionView.backgroundColor = .systemBackground
+    collectionView.alwaysBounceVertical = true
+    collectionView.isPrefetchingEnabled = false
+    collectionView.delegate = self
+    collectionView.dataSource = self
+    view.addSubview(collectionView)
+    self.collectionView = collectionView
+
+    cellRegistration = UICollectionView.CellRegistration { [weak self] cell, _, id in
+      self?.configure(cell, id: id)
+    }
+    ids = store.rows.map(\.id)
+    rebuildIndex()
+    applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
+    store.growthHold = { [weak self] id in self?.holdsGrowth(of: id) ?? false }
+    observeRestoreRequests()
+    startMeasuringAhead()
+  }
+
+  /// Runs after the collection view got its frame and before it lays out its cells, so a restore
+  /// or a width change is in place before the first frame shows any row.
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    extendUnderBars()
+    guard let collectionView, collectionView.bounds.width > 0 else { return }
+    let key = RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: collectionView.bounds.width)
+    if let heightCache {
+      if heightCache.key != key { reset(to: key) }
+    } else {
+      heightCache = RowHeightCache(key: key, scale: view.window?.screen.scale ?? traitCollection.displayScale)
+      layout.setHeights(ids.map { _ in heightCache?.estimate ?? 0 })
+    }
+    applyPendingRestore()
+    ensureMeasured()
+  }
+
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    // In a window now: lay out again so the collection view reaches under the bars.
+    view.setNeedsLayout()
+  }
+
+  /// The collection view reaches under the bars to the window edges (content scrolls under them, as in
+  /// any UIKit list, and a row leaving the visible region keeps its cell for a while). The content
+  /// insets keep the visible region, and so the ruler, at this view's frame.
+  private func extendUnderBars() {
+    guard let collectionView else { return }
+    var outset = UIEdgeInsets.zero
+    if let window = view.window {
+      let frame = view.convert(view.bounds, to: window)
+      outset.top = max(0, frame.minY - window.bounds.minY)
+      outset.bottom = max(0, window.bounds.maxY - frame.maxY)
+    }
+    let frame = view.bounds.inset(by: UIEdgeInsets(top: -outset.top, left: 0, bottom: -outset.bottom, right: 0))
+    guard collectionView.frame != frame || collectionView.contentInset != outset else { return }
+    let change = {
+      collectionView.frame = frame
+      collectionView.contentInset = outset
+      collectionView.verticalScrollIndicatorInsets = outset
+    }
+    if heightCache == nil {
+      change()
+      setOffsetY(-outset.top)
+    } else {
+      preservingAnchor(change)
+    }
+  }
+
+  /// Environment changes from SwiftUI (Dynamic Type size, row activation).
+  func update(dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation) {
+    self.activation = activation
+    guard dynamicTypeSize != self.dynamicTypeSize else { return }
+    self.dynamicTypeSize = dynamicTypeSize
+    guard let collectionView, let heightCache else { return }
+    reset(to: RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: heightCache.key.width))
+    collectionView.reconfigureItems(at: collectionView.indexPathsForVisibleItems)
+  }
+
+  /// New size or width: forget every height, re-measure the rows near the viewport, keep the anchor.
+  private func reset(to key: RowHeightCache.Key) {
+    guard let heightCache else { return }
+    preservingAnchor(mutable: true) {
+      heightCache.reset(to: key)
+      self.measureAroundReference()
+      self.updateLayoutHeights()
+    }
+    ensureMeasured()
+  }
+
+  // MARK: Cells
+
+  private func configure(_ cell: UICollectionViewCell, id: TimelineRowID) {
+    guard let row = store.row(id) else {
+      cell.contentConfiguration = nil
+      return
+    }
+    cell.contentConfiguration = UIHostingConfiguration {
+      CollectionRowContent(row: row, dynamicTypeSize: dynamicTypeSize, activation: activation)
+        // The cell is exactly the measured height; keep the row at its top in any case.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    .margins(.all, 0)
+    .minSize(width: 0, height: 0)
+  }
+
+  func dequeueCell(for indexPath: IndexPath) -> UICollectionViewCell {
+    guard let collectionView, let cellRegistration else { return UICollectionViewCell() }
+    return collectionView.dequeueConfiguredReusableCell(
+      using: cellRegistration, for: indexPath, item: ids[indexPath.item])
+  }
+
+  // MARK: Model mirror
+
+  func rebuildIndex() {
+    indexByID.removeAll(keepingCapacity: true)
+    for (index, id) in ids.enumerated() { indexByID[id] = index }
+  }
+
+  /// Records a diagnostics event (only with `-TimelineCollectionDiagnostics YES`).
+  func log(_ kind: String, delta: CGFloat? = nil, rows: [TimelineRowID]? = nil, detail: String? = nil) {
+    diagnostics?.record(
+      kind, frame: store.currentTime, scrollView: collectionView, delta: delta.map(Double.init),
+      rows: rows?.map(\.rawValue), detail: detail)
+  }
+
+  /// Pushes cached or estimated heights for every row into the layout.
+  func updateLayoutHeights() {
+    guard let heightCache else { return }
+    layout.setHeights(ids.map { heightCache.height($0) })
+  }
+}
+
+extension CollectionTimelineController: UICollectionViewDataSource {
+  func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+    ids.count
+  }
+
+  func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+    dequeueCell(for: indexPath)
+  }
+}

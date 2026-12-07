@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+
+@testable import TimelineSpikeKit
+
+private func evaluate(_ built: TestGesture.Built) -> ProbePhaseResult {
+  TestList.evaluate(
+    TestList.record(
+      .fling, TestList.samples(built.frames, scroll: true), gesture: built.gesture, liftIndex: built.liftIndex,
+      decay: nil))
+}
+
+/// The start of a fling's deceleration (`DeviationEvaluator.resolveOnset`).
+struct FlingOnsetTests {
+  @Test func liftSampleNotFingerLockedFails() {
+    var built = TestGesture().build()
+    built.frames[built.lift].shift = 4
+    built.gesture.liftTime = built.frames[built.lift].time - 0.004
+    #expect(evaluate(built).verdict == .failed)
+  }
+
+  /// Measured: the finger lifted 12 ms before the next UI update, and the list applied its first
+  /// deceleration step in that update. The deceleration starts at the previous, finger-locked sample.
+  private func deceleratingInTheLiftSample() -> TestGesture.Built {
+    var built = TestGesture().build()
+    let lift = built.lift
+    let original = built.frames
+    for index in (lift - 1)..<(original.count - 1) {
+      built.frames[index].top = original[index + 1].top
+      built.frames[index].finger = original[lift].finger
+      built.frames[index].touching = index < lift
+    }
+    built.frames.removeLast()
+    built.gesture.liftTime = built.frames[lift].time - 0.012
+    return built
+  }
+
+  @Test func decelerationStartingInTheLiftSamplePasses() {
+    let result = evaluate(deceleratingInTheLiftSample())
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
+  }
+
+  @Test func faultsWhenDeceleratingInTheLiftSampleFail() {
+    for offset in [0, 1, 2] {
+      var transient = deceleratingInTheLiftSample()
+      transient.frames[transient.lift + offset].shift = 2
+      #expect(evaluate(transient).verdict == .failed, "one-commit 2 pt at lift+\(offset)")
+      var permanent = deceleratingInTheLiftSample()
+      for index in (permanent.lift + offset)..<permanent.frames.count { permanent.frames[index].shift = 1.5 }
+      #expect(evaluate(permanent).verdict == .failed, "permanent 1.5 pt from lift+\(offset)")
+    }
+  }
+
+  /// Measured (CI): a touch was not delivered two frames before the lift (finger and content stood still
+  /// for a frame, then caught up in the next), and the first deceleration step came out 2 pt short.
+  private func touchGapBeforeLift(lagging: Double) -> TestGesture.Built {
+    var built = TestGesture().build()
+    let gap = built.lift - 2
+    built.frames[gap].finger = built.frames[gap - 1].finger
+    built.frames[gap].top = built.frames[gap - 1].top
+    for index in (built.lift + 1)..<built.frames.count { built.frames[index].shift = lagging }
+    return built
+  }
+
+  @Test func touchGapBeforeTheLiftIsInconclusive() {
+    let result = evaluate(touchGapBeforeLift(lagging: 2))
+    #expect(result.verdict == .inconclusive)
+    #expect(result.inconclusiveReasons.contains(.touchGapBeforeLift))
+    #expect(evaluate(touchGapBeforeLift(lagging: 0)).verdict == .inconclusive, "never a pass")
+  }
+
+  @Test func touchGapsElsewhereAreJudged() {
+    for offset in [1, 3, 5] {
+      var built = TestGesture().build()
+      let gap = built.lift - offset
+      built.frames[gap].finger = built.frames[gap - 1].finger
+      built.frames[gap].top = built.frames[gap - 1].top
+      let result = evaluate(built)
+      #expect(!result.inconclusiveReasons.contains(.touchGapBeforeLift), "gap at lift-\(offset)")
+    }
+  }
+
+  @Test func theSameOnsetLagWithoutATouchGapFails() {
+    var built = TestGesture().build()
+    for index in (built.lift + 1)..<built.frames.count { built.frames[index].shift = 2 }
+    #expect(evaluate(built).verdict == .failed)
+  }
+
+  @Test func liftSampleAheadOfTheFingerFails() {
+    // The finger moved into the lift sample, so the list still follows it there (the origin comes from
+    // the finger record, never from the anchor): a lift sample already 6 pt further on is a jump, even
+    // with the lift event before the previous update.
+    var built = TestGesture().build()
+    let lift = built.lift
+    built.gesture.liftTime = built.frames[lift - 1].time - 0.008
+    built.frames[lift].top -= 6
+    let result = evaluate(built)
+    #expect(result.verdict == .failed)
+  }
+
+  @Test func originComesFromTheFingerRecord() {
+    let moving = TestGesture().build()
+    let samples = TestList.samples(moving.frames, scroll: true)
+    #expect(FlingOnset.origin(samples: samples, lift: moving.lift) == moving.lift)
+    let still = deceleratingInTheLiftSample()
+    let stillSamples = TestList.samples(still.frames, scroll: true)
+    #expect(FlingOnset.origin(samples: stillSamples, lift: still.lift) == still.lift - 1)
+  }
+
+  /// Measured (static seed 5): the finger moved one pixel into the lift sample (703 to 703.333..., a
+  /// difference of 0.33333333333326 in floating point) and the list followed it there: the lift sample is
+  /// finger-locked, so it is the origin.
+  @Test func onePixelFingerMoveIntoTheLiftIsAMove() {
+    let id = TimelineRowID("r")
+    let fingers = [696.3333333333333, 703, 703.3333333333333, 703.3333333333333]
+    let samples = fingers.enumerated().map { index, finger in
+      ProbeSample(
+        timestamp: Double(index) / 60, topAnchor: AnchorObservation(rowID: id, minY: 500, height: 100),
+        fingerY: finger, frame: index, touching: index < 2)
+    }
+    #expect(abs(fingers[2] - fingers[1]) < FlingJudge.stallMotion, "the trace is below 1/3 in floating point")
+    #expect(FlingOnset.origin(samples: samples, lift: 2) == 2)
+  }
+}

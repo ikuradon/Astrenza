@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""Prints a timeline probe report (one line per phase) and checks it against an expectation.
+
+Usage:
+  spike-report.py [--expect pass|fail] REPORT.json [RESTORE_REPORT.json ...]
+  spike-report.py --strict-candidate IMPL --seeds 1-20 REPORT.json RESTORE_REPORT.json ...
+
+Exit 0 when the reports meet the expectation, 1 otherwise.
+
+--strict-candidate is the candidate gate, the same checks as the candidate XCTest: the probe report must
+be the named implementation, the full scenario without a phase filter, in its terminal state and passed,
+exactly the given seeds, each with the full scenario's steps in order (step indices and kinds), every
+phase passed (none skipped or inconclusive) with every committed frame sampled, every real interaction
+delivered and measured, every required mutation observed, the sampling order verified while scrolling,
+and exactly one cold restore launch per seed (no duplicates) that finished, passed, measured the restore
+phase with full coverage and verified the observer order. Strict mode ignores --expect: only an actual
+pass exits 0. A static-only, filtered or partial run is never green.
+
+The workload evidence of each mandatory step is required independently of what the report lists
+(`STEP_EVIDENCE`, from the full scenario): the minimum number of met requirements of each kind, each tagged
+request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
+phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
+height change visible in those samples, and the secondary anchor held where the step holds one.
+
+The verdict's raw evidence is required too: every measured phase (scenario and cold restore) dumps one
+sample per counted sample, with strictly increasing frame identities that account for the claimed frame
+coverage, and every sample carries rows and top-anchor geometry (a restore may start with blank frames).
+Static phases are re-judged from those samples (the pinned anchor stays within 1 pt), and each cold restore
+is re-judged against the checkpoint the probe report saved for its seed: every presented sample shows the
+saved row, unclipped, at its own ruler plus the saved offset.
+"""
+import argparse
+import json
+import re
+import sys
+
+
+def describe(report):
+    order = report["observerOrder"]
+    print(
+        f"{report['implementation']} {report['scenario']} {report['mode']} timeScale={report['timeScale']} "
+        f"fault={report.get('fault')} state={report['state']} passed={report['passed']} "
+        f"secondsPerSeed={report.get('secondsPerSeed')}"
+    )
+    print(
+        f"  observer order (verified={order.get('samplingAfterCommitVerified')}, during scroll="
+        f"{order.get('verifiedDuringScroll')}): {order.get('sampling')}; frame changes at sample "
+        f"{order.get('frameCommittedAtSample')}/{order.get('frameChecks')}; next-update changes "
+        f"{order.get('nextCommittedAtNextUpdate')}/{order.get('nextChecks')}; scroll "
+        f"{order.get('scrollFrameCommittedAtSample')}/{order.get('scrollFrameChecks')} and "
+        f"{order.get('scrollNextCommittedAtNextUpdate')}/{order.get('scrollNextChecks')}; out-of-cycle commits "
+        f"{order.get('outOfCycleCommits')}; display frames without update {order.get('displayFramesWithoutUpdate')}"
+    )
+    print(f"  hitch estimate: {report['hitchMillisecondsPerSecond']:.2f} ms/s over {report['hitchMeasuredSeconds']:.1f} s")
+    if report.get("soakMutations") or report.get("soakMutationsWhileScrolling"):
+        print(f"  soak mutations: {report.get('soakMutations')}; while scrolling: "
+              f"{report.get('soakMutationsWhileScrolling')}")
+    if report.get("mode") == "scenario":
+        print(f"  flings: {describe_stalls(post_change_stalls(report))}")
+        phases = [phase for seed in report["seeds"] for phase in seed["phases"]]
+        interactions = [phase for phase in phases if phase["kind"] in ("drag", "fling")]
+        repeated = sum(len(phase.get("attempts", [])) for phase in interactions)
+        hitch = sum(phase.get("hitchRetries") or 0 for phase in interactions)
+        final = sum(1 for phase in interactions if phase["status"] == "inconclusive")
+        print(f"  interactions {len(interactions)}, repeated attempts {repeated} (beyond 3 for hitch windows: "
+              f"{hitch}), inconclusive after retries {final}")
+    for note in report.get("notes", []):
+        print(f"  note: {note}")
+    for seed in report["seeds"]:
+        status = "PASS" if seed["passed"] else "FAIL"
+        print(f"  seed {seed['seed']}: {status} max {max_deviation(seed):.2f} pt, {seed['seconds']:.1f} s"
+              + (f", setup error: {seed['setupError']}" if seed.get("setupError") else ""))
+        for phase in seed["phases"]:
+            if phase.get("skipped"):
+                print(f"    step {phase['stepIndex']:2} {phase['kind']:<18} skipped: {phase['skipped']}")
+                continue
+            print(
+                f"    step {phase['stepIndex']:2} {phase['kind']:<18} {phase['status']:<12} "
+                f"max {phase.get('maxDeviation') or 0:8.3f} pt  frames {phase.get('coveredFrames')}/"
+                f"{phase.get('expectedFrames')}  samples {phase.get('sampleCount')}  travel {phase.get('travel') or 0:.0f}"
+                f"  longest frame {(phase.get('diagnostics') or {}).get('longestFrameInterval', 0) * 1000:.0f} ms"
+                + (f"  excused {phase.get('excusedSamples')} stalls {phase.get('stalledSamples')}"
+                   if phase["kind"] == "fling" else "")
+                + (f"  attempts {len(phase.get('attempts', [])) + 1}" if phase["kind"] in ("drag", "fling") else "")
+            )
+            for failure in phase.get("failures", [])[:3] + phase.get("inconclusive", [])[:3]:
+                print(f"        {failure}")
+
+
+# The full scenario's steps, in order (`SpikeScenario.fullSteps`): step index = position.
+EXPECTED_PHASES = [
+    "idle", "resolves", "resolves", "topInserts", "expandBelowAnchor", "scriptedScroll", "drag", "fling",
+    "gapLoad", "dynamicType", "dynamicType", "mute", "resolves", "relaunchRestore",
+]
+RESTORE_STEP = len(EXPECTED_PHASES) - 1
+KNOWN_MODES = {"scenario", "restore", "soak"}
+
+# Requirement kinds: name pattern (first group = request id where tagged) and the requested mutation kind.
+EVIDENCE_KINDS = {
+    "growth": (r"^growth .+ \(request (\d+)\) applied, presented and observed$", "growth"),
+    "topInsert": (r"^top insert of \d+ \(request (\d+)\) applied and presented$", "insertAtTop"),
+    "allTopInserts": (r"^every top insert applied in a sampled frame$", None),
+    "expand": (r"^expand \S+ \(request (\d+)\) presented and grows the visible row$", "expand"),
+    "gap": (r"^gap \S+ \(request (\d+)\) loaded with \d+ rows in a sampled frame$", "loadGap"),
+    "dynamicType": (r"^Dynamic Type \S+ changed an observed row height$", None),
+    "mute": (r"^mute of \S+'s author \(request (\d+)\) applied, presented and dimmed$", "mute"),
+}
+# Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
+# counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
+# gated injections but must exercise at least one.
+STEP_EVIDENCE = {
+    1: {"growth": 3}, 2: {"growth": 2}, 3: {"topInsert": 1, "allTopInserts": 1}, 4: {"expand": 1},
+    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
+    10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
+}
+# Steps that hold a secondary anchor (`ScenarioStep.checksSecondaryAnchor`).
+SECONDARY_STEPS = {0, 1, 3, 8, 11, 12}
+MISSING_SECONDARY = "secondary-unavailable"
+
+
+def raw_id(value):
+    """A row id as the report encodes it ({"rawValue": ...} or a plain string)."""
+    return value.get("rawValue") if isinstance(value, dict) else value
+
+
+def observed_height_change(samples, minimum=0.5):
+    """A row seen once in two consecutive samples changed height by more than `minimum`."""
+    for previous, sample in zip(samples, samples[1:]):
+        def unique(rows):
+            ids = [raw_id(row.get("rowID")) for row in rows]
+            return {raw_id(row.get("rowID")): row for row in rows if ids.count(raw_id(row.get("rowID"))) == 1}
+        before, after = unique(previous.get("rows", [])), unique(sample.get("rows", []))
+        if any(abs(after[key].get("height", 0) - before[key].get("height", 0)) > minimum
+               for key in after.keys() & before.keys()):
+            return True
+    return False
+
+
+def check_evidence(seed, phase, step, problems):
+    """The step's workload evidence, independent of which requirements the report lists."""
+    index = phase.get("stepIndex")
+    samples = phase.get("samples") or []
+    if not samples or len(samples) != phase.get("sampleCount"):
+        problems.append(f"{step} has no dumped samples to check its evidence against")
+    applied = {request for sample in samples for request in sample.get("appliedRequests", [])}
+    requested = {(item.get("request"), item.get("kind")) for item in seed.get("requestedMutations", [])
+                 if item.get("step") == index}
+    met = [item["name"] for item in phase.get("requirements", []) if item.get("met")]
+    seen_ids = []
+    for kind, minimum in STEP_EVIDENCE.get(index, {}).items():
+        pattern, mutation = EVIDENCE_KINDS[kind]
+        matches = [re.match(pattern, name) for name in met]
+        matches = [match for match in matches if match]
+        if len(matches) < minimum:
+            problems.append(f"{step} evidence: {len(matches)} met {kind} requirements, at least {minimum} required")
+        for match in matches:
+            if not match.groups():
+                continue
+            request = int(match.group(1))
+            seen_ids.append(request)
+            if (request, mutation) not in requested:
+                problems.append(f"{step} evidence: request {request} ({kind}) was not requested in this step")
+            if request not in applied:
+                problems.append(f"{step} evidence: request {request} ({kind}) is in no dumped sample")
+        if kind == "gap" and matches:
+            gaps = {item.get("rowID") for item in seed.get("requestedMutations", [])
+                    if item.get("step") == index and item.get("kind") == "loadGap"}
+            changed = {raw_id(row) for sample in samples for row in sample.get("changedRows", [])}
+            if not gaps & changed:
+                problems.append(f"{step} evidence: the loaded gap row is in no dumped sample")
+        if kind == "dynamicType" and matches and not observed_height_change(samples):
+            problems.append(f"{step} evidence: no observed row height change in the dumped samples")
+    duplicates = sorted({request for request in seen_ids if seen_ids.count(request) > 1})
+    if duplicates:
+        problems.append(f"{step} evidence: requests {duplicates} counted twice")
+    if index in SECONDARY_STEPS:
+        if "secondary anchor picked" not in met:
+            problems.append(f"{step} evidence: no secondary anchor picked")
+        if samples and any(raw_id((sample.get("secondaryAnchor") or {}).get("rowID")) in (None, MISSING_SECONDARY)
+                           for sample in samples):
+            problems.append(f"{step} evidence: a dumped sample holds no secondary anchor")
+
+
+THRESHOLD = 1.0
+# Steps whose pinned top anchor must not move (`ProbePhaseKind` static phases).
+STATIC_KINDS = {"idle", "resolves", "topInserts", "expandBelowAnchor", "gapLoad", "dynamicType", "mute"}
+
+
+def usable_anchor(sample):
+    """The sample's top anchor when it carries the geometry the verdict uses (row, position, height)."""
+    anchor = sample.get("topAnchor") or {}
+    if raw_id(anchor.get("rowID")) is None or not isinstance(anchor.get("minY"), (int, float)):
+        return None
+    if not isinstance(anchor.get("height"), (int, float)) or anchor["height"] <= 0:
+        return None
+    return anchor
+
+
+def check_samples(phase, step, problems, blank_prefix=False):
+    """The phase's dumped samples: one per counted sample, unique frames in order that account for the
+    claimed coverage, and each with the rows and top-anchor geometry the verdict was computed from (a
+    restore may start with blank frames before the list presents content: `blank_prefix`). Returns the
+    samples with usable geometry, or None."""
+    samples = phase.get("samples")
+    if not isinstance(samples, list) or not samples or len(samples) != phase.get("sampleCount"):
+        problems.append(f"{step} has no dumped samples matching its sample count")
+        return None
+    frames = [sample.get("frame") for sample in samples]
+    if any(not isinstance(frame, int) for frame in frames) or any(b <= a for a, b in zip(frames, frames[1:])):
+        problems.append(f"{step} dumped samples have no strictly increasing frame identities")
+        return None
+    if len(frames) < (phase.get("coveredFrames") or 0) or (phase.get("coveredFrames") or 0) < (
+            phase.get("expectedFrames") or 1):
+        problems.append(f"{step} claims {phase.get('coveredFrames')}/{phase.get('expectedFrames')} covered frames "
+                        f"but dumps {len(frames)} sampled frames")
+    usable = []
+    presented = not blank_prefix
+    for index, sample in enumerate(samples):
+        anchor = usable_anchor(sample)
+        rows = sample.get("rows")
+        if not presented:
+            shows = anchor is not None or any(row.get("visible") for row in rows or [])
+            if not shows:
+                continue
+            presented = True
+        if anchor is None or not isinstance(rows, list) or not rows:
+            problems.append(f"{step} sample {index} has no rows or no top-anchor geometry")
+            return None
+        usable.append(sample)
+    if not usable:
+        problems.append(f"{step} no dumped sample presents the timeline")
+        return None
+    return usable
+
+
+def check_static_geometry(phase, step, problems):
+    """A static phase: the pinned top anchor, re-read from the dumped samples, never moves more than the
+    threshold from its first observed position."""
+    samples = check_samples(phase, step, problems)
+    if not samples or phase.get("kind") not in STATIC_KINDS:
+        return
+    pinned = raw_id(samples[0]["topAnchor"]["rowID"])
+    start = samples[0]["topAnchor"]["minY"]
+    for index, sample in enumerate(samples):
+        anchor = sample["topAnchor"]
+        if raw_id(anchor["rowID"]) != pinned:
+            problems.append(f"{step} sample {index}: top anchor {raw_id(anchor['rowID'])} is not the pinned {pinned}")
+            return
+        if abs(anchor["minY"] - start) > THRESHOLD:
+            problems.append(f"{step} sample {index}: pinned anchor moved {abs(anchor['minY'] - start):.3f} pt "
+                            f"in the dumped samples")
+            return
+
+
+def check_restore_geometry(phase, checkpoint, label, problems):
+    """Re-judges a cold restore from its dumped samples: blank frames may come first; the first sample that
+    presents content and every later one shows the saved row at its own ruler plus the saved offset."""
+    samples = check_samples(phase, label, problems, blank_prefix=True)
+    if not samples:
+        return
+    saved = raw_id((checkpoint or {}).get("rowID"))
+    offset = (checkpoint or {}).get("offset")
+    if saved is None or not isinstance(offset, (int, float)):
+        problems.append(f"{label} carries no saved checkpoint to judge the restore against")
+        return
+    for index, sample in enumerate(samples):
+        anchor = sample["topAnchor"]
+        ruler = sample.get("rulerY")
+        if raw_id(anchor["rowID"]) != saved:
+            problems.append(f"{label}: presented sample {index} shows {raw_id(anchor['rowID'])}, not the saved {saved}")
+            return
+        if anchor.get("hiddenByClipping"):
+            problems.append(f"{label}: presented sample {index} shows the saved row clipped")
+            return
+        if not isinstance(ruler, (int, float)):
+            problems.append(f"{label}: presented sample {index} has no contemporaneous ruler")
+            return
+        if abs(anchor["minY"] - (ruler + offset)) > THRESHOLD:
+            problems.append(f"{label}: presented sample {index} is {abs(anchor['minY'] - (ruler + offset)):.3f} pt "
+                            f"from the saved position")
+            return
+
+
+def seed_list(text):
+    seeds = []
+    for part in text.split(","):
+        bounds = [int(value) for value in part.split("-")]
+        seeds += list(range(bounds[0], bounds[1] + 1)) if len(bounds) == 2 else bounds
+    return seeds
+
+
+def check_measured(phase, step, problems):
+    """A measured phase: passed, sampled, every committed frame covered, requirements observed."""
+    if phase.get("skipped") or phase.get("status") != "passed":
+        problems.append(f"{step} {phase.get('skipped') or phase.get('status')}")
+    if not phase.get("sampleCount"):
+        problems.append(f"{step} has no samples")
+    expected = phase.get("expectedFrames") or 0
+    if expected <= 0 or (phase.get("coveredFrames") or 0) < expected:
+        problems.append(f"{step} frame coverage {phase.get('coveredFrames')}/{phase.get('expectedFrames')}")
+    unmet = [item["name"] for item in phase.get("requirements", []) if not item["met"]]
+    if unmet:
+        problems.append(f"{step} required but not observed: {unmet}")
+
+
+def check_seed(seed, problems):
+    label = f"seed {seed['seed']}"
+    if not seed.get("passed") or seed.get("setupError"):
+        problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
+    if not seed.get("restorePending"):
+        problems.append(f"{label} saved no relaunch checkpoint")
+    if raw_id((seed.get("checkpoint") or {}).get("rowID")) is None:
+        problems.append(f"{label} reports no saved checkpoint")
+    if seed.get("plannedPhases") != EXPECTED_PHASES:
+        problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the full scenario")
+    measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
+    if measured != list(enumerate(EXPECTED_PHASES)):
+        problems.append(f"{label} phases {measured} differ from the full scenario's ordered steps")
+    for phase in seed.get("phases", []):
+        step = f"{label} step {phase.get('stepIndex')} [{phase.get('kind')}]"
+        if phase.get("kind") == "relaunchRestore":
+            if phase.get("skipped") != "measured after relaunch":
+                problems.append(f"{step} checkpoint not saved")
+            continue
+        check_measured(phase, step, problems)
+        check_static_geometry(phase, step, problems)
+        check_evidence(seed, phase, step, problems)
+        if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
+            problems.append(f"{step} interaction not delivered or not measured")
+
+
+def check_restore(report, implementation, problems, saved=None):
+    """One cold restore launch; returns its seed number, or None when it is not one. `saved`: the
+    checkpoint the probe report recorded for each seed."""
+    seeds = report.get("seeds", [])
+    if report.get("implementation") != implementation or len(seeds) != 1:
+        problems.append("a restore report is not a single-seed launch of this implementation")
+        return None
+    seed = seeds[0]
+    label = f"restore of seed {seed.get('seed')}"
+    if report.get("state") != "done":
+        problems.append(f"{label} ended in state {report.get('state')!r}")
+    if not report.get("passed") or not seed.get("passed") or seed.get("setupError"):
+        problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
+    if not seed.get("coldLaunch"):
+        problems.append(f"{label} was not cold")
+    if not (report.get("observerOrder") or {}).get("samplingAfterCommitVerified"):
+        problems.append(f"{label}: observer order not verified in the restore launch")
+    phases = seed.get("phases", [])
+    if [(phase.get("stepIndex"), phase.get("kind")) for phase in phases] != [(RESTORE_STEP, "relaunchRestore")]:
+        problems.append(f"{label} has no measured relaunchRestore phase")
+    checkpoint = seed.get("checkpoint")
+    expected = (saved or {}).get(seed.get("seed"))
+    if expected is not None and (
+            raw_id((checkpoint or {}).get("rowID")) != raw_id(expected.get("rowID"))
+            or abs(((checkpoint or {}).get("offset") or 0) - (expected.get("offset") or 0)) > 1e-6
+            or not isinstance((checkpoint or {}).get("offset"), (int, float))):
+        problems.append(f"{label} restored checkpoint {checkpoint} differs from the saved one {expected}")
+    for phase in phases:
+        check_measured(phase, label, problems)
+        check_restore_geometry(phase, checkpoint, label, problems)
+    return seed.get("seed")
+
+
+def strict_candidate(implementation, seeds, reports):
+    """Returns the reasons the reports are not a green candidate run (empty when they are). The same
+    checks as the candidate XCTest (`TimelineCandidateUITests`)."""
+    problems = []
+    for report in reports:
+        if report.get("mode") not in KNOWN_MODES or report.get("mode") == "soak":
+            problems.append(f"unexpected report mode {report.get('mode')!r}")
+    probes = [report for report in reports if report.get("mode") == "scenario"]
+    restores = [report for report in reports if report.get("mode") == "restore"]
+    if len(probes) != 1:
+        return problems + [f"expected one probe report, found {len(probes)}"]
+    probe = probes[0]
+    order = probe.get("observerOrder") or {}
+    expected = [("implementation", implementation), ("scenario", "full"), ("plannedSeeds", seeds),
+                ("state", "awaitingRelaunch"), ("phaseFilter", None)]
+    for key, value in expected:
+        if probe.get(key) != value:
+            problems.append(f"{key} is {probe.get(key)!r}, expected {value!r}")
+    if not probe.get("passed"):
+        problems.append("the probe report did not pass")
+    if [seed.get("seed") for seed in probe.get("seeds", [])] != seeds:
+        problems.append("measured seeds differ from the planned seeds")
+    if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
+        problems.append("sampling order not verified while scrolling")
+    for seed in probe.get("seeds", []):
+        check_seed(seed, problems)
+    restored = []
+    saved = {seed.get("seed"): seed.get("checkpoint") for seed in probe.get("seeds", []) if seed.get("checkpoint")}
+    for report in restores:
+        seed = check_restore(report, implementation, problems, saved)
+        if seed is not None:
+            restored.append(seed)
+    duplicates = sorted({seed for seed in restored if restored.count(seed) > 1})
+    if duplicates:
+        problems.append(f"duplicate restore reports for seeds {duplicates}")
+    if sorted(set(restored)) != sorted(seeds):
+        problems.append(f"restored seeds {sorted(set(restored))} differ from the planned seeds")
+    return problems
+
+
+def post_change_stalls(report):
+    """The post-change stall metric of a report: (change samples, followed by a stall, other samples,
+    followed by a stall)."""
+    stalls = report.get("postChangeStalls") or {}
+    return (stalls.get("changeSamples", 0), stalls.get("changeFollowedByStall", 0), stalls.get("otherSamples", 0),
+            stalls.get("otherFollowedByStall", 0))
+
+
+def describe_stalls(stalls):
+    change, change_stalls, other, other_stalls = stalls
+    rate = lambda count, total: f"{count}/{total} ({count / total:.1%})" if total else f"{count}/0"
+    ratio = (change_stalls / change) / (other_stalls / other) if change and other and other_stalls else None
+    return (f"stall after a height-change sample {rate(change_stalls, change)}, after other samples "
+            f"{rate(other_stalls, other)}, ratio {f'{ratio:.1f}' if ratio is not None else 'n/a'}")
+
+
+def max_deviation(seed):
+    return max([p.get("maxDeviation") or 0 for p in seed["phases"]] or [0])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--expect", choices=["pass", "fail"], default="pass")
+    parser.add_argument("--strict-candidate", metavar="IMPL", help="candidate gate for this implementation")
+    parser.add_argument("--seeds", default="1-20", help="candidate seeds (strict mode)")
+    parser.add_argument("reports", nargs="+")
+    options = parser.parse_args(argv)
+    reports = []
+    for path in options.reports:
+        with open(path) as handle:
+            reports.append(json.load(handle))
+    for report in reports:
+        describe(report)
+    if options.strict_candidate:
+        # The candidate gate requires an actual pass: the expectation flag does not apply.
+        problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports)
+        for problem in problems[:40]:
+            print(f"  strict: {problem}")
+        probe = next((report for report in reports if report.get("mode") == "scenario"), None)
+        if probe is not None:
+            print(f"  strict summary: {describe_stalls(post_change_stalls(probe))}")
+        print(f"overall: {'PASS' if not problems else 'FAIL'} (strict candidate gate)")
+        return 0 if not problems else 1
+    passed = all(report["passed"] for report in reports)
+    print(f"overall: {'PASS' if passed else 'FAIL'} (expected {options.expect})")
+    return 0 if passed == (options.expect == "pass") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
