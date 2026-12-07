@@ -85,6 +85,14 @@ struct PlanningTests {
     #expect(small.first?.first?.limit == 20)
   }
 
+  @Test(arguments: [0, -1])
+  func advertisedLimitsBelowOneAreAbsent(_ value: Int) {
+    let information = RelayInformation(maxLimit: value, maxMessageLength: value)
+    let limits = EffectiveLimits(information: information, learned: LearnedLimits())
+    #expect(limits.maxLimit == nil)
+    #expect(limits.maxMessageLength == nil)
+  }
+
   @Test func homeFiltersSplitIntoKindClasses() throws {
     let filter = Filter(authors: [TestKeys.author(0)], kinds: [7, 1, 0, 9735, 6, 3], limit: 50)
     let chunks = try RequestPlanner.plan([filter], splitKindClasses: true, limits: Self.open)

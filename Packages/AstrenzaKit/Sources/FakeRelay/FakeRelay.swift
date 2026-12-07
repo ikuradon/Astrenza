@@ -7,8 +7,9 @@ public struct FakeRelayConfig: Hashable, Sendable {
   public var url: RelayURL
   /// Advertised in `information` and enforced: a REQ over it is closed with `tooManyText`.
   public var maxSubscriptions: Int?
+  /// Advertised in `information` and enforced (a value below 1 is advertised but means no limit).
   public var maxLimit: Int?
-  /// Advertised in `information` and enforced: a longer message is answered with a NOTICE and otherwise ignored.
+  /// Advertised in `information` and enforced (below 1: no limit): a longer message is answered with a NOTICE and otherwise ignored.
   public var maxMessageLength: Int?
   /// Returns at most this many events per filter without saying so, whatever `limit` asks for.
   public var silentCap: Int?
@@ -128,7 +129,7 @@ public struct FakeRelay: Hashable, Sendable {
       return FakeRelayOutput(closeCode: config.dropCloseCode)
     }
     var output = FakeRelayOutput()
-    if let maxLength = config.maxMessageLength, ((try? message.encoded().count) ?? 0) > maxLength {
+    if let maxLength = config.maxMessageLength, maxLength > 0, ((try? message.encoded().count) ?? 0) > maxLength {
       output.messages = [.notice("error: message too large")]
     } else if config.unknownMessageTypes.contains(message.type) {
       output.messages = [.notice("ERROR: unknown message type \(message.type)")]
@@ -189,7 +190,7 @@ public struct FakeRelay: Hashable, Sendable {
     for filter in filters {
       let matching = events.filter(filter.matches).sorted(by: Event.listedBefore)
       var count = filter.limit ?? config.defaultLimit
-      if let maxLimit = config.maxLimit { count = min(count, maxLimit) }
+      if let maxLimit = config.maxLimit, maxLimit > 0 { count = min(count, maxLimit) }
       if let cap = config.silentCap { count = min(count, cap) }
       if matching.count > count { complete = false }
       for event in matching.prefix(count) { chosen[event.id] = event }

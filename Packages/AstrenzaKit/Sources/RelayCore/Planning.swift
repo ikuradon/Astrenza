@@ -104,8 +104,9 @@ public struct EffectiveLimits: Hashable, Sendable {
     let advertised = information.maxSubscriptions ?? RelayInformation.defaultMaxSubscriptions
     maxSubscriptions = max(1, min(advertised, learned.concurrencyCap ?? advertised))
     maxFilters = information.maxFilters.map { max(1, $0) }
-    maxLimit = information.maxLimit
-    maxMessageLength = information.maxMessageLength
+    // A value below 1 is no limit a relay could mean (it would refuse every request): treated as absent.
+    maxLimit = information.maxLimit.flatMap { $0 > 0 ? $0 : nil }
+    maxMessageLength = information.maxMessageLength.flatMap { $0 > 0 ? $0 : nil }
   }
 }
 
