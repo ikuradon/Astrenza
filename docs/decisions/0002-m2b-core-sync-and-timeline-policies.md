@@ -107,12 +107,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M3 UX proposal: whether height changes and inserts should also wait while a long-press preview or a swipe action is open (UX-1, UX-7).
 - M3 (AUTH and publishes, from the M2b-2 review):
   - Hold publishes until AUTH completes on a relay that drops the connection after fewer messages than are queued; otherwise the queue is resent and dropped forever (publish livelock).
-  - Bound the AUTH re-signs per connection: a permitted relay can ask for one signature per new challenge.
-  - Removing the signer while a signature is pending stops the round.
   - A user retry clears the per-connection "AUTH failed" latch.
+- Done in M2b-2 (AUTH gate): AUTH re-signs are bounded per connection (one signing deadline that a rotating challenge does not move, and at most three signing attempts), and removing the signer while signing or while the question is open ends the round as cannot-serve.
 - M2b-3 (shell):
   - The timer driver drops a fired timer that was moved or cancelled meanwhile (for example a stale AUTH timeout).
   - Persisted `learnedAt` times are stored as wall-clock times and converted to the monotonic clock on restore.
+  - The shell passes the wall time with every session input (`unixTime`): the AUTH event's `created_at` comes from it, and a signed event must match it exactly.
+  - The shell shows one AUTH question per prompt identity and removes it on `withdrawAuthPrompt`.
 - M2b-5 (SyncCore):
   - When a range stalls, cancel its outstanding page requests, including those held for AUTH.
   - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
