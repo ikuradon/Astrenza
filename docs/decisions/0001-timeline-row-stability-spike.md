@@ -1,7 +1,7 @@
 # 0001: Timeline row-stability spike (M1)
 
 Status: accepted (owner decision 2026-12-07). The timeline list uses the UICollectionView container with the momentum hold, the justified UIKit exception of plan 4.3; cells stay SwiftUI. The strict gate is not yet green: three review items stay open and are the first M2 work (see "Decision").
-Date: 2026-12-08. Milestone M1, plan section 4.5 (d).
+Date: 2026-12-07. Milestone M1, plan section 4.5 (d).
 
 ## Owner requirement (verbatim)
 
@@ -16,7 +16,7 @@ The owner chose option 1 of the final round on 2026-12-07:
   1. The fling judge still passes near-stalls next to a height change: a late frame that moves one pixel instead of holding still, and a stall two frames after the change (replays pass with 5.7-6.0 pt of lag).
   2. The strict report checker still accepts reports missing evidence the verdict used: fling samples without timestamps or row geometry and with gaps in the frame identities, secondary anchors without positions, a missing saved offset, and a restored row outside the viewport.
   3. The hold decides per frame from the row's current position, so held growth applies mid-deceleration once the row leaves the 50 pt band; it must latch until the deceleration ends, and the fling verdict must require that held growth was released within the phase.
-- CI: the strict candidate gate (`Timeline candidate gate`, `TIMELINE_IMPL=collection`) keeps running on every pull request and push to `main`, as a tracked, known-failing job that does not block merges (`continue-on-error`). It must be made blocking again (remove `continue-on-error`) in the change that fixes the three items, and must be green before timeline feature work builds on the container.
+- CI: the strict candidate gate (`Timeline candidate gate`, `TIMELINE_IMPL=collection`) keeps running on every pull request and push to `main`, as a tracked, known-failing job that does not block merges (`continue-on-error`); its smoothness soak step is non-blocking with it. A failing gate still shows as an error annotation on the run. It must be made blocking again (remove `continue-on-error`) in the change that fixes the three items, and must be green before timeline feature work builds on the container.
 
 ## Summary
 
@@ -65,7 +65,7 @@ The probe reads each row's presented geometry in window coordinates after every 
 
 Evidence that the probe catches errors: the naive list fails by up to 842 pt; 17 deliberate faults (one-frame and permanent shifts at idle, at anchor handoff, at fling onset and mid-fling) are flagged; a list that first shows other content and then jumps to the saved post fails restore; two mutants of the UICollectionView list (compensation one frame late, compensation of 90 %) fail all 20 seeds by up to 640 and 712 pt.
 
-The probe went through four independent reviews. The last one still lists two open items (see Known limits).
+The probe went through five independent reviews. The last one still lists three open items (see "Decision").
 
 ## Measurements
 
@@ -85,7 +85,7 @@ Custom stack layout fed by measured heights (an offscreen hosting controller mea
 | Mutants (late, 90 %) | fail 20/20 each | |
 | Soak, in-process hitch estimate | 45.9 ms/s | 96.8 ms/s |
 
-Seed 8 reproduces the failure deterministically (4.285 pt, locally and on CI): a visible row grows by 145 pt during deceleration, the compensation holds the post on that frame, and the next frame shows no scroll movement. The list does nothing in the stalled frame. Untested fix: apply the growth through a layout invalidation context with `contentOffsetAdjustment` instead of a full invalidation plus a separate `contentOffset` set; if that still skips, keep a visible growing row at its old height until the fling ends.
+Seed 8 reproduces the failure deterministically (4.285 pt, locally and on CI): a visible row grows by 145 pt during deceleration, the compensation holds the post on that frame, and the next frame shows no scroll movement. The list does nothing in the stalled frame. Untested at the time (see "Final round" for the outcome): apply the growth through a layout invalidation context with `contentOffsetAdjustment` instead of a full invalidation plus a separate `contentOffset` set; if that still skips, keep a visible growing row at its old height until the fling ends.
 
 ### Pure SwiftUI
 
@@ -113,6 +113,8 @@ A layout test renders rows at 320 and 393 pt widths and two Dynamic Type sizes a
 - Coverage follows delivered display callbacks and commit witnesses; offscreen or duplicated markers can limit attribution.
 - Equal seeds reproduce the planned workload, but which rows are visible when changes apply depends on the list and on retries. A green fling does not show that a visible-row hold was exercised and released.
 - The hold's "visible" is the layout frame within 50 pt of the visible bounds, not the cells actually mounted on screen.
+- The container's anchor reference (`currentReference()`) takes the next row by index when the row containing the ruler starts above it, even if that next row is below the viewport; a growth of the only visible row while parked mid-row would then move that row. The probe pins presented markers and would catch it, but no scenario exercises it yet: check it in M2.
+- The strict checker requires strictly increasing frame identities, which rejects legitimate out-of-cycle commits sampled with the same update identity (a false rejection, not a false pass).
 - Simulator numbers are smoke evidence; frame pacing on hosted CI runners is poor.
 
 ## Owner decisions

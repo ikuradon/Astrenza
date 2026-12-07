@@ -122,9 +122,10 @@ jobs:
     if: needs.config.outputs.implementation != ''
     # KNOWN FAILING, TRACKED, NOT BLOCKING: the owner accepted the collection container with three review
     # items open (docs/decisions/0001-timeline-row-stability-spike.md, "Decision"; plan 4.5 d). The job
-    # still runs and reports its failures, but does not fail the workflow. Remove `continue-on-error` in
-    # the change that fixes those items: the gate must be blocking and green again before timeline
-    # features build on the container.
+    # still runs and reports its failures (an error annotation when it fails), but does not fail the
+    # workflow. Remove `continue-on-error`, the known-failing notice and the failure annotation step in the
+    # change that fixes those items: the gate must be blocking and green again before timeline features
+    # build on the container.
     continue-on-error: true
     runs-on: macos-26
     # 20 seeds through the full scenario with real drags and flings, then 20 cold restore launches, then
@@ -165,6 +166,11 @@ jobs:
       - name: Collect candidate reports and diagnostics
         if: always()
         run: .github/scripts/collect-probe-reports.sh "$RUNNER_TEMP/CandidateReports"
+
+      - name: Known-failing gate result
+        if: failure()
+        run: |
+          echo "::error title=Timeline candidate gate FAILED (known, not blocking)::See the failed steps above. Tracked in docs/decisions/0001-timeline-row-stability-spike.md; this job must be made blocking again when the open items are fixed."
 
       - name: Upload candidate reports
         if: always()
