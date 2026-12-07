@@ -30,7 +30,7 @@ The first M2 work fixed the three open review items, and two owner decisions (20
 
 ### Hold for all rows (owner decision)
 
-The CI runs of the M1 container showed that growth of rows off screen above the anchor, applied mid-deceleration with correct compensation, is followed by a stall of the deceleration one to three frames later far more often than other frames (14.5 % against 4.6-7.5 % on the iOS 26 runner, 2.4 % against 1.3 % locally). The same growth applied when the list stops passes. The owner extended the hold to all row growth while the list decelerates. Rows scrolled into view mid-fling show their pre-growth state until the list stops; the anchor is unaffected.
+The CI runs of the M1 container showed that growth of rows off screen above the anchor, applied mid-deceleration with correct compensation, is followed by a stall of the deceleration one to three frames later far more often than other frames (14.5 % against 4.6-7.5 % on the iOS 26 runner, 2.4 % against 1.3 % locally). The same growth applied when the list stops passes. The owner extended the hold to all row growth while the list decelerates. Rows scrolled into view mid-fling show their pre-growth state until the list stops; the anchor is unaffected. The hold covers every path that resizes a shown row: resolves, growth, user expands, and a Dynamic Type or width change (the rebuild waits for the stop and applies in the release frame). Rows measured for the first time (replacing their layout estimate before they are on screen) are not held, and top inserts and gap loads still apply compensated mid-deceleration (see the known limits). Each release is recorded with its items, the batch that applied them, the scroll state at the release and its reason, and the strict checker re-derives the hold verdict from that record and the samples.
 
 ### Test tiers (owner decision)
 
@@ -48,15 +48,17 @@ The simulation hosts the real collection controller, layout and SwiftUI cells in
 
 - Stale layout attributes: the stack layout invalidated only items near the visible bounds on a height change, but UIKit keeps the attributes it was given, so a row that moved while far off screen was drawn at its old frame when the list scrolled back, and the read row jumped by the growth (315 pt in one seed) when a later batch refreshed it. The layout now invalidates every item it handed out that the change moves. Found by the simulation; the live scenario never scrolled back over such rows.
 - Anchor on the ruler: a row whose top sat a fraction of a point above the ruler was not taken as the anchor, so its own growth moved it on screen. The anchor uses the shared picker's tolerance.
+- Single tall row: when the row containing the ruler began above it, the anchor reference was the next row by index even if that row was below the viewport, so growth of the only visible row moved it by the full growth. The reference is now a row the shared picker sees. Found by the independent review.
+- Expands and Dynamic Type or width changes were not held while the list decelerated (found by the review); the measure-ahead correction picked rows in set order, so the corrected frame could differ between runs (now ordered by layout index).
 - Mention images were cached by synthetic author index across seeds, so a later seed's row could draw another seed's label and rewrap. The cache key is what is drawn. Announced growth is kept pixel exact in the height cache.
 
 ### Results
 
 | | Result |
 | --- | --- |
-| CI, deterministic tier (iOS 26 runner) | green: 146 package tests (judges, review replays, near-stall sweep, recorded traces), 62 checker and summary fixtures, 30 app unit tests including the container simulation over seeds 1-20 and its mutants |
+| CI, deterministic tier (iOS 26 runner) | green: 156 package tests (judges, review replays, near-stall sweep, recorded traces), 84 checker, hold and summary fixtures, 43 app unit tests including the container simulation over seeds 1-20, its mutants and the review's replays |
 | Simulation repeatability | the suite gave identical per-seed output in 3 consecutive local runs |
-| Local live gate (iOS 27.3 simulator) | strict checker PASS: 20/20 seeds, 20/20 cold restores at 0.000 pt; fling max 0.782 pt, every other phase 0.000 pt; 3 interactions repeated after an inconclusive attempt (touch gap before the lift), no failure repeated; stall after a height change during a fling 0 of 23 (other frames 23 of 3,152); probe controls (negative control, fault matrix, restore control) and soak pass |
+| Local live gate (iOS 27.3 simulator) | strict checker PASS (re-judging every drag and fling): 20/20 seeds, 20/20 cold restores at 0.000 pt; fling max 0.782 pt, every other phase 0.000 pt; no interaction repeated; stall after a height change during a fling 0 of 20 (other frames 13 of 2,770); probe controls (negative control, fault matrix, restore control) and soak pass |
 | Hold | 5-8 growth items held per fling and released at the stop with 0.00 pt anchor motion; the per-frame hold mutant fails live (seeds 3, 4, 15, 18) and in every simulated seed |
 | Earlier CI failures | the iOS 26 CI failures of seeds 9 (2.65 pt, M1 final round), 11 and 18 were stalls after off-screen growth mid-deceleration, which the hold for all rows removes; seeds 17 and 20 of the last M1 CI run were runner input and frame pacing with no height change involved |
 
@@ -155,7 +157,8 @@ A layout test renders rows at 320 and 393 pt widths and two Dynamic Type sizes a
 - Release velocity is fitted from clean samples at the start of a fling. A small untagged offset near the lift, around one pixel, can look like real velocity.
 - Coverage follows delivered display callbacks and commit witnesses; offscreen or duplicated markers can limit attribution.
 - Equal seeds reproduce the planned workload, but which rows are visible when changes apply depends on the list and on retries. Since M2 every full fling injects a growth that the hold must hold and release in the phase, and the verdict requires it.
-- The container's anchor reference (`currentReference()`) takes the next row by index when the row containing the ruler starts above it, even if that next row is below the viewport; a growth of the only visible row while parked mid-row would then move that row. The probe pins presented markers and would catch it, but no scenario exercises it yet. Still open after M2 (the M2 ruler-tolerance fix is a different case).
+- Rows measured for the first time during an upward fling (past the prefetch range, toward newer posts) are compensated mid-deceleration: the anchor stays exact and no shown row changes height, but it is the change shape that preceded stalls on the M1 CI runner. Not held, because the row must be measured before it shows; to be measured on a device.
+- Top inserts and gap loads during a fling apply compensated mid-deceleration; the hold covers row growth only (owner decision Q1).
 - The strict checker requires strictly increasing and contiguous frame identities, which rejects legitimate out-of-cycle commits sampled with the same update identity (a false rejection, not a false pass; none occurred in the recorded runs).
 - The deterministic simulation sets offsets and the momentum state itself; it cannot show how UIKit's own deceleration reacts to a change (the stall after a height change). Only the live probe and the device can.
 - Simulator numbers are smoke evidence; frame pacing on hosted CI runners is poor, which is why the live probe left CI.
