@@ -86,6 +86,7 @@ gate-local:
 	DESTINATION='$(DESTINATION)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
 	  DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
 
-# The strict candidate checker against its fixtures (a complete run passes, weaker reports fail).
+# The strict candidate checker against its fixtures (a complete run passes, weaker reports fail), and the R12 scrub
+# check of committed test data (scripts/scrub_fixtures.py; a sample of non-synthetic data must fail).
 test-scripts:
 	python3 -m unittest discover -s scripts/tests

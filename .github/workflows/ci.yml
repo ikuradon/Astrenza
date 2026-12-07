@@ -79,3 +79,21 @@ jobs:
           path: ${{ runner.temp }}/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           retention-days: 7
           if-no-files-found: ignore
+
+  linux:
+    # The pure targets (NostrKit, NostrCrypto and their tests) on Linux, blocking (decision 0002, R2): an Apple-only
+    # import in a pure target fails here. The manifest leaves the macOS-only timeline spike targets out on Linux.
+    name: Linux (pure targets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      # Pinned toolchain: the official Swift 6.4.3 image on Ubuntu 24.04, by tag and digest.
+      image: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Test AstrenzaKit pure targets (swift test)
+        run: swift test --package-path Packages/AstrenzaKit
