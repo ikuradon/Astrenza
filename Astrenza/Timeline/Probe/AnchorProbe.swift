@@ -60,6 +60,9 @@ final class AnchorProbe {
   var afterNextSample: (() -> Void)?
   /// Set by the fault injector in the frame it shifts the list; the next sample records its index.
   var faultArmed = false
+  /// Called once when the active phase closes, in the display frame that ends it, after its last sample and
+  /// before `endPhase` returns (the harness takes the phase's hold evidence here).
+  var onPhaseClosed: (() -> Void)?
 
   /// The active phase (internal for the sampling extension, `AnchorProbe+Sampling`).
   var phase: ActivePhase?
@@ -264,6 +267,7 @@ final class AnchorProbe {
       closedPhase = phase
       phase = nil
       self.closing = nil
+      onPhaseClosed?()
       closing.resume()
     }
     orderCheck.frameFired()
