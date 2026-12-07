@@ -52,7 +52,8 @@ struct InsertHoldTests {
 
   /// An upward fling (content moves down) that reaches the top of the list while a top insert is held: the
   /// list stops at the rows it had, and the insert applies at the stop, compensated, above the anchor (the
-  /// first row, at the ruler); the anchor stays within 1 pt and the new rows count as "N new".
+  /// first row, at the ruler); the anchor stays within 1 pt. The "N new" count is not held: it counts the new
+  /// rows while they are held, and the release does not count them again.
   @Test func upwardFlingThatReachesTheTopAppliesHeldInsertsAtTheStop() {
     let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
     defer { sim.tearDown() }
@@ -81,7 +82,8 @@ struct InsertHoldTests {
       if let reachedTop, frame >= reachedTop + 5 { break }
     }
     #expect(reachedTop != nil, "the fling did not reach the top")
-    #expect(store.heldGrowthCount == 1 && store.newPostsCount == 0, "the insert was not held until the stop")
+    #expect(store.heldGrowthCount == 1 && store.rows[0].id == first, "the insert was not held until the stop")
+    #expect(store.newPostsCount == 4, "the N new count waited with the held insert (it is not held)")
     #expect(sim.topAnchor()?.frame.rowID == first && abs(sim.topAnchor()?.offset ?? .nan) < 1e-6, "\(sim.state())")
     sim.momentum.isDecelerating = false
     sim.step()

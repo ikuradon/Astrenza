@@ -29,7 +29,9 @@ struct MomentumInsertHoldTests {
     store.enqueue(.growth(row, points: 30), request: 3)
     for _ in 0..<10 { store.tick(now: store.currentTime + 0.016) }
     #expect(batches.isEmpty, "an insert, gap load or growth applied mid-deceleration")
-    #expect(store.rows.count == rowCount && store.gapID == gap && store.newPostsCount == 0)
+    #expect(store.rows.count == rowCount && store.gapID == gap)
+    // The "N new" count is not held: it counts the held insert at arrival, and not again at the release.
+    #expect(store.newPostsCount == 3, "the N new count waited with the held insert")
     #expect(store.holdLog.items.map(\.kind) == [.insert, .gapLoad, .growth])
     #expect(store.holdLog.items.map(\.rowID) == [TimelineRowID(""), gap, row])
     #expect(store.holdLog.items.map(\.count) == [3, 12, nil])

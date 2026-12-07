@@ -12,10 +12,10 @@ import UIKit
 /// anchor.
 ///
 /// Not held (accepted by the owner, decision 0002): an older page appended below the last row (none exists in
-/// the spike), the "N new" count (no layout), and, because it changes no height a row was shown with, the
-/// first measurement of a row that comes within a screen of the viewport (`ensureMeasured()`), which replaces
-/// the layout's estimate before the row is on screen and only for rows never measured; measured rows are
-/// re-measured only while the list rests (`measureAhead()`).
+/// the spike), the "N new" count (no layout: the store counts a top insert on arrival, held or not), and,
+/// because it changes no height a row was shown with, the first measurement of a row that comes within a screen
+/// of the viewport (`ensureMeasured()`), which replaces the layout's estimate before the row is on screen and
+/// only for rows never measured; measured rows are re-measured only while the list rests (`measureAhead()`).
 ///
 /// The decision is tied to the momentum, not to the frame: growth held once stays held until the
 /// momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold only rows within

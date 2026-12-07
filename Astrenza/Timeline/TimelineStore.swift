@@ -273,10 +273,11 @@ final class TimelineStore {
     return due
   }
 
-  /// Queued mutations; those the list holds (resizes, top inserts, gap loads: `isHeld(by:)`) move to the held list.
+  /// Queued mutations; held ones (`isHeld(by:)`) move to the held list. "N new" (not held) counts top inserts here.
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
     for queued in queuedMutations {
+      if case .insertAtTop(let count) = queued.mutation { newPostsCount += count }
       if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
       } else {
@@ -302,7 +303,6 @@ final class TimelineStore {
       let models = timeline.topInserts.makeEvents(count: count).map { TimelineRowModel(event: $0) }
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
-      newPostsCount += count
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
       let models = timeline.gapFill.makeEvents(count: count).map { TimelineRowModel(event: $0) }
