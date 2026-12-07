@@ -46,11 +46,14 @@ extension CollectionTimelineController {
     let ahead = layout.indices(
       from: collectionView.contentOffset.y - reach,
       to: collectionView.contentOffset.y + collectionView.bounds.height + reach)
-    if let stale = heightCache.stale.lazy.compactMap({ self.indexByID[$0] }).first(where: { ahead.contains($0) }) {
-      return stale
-    }
     let visible = layout.indices(
       from: collectionView.contentOffset.y, to: collectionView.contentOffset.y + collectionView.bounds.height)
+    // A stale row in a fixed order (never the set's iteration order, which differs between launches): the
+    // one nearest the visible rows by layout index, the upper one of two equally near.
+    let stale = heightCache.stale.compactMap { indexByID[$0] }.filter { ahead.contains($0) }
+    if let index = stale.min(by: { Self.correctionPriority($0, visible) < Self.correctionPriority($1, visible) }) {
+      return index
+    }
     var below = visible.upperBound
     var above = visible.lowerBound - 1
     while below < ahead.upperBound || above >= ahead.lowerBound {
@@ -61,6 +64,20 @@ extension CollectionTimelineController {
       above -= 1
     }
     return nil
+  }
+
+  /// Order in which stale rows are re-checked: distance in rows from the visible rows (0 inside them),
+  /// then layout index.
+  static func correctionPriority(_ index: Int, _ visible: Range<Int>) -> (distance: Int, index: Int) {
+    let distance =
+      if index < visible.lowerBound {
+        visible.lowerBound - index
+      } else if index >= visible.upperBound {
+        index - visible.upperBound + 1
+      } else {
+        0
+      }
+    return (distance, index)
   }
 }
 
