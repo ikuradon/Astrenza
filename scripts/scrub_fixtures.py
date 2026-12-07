@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """R12 scrub check (decision 0002): committed test data must be synthetic.
 
-Scans the test sources and fixtures and fails on anything that could be real Nostr data:
+Scans every file under the test roots and fails on anything that could be real Nostr data:
 
 - an event (a JSON object with id, pubkey, sig, kind, created_at, tags and content, also when nested in a JSON
-  string) whose pubkey is not a test signer key, or whose id is not the hash of its own fields;
+  string) whose pubkey is not a test signer key, or whose id is not the hash of its own fields. Specification keys
+  are exempt only as bare values: an event they author could be a captured real one;
 - a 64-character hex value that is not a test signer key, the id of such a synthetic event, an obviously synthetic
   pattern (one repeated byte pair), or a listed specification vector;
 - a NIP-19 entity (npub, note, nprofile, ...) that decodes to such a value or names such a relay, unless the string
   itself is a listed specification example;
-- a relay URL whose host is not an example domain or one of the documented bootstrap relays (decision 0002, R10).
+- a relay URL whose host is not an example domain or one of the documented bootstrap relays (decision 0002, R10);
+- a file that is not UTF-8 text, or a `.json` / `.jsonl` file that does not parse, since it cannot be checked.
+
+The patterns match case-insensitively and run over the raw text and, for JSON, over every decoded string too, so
+escapes (`\n`, `\/`, `\u0041`) cannot hide a value. `.jsonl` and `.ndjson` files are parsed line by line.
 
 Test signer keys are derived like `TestSigner`: secret = SHA-256("astrenza-test-key:" + label), public key = the
 x-only BIP-340 key. Labels come from `label` fields in JSON fixtures and `TestSigner(label: "...")` in Swift tests.
@@ -24,9 +29,11 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), os.pardir))
 DEFAULT_ROOTS = ["Packages/AstrenzaKit/Tests", "AstrenzaTests", "AstrenzaUITests", "scripts/tests"]
-# The sample the check must reject lives here; it is scanned only by its own test.
-EXCLUDED = ["scripts/tests/fixtures/scrub"]
-TEXT_SUFFIXES = (".swift", ".json", ".csv", ".md", ".txt", ".py", ".jsonl")
+# The sample the check must reject; it is scanned only by its own test.
+EXCLUDED = "scripts/tests/fixtures/scrub/not-synthetic.json"
+SKIPPED_DIRECTORIES = {".build", ".swiftpm", "__pycache__"}
+SKIPPED_NAMES = {".DS_Store"}
+JSON_LINES_SUFFIXES = (".jsonl", ".ndjson")
 
 SEED_PREFIX = "astrenza-test-key:"
 
@@ -65,9 +72,11 @@ BOOTSTRAP_RELAYS = {
 }
 EXAMPLE_DOMAINS = ("example.com", "example.net", "example.org", "example")
 
-HEX64 = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])")
-RELAY_URL = re.compile(r"\bwss?://([A-Za-z0-9.-]+)")
-BECH32_ENTITY = re.compile(r"\b(?:npub|nsec|note|nprofile|nevent|naddr|nrelay)1[02-9ac-hj-np-z]{6,}\b")
+# No word boundaries: in raw text a value can follow an escape letter (`\nnpub1...`, `\fab12...`). Hex after `\b` or
+# `\f` counts as starting there; a bech32 match is only reported when its checksum holds, so a loose start is safe.
+HEX64 = re.compile(r"(?:(?<![0-9a-f])|(?<=\\[bf]))[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
+RELAY_URL = re.compile(r"wss?:(?:\\?/){2}([a-z0-9.-]+)", re.IGNORECASE)
+BECH32_ENTITY = re.compile(r"(?:npub|nsec|note|nprofile|nevent|naddr|nrelay)1[02-9ac-hj-np-z]{6,}", re.IGNORECASE)
 SWIFT_LABEL = re.compile(r'TestSigner\(label:\s*"([^"\\]*)"\)')
 
 # secp256k1, for deriving the test signer's public keys.
@@ -183,56 +192,89 @@ def host_allowed(host):
             or any(host == domain or host.endswith("." + domain) for domain in EXAMPLE_DOMAINS))
 
 
-def walk_json(value, found):
-    """Collects events and labels from parsed JSON, also from JSON nested in strings."""
+def walk_json(value, found, strings):
+    """Collects events and labels from parsed JSON, also from JSON nested in strings, and every decoded string
+    (keys included) into `strings`."""
     if isinstance(value, dict):
         if {"id", "pubkey", "sig", "kind", "created_at", "tags", "content"} <= value.keys():
             found["events"].append(value)
         if isinstance(value.get("label"), str):
             found["labels"].add(value["label"])
-        for item in value.values():
-            walk_json(item, found)
+        for key, item in value.items():
+            strings.append(key)
+            walk_json(item, found, strings)
     elif isinstance(value, list):
         for item in value:
-            walk_json(item, found)
-    elif isinstance(value, str) and value[:1] in "{[":
-        try:
-            walk_json(json.loads(value), found)
-        except ValueError:
-            pass
+            walk_json(item, found, strings)
+    elif isinstance(value, str):
+        strings.append(value)
+        if value.lstrip()[:1] in ("{", "["):
+            try:
+                walk_json(json.loads(value), found, strings)
+            except ValueError:
+                pass
 
 
 def files_under(paths):
+    """Every file under `paths` but the excluded sample, build products and OS litter."""
+    excluded = os.path.realpath(os.path.join(ROOT, EXCLUDED))
     for path in paths:
         if os.path.isfile(path):
             yield path
             continue
         for directory, subdirectories, names in os.walk(path):
-            relative = os.path.relpath(directory, ROOT)
-            if any(relative == excluded or relative.startswith(excluded + os.sep) for excluded in EXCLUDED):
-                subdirectories[:] = []
-                continue
-            subdirectories[:] = [name for name in subdirectories if name not in (".build", ".swiftpm")]
+            subdirectories[:] = sorted(name for name in subdirectories if name not in SKIPPED_DIRECTORIES)
             for name in sorted(names):
-                if name.endswith(TEXT_SUFFIXES) and name != os.path.basename(__file__):
-                    yield os.path.join(directory, name)
+                full = os.path.join(directory, name)
+                if name not in SKIPPED_NAMES and os.path.realpath(full) != excluded:
+                    yield full
+
+
+def json_documents(path, text):
+    """The parsed JSON documents of a `.json` or JSON-lines file (none for other files), and the line numbers or
+    file that did not parse."""
+    if path.endswith(".json"):
+        chunks = [(None, text)]
+    elif path.endswith(JSON_LINES_SUFFIXES):
+        chunks = [(number, line) for number, line in enumerate(text.splitlines(), 1) if line.strip()]
+    else:
+        return [], []
+    documents, failures = [], []
+    for number, chunk in chunks:
+        try:
+            documents.append(json.loads(chunk))
+        except ValueError:
+            failures.append(number)
+    return documents, failures
+
+
+def read_files(paths, findings):
+    """Text of every file, decoded JSON strings per file, and the events and labels found."""
+    texts, strings = {}, {}
+    found = {"events": [], "labels": set()}
+    for path in files_under(paths):
+        relative = os.path.relpath(path, ROOT)
+        with open(path, "rb") as handle:
+            data = handle.read()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            findings.append((relative, "is not UTF-8 text, so the scrub check cannot read it"))
+            continue
+        texts[path], strings[path] = text, []
+        documents, failures = json_documents(path, text)
+        for document in documents:
+            walk_json(document, found, strings[path])
+        for number in failures:
+            findings.append((relative, "does not parse as JSON" + ("" if number is None else " on line %d" % number)))
+        found["labels"].update(SWIFT_LABEL.findall(text))
+    return texts, strings, found
 
 
 def scan(paths):
     """Findings as (path, message), sorted."""
-    texts = {}
-    for path in files_under(paths):
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            texts[path] = handle.read()
-
-    found = {"events": [], "labels": set()}
-    for path, text in texts.items():
-        if path.endswith(".json"):
-            try:
-                walk_json(json.loads(text), found)
-            except ValueError:
-                pass
-        found["labels"].update(SWIFT_LABEL.findall(text))
+    findings = []
+    texts, strings, found = read_files(paths, findings)
     test_keys = {test_public_key(label) for label in found["labels"]}
 
     allowed = set(SPEC_HEX) | test_keys
@@ -243,11 +285,10 @@ def scan(paths):
                 with open(csv_path, encoding="utf-8") as text:
                     allowed |= {value.lower() for value in HEX64.findall(text.read())}
 
-    findings = []
     event_ids = set()
     for event in found["events"]:
         pubkey, event_id = str(event["pubkey"]).lower(), str(event["id"]).lower()
-        if pubkey not in test_keys and pubkey not in SPEC_HEX:
+        if pubkey not in test_keys:
             findings.append(("<events>", "event %s… has a pubkey that is not a test signer key" % event_id[:12]))
             continue
         try:
@@ -263,25 +304,37 @@ def scan(paths):
     for path, text in texts.items():
         relative = os.path.relpath(path, ROOT)
         is_vector_file = os.path.normpath(relative) == os.path.normpath(BIP340_CSV)
-        for value in sorted({match.lower() for match in HEX64.findall(text)}):
-            if value not in allowed and not is_synthetic_pattern(value):
-                findings.append((relative, "hex value %s… is not synthetic or a listed spec vector" % value[:12]))
         if is_vector_file and BIP340_CSV_SHA256 != file_sha256(path):
             findings.append((relative, "BIP-340 vectors differ from the official file"))
-        for host in sorted(set(RELAY_URL.findall(text))):
-            if not host_allowed(host):
-                findings.append((relative, "relay host %s is not an example domain or a bootstrap relay" % host))
-        for entity in sorted(set(BECH32_ENTITY.findall(text))):
-            if entity in SPEC_BECH32:
-                continue
-            decoded = bech32_decode(entity)
-            if decoded is None:
-                continue  # not decodable, so it names nothing
-            hexes, hosts = entity_values(*decoded)
-            if any(value not in allowed and not is_synthetic_pattern(value) for value in hexes) or not all(
-                    host_allowed(host) for host in hosts):
-                findings.append((relative, "%s… names data that is not synthetic" % entity[:16]))
+        findings += [(relative, message) for message in value_findings([text] + strings[path], allowed)]
     return sorted(set(findings))
+
+
+def value_findings(texts, allowed):
+    """Messages for the hex values, relay hosts and NIP-19 entities in `texts` that are not synthetic."""
+    findings = []
+
+    def matches(pattern):
+        return sorted({match for text in texts for match in pattern.findall(text)})
+
+    for value in matches(HEX64):
+        value = value.lower()
+        if value not in allowed and not is_synthetic_pattern(value):
+            findings.append("hex value %s… is not synthetic or a listed spec vector" % value[:12])
+    for host in matches(RELAY_URL):
+        if not host_allowed(host):
+            findings.append("relay host %s is not an example domain or a bootstrap relay" % host.lower())
+    for entity in matches(BECH32_ENTITY):
+        if entity.lower() in SPEC_BECH32:
+            continue
+        decoded = bech32_decode(entity)
+        if decoded is None:
+            continue  # not decodable, so it names nothing
+        hexes, hosts = entity_values(*decoded)
+        if any(value not in allowed and not is_synthetic_pattern(value) for value in hexes) or not all(
+                host_allowed(host) for host in hosts):
+            findings.append("%s… names data that is not synthetic" % entity[:16])
+    return findings
 
 
 def file_sha256(path):

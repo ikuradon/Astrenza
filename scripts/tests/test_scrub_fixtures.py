@@ -28,6 +28,90 @@ class ScrubFixturesTests(unittest.TestCase):
             self.assertTrue(any(expected in message for message in messages), expected)
         self.assertEqual(scrub.main([SAMPLE]), 1)
 
+    def test_sample_values_the_first_check_missed_are_rejected(self):
+        with open(SAMPLE, encoding="utf-8") as handle:
+            sample = json.load(handle)
+        messages = [message for _, message in scrub.scan([SAMPLE])]
+        # An event by a specification key, even with a correct id: the exemption covers the bare key only.
+        spec_authored = [event for event in sample["events"] if event["pubkey"] in scrub.SPEC_HEX]
+        self.assertEqual(len(spec_authored), 1)
+        self.assertIn(spec_authored[0]["id"], scrub.own_ids(spec_authored[0]))
+        self.assertIn("event %s… has a pubkey that is not a test signer key" % spec_authored[0]["id"][:12], messages)
+        hidden = sample["hidden"]
+        expected = [
+            hidden["after a newline escape"].split("\n")[1][:16] + "… names data that is not synthetic",
+            "hex value %s… is not synthetic" % hidden["after a form feed escape"][1:13],
+            hidden["uppercase entity"][:16] + "… names data that is not synthetic",
+            "relay host relay-upper.not-an-example.invalid",
+            "relay host relay-slashes.not-an-example.invalid",
+        ]
+        for text in expected:
+            self.assertTrue(any(message.startswith(text) for message in messages), text)
+
+    def test_every_encoding_is_caught_in_raw_text_too(self):
+        # Values come from the excluded sample, and URLs are put together here, so this file holds none itself.
+        with open(SAMPLE, encoding="utf-8") as handle:
+            hidden = json.load(handle)["hidden"]
+        npub = hidden["after a newline escape"].split("\n")[1]
+        hex_value = hidden["after a form feed escape"][1:]
+        host = "relay.not-an-example.invalid"
+        cases = {
+            'let a = "x\\n%s"' % npub: "names data",
+            'let a = "\\f%s"' % hex_value: "hex value " + hex_value[:12],
+            'let a = "%s"' % npub.upper(): "names data",
+            'let a = "%s"' % ("WSS" + "://" + host.upper()): "relay host " + host,
+            'let a = "%s"' % ("wss:" + "\\/" * 2 + host): "relay host " + host,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "Sample.swift")
+            for source, expected in cases.items():
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(source + "\n")
+                messages = [message for _, message in scrub.scan([path])]
+                self.assertTrue(any(expected in message for message in messages), source)
+
+    def test_json_lines_are_parsed_per_line(self):
+        alice = scrub.test_public_key("alice")
+        event = {"pubkey": alice, "created_at": 1, "kind": 1, "tags": [], "content": "line"}
+        event["id"] = sorted(scrub.own_ids(event))[0]
+        event["sig"] = "5e" * 64
+        foreign = dict(event, pubkey="9a" * 31 + "bc")
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ["trace.jsonl", "trace.ndjson"]:
+                path = os.path.join(directory, name)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps({"label": "alice"}) + "\n\n" + json.dumps(["EVENT", "s", event]) + "\n")
+                self.assertEqual(scrub.scan([path]), [], name)
+                with open(path, "a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(["EVENT", "s", foreign]) + "\n{not json\n")
+                messages = [message for _, message in scrub.scan([path])]
+                self.assertIn("does not parse as JSON on line 5", messages)
+                self.assertTrue(any("not a test signer key" in message for message in messages), name)
+
+    def test_every_file_is_scanned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with open(os.path.join(directory, "relays.yaml"), "w", encoding="utf-8") as handle:
+                handle.write("relay: wss:" + "//relay.not-an-example.invalid\n")
+            with open(os.path.join(directory, "capture.bin"), "wb") as handle:
+                handle.write(bytes([0xFF, 0xFE, 0x00, 0x80]))
+            with open(os.path.join(directory, "broken.json"), "w", encoding="utf-8") as handle:
+                handle.write("{")
+            os.mkdir(os.path.join(directory, "__pycache__"))
+            with open(os.path.join(directory, "__pycache__", "x.pyc"), "wb") as handle:
+                handle.write(bytes([0xFF]))
+            findings = {(os.path.basename(path), message) for path, message in scrub.scan([directory])}
+        self.assertEqual(findings, {
+            ("relays.yaml", "relay host relay.not-an-example.invalid is not an example domain or a bootstrap relay"),
+            ("capture.bin", "is not UTF-8 text, so the scrub check cannot read it"),
+            ("broken.json", "does not parse as JSON"),
+        })
+
+    def test_only_the_reject_sample_is_excluded(self):
+        directory = os.path.dirname(SAMPLE)
+        self.assertEqual(list(scrub.files_under([directory])), [])
+        with tempfile.NamedTemporaryFile(dir=directory, suffix=".json") as sibling:
+            self.assertEqual(list(scrub.files_under([directory])), [sibling.name])
+
     def test_key_derivation_matches_the_test_signer_and_bip340(self):
         # BIP-340 vector 0: secret key 3.
         self.assertEqual(scrub.x_only_public_key(3),
