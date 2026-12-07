@@ -1,0 +1,196 @@
+import AstrenzaCore
+import NostrKit
+
+// Relay messages, processed one at a time in wire order: an EOSE is handled only after every EVENT before it.
+extension RequestMachine {
+  mutating func received(_ message: RelayMessage, now: Instant, _ commands: inout [RequestCommand]) {
+    switch message {
+    case .event(let id, let event): receivedEvent(id, event, now: now, &commands)
+    case .eose(let id, let hints): receivedEOSE(id, hints: hints, &commands)
+    case .closed(let id, let reason): receivedClosed(id, reason: reason, now: now, &commands)
+    case .count(let id, let result):
+      guard let subscription = subscriptions[id], subscription.phase == .active, subscription.operation == .count
+      else { return }
+      commands.append(.cancel(.eoseIdle(subscriptionID: id)))
+      end(id, .counted(result), &commands)
+    case .ok(let eventID, let accepted, let reason):
+      receivedOK(eventID, accepted: accepted, reason: reason, now: now, &commands)
+    case .notice(let text): receivedNotice(text, &commands)
+    case .auth, .negMsg, .negErr: break  // AUTH goes to the AUTH machine; NIP-77 arrives in M2c.
+    }
+  }
+
+  private mutating func receivedEvent(_ id: String, _ event: Event, now: Instant, _ commands: inout [RequestCommand]) {
+    if id == probeID { return }
+    // Events for a subscription we already closed are normal and dropped.
+    guard let subscription = subscriptions[id], subscription.phase == .active else { return }
+    guard subscription.filters.contains(where: { $0.matches(event) }) else {
+      commands.append(.diagnostic(.eventOutsideFilter(subscriptionID: id, event.id)))
+      return
+    }
+    subscriptions[id]?.answered = true
+    if !subscription.eoseReceived {
+      // Relay progress restarts the idle timeout.
+      commands.append(.schedule(.eoseIdle(subscriptionID: id), at: now + config.eoseIdleTimeout))
+    }
+    commands.append(.event(subscription.request, event))
+  }
+
+  private mutating func receivedEOSE(_ id: String, hints: [EOSEHint]?, _ commands: inout [RequestCommand]) {
+    if id == probeID {
+      probeID = nil
+      commands.append(.send(.close(subscriptionID: id)))
+      commands.append(.probeAnswered)
+      return
+    }
+    guard let subscription = subscriptions[id], subscription.phase == .active, !subscription.eoseReceived else {
+      return
+    }
+    subscriptions[id]?.answered = true
+    subscriptions[id]?.eoseReceived = true
+    commands.append(.cancel(.eoseIdle(subscriptionID: id)))
+    resetRateLevel(subscription.operation.rawValue, &commands)
+    if subscription.mode == .stream {
+      commands.append(.caughtUp(subscription.request, .eose(hints: hints)))
+    } else {
+      commands.append(.send(.close(subscriptionID: id)))
+      end(id, .eose(hints: hints), &commands)
+    }
+  }
+
+  private mutating func receivedClosed(
+    _ id: String, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
+  ) {
+    if id == probeID {
+      probeID = nil
+      commands.append(.probeAnswered)
+      return
+    }
+    guard let subscription = subscriptions[id], subscription.phase == .active else { return }
+    let activeBefore = activeCount
+    if !subscription.eoseReceived { commands.append(.cancel(.eoseIdle(subscriptionID: id))) }
+    // The relay closed it: the slot is free from here on.
+    subscriptions[id]?.phase = .queued(notBefore: nil)
+    subscriptions[id]?.eoseReceived = false
+    switch reason.prefix {
+    case .authRequired:
+      if subscription.authReplayed {
+        // Replayed once already: no second replay.
+        commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
+        end(id, .closed(reason), &commands)
+      } else {
+        subscriptions[id]?.phase = .awaitingAuth
+        commands.append(.authRequired)
+      }
+    case .rateLimited:
+      let delay = rateDelay(subscription.operation.rawValue, reason: reason, &commands)
+      subscriptions[id]?.phase = .queued(notBefore: now + delay)
+    default:
+      if RefusalText.isTooManySubscriptions(reason.raw) {
+        // Sent again under the lowered cap, after a short pause in case the cap was already at its floor.
+        lowerConcurrencyCap(to: activeBefore - 1, &commands)
+        subscriptions[id]?.phase = .queued(notBefore: now + config.rateBase)
+      } else {
+        commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
+        learnRefusal(of: subscription, reason: reason.raw, &commands)
+        end(id, .closed(reason), &commands)
+      }
+    }
+  }
+
+  private mutating func receivedOK(
+    _ eventID: EventID, accepted: Bool, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
+  ) {
+    guard let publish = publishes[eventID], publish.phase == .active else { return }
+    if accepted {
+      publishes[eventID] = nil
+      resetRateLevel("EVENT", &commands)
+      commands.append(.published(eventID, accepted: true, reason: reason))
+      return
+    }
+    switch reason.prefix {
+    case .authRequired where !publish.authReplayed:
+      publishes[eventID]?.phase = .awaitingAuth
+      commands.append(.authRequired)
+    case .rateLimited:
+      let delay = rateDelay("EVENT", reason: reason, &commands)
+      publishes[eventID]?.phase = .queued(notBefore: now + delay)
+    default:
+      publishes[eventID] = nil
+      commands.append(.diagnostic(.publishRejected(eventID, reason)))
+      commands.append(.published(eventID, accepted: false, reason: reason))
+    }
+  }
+
+  /// Every NOTICE is surfaced. One that says we have too many subscriptions lowers the cap; one that names an
+  /// unanswered request we sent (by subscription id, or an unknown or unsupported message type while a COUNT or
+  /// NEG request waits) ends that request as refused instead of waiting for its timeout.
+  private mutating func receivedNotice(_ text: String, _ commands: inout [RequestCommand]) {
+    commands.append(.diagnostic(.notice(text)))
+    let waiting = subscriptions.values.filter { $0.phase == .active && !$0.answered }.sorted {
+      $0.sequence > $1.sequence
+    }
+    if RefusalText.isTooManySubscriptions(text), let newest = waiting.first {
+      let activeBefore = activeCount
+      commands.append(.send(.close(subscriptionID: newest.id)))
+      commands.append(.cancel(.eoseIdle(subscriptionID: newest.id)))
+      subscriptions[newest.id]?.phase = .queued(notBefore: nil)
+      lowerConcurrencyCap(to: activeBefore - 1, &commands)
+      return
+    }
+    let tokens = RefusalText.tokens(text)
+    var named = subscriptions.values.filter { $0.phase == .active && tokens.contains($0.id) }.sorted {
+      $0.sequence < $1.sequence
+    }
+    if named.isEmpty, RefusalText.isUnknownMessage(text) {
+      let mentions = text.lowercased()
+      let candidates = waiting.filter { $0.operation != .req }
+      let preferred = candidates.first { mentions.contains($0.operation == .count ? "count" : "neg") }
+      if let target = preferred ?? candidates.first { named = [target] }
+    }
+    for subscription in named {
+      closeIfActive(subscription.id, &commands)
+      commands.append(.diagnostic(.requestRefusedByNotice(subscription.request, text)))
+      end(subscription.id, .refused(text), &commands)
+    }
+  }
+}
+
+/// Reading relay refusal texts. Relays word these freely, so the checks look for the usual phrasings.
+enum RefusalText {
+  static func isTooManySubscriptions(_ text: String) -> Bool {
+    let text = text.lowercased()
+    let tooMany = text.contains("too many") && ["sub", "req", "concurrent", "filter"].contains { text.contains($0) }
+    return tooMany || text.contains("max_subscriptions") || text.contains("maximum subscriptions")
+      || text.contains("subscription limit")
+  }
+
+  static func isUnknownMessage(_ text: String) -> Bool {
+    let text = text.lowercased()
+    return ["unknown", "unsupported", "not supported", "not implemented", "invalid message", "bad msg"].contains {
+      text.contains($0)
+    }
+  }
+
+  static func relayClass(_ text: String) -> RelayClass? {
+    let text = text.lowercased()
+    if text.contains("search") && (text.contains("only") || text.contains("required")) { return .searchOnly }
+    if text.contains("write-only") || text.contains("write only") || text.contains("writeonly")
+      || text.contains("does not serve reads") || text.contains("reads are not")
+    {
+      return .writeOnly
+    }
+    return nil
+  }
+
+  /// Words of a text, splitting on characters that never occur in our subscription ids.
+  static func tokens(_ text: String) -> Set<String> {
+    let separators = text.unicodeScalars.map { scalar -> Character in
+      let allowed =
+        ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar) || scalar == "-"
+        || scalar == "_" || scalar == ":"
+      return allowed ? Character(scalar) : " "
+    }
+    return Set(String(separators).split(separator: " ").map(String.init))
+  }
+}
