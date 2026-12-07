@@ -1,0 +1,209 @@
+import NostrKit
+
+/// What a relay says about itself in NIP-11 `limitation`. Absent fields mean "not advertised".
+public struct RelayInformation: Hashable, Sendable {
+  public var maxSubscriptions: Int?
+  public var maxFilters: Int?
+  public var maxLimit: Int?
+  public var maxMessageLength: Int?
+
+  public init(maxSubscriptions: Int? = nil, maxFilters: Int? = nil, maxLimit: Int? = nil, maxMessageLength: Int? = nil)
+  {
+    self.maxSubscriptions = maxSubscriptions
+    self.maxFilters = maxFilters
+    self.maxLimit = maxLimit
+    self.maxMessageLength = maxMessageLength
+  }
+
+  /// NIP-11 gives no default; decision 0002 uses 10 when `max_subscriptions` is absent.
+  public static let defaultMaxSubscriptions = 10
+}
+
+/// What a relay is known not to serve (learned from its refusals).
+public enum RelayClass: String, Hashable, Comparable, Sendable {
+  /// Serves only NIP-50 search requests.
+  case searchOnly = "search-only"
+  /// Accepts events but serves no reads.
+  case writeOnly = "write-only"
+
+  public static func < (lhs: RelayClass, rhs: RelayClass) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// Limits learned from a relay's refusals (decision 0002, "Transport"); persisted per relay by the shell.
+public struct LearnedLimits: Hashable, Sendable {
+  /// Concurrent subscriptions the relay accepted before it refused with "too many subscriptions".
+  public var concurrencyCap: Int?
+  /// Steps on the rate ladder per message type (`REQ`, `EVENT`, `COUNT`).
+  public var rateLevel: [String: Int] = [:]
+  /// How often the relay closed a request of each filter shape for a reason other than AUTH or rate.
+  public var refusedShapes: [FilterShape: Int] = [:]
+  public var classes: Set<RelayClass> = []
+
+  public init() {}
+
+  /// A shape the relay closed this often is not sent to it again.
+  public static let refusedShapeThreshold = 3
+
+  public func isRefused(_ shape: FilterShape) -> Bool {
+    refusedShapes[shape, default: 0] >= Self.refusedShapeThreshold
+  }
+}
+
+/// The limits planning works with: advertised ones narrowed by learned ones.
+public struct EffectiveLimits: Hashable, Sendable {
+  public var maxSubscriptions: Int
+  public var maxFilters: Int?
+  public var maxLimit: Int?
+  public var maxMessageLength: Int?
+
+  public init(information: RelayInformation, learned: LearnedLimits) {
+    let advertised = information.maxSubscriptions ?? RelayInformation.defaultMaxSubscriptions
+    maxSubscriptions = max(1, min(advertised, learned.concurrencyCap ?? advertised))
+    maxFilters = information.maxFilters.map { max(1, $0) }
+    maxLimit = information.maxLimit
+    maxMessageLength = information.maxMessageLength
+  }
+}
+
+/// The message a request goes out as.
+public enum RequestOperation: String, Hashable, Sendable {
+  case req = "REQ"
+  case count = "COUNT"
+  /// NIP-77 (M2c); planned here so its filters get the same checks.
+  case negentropy = "NEG-OPEN"
+}
+
+public enum PlanningError: Error, Hashable, Sendable {
+  case noFilters
+  /// Every filter names its kinds (decision 0002).
+  case filterWithoutKinds
+  /// NEG and COUNT filters must not be able to match DM kinds 4 or 1059.
+  case dmKindsInNegentropyOrCount
+  case relayClass(RelayClass)
+  /// The relay closed requests of this shape too often.
+  case refusedShape(FilterShape)
+  /// One filter is larger than the relay's message limit even with one author or id.
+  case filterTooLarge
+}
+
+/// Turns the filters of a request into the REQs sent to one relay.
+public enum RequestPlanner {
+  /// Direct message kinds that NEG and COUNT filters may never match.
+  public static let directMessageKinds: Set<Int> = [4, 1059]
+
+  /// Kind classes a home filter is split into, so one busy kind cannot starve the others; kinds outside every
+  /// class share one filter.
+  public static let homeKindClasses: [[Int]] = [[1, 6, 16], [7], [9735], [30023]]
+
+  /// Longest subscription id this layer generates; used to size messages before the id is known.
+  public static let maxSubscriptionIDLength = 24
+
+  public static func validate(
+    _ filters: [Filter], operation: RequestOperation, learned: LearnedLimits
+  ) throws(PlanningError) {
+    guard !filters.isEmpty else { throw .noFilters }
+    for filter in filters {
+      guard let kinds = filter.kinds, !kinds.isEmpty else { throw .filterWithoutKinds }
+      if operation != .req, !directMessageKinds.isDisjoint(with: kinds) { throw .dmKindsInNegentropyOrCount }
+    }
+    if let relayClass = learned.classes.min() { throw .relayClass(relayClass) }
+    for filter in filters where learned.isRefused(filter.shape) { throw .refusedShape(filter.shape) }
+  }
+
+  /// Validates, normalises (sorted lists for a stable identity, `limit` clamped to `max_limit`), optionally splits
+  /// kind classes, and chunks the filters by `max_filters` and `max_message_length`. Each chunk is one REQ.
+  public static func plan(
+    _ filters: [Filter], operation: RequestOperation = .req, splitKindClasses: Bool = false,
+    limits: EffectiveLimits, learned: LearnedLimits = LearnedLimits()
+  ) throws(PlanningError) -> [[Filter]] {
+    try validate(filters, operation: operation, learned: learned)
+    var normalized: [Filter] = []
+    for filter in filters {
+      var filter = filter.normalized
+      if let maxLimit = limits.maxLimit, let limit = filter.limit, limit > maxLimit { filter.limit = maxLimit }
+      normalized += splitKindClasses ? split(filter, classes: homeKindClasses) : [filter]
+    }
+    return try chunk(normalized, operation: operation, limits: limits)
+  }
+
+  /// One filter per kind class present in `filter` (kinds outside every class together), each with the same limit.
+  public static func split(_ filter: Filter, classes: [[Int]]) -> [Filter] {
+    guard let kinds = filter.kinds else { return [filter] }
+    var groups: [[Int]] = []
+    var rest = kinds
+    for kindClass in classes {
+      let members = kinds.filter(kindClass.contains)
+      guard !members.isEmpty else { continue }
+      groups.append(members)
+      rest.removeAll(where: kindClass.contains)
+    }
+    if !rest.isEmpty { groups.append(rest) }
+    guard groups.count > 1 else { return [filter] }
+    return groups.map { group in
+      var part = filter
+      part.kinds = group
+      return part
+    }
+  }
+
+  /// Greedy chunks of at most `max_filters` filters whose encoded message fits `max_message_length`; a filter that does
+  /// not fit alone is split by halving its longest list (`authors` or `ids`).
+  static func chunk(
+    _ filters: [Filter], operation: RequestOperation, limits: EffectiveLimits
+  ) throws(PlanningError) -> [[Filter]] {
+    var pieces: [Filter] = []
+    for filter in filters { pieces += try fit(filter, operation: operation, limits: limits) }
+    var chunks: [[Filter]] = []
+    var current: [Filter] = []
+    for piece in pieces {
+      let candidate = current + [piece]
+      if !current.isEmpty,
+        candidate.count > (limits.maxFilters ?? .max) || !fits(candidate, operation: operation, limits: limits)
+      {
+        chunks.append(current)
+        current = [piece]
+      } else {
+        current = candidate
+      }
+    }
+    if !current.isEmpty { chunks.append(current) }
+    return chunks
+  }
+
+  private static func fit(
+    _ filter: Filter, operation: RequestOperation, limits: EffectiveLimits
+  ) throws(PlanningError) -> [Filter] {
+    if fits([filter], operation: operation, limits: limits) { return [filter] }
+    let authors = filter.authors ?? []
+    let ids = filter.ids ?? []
+    var first = filter
+    var second = filter
+    if authors.count >= ids.count, authors.count > 1 {
+      first.authors = Array(authors[..<(authors.count / 2)])
+      second.authors = Array(authors[(authors.count / 2)...])
+    } else if ids.count > 1 {
+      first.ids = Array(ids[..<(ids.count / 2)])
+      second.ids = Array(ids[(ids.count / 2)...])
+    } else {
+      throw .filterTooLarge
+    }
+    return try fit(first, operation: operation, limits: limits) + fit(second, operation: operation, limits: limits)
+  }
+
+  static func fits(_ filters: [Filter], operation: RequestOperation, limits: EffectiveLimits) -> Bool {
+    guard let maxLength = limits.maxMessageLength else { return true }
+    return encodedLength(filters, operation: operation) <= maxLength
+  }
+
+  /// The length of the message with a subscription id of the longest length this layer uses.
+  static func encodedLength(_ filters: [Filter], operation: RequestOperation) -> Int {
+    let placeholder = String(repeating: "x", count: maxSubscriptionIDLength)
+    let message: ClientMessage =
+      switch operation {
+      case .req: .req(subscriptionID: placeholder, filters: filters)
+      case .count: .count(subscriptionID: placeholder, filters: filters)
+      case .negentropy: .negOpen(subscriptionID: placeholder, filter: filters.first ?? Filter(), initialMessage: "")
+      }
+    return (try? message.encoded().count) ?? .max
+  }
+}
