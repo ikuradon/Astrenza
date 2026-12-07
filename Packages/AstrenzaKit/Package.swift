@@ -2,52 +2,62 @@
 
 import PackageDescription
 
+let crypto: [Target.Dependency] = [
+  .product(name: "P256K", package: "swift-secp256k1"),
+  .product(name: "Crypto", package: "swift-crypto"),
+]
+
+// Pure targets: Foundation and the two crypto packages only, no Apple-only framework. They build and test on macOS
+// and in the Linux CI job (decision 0002, R2), where an Apple-only import fails the build.
+var products: [Product] = [
+  .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
+  // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).
+  .library(name: "NostrKit", targets: ["NostrKit"]),
+  // Event id and BIP-340 signature verification. No signing API (keys arrive with the signer, plan M3).
+  .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
+]
+
+var targets: [Target] = [
+  .target(name: "AstrenzaCore"),
+  .testTarget(name: "AstrenzaCoreTests", dependencies: ["AstrenzaCore"]),
+  .target(name: "NostrKit"),
+  .testTarget(name: "NostrKitTests", dependencies: ["NostrKit"]),
+  .target(name: "NostrCrypto", dependencies: ["NostrKit"] + crypto),
+  .testTarget(
+    name: "NostrCryptoTests", dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport"], exclude: ["Fixtures"]),
+  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
+  .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
+]
+
+// The timeline spike targets serve the iOS app's probe and the local gate tooling, which run on macOS only. They are
+// left out of Linux builds: R2 names only the pure protocol targets for the Linux job, they have not been built on
+// Linux (no Linux toolchain was at hand when this split was made), and their replay tests compare floating-point
+// verdicts recorded on macOS, which a different libm could move. Add them here only with a green Linux run.
+#if !os(Linux)
+  products += [
+    .library(name: "TimelineSpikeKit", targets: ["TimelineSpikeKit"]),
+    // Judges the drags and flings of a probe report again (the strict candidate checker runs it).
+    .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
+  ]
+  targets += [
+    // Synthetic data, scenarios and pure checks for the timeline row-stability spike (plan 4.5 d).
+    .target(name: "TimelineSpikeKit"),
+    .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
+    .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
+  ]
+#endif
+
 let package = Package(
   name: "AstrenzaKit",
   platforms: [
     .iOS(.v26),
     .macOS(.v26),
   ],
-  products: [
-    .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
-    .library(name: "TimelineSpikeKit", targets: ["TimelineSpikeKit"]),
-    // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).
-    .library(name: "NostrKit", targets: ["NostrKit"]),
-    // Event id and BIP-340 signature verification. No signing API (keys arrive with the signer, plan M3).
-    .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
-    // Judges the drags and flings of a probe report again (the strict candidate checker runs it).
-    .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
-  ],
+  products: products,
   dependencies: [
     // Version policy and what the vectors verify: docs/decisions/0003-crypto-dependencies.md.
     .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.25.1")),
     .package(url: "https://github.com/apple/swift-crypto.git", .upToNextMajor(from: "5.2.0")),
   ],
-  targets: [
-    .target(name: "AstrenzaCore"),
-    .testTarget(name: "AstrenzaCoreTests", dependencies: ["AstrenzaCore"]),
-    .target(name: "NostrKit"),
-    .testTarget(name: "NostrKitTests", dependencies: ["NostrKit"]),
-    .target(
-      name: "NostrCrypto",
-      dependencies: [
-        "NostrKit",
-        .product(name: "P256K", package: "swift-secp256k1"),
-        .product(name: "Crypto", package: "swift-crypto"),
-      ]),
-    .testTarget(
-      name: "NostrCryptoTests", dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport"], exclude: ["Fixtures"]),
-    // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
-    .target(
-      name: "NostrTestSupport",
-      dependencies: [
-        "NostrKit", "NostrCrypto",
-        .product(name: "P256K", package: "swift-secp256k1"),
-        .product(name: "Crypto", package: "swift-crypto"),
-      ]),
-    // Synthetic data, scenarios and pure checks for the timeline row-stability spike (plan 4.5 d).
-    .target(name: "TimelineSpikeKit"),
-    .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
-    .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
-  ]
+  targets: targets
 )
