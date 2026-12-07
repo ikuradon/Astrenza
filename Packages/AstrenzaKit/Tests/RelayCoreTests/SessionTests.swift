@@ -48,6 +48,33 @@ struct SessionTests {
     #expect(Self.sent(accepted) == [.req(subscriptionID: "rc-f1", filters: [Self.filter])])
   }
 
+  @Test func aREQSentBeforeTheAuthAndRefusedAfterItsOKIsReplayed() {
+    var session = Self.session()
+    _ = session.handle(.foreground, now: .zero)
+    _ = session.handle(.opened, now: .zero)
+    _ = session.handle(.received(.auth(challenge: "c")), now: .zero)
+    _ = session.handle(.submit(RequestSpec(id: RequestID("a"), mode: .fetch, filters: [Self.filter])), now: .zero)
+    _ = session.handle(.submit(RequestSpec(id: RequestID("b"), mode: .fetch, filters: [Self.filter])), now: .zero)
+    _ = session.handle(
+      .received(.closed(subscriptionID: "rc-f1", reason: RelayReason("auth-required: x"))), now: .zero)
+    let template = AuthTemplate(relay: Self.relay, challenge: "c")
+    let event = Self.account.sign(createdAt: 1, kind: template.kind, tags: template.tags, content: "")
+    _ = session.handle(.authSigned(event), now: .zero)
+    _ = session.handle(.received(.ok(eventID: event.id, accepted: true, reason: RelayReason(""))), now: .zero)
+    // rc-f2 went out before the AUTH; the relay refuses it only now.
+    let late = session.handle(
+      .received(.closed(subscriptionID: "rc-f2", reason: RelayReason("auth-required: x"))), now: .seconds(1))
+    #expect(Self.sent(late) == [.req(subscriptionID: "rc-f2", filters: [Self.filter])])
+    #expect(!late.contains { if case .finished = $0 { true } else { false } })
+    #expect(!late.contains { if case .signAuth = $0 { true } else { false } })
+  }
+
+  @Test func theAuthContextCanBeUpdated() {
+    var session = Self.session(own: false)
+    _ = session.handle(.authContext(AuthContext(isOwnRelay: true, hasSigner: true)), now: .zero)
+    #expect(session.auth.context.isOwnRelay)
+  }
+
   @Test func aReadOnlyAccountReportsTheRouteAndEndsTheRequest() {
     var session = Self.session(signer: false)
     _ = session.handle(.foreground, now: .zero)

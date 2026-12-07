@@ -107,16 +107,16 @@ struct AuthTests {
     #expect(
       machine.handle(.ok(event.id, accepted: false, reason: RelayReason("invalid: bad challenge")))
         == [.fail("AUTH refused: invalid: bad challenge")])
-    #expect(machine.handle(.signingFailed("x")).isEmpty)
+    #expect(machine.handle(.signingFailed(AuthTemplate(relay: Self.relay, challenge: "c"), "x")).isEmpty)
   }
 
-  @Test func aRefusalAfterAuthenticationIsNotAnsweredAgain() {
+  @Test func aRefusalAfterAuthenticationIsReplayedWithoutASecondRound() {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("c"))
     let event = Self.signed(Self.template(machine.handle(.refused)) ?? AuthTemplate(relay: Self.relay, challenge: ""))
     _ = machine.handle(.signed(event))
     _ = machine.handle(.ok(event.id, accepted: true, reason: RelayReason("")))
-    #expect(machine.handle(.refused) == [.fail("refused after AUTH")])
+    #expect(machine.handle(.refused) == [.replay])
   }
 
   @Test func aDisconnectForgetsTheChallengeAndAPendingQuestionOnlyRemembers() {
@@ -159,14 +159,14 @@ struct AuthTimeoutTests {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     #expect(machine.handle(.refused, now: .seconds(1)) == [.scheduleTimeout(at: .seconds(31))])
     #expect(machine.handle(.timeout, now: .seconds(31)) == [.fail("AUTH timed out")])
-    #expect(machine.phase == .idle)
+    #expect(machine.phase == .failed)
   }
 
   @Test func theTimeoutMovesWithEachWaitAndStopsWhenDone() {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("c"), now: .zero)
     let signing = machine.handle(.refused, now: .seconds(2))
-    #expect(signing.contains(.scheduleTimeout(at: .seconds(32))))
+    #expect(signing.contains(.scheduleTimeout(at: .seconds(122))))  // The signer's own, longer timeout.
     let event = AuthTests.signer.sign(
       createdAt: 1, kind: 22242, tags: AuthTemplate(relay: Self.relay, challenge: "c").tags, content: "")
     #expect(machine.handle(.signed(event), now: .seconds(5)).contains(.scheduleTimeout(at: .seconds(35))))

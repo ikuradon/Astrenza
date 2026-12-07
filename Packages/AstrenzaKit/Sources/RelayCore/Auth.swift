@@ -33,6 +33,11 @@ public struct AuthTemplate: Hashable, Sendable {
   public var kind: Int { Self.kind }
   public var tags: [Tag] { [["relay", relay.string], ["challenge", challenge]] }
   public var content: String { "" }
+
+  /// A signed event answers this template: kind 22242 with this relay and challenge.
+  public func matches(_ event: Event) -> Bool {
+    event.kind == kind && tags.allSatisfy(event.tags.contains)
+  }
 }
 
 /// NIP-42 AUTH for one relay and account (decisions R13 and S3).
@@ -42,10 +47,16 @@ public struct AuthTemplate: Hashable, Sendable {
 ///   messages): an allowed relay (own relay, or a remembered yes) is authenticated silently with the latest
 ///   challenge; a relay with no remembered answer asks the user once, and the answer is remembered for this relay and
 ///   account; a remembered no ends the held messages.
-/// - After `OK true` for our AUTH event the held messages are replayed (the request machine replays each once);
-///   anything else ends them.
+/// - After `OK true` for our AUTH event the held messages are replayed (the request machine replays each once, so a
+///   message refused only after the OK, sent before it, is replayed too); anything else ends them, and a failed round
+///   (`OK false`, a timeout, a signer failure) is not tried again on the same connection.
 /// - Without a signer the relay is reported as a route that cannot serve this account.
-/// - Signing is a command: the signer lives outside RelayCore.
+/// - Signing is a command: the signer lives outside RelayCore. A new challenge while signing asks for a new
+///   signature; only an event matching the pending template (kind 22242, this relay, the pending challenge) is sent,
+///   and a signer failure counts only for the template it names. Signing has its own, longer timeout (remote and
+///   biometric signers can take a while).
+/// - The context (own relays, remembered answers, a signer) can change during the session (`updateContext`). One
+///   machine serves one account: switching accounts means a new session.
 public struct AuthMachine: Hashable, Sendable {
   public enum Phase: Hashable, Sendable {
     case idle
@@ -55,6 +66,8 @@ public struct AuthMachine: Hashable, Sendable {
     case signing(challenge: String)
     case awaitingOK(EventID)
     case authenticated
+    /// A round failed on this connection; refusals end at once until it closes.
+    case failed
     case cannotServe
   }
 
@@ -64,7 +77,10 @@ public struct AuthMachine: Hashable, Sendable {
     case refused
     case userAnswered(AuthAnswer)
     case signed(Event)
-    case signingFailed(String)
+    /// The signer could not sign this template.
+    case signingFailed(AuthTemplate, String)
+    /// Own relays, the remembered answer or the signer changed.
+    case updateContext(AuthContext)
     /// An OK for our AUTH event.
     case ok(EventID, accepted: Bool, reason: RelayReason)
     case disconnected
@@ -96,8 +112,10 @@ public struct AuthMachine: Hashable, Sendable {
   /// Set when the user was asked and the connection went away before the answer: the answer is only remembered.
   private var answerOnly = false
   private var timeoutScheduled = false
-  /// How long AUTH may wait for a challenge, the signer or the relay's OK before the held messages end.
+  /// How long AUTH may wait for a challenge or the relay's OK before the held messages end.
   public var timeout: Interval = .seconds(30)
+  /// How long AUTH may wait for the signer.
+  public var signingTimeout: Interval = .seconds(120)
 
   public init(relay: RelayURL, context: AuthContext) {
     self.relay = relay
@@ -121,7 +139,8 @@ public struct AuthMachine: Hashable, Sendable {
     var commands = transition(input)
     if isWaiting, phase != before || !timeoutScheduled {
       timeoutScheduled = true
-      commands.append(.scheduleTimeout(at: now + timeout))
+      let wait = if case .signing = phase { signingTimeout } else { timeout }
+      commands.append(.scheduleTimeout(at: now + wait))
     } else if !isWaiting, timeoutScheduled {
       timeoutScheduled = false
       commands.append(.cancelTimeout)
@@ -132,14 +151,19 @@ public struct AuthMachine: Hashable, Sendable {
   private mutating func transition(_ input: Input) -> [Command] {
     switch input {
     case .challenge(let value):
+      let previous = challenge
       challenge = value
-      guard phase == .awaitingChallenge else { return [] }
-      return sign()
+      switch phase {
+      case .awaitingChallenge: return sign()
+      case .signing where value != previous: return sign()  // The latest challenge is the one to sign.
+      default: return []
+      }
     case .refused: return refused()
     case .userAnswered(let answer): return answered(answer)
     case .signed, .signingFailed: return signerAnswered(input)
     case .ok(let id, let accepted, let reason): return relayAnswered(id, accepted: accepted, reason: reason)
     case .timeout, .disconnected: return interrupted(by: input)
+    case .updateContext(let context): return contextChanged(to: context)
     }
   }
 
@@ -148,7 +172,7 @@ public struct AuthMachine: Hashable, Sendable {
     if input == .timeout {
       guard isWaiting else { return [] }
       timeoutScheduled = false
-      phase = .idle
+      phase = .failed
       return [.fail("AUTH timed out")]
     }
     challenge = nil
@@ -160,13 +184,17 @@ public struct AuthMachine: Hashable, Sendable {
     return []
   }
 
+  /// Answers for an earlier template (an older challenge or connection) and events that do not match the pending
+  /// template are ignored.
   private mutating func signerAnswered(_ input: Input) -> [Command] {
-    guard case .signing = phase else { return [] }
-    guard case .signed(let event) = input else {
-      phase = .idle
-      if case .signingFailed(let reason) = input { return [.fail("signing failed: \(reason)")] }
-      return []
+    guard case .signing(let pending) = phase else { return [] }
+    let template = AuthTemplate(relay: relay, challenge: pending)
+    if case .signingFailed(let failed, let reason) = input {
+      guard failed == template else { return [] }
+      phase = .failed
+      return [.fail("signing failed: \(reason)")]
     }
+    guard case .signed(let event) = input, template.matches(event) else { return [] }
     phase = .awaitingOK(event.id)
     authEventIDs.insert(event.id)
     return [.send(.auth(event))]
@@ -178,7 +206,7 @@ public struct AuthMachine: Hashable, Sendable {
       phase = .authenticated
       return [.authenticated, .replay]
     }
-    phase = .idle
+    phase = .failed
     return [.fail("AUTH refused: \(reason.raw)")]
   }
 
@@ -187,8 +215,11 @@ public struct AuthMachine: Hashable, Sendable {
     case .askingUser where !answerOnly, .awaitingChallenge, .signing, .awaitingOK:
       return []  // Already on the way; the message stays held with the others.
     case .authenticated:
-      // Refused although authenticated: no second AUTH round for it.
-      return [.fail("refused after AUTH")]
+      // Sent before the AUTH completed and refused only now: replayed, with no second AUTH round (a message refused
+      // again after its replay is ended by the request machine).
+      return [.replay]
+    case .failed:
+      return [.fail("AUTH failed on this connection")]
     case .cannotServe:
       return [.fail("AUTH needs a signer")]
     case .idle, .askingUser:
@@ -225,6 +256,29 @@ public struct AuthMachine: Hashable, Sendable {
       return [remember, .fail("AUTH declined by the user")]
     }
     return [remember] + sign()
+  }
+
+  /// A new context applies at once: a round in progress stops if it is no longer permitted, an open question is settled
+  /// by an answer given elsewhere, and a signer added to a read-only account lets the next refusal authenticate.
+  private mutating func contextChanged(to context: AuthContext) -> [Command] {
+    self.context = context
+    switch phase {
+    case .cannotServe where context.hasSigner:
+      phase = .idle
+    case .awaitingChallenge, .signing:
+      if permission != .allow {
+        phase = .idle
+        return [.fail("AUTH no longer permitted")]
+      }
+    case .askingUser where !answerOnly:
+      if permission == .allow { return sign() }
+      if permission == .deny {
+        phase = .idle
+        return [.fail("AUTH not permitted for this relay")]
+      }
+    default: break
+    }
+    return []
   }
 
   /// Signs with the latest challenge, or waits for one.

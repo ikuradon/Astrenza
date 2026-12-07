@@ -26,7 +26,10 @@ public enum SessionInput: Hashable, Sendable {
   case restoreLearned(LearnedLimits)
   case authAnswer(AuthAnswer)
   case authSigned(Event)
-  case authSigningFailed(String)
+  /// The signer could not sign this template.
+  case authSigningFailed(AuthTemplate, String)
+  /// Own relays, the remembered answer or the signer changed for this relay and account.
+  case authContext(AuthContext)
 }
 
 /// Connection health as the pool and diagnostics see it.
@@ -61,7 +64,8 @@ public enum SessionCommand: Hashable, Sendable {
 
 /// One relay for one account: the connection, request and AUTH machines, wired to each other. Inputs come in arrival
 /// order from the shell (or the world loop); commands that one machine gives another are routed at once, depth first,
-/// so the order of the output is deterministic. Each machine stays the only owner of its state.
+/// so the order of the output is deterministic. Each machine stays the only owner of its state. A session serves one
+/// account: switching accounts means a new session (AUTH state, remembered answers and held messages are per account).
 public struct RelaySession: Hashable, Sendable {
   public let relay: RelayURL
   public private(set) var connection: ConnectionMachine
@@ -122,7 +126,8 @@ public struct RelaySession: Hashable, Sendable {
     switch input {
     case .authAnswer(let answer): .userAnswered(answer)
     case .authSigned(let event): .signed(event)
-    case .authSigningFailed(let reason): .signingFailed(reason)
+    case .authSigningFailed(let template, let reason): .signingFailed(template, reason)
+    case .authContext(let context): .updateContext(context)
     case .timer(.auth): .timeout
     default: nil
     }

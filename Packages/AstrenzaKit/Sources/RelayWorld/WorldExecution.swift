@@ -67,7 +67,7 @@ extension World {
         let event = signer.sign(createdAt: unixNow, kind: template.kind, tags: template.tags, content: template.content)
         enqueue(.input(.authSigned(event)), relay: relay, direction: "signer")
       } else {
-        enqueue(.input(.authSigningFailed("no signer")), relay: relay, direction: "signer")
+        enqueue(.input(.authSigningFailed(template, "no signer")), relay: relay, direction: "signer")
       }
     case .routeCannotServe: records.cannotServe.append(relay)
     case .authenticated: records.authenticated.append(relay)
