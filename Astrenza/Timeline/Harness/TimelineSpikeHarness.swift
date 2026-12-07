@@ -122,9 +122,16 @@ final class TimelineSpikeHarness {
       return
     }
     let startID = store.rows[min(scenario.startRowIndex, store.rows.count - 1)].id
-    // Unmeasured setup: a lazy list can land near the row on a cold start; the jump is repeated.
+    // Unmeasured setup: a lazy list can land near the row on a cold start; the jump is repeated. A lazy
+    // stack can also be left without the row at all after a far jump (no marker, a blank or partial
+    // region), and jumping to the same row again does not lay it out: each repeat first detours to the
+    // top of the timeline.
     var setupError: String?
-    for _ in 0..<3 {
+    for attempt in 0..<3 {
+      if attempt > 0, let top = store.rows.first?.id {
+        report.notes.append("seed \(seed) setup: detour to \(top.rawValue) before jump \(attempt + 1)")
+        _ = await jump(store, to: TimelineAnchor(rowID: top, offset: 0))
+      }
       setupError = await jump(store, to: TimelineAnchor(rowID: startID, offset: 0))
       if setupError == nil { break }
     }
