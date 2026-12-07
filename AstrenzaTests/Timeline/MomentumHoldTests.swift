@@ -309,7 +309,7 @@ private final class FakeHold: TimelineGrowthHold {
   func pollMomentum() -> GrowthHoldRelease? { latch.poll(decelerating: decelerating, tracking: tracking) }
   func holds(_ id: TimelineRowID) -> Bool { latch.holds(id) { band.contains(id) } }
   var releasesPerFrame: Bool { latch.perFrame }
-  var isDecelerating: Bool { decelerating && !tracking }
+  var scrollState: GrowthHoldScrollState { GrowthHoldScrollState(decelerating: decelerating, tracking: tracking) }
 }
 
 @MainActor

@@ -4,8 +4,15 @@ import UIKit
 /// The momentum hold (plan 4.5 c, owner decisions): while the list decelerates after a fling, no row
 /// changes height. Resizing a row mid-deceleration makes the scroll view skip its next deceleration step (a
 /// one-frame stutter), on screen or off it (an off-screen row above the anchor shifts the content by its
-/// compensation). Growth waits in the store and applies, compensated, in one batch in the first frame
-/// after the momentum ends. Rows scrolled into view mid-fling show their pre-growth state until then.
+/// compensation). Every resizing change waits and applies, compensated, in the first frame after the
+/// momentum ends: growth resolves and growth or expand mutations in the store (one batch), and a Dynamic
+/// Type or width rebuild in the controller (`heldRebuild`, in the same tick, before the batch). Rows
+/// scrolled into view mid-fling show their pre-growth state until then.
+///
+/// Not held, because it changes no height a row was shown with: the first measurement of a row that comes
+/// within a screen of the viewport (`ensureMeasured()`), which replaces the layout's estimate before the row
+/// is on screen and only for rows never measured; measured rows are re-measured only while the list rests
+/// (`measureAhead()`).
 ///
 /// The decision is tied to the momentum, not to the frame: growth held once stays held until the
 /// momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold only rows within
@@ -62,6 +69,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
     guard let motion = scrollMotion else { return nil }
     let release = momentum.poll(decelerating: motion.decelerating, tracking: motion.tracking)
     if let release { log("holdRelease", detail: release.rawValue) }
+    // A rebuild held during the momentum applies once the list no longer coasts, before the store's batch.
+    if let heldRebuild, !momentum.isActive, !isDecelerating { rebuild(to: heldRebuild) }
     return release
   }
 
@@ -73,9 +82,9 @@ extension CollectionTimelineController: TimelineGrowthHold {
 
   var releasesPerFrame: Bool { momentum.perFrame }
 
-  var isDecelerating: Bool {
-    guard let motion = scrollMotion else { return false }
-    return motion.decelerating && !motion.tracking
+  var scrollState: GrowthHoldScrollState {
+    guard let motion = scrollMotion else { return .atRest }
+    return GrowthHoldScrollState(decelerating: motion.decelerating, tracking: motion.tracking)
   }
 
   /// The row's layout frame intersects the visible region widened by `growthHoldMargin`.

@@ -37,6 +37,8 @@ final class TimelineSpikeHarness {
   /// The workload of the phase being measured (requested and applied mutations, requirements).
   @ObservationIgnored var currentWorkload: PhaseWorkload?
   @ObservationIgnored var batchSequence = 0
+  /// Fling: the hold events of the phase being measured (`TimelineSpikeHarness+Hold`).
+  @ObservationIgnored var holdRecorder: HoldRecorder?
   /// Soak: whether the list is being scrolled right now (mutations then count as concurrent).
   @ObservationIgnored var soakScrolling: (() -> Bool)?
   /// Ids of tagged mutation requests (`TimelineStore.enqueue(_:request:)`), per seed.

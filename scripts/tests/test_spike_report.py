@@ -123,11 +123,32 @@ def measured_phase(index, kind, ids=None, requested=None):
         if "liftIndex" in dumped:
             phase["liftIndex"] = dumped["liftIndex"]
     if kind == "fling":
-        # The momentum hold released its held growth in a judged sample after the list stopped (check_hold).
-        if not samples[-1]["changedRows"]:
-            samples[-1]["changedRows"] = [{"rawValue": "e00002"}]
-        phase["hold"] = {"held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
-                         "releaseSamples": [len(samples) - 1], "releaseReasons": ["stopped"]}
+        # The momentum hold (check_hold): the hold exercise, +40 pt on e00004, held during the deceleration and
+        # released with the list at rest in one batch, presented by a judged sample that five samples at rest
+        # follow.
+        request = next(ids) if ids is not None else 900
+        if requested is not None:
+            requested.append({"step": index, "offset": 0.4, "kind": "holdExercise", "rowID": "e00004",
+                              "points": 40, "request": request})
+        requirements.append({"name": "hold exercise: growth of a visible row held during the deceleration and "
+                                     "released in the phase", "met": True})
+        release = len(samples) - 1
+        samples[release]["changedRows"].append({"rawValue": "e00004"})
+        samples[release]["appliedRequests"].append(request)
+        for _ in range(5):
+            entry = copy.deepcopy(samples[release])
+            entry.update(changedRows=[], appliedRequests=[], frame=len(samples), timestamp=len(samples) / 60)
+            samples.append(entry)
+        phase.update(sampleCount=len(samples), coveredFrames=len(samples), expectedFrames=len(samples))
+        phase["hold"] = {
+            "held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
+            "releaseSamples": [release], "releaseReasons": ["stopped"],
+            "items": [{"item": 1, "row": "e00004", "kind": "growth", "points": 40, "request": request}],
+            "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1],
+                          "rows": ["e00004"], "requests": [request], "sample": release, "frame": release,
+                          "batch": {"sequence": 1, "rows": ["e00004"], "requests": [request]}}],
+            "pending": [], "exercise": {"request": request, "row": "e00004", "points": 40, "item": 1, "release": 0},
+            "waits": {"listStopped": True, "drained": True, "releaseSettled": True}}
     return phase
 
 

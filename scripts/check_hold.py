@@ -1,26 +1,49 @@
 """Momentum hold evidence of a fling phase (plan 4.5 c), for the strict candidate gate.
 
-`check_hold(phase, step, problems)` appends to `problems` every reason the phase's hold evidence is not a
-green result, re-deriving the verdict from the report instead of trusting the phase status:
+`check_hold(phase, step, problems, applied=None)` appends to `problems` every reason the phase's hold
+evidence is not a green result. It re-derives the verdict from the report instead of trusting the phase
+status or the counters:
 
-- every fling phase carries `hold: {held, released, releasedWhileDecelerating, pendingAtEnd,
-  releaseSamples, releaseReasons}` (counts are hold events per row and growth item);
-- the list held growth in the phase (held > 0: the seeded hold exercise always reaches the hold), released
-  all of it (released == held), never while decelerating (releasedWhileDecelerating == 0), and nothing
-  was still pending at the phase's last sample (pendingAtEnd == 0);
-- every release has a sample and a reason, the reason is `stopped` or `touch`, and the release sample is
-  one of the phase's judged samples;
-- from the dumped samples: the release sample presents a layout change, and after a `stopped` release the
-  top anchor does not travel more than `STOPPED_TRAVEL` points (the list had stopped; a release while the
-  list still moves shows up as travel after it, whatever the counters say).
+- every fling phase carries `hold` with the counters (`held`, `released`, `releasedWhileDecelerating`,
+  `pendingAtEnd`), the per-release lists (`releaseSamples`, `releaseReasons`), every held item (`items`:
+  number, row, kind, points, request), every release (`releases`: reason, the list's scroll state when it
+  released, the items, their rows and requests, the presenting sample and UI update, and the applying batch),
+  the items still held when the probe closed the phase (`pending`), the hold exercise (`exercise`) and the
+  outcomes of the waits before the closure (`waits`);
+- the counters match the listed items: held = items, released = the items of the releases (each released
+  once, all of them held), pending = the items neither released, releasedWhileDecelerating = the items of
+  releases taken while the list decelerated with no finger on it; the hold was exercised (held > 0), nothing
+  was released while decelerating or still held at the closure, and every wait succeeded;
+- every release is `stopped` (the list neither decelerated nor was touched when it released) or `touch` (a
+  finger was on the list, and a dumped sample at or just before the release shows the touch);
+- every release is presented by a judged sample of the same UI update, followed by at least
+  `SAMPLES_AFTER_RELEASE` samples; that sample's changed rows and applied requests contain the release's rows
+  and requests, and so does the applying batch (also against the seed's `appliedMutations`, when given);
+  a released row seen once in the samples before and at the release grew by at least its announced points;
+- after a `stopped` release the top anchor travels at most `STOPPED_TRAVEL` points in total, reconciled
+  across anchor handoffs by the position of the previous anchor row (or the new one) in both samples; a
+  handoff that cannot be reconciled is a problem;
+- the hold exercise (a tagged growth of a visible row) is one of the held items and was applied by a
+  specific release whose sample presents its request;
+- every number used is finite.
 
 Phases of other kinds are not checked.
 """
+import math
 
-HOLD_FIELDS = ("held", "released", "releasedWhileDecelerating", "pendingAtEnd", "releaseSamples", "releaseReasons")
+COUNT_FIELDS = ("held", "released", "releasedWhileDecelerating", "pendingAtEnd")
+HOLD_FIELDS = COUNT_FIELDS + ("releaseSamples", "releaseReasons", "items", "releases", "pending", "exercise",
+                              "waits")
+WAITS = ("listStopped", "drained", "releaseSettled")
 RELEASE_REASONS = {"stopped", "touch"}
+ITEM_KINDS = {"resolve", "growth", "expand"}
 # Points the top anchor may travel in total after a `stopped` release (the anchor threshold of the gate).
 STOPPED_TRAVEL = 1.0
+# Samples a release must be followed by: the harness waits for more than four quiet commits after the
+# release (`quietCommits`), each of them sampled while the phase is active.
+SAMPLES_AFTER_RELEASE = 5
+# Points a released row's observed height may fall short of its announced growth (pixel rounding).
+HEIGHT_TOLERANCE = 0.5
 
 
 def raw_id(value):
@@ -32,63 +55,324 @@ def is_count(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+def is_finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def item_numbers(release):
+    """The release's item numbers that are counts (malformed entries are reported elsewhere)."""
+    numbers = release.get("items")
+    return [number for number in numbers if is_count(number)] if isinstance(numbers, list) else []
+
+
+def row_entry(sample, row):
+    """The single observation of `row` in a sample's rows, or None (missing or seen more than once)."""
+    found = [entry for entry in sample.get("rows") or [] if raw_id(entry.get("rowID")) == row]
+    return found[0] if len(found) == 1 else None
+
+
+def is_id(value):
+    """A row id as the report encodes it."""
+    return isinstance(raw_id(value), str)
+
+
+def is_list_of(value, check):
+    return isinstance(value, list) and all(check(entry) for entry in value)
+
+
+def bad_sample(sample):
+    """Why a dumped sample cannot be used (malformed, or geometry not finite), or None."""
+    if not isinstance(sample, dict):
+        return "not a sample"
+    if not is_finite(sample.get("timestamp")):
+        return "timestamp"
+    top = sample.get("topAnchor")
+    if top is not None and (not isinstance(top, dict) or not is_id(top.get("rowID"))):
+        return "topAnchor"
+    for field in ("minY", "height"):
+        if top and top.get(field) is not None and not is_finite(top[field]):
+            return f"topAnchor.{field}"
+    rows = sample.get("rows")
+    if not is_list_of(rows, lambda entry: isinstance(entry, dict) and is_id(entry.get("rowID"))):
+        return "rows"
+    for entry in rows:
+        if not is_finite(entry.get("minY")) or not is_finite(entry.get("height")):
+            return f"row {raw_id(entry.get('rowID'))}"
+    if not is_list_of(sample.get("changedRows", []), is_id) \
+            or not is_list_of(sample.get("appliedRequests", []), is_count):
+        return "changes"
+    return None
+
+
+def bad_release(release):
+    """Why a release record is malformed, or None."""
+    if not isinstance(release, dict):
+        return "not a release"
+    if not is_list_of(release.get("rows"), lambda row: isinstance(row, str)) \
+            or not is_list_of(release.get("requests"), is_count):
+        return "rows or requests"
+    batch = release.get("batch")
+    if batch is not None and (not isinstance(batch, dict)
+                              or not is_list_of(batch.get("rows"), lambda row: isinstance(row, str))
+                              or not is_list_of(batch.get("requests"), is_count)):
+        return "batch"
+    return None
+
+
+def anchor_step(before, after):
+    """Movement of the content between two consecutive samples, read from the top anchor: the same row in
+    both, else the previous anchor row's position in the later sample, else the new anchor row's position in
+    the earlier sample. None when no anchor row is seen in both (the handoff cannot be reconciled)."""
+    top_before, top_after = before.get("topAnchor") or {}, after.get("topAnchor") or {}
+    id_before, id_after = raw_id(top_before.get("rowID")), raw_id(top_after.get("rowID"))
+    if id_before is not None and id_before == id_after and is_finite(top_before.get("minY")) \
+            and is_finite(top_after.get("minY")):
+        return top_after["minY"] - top_before["minY"]
+    old_later = row_entry(after, id_before) if id_before is not None else None
+    if old_later is not None and is_finite(top_before.get("minY")):
+        return old_later["minY"] - top_before["minY"]
+    new_earlier = row_entry(before, id_after) if id_after is not None else None
+    if new_earlier is not None and is_finite(top_after.get("minY")):
+        return top_after["minY"] - new_earlier["minY"]
+    return None
+
+
 def anchor_travel_after(samples, index):
-    """Total movement of the top anchor between consecutive samples after `index` (same row only)."""
+    """Total movement of the top anchor after sample `index`, across handoffs; (travel, unreconciled sample)."""
     travel = 0.0
-    for previous, sample in zip(samples[index:], samples[index + 1:]):
-        before, after = previous.get("topAnchor") or {}, sample.get("topAnchor") or {}
-        if raw_id(before.get("rowID")) is None or raw_id(before.get("rowID")) != raw_id(after.get("rowID")):
+    for position in range(index, len(samples) - 1):
+        step = anchor_step(samples[position], samples[position + 1])
+        if step is None:
+            return travel, position + 1
+        travel += abs(step)
+    return travel, None
+
+
+def check_items(hold, step, problems):
+    """The held items; returns them by number (None when the list is unusable)."""
+    items = hold["items"]
+    if not isinstance(items, list):
+        problems.append(f"{step} hold: no item list")
+        return None
+    by_number = {}
+    for item in items:
+        number = item.get("item") if isinstance(item, dict) else None
+        if not is_count(number) or number == 0 or number in by_number:
+            problems.append(f"{step} hold: item {item} has no unique number")
+            return None
+        by_number[number] = item
+        kind, points, request = item.get("kind"), item.get("points"), item.get("request")
+        why = None
+        if not isinstance(item.get("row"), str) or not item["row"] or not isinstance(kind, str) \
+                or kind not in ITEM_KINDS:
+            why = f"has no row or an unknown kind {kind}"
+        elif kind == "expand" and points is not None:
+            why = "is an expand that announces points"
+        elif kind != "expand" and (not is_finite(points) or points == 0):
+            why = f"has no finite growth ({points})"
+        elif request is not None and not is_count(request):
+            why = f"has an invalid request {request}"
+        if why:
+            problems.append(f"{step} hold: item {number} {why}")
+            return None
+    return by_number
+
+
+def check_counts(hold, items, releases, step, problems):
+    """Counters against the listed items and releases."""
+    released = [number for release in releases for number in item_numbers(release)]
+    pending = hold["pending"]
+    if not isinstance(pending, list) or not all(is_count(number) for number in pending):
+        problems.append(f"{step} hold: invalid pending list {pending}")
+        pending = []
+    coasting = sum(len(item_numbers(release)) for release in releases
+                   if release.get("decelerating") is True and release.get("tracking") is False)
+    derived = {"held": len(items), "released": len(released), "releasedWhileDecelerating": coasting,
+               "pendingAtEnd": len(pending)}
+    for field, value in derived.items():
+        if hold[field] != value:
+            problems.append(f"{step} hold: {field} {hold[field]} but the listed items give {value}")
+    if len(set(released)) != len(released) or set(released) - set(items):
+        problems.append(f"{step} hold: released items {released} are not distinct held items")
+    if set(pending) & set(released) or set(pending) - set(items) or set(items) - set(released) - set(pending):
+        problems.append(f"{step} hold: held items {sorted(items)} are not exactly the released {released} and "
+                        f"the pending {pending}")
+    if derived["held"] == 0:
+        problems.append(f"{step} hold: no growth was held (the hold was not exercised)")
+    if derived["releasedWhileDecelerating"] > 0:
+        problems.append(f"{step} hold: {derived['releasedWhileDecelerating']} held items released while "
+                        f"decelerating")
+    if derived["pendingAtEnd"] > 0:
+        problems.append(f"{step} hold: {derived['pendingAtEnd']} held items pending at the phase end")
+    if derived["held"] > 0 and not releases:
+        problems.append(f"{step} hold: no release presented in the phase")
+
+
+def check_release_state(release, position, step, problems):
+    """Reason and the scroll state the list released with."""
+    reason, decelerating, tracking = release.get("reason"), release.get("decelerating"), release.get("tracking")
+    if not isinstance(reason, str) or reason not in RELEASE_REASONS:
+        problems.append(f"{step} hold: release {position} reason {reason} (only {sorted(RELEASE_REASONS)})")
+    if not isinstance(decelerating, bool) or not isinstance(tracking, bool):
+        problems.append(f"{step} hold: release {position} has no scroll state")
+    elif reason == "stopped" and (decelerating or tracking):
+        problems.append(f"{step} hold: release {position} is `stopped` but the list was "
+                        f"{'decelerating' if decelerating else 'touched'}")
+    elif reason == "touch" and not tracking:
+        problems.append(f"{step} hold: release {position} is `touch` but no finger was on the list")
+
+
+def check_release_items(release, position, items, step, problems):
+    """The release's rows and requests are those of its items."""
+    numbers = release.get("items")
+    if not isinstance(numbers, list) or not numbers or numbers != item_numbers(release) \
+            or not all(number in items for number in numbers):
+        problems.append(f"{step} hold: release {position} lists no held items ({numbers})")
+        return
+    rows = [items[number]["row"] for number in numbers]
+    requests = sorted(items[number]["request"] for number in numbers if items[number].get("request") is not None)
+    if release.get("rows") != rows:
+        problems.append(f"{step} hold: release {position} rows {release.get('rows')} are not its items' {rows}")
+    if sorted(release.get("requests") or []) != requests:
+        problems.append(f"{step} hold: release {position} requests {release.get('requests')} are not its items' "
+                        f"{requests}")
+
+
+def check_presentation(release, position, items, samples, step, problems):
+    """The sample that presents the release, the samples after it, and the applying batch."""
+    count, index = len(samples), release.get("sample")
+    if not is_count(index) or index >= count:
+        problems.append(f"{step} hold: release {position} sample {index} is not a judged sample (0..{count - 1})")
+        return False
+    if count - 1 - index < SAMPLES_AFTER_RELEASE:
+        problems.append(f"{step} hold: release {position} at sample {index} is followed by {count - 1 - index} "
+                        f"samples (at least {SAMPLES_AFTER_RELEASE})")
+    sample = samples[index]
+    if not is_count(release.get("frame")) or sample.get("frame") != release["frame"]:
+        problems.append(f"{step} hold: release {position} was applied in update {release.get('frame')} but sample "
+                        f"{index} presents update {sample.get('frame')}")
+    rows, requests = set(release.get("rows") or []), set(release.get("requests") or [])
+    changed = {raw_id(row) for row in sample.get("changedRows") or []}
+    if not rows or not rows <= changed:
+        problems.append(f"{step} hold: release sample {index} presents no layout change of {sorted(rows - changed)}")
+    if not requests <= set(sample.get("appliedRequests") or []):
+        problems.append(f"{step} hold: release sample {index} does not present requests {sorted(requests)}")
+    batch = release.get("batch")
+    if not isinstance(batch, dict) or not is_count(batch.get("sequence")) or not rows <= set(batch.get("rows") or []) \
+            or not requests <= set(batch.get("requests") or []):
+        problems.append(f"{step} hold: release {position} has no batch that applied its rows and requests")
+    if index > 0 and release.get("reason") == "touch" \
+            and not any(samples[at].get("touching") is True for at in (index - 1, index)):
+        problems.append(f"{step} hold: touch release {position} at sample {index} without a touch in the samples")
+    if index > 0:
+        check_observed_growth(release, position, items, samples[index - 1], sample, step, problems)
+    return True
+
+
+def check_observed_growth(release, position, items, before, after, step, problems):
+    """A released row seen once in both samples grew by at least the points announced for it."""
+    announced = {}
+    for number in item_numbers(release):
+        if number not in items:
             continue
-        if isinstance(before.get("minY"), (int, float)) and isinstance(after.get("minY"), (int, float)):
-            travel += abs(after["minY"] - before["minY"])
-    return travel
+        points = items[number].get("points")
+        row = items[number]["row"]
+        announced[row] = None if points is None or announced.get(row, 0) is None else announced.get(row, 0) + points
+    for row, points in announced.items():
+        first, second = row_entry(before, row), row_entry(after, row)
+        if points is None or points <= 0 or first is None or second is None:
+            continue
+        grown = second["height"] - first["height"]
+        if grown < points - HEIGHT_TOLERANCE:
+            problems.append(f"{step} hold: release {position} row {row} grew {grown:.3f} pt in its sample, "
+                            f"announced {points:.3f}")
 
 
-def check_hold(phase, step, problems):
-    """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`."""
+def check_applied(release, position, applied, step, problems):
+    """The applying batch in the seed's workload log (`appliedMutations`)."""
+    batch = release.get("batch") or {}
+    entries = [entry for entry in applied if entry.get("batch") == batch.get("sequence")]
+    if len(entries) != 1:
+        problems.append(f"{step} hold: release {position} batch {batch.get('sequence')} is not in the workload log")
+        return
+    entry = entries[0]
+    if entry.get("sample") != release.get("sample") or entry.get("frame") != release.get("frame"):
+        problems.append(f"{step} hold: release {position} batch was logged at sample {entry.get('sample')} update "
+                        f"{entry.get('frame')}")
+    if not set(release.get("rows") or []) <= set(entry.get("heightChanges") or {}) \
+            or not set(release.get("requests") or []) <= set(entry.get("requests") or []):
+        problems.append(f"{step} hold: release {position} batch in the workload log does not apply its items")
+
+
+def check_exercise(hold, items, releases, samples, step, problems):
+    """The hold exercise: a held tagged growth applied by one specific release."""
+    exercise = hold["exercise"]
+    if not isinstance(exercise, dict):
+        problems.append(f"{step} hold: no hold exercise")
+        return
+    number, position = exercise.get("item"), exercise.get("release")
+    item = items.get(number) if is_count(number) else None
+    if item is None or item.get("request") != exercise.get("request") or item.get("row") != exercise.get("row") \
+            or item.get("kind") != "growth" or not is_finite(exercise.get("points")) \
+            or not is_finite(item.get("points")) or abs(item["points"] - exercise["points"]) > 1e-9:
+        problems.append(f"{step} hold: the exercise {exercise} is not a held item")
+        return
+    if not is_count(position) or position >= len(releases) or number not in item_numbers(releases[position]):
+        problems.append(f"{step} hold: the exercise item {number} is not applied by release {position}")
+        return
+    index = releases[position].get("sample")
+    if not is_count(index) or index >= len(samples) \
+            or exercise["request"] not in (samples[index].get("appliedRequests") or []):
+        problems.append(f"{step} hold: the exercise request {exercise['request']} is not presented by its release")
+
+
+def check_hold(phase, step, problems, applied=None):
+    """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`. `applied`:
+    the seed's `appliedMutations`, when the caller has them."""
     if phase.get("kind") != "fling":
         return
     hold = phase.get("hold")
     if not isinstance(hold, dict) or any(field not in hold for field in HOLD_FIELDS):
         problems.append(f"{step} has no hold evidence")
         return
-    counts = {field: hold[field] for field in HOLD_FIELDS[:4]}
+    counts = {field: hold[field] for field in COUNT_FIELDS}
     if not all(is_count(value) for value in counts.values()):
         problems.append(f"{step} hold evidence has invalid counts {counts}")
         return
-    samples_at, reasons = hold["releaseSamples"], hold["releaseReasons"]
-    if not isinstance(samples_at, list) or not isinstance(reasons, list):
-        problems.append(f"{step} hold evidence has no release lists")
+    waits = hold["waits"]
+    if not isinstance(waits, dict) or any(waits.get(field) is not True for field in WAITS):
+        problems.append(f"{step} hold: a wait before the phase closed timed out {waits}")
+    items = check_items(hold, step, problems)
+    releases = hold["releases"]
+    if items is None or not isinstance(releases, list) or any(bad_release(entry) for entry in releases):
+        problems.append(f"{step} hold evidence has no item list or malformed releases")
         return
-    if counts["held"] == 0:
-        problems.append(f"{step} hold: no growth was held (the hold was not exercised)")
-    if counts["releasedWhileDecelerating"] > 0:
-        problems.append(f"{step} hold: {counts['releasedWhileDecelerating']} held growth items released while "
-                        f"decelerating")
-    if counts["pendingAtEnd"] > 0:
-        problems.append(f"{step} hold: {counts['pendingAtEnd']} held growth items pending at the phase end")
-    if counts["released"] != counts["held"]:
-        problems.append(f"{step} hold: {counts['held']} held but {counts['released']} released")
-    if counts["held"] > 0 and not samples_at:
-        problems.append(f"{step} hold: no release presented in the phase")
-    if len(samples_at) != len(reasons):
-        problems.append(f"{step} hold: {len(samples_at)} release samples but {len(reasons)} reasons")
-    unknown = [reason for reason in reasons if reason not in RELEASE_REASONS]
-    if unknown:
-        problems.append(f"{step} hold: release reasons {unknown} (only {sorted(RELEASE_REASONS)})")
-    count = phase.get("sampleCount")
-    dumped = phase.get("samples")
-    if not isinstance(dumped, list) or not dumped or len(dumped) != count:
+    check_counts(hold, items, releases, step, problems)
+    if hold["releaseSamples"] != [release.get("sample") for release in releases] \
+            or hold["releaseReasons"] != [release.get("reason") for release in releases]:
+        problems.append(f"{step} hold: release samples {hold['releaseSamples']} and reasons "
+                        f"{hold['releaseReasons']} differ from the releases")
+    count, samples = phase.get("sampleCount"), phase.get("samples")
+    if not isinstance(samples, list) or not samples or len(samples) != count:
         problems.append(f"{step} hold: no dumped samples to re-derive the release from")
         return
-    for position, index in enumerate(samples_at):
-        if not is_count(index) or index >= count:
-            problems.append(f"{step} hold: release sample {index} is not a judged sample (0..{count - 1})")
+    bad = [(index, why) for index, why in ((index, bad_sample(sample)) for index, sample in enumerate(samples)) if why]
+    if bad:
+        problems.append(f"{step} hold: samples with malformed or non-finite geometry {bad[:3]}")
+        return
+    for position, release in enumerate(releases):
+        check_release_state(release, position, step, problems)
+        check_release_items(release, position, items, step, problems)
+        if not check_presentation(release, position, items, samples, step, problems):
             continue
-        if not dumped[index].get("changedRows"):
-            problems.append(f"{step} hold: release sample {index} presents no layout change")
-        reason = reasons[position] if position < len(reasons) else None
-        travel = anchor_travel_after(dumped, index)
-        if reason == "stopped" and travel > STOPPED_TRAVEL:
-            problems.append(f"{step} hold: the top anchor travelled {travel:.3f} pt after the release at sample "
-                            f"{index} (released while the list still moved)")
+        if applied is not None:
+            check_applied(release, position, applied, step, problems)
+        if release.get("reason") == "stopped":
+            travel, unreconciled = anchor_travel_after(samples, release["sample"])
+            if unreconciled is not None:
+                problems.append(f"{step} hold: the anchor handoff at sample {unreconciled} after the release at "
+                                f"sample {release['sample']} cannot be reconciled (no anchor row in both samples)")
+            if travel > STOPPED_TRAVEL:
+                problems.append(f"{step} hold: the top anchor travelled {travel:.3f} pt after the release at sample "
+                                f"{release['sample']} (released while the list still moved)")
+    check_exercise(hold, items, releases, samples, step, problems)

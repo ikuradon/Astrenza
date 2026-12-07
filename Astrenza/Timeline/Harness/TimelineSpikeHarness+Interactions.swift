@@ -70,7 +70,7 @@ extension TimelineSpikeHarness {
       (probe.finger.onTouchBegan, probe.finger.onTouchEnded) = (nil, nil)
       probe.capturesIdleRows = false
       growthWindowOpen = nil
-      store.onHoldRelease = nil
+      stopHoldRecording(store)
     }
     // Fling: the list's momentum hold is recorded from before the touch-down.
     let recorder = request.kind == .fling ? startHoldRecording(store) : nil
