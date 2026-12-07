@@ -19,7 +19,7 @@ env:
   IOS_RUNTIME_MAJOR: "26"
   # Timeline implementation the candidate gate (TimelineCandidateUITests: 20 seeds through the full
   # scenario, then a cold relaunch restore per seed, judged strictly) runs on; empty skips it.
-  TIMELINE_IMPL: ""
+  TIMELINE_IMPL: "collection"
   TIMELINE_SEEDS: "1-20"
   # Shared runners hitch: an interaction that is inconclusive only because of a hitch or stall window
   # gets up to this many attempts beyond the usual three (failures are never repeated).
