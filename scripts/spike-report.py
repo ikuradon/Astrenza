@@ -22,8 +22,9 @@ The workload evidence of each mandatory step is required independently of what t
 request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
 phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
 height change visible in those samples, the secondary anchor held where the step holds one, and the fling's
-met hold-exercise requirement. Each fling's momentum hold evidence is re-derived by `check_hold.py` against
-the seed's workload log (`appliedMutations`) and requested mutations (`requestedMutations`), both required.
+met hold-exercise and insert-exercise requirements. Each fling's momentum hold evidence is re-derived by
+`check_hold.py` against the seed's workload log (`appliedMutations`) and requested mutations
+(`requestedMutations`), both required.
 
 The verdict's raw evidence is required too: every measured phase (scenario and cold restore) dumps one
 sample per counted sample, each with a timestamp (strictly increasing), with strictly increasing, contiguous
@@ -130,14 +131,17 @@ EVIDENCE_KINDS = {
     # The fling's momentum hold exercise; check_hold ties it to its holdExercise request.
     "holdExercise": (r"^hold exercise: growth of a visible row held during the deceleration and released in the "
                      r"phase$", None),
+    # The fling's insert exercise; check_hold ties it to its insertExercise request.
+    "insertExercise": (r"^insert exercise: top insert held during the deceleration and released in the phase$",
+                       None),
 }
 # Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
 # counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
 # gated injections but must exercise at least one.
 STEP_EVIDENCE = {
     1: {"growth": 3}, 2: {"growth": 2}, 3: {"topInsert": 1, "allTopInserts": 1}, 4: {"expand": 1},
-    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1, "holdExercise": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
-    10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
+    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1, "holdExercise": 1, "insertExercise": 1}, 8: {"gap": 1},
+    9: {"dynamicType": 1}, 10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
 }
 # Steps that hold a secondary anchor (`ScenarioStep.checksSecondaryAnchor`).
 SECONDARY_STEPS = {0, 1, 3, 8, 11, 12}

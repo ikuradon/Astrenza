@@ -8,10 +8,13 @@ counters:
 
 - every fling phase carries `hold` with the counters (`held`, `released`, `releasedWhileDecelerating`,
   `pendingAtEnd`), the per-release lists (`releaseSamples`, `releaseReasons`), every held item (`items`:
-  number, row, kind, points, request), every release (`releases`: reason, the list's scroll state when it
+  number, row, kind, points, count, request; a top insert (`insert`) has no row, a gap load (`gapLoad`) the gap
+  row, and both the rows they insert instead of points), every release (`releases`: reason, the list's scroll state when it
   released, the items, their rows and requests, the presenting sample and UI update, and the applying batch),
-  the items still held when the probe closed the phase (`pending`), the hold exercise (`exercise`) and the
-  outcomes of the waits before the closure (`waits`);
+  the items still held when the probe closed the phase (`pending`), the hold exercise (`exercise`), the
+  insert exercise (`insertExercise`), the batches that inserted or removed rows while the list decelerated
+  (`structureWhileDecelerating`, which must be empty) and the outcomes of the waits before the closure
+  (`waits`);
 - the counters match the listed items: held = items, released = the items of the releases (each released
   once, all of them held), pending = the items neither released, releasedWhileDecelerating = the items of
   releases taken while the list decelerated with no finger on it; the hold was exercised (held > 0), nothing
@@ -22,8 +25,12 @@ counters:
 - every release is presented by a judged sample of the same UI update, followed by at least
   `SAMPLES_AFTER_RELEASE` samples; that sample's changed rows and applied requests contain the release's rows
   and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged
-  in this step at the release's sample and update, with the batch's rows and requests, and for every
-  released row the logged height change is the sum of the points announced for it (an expand: none);
+  in this step at the release's sample and update, with the batch's rows (height changes, inserted and removed
+  rows) and requests, for every released row the logged height change is the sum of the points announced for
+  it (an expand: none), it inserts at least the rows of its held top inserts and gap loads, and it removes each
+  released gap row;
+- no batch of the step's workload log inserts or removes rows unless it is a release's batch: a top insert or
+  gap load applied while the list decelerated (not held) fails;
 - a released row seen once in the samples before and at the release grew by at least its announced points
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
@@ -34,6 +41,9 @@ counters:
   requested mutations (same request, row and points), one of the held items, and applied by a specific
   release whose sample presents its request; the exercise row is seen once in the sample before that
   release and once in the release sample, and grows there by at least the points announced for it;
+- the insert exercise (a tagged top insert during the deceleration) is exactly one `insertExercise` entry of the
+  step's requested mutations (same request, its count as points), one of the held items (an insert of that
+  count), and applied by a specific release whose sample presents its request;
 - every number used is finite.
 
 Phases of other kinds are not checked.
@@ -42,10 +52,12 @@ import math
 
 COUNT_FIELDS = ("held", "released", "releasedWhileDecelerating", "pendingAtEnd")
 HOLD_FIELDS = COUNT_FIELDS + ("releaseSamples", "releaseReasons", "items", "releases", "pending", "exercise",
-                              "waits")
+                              "insertExercise", "structureWhileDecelerating", "waits")
 WAITS = ("listStopped", "drained", "releaseSettled")
 RELEASE_REASONS = {"stopped", "touch"}
-ITEM_KINDS = {"resolve", "growth", "expand"}
+ITEM_KINDS = {"resolve", "growth", "expand", "insert", "gapLoad"}
+# Held items that insert or remove rows instead of resizing one (decision 0002 "Hold").
+STRUCTURE_KINDS = {"insert", "gapLoad"}
 # Points the top anchor may travel in total after a `stopped` release (the anchor threshold of the gate).
 STOPPED_TRAVEL = 1.0
 # Samples a release must be followed by: the harness waits for more than four quiet commits after the
@@ -72,6 +84,23 @@ def item_numbers(release):
     """The release's item numbers that are counts (malformed entries are reported elsewhere)."""
     numbers = release.get("items")
     return [number for number in numbers if is_count(number)] if isinstance(numbers, list) else []
+
+
+def layout_rows(release):
+    """The release's rows that are rows of the list (a top insert's empty row is not one)."""
+    return {row for row in release.get("rows") or [] if row}
+
+
+def structure_rows(release, items):
+    """Rows the release's held top inserts and gap loads insert, and the gap rows they remove."""
+    inserted, removed = 0, set()
+    for number in item_numbers(release):
+        item = items.get(number) or {}
+        if item.get("kind") in STRUCTURE_KINDS and is_count(item.get("count")):
+            inserted += item["count"]
+        if item.get("kind") == "gapLoad":
+            removed.add(item.get("row"))
+    return inserted, removed
 
 
 def row_entry(sample, row):
@@ -171,13 +200,18 @@ def check_items(hold, step, problems):
             return None
         by_number[number] = item
         kind, points, request = item.get("kind"), item.get("points"), item.get("request")
+        count, row = item.get("count"), item.get("row")
         why = None
-        if not isinstance(item.get("row"), str) or not item["row"] or not isinstance(kind, str) \
-                or kind not in ITEM_KINDS:
-            why = f"has no row or an unknown kind {kind}"
+        if not isinstance(kind, str) or kind not in ITEM_KINDS or not isinstance(row, str) \
+                or (row == "") != (kind == "insert"):
+            why = f"has an unknown kind {kind} or a row {row!r} that does not fit it"
+        elif kind in STRUCTURE_KINDS and (points is not None or not is_count(count) or count == 0):
+            why = f"is a {kind} without a row count ({count}) or with points ({points})"
+        elif kind not in STRUCTURE_KINDS and count is not None:
+            why = f"is a {kind} with a row count ({count})"
         elif kind == "expand" and points is not None:
             why = "is an expand that announces points"
-        elif kind != "expand" and (not is_finite(points) or points == 0):
+        elif kind not in STRUCTURE_KINDS and kind != "expand" and (not is_finite(points) or points == 0):
             why = f"has no finite growth ({points})"
         elif request is not None and not is_count(request):
             why = f"has an invalid request {request}"
@@ -260,9 +294,9 @@ def check_presentation(release, position, items, samples, step, problems):
     if not is_count(release.get("frame")) or sample.get("frame") != release["frame"]:
         problems.append(f"{step} hold: release {position} was applied in update {release.get('frame')} but sample "
                         f"{index} presents update {sample.get('frame')}")
-    rows, requests = set(release.get("rows") or []), set(release.get("requests") or [])
+    rows, requests = layout_rows(release), set(release.get("requests") or [])
     changed = {raw_id(row) for row in sample.get("changedRows") or []}
-    if not rows or not rows <= changed:
+    if not changed or not rows <= changed:
         problems.append(f"{step} hold: release sample {index} presents no layout change of {sorted(rows - changed)}")
     if not requests <= set(sample.get("appliedRequests") or []):
         problems.append(f"{step} hold: release sample {index} does not present requests {sorted(requests)}")
@@ -282,7 +316,7 @@ def announced_growth(release, items):
     """Points announced per released row: the sum over its items (None when one of them is an expand)."""
     announced = {}
     for number in item_numbers(release):
-        if number not in items:
+        if number not in items or items[number].get("kind") in STRUCTURE_KINDS:
             continue
         points = items[number].get("points")
         row = items[number]["row"]
@@ -318,16 +352,24 @@ def check_applied(release, position, items, applied, phase_step, step, problems)
         problems.append(f"{step} hold: release {position} batch was logged in step {entry.get('step')} at sample "
                         f"{entry.get('sample')} update {entry.get('frame')}")
     changes, requests = entry.get("heightChanges"), entry.get("requests")
-    if not isinstance(changes, dict) or not is_list_of(requests, is_count):
-        problems.append(f"{step} hold: release {position} batch has no height changes or requests in the workload "
-                        f"log")
+    inserted, removed = entry.get("inserted"), entry.get("removed")
+    if not isinstance(changes, dict) or not is_list_of(requests, is_count) \
+            or not is_list_of(inserted, lambda row: isinstance(row, str)) \
+            or not is_list_of(removed, lambda row: isinstance(row, str)):
+        problems.append(f"{step} hold: release {position} batch has no height changes, inserted or removed rows or "
+                        f"requests in the workload log")
         return
-    if set(changes) != set(batch.get("rows") or []) or set(requests) != set(batch.get("requests") or []):
+    logged_rows = set(changes) | set(inserted) | set(removed)
+    if logged_rows != set(batch.get("rows") or []) or set(requests) != set(batch.get("requests") or []):
         problems.append(f"{step} hold: release {position} batch rows {batch.get('rows')} and requests "
-                        f"{batch.get('requests')} differ from the workload log's {sorted(changes)} and {requests}")
-    if not set(release.get("rows") or []) <= set(changes) \
+                        f"{batch.get('requests')} differ from the workload log's {sorted(logged_rows)} and "
+                        f"{requests}")
+    held_inserts, held_gaps = structure_rows(release, items)
+    resized = layout_rows(release) - held_gaps
+    if not resized <= set(changes) or not held_gaps <= set(removed) or len(inserted) < held_inserts \
             or not set(release.get("requests") or []) <= set(requests):
-        problems.append(f"{step} hold: release {position} batch in the workload log does not apply its items")
+        problems.append(f"{step} hold: release {position} batch in the workload log does not apply its items "
+                        f"(inserts {len(inserted)} of {held_inserts} held rows, removed {removed})")
         return
     for row, points in announced_growth(release, items).items():
         logged = changes.get(row)
@@ -363,6 +405,51 @@ def check_exercise_growth(exercise, release, items, samples, step, problems):
     grown = after["height"] - before["height"]
     if points is None or grown < points - HEIGHT_TOLERANCE:
         problems.append(f"{step} hold: the exercise row {row} grew {grown:.3f} pt at its release, announced {points}")
+
+
+def check_structure(hold, releases, applied, phase_step, step, problems):
+    """No batch inserted or removed rows while the list decelerated: the harness's own record is empty, and every
+    batch of the step's workload log that inserts or removes rows is a release's batch."""
+    recorded = hold["structureWhileDecelerating"]
+    if not is_list_of(recorded, is_count) or recorded:
+        problems.append(f"{step} hold: batches {recorded} inserted or removed rows while the list decelerated")
+    if applied is None:
+        return
+    released = {(release.get("batch") or {}).get("sequence") for release in releases}
+    for entry in applied:
+        if entry.get("step") != phase_step or not (entry.get("inserted") or entry.get("removed")):
+            continue
+        if entry.get("batch") not in released:
+            problems.append(f"{step} hold: batch {entry.get('batch')} at sample {entry.get('sample')} inserted "
+                            f"{len(entry.get('inserted') or [])} and removed {entry.get('removed')} rows outside a "
+                            f"release (not held while the list decelerated)")
+
+
+def check_insert_exercise(hold, items, releases, samples, requested, phase_step, step, problems):
+    """The insert exercise: a requested top insert, held, and applied by one specific release that presents it."""
+    exercise = hold["insertExercise"]
+    if not isinstance(exercise, dict):
+        problems.append(f"{step} hold: no insert exercise")
+        return
+    request, count = exercise.get("request"), exercise.get("count")
+    if requested is not None:
+        matches = [entry for entry in requested if isinstance(entry, dict) and entry.get("step") == phase_step
+                   and entry.get("kind") == "insertExercise" and entry.get("request") == request
+                   and is_count(count) and entry.get("points") == count]
+        if len(matches) != 1:
+            problems.append(f"{step} hold: the insert exercise {exercise} is not exactly one insertExercise request "
+                            f"of step {phase_step} ({len(matches)} match)")
+    number, position = exercise.get("item"), exercise.get("release")
+    item = items.get(number) if is_count(number) else None
+    if item is None or item.get("kind") != "insert" or item.get("request") != request or item.get("count") != count:
+        problems.append(f"{step} hold: the insert exercise {exercise} is not a held top insert")
+        return
+    if not is_count(position) or position >= len(releases) or number not in item_numbers(releases[position]):
+        problems.append(f"{step} hold: the insert exercise item {number} is not applied by release {position}")
+        return
+    index = releases[position].get("sample")
+    if not is_count(index) or index >= len(samples) or request not in (samples[index].get("appliedRequests") or []):
+        problems.append(f"{step} hold: the insert exercise request {request} is not presented by its release")
 
 
 def check_exercise(hold, items, releases, samples, requested, phase_step, step, problems):
@@ -447,4 +534,6 @@ def check_hold(phase, step, problems, applied=None, requested=None):
             if travel > STOPPED_TRAVEL:
                 problems.append(f"{step} hold: the top anchor travelled {travel:.3f} pt after the release at sample "
                                 f"{release['sample']} (released while the list still moved)")
+    check_structure(hold, releases, applied, phase.get("stepIndex"), step, problems)
     check_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)
+    check_insert_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)

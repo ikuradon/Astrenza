@@ -78,6 +78,20 @@ struct MomentumLatchTests {
     #expect(latch.heldRows.isEmpty)
   }
 
+  @Test func latchHoldsInsertsOnlyDuringAMomentum() {
+    var latch = MomentumLatch()
+    #expect(!latch.holdsStructure, "no momentum yet")
+    _ = latch.poll(decelerating: true, tracking: true)
+    #expect(!latch.holdsStructure, "a drag is not a momentum")
+    _ = latch.poll(decelerating: true, tracking: false)
+    #expect(latch.holdsStructure)
+    _ = latch.poll(decelerating: false, tracking: false)
+    #expect(!latch.holdsStructure)
+    var perFrame = MomentumLatch(perFrame: true)
+    _ = perFrame.poll(decelerating: true, tracking: false)
+    #expect(perFrame.holdsStructure, "the per-frame mutant holds inserts for the whole momentum too")
+  }
+
   @Test func perFrameMutantHoldsOnlyTheBandAndReleasesWhenTheRowLeavesIt() {
     var latch = MomentumLatch(perFrame: true)
     _ = latch.poll(decelerating: true, tracking: false)
@@ -296,7 +310,7 @@ struct MomentumHoldTests {
 
 /// A list hold driven by the test: the collection controller's latch over a scripted scroll state.
 @MainActor
-private final class FakeHold: TimelineGrowthHold {
+final class FakeHold: TimelineGrowthHold {
   var latch: MomentumLatch
   var decelerating = false
   var tracking = false
@@ -308,6 +322,9 @@ private final class FakeHold: TimelineGrowthHold {
 
   func pollMomentum() -> GrowthHoldRelease? { latch.poll(decelerating: decelerating, tracking: tracking) }
   func holds(_ id: TimelineRowID) -> Bool { latch.holds(id) { band.contains(id) } }
+  /// `false`: the `insertsNotHeld` mutant's rule.
+  var holdsInserts = true
+  func holdsStructure() -> Bool { holdsInserts && latch.holdsStructure }
   var releasesPerFrame: Bool { latch.perFrame }
   var scrollState: GrowthHoldScrollState { GrowthHoldScrollState(decelerating: decelerating, tracking: tracking) }
 }

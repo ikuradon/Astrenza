@@ -27,6 +27,7 @@ struct ContainerSimulationTests {
     #expect(exercise.scripted > 0 && exercise.dragged > 0, "no scroll")
     #expect(exercise.holds.count == 2, "\(exercise.holds)")
     #expect(exercise.holds.first?.hasPrefix("stopped") == true && exercise.holds.last?.hasPrefix("touch") == true)
+    #expect(exercise.heldInsertRows > 0, "the fling's insert exercise was not held and released at the stop")
     #expect(exercise.farGrowth == 1, "no growth far above the screen before the drag back")
     #expect(exercise.restoreError != nil, "no restore measured")
   }
@@ -37,6 +38,7 @@ struct ContainerSimulationTests {
     (.partial, .anchorMoved),
     (.uncompensated, .anchorMoved),
     (.perFrameHold, .heightChangedWhileDecelerating),
+    (.insertsNotHeld, .structureChangedWhileDecelerating),
   ])
   func mutantIsCaught(_ mutant: CollectionTimelineMutant, by kind: SimulationViolation.Kind) {
     for seed in ContainerSimulationTests.mutantSeeds {
@@ -47,6 +49,17 @@ struct ContainerSimulationTests {
   }
 
   static let mutantSeeds: [UInt64] = [1, 2, 3]
+
+  /// The `insertsNotHeld` mutant (top inserts and gap loads applied mid-deceleration, the rule before decision
+  /// 0002) fails every seed: the fling's insert exercise applies while the list decelerates.
+  @Test(arguments: 1...20)
+  func insertsNotHeldFails(seed: Int) {
+    let result = ScenarioSimulation.run(seed: UInt64(seed), mutant: .insertsNotHeld)
+    print(result.summary)
+    #expect(
+      result.violations.contains { $0.kind == .structureChangedWhileDecelerating },
+      "mutant insertsNotHeld passed seed \(seed)")
+  }
 
   /// A jump that takes the pinned row off screen while the commanded scroll keeps it in view is caught: the
   /// uncompensated mutant (seed 1, no resolves, e00100 at +40 pt, a moving phase whose 1 pt scroll comes with

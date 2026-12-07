@@ -63,9 +63,9 @@ final class TimelineStore {
   /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
   @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
   /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Every change that
-  /// resizes a row and that it holds (growth resolves, growth and expand mutations) waits in the store and
-  /// applies, as one batch, in the first tick after the hold releases it. Every hold and release is logged in
-  /// `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
+  /// resizes a row or inserts or removes rows and that it holds (growth resolves, growth and expand mutations,
+  /// top inserts and gap loads) waits in the store and applies, as one batch, in the first tick after the hold
+  /// releases it. Every hold and release is logged in `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
   @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
     didSet { holdGeneration += 1 }
   }
@@ -235,7 +235,8 @@ final class TimelineStore {
   /// (`TimelineGrowthHold.pollMomentum()`); if so, everything it held applies in this batch. Growth the
   /// harness gate lets through (`growthGate`), and every other change that resizes a row (expand), that the
   /// list holds (`holds(_:)`) moves out of the resolve coalescer and the mutation queue into the held list,
-  /// where it is not offered to the gate again: the gate admitted it, the list only defers it.
+  /// where it is not offered to the gate again: the gate admitted it, the list only defers it. Held top inserts
+  /// and gap loads (`holdsStructure()`) apply in the release batch too, in hold order.
   func tick(now: Double) {
     currentTime = now
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
@@ -272,11 +273,11 @@ final class TimelineStore {
     return due
   }
 
-  /// Queued mutations; those that resize a row (growth, expand) and that the list holds move to the held list.
+  /// Queued mutations; those the list holds (resizes, top inserts, gap loads: `isHeld(by:)`) move to the held list.
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
     for queued in queuedMutations {
-      if let id = queued.mutation.resizedRow, let hold = growthHold, hold.holds(id) {
+      if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
       } else {
         due.append(queued)

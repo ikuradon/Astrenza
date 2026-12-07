@@ -1,6 +1,6 @@
-"""Fixtures for check_hold.py: a fling whose hold held growth and released it, in one presented batch, after
-the momentum passes; missing, inconsistent or violated hold evidence fails, including the review replays
-(run with `make test-scripts`)."""
+"""Fixtures for check_hold.py: a fling whose hold held growth and a top insert and released them, in one
+presented batch, after the momentum passes; missing, inconsistent or violated hold evidence fails, including the
+review replays and a top insert applied while the list decelerated (run with `make test-scripts`)."""
 import copy
 import importlib.util
 import os
@@ -13,6 +13,9 @@ spec.loader.exec_module(hold_module)
 
 RELEASE = 7
 EXERCISE_REQUEST = 11
+INSERT_REQUEST = 13
+# Rows the insert exercise inserts at the top (off screen above the anchor).
+INSERTED = ["i0001", "i0002"]
 
 
 def row(row_id, min_y, height=100):
@@ -29,28 +32,32 @@ def sample(index, min_y, released=False):
 
 
 def present(samples, index):
-    samples[index]["changedRows"] = [{"rawValue": "e00001"}, {"rawValue": "e00005"}]
-    samples[index]["appliedRequests"] = [EXERCISE_REQUEST]
+    samples[index]["changedRows"] = [{"rawValue": row} for row in ["e00001", "e00005"] + INSERTED]
+    samples[index]["appliedRequests"] = [EXERCISE_REQUEST, INSERT_REQUEST]
 
 
 def green_fling():
-    """A decelerating fling that comes to rest at sample 6; the hold exercise (+40 pt on e00001) and a held
-    resolve of the off-screen row e00005 are released in one batch presented by sample 7, then six samples
-    at rest."""
+    """A decelerating fling that comes to rest at sample 6; the hold exercise (+40 pt on e00001), a held
+    resolve of the off-screen row e00005 and the insert exercise (two rows at the top) are released in one batch
+    presented by sample 7, then six samples at rest."""
     positions = [400, 360, 330, 310, 300, 296, 295, 295, 295, 295, 295, 295, 295, 295]
     samples = [sample(index, y, released=index >= RELEASE) for index, y in enumerate(positions)]
     present(samples, RELEASE)
     hold = {
-        "held": 2, "released": 2, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
+        "held": 3, "released": 3, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
         "releaseSamples": [RELEASE], "releaseReasons": ["stopped"],
         "items": [{"item": 1, "row": "e00001", "kind": "growth", "points": 40, "request": EXERCISE_REQUEST},
-                  {"item": 2, "row": "e00005", "kind": "resolve", "points": 25}],
-        "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1, 2],
-                      "rows": ["e00001", "e00005"], "requests": [EXERCISE_REQUEST], "sample": RELEASE,
-                      "frame": RELEASE, "batch": {"sequence": 3, "rows": ["e00001", "e00005"],
-                                                  "requests": [EXERCISE_REQUEST]}}],
+                  {"item": 2, "row": "e00005", "kind": "resolve", "points": 25},
+                  {"item": 3, "row": "", "kind": "insert", "points": None, "count": 2, "request": INSERT_REQUEST}],
+        "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1, 2, 3],
+                      "rows": ["e00001", "e00005", ""], "requests": [EXERCISE_REQUEST, INSERT_REQUEST],
+                      "sample": RELEASE, "frame": RELEASE,
+                      "batch": {"sequence": 3, "rows": INSERTED + ["e00001", "e00005"],
+                                "requests": [EXERCISE_REQUEST, INSERT_REQUEST]}}],
         "pending": [],
         "exercise": {"request": EXERCISE_REQUEST, "row": "e00001", "points": 40, "item": 1, "release": 0},
+        "insertExercise": {"request": INSERT_REQUEST, "count": 2, "item": 3, "release": 0},
+        "structureWhileDecelerating": [],
         "waits": {"listStopped": True, "drained": True, "releaseSettled": True},
     }
     return {"stepIndex": 7, "kind": "fling", "status": "passed", "sampleCount": len(samples), "samples": samples,
@@ -63,15 +70,18 @@ def applied_log(phase=None):
     releases = hold.get("releases") if isinstance(hold, dict) else None
     release = releases[0] if isinstance(releases, list) and releases and isinstance(releases[0], dict) else {}
     at = release.get("sample", RELEASE)
-    return [{"batch": 3, "frame": at, "step": 7, "sample": at, "inserted": [], "removed": [],
-             "heightChanges": {"e00001": 40, "e00005": 25}, "scroll": 0, "requests": [EXERCISE_REQUEST]}]
+    return [{"batch": 3, "frame": at, "step": 7, "sample": at, "inserted": list(INSERTED), "removed": [],
+             "heightChanges": {"e00001": 40, "e00005": 25}, "scroll": 0,
+             "requests": [EXERCISE_REQUEST, INSERT_REQUEST]}]
 
 
 def requested_log():
-    """The seed's requested mutations: the hold exercise of step 7 and an unrelated growth of step 6."""
+    """The seed's requested mutations: the hold and insert exercises of step 7 and an unrelated growth of step 6."""
     return [{"step": 6, "offset": 0.2, "kind": "growth", "rowID": "e00002", "points": 40, "request": 10},
             {"step": 7, "offset": 0.4, "kind": "holdExercise", "rowID": "e00001", "points": 40,
-             "request": EXERCISE_REQUEST}]
+             "request": EXERCISE_REQUEST},
+            {"step": 7, "offset": 0.45, "kind": "insertExercise", "rowID": None, "points": 2,
+             "request": INSERT_REQUEST}]
 
 
 DEFAULT = object()
@@ -175,7 +185,7 @@ class CheckHoldTests(unittest.TestCase):
     # Counters against items.
 
     def test_counters_must_match_the_items(self):
-        self.fails(lambda phase: phase["hold"].update(held=3), "held count", "held 3")
+        self.fails(lambda phase: phase["hold"].update(held=4), "held count", "held 4")
         self.fails(lambda phase: phase["hold"].update(released=1), "released count", "released 1")
         self.fails(lambda phase: phase["hold"].update(pendingAtEnd=1), "pending count", "pendingAtEnd 1")
         self.fails(lambda phase: phase["hold"]["items"].pop(1), "a released item that was not held")
@@ -371,6 +381,107 @@ class CheckHoldTests(unittest.TestCase):
         change(phase)
         phase["samples"][0]["touching"] = True
         self.assertFalse(any("without a touch" in problem for problem in problems(phase)))
+
+    # Top inserts and gap loads (decision 0002 "Hold").
+
+    def test_insert_exercise_must_be_held_and_released(self):
+        self.fails(lambda phase: phase["hold"].update(insertExercise=None), "no insert exercise",
+                   "no insert exercise")
+        self.fails(lambda phase: phase["hold"]["insertExercise"].update(item=1), "tied to the growth",
+                   "not a held top insert")
+        self.fails(lambda phase: phase["hold"]["insertExercise"].update(count=3), "another count")
+        self.fails(lambda phase: phase["hold"]["insertExercise"].update(request=12), "another request")
+        self.fails(lambda phase: phase["hold"]["insertExercise"].update(release=1), "a release that does not exist",
+                   "not applied by release 1")
+        self.fails(lambda phase: phase["samples"][RELEASE].update(appliedRequests=[EXERCISE_REQUEST]),
+                   "insert request not presented", "not presented by its release")
+
+    def test_insert_exercise_must_be_requested(self):
+        without = [entry for entry in requested_log() if entry["kind"] != "insertExercise"]
+        found = problems(green_fling(), requested=without)
+        self.assertTrue(any("not exactly one insertExercise request" in problem for problem in found), found)
+        entries = requested_log()
+        entries[2]["points"] = 3
+        self.assertTrue(problems(green_fling(), requested=entries), "another requested count: accepted")
+
+    def test_release_batch_must_insert_the_held_rows(self):
+        log = applied_log()
+        log[0]["inserted"] = INSERTED[:1]
+        found = problems(green_fling(), log)
+        self.assertTrue(any("inserts 1 of 2 held rows" in problem for problem in found), found)
+
+    def mutant_fling(self, recorded):
+        """The insertsNotHeld mutant: the insert exercise applied at sample 3, mid-deceleration, in its own batch
+        (not held, so no insert item and no release of it); `recorded`: the harness noted that batch."""
+        phase = green_fling()
+        hold = phase["hold"]
+        hold.update(held=2, released=2, structureWhileDecelerating=[2] if recorded else [])
+        hold["items"].pop()
+        release = hold["releases"][0]
+        release.update(items=[1, 2], rows=["e00001", "e00005"], requests=[EXERCISE_REQUEST])
+        release["batch"].update(rows=["e00001", "e00005"], requests=[EXERCISE_REQUEST])
+        hold["insertExercise"].update(item=None, release=None)
+        phase["samples"][RELEASE]["changedRows"] = [{"rawValue": "e00001"}, {"rawValue": "e00005"}]
+        phase["samples"][RELEASE]["appliedRequests"] = [EXERCISE_REQUEST]
+        phase["samples"][3]["changedRows"] = [{"rawValue": row} for row in INSERTED]
+        phase["samples"][3]["appliedRequests"] = [INSERT_REQUEST]
+        log = applied_log(phase)
+        log[0].update(inserted=[], requests=[EXERCISE_REQUEST])
+        log.append({"batch": 2, "frame": 3, "step": 7, "sample": 3, "inserted": list(INSERTED), "removed": [],
+                    "heightChanges": {}, "scroll": 0, "requests": [INSERT_REQUEST]})
+        return phase, log
+
+    def test_mutant_insert_applied_while_decelerating_fails(self):
+        for recorded in (True, False):
+            phase, log = self.mutant_fling(recorded)
+            found = problems(phase, log)
+            self.assertTrue(any("rows outside a release" in problem for problem in found), f"{recorded}: {found}")
+            self.assertTrue(any("not a held top insert" in problem for problem in found), f"{recorded}: {found}")
+            self.assertEqual(any("removed rows while the list decelerated" in problem for problem in found), recorded,
+                             found)
+
+    def gap_fling(self):
+        """The green fling with a held gap load (gap-0 replaced by three rows) in the same release."""
+        phase = green_fling()
+        hold = phase["hold"]
+        hold.update(held=4, released=4)
+        hold["items"].append({"item": 4, "row": "gap-0", "kind": "gapLoad", "points": None, "count": 3,
+                              "request": 14})
+        release = hold["releases"][0]
+        release.update(items=[1, 2, 3, 4], rows=["e00001", "e00005", "", "gap-0"],
+                       requests=[EXERCISE_REQUEST, INSERT_REQUEST, 14])
+        filled = ["g0001", "g0002", "g0003"]
+        release["batch"].update(rows=release["batch"]["rows"] + filled + ["gap-0"],
+                                requests=[EXERCISE_REQUEST, INSERT_REQUEST, 14])
+        sample = phase["samples"][RELEASE]
+        sample["changedRows"] += [{"rawValue": row} for row in filled + ["gap-0"]]
+        sample["appliedRequests"].append(14)
+        log = applied_log(phase)
+        log[0].update(inserted=log[0]["inserted"] + filled, removed=["gap-0"],
+                      requests=[EXERCISE_REQUEST, INSERT_REQUEST, 14])
+        return phase, log
+
+    def test_held_gap_load_passes_and_must_remove_the_gap(self):
+        phase, log = self.gap_fling()
+        self.assertEqual(problems(phase, log), [])
+        log[0]["removed"] = []
+        phase["hold"]["releases"][0]["batch"]["rows"].remove("gap-0")
+        found = problems(phase, log)
+        self.assertTrue(any("does not apply its items" in problem for problem in found), found)
+
+    def test_structure_items_must_be_well_formed(self):
+        self.fails(lambda phase: phase["hold"]["items"][2].update(points=2), "an insert with points")
+        self.fails(lambda phase: phase["hold"]["items"][2].update(count=0), "an insert of no rows")
+        self.fails(lambda phase: phase["hold"]["items"][2].update(row="e00009"), "an insert with a row")
+        self.fails(lambda phase: phase["hold"]["items"][0].update(count=2), "a growth with a row count")
+        phase, log = self.gap_fling()
+        phase["hold"]["items"][3]["row"] = ""
+        self.assertTrue(problems(phase, log), "a gap load without its gap row: accepted")
+
+    def test_structure_while_decelerating_must_be_a_list(self):
+        self.fails(lambda phase: phase["hold"].update(structureWhileDecelerating=None), "no structure record")
+        self.fails(lambda phase: phase["hold"].update(structureWhileDecelerating=[5]), "a recorded batch",
+                   "while the list decelerated")
 
     def test_fixture_is_not_mutated(self):
         phase = green_fling()

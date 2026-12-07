@@ -1,18 +1,21 @@
 import TimelineSpikeKit
 import UIKit
 
-/// The momentum hold (plan 4.5 c, owner decisions): while the list decelerates after a fling, no row
-/// changes height. Resizing a row mid-deceleration makes the scroll view skip its next deceleration step (a
-/// one-frame stutter), on screen or off it (an off-screen row above the anchor shifts the content by its
-/// compensation). Every resizing change waits and applies, compensated, in the first frame after the
-/// momentum ends: growth resolves and growth or expand mutations in the store (one batch), and a Dynamic
-/// Type or width rebuild in the controller (`heldRebuild`, in the same tick, before the batch). Rows
-/// scrolled into view mid-fling show their pre-growth state until then.
+/// The momentum hold (plan 4.5 c, owner decisions; decision 0002 "Hold"): while the list decelerates after a
+/// fling, no row changes height and no row is inserted or removed. Resizing a row mid-deceleration makes the
+/// scroll view skip its next deceleration step (a one-frame stutter), on screen or off it (an off-screen row
+/// above the anchor shifts the content by its compensation). Every such change waits and applies, compensated,
+/// in the first frame after the momentum ends: growth resolves, growth or expand mutations, top inserts and
+/// gap loads in the store (one batch), and a Dynamic Type or width rebuild in the controller (`heldRebuild`,
+/// in the same tick, before the batch). Rows scrolled into view mid-fling show their pre-growth state until
+/// then; a fling that reaches the top stops at the rows it had, and held top inserts then apply above the
+/// anchor.
 ///
-/// Not held, because it changes no height a row was shown with: the first measurement of a row that comes
-/// within a screen of the viewport (`ensureMeasured()`), which replaces the layout's estimate before the row
-/// is on screen and only for rows never measured; measured rows are re-measured only while the list rests
-/// (`measureAhead()`).
+/// Not held (accepted by the owner, decision 0002): an older page appended below the last row (none exists in
+/// the spike), the "N new" count (no layout), and, because it changes no height a row was shown with, the
+/// first measurement of a row that comes within a screen of the viewport (`ensureMeasured()`), which replaces
+/// the layout's estimate before the row is on screen and only for rows never measured; measured rows are
+/// re-measured only while the list rests (`measureAhead()`).
 ///
 /// The decision is tied to the momentum, not to the frame: growth held once stays held until the
 /// momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold only rows within
@@ -49,6 +52,9 @@ struct MomentumLatch: Sendable, Equatable {
     heldRows.insert(id)
     return true
   }
+
+  /// Whether a top insert or gap load waits: during a momentum, always (the per-frame mutant too).
+  var holdsStructure: Bool { isActive }
 }
 
 extension CollectionTimelineController: TimelineGrowthHold {
@@ -77,6 +83,14 @@ extension CollectionTimelineController: TimelineGrowthHold {
   func holds(_ id: TimelineRowID) -> Bool {
     let held = momentum.holds(id) { isInHoldBand(id) }
     if held { log("hold", rows: [id]) }
+    return held
+  }
+
+  /// The `insertsNotHeld` mutant applies top inserts and gap loads mid-deceleration (the rule before decision
+  /// 0002).
+  func holdsStructure() -> Bool {
+    let held = mutant != .insertsNotHeld && momentum.holdsStructure
+    if held { log("holdStructure") }
     return held
   }
 

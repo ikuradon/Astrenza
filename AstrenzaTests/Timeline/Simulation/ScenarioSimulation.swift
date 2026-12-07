@@ -21,6 +21,8 @@ struct SimulationExercise: Equatable, Sendable {
   var dragged: Double = 0
   /// Momentum holds: why each ended and how many growth items it held.
   var holds: [String] = []
+  /// Rows of top inserts held during a momentum and applied in its release batch.
+  var heldInsertRows = 0
   /// Growth of a row more than two viewport heights above the screen before the drag back over it.
   var farGrowth = 0
   /// Restored row's offset error in the first laid-out frame (points), `nil` when not restored.
@@ -32,7 +34,8 @@ struct SimulationExercise: Equatable, Sendable {
       "growth above \(growthAbove) below \(growthBelow), inserts \(topInsertedRows), gap \(gapRowsInserted), "
       + "expand \(ContainerSimulation.format(expandGrowth)), dynamicType \(dynamicTypeChanges), muted \(mutedRows), "
       + "scripted \(ContainerSimulation.format(scripted)), drag \(ContainerSimulation.format(dragged)), "
-      + "holds [\(holds.joined(separator: ", "))], far growth \(farGrowth), restore error \(restore)"
+      + "holds [\(holds.joined(separator: ", "))], held inserts \(heldInsertRows), far growth \(farGrowth), "
+      + "restore error \(restore)"
   }
 }
 

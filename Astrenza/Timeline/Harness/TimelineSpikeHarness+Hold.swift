@@ -33,9 +33,15 @@ extension TimelineSpikeHarness {
   func startHoldRecording(_ store: TimelineStore) -> HoldRecorder {
     let recorder = HoldRecorder(store: store)
     holdRecorder = recorder
-    recorder.observer = store.addApplyObserver { [weak self] batch in
+    recorder.observer = store.addApplyObserver { [weak self, recorder] batch in
       guard let self else { return }
       self.noteHoldBatch(batch, sequence: self.batchSequence)
+      // Rows inserted or removed while the list decelerates: the hold did not hold a top insert or gap load.
+      if !recorder.isClosed, !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty,
+        store.growthHold?.isDecelerating == true
+      {
+        recorder.structureWhileDecelerating.append(self.batchSequence)
+      }
     }
     store.onHoldRelease = { [weak self, recorder] release in
       guard let self, self.probe.isPhaseActive, !recorder.isClosed else { return }
@@ -66,12 +72,14 @@ extension TimelineSpikeHarness {
   /// The step's hold exercise (`ScenarioStep.holdExercise`): one growth of a visible row during the
   /// deceleration, gated like the fling's other injected growth. The phase requires that the list held it,
   /// that one release in the phase applied it in a presented batch, and that a sample presented it; without
-  /// that the phase is inconclusive (never a pass), with the usual interaction attempts.
+  /// that the phase is inconclusive (never a pass), with the usual interaction attempts. The step's insert
+  /// exercise (`insertExercise`) is added the same way (`insertExerciseAction`).
   func holdExerciseActions(_ step: ScenarioStep, workload: PhaseWorkload, recorder: HoldRecorder) -> TimedActions {
     let store = recorder.store
     var actions = TimedActions()
-    guard let exercise = step.holdExercise else { return actions }
     actions.gate = { [weak self] in self?.growthWindowOpen?() ?? true }
+    if let insert = step.insertExercise { insertExerciseAction(insert, step, workload, recorder, into: &actions) }
+    guard let exercise = step.holdExercise else { return actions }
     workload.require("hold exercise: growth of a visible row held during the deceleration and released in the phase") {
       [recorder] record in
       guard let request = recorder.exerciseRequest, let row = recorder.exerciseRow,
@@ -99,6 +107,39 @@ extension TimelineSpikeHarness {
           points: exercise.points, request: request))
     }
     return actions
+  }
+
+  /// The insert exercise: a top insert during the deceleration, enqueued when the fling's growth gate is open.
+  /// The phase requires that the list held it and that one release in the phase applied it (its rows inserted
+  /// in a presented batch); without that the phase is inconclusive. A top insert applied while the list
+  /// decelerated fails the phase (`holdStructureWhileDecelerating`).
+  private func insertExerciseAction(
+    _ insert: TopInsert, _ step: ScenarioStep, _ workload: PhaseWorkload, _ recorder: HoldRecorder,
+    into actions: inout TimedActions
+  ) {
+    let store = recorder.store
+    workload.require(
+      "insert exercise: top insert held during the deceleration and released in the phase"
+    ) { [recorder] record in
+      guard let request = recorder.insertRequest, let release = recorder.evidence?.insertExercise?.release,
+        let batch = recorder.evidence?.releases[release].batch
+      else { return false }
+      let applied = workload.applied.contains { entry in
+        entry.batch == batch.sequence && entry.requests.contains(request) && entry.inserted.count >= insert.count
+      }
+      return applied && Self.presented(request, in: record)
+    }
+    actions.add(at: insert.offset, gated: true) { [weak self] in
+      guard let self else { return }
+      let request = self.makeRequestID()
+      store.enqueue(.insertAtTop(count: insert.count), request: request)
+      self.mutationLog.append(SpikeMutationRecord(kind: .insertAtTop, count: insert.count))
+      (recorder.insertRequest, recorder.insertCount) = (request, insert.count)
+      workload.request(
+        SpikeRequestedMutation(
+          step: step.index, offset: insert.offset, kind: "insertExercise", rowID: nil, points: Double(insert.count),
+          request: request))
+    }
   }
 
   /// After the fling's motion ended: waits (bounded) for the list to stop decelerating, for its held growth to
@@ -143,6 +184,11 @@ final class HoldRecorder {
   var exerciseRequest: Int?
   var exerciseRow: TimelineRowID?
   var exercisePoints: Double?
+  /// The insert exercise's tagged top insert.
+  var insertRequest: Int?
+  var insertCount: Int?
+  /// Sequences of batches that inserted or removed rows while the list decelerated.
+  var structureWhileDecelerating: [Int] = []
   /// The store apply observer that notes release batches.
   var observer: Int?
   private(set) var evidence: SpikeHoldEvidence?
@@ -162,6 +208,13 @@ final class HoldRecorder {
       SpikeHoldRelease(release, presentation: presentations[release.time], batch: batches[release.time])
     }
     var evidence = SpikeHoldEvidence(items: items, releases: releases, pending: store.heldItems, waits: waits)
+    evidence.structureWhileDecelerating = structureWhileDecelerating
+    if let request = insertRequest, let count = insertCount {
+      let item = items.first { $0.request == request }?.item
+      evidence.insertExercise = SpikeInsertExercise(
+        request: request, count: count, item: item,
+        release: item.flatMap { item in releases.firstIndex { $0.items.contains(item) } })
+    }
     if let request = exerciseRequest, let row = exerciseRow, let points = exercisePoints {
       let item = items.first { $0.request == request }?.item
       evidence.exercise = SpikeHoldExercise(
@@ -171,164 +224,4 @@ final class HoldRecorder {
     self.evidence = evidence
     workload.failures += evidence.failures(label: label)
   }
-}
-
-/// Fling: the momentum hold's events in one phase (plan 4.5 c), taken when the probe closed the phase. Items
-/// are held changes of one row each (a growth resolve, a growth or expand mutation), so background resolves
-/// count. The phase fails when an item was released while the list decelerated, was still held at the
-/// phase's last sample, or a release was not presented in the phase, or when a wait before the closure timed
-/// out (`SpikeHoldFailure`); `scripts/check_hold.py` re-derives the verdict from this record and the samples.
-struct SpikeHoldEvidence: Codable, Sendable, Equatable {
-  /// Items held during the phase (`items.count`).
-  var held = 0
-  /// Items released during the phase (the items of `releases`).
-  var released = 0
-  /// Of those, released while the list was decelerating with no finger on it.
-  var releasedWhileDecelerating = 0
-  /// Items still held when the probe closed the phase (`pending.count`).
-  var pendingAtEnd = 0
-  /// Per release: the sample that presented it (-1 when none did) and why the list released it
-  /// (`GrowthHoldRelease`: stopped, touch; perFrame only for the mutant, detached when the list went away).
-  var releaseSamples: [Int] = []
-  var releaseReasons: [String] = []
-  /// Every item held in the phase.
-  var items: [SpikeHeldItem] = []
-  /// Every release in the phase, in order.
-  var releases: [SpikeHoldRelease] = []
-  /// Numbers of the items still held at the closure.
-  var pending: [Int] = []
-  /// The phase's hold exercise and the release (index into `releases`) that applied it.
-  var exercise: SpikeHoldExercise?
-  var waits = HoldWaits()
-
-  init(items: [SpikeHeldItem], releases: [SpikeHoldRelease], pending: [Int], waits: HoldWaits) {
-    self.items = items
-    self.releases = releases
-    self.pending = pending
-    self.waits = waits
-    held = items.count
-    released = releases.reduce(0) { $0 + $1.items.count }
-    releasedWhileDecelerating = releases.filter { $0.decelerating && !$0.tracking }.reduce(0) { $0 + $1.items.count }
-    pendingAtEnd = pending.count
-    releaseSamples = releases.map { $0.sample ?? -1 }
-    releaseReasons = releases.map(\.reason)
-  }
-
-  /// The phase's failures on this evidence.
-  func failures(label: String) -> [String] {
-    var failures: [String] = []
-    if !waits.listStopped {
-      failures.append(
-        "\(label): \(SpikeHoldFailure.holdListNotStopped.rawValue)(the list still decelerated "
-          + "\(TimelineSpikeHarness.holdStopTimeout) s after the fling's motion ended)")
-    }
-    if releasedWhileDecelerating > 0 {
-      failures.append(
-        "\(label): \(SpikeHoldFailure.holdReleasedWhileDecelerating.rawValue)(items: \(releasedWhileDecelerating), "
-          + "releases at samples \(releaseSamples) \(releaseReasons))")
-    }
-    if pendingAtEnd > 0 || !waits.drained {
-      failures.append(
-        "\(label): \(SpikeHoldFailure.holdNotDrained.rawValue)(pending: \(pendingAtEnd), list stopped: "
-          + "\(waits.listStopped))")
-    }
-    let unpresented = releases.filter { $0.sample == nil || $0.batch == nil }
-    if !unpresented.isEmpty {
-      failures.append(
-        "\(label): \(SpikeHoldFailure.holdReleaseNotPresented.rawValue)(\(unpresented.count) of \(releases.count) "
-          + "releases without a presenting sample or batch)")
-    }
-    if !waits.releaseSettled {
-      failures.append(
-        "\(label): \(SpikeHoldFailure.holdReleaseNotSettled.rawValue)(the release's commits were not sampled "
-          + "within \(TimelineSpikeHarness.holdSettleTimeout) s)")
-    }
-    return failures
-  }
-}
-
-/// One held change.
-struct SpikeHeldItem: Codable, Sendable, Equatable {
-  /// Number of the item in the store's hold log (`GrowthHoldLog.Item.item`).
-  let item: Int
-  let row: String
-  /// resolve, growth or expand.
-  let kind: String
-  /// Announced growth in points (`nil` for expand).
-  let points: Double?
-  let request: Int?
-
-  init(_ item: GrowthHoldLog.Item) {
-    self.item = item.item
-    row = item.rowID.rawValue
-    kind = item.kind.rawValue
-    points = item.points
-    request = item.request
-  }
-}
-
-/// One release: why, the list's scroll state at that moment, the items it applied, the batch that applied
-/// them and the sample that presented it.
-struct SpikeHoldRelease: Codable, Sendable, Equatable {
-  /// The sample that presents the release (`frame`: the UI update the batch was applied in).
-  struct Presentation: Codable, Sendable, Equatable {
-    let sample: Int
-    let frame: Int
-  }
-
-  /// The applied batch: its sequence number in the seed (`SpikeAppliedMutation.batch`), the rows whose layout
-  /// it changed, and its tagged requests.
-  struct Batch: Codable, Sendable, Equatable {
-    let sequence: Int
-    let rows: [String]
-    let requests: [Int]
-  }
-
-  let reason: String
-  /// Captured when the list released the items.
-  let decelerating: Bool
-  let tracking: Bool
-  let items: [Int]
-  /// Rows of the released items, in item order.
-  let rows: [String]
-  let requests: [Int]
-  let sample: Int?
-  let frame: Int?
-  let batch: Batch?
-
-  init(_ release: GrowthHoldLog.Release, presentation: Presentation?, batch: Batch?) {
-    reason = release.reason.rawValue
-    decelerating = release.state.decelerating
-    tracking = release.state.tracking
-    items = release.items
-    rows = release.rowIDs.map(\.rawValue)
-    requests = release.requests
-    sample = presentation?.sample
-    frame = presentation?.frame
-    self.batch = batch
-  }
-}
-
-/// The phase's hold exercise: the tagged growth, the item the list held for it, and the release that applied it.
-struct SpikeHoldExercise: Codable, Sendable, Equatable {
-  let request: Int
-  let row: String
-  let points: Double
-  let item: Int?
-  /// Index into `SpikeHoldEvidence.releases`.
-  let release: Int?
-}
-
-/// Why a fling phase failed on its hold evidence.
-enum SpikeHoldFailure: String, Sendable {
-  /// Held growth was applied while the list still decelerated (the hold did not last the momentum).
-  case holdReleasedWhileDecelerating
-  /// Held growth was still pending when the phase closed, 2 s after the list stopped.
-  case holdNotDrained
-  /// The list did not stop decelerating within 5 s after the fling's motion ended.
-  case holdListNotStopped
-  /// A release was not presented by a sample of the phase or not applied by a recorded batch.
-  case holdReleaseNotPresented
-  /// The release's commits were not sampled within 1 s.
-  case holdReleaseNotSettled
 }
