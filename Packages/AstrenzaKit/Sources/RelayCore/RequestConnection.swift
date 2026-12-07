@@ -40,6 +40,7 @@ extension RequestMachine {
           // A live request is sent again on the next connection.
           subscriptions[subscription.id]?.phase = .queued(notBefore: nil)
           subscriptions[subscription.id]?.eoseReceived = false
+          subscriptions[subscription.id]?.idleTimedOut = false
           subscriptions[subscription.id]?.authReplayed = false
         } else {
           end(subscription.id, .interrupted, &commands)

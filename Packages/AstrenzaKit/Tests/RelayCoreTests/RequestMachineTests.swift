@@ -139,6 +139,22 @@ struct RequestMachineTests {
     #expect(timeout.contains(.caughtUp(RequestID("live"), .timedOut)))
     #expect(RequestHarness.sent(timeout).isEmpty)
     #expect(harness.machine.activeCount == 1)
+    // Events after the timeout do not start another one, and the relay's late EOSE still counts.
+    harness.receive(.event(subscriptionID: "rc-s1", event: Self.note))
+    #expect(!harness.advance(to: .seconds(30)).contains(.caughtUp(RequestID("live"), .timedOut)))
+    let late = harness.receive(.eose(subscriptionID: "rc-s1", hints: nil))
+    #expect(late.contains(.caughtUp(RequestID("live"), .eose(hints: nil))))
+    #expect(harness.receive(.eose(subscriptionID: "rc-s1", hints: nil)).isEmpty)
+  }
+
+  @Test func negentropyRequestsAreRefusedUntilM2c() {
+    var harness = RequestHarness()
+    let output = harness.send(
+      .submit(RequestSpec(id: RequestID("neg"), mode: .fetch, operation: .negentropy, filters: [Self.notes])))
+    #expect(RequestHarness.sent(output).isEmpty)
+    #expect(
+      RequestHarness.finished(output)[RequestID("neg")]
+        == RequestOutcome(ends: [.refused("NIP-77 negentropy is not served before M2c")]))
   }
 
   @Test func eventsOutsideTheFilterAreDropped() {

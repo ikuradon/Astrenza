@@ -29,7 +29,7 @@ extension RequestMachine {
       return
     }
     subscriptions[id]?.answered = true
-    if !subscription.eoseReceived {
+    if !subscription.eoseReceived, !subscription.idleTimedOut {
       // Relay progress restarts the idle timeout.
       commands.append(.schedule(.eoseIdle(subscriptionID: id), at: now + config.eoseIdleTimeout))
     }
@@ -73,6 +73,7 @@ extension RequestMachine {
     // The relay closed it: the slot is free from here on.
     subscriptions[id]?.phase = .queued(notBefore: nil)
     subscriptions[id]?.eoseReceived = false
+    subscriptions[id]?.idleTimedOut = false
     switch reason.prefix {
     case .authRequired:
       if subscription.authReplayed {

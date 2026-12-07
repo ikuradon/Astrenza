@@ -22,6 +22,8 @@ public struct RequestMachine: Hashable, Sendable {
     var sequence: Int
     var phase: Phase
     var eoseReceived = false
+    /// A stream passed its EOSE idle timeout (reported partial); its real EOSE may still come.
+    var idleTimedOut = false
     var answered = false
     var authReplayed = false
     var concurrencyRefusals = 0
@@ -123,6 +125,12 @@ public struct RequestMachine: Hashable, Sendable {
   private mutating func submit(_ spec: RequestSpec, _ commands: inout [RequestCommand]) {
     guard !closedForGood else {
       commands.append(.finished(spec.id, RequestOutcome(ends: [.interrupted])))
+      return
+    }
+    guard spec.operation != .negentropy else {
+      // NIP-77 sessions are not plain REQs; they arrive in M2c.
+      commands.append(
+        .finished(spec.id, RequestOutcome(ends: [.refused("NIP-77 negentropy is not served before M2c")])))
       return
     }
     let chunks: [[Filter]]
@@ -249,7 +257,7 @@ public struct RequestMachine: Hashable, Sendable {
         return
       }
       if subscription.mode == .stream, subscription.operation == .req {
-        subscriptions[id]?.eoseReceived = true
+        subscriptions[id]?.idleTimedOut = true
         commands.append(.caughtUp(subscription.request, .timedOut))
       } else {
         if subscription.operation != .count { commands.append(.send(.close(subscriptionID: id))) }
