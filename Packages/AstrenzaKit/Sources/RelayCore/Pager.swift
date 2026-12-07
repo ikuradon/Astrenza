@@ -1,0 +1,205 @@
+import NostrKit
+
+/// A time range of one relay and filter shape that the relay is known to have sent completely, both ends inclusive
+/// (`created_at` seconds).
+public struct CoverageInterval: Hashable, Sendable, CustomStringConvertible {
+  public let relay: RelayURL
+  public let shape: FilterShape
+  public let since: Int64
+  public let until: Int64
+
+  public init(relay: RelayURL, shape: FilterShape, since: Int64, until: Int64) {
+    self.relay = relay
+    self.shape = shape
+    self.since = since
+    self.until = until
+  }
+
+  public var description: String { "\(relay) \(shape) [\(since), \(until)]" }
+}
+
+/// Why a relay's paging stopped before the range was complete. Everything fetched so far stays partial.
+public enum PagerStall: Hashable, Sendable {
+  /// The relay wants AUTH (a refusal or a NIP-67 `auth` hint).
+  case auth
+  /// The connection went away.
+  case unreachable
+  /// The relay did not answer within the EOSE idle timeout.
+  case silent
+  /// The relay closed or refused the request.
+  case refused(String)
+  /// This second may hold more events than the relay returns in one page: paging cannot get past it.
+  case saturatedSecond(Int64)
+  /// The relay said `more` but a request brought nothing new.
+  case relayHasMore
+  /// The page budget ran out.
+  case pageBudget
+}
+
+public enum PagerStatus: Hashable, Sendable {
+  case idle
+  case paging
+  case done
+  case stalled(PagerStall)
+}
+
+/// Pages one filter back in time on one relay and decides when the range is complete (decision 0002, "Completeness"):
+///
+/// - Pages use `until` = the oldest `created_at` received, inclusive, and deduplicate by id, so events in the boundary
+///   second are neither lost nor fetched forever.
+/// - Complete only on a NIP-67 `finish` hint, or when a page brings nothing new and a follow-up with `until` =
+///   oldest − 1 returns nothing. `more` and `auth` hints never complete. A timeout, CLOSED or a lost connection never
+///   completes. Completion is decided on EOSE only.
+/// - A boundary page that returns as many events as the relay's page cap, all already seen, means that second may hold
+///   more than the relay returns: the range stays partial and the second is reported. The cap is the requested limit,
+///   lowered whenever a page is shown to have been cut short (a later request brought older events it should have
+///   held), which catches relays that silently return fewer than `limit`.
+public struct PagerMachine: Hashable, Sendable {
+  public enum Input: Hashable, Sendable {
+    case start
+    /// The events of the last fetch (in arrival order) and how it ended.
+    case page([Event], RequestOutcome)
+  }
+
+  public enum Command: Hashable, Sendable {
+    case fetch(Filter)
+    case completed(CoverageInterval)
+    case stalled(PagerStall)
+  }
+
+  enum Waiting: Hashable, Sendable {
+    case none
+    case page(until: Int64)
+    case confirm(boundary: Int64, boundaryCount: Int)
+  }
+
+  public let relay: RelayURL
+  public let filter: Filter
+  public let upper: Int64
+  public let pageLimit: Int
+  public let maxPages: Int
+  public private(set) var status: PagerStatus = .idle
+  public private(set) var seen: Set<EventID> = []
+  public private(set) var oldest: Int64?
+  /// The most events the relay is believed to return in one page.
+  public private(set) var capEstimate: Int
+  public private(set) var saturatedSeconds: Set<Int64> = []
+  public private(set) var pagesSent = 0
+  private var waiting = Waiting.none
+  /// Count of the previous page that brought new events, kept to detect a cut-short page.
+  private var previousCount: Int?
+
+  /// `filter` gives authors, kinds and an optional `since`; its `until` and `limit` are replaced.
+  public init(relay: RelayURL, filter: Filter, until upper: Int64, pageLimit: Int, maxPages: Int = 100) {
+    self.relay = relay
+    var base = filter.normalized
+    base.until = nil
+    base.limit = nil
+    self.filter = base
+    self.upper = upper
+    self.pageLimit = pageLimit
+    self.maxPages = maxPages
+    capEstimate = pageLimit
+  }
+
+  private var since: Int64 { filter.since ?? 0 }
+
+  public mutating func handle(_ input: Input) -> [Command] {
+    switch input {
+    case .start:
+      guard status == .idle else { return [] }
+      status = .paging
+      return request(until: upper, waiting: .page(until: upper))
+    case .page(let events, let outcome):
+      guard status == .paging, waiting != .none else { return [] }
+      let current = waiting
+      waiting = .none
+      if let reason = Self.stallReason(for: outcome) { return stall(reason) }
+      return received(events, outcome: outcome, after: current)
+    }
+  }
+
+  private mutating func received(_ events: [Event], outcome: RequestOutcome, after current: Waiting) -> [Command] {
+    let limitUntil: Int64 =
+      switch current {
+      case .page(let until): until
+      case .confirm(let boundary, _): boundary - 1
+      case .none: upper
+      }
+    let inRange = events.filter { $0.createdAt >= since && $0.createdAt <= limitUntil }
+    let count = Set(inRange.map(\.id)).count
+    let fresh = inRange.filter { seen.insert($0.id).inserted }
+    if !fresh.isEmpty { learnCap(after: current) }
+    if let freshOldest = fresh.map(\.createdAt).min() { oldest = min(oldest ?? freshOldest, freshOldest) }
+    if outcome.allFinish { return finish() }
+    if !fresh.isEmpty {
+      previousCount = count
+      return next(until: oldest ?? limitUntil)
+    }
+    return nothingNew(count: count, hints: outcome.hints, after: current)
+  }
+
+  /// New events arrived that an earlier page could have held: that page was cut short.
+  private mutating func learnCap(after current: Waiting) {
+    if let previousCount, previousCount < capEstimate { capEstimate = previousCount }
+    if case .confirm(let boundary, let boundaryCount) = current {
+      // Older events exist although the boundary page returned only its own second: it was capped there.
+      capEstimate = min(capEstimate, boundaryCount)
+      saturatedSeconds.insert(boundary)
+    }
+  }
+
+  private mutating func nothingNew(count: Int, hints: Set<EOSEHint>, after current: Waiting) -> [Command] {
+    if hints.contains(.auth) { return stall(.auth) }
+    if hints.contains(.more) { return stall(.relayHasMore) }
+    guard case .page(let until) = current else { return finish() }
+    let boundary = oldest ?? until
+    if count > 0, count >= capEstimate {
+      saturatedSeconds.insert(boundary)
+      return stall(.saturatedSecond(boundary))
+    }
+    guard boundary > since else { return finish() }
+    return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
+  }
+
+  private mutating func next(until: Int64) -> [Command] {
+    guard pagesSent < maxPages else { return stall(.pageBudget) }
+    return request(until: until, waiting: .page(until: until))
+  }
+
+  private mutating func request(until: Int64, waiting next: Waiting) -> [Command] {
+    pagesSent += 1
+    waiting = next
+    var page = filter
+    page.until = until
+    page.limit = pageLimit
+    return [.fetch(page)]
+  }
+
+  private mutating func finish() -> [Command] {
+    if let second = saturatedSeconds.max() { return stall(.saturatedSecond(second)) }
+    status = .done
+    return [.completed(CoverageInterval(relay: relay, shape: filter.shape, since: since, until: upper))]
+  }
+
+  private mutating func stall(_ reason: PagerStall) -> [Command] {
+    status = .stalled(reason)
+    return [.stalled(reason)]
+  }
+
+  /// Ends that are not EOSE stop paging; none of them proves anything complete.
+  static func stallReason(for outcome: RequestOutcome) -> PagerStall? {
+    for end in outcome.ends {
+      switch end {
+      case .eose: continue
+      case .timedOut: return .silent
+      case .interrupted: return .unreachable
+      case .closed(let reason): return reason.prefix == .authRequired ? .auth : .refused(reason.raw)
+      case .refused(let text): return text.lowercased().contains("auth") ? .auth : .refused(text)
+      case .cancelled: return .refused("cancelled")
+      case .counted: return .refused("unexpected COUNT answer")
+      }
+    }
+    return outcome.ends.isEmpty ? .refused("no answer") : nil
+  }
+}
