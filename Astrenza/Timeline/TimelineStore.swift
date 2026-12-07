@@ -54,8 +54,9 @@ final class TimelineStore {
   private(set) var newPostsCount = 0
   /// Current reading position, reported by the list implementation.
   var readingAnchor: TimelineAnchor?
-  /// Anchor to restore before the first frame (relaunch). Cleared by `didRestore()`.
+  /// Anchor to restore before the first frame (relaunch, or a setup jump). Cleared by `didRestore()`.
   private(set) var pendingRestore: TimelineAnchor?
+  private(set) var pendingRestoreHolds = false  // A relaunch: the restored row stays put until the user acts.
   /// Visible region and ruler in window coordinates, measured by `TimelineListView`.
   var viewport = TimelineViewport.zero
 
@@ -199,13 +200,12 @@ final class TimelineStore {
     newPostsCount = 0
   }
 
-  func requestRestore(_ anchor: TimelineAnchor) {
-    pendingRestore = anchor
+  /// `holdsPosition`: a relaunch restore (the saved row stays put until the user acts); false for a jump.
+  func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
+    (pendingRestore, pendingRestoreHolds) = (anchor, holdsPosition)
   }
 
-  func didRestore() {
-    pendingRestore = nil
-  }
+  func didRestore() { pendingRestore = nil }
 
   var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
 

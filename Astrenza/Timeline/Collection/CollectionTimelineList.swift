@@ -53,8 +53,8 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld`. Without the argument the
-/// implementation is unchanged.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick`.
+/// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
   case late
@@ -72,12 +72,15 @@ enum CollectionTimelineMutant: String, Sendable {
   /// Top inserts and gap loads are not held while the list decelerates: they apply, compensated,
   /// mid-deceleration (the rule before decision 0002).
   case insertsNotHeld
+  /// The container's top anchor pick (`currentReference()`) returns the row two below rule R6's: changes are
+  /// compensated against the wrong row, so the R6 anchor moves by every change between the two.
+  case wrongPick
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld: nil
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick: nil
     }
   }
 

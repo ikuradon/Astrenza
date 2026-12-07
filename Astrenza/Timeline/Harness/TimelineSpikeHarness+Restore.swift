@@ -76,7 +76,7 @@ extension TimelineSpikeHarness {
     store.acknowledgeNewPosts()
     store.growthGate = { _ in false }
     if let persisted = store.loadPersistedAnchor() {
-      store.requestRestore(persisted)
+      store.requestRestore(persisted, holdsPosition: true)
     } else {
       updateSeed { $0.setupError = "the implementation persisted no reading anchor" }
     }

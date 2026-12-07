@@ -205,7 +205,7 @@ final class ScenarioSimulation {
   /// Unmeasured jump: places `anchor` through the controller's restore path, then lets the list settle.
   func jump(to anchor: TimelineAnchor, settle: Int) {
     sim.beginSetup("jump to \(anchor.rowID.rawValue)")
-    sim.store.requestRestore(anchor)
+    sim.store.requestRestore(anchor, holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(settle)
   }

@@ -96,7 +96,7 @@ final class ContainerSimulation {
     store = TimelineStore(seed: seed, timeScale: 1, persistenceScope: "simulation")
     store.tick(now: time)
     prepare(store)
-    if let anchor { store.requestRestore(anchor) }
+    if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
       store: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum

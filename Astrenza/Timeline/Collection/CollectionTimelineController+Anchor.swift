@@ -42,8 +42,9 @@ extension CollectionTimelineController {
     }
     guard
       let picked = AnchorPicker.topAnchor(rows: rows, rulerY: Double(ruler), bottomY: Double(bottom)),
-      let pickedIndex = indexByID[picked.frame.rowID]
+      var pickedIndex = indexByID[picked.frame.rowID]
     else { return nil }
+    if mutant == .wrongPick { pickedIndex = min(pickedIndex + 2, ids.count - 1) }
     return Reference(id: ids[pickedIndex], offset: layout.top(of: pickedIndex) - ruler)
   }
 
@@ -102,7 +103,7 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld:
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -277,8 +278,9 @@ extension CollectionTimelineController {
     let height = heightCache.measure(row)
     layout.updateHeights([index: height])
     layout.commitHeightChanges(offsetAdjustment: 0)
-    // From here on the restored row is the compensation reference (measuring around it included).
-    restoredReference = Reference(id: anchor.rowID, offset: anchor.offset)
+    // A relaunch restore: from here on the restored row is the compensation reference (measuring around it
+    // included). A jump (setup, or a future "jump to post") holds nothing: rule R6 picks the reference.
+    restoredReference = store.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
     let place = {
       self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
     }

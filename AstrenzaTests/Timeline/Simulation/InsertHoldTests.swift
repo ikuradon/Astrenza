@@ -21,7 +21,7 @@ struct InsertHoldTests {
     let store = sim.store
     let gap = try #require(store.gapID)
     let survivor = try #require(store.index(of: gap).map { store.rows[$0 + 1].id })
-    store.requestRestore(TimelineAnchor(rowID: survivor, offset: 200))
+    store.requestRestore(TimelineAnchor(rowID: survivor, offset: 200), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(10)
     let rowCount = store.rows.count
@@ -59,7 +59,7 @@ struct InsertHoldTests {
     defer { sim.tearDown() }
     let store = sim.store
     let first = store.rows[0].id
-    store.requestRestore(TimelineAnchor(rowID: store.rows[3].id, offset: 0))
+    store.requestRestore(TimelineAnchor(rowID: store.rows[3].id, offset: 0), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(10)
     let collectionView = sim.collectionView

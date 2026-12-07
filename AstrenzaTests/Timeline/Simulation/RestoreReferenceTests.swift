@@ -75,7 +75,7 @@ struct RestoreReferenceTests {
   /// A simulation restored to e00100 at the saved offset, settled; e00100 is 150 pt (unresolved).
   private static func restore() -> ContainerSimulation {
     let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
-    sim.store.requestRestore(TimelineAnchor(rowID: restored, offset: savedOffset))
+    sim.store.requestRestore(TimelineAnchor(rowID: restored, offset: savedOffset), holdsPosition: true)
     sim.controller.applyPendingRestore()
     sim.idle(10)
     #expect(abs(height(restored, in: sim) - 150) < 1e-6, "the restored row is not 150 pt: \(sim.state())")

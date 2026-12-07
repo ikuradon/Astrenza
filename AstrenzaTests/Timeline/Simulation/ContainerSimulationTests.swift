@@ -50,6 +50,26 @@ struct ContainerSimulationTests {
 
   static let mutantSeeds: [UInt64] = [1, 2, 3]
 
+  /// The static phases exercise the container's own R6 pick (`currentReference()`): with the pick broken (the
+  /// `wrongPick` mutant, two rows below R6's), the Dynamic Type change moves the R6 anchor in every seed tried,
+  /// a resolve or an expansion does too (whichever lands between the two rows), and the static phases record
+  /// at least 100 violations per seed. A setup jump holds no restored reference that would stand in for the
+  /// pick (only a relaunch restore does); with one, the static phases passed with the pick broken.
+  @Test func brokenPickFailsTheStaticPhases() {
+    for seed in ContainerSimulationTests.mutantSeeds {
+      let result = ScenarioSimulation.run(seed: seed, mutant: .wrongPick)
+      print(result.summary)
+      let phases = result.violations.filter { $0.kind == .anchorMoved }.map(\.phase)
+      func failed(_ names: String...) -> Bool { phases.contains { phase in names.contains { phase.hasSuffix($0) } } }
+      #expect(failed("dynamicType"), "seed \(seed): the broken pick passed dynamicType")
+      #expect(failed("resolves", "expandBelowAnchor"), "seed \(seed): the broken pick passed resolves and expand")
+      let staticCount = phases.filter { phase in
+        ["resolves", "expandBelowAnchor", "dynamicType"].contains { phase.hasSuffix($0) }
+      }.count
+      #expect(staticCount >= 100, "seed \(seed): \(staticCount) static-phase violations with the broken pick")
+    }
+  }
+
   /// The `insertsNotHeld` mutant (top inserts and gap loads applied mid-deceleration, the rule before decision
   /// 0002) fails every seed: the fling's insert exercise applies while the list decelerates.
   @Test(arguments: 1...20)
@@ -72,7 +92,7 @@ struct ContainerSimulationTests {
     let store = sim.store
     store.resolvesEnabled = false
     let pinned = TimelineRowID("e00100")
-    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 40))
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 40), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(8)
     sim.begin("growth above while scrolling", moving: true)
