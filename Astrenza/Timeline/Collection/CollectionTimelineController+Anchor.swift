@@ -81,6 +81,22 @@ extension CollectionTimelineController {
 
   // MARK: Batches
 
+  /// Rows within this distance of the visible region count as visible for `holdsGrowth(of:)`.
+  static let growthHoldMargin: CGFloat = 50
+
+  /// While the list decelerates after a fling, a row on screen does not resize: resizing a visible
+  /// hosting cell mid-deceleration makes the scroll view skip its next deceleration step (a one-frame
+  /// stutter, plan 4.5 c). Its growth waits in the store and applies, compensated, in the first frame
+  /// after the list stops. Rows off screen keep resizing at once (compensated). Owner decision for the
+  /// M1 spike.
+  func holdsGrowth(of id: TimelineRowID) -> Bool {
+    guard let collectionView, collectionView.isDecelerating, !collectionView.isTracking,
+      layout.count == ids.count, let index = indexByID[id]
+    else { return false }
+    let visible = collectionView.bounds.insetBy(dx: 0, dy: -Self.growthHoldMargin)
+    return layout.frame(of: index).intersects(visible)
+  }
+
   /// Applies one store batch in one step, synchronously inside the store's display-link tick.
   func apply(_ batch: TimelineApplyBatch) {
     guard let heightCache, collectionView != nil else {

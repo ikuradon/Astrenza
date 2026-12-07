@@ -50,6 +50,7 @@ final class CollectionTimelineController: UIViewController {
 
   isolated deinit {
     if let applyToken { store.removeApplyObserver(applyToken) }
+    store.growthHold = nil
     stopMeasuringAhead()
     diagnostics?.write(seed: store.seed)
   }
@@ -74,6 +75,7 @@ final class CollectionTimelineController: UIViewController {
     ids = store.rows.map(\.id)
     rebuildIndex()
     applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
+    store.growthHold = { [weak self] id in self?.holdsGrowth(of: id) ?? false }
     observeRestoreRequests()
     startMeasuringAhead()
   }
