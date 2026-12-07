@@ -68,6 +68,8 @@ public enum ConnectionCommand: Hashable, Sendable {
   case up
   /// The connection is gone: requests in flight are interrupted.
   case down
+  /// A connection attempt failed before it opened: requests waiting for it cannot be sent now.
+  case attemptFailed
   /// The connection proved healthy; the backoff is back at its first step.
   case healthy
   case suppressed(until: Instant)

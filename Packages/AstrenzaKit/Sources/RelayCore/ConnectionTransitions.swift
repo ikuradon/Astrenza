@@ -66,8 +66,10 @@ extension ConnectionMachine {
   /// The connection attempt failed or an open connection dropped (closed by the relay or found dead).
   mutating func connectionFailed(now: Instant, _ commands: inout [ConnectionCommand]) {
     let wasOpen = isOpen
+    let wasConnecting = phase == .connecting
     cancelAll(&commands)
     if wasOpen { commands.append(.down) }
+    if wasConnecting { commands.append(.attemptFailed) }
     if !failingReported {
       failingReported = true
       commands.append(.failing(true))

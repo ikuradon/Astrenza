@@ -79,6 +79,19 @@ struct ConnectionTests {
     }
   }
 
+  @Test func aFailedAttemptIsReportedApartFromADrop() {
+    var harness = ConnectionHarness(policy: .keep)
+    harness.send(.foreground)
+    let failed = harness.send(.closed(code: nil))
+    #expect(failed.contains(.attemptFailed))
+    #expect(!failed.contains(.down))
+    harness.advance(by: .seconds(2))
+    harness.send(.opened)
+    let dropped = harness.send(.closed(code: 1006))
+    #expect(dropped.contains(.down))
+    #expect(!dropped.contains(.attemptFailed))
+  }
+
   @Test func jitterComesFromTheSeed() {
     func delays(seed: UInt64) -> [Interval] {
       var harness = ConnectionHarness(policy: .keep, seed: seed)

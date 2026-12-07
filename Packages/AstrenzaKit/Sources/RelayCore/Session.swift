@@ -154,11 +154,13 @@ public struct RelaySession: Hashable, Sendable {
     for command in connection.handle(input, now: now) {
       if let external = Self.external(command) {
         output.append(external)
+        if command == .closedForGood { request(.closedForGood, now, &output) }
         continue
       }
       switch command {
       case .sendProbe: request(.probe, now, &output)
       case .up: request(.connected, now, &output)
+      case .attemptFailed: request(.connectAttemptFailed, now, &output)
       case .down:
         authenticate(.disconnected, now, &output)
         request(.disconnected, now, &output)

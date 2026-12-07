@@ -225,6 +225,28 @@ struct RequestMachineTests {
     #expect(accepted.contains(.published(Self.note.id, accepted: true, reason: RelayReason(""))))
   }
 
+  @Test func aFailedConnectAttemptEndsQueuedFetchesButKeepsStreams() {
+    var harness = RequestHarness(connected: false)
+    harness.send(Self.fetch("a"))
+    harness.send(Self.stream("live"))
+    let failed = harness.send(.connectAttemptFailed)
+    #expect(RequestHarness.finished(failed) == [RequestID("a"): RequestOutcome(ends: [.interrupted])])
+    harness.send(.connected)
+    #expect(RequestHarness.reqIDs(harness.commands) == ["rc-s2"])
+  }
+
+  @Test func aRelayClosedForGoodEndsEverythingAndRefusesNewWork() {
+    var harness = RequestHarness()
+    harness.send(Self.fetch("a"))
+    harness.send(Self.stream("live"))
+    harness.send(.disconnected)
+    let gone = harness.send(.closedForGood)
+    #expect(RequestHarness.finished(gone)[RequestID("live")] == RequestOutcome(ends: [.interrupted]))
+    let later = harness.send(Self.fetch("b"))
+    #expect(RequestHarness.finished(later) == [RequestID("b"): RequestOutcome(ends: [.interrupted])])
+    #expect(!harness.machine.hasWork)
+  }
+
   @Test func theProbeUsesAFreeSlotOrAsksForAPing() {
     var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
     let probe = harness.send(.probe)

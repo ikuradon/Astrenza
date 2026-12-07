@@ -44,6 +44,8 @@ public struct RequestMachine: Hashable, Sendable {
   public internal(set) var information = RelayInformation()
   public internal(set) var learned = LearnedLimits()
   public internal(set) var connected = false
+  /// The relay closed with code 4000; nothing is sent to it again.
+  public internal(set) var closedForGood = false
   var subscriptions: [String: Subscription] = [:]
   var requests: [RequestID: Request] = [:]
   var publishes: [EventID: Publish] = [:]
@@ -82,8 +84,7 @@ public struct RequestMachine: Hashable, Sendable {
     expireLearned(now: now, &commands)
     switch input {
     case .submit, .cancel, .publish, .probe: caller(input, &commands)
-    case .connected: connected = true
-    case .disconnected: disconnected(&commands)
+    case .connected, .disconnected, .connectAttemptFailed, .closedForGood: connection(input, &commands)
     case .received(let message): received(message, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
     case .information(let information): self.information = information
@@ -110,6 +111,8 @@ public struct RequestMachine: Hashable, Sendable {
     switch input {
     case .submit(let spec): submit(spec, &commands)
     case .cancel(let id): cancel(id, &commands)
+    case .publish(let event) where closedForGood:
+      commands.append(.published(event.id, accepted: false, reason: RelayReason("error: relay closed for good")))
     case .publish(let event):
       sequence += 1
       publishes[event.id] = Publish(event: event, sequence: sequence, phase: .queued(notBefore: nil))
@@ -118,6 +121,10 @@ public struct RequestMachine: Hashable, Sendable {
   }
 
   private mutating func submit(_ spec: RequestSpec, _ commands: inout [RequestCommand]) {
+    guard !closedForGood else {
+      commands.append(.finished(spec.id, RequestOutcome(ends: [.interrupted])))
+      return
+    }
     let chunks: [[Filter]]
     do {
       chunks = try RequestPlanner.plan(

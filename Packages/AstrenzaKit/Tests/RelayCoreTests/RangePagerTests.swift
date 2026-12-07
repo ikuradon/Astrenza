@@ -54,6 +54,14 @@ struct RangePagerTests {
     #expect(pager.status == .stalled(.relayHasMore))
   }
 
+  @Test func anOpenAuthPromptStallsTheRange() {
+    var pager = RangePager(relay: Self.relay, filter: Self.filter, until: 2000, pageLimit: 5, limits: Self.narrow)
+    _ = pager.handle(.start)
+    #expect(pager.handle(.authPending) == [.stalled(.auth)])
+    #expect(pager.status == .stalled(.auth))
+    #expect(pager.handle(.page(piece: 0, [], RequestOutcome(ends: [.eose(hints: [.finish])]))).isEmpty)
+  }
+
   @Test func withoutLimitsTheFilterIsOnePiece() {
     let limits = EffectiveLimits(information: RelayInformation(), learned: LearnedLimits())
     let pager = RangePager(relay: Self.relay, filter: Self.filter, until: 2000, pageLimit: 5, limits: limits)

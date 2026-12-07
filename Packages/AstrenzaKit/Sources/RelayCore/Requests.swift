@@ -105,6 +105,10 @@ public enum RequestInput: Hashable, Sendable {
   case publish(Event)
   case connected
   case disconnected
+  /// A connection attempt failed: one-shot requests that were waiting for it end as interrupted.
+  case connectAttemptFailed
+  /// The relay closed with code 4000: every request ends, and later ones end at once.
+  case closedForGood
   case received(RelayMessage)
   case timer(RequestTimer)
   case information(RelayInformation)

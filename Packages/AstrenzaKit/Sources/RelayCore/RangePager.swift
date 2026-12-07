@@ -8,6 +8,8 @@ import NostrKit
 public struct RangePager: Hashable, Sendable {
   public enum Input: Hashable, Sendable {
     case start
+    /// The relay asked for AUTH and the user has not answered yet: nothing here can complete meanwhile.
+    case authPending
     /// The events of a piece's last fetch and how it ended.
     case page(piece: Int, [Event], RequestOutcome)
   }
@@ -70,6 +72,7 @@ public struct RangePager: Hashable, Sendable {
       var commands: [Command] = []
       for index in pieces.indices { commands += translate(pieces[index].handle(.start), piece: index) }
       return commands
+    case .authPending: return stall(.auth)
     case .page(let piece, let events, let outcome):
       guard status == .paging, pieces.indices.contains(piece) else { return [] }
       return translate(pieces[piece].handle(.page(events, outcome)), piece: piece)
@@ -94,7 +97,7 @@ public struct RangePager: Hashable, Sendable {
   private var since: Int64 { filter.since ?? 0 }
 
   private mutating func stall(_ reason: PagerStall) -> [Command] {
-    guard status == .paging || status == .idle else { return [] }
+    guard status == .paging || status == .idle && reason != .auth else { return [] }
     status = .stalled(reason)
     return [.stalled(reason)]
   }

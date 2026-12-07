@@ -59,6 +59,10 @@ extension World {
     switch command {
     case .askUserForAuth:
       records.askedUser.append(relay)
+      // Nothing on this relay can complete while the question is open (SyncCore reports the same).
+      for index in pagers.indices where pagers[index].relay == relay {
+        deferred.append(.authPending(index))
+      }
       if let answer = setups[relay]?.userAnswer {
         enqueue(.input(.authAnswer(answer)), relay: relay, direction: "user")
       }
@@ -135,6 +139,7 @@ extension World {
   /// goes out before the CLOSE that freed its slot).
   enum Deferred: Hashable, Sendable {
     case page(PagerPiece, [Event], RequestOutcome)
+    case authPending(Int)
   }
 
   mutating func runDeferred() {
@@ -143,6 +148,8 @@ extension World {
       switch next {
       case .page(let target, let events, let outcome):
         runPager(target.pager, pagers[target.pager].handle(.page(piece: target.piece, events, outcome)))
+      case .authPending(let index):
+        runPager(index, pagers[index].handle(.authPending))
       }
     }
   }

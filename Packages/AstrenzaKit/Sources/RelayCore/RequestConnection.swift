@@ -3,6 +3,30 @@ import NostrKit
 
 // The connection going away, and the messages held for AUTH.
 extension RequestMachine {
+  mutating func connection(_ input: RequestInput, _ commands: inout [RequestCommand]) {
+    switch input {
+    case .connected: connected = true
+    case .disconnected: disconnected(&commands)
+    case .connectAttemptFailed:
+      // Fetches waiting for this attempt cannot be sent now; their callers decide whether to ask again. Streams wait.
+      for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
+      where subscription.mode == .fetch {
+        end(subscription.id, .interrupted, &commands)
+      }
+    default:
+      closedForGood = true
+      if connected { disconnected(&commands) }
+      for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
+        end(subscription.id, .interrupted, &commands)
+      }
+      for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
+        commands.append(
+          .published(publish.event.id, accepted: false, reason: RelayReason("error: relay closed for good")))
+      }
+      publishes = [:]
+    }
+  }
+
   mutating func disconnected(_ commands: inout [RequestCommand]) {
     connected = false
     probeID = nil

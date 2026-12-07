@@ -50,4 +50,51 @@ struct PagingScenarioTests {
     #expect(Self.unfetched(world, relay: relay, filter: Self.filter) == 0, "seed \(seed): events missing")
     #expect(world.records.violations.isEmpty, "seed \(seed): \(world.records.violations)")
   }
+
+  static func status(_ world: World) -> PagerStatus? { world.pagers.first?.status }
+
+  @Test(arguments: Pool.seeds)
+  func anUnreachableRelayEndsStalledInBoundedTime(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    let config = FakeRelayConfig(url: Pool.url(0))
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: Pool.subset(&random))])
+    world.setUnreachable(true, relay: config.url)
+    world.broadcast(.foreground)
+    world.startPager(relay: config.url, filter: Pool.notesFilter, until: Pool.newest + 10, pageLimit: 5)
+    world.run(for: .minutes(1))
+    #expect(Self.status(world) == .stalled(.unreachable), "seed \(seed): \(String(describing: Self.status(world)))")
+    #expect(world.records.completed.isEmpty)
+  }
+
+  @Test(arguments: Pool.seeds)
+  func aRelayClosedForGoodStallsLaterPagersAtOnce(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    let config = FakeRelayConfig(url: Pool.url(0))
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: Pool.subset(&random))])
+    world.broadcast(.foreground)
+    world.run(for: .seconds(random.int64(in: 1...5)))
+    world.relayDrops(config.url, code: 4000)
+    world.run(for: .seconds(1))
+    world.startPager(relay: config.url, filter: Pool.notesFilter, until: Pool.newest + 10, pageLimit: 5)
+    world.drain()
+    #expect(Self.status(world) == .stalled(.unreachable), "seed \(seed): \(String(describing: Self.status(world)))")
+    #expect(!world.wire(config.url, ">").contains { $0.hasPrefix("[\"REQ\"") })
+  }
+
+  @Test(arguments: Pool.seeds)
+  func anUnansweredAuthPromptStallsThePager(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.authRequiredForReads = true
+    config.challengeOnConnect = random.int64(in: 0...1) == 1
+    let setup = WorldRelaySetup(
+      config: config, events: Pool.subset(&random), auth: AuthContext(isOwnRelay: false, hasSigner: true))
+    var world = World(seed: seed, relays: [setup])
+    world.broadcast(.foreground)
+    world.startPager(relay: config.url, filter: Pool.notesFilter, until: Pool.newest + 10, pageLimit: 5)
+    world.run(for: .minutes(5))
+    #expect(world.records.askedUser == [config.url])
+    #expect(Self.status(world) == .stalled(.auth), "seed \(seed): \(String(describing: Self.status(world)))")
+    #expect(world.records.completed.isEmpty)
+  }
 }
