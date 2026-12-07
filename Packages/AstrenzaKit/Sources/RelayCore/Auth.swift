@@ -36,21 +36,49 @@ public struct AuthConfig: Hashable, Sendable {
   }
 }
 
-/// The unsigned NIP-42 event the signer is asked to sign: kind 22242 with the relay and challenge tags.
+/// The unsigned NIP-42 event the signer is asked to sign: kind 22242, the relay and challenge tags, empty content and
+/// the time the attempt started.
 public struct AuthTemplate: Hashable, Sendable {
   public static let kind = 22242
 
   public let relay: RelayURL
   public let challenge: String
+  /// Unix seconds.
+  public let createdAt: Int64
+
+  public init(relay: RelayURL, challenge: String, createdAt: Int64) {
+    self.relay = relay
+    self.challenge = challenge
+    self.createdAt = createdAt
+  }
 
   public var kind: Int { Self.kind }
   public var tags: [Tag] { [["relay", relay.string], ["challenge", challenge]] }
   public var content: String { "" }
 
-  /// A signed event answers this template: kind 22242 with this relay and challenge.
+  /// A signed event answers this template only if it is exactly this template: kind 22242, exactly one relay tag
+  /// equal to this relay, exactly one challenge tag equal to this challenge, no other tags, empty content and this
+  /// `created_at`.
   public func matches(_ event: Event) -> Bool {
-    event.kind == kind && tags.allSatisfy(event.tags.contains)
+    event.kind == kind && event.content == content && event.createdAt == createdAt
+      && event.tags.count == tags.count && tags.allSatisfy(event.tags.contains)
   }
+}
+
+/// One signing attempt, bound to one connection: a signer's answer counts only for the attempt that is still pending
+/// on the current connection, so a repeated challenge value (A, B, A, or the same value on a new connection) never
+/// matches an older attempt.
+public struct AuthAttempt: Hashable, Sendable {
+  /// The connection generation (it grows on every disconnect).
+  public let connection: Int
+  /// Counts the attempts of this machine.
+  public let number: Int
+}
+
+/// What the signer is asked for: the template, and the attempt its answer must name.
+public struct AuthRequest: Hashable, Sendable {
+  public let attempt: AuthAttempt
+  public let template: AuthTemplate
 }
 
 /// NIP-42 AUTH for one relay and account (decisions R13 and S3).
@@ -64,10 +92,12 @@ public struct AuthTemplate: Hashable, Sendable {
 ///   message refused only after the OK, sent before it, is replayed too); anything else ends them, and a failed round
 ///   (`OK false`, a timeout, a signer failure) is not tried again on the same connection.
 /// - Without a signer the relay is reported as a route that cannot serve this account.
-/// - Signing is a command: the signer lives outside RelayCore. A new challenge while signing asks for a new
-///   signature; only an event matching the pending template (kind 22242, this relay, the pending challenge) is sent,
-///   and a signer failure counts only for the template it names. Signing has its own, longer timeout (remote and
-///   biometric signers can take a while).
+/// - Signing is a command: the signer lives outside RelayCore. Every signing attempt has an id bound to the current
+///   connection (`AuthAttempt`); a new challenge while signing starts a new attempt. A signed event is sent only for
+///   the pending attempt and only if it is exactly the pending template; a signer failure counts only for the pending
+///   attempt. Signing has its own, longer timeout (remote and biometric signers can take a while). The template's
+///   `created_at` is the wall time the shell passes with its inputs (`unixTime`), carried forward on the monotonic
+///   clock.
 /// - The context (own relays, remembered answers, a signer) can change during the session (`updateContext`). One
 ///   machine serves one account: switching accounts means a new session.
 public struct AuthMachine: Hashable, Sendable {
@@ -76,7 +106,7 @@ public struct AuthMachine: Hashable, Sendable {
     case askingUser
     /// Allowed, but the relay has not sent a challenge yet on this connection.
     case awaitingChallenge
-    case signing(challenge: String)
+    case signing(AuthRequest)
     case awaitingOK(EventID)
     case authenticated
     /// A round failed on this connection; refusals end at once until it closes.
@@ -89,9 +119,10 @@ public struct AuthMachine: Hashable, Sendable {
     /// A message was refused with `auth-required` and is held.
     case refused
     case userAnswered(AuthAnswer)
-    case signed(Event)
-    /// The signer could not sign this template.
-    case signingFailed(AuthTemplate, String)
+    /// The signer's event for this attempt.
+    case signed(AuthAttempt, Event)
+    /// The signer could not sign for this attempt.
+    case signingFailed(AuthAttempt, String)
     /// Own relays, the remembered answer or the signer changed.
     case updateContext(AuthContext)
     /// An OK for our AUTH event.
@@ -104,7 +135,7 @@ public struct AuthMachine: Hashable, Sendable {
   public enum Command: Hashable, Sendable {
     case askUser(RelayURL)
     case rememberAnswer(RelayURL, AuthAnswer)
-    case sign(AuthTemplate)
+    case sign(AuthRequest)
     case send(ClientMessage)
     case authenticated
     /// Replay the held messages (`RequestInput.replayAfterAuth`).
@@ -125,6 +156,17 @@ public struct AuthMachine: Hashable, Sendable {
   /// Set when the user was asked and the connection went away before the answer: the answer is only remembered.
   private var answerOnly = false
   private var timeoutScheduled = false
+  /// The connection generation: it grows on every disconnect.
+  public private(set) var connection = 0
+  private var attempts = 0
+  /// The last wall time the shell passed, and when.
+  private var wallClock: WallClock?
+  private var now = Instant.zero
+
+  struct WallClock: Hashable, Sendable {
+    var unix: Int64
+    var at: Instant
+  }
   /// How long AUTH may wait for a challenge or the relay's OK before the held messages end.
   public var timeout: Interval
   /// How long AUTH may wait for the signer.
@@ -149,7 +191,11 @@ public struct AuthMachine: Hashable, Sendable {
     }
   }
 
-  public mutating func handle(_ input: Input, now: Instant) -> [Command] {
+  /// `unixTime` is the wall time (Unix seconds) at `now`; the shell passes it so the AUTH event's `created_at` is
+  /// right. Without one the template counts seconds from the monotonic origin (tests).
+  public mutating func handle(_ input: Input, now: Instant, unixTime: Int64? = nil) -> [Command] {
+    self.now = now
+    if let unixTime { wallClock = WallClock(unix: unixTime, at: now) }
     let before = phase
     var commands = transition(input)
     if isWaiting, phase != before || !timeoutScheduled {
@@ -166,11 +212,11 @@ public struct AuthMachine: Hashable, Sendable {
   private mutating func transition(_ input: Input) -> [Command] {
     switch input {
     case .challenge(let value):
-      let previous = challenge
       challenge = value
       switch phase {
       case .awaitingChallenge: return sign()
-      case .signing where value != previous: return sign()  // The latest challenge is the one to sign.
+      // The latest challenge is the one to sign.
+      case .signing(let pending) where value != pending.template.challenge: return sign()
       default: return []
       }
     case .refused: return refused()
@@ -191,6 +237,7 @@ public struct AuthMachine: Hashable, Sendable {
       return [.fail("AUTH timed out")]
     }
     challenge = nil
+    connection += 1
     switch phase {
     case .cannotServe: break
     case .askingUser: answerOnly = true
@@ -202,14 +249,14 @@ public struct AuthMachine: Hashable, Sendable {
   /// Answers for an earlier template (an older challenge or connection) and events that do not match the pending
   /// template are ignored.
   private mutating func signerAnswered(_ input: Input) -> [Command] {
-    guard case .signing(let pending) = phase else { return [] }
-    let template = AuthTemplate(relay: relay, challenge: pending)
-    if case .signingFailed(let failed, let reason) = input {
-      guard failed == template else { return [] }
+    guard case .signing(let pending) = phase, pending.attempt.connection == connection else { return [] }
+    if case .signingFailed(let attempt, let reason) = input {
+      guard attempt == pending.attempt else { return [] }
       phase = .failed
       return [.fail("signing failed: \(reason)")]
     }
-    guard case .signed(let event) = input, template.matches(event) else { return [] }
+    guard case .signed(let attempt, let event) = input, attempt == pending.attempt, pending.template.matches(event)
+    else { return [] }
     phase = .awaitingOK(event.id)
     authEventIDs.insert(event.id)
     return [.send(.auth(event))]
@@ -303,7 +350,13 @@ public struct AuthMachine: Hashable, Sendable {
       phase = .awaitingChallenge
       return []
     }
-    phase = .signing(challenge: challenge)
-    return [.sign(AuthTemplate(relay: relay, challenge: challenge))]
+    attempts += 1
+    let createdAt =
+      if let wallClock { wallClock.unix + (now - wallClock.at).milliseconds / 1000 } else { now.milliseconds / 1000 }
+    let request = AuthRequest(
+      attempt: AuthAttempt(connection: connection, number: attempts),
+      template: AuthTemplate(relay: relay, challenge: challenge, createdAt: createdAt))
+    phase = .signing(request)
+    return [.sign(request)]
   }
 }

@@ -25,9 +25,10 @@ public enum SessionInput: Hashable, Sendable {
   case information(RelayInformation)
   case restoreLearned(LearnedLimits)
   case authAnswer(AuthAnswer)
-  case authSigned(Event)
-  /// The signer could not sign this template.
-  case authSigningFailed(AuthTemplate, String)
+  /// The signer's event for this attempt.
+  case authSigned(AuthAttempt, Event)
+  /// The signer could not sign for this attempt.
+  case authSigningFailed(AuthAttempt, String)
   /// Own relays, the remembered answer or the signer changed for this relay and account.
   case authContext(AuthContext)
 }
@@ -57,7 +58,7 @@ public enum SessionCommand: Hashable, Sendable {
   case health(ConnectionHealth)
   case askUserForAuth(RelayURL)
   case rememberAuthAnswer(RelayURL, AuthAnswer)
-  case signAuth(AuthTemplate)
+  case signAuth(AuthRequest)
   case routeCannotServe(RelayURL, reason: String)
   case authenticated
 }
@@ -71,6 +72,8 @@ public struct RelaySession: Hashable, Sendable {
   public private(set) var connection: ConnectionMachine
   public private(set) var requests: RequestMachine
   public private(set) var auth: AuthMachine
+  /// The wall time passed with the current input.
+  private var unixTime: Int64?
 
   public init(
     relay: RelayURL, policy: ConnectionPolicy, auth context: AuthContext, random: SeededRandom,
@@ -83,7 +86,9 @@ public struct RelaySession: Hashable, Sendable {
     auth = AuthMachine(relay: relay, context: context, config: authConfig)
   }
 
-  public mutating func handle(_ input: SessionInput, now: Instant) -> [SessionCommand] {
+  /// `unixTime` is the wall time (Unix seconds) at `now`, for the AUTH event's `created_at`.
+  public mutating func handle(_ input: SessionInput, now: Instant, unixTime: Int64? = nil) -> [SessionCommand] {
+    if let unixTime { self.unixTime = unixTime }
     var output: [SessionCommand] = []
     if case .received(let message) = input {
       received(message, now, &output)
@@ -126,8 +131,8 @@ public struct RelaySession: Hashable, Sendable {
   private static func authInput(_ input: SessionInput) -> AuthMachine.Input? {
     switch input {
     case .authAnswer(let answer): .userAnswered(answer)
-    case .authSigned(let event): .signed(event)
-    case .authSigningFailed(let template, let reason): .signingFailed(template, reason)
+    case .authSigned(let attempt, let event): .signed(attempt, event)
+    case .authSigningFailed(let attempt, let reason): .signingFailed(attempt, reason)
     case .authContext(let context): .updateContext(context)
     case .timer(.auth): .timeout
     default: nil
@@ -224,7 +229,7 @@ public struct RelaySession: Hashable, Sendable {
   }
 
   private mutating func authenticate(_ input: AuthMachine.Input, _ now: Instant, _ output: inout [SessionCommand]) {
-    for command in auth.handle(input, now: now) {
+    for command in auth.handle(input, now: now, unixTime: unixTime) {
       if let external = Self.external(command) {
         output.append(external)
         continue
@@ -243,7 +248,7 @@ public struct RelaySession: Hashable, Sendable {
     switch command {
     case .askUser(let relay): .askUserForAuth(relay)
     case .rememberAnswer(let relay, let answer): .rememberAuthAnswer(relay, answer)
-    case .sign(let template): .signAuth(template)
+    case .sign(let request): .signAuth(request)
     case .send(let message): .send(message)
     case .authenticated: .authenticated
     case .routeCannotServe(let relay, let reason): .routeCannotServe(relay, reason: reason)

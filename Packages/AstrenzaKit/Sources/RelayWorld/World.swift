@@ -109,7 +109,7 @@ public struct World {
   public mutating func input(_ input: SessionInput, to relay: RelayURL) {
     guard var session = sessions[relay] else { return }
     let before = session.connection.failures
-    let commands = session.handle(input, now: clock.now)
+    let commands = session.handle(input, now: clock.now, unixTime: unixNow)
     sessions[relay] = session
     checkBackoff(relay, before: before, after: session.connection.failures, input: input, commands: commands)
     depth += 1

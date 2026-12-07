@@ -30,7 +30,18 @@ struct SessionTests {
     #expect(Self.sent(opened) == [.req(subscriptionID: "rc-f1", filters: [Self.filter])])
   }
 
-  @Test func authAfterARefusalReplaysTheRequestOnce() {
+  /// The signer's answer to the session's sign command.
+  static func signed(_ commands: [SessionCommand]) -> (AuthAttempt, Event)? {
+    for case .signAuth(let request) in commands {
+      let template = request.template
+      let event = account.sign(
+        createdAt: template.createdAt, kind: template.kind, tags: template.tags, content: template.content)
+      return (request.attempt, event)
+    }
+    return nil
+  }
+
+  @Test func authAfterARefusalReplaysTheRequestOnce() throws {
     var session = Self.session()
     _ = session.handle(.foreground, now: .zero)
     _ = session.handle(.opened, now: .zero)
@@ -38,28 +49,26 @@ struct SessionTests {
     _ = session.handle(.submit(RequestSpec(id: RequestID("a"), mode: .fetch, filters: [Self.filter])), now: .zero)
     let refused = session.handle(
       .received(.closed(subscriptionID: "rc-f1", reason: RelayReason("auth-required: please"))), now: .seconds(1))
-    let template = AuthTemplate(relay: Self.relay, challenge: "challenge-1")
-    #expect(refused.contains(.signAuth(template)))
-    let event = Self.account.sign(createdAt: 1, kind: template.kind, tags: template.tags, content: "")
-    #expect(Self.sent(session.handle(.authSigned(event), now: .seconds(1))) == [.auth(event)])
+    let (attempt, event) = try #require(Self.signed(refused))
+    #expect(event.tags == [["relay", Self.relay.string], ["challenge", "challenge-1"]])
+    #expect(Self.sent(session.handle(.authSigned(attempt, event), now: .seconds(1))) == [.auth(event)])
     let accepted = session.handle(
       .received(.ok(eventID: event.id, accepted: true, reason: RelayReason(""))), now: .seconds(2))
     #expect(accepted.contains(.authenticated))
     #expect(Self.sent(accepted) == [.req(subscriptionID: "rc-f1", filters: [Self.filter])])
   }
 
-  @Test func aREQSentBeforeTheAuthAndRefusedAfterItsOKIsReplayed() {
+  @Test func aREQSentBeforeTheAuthAndRefusedAfterItsOKIsReplayed() throws {
     var session = Self.session()
     _ = session.handle(.foreground, now: .zero)
     _ = session.handle(.opened, now: .zero)
     _ = session.handle(.received(.auth(challenge: "c")), now: .zero)
     _ = session.handle(.submit(RequestSpec(id: RequestID("a"), mode: .fetch, filters: [Self.filter])), now: .zero)
     _ = session.handle(.submit(RequestSpec(id: RequestID("b"), mode: .fetch, filters: [Self.filter])), now: .zero)
-    _ = session.handle(
+    let refused = session.handle(
       .received(.closed(subscriptionID: "rc-f1", reason: RelayReason("auth-required: x"))), now: .zero)
-    let template = AuthTemplate(relay: Self.relay, challenge: "c")
-    let event = Self.account.sign(createdAt: 1, kind: template.kind, tags: template.tags, content: "")
-    _ = session.handle(.authSigned(event), now: .zero)
+    let (attempt, event) = try #require(Self.signed(refused))
+    _ = session.handle(.authSigned(attempt, event), now: .zero)
     _ = session.handle(.received(.ok(eventID: event.id, accepted: true, reason: RelayReason(""))), now: .zero)
     // rc-f2 went out before the AUTH; the relay refuses it only now.
     let late = session.handle(

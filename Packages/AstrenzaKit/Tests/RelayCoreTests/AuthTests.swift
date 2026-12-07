@@ -9,13 +9,21 @@ struct AuthTests {
   static let relay = RelayURL("wss://auth.example")
   static let signer = TestSigner(label: "relaycore-auth-account")
 
-  static func signed(_ template: AuthTemplate, at createdAt: Int64 = 1_700_000_000) -> Event {
-    signer.sign(createdAt: createdAt, kind: template.kind, tags: template.tags, content: template.content)
+  /// The event a well-behaved signer returns for a request.
+  static func signed(_ request: AuthRequest) -> Event {
+    let template = request.template
+    return signer.sign(
+      createdAt: template.createdAt, kind: template.kind, tags: template.tags, content: template.content)
   }
 
-  static func template(_ commands: [AuthMachine.Command]) -> AuthTemplate? {
-    commands.lazy.compactMap { if case .sign(let template) = $0 { template } else { nil } }.first
+  /// The signer's answer to a request.
+  static func answer(_ request: AuthRequest) -> AuthMachine.Input { .signed(request.attempt, signed(request)) }
+
+  static func request(_ commands: [AuthMachine.Command]) -> AuthRequest? {
+    commands.lazy.compactMap { if case .sign(let request) = $0 { request } else { nil } }.first
   }
+
+  static func template(_ commands: [AuthMachine.Command]) -> AuthTemplate? { request(commands)?.template }
 
   @Test func aChallengeAloneNeverAnswersOrPrompts() {
     for context in [
@@ -31,18 +39,20 @@ struct AuthTests {
     }
   }
 
-  @Test func anOwnRelayAuthenticatesSilentlyWithTheLatestChallengeAndReplaysOnce() {
+  @Test func anOwnRelayAuthenticatesSilentlyWithTheLatestChallengeAndReplaysOnce() throws {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("old"))
     _ = machine.handle(.challenge("latest"))
     let refused = machine.handle(.refused)
-    #expect(refused == [.sign(AuthTemplate(relay: Self.relay, challenge: "latest"))])
+    let request = try #require(Self.request(refused))
+    #expect(refused == [.sign(request)])
+    #expect(request.template.challenge == "latest")
     // More refusals while signing are held with the first.
     #expect(machine.handle(.refused).isEmpty)
-    let event = Self.signed(AuthTemplate(relay: Self.relay, challenge: "latest"))
+    let event = Self.signed(request)
     #expect(event.tags == [["relay", "wss://auth.example"], ["challenge", "latest"]])
     #expect(event.kind == 22242)
-    #expect(machine.handle(.signed(event)) == [.send(.auth(event))])
+    #expect(machine.handle(.signed(request.attempt, event)) == [.send(.auth(event))])
     #expect(machine.handle(.ok(event.id, accepted: true, reason: RelayReason(""))) == [.authenticated, .replay])
     #expect(machine.phase == .authenticated)
     // A second OK for the same event does not replay again.
@@ -62,8 +72,8 @@ struct AuthTests {
     #expect(machine.handle(.refused) == [.askUser(Self.relay)])
     #expect(machine.handle(.refused).isEmpty, "asked once")
     let answer = machine.handle(.userAnswered(.allow))
-    #expect(
-      answer == [.rememberAnswer(Self.relay, .allow), .sign(AuthTemplate(relay: Self.relay, challenge: "c"))])
+    #expect(answer.first == .rememberAnswer(Self.relay, .allow))
+    #expect(answer.count == 2 && Self.template(answer)?.challenge == "c")
     #expect(machine.context.rememberedAnswer == .allow)
   }
 
@@ -99,22 +109,24 @@ struct AuthTests {
     #expect(Self.template(machine.handle(.challenge("late")))?.challenge == "late")
   }
 
-  @Test func aRejectedAuthEndsTheHeldMessages() {
+  @Test func aRejectedAuthEndsTheHeldMessages() throws {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("c"))
-    let event = Self.signed(Self.template(machine.handle(.refused)) ?? AuthTemplate(relay: Self.relay, challenge: ""))
-    _ = machine.handle(.signed(event))
+    let request = try #require(Self.request(machine.handle(.refused)))
+    let event = Self.signed(request)
+    _ = machine.handle(.signed(request.attempt, event))
     #expect(
       machine.handle(.ok(event.id, accepted: false, reason: RelayReason("invalid: bad challenge")))
         == [.fail("AUTH refused: invalid: bad challenge")])
-    #expect(machine.handle(.signingFailed(AuthTemplate(relay: Self.relay, challenge: "c"), "x")).isEmpty)
+    #expect(machine.handle(.signingFailed(request.attempt, "x")).isEmpty)
   }
 
-  @Test func aRefusalAfterAuthenticationIsReplayedWithoutASecondRound() {
+  @Test func aRefusalAfterAuthenticationIsReplayedWithoutASecondRound() throws {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("c"))
-    let event = Self.signed(Self.template(machine.handle(.refused)) ?? AuthTemplate(relay: Self.relay, challenge: ""))
-    _ = machine.handle(.signed(event))
+    let request = try #require(Self.request(machine.handle(.refused)))
+    let event = Self.signed(request)
+    _ = machine.handle(.signed(request.attempt, event))
     _ = machine.handle(.ok(event.id, accepted: true, reason: RelayReason("")))
     #expect(machine.handle(.refused) == [.replay])
   }
@@ -131,12 +143,12 @@ struct AuthTests {
     #expect(Self.template(machine.handle(.refused))?.challenge == "next")
   }
 
-  @Test func aSignedEventArrivingAfterADisconnectIsDropped() {
+  @Test func aSignedEventArrivingAfterADisconnectIsDropped() throws {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("c"))
-    let template = Self.template(machine.handle(.refused))
+    let request = try #require(Self.request(machine.handle(.refused)))
     _ = machine.handle(.disconnected)
-    #expect(machine.handle(.signed(Self.signed(template ?? AuthTemplate(relay: Self.relay, challenge: "")))).isEmpty)
+    #expect(machine.handle(Self.answer(request)).isEmpty)
   }
 }
 
@@ -162,14 +174,15 @@ struct AuthTimeoutTests {
     #expect(machine.phase == .failed)
   }
 
-  @Test func theTimeoutMovesWithEachWaitAndStopsWhenDone() {
+  @Test func theTimeoutMovesWithEachWaitAndStopsWhenDone() throws {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
     _ = machine.handle(.challenge("c"), now: .zero)
     let signing = machine.handle(.refused, now: .seconds(2))
     #expect(signing.contains(.scheduleTimeout(at: .seconds(122))))  // The signer's own, longer timeout.
-    let event = AuthTests.signer.sign(
-      createdAt: 1, kind: 22242, tags: AuthTemplate(relay: Self.relay, challenge: "c").tags, content: "")
-    #expect(machine.handle(.signed(event), now: .seconds(5)).contains(.scheduleTimeout(at: .seconds(35))))
+    let request = try #require(AuthTests.request(signing))
+    let event = AuthTests.signed(request)
+    #expect(
+      machine.handle(.signed(request.attempt, event), now: .seconds(5)).contains(.scheduleTimeout(at: .seconds(35))))
     let done = machine.handle(.ok(event.id, accepted: true, reason: RelayReason("")), now: .seconds(6))
     #expect(done == [.authenticated, .replay, .cancelTimeout])
     #expect(machine.handle(.timeout, now: .seconds(35)).isEmpty)

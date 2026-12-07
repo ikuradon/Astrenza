@@ -67,12 +67,14 @@ extension World {
       if let answer = setups[relay]?.userAnswer {
         enqueue(.input(.authAnswer(answer)), relay: relay, direction: "user")
       }
-    case .signAuth(let template):
+    case .signAuth(let request):
+      let template = request.template
       if let signer {
-        let event = signer.sign(createdAt: unixNow, kind: template.kind, tags: template.tags, content: template.content)
-        enqueue(.input(.authSigned(event)), relay: relay, direction: "signer")
+        let event = signer.sign(
+          createdAt: template.createdAt, kind: template.kind, tags: template.tags, content: template.content)
+        enqueue(.input(.authSigned(request.attempt, event)), relay: relay, direction: "signer")
       } else {
-        enqueue(.input(.authSigningFailed(template, "no signer")), relay: relay, direction: "signer")
+        enqueue(.input(.authSigningFailed(request.attempt, "no signer")), relay: relay, direction: "signer")
       }
     case .routeCannotServe: records.cannotServe.append(relay)
     case .authenticated: records.authenticated.append(relay)
