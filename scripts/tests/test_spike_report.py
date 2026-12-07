@@ -14,6 +14,26 @@ spec = importlib.util.spec_from_file_location("spike_report", SCRIPT)
 report_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report_module)
 
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+# A drag and a fling built like real ones, with their judge input (written by the package's
+# ReportRejudgeFixtureTests); both pass the Swift judge.
+with open(os.path.join(FIXTURES, "rejudge-interactions.json")) as fixture_file:
+    INTERACTIONS = json.load(fixture_file)
+
+_rejudge = {}
+
+
+def rejudge_path():
+    """The `spike-rejudge` executable, built once per test run (`swift build`, deterministic)."""
+    if "path" not in _rejudge:
+        _rejudge["path"] = report_module.build_rejudge()
+    return _rejudge["path"]
+
+
+def strict_arguments(seeds="1-2"):
+    return ["--strict-candidate", IMPL, "--seeds", seeds, "--rejudge", rejudge_path()]
+
+
 IMPL = "collection"
 SEEDS = [1, 2]
 ORDER = {
@@ -72,19 +92,36 @@ def step_workload(index, kind, ids):
     return requirements, requested, samples
 
 
+def interaction(kind, samples):
+    """The fixture's drag or fling samples and judge input, carrying the workload's applied requests."""
+    dumped = copy.deepcopy(INTERACTIONS[kind])
+    applied = [request for entry in samples for request in entry["appliedRequests"]]
+    dumped["samples"][len(dumped["samples"]) // 3]["appliedRequests"] = applied
+    return dumped
+
+
 def measured_phase(index, kind, ids=None, requested=None):
     requirements, mutations, samples = step_workload(index, kind, ids if ids is not None else iter(range(1, 999)))
     if requested is not None:
         requested += mutations
+    dumped = interaction(kind, samples) if kind in ("drag", "fling") else None
+    if dumped:
+        samples = dumped["samples"]
+    else:
+        for frame, entry in enumerate(samples):
+            entry["frame"] = frame
+            entry["timestamp"] = frame / 60
     phase = {
         "stepIndex": index, "kind": kind, "status": "passed", "maxDeviation": 0.2, "sampleCount": len(samples),
         "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 400, "failures": [],
         "inconclusive": [], "delivered": kind in ("drag", "fling"), "requirements": requirements, "attempts": [],
         "samples": samples,
     }
-    for frame, entry in enumerate(samples):
-        entry["frame"] = frame
-        entry["timestamp"] = frame / 60
+    if dumped:
+        phase.update(travel=report_module.anchor_travel(samples), gesture=dumped["gesture"],
+                     judgeInput=dumped["judgeInput"])
+        if "liftIndex" in dumped:
+            phase["liftIndex"] = dumped["liftIndex"]
     if kind == "fling":
         # The momentum hold released its held growth in a judged sample after the list stopped (check_hold).
         if not samples[-1]["changedRows"]:
@@ -136,7 +173,7 @@ def green():
 
 
 def problems(reports):
-    return report_module.strict_candidate(IMPL, SEEDS, reports)
+    return report_module.strict_candidate(IMPL, SEEDS, reports, report_module.swift_rejudge(rejudge_path()))
 
 
 class StrictCandidateTests(unittest.TestCase):
@@ -296,7 +333,7 @@ class StrictCandidateTests(unittest.TestCase):
                     json.dump(report, handle)
                 paths.append(path)
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1)
+                self.assertEqual(report_module.main(strict_arguments() + paths), 1)
 
     # Raw evidence for the verdict (G1d item 2): samples, frame identities and geometry are re-checked.
 
@@ -358,6 +395,7 @@ class StrictCandidateTests(unittest.TestCase):
         phase["samples"] = [dict(blank, frame=0), dict(blank, frame=1)] + phase["samples"]
         for frame, entry in enumerate(phase["samples"]):
             entry["frame"] = frame
+            entry["timestamp"] = frame / 60
         phase.update(sampleCount=len(phase["samples"]), coveredFrames=len(phase["samples"]),
                      expectedFrames=len(phase["samples"]))
         self.assertEqual(problems(reports), [])
@@ -387,7 +425,7 @@ class StrictCandidateTests(unittest.TestCase):
                         json.dump(report, handle)
                     paths.append(path)
                 with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1,
+                    self.assertEqual(report_module.main(strict_arguments() + paths), 1,
                                      strip.__name__)
 
     # Incomplete evidence (G1e item 2): each replay of the review starts from green() and must fail through
@@ -402,7 +440,7 @@ class StrictCandidateTests(unittest.TestCase):
                     json.dump(report, handle)
                 paths.append(path)
             with contextlib.redirect_stdout(io.StringIO()):
-                return report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths)
+                return report_module.main(strict_arguments() + paths)
 
     def replay_fails(self, change, reason):
         reports = copy.deepcopy(green())
@@ -450,8 +488,8 @@ class StrictCandidateTests(unittest.TestCase):
         self.replay_fails(frame_counter_short, "summary counters below the dumped frames")
 
     def test_out_of_cycle_commit_sharing_its_update_is_rejected(self):
-        """A second commit in one update (`outOfCycle`, sampled with the same frame identity) is rejected by
-        the strict frame order: a false rejection the gate accepts (the current reports have none), never
+        """A second commit in one update (`outOfCycle`, sampled with the same frame identity and update time)
+        is rejected by the strict frame and time order: a false rejection the gate accepts (the current reports have none), never
         a false acceptance."""
         def out_of_cycle(reports):
             phase = reports[0]["seeds"][0]["phases"][7]
@@ -461,7 +499,8 @@ class StrictCandidateTests(unittest.TestCase):
             phase["sampleCount"] = len(phase["samples"])
         reports = copy.deepcopy(green())
         out_of_cycle(reports)
-        self.assertTrue(any("strictly increasing frame identities" in problem for problem in problems(reports)))
+        self.assertTrue(any("strictly increasing frame identities" in problem or "strictly increasing timestamps"
+                            in problem for problem in problems(reports)))
 
     def test_replay_secondary_without_position_fails(self):
         """B2.2: secondaryAnchor.minY removed from every required secondary step of seed 1."""
@@ -528,6 +567,89 @@ class StrictCandidateTests(unittest.TestCase):
             reports[1].pop("viewport")
         self.replay_fails(no_viewport, "no viewport to check the saved row against")
 
+    # Judged again (second review, item 2): drags and flings are re-judged by the Swift judge from their
+    # dumped samples and judge input, travel is recomputed from the samples, and every number is finite.
+
+    def rejudged_problem(self, reports, step="seed 1 step 7 [fling]"):
+        return [problem for problem in problems(reports) if problem.startswith(f"{step} judged again")]
+
+    def test_replay_drawn_jump_fails(self):
+        """9 pt added to seed 1 step 7 sample 1, in its top anchor and in the anchor's row (consistent
+        geometry, a drawn jump); the report still says passed."""
+        def jump(reports):
+            entry = self.fling_samples(reports)[1]
+            entry["topAnchor"]["minY"] += 9
+            next(row for row in entry["rows"] if row["rowID"] == entry["topAnchor"]["rowID"])["minY"] += 9
+        self.replay_fails(jump, "drawn 9 pt jump")
+        reports = copy.deepcopy(green())
+        jump(reports)
+        self.assertTrue(any("failed" in problem for problem in self.rejudged_problem(reports)), problems(reports))
+
+    def test_replay_jump_in_the_deceleration_fails(self):
+        """A 3 pt jump of the whole content mid-deceleration (anchor and every row) in seed 2's fling."""
+        def jump(reports):
+            for entry in reports[0]["seeds"][1]["phases"][7]["samples"][100:]:
+                entry["topAnchor"]["minY"] -= 3
+                for row_entry in entry["rows"]:
+                    row_entry["minY"] -= 3
+        self.replay_fails(jump, "3 pt jump mid-deceleration")
+
+    def test_replay_zero_timestamps_with_claimed_travel_fails(self):
+        """Every timestamp of seed 1's fling set to zero; the phase still claims its travel."""
+        def zero(reports):
+            for entry in self.fling_samples(reports):
+                entry["timestamp"] = 0
+        self.replay_fails(zero, "all timestamps zero")
+        reports = copy.deepcopy(green())
+        zero(reports)
+        self.assertTrue(self.rejudged_problem(reports), problems(reports))
+
+    def test_claimed_travel_is_recomputed(self):
+        def overclaimed(reports):
+            reports[0]["seeds"][0]["phases"][6]["travel"] += 50
+        self.replay_fails(overclaimed, "drag claims 50 pt more travel than its samples show")
+        def unmoved(reports):
+            phase = reports[0]["seeds"][0]["phases"][6]
+            for entry in phase["samples"]:
+                entry["topAnchor"] = copy.deepcopy(phase["samples"][0]["topAnchor"])
+                entry["rows"] = copy.deepcopy(phase["samples"][0]["rows"])
+            phase["travel"] = 400
+        self.replay_fails(unmoved, "a drag that never moved claims 400 pt")
+
+    def test_replay_nan_checkpoint_offsets_fail(self):
+        """Both of seed 1's checkpoint offsets NaN, the restored row at 600 pt."""
+        def nan_offsets(reports):
+            for report in reports[:2]:
+                report["seeds"][0]["checkpoint"]["offset"] = float("nan")
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry["topAnchor"]["minY"] = 600
+                entry["rows"][0]["minY"] = 600
+        self.replay_fails(nan_offsets, "NaN checkpoint offsets")
+
+    def test_non_finite_numbers_fail_anywhere(self):
+        def infinite_row(reports):
+            reports[0]["seeds"][0]["phases"][0]["samples"][1]["rows"][1]["minY"] = float("inf")
+        self.replay_fails(infinite_row, "an infinite secondary row position")
+        def nan_counter(reports):
+            reports[1]["hitchMillisecondsPerSecond"] = float("nan")
+        self.replay_fails(nan_counter, "NaN in a summary number")
+        def nan_string(reports):
+            reports[0]["seeds"][1]["phases"][7]["samples"][50]["topAnchor"]["minY"] = "nan"
+        self.replay_fails(nan_string, "the app's string for NaN")
+
+    def test_drag_and_fling_need_their_judge_input(self):
+        self.replay_fails(lambda reports: reports[0]["seeds"][0]["phases"][7].pop("judgeInput"), "no judge input")
+        def other_lift(reports):
+            reports[0]["seeds"][1]["phases"][7]["judgeInput"]["liftIndex"] += 2
+        self.replay_fails(other_lift, "judge input lift differs from the reported lift")
+        def no_pre_touch(reports):
+            reports[0]["seeds"][0]["phases"][6]["judgeInput"].pop("preTouchSample")
+        self.replay_fails(no_pre_touch, "drag judged without the commit before the touch-down")
+
+    def test_strict_needs_the_swift_rejudge(self):
+        found = report_module.strict_candidate(IMPL, SEEDS, green())
+        self.assertEqual(found, ["drags and flings were not judged again (no Swift re-judge)"])
+
     def test_strict_ignores_the_expectation_flag(self):
         with tempfile.TemporaryDirectory() as directory:
             paths = []
@@ -538,7 +660,7 @@ class StrictCandidateTests(unittest.TestCase):
                 with open(path, "w") as handle:
                     json.dump(report, handle)
                 paths.append(path)
-            arguments = ["--strict-candidate", IMPL, "--seeds", "1-2"]
+            arguments = strict_arguments()
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(report_module.main(arguments + ["--expect", "fail"] + paths), 1)
                 self.assertEqual(report_module.main(arguments + paths), 1)

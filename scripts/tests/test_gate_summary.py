@@ -34,7 +34,8 @@ def render(reports, steps=(("candidate", 0), ("strict", 0)), logs=None):
     with tempfile.TemporaryDirectory() as directory:
         write_run(directory, reports)
         return summary_module.summary(fixtures.IMPL, "1-2", directory, "abc123", "iPhone, iOS 27.3 simulator",
-                                      list(steps), log_directory=logs)
+                                      list(steps), log_directory=logs,
+                                      rejudge=fixtures.report_module.swift_rejudge(fixtures.rejudge_path()))
 
 
 class GateSummaryTests(unittest.TestCase):

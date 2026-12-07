@@ -143,12 +143,13 @@ def read_steps(path):
 
 
 def summary(implementation, seeds_text, candidate_directory, commit, device, steps, report_directories=(),
-            log_directory=None):
+            log_directory=None, rejudge=None):
+    """`rejudge`: the strict checker's Swift re-judge of drags and flings (`spike_report.swift_rejudge`)."""
     seeds = spike_report.seed_list(seeds_text)
     reports = load_reports(candidate_directory)
     probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
     restores = restore_by_seed(reports)
-    problems = spike_report.strict_candidate(implementation, seeds, list(reports.values()))
+    problems = spike_report.strict_candidate(implementation, seeds, list(reports.values()), rejudge)
     lines = ["## Local timeline gate", "",
              f"- Commit: `{commit}`",
              f"- Device: {device}",
@@ -189,14 +190,21 @@ def main(argv=None):
     parser.add_argument("--commit", default="unknown")
     parser.add_argument("--destination", default="")
     parser.add_argument("--devices", help="`xcrun simctl list devices -j` output")
+    parser.add_argument("--rejudge", metavar="PATH",
+                        help="spike-rejudge executable (default: built with swift build, as spike-report.py does)")
     options = parser.parse_args(argv)
+    rejudge = None
+    try:
+        rejudge = spike_report.swift_rejudge(options.rejudge or spike_report.build_rejudge())
+    except spike_report.RejudgeError:
+        pass  # The strict checker's problems then say the drags and flings were not judged again.
     devices = None
     if options.devices and os.path.exists(options.devices):
         with open(options.devices) as handle:
             devices = json.load(handle)
     print(summary(options.implementation, options.seeds, options.candidate, options.commit,
                   describe_destination(options.destination, devices), read_steps(options.steps),
-                  options.reports, options.logs), end="")
+                  options.reports, options.logs, rejudge), end="")
     return 0
 
 

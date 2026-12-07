@@ -33,12 +33,23 @@ samples (the pinned anchor stays within 1 pt), and so is the secondary anchor wh
 report saved for its seed (an explicit numeric offset; there is no default): every presented sample shows
 the saved row, unclipped, marked visible and intersecting the viewport, at its own ruler plus the
 save-side offset.
+
+Drags and flings are judged again from their dumped samples and judge input (gesture, lift, the commit
+before the touch-down, commits since a change before the start: `judgeInput`) by the shared Swift judge
+(`spike-rejudge`, built from Packages/AstrenzaKit with `swift build` unless --rejudge names it): the final
+attempt of every drag and fling must pass that re-judge, whatever verdict the report states. Their
+travel is recomputed from the samples (the claimed travel must match it, and exceed 30 pt). Every number
+in every report must be finite (no NaN or infinity, also not as the strings the app writes for them),
+and dumped sample timestamps must strictly increase (one presentation per sample).
 """
 import argparse
 import json
+import math
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_hold import check_hold  # noqa: E402  (sibling module; the script also runs from other directories)
@@ -202,7 +213,37 @@ VISIBILITY_TOLERANCE = 0.01
 
 
 def number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    """A finite JSON number (not a bool, NaN or infinity)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+# How the app encodes non-finite numbers (`SpikeRunReport.json`).
+NON_FINITE_STRINGS = {"nan", "inf", "-inf"}
+
+
+def non_finite(value, path="report"):
+    """Paths of every non-finite number in `value` (NaN or infinity, or the app's strings for them)."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return [path]
+    if isinstance(value, str) and value.lower() in NON_FINITE_STRINGS:
+        return [path]
+    if isinstance(value, dict):
+        return [found for key, item in value.items() for found in non_finite(item, f"{path}.{key}")]
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in non_finite(item, f"{path}[{index}]")]
+    return []
+
+
+def anchor_travel(samples):
+    """Sum of |frame-to-frame movement| of the top anchor while it stays on one row (the harness's
+    `travel`), from the dumped samples."""
+    total = 0.0
+    for previous, sample in zip(samples, samples[1:]):
+        before, after = previous.get("topAnchor") or {}, sample.get("topAnchor") or {}
+        if (raw_id(before.get("rowID")) is not None and raw_id(before.get("rowID")) == raw_id(after.get("rowID"))
+                and number(before.get("minY")) and number(after.get("minY"))):
+            total += abs(after["minY"] - before["minY"])
+    return total
 
 
 def usable_anchor(sample, key="topAnchor"):
@@ -234,7 +275,7 @@ def anchor_row(sample, anchor):
 
 
 def check_samples(phase, step, problems, blank_prefix=False):
-    """The phase's dumped samples: one per counted sample, each with a timestamp (non-decreasing), with
+    """The phase's dumped samples: one per counted sample, each with a timestamp (strictly increasing), with
     unique, contiguous frames in order whose count is the claimed coverage, and each with usable rows and
     top-anchor geometry that matches the anchor's row (a restore may start with blank frames before the
     list presents content: `blank_prefix`). Returns the samples with usable geometry, or None."""
@@ -246,8 +287,8 @@ def check_samples(phase, step, problems, blank_prefix=False):
         problems.append(f"{step} dumps a sample that is not an object")
         return None
     times = [sample.get("timestamp") for sample in samples]
-    if any(not number(time) for time in times) or any(b < a for a, b in zip(times, times[1:])):
-        problems.append(f"{step} dumped samples have no timestamps in order")
+    if any(not number(time) for time in times) or any(b <= a for a, b in zip(times, times[1:])):
+        problems.append(f"{step} dumped samples have no strictly increasing timestamps")
         return None
     frames = [sample.get("frame") for sample in samples]
     if any(not isinstance(frame, int) or isinstance(frame, bool) for frame in frames) or any(
@@ -428,8 +469,84 @@ def check_seed(seed, problems):
             check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
         check_hold(phase, step, problems)
-        if phase.get("kind") in ("drag", "fling") and (not phase.get("delivered") or (phase.get("travel") or 0) <= 30):
-            problems.append(f"{step} interaction not delivered or not measured")
+        if phase.get("kind") in ("drag", "fling"):
+            check_interaction(phase, step, problems)
+
+
+# Points an interaction must move the content (`travel`) to count as measured.
+MINIMUM_TRAVEL = 30
+
+
+def check_interaction(phase, step, problems):
+    """A drag or fling: delivered, and its travel, recomputed from the dumped samples, matches the claimed
+    one and is long enough to measure. (The verdict is judged again by `check_rejudged`.)"""
+    samples = phase.get("samples")
+    travel = anchor_travel(samples) if isinstance(samples, list) and all(isinstance(x, dict) for x in samples) else 0
+    claimed = phase.get("travel")
+    if not number(claimed) or abs(claimed - travel) > GEOMETRY_TOLERANCE * max(1.0, travel):
+        problems.append(f"{step} claims {claimed} pt of travel; its dumped samples travel {travel:.3f} pt")
+    if not phase.get("delivered") or travel <= MINIMUM_TRAVEL:
+        problems.append(f"{step} interaction not delivered or not measured")
+
+
+class RejudgeError(Exception):
+    """The Swift re-judge could not run on a report."""
+
+
+PACKAGE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "Packages", "AstrenzaKit")
+
+
+def build_rejudge():
+    """Builds `spike-rejudge` from the package (`swift build`) and returns its path."""
+    command = ["swift", "build", "--package-path", PACKAGE_DIR, "--product", "spike-rejudge"]
+    built = subprocess.run(command, capture_output=True, text=True)
+    if built.returncode != 0:
+        raise RejudgeError(f"swift build failed: {(built.stderr or built.stdout).strip()[-400:]}")
+    path = subprocess.run(command[:4] + ["--show-bin-path"], capture_output=True, text=True)
+    executable = os.path.join(path.stdout.strip(), "spike-rejudge")
+    if path.returncode != 0 or not os.access(executable, os.X_OK):
+        raise RejudgeError("spike-rejudge was not built")
+    return executable
+
+
+def swift_rejudge(executable):
+    """A re-judge function: runs `executable` on a report (a dict) and returns its verdicts."""
+    def rejudge(report):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "report.json")
+            with open(path, "w") as handle:
+                json.dump(report, handle, allow_nan=False)
+            completed = subprocess.run([executable, path], capture_output=True, text=True)
+        if completed.returncode != 0:
+            raise RejudgeError(completed.stderr.strip()[-400:] or f"exit {completed.returncode}")
+        return json.loads(completed.stdout)
+    return rejudge
+
+
+def check_rejudged(probe, rejudge, problems):
+    """Every seed's final drag and fling, judged again by the Swift judge from the dumped samples and
+    judge input, passes."""
+    if rejudge is None:
+        problems.append("drags and flings were not judged again (no Swift re-judge)")
+        return
+    try:
+        verdicts = rejudge(probe)
+    except (RejudgeError, ValueError, OSError) as error:
+        problems.append(f"drags and flings could not be judged again: {error}")
+        return
+    judged = {(item.get("seed"), item.get("step")): item for item in verdicts if isinstance(item, dict)}
+    for seed in probe.get("seeds", []):
+        for phase in seed.get("phases", []):
+            if phase.get("kind") not in ("drag", "fling"):
+                continue
+            step = f"seed {seed.get('seed')} step {phase.get('stepIndex')} [{phase.get('kind')}]"
+            verdict = judged.get((seed.get("seed"), phase.get("stepIndex")))
+            if verdict is None:
+                problems.append(f"{step} was not judged again")
+            elif verdict.get("verdict") != "passed":
+                reasons = (verdict.get("failures") or []) + (verdict.get("inconclusive") or [])
+                problems.append(f"{step} judged again from its samples: {verdict.get('verdict')} "
+                                f"{verdict.get('problem') or ''} {reasons[:2]}".rstrip())
 
 
 def check_restore(report, implementation, problems, saved=None):
@@ -466,13 +583,18 @@ def check_restore(report, implementation, problems, saved=None):
     return seed.get("seed")
 
 
-def strict_candidate(implementation, seeds, reports):
+def strict_candidate(implementation, seeds, reports, rejudge=None):
     """Returns the reasons the reports are not a green candidate run (empty when they are). The same
-    checks as the candidate XCTest (`TimelineCandidateUITests`)."""
+    checks as the candidate XCTest (`TimelineCandidateUITests`), plus the Swift re-judge of drags and
+    flings (`rejudge`: a report dict to its verdicts, see `swift_rejudge`; without it the run is not
+    green)."""
     problems = []
     for report in reports:
         if report.get("mode") not in KNOWN_MODES or report.get("mode") == "soak":
             problems.append(f"unexpected report mode {report.get('mode')!r}")
+        found = non_finite(report)
+        if found:
+            problems.append(f"{report.get('mode')} report has non-finite numbers at {found[:3]}")
     probes = [report for report in reports if report.get("mode") == "scenario"]
     restores = [report for report in reports if report.get("mode") == "restore"]
     if len(probes) != 1:
@@ -492,6 +614,7 @@ def strict_candidate(implementation, seeds, reports):
         problems.append("sampling order not verified while scrolling")
     for seed in probe.get("seeds", []):
         check_seed(seed, problems)
+    check_rejudged(probe, rejudge, problems)
     restored = []
     saved = {seed.get("seed"): seed.get("checkpoint") for seed in probe.get("seeds", []) if seed.get("checkpoint")}
     for report in restores:
@@ -531,6 +654,8 @@ def main(argv=None):
     parser.add_argument("--expect", choices=["pass", "fail"], default="pass")
     parser.add_argument("--strict-candidate", metavar="IMPL", help="candidate gate for this implementation")
     parser.add_argument("--seeds", default="1-20", help="candidate seeds (strict mode)")
+    parser.add_argument("--rejudge", metavar="PATH",
+                        help="spike-rejudge executable (strict mode; default: built with swift build)")
     parser.add_argument("reports", nargs="+")
     options = parser.parse_args(argv)
     reports = []
@@ -541,7 +666,12 @@ def main(argv=None):
         describe(report)
     if options.strict_candidate:
         # The candidate gate requires an actual pass: the expectation flag does not apply.
-        problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports)
+        rejudge = None
+        try:
+            rejudge = swift_rejudge(options.rejudge or build_rejudge())
+        except RejudgeError as error:
+            print(f"  strict: no Swift re-judge: {error}")
+        problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports, rejudge)
         for problem in problems[:40]:
             print(f"  strict: {problem}")
         probe = next((report for report in reports if report.get("mode") == "scenario"), None)
