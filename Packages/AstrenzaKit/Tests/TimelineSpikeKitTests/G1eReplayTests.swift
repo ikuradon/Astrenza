@@ -131,7 +131,8 @@ struct G1eReplayTests {
   /// Stall, one- and two-pixel near-stalls at +1, +2 and +3 samples after a change, 0, 9 and 17 ms late,
   /// at four speeds (changes early to late in the deceleration). Every trace that still passes stays
   /// within the threshold plus one pixel (`FlingJudge.stallMotion`, 1/3 pt: both traces are pixel
-  /// aligned; plus `FlingJudge.geometryNoise` for floating point) of the clean trace on every sample. At the speed of the review's replays (change at 43,
+  /// aligned; plus `FlingJudge.geometryNoise` for floating point) of the clean trace on every sample, and
+  /// no trace the earlier rule rejected passes. At the speed of the review's replays (change at 43,
   /// about 6 pt per frame) every one of them fails.
   @Test(arguments: [43, 80, 100, 120])
   func nearStallsNextToAChangeStayOnTheCleanTraceOrFail(change: Int) {
@@ -142,6 +143,9 @@ struct G1eReplayTests {
         for delay in [0.0, 9, 17] {
           let replay = trace(change: change, after: after, motion: motion, delayMs: delay)
           let label = "change \(change) +\(after) \(motion) +\(Int(delay)) ms"
+          // Never weaker than the earlier rule: what it rejected stays rejected.
+          let earlier = trace(change: change, after: after, motion: motion, delayMs: delay, rule: false).result
+          if earlier.verdict != .passed { #expect(replay.result.verdict != .passed, "\(label): \(earlier.verdict)") }
           guard replay.result.passed else { continue }
           passing.append(label)
           let worst = replay.offTrace.max() ?? 0

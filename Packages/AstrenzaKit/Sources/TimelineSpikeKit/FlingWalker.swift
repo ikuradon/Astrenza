@@ -19,6 +19,8 @@ struct FlingWalker {
   /// Samples in a post-change window, and clean on-time samples (`FlingSampleClasses`).
   let postChange: [Bool]
   let cleanOnTime: [Bool]
+  /// Detected stalls (`FlingJudge.stalledSamples`).
+  let stalled: [Bool]
   let windows: MutationWindows
   let frameMs: Double
   var previous: (y: Double, time: Double)?
@@ -112,7 +114,9 @@ struct FlingWalker {
   /// A sample in a post-change window (`FlingSampleClasses`), never excused. A clean on-time sample is
   /// judged as usual (per frame, or on the trajectory after a window) and updates the model. Any other
   /// (late, stalled, mutation-affected, or after an unjudgeable window) is judged on the trajectory of the
-  /// last clean state at its own timestamp and does not update it; more than the threshold off fails.
+  /// last clean state at its own timestamp; more than the threshold off fails. Only a stall outside
+  /// mutation windows then re-seeds the model, as a stall right after a change always did: the catch-up
+  /// after it is judged from where the list held.
   /// A mutation window over a sample the earlier rule excused, or over the exit of such a window, keeps the
   /// phase inconclusive as before (neither reference is independent), but the sample is still judged, so
   /// more than the threshold off fails.
@@ -137,8 +141,8 @@ struct FlingWalker {
       return
     }
     judgeTrajectory(&context, point, state: state)
-    if clean {
-      // After an unjudgeable window: the first clean on-time sample re-seeds the model once judged.
+    if clean || (stalled[point.index] && !windows[point.index]) {
+      // After an unjudgeable window the first clean on-time sample re-seeds the model once judged.
       suspended = false
       self.state = onTimeState(point, interval: interval, perFrame: false)
     }

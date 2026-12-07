@@ -42,13 +42,16 @@ struct ReportRejudgeTests {
     }
     for row in rows { print(row.line) }
     let changed = rows.filter(\.changed)
-    print("rejudged \(rows.count) fling attempts, \(changed.count) changed")
+    let weaker = rows.filter(\.weaker)
+    print("rejudged \(rows.count) fling attempts, \(changed.count) changed, \(weaker.count) weaker with the rule")
     if let output = ProcessInfo.processInfo.environment["TIMELINE_REJUDGE_OUTPUT"] {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
       try encoder.encode(rows).write(to: URL(fileURLWithPath: output))
     }
     #expect(!rows.isEmpty, "no fling attempt with samples in \(paths)")
+    // The post-change rule never passes what the earlier rule did not.
+    #expect(weaker.isEmpty, "\(weaker.map(\.line))")
   }
 }
 
@@ -115,6 +118,8 @@ struct RejudgedAttempt: Encodable {
   let differences: [Difference]
 
   var changed: Bool { withoutRule.verdict != withRule.verdict || withoutRule.failures != withRule.failures }
+  /// Passed with the rule where the earlier rule did not pass.
+  var weaker: Bool { withRule.verdict == "passed" && withoutRule.verdict != "passed" }
 
   init?(file: String, seed: UInt64, attempt: Int, final: Bool, phase: DumpedPhase, viewport: ProbeViewport) {
     guard let samples = phase.samples, !samples.isEmpty else { return nil }
