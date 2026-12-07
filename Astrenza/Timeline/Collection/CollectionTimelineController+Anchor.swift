@@ -35,9 +35,22 @@ extension CollectionTimelineController {
   func preservingAnchor(reference explicit: Reference? = nil, mutable: Bool = false, _ change: () -> Void) {
     let reference = explicit ?? currentReference()
     change()
-    guard let reference, let index = indexByID[reference.id], let collectionView else { return }
-    let target = layout.top(of: index) - reference.offset - collectionView.adjustedContentInset.top
-    compensate(by: target - collectionView.contentOffset.y, mutant: mutable ? mutant : nil)
+    var delta: CGFloat = 0
+    if let reference, let index = indexByID[reference.id], let collectionView {
+      let target = layout.top(of: index) - reference.offset - collectionView.adjustedContentInset.top
+      delta = target - collectionView.contentOffset.y
+    }
+    let mutant = mutable ? mutant : nil
+    if layout.hasPendingHeightChanges && mutant == nil {
+      // Height-only change: the compensation travels with the layout invalidation.
+      log("adjust", delta: delta)
+      isAdjusting = true
+      layout.commitHeightChanges(offsetAdjustment: delta)
+      isAdjusting = false
+    } else {
+      layout.commitHeightChanges(offsetAdjustment: 0)
+      compensate(by: delta, mutant: mutant)
+    }
   }
 
   /// Shifts `contentOffset` by `delta` (the mutants deliberately get this wrong).
@@ -222,6 +235,7 @@ extension CollectionTimelineController {
     else { return }
     let height = heightCache.measure(row)
     layout.updateHeights([index: height])
+    layout.commitHeightChanges(offsetAdjustment: 0)
     let place = {
       self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
     }

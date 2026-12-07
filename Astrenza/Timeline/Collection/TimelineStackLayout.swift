@@ -22,12 +22,17 @@ final class TimelineStackLayout: UICollectionViewLayout {
     }
     tops[heights.count] = total
     self.tops = tops
+    pendingFirstChange = nil
+    pendingSizeAdjustment = 0
     invalidateLayout()
   }
 
   /// Changes some heights in place (same item count) and restacks from the first changed index.
+  /// The collection view learns about it in `commitHeightChanges(offsetAdjustment:)`, which the
+  /// controller calls once per anchor-preserving change.
   func updateHeights(_ changes: [Int: CGFloat]) {
     guard let first = changes.keys.min() else { return }
+    let oldTotal = tops[heights.count]
     for (index, height) in changes { heights[index] = height }
     var total = tops[first]
     for index in first..<heights.count {
@@ -35,7 +40,39 @@ final class TimelineStackLayout: UICollectionViewLayout {
       total += heights[index]
     }
     tops[heights.count] = total
-    invalidateLayout()
+    pendingFirstChange = min(pendingFirstChange ?? first, first)
+    pendingSizeAdjustment += total - oldTotal
+  }
+
+  /// First changed index and content height change not yet reported to the collection view.
+  private var pendingFirstChange: Int?
+  private var pendingSizeAdjustment: CGFloat = 0
+
+  var hasPendingHeightChanges: Bool { pendingFirstChange != nil }
+
+  /// Reports pending height changes to the collection view in one invalidation that also moves the
+  /// content by `offsetAdjustment` (the anchor compensation), so the offset change happens inside the
+  /// collection view's own layout update instead of as a separate `contentOffset` set.
+  /// Only the items whose frames changed near the visible region are invalidated.
+  func commitHeightChanges(offsetAdjustment: CGFloat) {
+    guard let first = pendingFirstChange, let collectionView else { return }
+    pendingFirstChange = nil
+    let context = UICollectionViewLayoutInvalidationContext()
+    let bounds = collectionView.bounds
+    let reach = bounds.height * 2
+    // Items moved from `first` on; the collection view only needs the ones it may show (before and
+    // after the offset change), everything else is asked for again when it scrolls into view.
+    let near = indices(from: min(bounds.minY, bounds.minY + offsetAdjustment) - reach,
+                       to: max(bounds.maxY, bounds.maxY + offsetAdjustment) + reach)
+    let lower = max(first, near.lowerBound)
+    if lower < near.upperBound {
+      context.invalidateItems(at: (lower..<near.upperBound).map { IndexPath(item: $0, section: 0) })
+    }
+    if first < heights.count { context.invalidateItems(at: [IndexPath(item: first, section: 0)]) }
+    context.contentOffsetAdjustment = CGPoint(x: 0, y: offsetAdjustment)
+    context.contentSizeAdjustment = CGSize(width: 0, height: pendingSizeAdjustment)
+    pendingSizeAdjustment = 0
+    invalidateLayout(with: context)
   }
 
   func top(of index: Int) -> CGFloat {
