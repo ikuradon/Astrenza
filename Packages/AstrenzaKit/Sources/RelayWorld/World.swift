@@ -64,6 +64,8 @@ public struct World {
   public var pagers: [RangePager] = []
   /// Page caps the relays were shown to cut at; seeds later pagers.
   public internal(set) var pageCaps = ObservedPageCaps()
+  /// Pagers whose proven cap was already recorded.
+  var provedRecorded: Set<Int> = []
   var setups: [RelayURL: WorldRelaySetup] = [:]
   var queue: [Queued] = []
   var sequence = 0

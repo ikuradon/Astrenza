@@ -154,11 +154,13 @@ struct PagingScenarioTests {
       world.broadcast(.foreground)
       let filter = Filter(authors: [Self.busy.publicKey], kinds: [1])
       if proveTheCapFirst {
-        // A first range over the newer notes shows the relay returns 2 where 5 were asked for.
-        var newer = filter
-        newer.since = World.epoch + 2500
-        world.startPager(relay: config.url, filter: newer, until: World.epoch + 4000, pageLimit: 5)
-        world.run(for: .minutes(5))
+        // Two ranges over the newer notes show the relay returns 2 where 5 were asked for (one proof seeds nothing).
+        for _ in 0..<ObservedPageCaps.proofsNeeded {
+          var newer = filter
+          newer.since = World.epoch + 2500
+          world.startPager(relay: config.url, filter: newer, until: World.epoch + 4000, pageLimit: 5)
+          world.run(for: .minutes(5))
+        }
       }
       // The second range holds only the cluster, the oldest history the relay has.
       world.startPager(relay: config.url, filter: filter, until: World.epoch + 100, pageLimit: 5)

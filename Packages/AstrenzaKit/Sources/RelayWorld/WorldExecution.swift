@@ -120,7 +120,15 @@ extension World {
 
   mutating func runPager(_ index: Int, _ commands: [RangePager.Command]) {
     let relay = pagers[index].relay
-    if let cap = pagers[index].provenCap { pageCaps.record(cap, relay: relay, at: clock.now) }
+    pageCaps.disprove(relay: relay, returned: pagers[index].largestPage)
+    defer {
+      // A pager's proof counts once, when it stops.
+      if pagers[index].status != .paging, pagers[index].status != .idle, provedRecorded.insert(index).inserted,
+        let cap = pagers[index].provenCap
+      {
+        pageCaps.record(cap, relay: relay, at: clock.now)
+      }
+    }
     for command in commands {
       switch command {
       case .fetch(let piece, let filter):

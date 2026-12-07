@@ -213,16 +213,6 @@ struct PagerTests {
     #expect(Self.run(PagedRelay(events: events), limit: 5).pager.provenCap == nil)
   }
 
-  @Test func observedPageCapsKeepTheSmallestAndExpire() {
-    var caps = ObservedPageCaps()
-    caps.record(5, relay: Self.relay, at: .zero)
-    caps.record(3, relay: Self.relay, at: .seconds(10))
-    caps.record(4, relay: Self.relay, at: .seconds(20))
-    #expect(caps.cap(relay: Self.relay, now: .seconds(30)) == 3)
-    #expect(caps.cap(relay: RelayURL("wss://other.example"), now: .seconds(30)) == nil)
-    #expect(caps.cap(relay: Self.relay, now: .seconds(10) + LearnedLimits.lifetime) == nil)
-  }
-
   @Test func sameSecondEventsAreNotLostAtAPageBoundary() {
     // The first page ends inside second 1800; the inclusive boundary page picks up its other event.
     let events = Self.notes([1900, 1850, 1800, 1800, 1700])

@@ -35,6 +35,9 @@ public struct FakeRelayConfig: Hashable, Sendable {
   public var dropAfterMessages: Int?
   public var dropCloseCode = 1006
   public var tooManyText = "error: too many subscriptions"
+  /// Events that reach the relay just before it answers its n-th REQ (counted from 1 over the relay's life): an event
+  /// published by someone else, or delivered late, between two pages.
+  public var lateEvents: [Int: [Event]] = [:]
 
   public init(url: RelayURL) {
     self.url = url
@@ -154,6 +157,7 @@ public struct FakeRelay: Hashable, Sendable {
 
   private mutating func req(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
     reqCount += 1
+    if let late = config.lateEvents[reqCount] { store(late) }
     if let reason = config.refuseAllReason { return [.closed(subscriptionID: id, reason: RelayReason(reason))] }
     if let every = config.rateLimitEvery, reqCount % every == 0 {
       return [

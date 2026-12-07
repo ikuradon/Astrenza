@@ -68,6 +68,9 @@ public struct RangePager: Hashable, Sendable {
   /// The smallest page cap any piece proved, for `ObservedPageCaps`.
   public var provenCap: Int? { pieces.compactMap(\.provenCap).min() }
 
+  /// The most events one answer held, over all pieces.
+  public var largestPage: Int { pieces.map(\.largestPage).max() ?? 0 }
+
   public var seen: Set<EventID> { pieces.reduce(into: []) { $0.formUnion($1.seen) } }
 
   public mutating func handle(_ input: Input) -> [Command] {

@@ -103,6 +103,10 @@ public struct PagerMachine: Hashable, Sendable {
   /// The smallest page this relay was shown to cut short (it returned that many while more matched).
   public private(set) var provenCap: Int?
   public private(set) var saturatedSeconds: Set<Int64> = []
+  /// The page size that showed each saturated second cut: a later, larger page disproves it.
+  private var saturationProof: [Int64: Int] = [:]
+  /// The most events one answer of this relay held.
+  public private(set) var largestPage = 0
   public private(set) var pagesSent = 0
   /// The relay hinted `auth` on some page: what it sent may be filtered for an unauthenticated reader.
   public private(set) var authHinted = false
@@ -142,6 +146,7 @@ public struct PagerMachine: Hashable, Sendable {
       waiting = .none
       if let reason = Self.stallReason(for: outcome) { return stall(reason) }
       if outcome.hints.contains(.auth) { authHinted = true }
+      observe(events)
       switch current {
       case .boundaryWithoutSince(let boundary, let boundaryCount):
         return boundaryAnswered(events, boundary: boundary, boundaryCount: boundaryCount)
@@ -182,6 +187,25 @@ public struct PagerMachine: Hashable, Sendable {
     }
   }
 
+  /// An answer larger than the cap estimate disproves it (a late event or a seeded cap lowered it wrongly): the estimate
+  /// goes back to the request limit, and a proven cap or saturated second resting on a smaller page is dropped.
+  private mutating func observe(_ events: [Event]) {
+    let returned = Set(events.map(\.id)).count
+    largestPage = max(largestPage, returned)
+    guard returned > capEstimate else { return }
+    capEstimate = requestLimit
+    if let provenCap, provenCap < returned { self.provenCap = nil }
+    for (second, proof) in saturationProof where proof < returned {
+      saturationProof[second] = nil
+      saturatedSeconds.remove(second)
+    }
+  }
+
+  private mutating func markSaturated(_ second: Int64, count: Int) {
+    saturatedSeconds.insert(second)
+    saturationProof[second] = max(saturationProof[second] ?? 0, count)
+  }
+
   private mutating func prove(cap: Int) {
     guard cap > 0 else { return }
     capEstimate = min(capEstimate, cap)
@@ -191,7 +215,7 @@ public struct PagerMachine: Hashable, Sendable {
   /// The page of the boundary second returned `count` events while older ones matched: that second was cut.
   private mutating func cutShort(boundary: Int64, count: Int) {
     prove(cap: count)
-    saturatedSeconds.insert(boundary)
+    markSaturated(boundary, count: count)
   }
 
   /// The boundary second (`since`) asked again without `since`. Events below it mean the relay had room past the
@@ -203,7 +227,7 @@ public struct PagerMachine: Hashable, Sendable {
     if events.contains(where: { $0.createdAt < boundary }) { return finish() }
     let count = Set(second.map(\.id)).count
     if count >= capEstimate {
-      saturatedSeconds.insert(boundary)
+      markSaturated(boundary, count: count)
       return finish()
     }
     return request(until: boundary - 1, waiting: .olderThanSince(boundary: boundary, boundaryCount: count))
@@ -214,7 +238,7 @@ public struct PagerMachine: Hashable, Sendable {
     if case .page(let until) = current, count > 0, count >= capEstimate {
       // A full page of the boundary second, all seen: the second may hold more than the relay returns.
       let boundary = oldest ?? until
-      saturatedSeconds.insert(boundary)
+      markSaturated(boundary, count: count)
       return stall(.saturatedSecond(boundary))
     }
     if hints.contains(.more) { return stall(.relayHasMore) }
@@ -281,25 +305,41 @@ public struct PagerMachine: Hashable, Sendable {
 }
 
 /// Page caps relays were shown to cut at (`PagerMachine.provenCap`), kept in memory per relay so a later pager starts
-/// from them. An entry lives `LearnedLimits.lifetime` from when it was last lowered.
+/// from them. One proof can be wrong (an event that reached the relay between two pages looks like a cut page), so a cap
+/// seeds pagers only once the same cap was proven twice, by two pagers; a different value starts over, and a page
+/// larger than the cap drops it (`disprove`). An entry lives `LearnedLimits.lifetime` from its last proof.
 public struct ObservedPageCaps: Hashable, Sendable {
   struct Entry: Hashable, Sendable {
     var cap: Int
+    var proofs: Int
     var at: Instant
   }
+
+  /// Proofs of the same cap needed before it seeds pagers.
+  public static let proofsNeeded = 2
 
   private var entries: [RelayURL: Entry] = [:]
 
   public init() {}
 
-  /// Keeps the smallest cap seen within the lifetime.
+  /// One pager proved this cap.
   public mutating func record(_ cap: Int, relay: RelayURL, at now: Instant) {
-    if let entry = entries[relay], now - entry.at < LearnedLimits.lifetime, entry.cap <= cap { return }
-    entries[relay] = Entry(cap: cap, at: now)
+    if let entry = entries[relay], now - entry.at < LearnedLimits.lifetime, entry.cap == cap {
+      entries[relay] = Entry(cap: cap, proofs: entry.proofs + 1, at: now)
+    } else {
+      entries[relay] = Entry(cap: cap, proofs: 1, at: now)
+    }
   }
 
+  /// The relay returned `returned` events in one answer: a smaller cap is wrong.
+  public mutating func disprove(relay: RelayURL, returned: Int) {
+    if let entry = entries[relay], entry.cap < returned { entries[relay] = nil }
+  }
+
+  /// The cap to seed a pager with: proven twice and not expired.
   public func cap(relay: RelayURL, now: Instant) -> Int? {
-    guard let entry = entries[relay], now - entry.at < LearnedLimits.lifetime else { return nil }
+    guard let entry = entries[relay], now - entry.at < LearnedLimits.lifetime, entry.proofs >= Self.proofsNeeded
+    else { return nil }
     return entry.cap
   }
 }
