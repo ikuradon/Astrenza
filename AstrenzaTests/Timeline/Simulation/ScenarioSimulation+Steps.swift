@@ -11,8 +11,7 @@ extension ScenarioSimulation {
     let count = ScenarioSimulation.frameIndex(step.duration)
     switch step.action {
     case .hold:
-      sim.begin(name, moving: false)
-      frames(count, actions: injections(step.injectedGrowth))
+      hold(step, name: name, frames: count)
     case .topInserts(let inserts):
       sim.begin(name, moving: false)
       frames(count, actions: topInserts(inserts))
@@ -35,6 +34,18 @@ extension ScenarioSimulation {
     case .relaunchCheckpoint:
       break
     }
+  }
+
+  /// A resting phase with its injected growth and its late exercise (`ScenarioSimulation+Late`).
+  private func hold(_ step: ScenarioStep, name: String, frames count: Int) {
+    sim.begin(name, moving: false)
+    let late = LateExerciseRun()
+    let actions = injections(step.injectedGrowth).merging(lateChanges(step.lateExercise, into: late)) { $0 + $1 }
+    for index in 0..<count {
+      frame { run(actions, at: index) }
+      for request in sim.frameBatches.flatMap(\.requestIDs) { late.appliedFrames[request] = sim.frame }
+    }
+    checkLate(late)
   }
 
   /// Injected growth at its frame, resolved against the top anchor at that moment.

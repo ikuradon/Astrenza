@@ -36,6 +36,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
     /// action (a tap on the pill or pull-to-refresh).
     case lateChangeOnScreen
+    /// A late change of the scenario's late exercise did not end as rule R11 requires: one off screen did not
+    /// apply in the frame it arrived, or one on screen did not wait to the end of its phase.
+    case lateChangeMisjudged
   }
 
   let frame: Int

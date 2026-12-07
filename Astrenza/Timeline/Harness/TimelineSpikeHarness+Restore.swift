@@ -14,7 +14,8 @@ extension TimelineSpikeHarness {
     store.persistReadingAnchor()
     let saved = SpikeCheckpoint(
       implementation: configuration.implementation.rawValue, seed: seed, rowID: top.rowID, offset: top.offset,
-      viewport: [Double(viewport.rulerY), Double(viewport.minY), Double(viewport.maxY)], mutations: mutationLog,
+      viewport: [Double(viewport.rulerY), Double(viewport.minY), Double(viewport.maxY)],
+      mutations: mutationLog + appliedLateRecords(store),
       readingAnchorReported: store.readingAnchor != nil)
     saved.save()
     updateSeed {
@@ -70,6 +71,9 @@ extension TimelineSpikeHarness {
       switch mutation.kind {
       case .insertAtTop: store.enqueue(.insertAtTop(count: mutation.count))
       case .loadGap: if let gapID = store.gapID { store.enqueue(.loadGap(gapID, count: mutation.count)) }
+      case .insertLate:
+        if let row = mutation.rowID { store.enqueue(.insertLate(after: TimelineRowID(row), count: mutation.count)) }
+      case .removeLate: if let row = mutation.rowID { store.enqueue(.removeLate(TimelineRowID(row))) }
       }
     }
     store.tick(now: CACurrentMediaTime())

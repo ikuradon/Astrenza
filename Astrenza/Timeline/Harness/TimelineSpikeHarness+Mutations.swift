@@ -31,6 +31,11 @@ extension TimelineSpikeHarness {
         return inserted.count == inserts.reduce(0) { $0 + $1.count } && inserted.allSatisfy(sampled.contains)
       }
     }
+    for change in step.lateExercise {
+      actions.add(at: change.offset) { [weak self] in
+        self?.lateChange(change, step: step, store: store, workload: workload)
+      }
+    }
     if let action = startAction(step, store: store, workload: workload) {
       actions.add(at: 0, action)
     }

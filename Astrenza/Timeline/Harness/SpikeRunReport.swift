@@ -319,10 +319,16 @@ struct SpikeMutationRecord: Codable, Sendable, Equatable {
   enum Kind: String, Codable, Sendable {
     case insertAtTop
     case loadGap
+    /// A late insert of `count` rows below `rowID` (rule R11).
+    case insertLate
+    /// A late removal of `rowID` (rule R11).
+    case removeLate
   }
 
   let kind: Kind
   let count: Int
+  /// The row of a late insert or removal.
+  var rowID: String?
 }
 
 /// The part of a relaunch checkpoint a report carries: the saved row, its offset from the ruler, and the
