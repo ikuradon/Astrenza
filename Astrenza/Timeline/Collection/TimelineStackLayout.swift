@@ -62,8 +62,9 @@ final class TimelineStackLayout: UICollectionViewLayout {
     let reach = bounds.height * 2
     // Items moved from `first` on; the collection view only needs the ones it may show (before and
     // after the offset change), everything else is asked for again when it scrolls into view.
-    let near = indices(from: min(bounds.minY, bounds.minY + offsetAdjustment) - reach,
-                       to: max(bounds.maxY, bounds.maxY + offsetAdjustment) + reach)
+    let near = indices(
+      from: min(bounds.minY, bounds.minY + offsetAdjustment) - reach,
+      to: max(bounds.maxY, bounds.maxY + offsetAdjustment) + reach)
     let lower = max(first, near.lowerBound)
     if lower < near.upperBound {
       context.invalidateItems(at: (lower..<near.upperBound).map { IndexPath(item: $0, section: 0) })
