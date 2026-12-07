@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(__file__), os.pardir, "spike-report.py")
 spec = importlib.util.spec_from_file_location("spike_report", SCRIPT)
@@ -100,7 +101,18 @@ def interaction(kind, samples):
     return dumped
 
 
-def measured_phase(index, kind, ids=None, requested=None):
+def add_exercise_row(samples, release, points):
+    """The hold exercise row e00004 below the last recorded row, from the sample before the release on: 100 pt
+    tall, `points` taller from the release (the list is at rest there)."""
+    for at in range(release - 1, len(samples)):
+        rows = samples[at]["rows"]
+        last = max(rows, key=lambda entry: entry["minY"])
+        rows.append({"rowID": {"rawValue": "e00004"}, "minY": last["minY"] + last["height"],
+                     "height": 100 + (points if at >= release else 0), "order": last["order"] + 1,
+                     "visible": False})
+
+
+def measured_phase(index, kind, ids=None, requested=None, applied=None):
     requirements, mutations, samples = step_workload(index, kind, ids if ids is not None else iter(range(1, 999)))
     if requested is not None:
         requested += mutations
@@ -137,12 +149,18 @@ def measured_phase(index, kind, ids=None, requested=None):
         release = len(samples) - 6
         samples[release]["changedRows"].append({"rawValue": "e00004"})
         samples[release]["appliedRequests"].append(request)
+        add_exercise_row(samples, release, 40)
+        if applied is not None:
+            applied.append({"batch": 1, "frame": samples[release]["frame"], "step": index, "sample": release,
+                            "inserted": [], "removed": [], "heightChanges": {"e00004": 40}, "scroll": 0,
+                            "requests": [request]})
         phase["hold"] = {
             "held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
             "releaseSamples": [release], "releaseReasons": ["stopped"],
             "items": [{"item": 1, "row": "e00004", "kind": "growth", "points": 40, "request": request}],
             "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1],
-                          "rows": ["e00004"], "requests": [request], "sample": release, "frame": release,
+                          "rows": ["e00004"], "requests": [request], "sample": release,
+                          "frame": samples[release]["frame"],
                           "batch": {"sequence": 1, "rows": ["e00004"], "requests": [request]}}],
             "pending": [], "exercise": {"request": request, "row": "e00004", "points": 40, "item": 1, "release": 0},
             "waits": {"listStopped": True, "drained": True, "releaseSettled": True}}
@@ -152,16 +170,17 @@ def measured_phase(index, kind, ids=None, requested=None):
 def seed_report(seed):
     phases = []
     requested = []
+    applied = []
     ids = iter(range(1, 999))
     for index, kind in enumerate(report_module.EXPECTED_PHASES):
         if kind == "relaunchRestore":
             phases.append({"stepIndex": index, "kind": kind, "status": "skipped", "skipped": "measured after relaunch",
                            "failures": [], "inconclusive": [], "requirements": [], "attempts": []})
         else:
-            phases.append(measured_phase(index, kind, ids, requested))
+            phases.append(measured_phase(index, kind, ids, requested, applied))
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.EXPECTED_PHASES), "phases": phases,
             "restorePending": True, "coldLaunch": False, "seconds": 60, "requestedMutations": requested,
-            "checkpoint": dict(CHECKPOINT)}
+            "appliedMutations": applied, "checkpoint": dict(CHECKPOINT)}
 
 
 def base_report(mode, seeds, state):
@@ -667,6 +686,102 @@ class StrictCandidateTests(unittest.TestCase):
     def test_strict_needs_the_swift_rejudge(self):
         found = report_module.strict_candidate(IMPL, SEEDS, green())
         self.assertEqual(found, ["drags and flings were not judged again (no Swift re-judge)"])
+
+    # Hold evidence through the strict path (second re-review, R2-1): the workload log and the requested
+    # exercise are required, and the exercise row is observed growing. Replays A, B and C of the review, each
+    # alone and together, fail through strict_candidate and the CLI.
+
+    @staticmethod
+    def replay_a(reports):
+        """A: no workload log in any seed, every release batch renumbered 999999."""
+        for seed in reports[0]["seeds"]:
+            seed.pop("appliedMutations", None)
+            for release in seed["phases"][7]["hold"]["releases"]:
+                release["batch"]["sequence"] = 999999
+
+    @staticmethod
+    def replay_b(reports):
+        """B: the holdExercise request and the hold-exercise requirement removed from every fling."""
+        for seed in reports[0]["seeds"]:
+            seed["requestedMutations"] = [entry for entry in seed["requestedMutations"]
+                                          if entry["kind"] != "holdExercise"]
+            fling = seed["phases"][7]
+            fling["requirements"] = [item for item in fling["requirements"]
+                                     if not item["name"].startswith("hold exercise: ")]
+
+    @staticmethod
+    def replay_c(reports):
+        """C: the exercise row removed from every fling sample."""
+        for seed in reports[0]["seeds"]:
+            exercise = seed["phases"][7]["hold"]["exercise"]["row"]
+            for entry in seed["phases"][7]["samples"]:
+                entry["rows"] = [row_entry for row_entry in entry["rows"]
+                                 if row_entry["rowID"]["rawValue"] != exercise]
+
+    def test_review_replays_a_b_c_fail(self):
+        expected = {
+            self.replay_a: "no workload log",
+            self.replay_b: "not exactly one holdExercise request",
+            self.replay_c: "the exercise row e00004 is not seen once",
+        }
+        for replay, message in expected.items():
+            self.replay_fails(replay, replay.__doc__)
+            reports = copy.deepcopy(green())
+            replay(reports)
+            found = problems(reports)
+            self.assertTrue(any(message in problem for problem in found), f"{replay.__doc__}: {found}")
+        def together(reports):
+            for replay in expected:
+                replay(reports)
+        self.replay_fails(together, "A, B and C together")
+
+    def test_missing_or_malformed_workload_log_fails(self):
+        for value in (None, {}, [None]):
+            def change(reports, value=value):
+                reports[0]["seeds"][1]["appliedMutations"] = value
+            self.replay_fails(change, f"appliedMutations {value!r}")
+
+    def test_hold_exercise_requirement_is_required(self):
+        def unmet(reports):
+            for item in reports[0]["seeds"][0]["phases"][7]["requirements"]:
+                if item["name"].startswith("hold exercise: "):
+                    item["met"] = False
+        self.replay_fails(unmet, "hold-exercise requirement not met")
+        def dropped(reports):
+            fling = reports[0]["seeds"][1]["phases"][7]
+            fling["requirements"] = [item for item in fling["requirements"]
+                                     if not item["name"].startswith("hold exercise: ")]
+        reports = copy.deepcopy(green())
+        dropped(reports)
+        self.assertTrue(any("met holdExercise requirements" in problem for problem in problems(reports)),
+                        problems(reports))
+        self.replay_fails(dropped, "hold-exercise requirement removed")
+
+    def test_strict_path_passes_the_log_and_requests_to_check_hold(self):
+        """spike-report.py hands check_hold the seed's appliedMutations and requestedMutations: a release batch
+        that is not in the log is reported as such (not as a missing log), and so is a logged growth that
+        differs from the announced one."""
+        calls = []
+        original = report_module.check_hold
+        def recording(phase, step, found, *arguments):
+            calls.append((phase.get("kind"), arguments))
+            return original(phase, step, found, *arguments)
+        reports = green()
+        with mock.patch.object(report_module, "check_hold", recording):
+            self.assertEqual(problems(reports), [])
+        seeds = reports[0]["seeds"]
+        flings = [arguments for kind, arguments in calls if kind == "fling"]
+        self.assertEqual(flings, [(seed["appliedMutations"], seed["requestedMutations"]) for seed in seeds])
+        def renumbered(reports):
+            reports[0]["seeds"][0]["phases"][7]["hold"]["releases"][0]["batch"]["sequence"] = 999999
+        reports = copy.deepcopy(green())
+        renumbered(reports)
+        self.assertTrue(any("not exactly one entry of the workload log" in problem for problem in problems(reports)),
+                        problems(reports))
+        reports = copy.deepcopy(green())
+        reports[0]["seeds"][1]["appliedMutations"][0]["heightChanges"]["e00004"] = 4
+        self.assertTrue(any("e00004 was logged with 4" in problem for problem in problems(reports)),
+                        problems(reports))
 
     def test_strict_ignores_the_expectation_flag(self):
         with tempfile.TemporaryDirectory() as directory:

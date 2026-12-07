@@ -7,8 +7,9 @@ Usage:
 
 Exit 0 when the reports meet the expectation, 1 otherwise.
 
---strict-candidate is the candidate gate, the same checks as the candidate XCTest: the probe report must
-be the named implementation, the full scenario without a phase filter, in its terminal state and passed,
+--strict-candidate is the candidate gate. It is not the same set of checks as the candidate XCTest
+(`TimelineCandidateUITests`, which reads the reported status and hold counters): it reads the full reports
+and re-derives the verdicts from the dumped evidence. The probe report must be the named implementation, the full scenario without a phase filter, in its terminal state and passed,
 exactly the given seeds, each with the full scenario's steps in order (step indices and kinds), every
 phase passed (none skipped or inconclusive) with every committed frame sampled, every real interaction
 delivered and measured, every required mutation observed, the sampling order verified while scrolling,
@@ -20,10 +21,12 @@ The workload evidence of each mandatory step is required independently of what t
 (`STEP_EVIDENCE`, from the full scenario): the minimum number of met requirements of each kind, each tagged
 request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
 phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
-height change visible in those samples, and the secondary anchor held where the step holds one.
+height change visible in those samples, the secondary anchor held where the step holds one, and the fling's
+met hold-exercise requirement. Each fling's momentum hold evidence is re-derived by `check_hold.py` against
+the seed's workload log (`appliedMutations`) and requested mutations (`requestedMutations`), both required.
 
 The verdict's raw evidence is required too: every measured phase (scenario and cold restore) dumps one
-sample per counted sample, each with a timestamp (non-decreasing), with strictly increasing, contiguous
+sample per counted sample, each with a timestamp (strictly increasing), with strictly increasing, contiguous
 frame identities whose count equals the claimed covered and expected frames (an out-of-cycle commit that
 shares its update's frame identity is rejected too: a false rejection, never a false acceptance), and
 every sample carries usable rows (id, position, height, visibility) and top-anchor geometry that matches
@@ -124,13 +127,16 @@ EVIDENCE_KINDS = {
     "gap": (r"^gap \S+ \(request (\d+)\) loaded with \d+ rows in a sampled frame$", "loadGap"),
     "dynamicType": (r"^Dynamic Type \S+ changed an observed row height$", None),
     "mute": (r"^mute of \S+'s author \(request (\d+)\) applied, presented and dimmed$", "mute"),
+    # The fling's momentum hold exercise; check_hold ties it to its holdExercise request.
+    "holdExercise": (r"^hold exercise: growth of a visible row held during the deceleration and released in the "
+                     r"phase$", None),
 }
 # Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
 # counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
 # gated injections but must exercise at least one.
 STEP_EVIDENCE = {
     1: {"growth": 3}, 2: {"growth": 2}, 3: {"topInsert": 1, "allTopInserts": 1}, 4: {"expand": 1},
-    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
+    5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1, "holdExercise": 1}, 8: {"gap": 1}, 9: {"dynamicType": 1},
     10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
 }
 # Steps that hold a secondary anchor (`ScenarioStep.checksSecondaryAnchor`).
@@ -468,7 +474,7 @@ def check_seed(seed, problems):
         if phase.get("stepIndex") in SECONDARY_STEPS:
             check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
-        check_hold(phase, step, problems, seed.get("appliedMutations"))
+        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
 
@@ -584,10 +590,11 @@ def check_restore(report, implementation, problems, saved=None):
 
 
 def strict_candidate(implementation, seeds, reports, rejudge=None):
-    """Returns the reasons the reports are not a green candidate run (empty when they are). The same
-    checks as the candidate XCTest (`TimelineCandidateUITests`), plus the Swift re-judge of drags and
-    flings (`rejudge`: a report dict to its verdicts, see `swift_rejudge`; without it the run is not
-    green)."""
+    """Returns the reasons the reports are not a green candidate run (empty when they are). Not the same
+    checks as the candidate XCTest (`TimelineCandidateUITests`, which reads the reported status and hold
+    counters): this checker re-derives the verdicts from the dumped evidence (samples, workload log, hold
+    releases) and judges drags and flings again with the Swift judge (`rejudge`: a report dict to its
+    verdicts, see `swift_rejudge`; without it the run is not green)."""
     problems = []
     for report in reports:
         if report.get("mode") not in KNOWN_MODES or report.get("mode") == "soak":
