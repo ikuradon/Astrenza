@@ -154,8 +154,7 @@ extension DeviationEvaluator {
     else { return }
     var walker = FlingWalker(
       evaluator: self, decay: decay, excused: excused, earlierExcused: classes.calibrationExcluded,
-      postChange: classes.postChange, cleanOnTime: classes.cleanOnTime,
-      stalled: (0..<samples.count).map(Set(classes.stalled).contains), windows: windows, frameMs: frameMs)
+      postChange: classes.postChange, cleanOnTime: classes.cleanOnTime, windows: windows, frameMs: frameMs)
     walker.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
     for index in (onset.index + 1)..<samples.count {
       walker.step(&context, index: index, chain: chain)

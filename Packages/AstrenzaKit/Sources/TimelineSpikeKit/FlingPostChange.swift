@@ -4,16 +4,17 @@ import Foundation
 /// (`FlingJudge`).
 ///
 /// Post-change window: from the sample after an observed presentation change
-/// (`MutationWindows.observedChanges`) through the later of the `postChangeMinimumSamples`th sample after
-/// it and the first clean on-time sample after it (to the end of the phase when none follows). A clean
-/// on-time sample has a chain position in the same segment as the previous sample, is not late, not a
-/// detected stall, not mutation-affected and not itself an observed change. Samples in a post-change
-/// window are never excused, whatever the stall predictor says (it needs `stallPredictorIntervals` clean
-/// intervals before a sample, so it cannot see a stall two samples after a change), and open no hitch
-/// window; hitch windows opened before the change do not cover them. Each is judged on the fitted
-/// trajectory at its own timestamp (`FlingWalker`): a late frame passes only when its content is where the
-/// deceleration is at that time, and a stall or near-stall next to a height change fails like a stall
-/// right after it.
+/// (`MutationWindows.observedChanges`) through the first clean on-time sample at or after the
+/// `postChangeMinimumSamples`th sample after it (to the end of the phase when none follows): the window
+/// covers at least that many samples, and a late, stalled or mutation-affected sample at its end extends
+/// it, however clean the samples before were. A clean on-time sample has a chain position in the same
+/// segment as the previous sample, is not late, not a detected stall, not mutation-affected and not itself
+/// an observed change. Samples in a post-change window are never excused, whatever the stall predictor
+/// says (it needs `stallPredictorIntervals` clean intervals before a sample, so it cannot see a stall two
+/// samples after a change), and open no hitch window; hitch windows opened before the change do not cover
+/// them. Each is judged on the fitted trajectory at its own timestamp (`FlingWalker`): a late frame passes
+/// only when its content is where the deceleration is at that time, and a stall or near-stall next to a
+/// height change fails like a stall right after it.
 struct FlingSampleClasses {
   /// The interval before the sample is longer than `FlingJudge.lateFactor` x the median (from the origin).
   let late: [Bool]
@@ -57,8 +58,8 @@ struct FlingSampleClasses {
     }
     var postChange = Array(repeating: false, count: count)
     for change in windows.observedChanges where change + 1 < count {
-      let firstClean = ((change + 1)..<count).first { clean[$0] } ?? count - 1
-      let end = min(max(change + FlingJudge.postChangeMinimumSamples, firstClean), count - 1)
+      let span = change + FlingJudge.postChangeMinimumSamples
+      let end = span < count ? ((span..<count).first { clean[$0] } ?? count - 1) : count - 1
       for index in (change + 1)...end { postChange[index] = true }
     }
     var excused = Array(repeating: false, count: count)
@@ -75,8 +76,10 @@ struct FlingSampleClasses {
 }
 
 extension FlingJudge {
-  /// Samples judged after an observed presentation change at least (see `FlingSampleClasses`).
-  static let postChangeMinimumSamples = 3
+  /// Samples judged after an observed presentation change at least: the window closes on the first clean
+  /// on-time sample at or after the fourth sample after the change (see `FlingSampleClasses`), so a stall
+  /// up to four samples after it, behind clean samples, is never excused.
+  static let postChangeMinimumSamples = 4
 
   /// Late samples: the interval before the sample exceeds `lateFactor` x the median interval. Sample 0 has
   /// no interval; fewer than three samples have no median to compare with.

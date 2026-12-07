@@ -19,8 +19,6 @@ struct FlingWalker {
   /// Samples in a post-change window, and clean on-time samples (`FlingSampleClasses`).
   let postChange: [Bool]
   let cleanOnTime: [Bool]
-  /// Detected stalls (`FlingJudge.stalledSamples`).
-  let stalled: [Bool]
   let windows: MutationWindows
   let frameMs: Double
   var previous: (y: Double, time: Double)?
@@ -112,11 +110,11 @@ struct FlingWalker {
   }
 
   /// A sample in a post-change window (`FlingSampleClasses`), never excused. A clean on-time sample is
-  /// judged as usual (per frame, or on the trajectory after a window) and updates the model. Any other
-  /// (late, stalled, mutation-affected, or after an unjudgeable window) is judged on the trajectory of the
-  /// last clean state at its own timestamp; more than the threshold off fails. Only a stall outside
-  /// mutation windows then re-seeds the model, as a stall right after a change always did: the catch-up
-  /// after it is judged from where the list held.
+  /// judged as usual (per frame, or on the trajectory after disturbed samples) and updates the model. Any
+  /// other (late, stalled, mutation-affected, or after an unjudgeable window) is judged on the trajectory
+  /// of the last clean state at its own timestamp, and does not update it: every disturbed sample of the
+  /// window, and the clean sample after them, is judged against the same independent reference; more than
+  /// the threshold off fails.
   /// A mutation-affected sample here, late or excused by the earlier rule or the exit of such a window, is
   /// not inconclusive: the last clean state's trajectory is an independent reference, so it is judged
   /// strictly against it. Without one (no valid velocity, a broken chain) or off it while stopping
@@ -135,7 +133,7 @@ struct FlingWalker {
       return
     }
     judgeTrajectory(&context, point, state: state)
-    if clean || (stalled[point.index] && !windows[point.index]) {
+    if clean {
       // After an unjudgeable window the first clean on-time sample re-seeds the model once judged.
       suspended = false
       self.state = onTimeState(point, interval: interval, perFrame: false)

@@ -134,7 +134,7 @@ struct G1eReplayTests {
 
   // MARK: Grid around a change
 
-  /// Stall, one- and two-pixel near-stalls at +1, +2 and +3 samples after a change, 0, 9 and 17 ms late,
+  /// Stall, one- and two-pixel near-stalls at +1 to +4 samples after a change, 0, 4, 9, 11 and 17 ms late,
   /// at four speeds (changes early to late in the deceleration). Every trace that still passes stays
   /// within the threshold plus one pixel (`FlingJudge.stallMotion`, 1/3 pt: both traces are pixel
   /// aligned; plus `FlingJudge.geometryNoise` for floating point) of the clean trace on every sample, and
@@ -144,9 +144,9 @@ struct G1eReplayTests {
   func nearStallsNextToAChangeStayOnTheCleanTraceOrFail(change: Int) {
     let tolerance = DeviationEvaluator().threshold + FlingJudge.stallMotion + FlingJudge.geometryNoise
     var passing: [String] = []
-    for after in 1...3 {
+    for after in 1...4 {
       for motion in Motion.allCases {
-        for delay in [0.0, 9, 17] {
+        for delay in [0.0, 4, 9, 11, 17] {
           let replay = trace(change: change, after: after, motion: motion, delayMs: delay)
           let label = "change \(change) +\(after) \(motion) +\(Int(delay)) ms"
           // Never weaker than the earlier rule on failures: what it failed never passes.
@@ -202,7 +202,7 @@ struct G1eReplayTests {
     let changed = trace(after: 1, motion: nil, delayMs: 0)
     #expect(changed.result.passed, "\(changed.result.failures) \(changed.result.inconclusive)")
     #expect(changed.result.observedChanges.contains(43))
-    #expect(changed.result.postChangeSamples == [44, 45, 46], "\(changed.result.postChangeSamples)")
+    #expect(changed.result.postChangeSamples == [44, 45, 46, 47], "\(changed.result.postChangeSamples)")
     let built = TestGesture().build()
     let plain = TestList.evaluate(
       TestList.record(
@@ -216,8 +216,8 @@ struct G1eReplayTests {
   /// on the deceleration at their own timestamps pass, at every distance from the change and speed.
   @Test(arguments: [43, 80, 100, 120])
   func lateFramesOnTheTrajectoryNextToAChangePass(change: Int) {
-    for after in 1...3 {
-      for delay in [9.0, 17] {
+    for after in 1...4 {
+      for delay in [9.0, 11, 17] {
         let replay = trace(change: change, after: after, motion: nil, delayMs: delay)
         #expect(
           replay.result.passed,
@@ -226,8 +226,9 @@ struct G1eReplayTests {
     }
   }
 
-  /// A late sample makes the window last until the first clean on-time sample after the change: a stall
-  /// four samples after it, behind a late third sample, is still judged.
+  /// Disturbed samples make the window last until the first clean on-time sample at or after the fourth
+  /// after the change: a stall four samples after it, behind mutation-affected and late samples, is
+  /// still judged.
   @Test func windowLastsUntilACleanOnTimeSample() {
     var built = TestGesture().build()
     let clean = TestList.samples(built.frames, scroll: true)
