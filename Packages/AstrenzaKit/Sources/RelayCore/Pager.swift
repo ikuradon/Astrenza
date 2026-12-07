@@ -48,7 +48,8 @@ public enum PagerStatus: Hashable, Sendable {
 /// - Pages use `until` = the oldest `created_at` received, inclusive, and deduplicate by id, so events in the boundary
 ///   second are neither lost nor fetched forever.
 /// - Complete only on a NIP-67 `finish` hint, or when a page brings nothing new and a follow-up with `until` =
-///   oldest − 1 returns nothing. `more` and `auth` hints never complete. A timeout, CLOSED or a lost connection never
+///   oldest − 1 returns nothing. `more` and `auth` hints never complete: `finish` next to either in the same answer is
+///   not final, and one `auth` hint keeps the whole range from completing (it ends stalled on AUTH instead). A timeout, CLOSED or a lost connection never
 ///   completes. Completion is decided on EOSE only.
 /// - A boundary page that returns as many events as the relay's page cap, all already seen, means that second may hold
 ///   more than the relay returns: the range stays partial and the second is reported. The cap is the requested limit,
@@ -85,6 +86,8 @@ public struct PagerMachine: Hashable, Sendable {
   public private(set) var capEstimate: Int
   public private(set) var saturatedSeconds: Set<Int64> = []
   public private(set) var pagesSent = 0
+  /// The relay hinted `auth` on some page: what it sent may be filtered for an unauthenticated reader.
+  public private(set) var authHinted = false
   private var waiting = Waiting.none
   /// Count of the previous page that brought new events, kept to detect a cut-short page.
   private var previousCount: Int?
@@ -131,7 +134,8 @@ public struct PagerMachine: Hashable, Sendable {
     let fresh = inRange.filter { seen.insert($0.id).inserted }
     if !fresh.isEmpty { learnCap(after: current) }
     if let freshOldest = fresh.map(\.createdAt).min() { oldest = min(oldest ?? freshOldest, freshOldest) }
-    if outcome.allFinish { return finish() }
+    if outcome.hints.contains(.auth) { authHinted = true }
+    if outcome.allFinish, outcome.hints.isDisjoint(with: [.more, .auth]) { return finish() }
     if !fresh.isEmpty {
       previousCount = count
       return next(until: oldest ?? limitUntil)
@@ -150,7 +154,7 @@ public struct PagerMachine: Hashable, Sendable {
   }
 
   private mutating func nothingNew(count: Int, hints: Set<EOSEHint>, after current: Waiting) -> [Command] {
-    if hints.contains(.auth) { return stall(.auth) }
+    if authHinted { return stall(.auth) }
     if case .page(let until) = current, count > 0, count >= capEstimate {
       // A full page of the boundary second, all seen: the second may hold more than the relay returns.
       let boundary = oldest ?? until
@@ -179,6 +183,7 @@ public struct PagerMachine: Hashable, Sendable {
   }
 
   private mutating func finish() -> [Command] {
+    if authHinted { return stall(.auth) }
     if let second = saturatedSeconds.max() { return stall(.saturatedSecond(second)) }
     status = .done
     return [.completed(CoverageInterval(relay: relay, shape: filter.shape, since: since, until: upper))]

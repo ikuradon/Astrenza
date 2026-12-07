@@ -101,6 +101,29 @@ struct PagerTests {
     #expect(auth.pager.status == .stalled(.auth))
   }
 
+  @Test func finishNextToAuthOrMoreIsNotFinal() {
+    // NIP-67's own example: ["auth", "finish"].
+    var relay = PagedRelay(events: Self.notes([1500, 1400]))
+    relay.hints = { _, _ in [.auth, .finish] }
+    let auth = Self.run(relay, limit: 10)
+    #expect(Self.completed(auth.commands).isEmpty)
+    #expect(auth.pager.status == .stalled(.auth))
+    relay.hints = { _, _ in [.more, .finish] }
+    let more = Self.run(relay, limit: 10)
+    #expect(Self.completed(more.commands).isEmpty)
+    #expect(more.pager.status == .stalled(.relayHasMore))
+  }
+
+  @Test func anAuthHintOnTheFirstPageIsStickyThroughHintlessPages() {
+    let events = Self.notes([1900, 1800, 1700, 1600])
+    var relay = PagedRelay(events: events)
+    relay.hints = { returned, _ in returned.contains { $0.createdAt == 1900 } ? [.auth] : nil }
+    let run = Self.run(relay, limit: 2)
+    #expect(run.pager.seen == Set(events.map(\.id)))
+    #expect(Self.completed(run.commands).isEmpty)
+    #expect(run.pager.status == .stalled(.auth))
+  }
+
   @Test func aSilentCapBelowTheLimitStillPagesEverything() {
     let events = Self.notes(Array(stride(from: 1900, through: 1000, by: -100)))
     let run = Self.run(PagedRelay(events: events, cap: 2), limit: 5)
