@@ -39,6 +39,9 @@ var targets: [Target] = [
   .testTarget(
     name: "StoreCoreTests",
     dependencies: ["StoreCore", "StoreConformance", "NostrKit", "RelayCore", "NostrTestSupport"]),
+  // In-memory NIP-01 relay with fault injection (test support, decision 0002). In no product.
+  .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
+  .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
