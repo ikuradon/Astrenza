@@ -4,7 +4,8 @@ import NostrKit
 /// The outcome of verifying one event.
 public enum EventVerificationResult: Hashable, Sendable {
   case valid
-  /// The `id` field is not the SHA-256 of the event's NIP-01 serialization.
+  /// The `id` field is not the SHA-256 of the event's NIP-01 serialization (nor, for an event with unlisted control
+  /// characters, of its `JSON.stringify` serialization). `computed` is the NIP-01 id.
   case idMismatch(computed: EventID)
   /// The id is right but the signature does not verify for `pubkey` (or `pubkey` is not a valid key).
   case invalidSignature
@@ -19,16 +20,29 @@ public enum EventVerifier {
     hash(Event.canonicalSerialization(pubkey: pubkey, createdAt: createdAt, kind: kind, tags: tags, content: content))
   }
 
-  /// The id the event's fields hash to, whatever its `id` field says.
+  /// The id the event's fields hash to under NIP-01, whatever its `id` field says. Strict: only the seven NIP-01
+  /// escapes, every other byte verbatim. This is the id to give events built here; `jsonStringifyID(of:)` is only a
+  /// second candidate when verifying.
   public static func computedID(of event: Event) -> EventID {
     hash(event.canonicalSerialization)
   }
 
-  /// Recomputes the id from the canonical serialization and compares it with `id`, then checks the signature of the
-  /// id by `pubkey`.
+  /// The id under the `JSON.stringify` serialization (unlisted control characters as lowercase `\u00XX`), which
+  /// nostr-tools and other implementations sign. Nil when the event has no such character, because the two forms
+  /// are then the same bytes. Decision 0003, "Event ids".
+  public static func jsonStringifyID(of event: Event) -> EventID? {
+    event.containsUnlistedControlCharacters ? hash(event.jsonStringifySerialization) : nil
+  }
+
+  /// Recomputes the id from the NIP-01 serialization and compares it with `id`, then checks the signature of the id
+  /// by `pubkey`. When the NIP-01 id differs and the event contains control characters outside the NIP-01 escapes,
+  /// the `JSON.stringify` id is accepted as a second candidate (decision 0003, "Event ids"); the signature must still
+  /// verify over the one `id` the event carries.
   public static func verify(_ event: Event) -> EventVerificationResult {
     let computed = computedID(of: event)
-    guard computed == event.id else { return .idMismatch(computed: computed) }
+    guard computed == event.id || jsonStringifyID(of: event) == event.id else {
+      return .idMismatch(computed: computed)
+    }
     let valid = Schnorr.isValid(signature: event.sig.bytes, message: event.id.bytes, publicKey: event.pubkey.bytes)
     return valid ? .valid : .invalidSignature
   }

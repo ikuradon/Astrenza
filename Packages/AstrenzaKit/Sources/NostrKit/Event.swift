@@ -148,45 +148,13 @@ public struct Event: Hashable, Sendable {
   /// The NIP-01 serialization `[0,<pubkey>,<created_at>,<kind>,<tags>,<content>]` with exactly the escapes NIP-01
   /// lists: line feed, double quote, backslash, carriage return, tab, backspace and form feed. Every other character
   /// is written verbatim as UTF-8, including the other control characters (a generic JSON encoder writes those as
-  /// `\u00XX`, which would give a different id). The same rule applies to tag strings.
+  /// `\u00XX`, which would give a different id; see `jsonStringifySerialization`). The same rule applies to tag
+  /// strings. This is the only form used to build ids.
   public static func canonicalSerialization(
     pubkey: PublicKey, createdAt: Int64, kind: Int, tags: [Tag], content: String
   ) -> [UInt8] {
-    var output: [UInt8] = []
-    output.reserveCapacity(content.utf8.count + 128 + tags.count * 80)
-    output.append(contentsOf: Array("[0,\"".utf8))
-    output.append(contentsOf: Array(pubkey.hex.utf8))
-    output.append(contentsOf: Array("\",\(createdAt),\(kind),[".utf8))
-    for (tagOffset, tag) in tags.enumerated() {
-      if tagOffset > 0 { output.append(UInt8(ascii: ",")) }
-      output.append(UInt8(ascii: "["))
-      for (fieldOffset, field) in tag.fields.enumerated() {
-        if fieldOffset > 0 { output.append(UInt8(ascii: ",")) }
-        appendCanonicalString(field, to: &output)
-      }
-      output.append(UInt8(ascii: "]"))
-    }
-    output.append(contentsOf: Array("],".utf8))
-    appendCanonicalString(content, to: &output)
-    output.append(UInt8(ascii: "]"))
-    return output
-  }
-
-  private static func appendCanonicalString(_ string: String, to output: inout [UInt8]) {
-    output.append(UInt8(ascii: "\""))
-    for byte in string.utf8 {
-      switch byte {
-      case 0x0A: output.append(contentsOf: [0x5C, UInt8(ascii: "n")])
-      case 0x22: output.append(contentsOf: [0x5C, 0x22])
-      case 0x5C: output.append(contentsOf: [0x5C, 0x5C])
-      case 0x0D: output.append(contentsOf: [0x5C, UInt8(ascii: "r")])
-      case 0x09: output.append(contentsOf: [0x5C, UInt8(ascii: "t")])
-      case 0x08: output.append(contentsOf: [0x5C, UInt8(ascii: "b")])
-      case 0x0C: output.append(contentsOf: [0x5C, UInt8(ascii: "f")])
-      default: output.append(byte)
-      }
-    }
-    output.append(UInt8(ascii: "\""))
+    SerializationWriter(escapesUnlistedControlCharacters: false).serialize(
+      pubkey: pubkey, createdAt: createdAt, kind: kind, tags: tags, content: content)
   }
 }
 

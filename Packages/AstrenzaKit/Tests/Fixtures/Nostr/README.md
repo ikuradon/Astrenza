@@ -7,7 +7,8 @@ Synthetic only (decision 0002, R12): throwaway keys derived from a label, synthe
 Events signed by an independent implementation, used to check NostrKit's NIP-01 serialization and NostrCrypto's id
 and signature verification. Each case has the event as `JSON.stringify` wrote it, the label of its key, nostr-tools'
 `serializeEvent` output, and `divergesFromNIP01` for the two cases with control characters that `JSON.stringify`
-escapes as `\u00XX` while NIP-01 writes them verbatim.
+escapes as `\u00XX` while NIP-01 writes them verbatim. Those two verify through the `JSON.stringify` id candidate
+(decision 0003, "Event ids").
 
 Made on 2026-12-08 with nostr-tools 2.26.1 (@noble/curves 2.0.1, @noble/hashes 2.0.1) on Node.js 22, in a temporary
 directory outside the repository:

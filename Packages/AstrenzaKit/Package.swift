@@ -24,7 +24,9 @@ var targets: [Target] = [
   .testTarget(name: "NostrKitTests", dependencies: ["NostrKit"]),
   .target(name: "NostrCrypto", dependencies: ["NostrKit"] + crypto),
   .testTarget(
-    name: "NostrCryptoTests", dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport"], exclude: ["Fixtures"]),
+    name: "NostrCryptoTests",
+    dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport", .product(name: "Crypto", package: "swift-crypto")],
+    exclude: ["Fixtures"]),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]

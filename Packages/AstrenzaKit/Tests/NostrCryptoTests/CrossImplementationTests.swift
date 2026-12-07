@@ -54,16 +54,28 @@ struct CrossImplementationTests {
   }
 
   /// nostr-tools serializes with `JSON.stringify`, which writes control characters other than the seven NIP-01
-  /// escapes as `\u00XX`; NIP-01 says to write them verbatim. Such events get a different id here and are rejected.
-  /// This test pins the current behaviour so that a change of policy is a visible decision.
+  /// escapes as `\u00XX`; NIP-01 says to write them verbatim. The strict id differs, and verification accepts the
+  /// `JSON.stringify` id as a second candidate (decision 0003, "Event ids").
   @Test(arguments: CrossImplementationFixture.all.filter(\.divergesFromNIP01))
-  func controlCharactersFollowNIP01NotJSONStringify(_ fixture: CrossImplementationFixture) throws {
+  func controlCharactersVerifyInTheJSONStringifyForm(_ fixture: CrossImplementationFixture) throws {
     let event = try Event(json: fixture.event)
     #expect(fixture.serialization.contains("\\u00"))
+    #expect(event.pubkey == TestSigner(label: fixture.label).publicKey)
+    #expect(event.containsUnlistedControlCharacters)
     #expect(event.canonicalSerialization != Array(fixture.serialization.utf8))
-    guard case .idMismatch = event.verify() else {
-      Issue.record("expected an id mismatch")
-      return
-    }
+    #expect(event.jsonStringifySerialization == Array(fixture.serialization.utf8))
+    // The strict id stays strict; the event verifies through the second candidate.
+    #expect(EventVerifier.computedID(of: event) != event.id)
+    #expect(EventVerifier.jsonStringifyID(of: event) == event.id)
+    #expect(event.verify() == .valid)
+  }
+
+  /// Without unlisted control characters the two forms are the same bytes, so no fixture takes the second path.
+  @Test(arguments: CrossImplementationFixture.all.filter { !$0.divergesFromNIP01 })
+  func otherFixturesHaveNoSecondCandidate(_ fixture: CrossImplementationFixture) throws {
+    let event = try Event(json: fixture.event)
+    #expect(!event.containsUnlistedControlCharacters)
+    #expect(event.jsonStringifySerialization == event.canonicalSerialization)
+    #expect(EventVerifier.jsonStringifyID(of: event) == nil)
   }
 }
