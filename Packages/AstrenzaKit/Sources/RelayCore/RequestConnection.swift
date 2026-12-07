@@ -1,0 +1,53 @@
+import AstrenzaCore
+import NostrKit
+
+// The connection going away, and the messages held for AUTH.
+extension RequestMachine {
+  mutating func disconnected(_ commands: inout [RequestCommand]) {
+    connected = false
+    probeID = nil
+    for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
+      switch subscription.phase {
+      case .active, .awaitingAuth:
+        if subscription.phase == .active, !subscription.eoseReceived {
+          commands.append(.cancel(.eoseIdle(subscriptionID: subscription.id)))
+        }
+        if subscription.mode == .stream, subscription.operation == .req {
+          // A live request is sent again on the next connection.
+          subscriptions[subscription.id]?.phase = .queued(notBefore: nil)
+          subscriptions[subscription.id]?.eoseReceived = false
+          subscriptions[subscription.id]?.authReplayed = false
+        } else {
+          end(subscription.id, .interrupted, &commands)
+        }
+      case .queued: break
+      }
+    }
+    for (id, publish) in publishes where publish.phase != .queued(notBefore: nil) {
+      publishes[id]?.phase = .queued(notBefore: nil)
+      publishes[id]?.authReplayed = false
+    }
+  }
+
+  mutating func replayAfterAuth() {
+    for (id, subscription) in subscriptions where subscription.phase == .awaitingAuth {
+      subscriptions[id]?.phase = .queued(notBefore: nil)
+      subscriptions[id]?.authReplayed = true
+    }
+    for (id, publish) in publishes where publish.phase == .awaitingAuth {
+      publishes[id]?.phase = .queued(notBefore: nil)
+      publishes[id]?.authReplayed = true
+    }
+  }
+
+  mutating func failAwaitingAuth(reason: String, _ commands: inout [RequestCommand]) {
+    for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
+    where subscription.phase == .awaitingAuth {
+      end(subscription.id, .refused(reason), &commands)
+    }
+    for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) where publish.phase == .awaitingAuth {
+      publishes[publish.event.id] = nil
+      commands.append(.published(publish.event.id, accepted: false, reason: RelayReason("auth-required: \(reason)")))
+    }
+  }
+}

@@ -83,7 +83,7 @@ extension RequestMachine {
         commands.append(.authRequired)
       }
     case .rateLimited:
-      let delay = rateDelay(subscription.operation.rawValue, reason: reason, &commands)
+      let delay = rateDelay(subscription.operation.rawValue, reason: reason, now: now, &commands)
       subscriptions[id]?.phase = .queued(notBefore: now + delay)
     default:
       if RefusalText.isTooManySubscriptions(reason.raw) {
@@ -113,7 +113,7 @@ extension RequestMachine {
       publishes[eventID]?.phase = .awaitingAuth
       commands.append(.authRequired)
     case .rateLimited:
-      let delay = rateDelay("EVENT", reason: reason, &commands)
+      let delay = rateDelay("EVENT", reason: reason, now: now, &commands)
       publishes[eventID]?.phase = .queued(notBefore: now + delay)
     default:
       publishes[eventID] = nil

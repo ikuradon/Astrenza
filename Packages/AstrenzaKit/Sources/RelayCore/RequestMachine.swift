@@ -50,6 +50,8 @@ public struct RequestMachine: Hashable, Sendable {
   var sequence = 0
   var subscriptionNumber = 0
   var retryAt: Instant?
+  /// Per message type (`REQ`, `COUNT`, `EVENT`): nothing of that type is sent before this, after a `rate-limited`.
+  var blockedUntil: [String: Instant] = [:]
   var lastDemand = false
   /// The most subscriptions this machine ever had active at once (for tests and diagnostics).
   public internal(set) var peakActive = 0
@@ -165,20 +167,23 @@ public struct RequestMachine: Hashable, Sendable {
   /// Sends queued publishes and as many queued subscriptions as free slots allow, oldest first.
   mutating func dispatch(now: Instant, _ commands: inout [RequestCommand]) {
     var earliestWait: Instant?
-    func ready(_ notBefore: Instant?) -> Bool {
-      guard let notBefore, notBefore > now else { return true }
-      earliestWait = min(earliestWait ?? notBefore, notBefore)
+    let blocked = blockedUntil
+    func ready(_ notBefore: Instant?, _ type: String) -> Bool {
+      let wait = [notBefore, blocked[type]].compactMap { $0 }.max()
+      guard let wait, wait > now else { return true }
+      earliestWait = min(earliestWait ?? wait, wait)
       return false
     }
     if connected {
       for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
-        guard case .queued(let notBefore) = publish.phase, ready(notBefore) else { continue }
+        guard case .queued(let notBefore) = publish.phase, ready(notBefore, "EVENT") else { continue }
         publishes[publish.event.id]?.phase = .active
         commands.append(.send(.event(publish.event)))
       }
       let queued = subscriptions.values.filter { if case .queued = $0.phase { true } else { false } }
       for subscription in queued.sorted(by: { $0.sequence < $1.sequence }) {
-        guard case .queued(let notBefore) = subscription.phase, ready(notBefore) else { continue }
+        guard case .queued(let notBefore) = subscription.phase, ready(notBefore, subscription.operation.rawValue)
+        else { continue }
         guard activeCount < limits.maxSubscriptions else { break }
         send(subscription, now: now, &commands)
       }
@@ -225,54 +230,6 @@ public struct RequestMachine: Hashable, Sendable {
     requests[subscription.request] = nil
     commands.append(
       .finished(subscription.request, RequestOutcome(ends: request.chunks.compactMap { request.ends[$0] })))
-  }
-
-  private mutating func disconnected(_ commands: inout [RequestCommand]) {
-    connected = false
-    probeID = nil
-    for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
-      switch subscription.phase {
-      case .active, .awaitingAuth:
-        if subscription.phase == .active, !subscription.eoseReceived {
-          commands.append(.cancel(.eoseIdle(subscriptionID: subscription.id)))
-        }
-        if subscription.mode == .stream, subscription.operation == .req {
-          // A live request is sent again on the next connection.
-          subscriptions[subscription.id]?.phase = .queued(notBefore: nil)
-          subscriptions[subscription.id]?.eoseReceived = false
-          subscriptions[subscription.id]?.authReplayed = false
-        } else {
-          end(subscription.id, .interrupted, &commands)
-        }
-      case .queued: break
-      }
-    }
-    for (id, publish) in publishes where publish.phase != .queued(notBefore: nil) {
-      publishes[id]?.phase = .queued(notBefore: nil)
-      publishes[id]?.authReplayed = false
-    }
-  }
-
-  private mutating func replayAfterAuth() {
-    for (id, subscription) in subscriptions where subscription.phase == .awaitingAuth {
-      subscriptions[id]?.phase = .queued(notBefore: nil)
-      subscriptions[id]?.authReplayed = true
-    }
-    for (id, publish) in publishes where publish.phase == .awaitingAuth {
-      publishes[id]?.phase = .queued(notBefore: nil)
-      publishes[id]?.authReplayed = true
-    }
-  }
-
-  private mutating func failAwaitingAuth(reason: String, _ commands: inout [RequestCommand]) {
-    for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
-    where subscription.phase == .awaitingAuth {
-      end(subscription.id, .refused(reason), &commands)
-    }
-    for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) where publish.phase == .awaitingAuth {
-      publishes[publish.event.id] = nil
-      commands.append(.published(publish.event.id, accepted: false, reason: RelayReason("auth-required: \(reason)")))
-    }
   }
 
   private mutating func fired(_ timer: RequestTimer, now: Instant, _ commands: inout [RequestCommand]) {

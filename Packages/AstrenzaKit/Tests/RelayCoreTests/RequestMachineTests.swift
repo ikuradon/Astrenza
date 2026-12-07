@@ -193,6 +193,38 @@ struct RequestMachineTests {
     #expect(done.contains { if case .persistLearned = $0 { true } else { false } })
   }
 
+  @Test func rateLimitedHoldsEveryMessageOfThatType() {
+    var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
+    harness.send(Self.fetch("a"))
+    harness.send(Self.fetch("b"))
+    let limited = harness.receive(
+      .closed(subscriptionID: "rc-f1", reason: RelayReason("rate-limited: slow down", params: "60000")))
+    // The slot is free, but no REQ may go out for 60 s: not the queued one, not a new one.
+    #expect(RequestHarness.reqIDs(limited).isEmpty)
+    #expect(RequestHarness.reqIDs(harness.send(Self.fetch("c"))).isEmpty)
+    // Other message types are not held: a COUNT takes the free slot at once.
+    let count = harness.send(
+      .submit(RequestSpec(id: RequestID("n"), mode: .fetch, operation: .count, filters: [Self.notes])))
+    #expect(RequestHarness.sent(count) == [.count(subscriptionID: "rc-c4", filters: [Self.notes])])
+    harness.receive(.count(subscriptionID: "rc-c4", result: CountResult(count: 1)))
+    #expect(RequestHarness.reqIDs(harness.advance(to: Instant(milliseconds: 59_999))).isEmpty)
+    #expect(RequestHarness.reqIDs(harness.advance(to: .seconds(60))).count == 1)
+  }
+
+  @Test func aRateLimitedPublishHoldsLaterPublishes() {
+    var harness = RequestHarness()
+    let first = Self.author.sign(createdAt: 1_700_000_200, kind: 1, content: "first synthetic publish")
+    let second = Self.author.sign(createdAt: 1_700_000_201, kind: 1, content: "second synthetic publish")
+    harness.send(.publish(first))
+    harness.receive(.ok(eventID: first.id, accepted: false, reason: RelayReason("rate-limited: wait", params: "10000")))
+    let later = harness.send(.publish(second))
+    #expect(RequestHarness.sent(later).isEmpty)
+    // A REQ is another message type and goes out.
+    #expect(RequestHarness.reqIDs(harness.send(Self.fetch("a"))) == ["rc-f1"])
+    let resent = RequestHarness.sent(harness.advance(to: .seconds(10)))
+    #expect(resent == [.event(first), .event(second)])
+  }
+
   @Test func tooManySubscriptionsLowersTheCapAndRetriesUnderIt() {
     var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 5))
     for name in ["a", "b", "c", "d"] { harness.send(Self.fetch(name)) }
