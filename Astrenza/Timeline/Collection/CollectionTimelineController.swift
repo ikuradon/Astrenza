@@ -133,10 +133,14 @@ final class CollectionTimelineController: UIViewController {
     }
     let frame = view.bounds.inset(by: UIEdgeInsets(top: -outset.top, left: 0, bottom: -outset.bottom, right: 0))
     guard collectionView.frame != frame || collectionView.contentInset != outset else { return }
-    let change = {
+    let change = { [self] in
+      // A frame change sets the content offset (UIKit); that is not a user scroll (`scrollViewDidScroll`
+      // would end a restored reference, and the compensation below keeps the anchor).
+      isAdjusting = true
       collectionView.frame = frame
       collectionView.contentInset = outset
       collectionView.verticalScrollIndicatorInsets = outset
+      isAdjusting = false
     }
     if heightCache == nil {
       change()

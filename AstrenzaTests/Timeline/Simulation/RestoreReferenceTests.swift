@@ -101,6 +101,26 @@ struct RestoreReferenceTests {
       "\(batch) +\(points): \(second.state())")
   }
 
+  /// A width-only size change (the window from 402 pt to `width`, as an iPad window resize) is not a user
+  /// action: the restored reference holds through it, and the restored row's later growth keeps it at its
+  /// saved offset within 1 pt.
+  @Test(arguments: [375, 440] as [CGFloat])
+  func widthChangeKeepsTheRestoredReference(width: CGFloat) {
+    let sim = Self.restore()
+    defer { sim.tearDown() }
+    #expect(sim.window.frame.width == ContainerSimulation.windowSize.width)
+    sim.window.frame.size.width = width
+    sim.window.layoutIfNeeded()
+    sim.idle(10)
+    #expect(sim.controller.restoredReference != nil, "the width change ended the restored reference")
+    #expect(
+      abs(Self.offset(Self.restored, in: sim) - Self.savedOffset) <= ContainerSimulation.threshold, "\(sim.state())")
+    sim.store.enqueue(.growth(Self.restored, points: 50))
+    sim.idle(10)
+    #expect(
+      abs(Self.offset(Self.restored, in: sim) - Self.savedOffset) <= ContainerSimulation.threshold, "\(sim.state())")
+  }
+
   /// A simulation restored to e00100 at the saved offset, settled; e00100 is 150 pt (unresolved).
   private static func restore() -> ContainerSimulation {
     let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
