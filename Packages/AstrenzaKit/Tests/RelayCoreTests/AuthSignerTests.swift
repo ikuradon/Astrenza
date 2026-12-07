@@ -39,13 +39,16 @@ struct AuthSignerTests {
   @Test func removingTheSignerWhileThePromptIsOpenWithdrawsIt() {
     var machine = AuthMachine(relay: Self.relay, context: Self.other)
     _ = machine.handle(.challenge("c"), now: .zero)
-    #expect(AuthRoundTests.plain(machine.handle(.refused, now: .zero)) == [.askUser(Self.relay)])
+    let prompt = AuthTests.prompt(relay: Self.relay)
+    #expect(AuthRoundTests.plain(machine.handle(.refused, now: .zero)) == [.askUser(prompt)])
     let removed = AuthRoundTests.plain(
       machine.handle(.updateContext(AuthContext(isOwnRelay: false, hasSigner: false)), now: .zero))
-    #expect(removed == [.withdrawPrompt(Self.relay)] + Self.cannotServe)
+    #expect(removed == [.withdrawPrompt(prompt)] + Self.cannotServe)
     // A later "allow" is only remembered.
     #expect(
-      AuthRoundTests.plain(machine.handle(.userAnswered(.allow), now: .zero)) == [.rememberAnswer(Self.relay, .allow)])
+      AuthRoundTests.plain(machine.handle(.userAnswered(prompt, .allow), now: .zero)) == [
+        .rememberAnswer(Self.relay, .allow)
+      ])
     #expect(machine.phase == .cannotServe)
   }
 

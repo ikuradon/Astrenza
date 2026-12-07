@@ -189,10 +189,12 @@ struct AuthRoundTests {
     let dropped = AuthContext(isOwnRelay: false, hasSigner: true)
     #expect(Self.plain(machine.handle(.updateContext(dropped), now: .zero)) == [.fail("AUTH no longer permitted")])
     #expect(machine.phase == .idle)
-    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(Self.relay)])
-    // An answer given elsewhere settles the open question.
+    let prompt = AuthTests.prompt(relay: Self.relay)
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(prompt)])
+    // An answer given elsewhere settles the open question: it is withdrawn and the round signs.
     let allowed = AuthContext(isOwnRelay: false, rememberedAnswer: .allow, hasSigner: true)
-    #expect(Self.signs(machine.handle(.updateContext(allowed), now: .zero)) == ["c"])
+    let settled = Self.plain(machine.handle(.updateContext(allowed), now: .zero))
+    #expect(settled.first == .withdrawPrompt(prompt) && Self.signs(settled) == ["c"])
     // A revoked answer: later refusals are not answered.
     var revoked = Self.signing("c", context: allowed)
     let denied = AuthContext(isOwnRelay: false, rememberedAnswer: .deny, hasSigner: true)
@@ -205,21 +207,65 @@ struct AuthRoundTests {
     #expect(Self.signs(readOnly.handle(.refused, now: .zero)) == ["c"])
   }
 
-  @Test func aNewQuestionAfterAnAnswerOnlyQuestionIsAnsweredForReal() {
+  /// Per relay and account, a second question is asked only after the first was answered or withdrawn, and an
+  /// answer to a question from an earlier connection is only remembered (it never signs on a later connection).
+  @Test func aSecondQuestionOnlyAfterTheFirstIsAnsweredOrWithdrawn() {
     let other = AuthContext(isOwnRelay: false, hasSigner: true)
     var machine = AuthMachine(relay: Self.relay, context: other)
     _ = machine.handle(.challenge("c1"), now: .zero)
-    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(Self.relay)])
-    // The connection drops with the question open: its answer would only be remembered.
+    let first = AuthTests.prompt(0, relay: Self.relay)
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(first)])
+    #expect(Self.plain(machine.handle(.refused, now: .zero)).isEmpty, "one question at a time")
+    // The connection drops with the question open: it stays open, but its answer would only be remembered.
     _ = machine.handle(.disconnected, now: .zero)
-    // The relay becomes an own relay (the next refusal signs), then stops being one (the round stops).
-    _ = machine.handle(.updateContext(Self.own), now: .zero)
+    #expect(machine.prompt == first)
+    // The relay becomes an own relay: the open question no longer applies and is withdrawn; the next refusal signs.
+    #expect(Self.plain(machine.handle(.updateContext(Self.own), now: .zero)) == [.withdrawPrompt(first)])
     _ = machine.handle(.challenge("c2"), now: .zero)
     #expect(Self.signs(machine.handle(.refused, now: .zero)) == ["c2"])
     #expect(Self.plain(machine.handle(.updateContext(other), now: .zero)) == [.fail("AUTH no longer permitted")])
-    // A new question on this connection: the user's answer applies to it.
-    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(Self.relay)])
-    let answer = Self.plain(machine.handle(.userAnswered(.allow), now: .zero))
+    // The first question was withdrawn, so this connection may ask its own.
+    let second = AuthTests.prompt(1, relay: Self.relay)
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(second)])
+    // A late answer to the withdrawn question is only remembered; the open one is answered for real.
+    #expect(
+      Self.plain(machine.handle(.userAnswered(first, .allow), now: .zero)) == [.rememberAnswer(Self.relay, .allow)])
+    #expect(machine.phase == .askingUser)
+    let answer = Self.plain(machine.handle(.userAnswered(second, .allow), now: .zero))
     #expect(answer.first == .rememberAnswer(Self.relay, .allow) && Self.signs(answer) == ["c2"])
+  }
+
+  /// Gate probe (A4): the question from an earlier connection is withdrawn before the new connection asks, and its
+  /// answer never signs on the new connection.
+  @Test func anAnswerToAQuestionFromAnEarlierConnectionNeverSigns() {
+    var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
+    _ = machine.handle(.challenge("c1"), now: .zero)
+    let first = AuthTests.prompt(0, relay: Self.relay)
+    _ = machine.handle(.refused, now: .zero)
+    _ = machine.handle(.disconnected, now: .zero)
+    _ = machine.handle(.challenge("c2"), now: .zero)
+    let second = AuthTests.prompt(1, relay: Self.relay)
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.withdrawPrompt(first), .askUser(second)])
+    #expect(
+      Self.plain(machine.handle(.userAnswered(first, .allow), now: .zero)) == [.rememberAnswer(Self.relay, .allow)])
+    #expect(machine.phase == .askingUser && machine.prompt == second)
+    // With no refusal on the new connection, the old answer only remembers.
+    var quiet = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
+    _ = quiet.handle(.challenge("c1"), now: .zero)
+    _ = quiet.handle(.refused, now: .zero)
+    _ = quiet.handle(.disconnected, now: .zero)
+    _ = quiet.handle(.challenge("c2"), now: .zero)
+    #expect(Self.plain(quiet.handle(.userAnswered(first, .allow), now: .zero)) == [.rememberAnswer(Self.relay, .allow)])
+    #expect(quiet.phase == .idle && quiet.prompt == nil)
+  }
+
+  @Test func aQuestionCarriesTheAccount() {
+    let account = AuthTests.signer.publicKey
+    var machine = AuthMachine(
+      relay: Self.relay, account: account, context: AuthContext(isOwnRelay: false, hasSigner: true))
+    #expect(
+      Self.plain(machine.handle(.refused, now: .zero)) == [
+        .askUser(AuthPrompt(relay: Self.relay, account: account, connection: 0))
+      ])
   }
 }

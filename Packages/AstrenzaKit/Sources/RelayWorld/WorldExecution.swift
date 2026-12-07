@@ -58,15 +58,21 @@ extension World {
   /// The simulated user and signer answer through the queue, like the shell would.
   private mutating func recordAuth(_ command: SessionCommand, relay: RelayURL) {
     switch command {
-    case .askUserForAuth:
+    case .askUserForAuth(let prompt):
       records.askedUser.append(relay)
+      records.openPrompts.insert(prompt)
+      let open = records.openPrompts.filter { $0.relay == relay }.count
+      records.mostOpenPrompts[relay] = max(records.mostOpenPrompts[relay] ?? 0, open)
       // Nothing on this relay can complete while the question is open (SyncCore reports the same).
       for index in pagers.indices where pagers[index].relay == relay {
         deferred.append(.authPending(index))
       }
       if let answer = setups[relay]?.userAnswer {
-        enqueue(.input(.authAnswer(answer)), relay: relay, direction: "user")
+        records.openPrompts.remove(prompt)
+        enqueue(.input(.authAnswer(prompt, answer)), relay: relay, direction: "user")
       }
+    case .withdrawAuthPrompt(let prompt):
+      records.openPrompts.remove(prompt)
     case .signAuth(let request):
       let template = request.template
       if let signer {

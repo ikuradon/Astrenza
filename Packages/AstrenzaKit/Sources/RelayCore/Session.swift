@@ -24,7 +24,8 @@ public enum SessionInput: Hashable, Sendable {
   case resetBackoff
   case information(RelayInformation)
   case restoreLearned(LearnedLimits)
-  case authAnswer(AuthAnswer)
+  /// The user answered this AUTH question.
+  case authAnswer(AuthPrompt, AuthAnswer)
   /// The signer's event for this attempt.
   case authSigned(AuthAttempt, Event)
   /// The signer could not sign for this attempt.
@@ -56,9 +57,9 @@ public enum SessionCommand: Hashable, Sendable {
   case diagnostic(RelayDiagnostic)
   case persistLearned(LearnedLimits)
   case health(ConnectionHealth)
-  case askUserForAuth(RelayURL)
-  /// Take the AUTH question for this relay off the screen.
-  case withdrawAuthPrompt(RelayURL)
+  case askUserForAuth(AuthPrompt)
+  /// Take this AUTH question off the screen.
+  case withdrawAuthPrompt(AuthPrompt)
   case rememberAuthAnswer(RelayURL, AuthAnswer)
   case signAuth(AuthRequest)
   case routeCannotServe(RelayURL, reason: String)
@@ -78,14 +79,15 @@ public struct RelaySession: Hashable, Sendable {
   private var unixTime: Int64?
 
   public init(
-    relay: RelayURL, policy: ConnectionPolicy, auth context: AuthContext, random: SeededRandom,
+    relay: RelayURL, account: PublicKey? = nil, policy: ConnectionPolicy, auth context: AuthContext,
+    random: SeededRandom,
     connectionConfig: ConnectionConfig = ConnectionConfig(), requestConfig: RequestConfig = RequestConfig(),
     authConfig: AuthConfig = AuthConfig()
   ) {
     self.relay = relay
     connection = ConnectionMachine(policy: policy, config: connectionConfig, random: random)
     requests = RequestMachine(config: requestConfig)
-    auth = AuthMachine(relay: relay, context: context, config: authConfig)
+    auth = AuthMachine(relay: relay, account: account, context: context, config: authConfig)
   }
 
   /// `unixTime` is the wall time (Unix seconds) at `now`, for the AUTH event's `created_at`.
@@ -132,7 +134,7 @@ public struct RelaySession: Hashable, Sendable {
 
   private static func authInput(_ input: SessionInput) -> AuthMachine.Input? {
     switch input {
-    case .authAnswer(let answer): .userAnswered(answer)
+    case .authAnswer(let prompt, let answer): .userAnswered(prompt, answer)
     case .authSigned(let attempt, let event): .signed(attempt, event)
     case .authSigningFailed(let attempt, let reason): .signingFailed(attempt, reason)
     case .authContext(let context): .updateContext(context)
@@ -248,8 +250,8 @@ public struct RelaySession: Hashable, Sendable {
 
   private static func external(_ command: AuthMachine.Command) -> SessionCommand? {
     switch command {
-    case .askUser(let relay): .askUserForAuth(relay)
-    case .withdrawPrompt(let relay): .withdrawAuthPrompt(relay)
+    case .askUser(let prompt): .askUserForAuth(prompt)
+    case .withdrawPrompt(let prompt): .withdrawAuthPrompt(prompt)
     case .rememberAnswer(let relay, let answer): .rememberAuthAnswer(relay, answer)
     case .sign(let request): .signAuth(request)
     case .send(let message): .send(message)

@@ -98,7 +98,8 @@ public struct World {
       setups[url] = setup
       fakes[url] = FakeRelay(config: setup.config, events: setup.events)
       sessions[url] = RelaySession(
-        relay: url, policy: setup.policy, auth: setup.auth, random: random.fork(UInt64(index) + 1))
+        relay: url, account: World.account, policy: setup.policy, auth: setup.auth,
+        random: random.fork(UInt64(index) + 1))
       input(.information(setup.config.information), to: url)
     }
   }
@@ -256,6 +257,9 @@ public struct WorldRecords: Sendable {
   public var health: [RelayURL: [String]] = [:]
   public var learned: [RelayURL: LearnedLimits] = [:]
   public var askedUser: [RelayURL] = []
+  /// AUTH questions on screen (asked, not yet answered or withdrawn), and the most open at once per relay.
+  public var openPrompts: Set<AuthPrompt> = []
+  public var mostOpenPrompts: [RelayURL: Int] = [:]
   public var cannotServe: [RelayURL] = []
   public var authenticated: [RelayURL] = []
   public var completed: [CoverageInterval] = []

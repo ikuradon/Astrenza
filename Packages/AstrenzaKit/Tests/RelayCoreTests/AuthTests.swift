@@ -25,6 +25,11 @@ struct AuthTests {
 
   static func template(_ commands: [AuthMachine.Command]) -> AuthTemplate? { request(commands)?.template }
 
+  /// The question a machine without an account asks on this connection.
+  static func prompt(_ connection: Int = 0, relay: RelayURL = relay) -> AuthPrompt {
+    AuthPrompt(relay: relay, account: nil, connection: connection)
+  }
+
   @Test func aChallengeAloneNeverAnswersOrPrompts() {
     for context in [
       AuthContext(isOwnRelay: true, hasSigner: true), AuthContext(isOwnRelay: false, hasSigner: true),
@@ -69,9 +74,9 @@ struct AuthTests {
   @Test func anUnknownRelayAsksOnceAndRemembersTheAnswer() {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
     _ = machine.handle(.challenge("c"))
-    #expect(machine.handle(.refused) == [.askUser(Self.relay)])
+    #expect(machine.handle(.refused) == [.askUser(Self.prompt())])
     #expect(machine.handle(.refused).isEmpty, "asked once")
-    let answer = machine.handle(.userAnswered(.allow))
+    let answer = machine.handle(.userAnswered(Self.prompt(), .allow))
     #expect(answer.first == .rememberAnswer(Self.relay, .allow))
     #expect(answer.count == 2 && Self.template(answer)?.challenge == "c")
     #expect(machine.context.rememberedAnswer == .allow)
@@ -82,7 +87,7 @@ struct AuthTests {
     _ = machine.handle(.challenge("c"))
     _ = machine.handle(.refused)
     #expect(
-      machine.handle(.userAnswered(.deny))
+      machine.handle(.userAnswered(Self.prompt(), .deny))
         == [.rememberAnswer(Self.relay, .deny), .fail("AUTH declined by the user")])
     #expect(machine.handle(.refused) == [.fail("AUTH not permitted for this relay")])
     var remembered = AuthMachine(
@@ -138,7 +143,7 @@ struct AuthTests {
     _ = machine.handle(.disconnected)
     #expect(machine.challenge == nil)
     // The answer arrives after the connection went away: remembered, but nothing is signed without a new refusal.
-    #expect(machine.handle(.userAnswered(.allow)) == [.rememberAnswer(Self.relay, .allow)])
+    #expect(machine.handle(.userAnswered(Self.prompt(), .allow)) == [.rememberAnswer(Self.relay, .allow)])
     #expect(machine.handle(.challenge("next")).isEmpty)
     #expect(Self.template(machine.handle(.refused))?.challenge == "next")
   }
@@ -190,7 +195,7 @@ struct AuthTimeoutTests {
 
   @Test func theUserIsNotTimedOut() {
     var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
-    #expect(machine.handle(.refused, now: .zero) == [.askUser(Self.relay)])
+    #expect(machine.handle(.refused, now: .zero) == [.askUser(AuthTests.prompt(relay: Self.relay))])
     #expect(machine.handle(.timeout, now: .seconds(3600)).isEmpty)
   }
 }

@@ -155,8 +155,10 @@ struct ScenarioTests {
       if !permitted {
         #expect(fake?.authEventsReceived.isEmpty == true, "seed \(seed) \(relay): AUTH without permission")
       }
+      // One question at a time per relay and account: a new connection may ask again only after withdrawing it.
       let asked = world.records.askedUser.filter { $0 == relay }.count
-      #expect(asked <= 1, "seed \(seed) \(relay): asked \(asked) times")
+      let mostOpen = world.records.mostOpenPrompts[relay] ?? 0
+      #expect(mostOpen <= 1, "seed \(seed) \(relay): \(mostOpen) questions open at once")
       if index != 1 { #expect(asked == 0, "seed \(seed) \(relay): asked although the answer is known") }
       // Each refused request is replayed at most once per connection: at most two REQs per subscription id.
       for (number, reqs) in world.reqsPerConnection(relay).enumerated() {
