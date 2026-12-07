@@ -180,6 +180,17 @@ struct RelayMessageTests {
     #expect(RelayReason("error: x", params: "1000").retryAfterMilliseconds == nil)
   }
 
+  /// The prefix colon and the space after it are found as scalars, so a message that starts with a combining mark
+  /// keeps its prefix.
+  @Test func reasonWithACombiningMarkAfterTheColon() {
+    let tight = RelayReason("blocked:\u{301}x")
+    #expect(tight.prefix == .blocked)
+    #expect(tight.message == "\u{301}x")
+    let spaced = RelayReason("blocked: \u{3099}x")
+    #expect(spaced.prefix == .blocked)
+    #expect(spaced.message == "\u{3099}x")
+  }
+
   @Test func closedWithParams() throws {
     guard
       case .closed(_, let reason) = try Self.decode(

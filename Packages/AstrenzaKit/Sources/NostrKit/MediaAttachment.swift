@@ -45,8 +45,10 @@ public struct MediaAttachment: Hashable, Sendable {
   public init?(tag: Tag) {
     guard tag.name == "imeta" else { return nil }
     let fields = tag.fields.dropFirst().compactMap { entry -> Field? in
-      guard let space = entry.firstIndex(of: " ") else { return nil }
-      return Field(key: String(entry[..<space]), value: String(entry[entry.index(after: space)...]))
+      // Scalars, not characters: a value starting with a combining mark would join the space into one character.
+      let scalars = entry.unicodeScalars
+      guard let space = scalars.firstIndex(of: " ") else { return nil }
+      return Field(key: String(scalars[..<space]), value: String(scalars[scalars.index(after: space)...]))
     }
     func first(_ key: String) -> String? { fields.first { $0.key == key }?.value }
     guard let url = first("url"), !url.isEmpty else { return nil }

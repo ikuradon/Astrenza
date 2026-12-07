@@ -11,11 +11,12 @@ public struct EventCoordinate: Hashable, Sendable, CustomStringConvertible {
     self.identifier = identifier
   }
 
-  /// Parses `<kind>:<pubkey>:<d tag>`; the d tag may itself contain colons.
+  /// Parses `<kind>:<pubkey>:<d tag>`; the d tag may itself contain colons. Splits on scalars, not characters, so a
+  /// d tag that starts with a combining mark does not hide the colon before it.
   public init?(_ string: String) {
-    let parts = string.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
-    guard parts.count == 3, parts[0].utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }),
-      let kind = Int(parts[0]), Event.kindRange.contains(kind), let pubkey = PublicKey(hex: String(parts[1]))
+    let parts = string.unicodeScalars.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+    guard parts.count == 3, String(parts[0]).utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }),
+      let kind = Int(String(parts[0])), Event.kindRange.contains(kind), let pubkey = PublicKey(hex: String(parts[1]))
     else { return nil }
     self.init(kind: kind, pubkey: pubkey, identifier: String(parts[2]))
   }

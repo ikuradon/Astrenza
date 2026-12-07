@@ -187,6 +187,11 @@ struct NIP19Tests {
     #expect(EventCoordinate("10002:\(hex):")?.identifier == "")
     #expect(EventCoordinate("30023:\(hex):a:b")?.identifier == "a:b")
     #expect(EventCoordinate("30023:\(hex):a:b")?.description == "30023:\(hex):a:b")
+    // A d tag starting with a combining mark: the colon before it is still a separator, and the string round-trips.
+    for identifier in ["\u{301}d", "\u{3099}", ":\u{301}"] {
+      let coordinate = EventCoordinate(kind: 30_023, pubkey: Synthetic.pubkeyA, identifier: identifier)
+      #expect(EventCoordinate(coordinate.description) == coordinate, "\(identifier.unicodeScalars.map(\.value))")
+    }
     for invalid in ["30023:\(hex)", "x:\(hex):d", "-1:\(hex):d", "+1:\(hex):d", "70000:\(hex):d", "1:abc:d", ""] {
       #expect(EventCoordinate(invalid) == nil, "\(invalid)")
     }

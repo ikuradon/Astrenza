@@ -228,6 +228,14 @@ struct MediaAttachmentTests {
     #expect(attachment.fields.count == 8)
   }
 
+  /// Entries split at the first space scalar, so a value that starts with a combining mark keeps its key.
+  @Test func valueStartingWithACombiningMark() throws {
+    let event = Synthetic.event(tags: [["imeta", "url https://example.com/a.png", "alt \u{3099}x", "m \u{301}"]])
+    let attachment = try #require(event.mediaAttachments.first)
+    #expect(attachment.alt == "\u{3099}x")
+    #expect(attachment.mimeType == "\u{301}")
+  }
+
   @Test func toleratesUnknownAndMalformedEntries() throws {
     let hash = String(repeating: "ab", count: 32)
     let event = Synthetic.event(tags: [

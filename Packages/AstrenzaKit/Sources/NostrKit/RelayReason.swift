@@ -42,9 +42,12 @@ public struct RelayReason: Hashable, Sendable {
   public init(_ raw: String, params: String? = nil) {
     self.raw = raw
     self.params = params
-    if let colon = raw.firstIndex(of: ":"), Self.isPrefixWord(raw[..<colon]) {
-      prefix = Prefix(word: String(raw[..<colon]))
-      var rest = raw[raw.index(after: colon)...]
+    // Scalars, not characters: a message starting with a combining mark would join the colon or space into one
+    // character.
+    let scalars = raw.unicodeScalars
+    if let colon = scalars.firstIndex(of: ":"), case let word = String(scalars[..<colon]), Self.isPrefixWord(word) {
+      prefix = Prefix(word: word)
+      var rest = scalars[scalars.index(after: colon)...]
       if rest.first == " " { rest = rest.dropFirst() }
       message = String(rest)
     } else {
@@ -54,7 +57,7 @@ public struct RelayReason: Hashable, Sendable {
   }
 
   /// A machine-readable prefix is one lowercase word: letters, digits, `-` and `_`.
-  private static func isPrefixWord(_ word: Substring) -> Bool {
+  private static func isPrefixWord(_ word: String) -> Bool {
     !word.isEmpty
       && word.utf8.allSatisfy { byte in
         (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
