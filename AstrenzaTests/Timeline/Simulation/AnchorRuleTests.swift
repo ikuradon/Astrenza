@@ -61,6 +61,43 @@ struct AnchorRuleTests {
     #expect(abs(Self.offset(Self.top, in: sim) - (2 - height - 100)) < 1e-6, "\(sim.state())")
   }
 
+  /// No later row visible: the list scrolled past its end, with the last row's top 70% of its height above the
+  /// ruler (less than half of it, and less than half of the visible area, shown) and nothing below it. The last
+  /// row stays the anchor and the container's reference (R6 fallback, not the half-viewport criterion).
+  ///
+  /// Its growth leaves the container nothing to compensate (no row above the reference changes), but a list at
+  /// rest cannot stay past its end: when the content size changes, the scroll view itself returns the offset to
+  /// its maximum. In the app the list is past its end only under a finger or while it bounces back, and growth
+  /// is held during the bounce (decision 0002 "Hold"). So the growth step checks the end position the scroll
+  /// view returns to, not the 1 pt anchor bound (which `tallPost…` and `topRow…` check for the other R6 cases).
+  @Test func lastRowLessThanHalfVisibleIsTheReferencePastTheEnd() throws {
+    let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
+    defer { sim.tearDown() }
+    let last = try #require(sim.store.rows.last?.id)
+    Self.place(sim, last, offset: 0)
+    let height = Self.height(last, in: sim)
+    let scale = sim.window.screen.scale
+    let target = -((0.7 * height) * scale).rounded() / scale
+    sim.beginSetup("scroll past the end")
+    sim.step(scroll: Self.offset(last, in: sim) - target)
+    sim.idle(10)
+    #expect(abs(Self.offset(last, in: sim) - target) < 1e-6, "\(sim.state())")
+    let shown = height + target
+    #expect(shown > 0 && shown < height / 2 && shown < sim.viewport.height / 2, "\(sim.state())")
+    #expect(sim.visibleRows().map(\.rowID) == [last], "a row other than the last is visible: \(sim.state())")
+    #expect(sim.topAnchor()?.frame.rowID == last, "\(sim.state())")
+    let reference = sim.controller.currentReference()
+    #expect(reference?.id == last && abs((reference?.offset ?? .nan) - target) < 1e-6, "\(sim.state())")
+    sim.store.enqueue(.growth(last, points: 100))
+    sim.idle(10)
+    let collectionView = sim.collectionView
+    let end =
+      collectionView.contentSize.height + collectionView.adjustedContentInset.bottom
+      - collectionView.bounds.height
+    #expect(abs(Self.height(last, in: sim) - height - 100) < 1e-6, "the last row did not grow")
+    #expect(abs(collectionView.contentOffset.y - end) < 1e-6, "the list did not return to its end: \(sim.state())")
+  }
+
   /// Places `id` at `offset` from the ruler through the restore path and lets the list settle.
   private static func place(_ sim: ContainerSimulation, _ id: TimelineRowID, offset: CGFloat) {
     sim.store.requestRestore(TimelineAnchor(rowID: id, offset: offset))
