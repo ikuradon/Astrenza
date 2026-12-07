@@ -35,7 +35,16 @@ let package = Package(
         .product(name: "P256K", package: "swift-secp256k1"),
         .product(name: "Crypto", package: "swift-crypto"),
       ]),
-    .testTarget(name: "NostrCryptoTests", dependencies: ["NostrCrypto", "NostrKit"], exclude: ["Fixtures"]),
+    .testTarget(
+      name: "NostrCryptoTests", dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport"], exclude: ["Fixtures"]),
+    // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
+    .target(
+      name: "NostrTestSupport",
+      dependencies: [
+        "NostrKit", "NostrCrypto",
+        .product(name: "P256K", package: "swift-secp256k1"),
+        .product(name: "Crypto", package: "swift-crypto"),
+      ]),
     // Synthetic data, scenarios and pure checks for the timeline row-stability spike (plan 4.5 d).
     .target(name: "TimelineSpikeKit"),
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
