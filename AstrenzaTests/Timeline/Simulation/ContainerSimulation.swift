@@ -99,7 +99,7 @@ final class ContainerSimulation {
     prepare(store)
     if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
-      store: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
+      source: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum
     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
       preconditionFailure("the simulation needs the test host's window scene")

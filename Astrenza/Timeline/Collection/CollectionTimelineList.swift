@@ -28,7 +28,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
     CollectionTimelineController(
-      store: store, dynamicTypeSize: dynamicTypeSize, activation: activation,
+      source: store, dynamicTypeSize: dynamicTypeSize, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
   }
 

@@ -232,6 +232,6 @@ struct MomentumHoldOwnershipTests {
   }
 
   private static func controller(on store: TimelineStore) -> CollectionTimelineController {
-    CollectionTimelineController(store: store, dynamicTypeSize: .large, activation: .none, mutant: nil)
+    CollectionTimelineController(source: store, dynamicTypeSize: .large, activation: .none, mutant: nil)
   }
 }

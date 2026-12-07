@@ -32,7 +32,7 @@ extension CollectionTimelineController {
     defer { lastAheadOffset = offset }
     guard !motion.tracking, !motion.decelerating, offset == lastAheadOffset else { return }
     guard let heightCache, collectionView.bounds.height > 0, layout.count == ids.count,
-      let index = nextRowToMeasure(in: collectionView, heightCache), let row = store.row(ids[index])
+      let index = nextRowToMeasure(in: collectionView, heightCache), let row = source.row(ids[index])
     else { return }
     let old = heightCache.isMeasured(ids[index]) ? heightCache.height(ids[index]) : nil
     let new = heightCache.measure(row)

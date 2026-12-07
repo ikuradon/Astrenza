@@ -163,7 +163,7 @@ extension CollectionTimelineController {
         changes[index] = heightCache.assume(id, height: old + CGFloat(points))
       case .some(.none):
         // Growth of unknown size (user-started expand): measured now.
-        guard let row = store.row(id) else { continue }
+        guard let row = source.row(id) else { continue }
         let new = heightCache.measure(row)
         if new != old { changes[index] = new }
       case .none:
@@ -188,7 +188,7 @@ extension CollectionTimelineController {
     guard !batch.scrollRequests.isEmpty else { return }
     restoredReferenceEnded("scrollRequest")
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
-    for request in batch.scrollRequests { store.didApplyScroll(request.id) }
+    for request in batch.scrollRequests { source.didApplyScroll(request.id) }
   }
 
   /// Inserts and removals without animation; heights for the new order.
@@ -243,7 +243,7 @@ extension CollectionTimelineController {
       preservingAnchor(reference: reference) {
         var changes: [Int: CGFloat] = [:]
         for index in missing {
-          guard let row = store.row(ids[index]) else { continue }
+          guard let row = source.row(ids[index]) else { continue }
           changes[index] = heightCache.measure(row)
         }
         layout.updateHeights(changes)
@@ -263,16 +263,16 @@ extension CollectionTimelineController {
     else { return }
     let rowsPerScreen = Int(collectionView.bounds.height / 40) + 1
     for nearby in max(0, index - rowsPerScreen)..<min(ids.count, index + 2 * rowsPerScreen) {
-      if let row = store.row(ids[nearby]) { heightCache.measure(row) }
+      if let row = source.row(ids[nearby]) { heightCache.measure(row) }
     }
   }
 
   // MARK: Restore and reading position
 
-  /// Re-arms itself on every change of `store.pendingRestore`.
+  /// Re-arms itself on every change of `source.pendingRestore`.
   func observeRestoreRequests() {
     withObservationTracking {
-      _ = store.pendingRestore
+      _ = source.pendingRestore
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.observeRestoreRequests()
@@ -284,23 +284,23 @@ extension CollectionTimelineController {
   /// Places the requested row at the requested offset (measured first, so it lands exactly), measures
   /// the rows around it, and reports the restore done. Runs before the collection view lays out.
   func applyPendingRestore() {
-    guard let anchor = store.pendingRestore, let collectionView, let heightCache,
-      collectionView.bounds.height > 0, let index = indexByID[anchor.rowID], let row = store.row(anchor.rowID)
+    guard let anchor = source.pendingRestore, let collectionView, let heightCache,
+      collectionView.bounds.height > 0, let index = indexByID[anchor.rowID], let row = source.row(anchor.rowID)
     else { return }
     let height = heightCache.measure(row)
     layout.updateHeights([index: height])
     layout.commitHeightChanges(offsetAdjustment: 0)
     // A relaunch restore: from here on the restored row is the compensation reference (measuring around it
     // included). A jump (setup, or a future "jump to post") holds nothing: rule R6 picks the reference.
-    restoredReference = store.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
+    restoredReference = source.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
     let place = {
       self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
     }
     place()
     ensureMeasured()
     place()
-    store.didRestore()
-    store.readingAnchor = anchor
+    source.didRestore()
+    source.readingAnchor = anchor
   }
 
   /// Reports the compensation reference as the reading position: the restored row at its saved offset while
@@ -309,7 +309,7 @@ extension CollectionTimelineController {
   func reportReadingAnchor() {
     guard let reference = compensationReference() else { return }
     let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
-    if store.readingAnchor != anchor { store.readingAnchor = anchor }
+    if source.readingAnchor != anchor { source.readingAnchor = anchor }
   }
 
 }

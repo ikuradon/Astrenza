@@ -111,11 +111,11 @@ struct MomentumInsertHoldTests {
     store.tick(now: store.currentTime + 0.016)
     #expect(batches.map(\.requestIDs) == [[3], [1, 2]])
     let arrived = Set((inserted + filled).map(\.id))
-    let byAuthor = store.rows.filter { arrived.contains($0.id) && $0.event.author.id == author }
-    let others = store.rows.filter { arrived.contains($0.id) && $0.event.author.id != author }
+    let byAuthor = store.rows.filter { arrived.contains($0.id) && store.event($0.id)?.author.id == author }
+    let others = store.rows.filter { arrived.contains($0.id) && store.event($0.id)?.author.id != author }
     let heldDimmed = byAuthor.allSatisfy { $0.state.isDimmedByMute }
     let othersDimmed = others.contains { $0.state.isDimmedByMute }
-    let allDimmed = store.rows.filter { $0.event.author.id == author }.allSatisfy { $0.state.isDimmedByMute }
+    let allDimmed = store.rows.filter { store.event($0.id)?.author.id == author }.allSatisfy { $0.state.isDimmedByMute }
     #expect(!byAuthor.isEmpty, "no inserted row by the muted author")
     #expect(heldDimmed, "a held row by the muted author is not dimmed")
     #expect(!othersDimmed, "a row by another author is dimmed")
@@ -131,7 +131,7 @@ struct MomentumInsertHoldTests {
     store.addApplyObserver { batches.append($0) }
     hold.decelerating = true
     store.tick(now: store.currentTime + 0.016)
-    store.enqueue(.muteAuthor(authorID: store.rows[4].event.author.id), request: 1)
+    store.enqueue(.muteAuthor(authorID: store.event(store.rows[4].id)?.author.id ?? 0), request: 1)
     store.tick(now: store.currentTime + 0.016)
     #expect(batches.map(\.requestIDs) == [[1]])
     #expect(store.holdLog.held == 0)

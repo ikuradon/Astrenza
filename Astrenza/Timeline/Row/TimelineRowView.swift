@@ -39,15 +39,15 @@ struct TimelineRowView: View {
 
   @ViewBuilder
   private func content(_ state: RowResolveState) -> some View {
-    switch row.event.kind {
+    switch row.content {
     case .gap:
       GapRowContent()
-    case .note, .repost:
+    case .synthetic(let event):
       HStack(alignment: .top, spacing: 10) {
-        AvatarView(resolved: state.isResolved(.authorProfile), seed: row.event.author.id)
+        AvatarView(resolved: state.isResolved(.authorProfile), seed: event.author.id)
         VStack(alignment: .leading, spacing: 6) {
-          NameLine(author: row.event.author, state: state)
-          NoteContent(event: row.event, state: state)
+          NameLine(author: event.author, state: state)
+          NoteContent(event: event, state: state)
           ActionBar(counts: state.counts)
         }
       }

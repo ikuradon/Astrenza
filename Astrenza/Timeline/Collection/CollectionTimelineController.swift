@@ -9,12 +9,13 @@ import UIKit
 /// at the same offset before the frame is committed.
 @MainActor
 final class CollectionTimelineController: UIViewController {
-  let store: TimelineStore
+  /// Where the rows, batches and restore requests come from (the spike's synthetic `TimelineStore` today).
+  let source: any TimelineSource
   let mutant: CollectionTimelineMutant?
   private(set) var dynamicTypeSize: DynamicTypeSize
   private(set) var activation: TimelineRowActivation
 
-  /// Row order the collection view shows; follows `store.rows` batch by batch.
+  /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
   var indexByID: [TimelineRowID: Int] = [:]
   let layout = TimelineStackLayout()
@@ -45,10 +46,10 @@ final class CollectionTimelineController: UIViewController {
   var heldRebuild: RowHeightCache.Key?
 
   init(
-    store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
+    source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
     mutant: CollectionTimelineMutant?
   ) {
-    self.store = store
+    self.source = source
     self.dynamicTypeSize = dynamicTypeSize
     self.activation = activation
     self.mutant = mutant
@@ -63,12 +64,12 @@ final class CollectionTimelineController: UIViewController {
   }
 
   isolated deinit {
-    if let applyToken { store.removeApplyObserver(applyToken) }
-    // `store.growthHold` is weak: it already reads nil if it was this controller, and a hold that another
-    // controller installed on the store since then is not this controller's to clear. What this controller
-    // held is released by the store's next tick (`detached`).
+    if let applyToken { source.removeApplyObserver(applyToken) }
+    // `source.growthHold` is weak: it already reads nil if it was this controller, and a hold that another
+    // controller installed on the source since then is not this controller's to clear. What this controller
+    // held is released by the source's next tick (`detached`).
     stopMeasuringAhead()
-    diagnostics?.write(seed: store.seed)
+    diagnostics?.write(seed: source.diagnosticsID)
   }
 
   // MARK: View
@@ -88,10 +89,10 @@ final class CollectionTimelineController: UIViewController {
     cellRegistration = UICollectionView.CellRegistration { [weak self] cell, _, id in
       self?.configure(cell, id: id)
     }
-    ids = store.rows.map(\.id)
+    ids = source.rowIDs
     rebuildIndex()
-    applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
-    store.growthHold = self
+    applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
+    source.growthHold = self
     observeRestoreRequests()
     startMeasuringAhead()
   }
@@ -192,7 +193,7 @@ final class CollectionTimelineController: UIViewController {
   // MARK: Cells
 
   private func configure(_ cell: UICollectionViewCell, id: TimelineRowID) {
-    guard let row = store.row(id) else {
+    guard let row = source.row(id) else {
       cell.contentConfiguration = nil
       return
     }
@@ -221,7 +222,7 @@ final class CollectionTimelineController: UIViewController {
   /// Records a diagnostics event (only with `-TimelineCollectionDiagnostics YES`).
   func log(_ kind: String, delta: CGFloat? = nil, rows: [TimelineRowID]? = nil, detail: String? = nil) {
     diagnostics?.record(
-      kind, frame: store.currentTime, scrollView: collectionView, delta: delta.map(Double.init),
+      kind, frame: source.currentTime, scrollView: collectionView, delta: delta.map(Double.init),
       rows: rows?.map(\.rawValue), detail: detail)
   }
 

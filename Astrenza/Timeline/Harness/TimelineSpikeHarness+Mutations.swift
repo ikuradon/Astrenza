@@ -108,19 +108,18 @@ extension TimelineSpikeHarness {
   }
 
   private func mute(_ target: RelativeRowTarget, step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) {
-    guard let id = resolve(target, in: store), let row = store.row(id) else {
+    guard let id = resolve(target, in: store), let author = store.event(id)?.author.id else {
       workload.inconclusive.append("mute target \(target) not found")
       return
     }
     let request = makeRequestID()
-    let author = row.event.author.id
     store.enqueue(.muteAuthor(authorID: author), request: request)
     workload.request(
       SpikeRequestedMutation(
         step: step.index, offset: 0, kind: "mute", rowID: id.rawValue, points: nil, request: request))
     workload.require("mute of \(id.rawValue)'s author (request \(request)) applied, presented and dimmed") { record in
       Self.presented(request, in: record)
-        && store.rows.filter { $0.event.author.id == author }.allSatisfy(\.state.isDimmedByMute)
+        && store.rows.filter { store.event($0.id)?.author.id == author }.allSatisfy(\.state.isDimmedByMute)
     }
   }
 
@@ -243,7 +242,7 @@ extension TimelineSpikeHarness {
   private func nextExpandable(_ store: TimelineStore, after index: Int) -> Int? {
     store.rows.indices.dropFirst(index + 1).first { candidate in
       let row = store.rows[candidate]
-      guard !row.state.isExpanded, row.event.body.isLong || row.event.contentWarning != nil else { return false }
+      guard !row.state.isExpanded, store.isExpandable(row.id) else { return false }
       return expandedGrowth(of: row) >= Self.minimumExpandGrowth
     }
   }
@@ -259,7 +258,7 @@ extension TimelineSpikeHarness {
     expanded.isContentRevealed = true
     let measure = { (state: RowResolveState) -> CGFloat in
       let host = UIHostingController(
-        rootView: TimelineRowView(row: TimelineRowModel(event: row.event, state: state))
+        rootView: TimelineRowView(row: TimelineRowModel(id: row.id, content: row.content, state: state))
           .dynamicTypeSize(self.dynamicTypeSize))
       return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }

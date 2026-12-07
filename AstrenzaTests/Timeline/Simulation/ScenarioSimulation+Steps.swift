@@ -109,7 +109,7 @@ extension ScenarioSimulation {
   private func nextExpandable(after index: Int) -> Int? {
     sim.store.rows.indices.dropFirst(index + 1).first { candidate in
       let row = sim.store.rows[candidate]
-      return !row.state.isExpanded && (row.event.body.isLong || row.event.contentWarning != nil)
+      return !row.state.isExpanded && sim.store.isExpandable(row.id)
     }
   }
 
@@ -212,13 +212,14 @@ extension ScenarioSimulation {
 
   private func mute(_ target: RelativeRowTarget, name: String, frames count: Int) {
     sim.begin(name, moving: false)
-    guard let id = self.target(target), let author = sim.store.row(id)?.event.author.id else {
+    guard let id = self.target(target), let author = sim.store.event(id)?.author.id else {
       sim.record(.workloadMissing, "no mute target")
       return
     }
     frames(
       count,
       actions: [0: [{ [self] in sim.store.enqueue(.muteAuthor(authorID: author), request: makeRequest()) }]])
-    exercise.mutedRows = sim.store.rows.filter { $0.event.author.id == author && $0.state.isDimmedByMute }.count
+    exercise.mutedRows =
+      sim.store.rows.filter { sim.store.event($0.id)?.author.id == author && $0.state.isDimmedByMute }.count
   }
 }

@@ -3,46 +3,11 @@ import Observation
 import QuartzCore
 import TimelineSpikeKit
 
-/// One row of the timeline. Rows are reference types so a resolve updates only the row that
-/// changed; the row order (`TimelineStore.rows`) changes only on inserts and removals.
+/// Timeline state for the spike, and the spike's synthetic `TimelineSource`. Resolves and mutations are applied
+/// together once per display frame in the display-link callback, producing exactly one `TimelineApplyBatch` per
+/// apply.
 @MainActor @Observable
-final class TimelineRowModel: Identifiable {
-  let event: SyntheticEvent
-  private(set) var state: RowResolveState
-
-  init(event: SyntheticEvent, state: RowResolveState = RowResolveState()) {
-    self.event = event
-    self.state = state
-  }
-
-  nonisolated var id: TimelineRowID { event.id }
-
-  /// Changes the state in place; assigns only when something changed, so unchanged rows do not re-render.
-  func update(_ change: (inout RowResolveState) -> Void) {
-    var next = state
-    change(&next)
-    if next != state { state = next }
-  }
-}
-
-/// A change the harness or the user requests. Queued and applied in the next coalesced batch.
-enum TimelineMutation: Hashable, Sendable {
-  /// Insert `count` new events at the top (at-top policy: keep the anchor, count them in the pill).
-  case insertAtTop(count: Int)
-  /// Replace the gap row with `count` events.
-  case loadGap(TimelineRowID, count: Int)
-  /// User-started "show more" or content-warning reveal.
-  case expand(TimelineRowID)
-  /// The user muted an author: their rows dim in place, heights unchanged.
-  case muteAuthor(authorID: Int)
-  /// Scenario-injected unclamped growth.
-  case growth(TimelineRowID, points: Double)
-}
-
-/// Timeline state for the spike. Resolves and mutations are applied together once per display frame
-/// in the display-link callback, producing exactly one `TimelineApplyBatch` per apply.
-@MainActor @Observable
-final class TimelineStore {
+final class TimelineStore: TimelineSource {
   let seed: UInt64
   let timeScale: Double
   /// Separates persisted reading positions, for example per list implementation.
@@ -85,6 +50,8 @@ final class TimelineStore {
   @ObservationIgnored private var timeline: SyntheticTimeline
   @ObservationIgnored private var coalescer: ResolveCoalescer<ScheduledResolve>
   @ObservationIgnored private var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
+  /// The synthetic event behind each row (also a gap row's).
+  @ObservationIgnored private var eventsByID: [TimelineRowID: SyntheticEvent] = [:]
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var activated: Set<TimelineRowID> = []
   /// Authors muted so far: rows by them that arrive later (a top insert or gap fill, also one held while the mute
@@ -117,7 +84,8 @@ final class TimelineStore {
     self.timeline = SyntheticTimeline(seed: seed, count: eventCount)
     self.coalescer = ResolveCoalescer(mode: coalescing)
     self.currentTime = CACurrentMediaTime()
-    self.rows = timeline.events.map { TimelineRowModel(event: $0) }
+    self.rows = []
+    self.rows = makeModels(timeline.events)
     rebuildIndex()
   }
 
@@ -125,10 +93,22 @@ final class TimelineStore {
 
   func row(_ id: TimelineRowID) -> TimelineRowModel? { modelsByID[id] }
 
+  /// The synthetic event a row shows.
+  func event(_ id: TimelineRowID) -> SyntheticEvent? { eventsByID[id] }
+
+  /// The row's post grows when expanded: long text or a content warning.
+  func isExpandable(_ id: TimelineRowID) -> Bool {
+    eventsByID[id].map { $0.body.isLong || $0.contentWarning != nil } ?? false
+  }
+
+  var rowIDs: [TimelineRowID] { rows.map(\.id) }
+
+  var diagnosticsID: UInt64 { seed }
+
   func index(of id: TimelineRowID) -> Int? { indexByID[id] }
 
   var gapID: TimelineRowID? {
-    rows.first { $0.event.kind == .gap }?.id
+    rows.first { eventsByID[$0.id]?.kind == .gap }?.id
   }
 
   // MARK: Apply observers
@@ -151,10 +131,10 @@ final class TimelineStore {
   /// Schedules the row's resolves relative to now. Called when a row first appears and for inserted
   /// rows. Idempotent. The schedule depends only on the seed and the row id, not on activation order.
   func activate(_ id: TimelineRowID) {
-    guard resolvesEnabled, !activated.contains(id), let model = modelsByID[id] else { return }
+    guard resolvesEnabled, !activated.contains(id), let event = eventsByID[id] else { return }
     activated.insert(id)
     var generator = SeededGenerator(seed: seed).fork(Self.stableHash(id.rawValue))
-    for resolve in ResolveScheduleBuilder.schedule(for: model.event, timeScale: timeScale, using: &generator) {
+    for resolve in ResolveScheduleBuilder.schedule(for: event, timeScale: timeScale, using: &generator) {
       coalescer.schedule(resolve, dueAt: currentTime + resolve.delay)
     }
   }
@@ -303,14 +283,15 @@ final class TimelineStore {
   private func apply(_ mutation: TimelineMutation, _ builder: inout BatchBuilder) {
     switch mutation {
     case .insertAtTop(let count):
-      let models = timeline.topInserts.makeEvents(count: count).map { TimelineRowModel(event: $0) }
+      let models = makeModels(timeline.topInserts.makeEvents(count: count))
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
-      let models = timeline.gapFill.makeEvents(count: count).map { TimelineRowModel(event: $0) }
+      let models = makeModels(timeline.gapFill.makeEvents(count: count))
       rows.replaceSubrange(index...index, with: models)
       modelsByID[gapID] = nil
+      eventsByID[gapID] = nil
       builder.removed.append(gapID)
       register(models, &builder)
     case .expand(let id):
@@ -323,7 +304,7 @@ final class TimelineStore {
       builder.heightChanges[id] = .some(nil)
     case .muteAuthor(let authorID):
       mutedAuthors.insert(authorID)
-      for model in rows where model.event.author.id == authorID {
+      for model in rows where eventsByID[model.id]?.author.id == authorID {
         model.update { $0.isDimmedByMute = true }
         builder.updated.insert(model.id)
       }
@@ -332,10 +313,20 @@ final class TimelineStore {
     }
   }
 
+  /// Rows for new synthetic events (a gap event becomes a gap row); remembers each event.
+  private func makeModels(_ events: [SyntheticEvent]) -> [TimelineRowModel] {
+    events.map { event in
+      eventsByID[event.id] = event
+      return TimelineRowModel(synthetic: event)
+    }
+  }
+
   private func register(_ models: [TimelineRowModel], _ builder: inout BatchBuilder) {
     rebuildIndex()
     for model in models {
-      if mutedAuthors.contains(model.event.author.id) { model.update { $0.isDimmedByMute = true } }
+      if let author = eventsByID[model.id]?.author.id, mutedAuthors.contains(author) {
+        model.update { $0.isDimmedByMute = true }
+      }
       builder.inserted.append(model.id)
       activate(model.id)
     }

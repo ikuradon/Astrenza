@@ -161,7 +161,7 @@ private struct RowMeasurer {
   /// Row height in device pixels.
   func height(_ event: SyntheticEvent, _ state: RowResolveState) -> Int {
     host.rootView = AnyView(
-      TimelineRowView(row: TimelineRowModel(event: event, state: state)).environment(\.dynamicTypeSize, size))
+      TimelineRowView(row: TimelineRowModel(synthetic: event, state: state)).environment(\.dynamicTypeSize, size))
     let fitted = host.sizeThatFits(
       in: CGSize(width: width, height: .greatestFiniteMagnitude))
     return TimelineRowLayoutPolicyTests.pixels(fitted.height)
