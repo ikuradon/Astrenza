@@ -15,6 +15,8 @@ var products: [Product] = [
   .library(name: "NostrKit", targets: ["NostrKit"]),
   // Event id and BIP-340 signature verification. No signing API (keys arrive with the signer, plan M3).
   .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
+  // Pure relay state machines (connection, REQ planning, responses, paging, AUTH); sans-I/O (R1).
+  .library(name: "RelayCore", targets: ["RelayCore"]),
 ]
 
 var targets: [Target] = [
@@ -27,6 +29,8 @@ var targets: [Target] = [
     name: "NostrCryptoTests",
     dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport", .product(name: "Crypto", package: "swift-crypto")],
     exclude: ["Fixtures"]),
+  .target(name: "RelayCore", dependencies: ["AstrenzaCore", "NostrKit"]),
+  .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
