@@ -87,6 +87,14 @@ struct ThreadingTests {
     #expect(references.reply?.marker == nil)
   }
 
+  /// An empty marker is the placeholder that keeps the author in the fifth element (NIP-10).
+  @Test func emptyMarkerKeepsTheAuthorInTheFifthElement() {
+    let references = ThreadReferences(tags: [["e", Self.parent, "", "", Self.author]])
+    #expect(references.reply?.author == Synthetic.pubkeyB)
+    #expect(references.reply?.marker == nil)
+    #expect(references.root?.id == Synthetic.idB)
+  }
+
   @Test func invalidIdsAreIgnored() {
     let references = ThreadReferences(tags: [["e", "not-hex", "", "root"], ["e"], ["e", Self.parent]])
     #expect(references.root?.id == Synthetic.idB)

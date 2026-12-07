@@ -18,13 +18,14 @@ public struct EventReference: Hashable, Sendable {
   static let markers: Set<String> = ["root", "reply", "mention"]
 
   /// Reads `["e", <id>, <relay>, <marker>, <pubkey>]` (NIP-10) and `["e", <id>, <relay>, <pubkey>]` (NIP-01): the
-  /// fourth element is a marker when it is one of the known markers, an author when it is a public key.
+  /// fourth element is a marker when it is one of the known markers or empty (no marker, the author follows), an
+  /// author when it is a public key.
   init?(eTag tag: Tag) {
     guard tag.name == "e", let value = tag.value, let id = EventID(hex: value) else { return nil }
     self.id = id
     relay = tag[2].flatMap { $0.isEmpty ? nil : $0 }
-    if let fourth = tag[3], Self.markers.contains(fourth) {
-      marker = fourth
+    if let fourth = tag[3], fourth.isEmpty || Self.markers.contains(fourth) {
+      marker = fourth.isEmpty ? nil : fourth
       author = tag[4].flatMap(PublicKey.init(hex:))
     } else {
       marker = nil
