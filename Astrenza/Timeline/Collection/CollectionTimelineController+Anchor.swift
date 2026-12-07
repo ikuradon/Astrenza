@@ -16,19 +16,27 @@ extension CollectionTimelineController {
     return collectionView.contentOffset.y + collectionView.adjustedContentInset.top
   }
 
-  /// The top anchor from the layout: the first row whose top is at or below the ruler, else the row
-  /// containing the ruler (the binding rule of `TimelineAnchor`). "At the ruler" allows the binding rule's
-  /// tolerance (`AnchorPicker`): a row whose top sits on the ruler but a few 1e-10 pt above it in content
-  /// coordinates is the anchor, not the row below it (otherwise a growth of that row would be compensated
-  /// against the next row and move the row on screen by the whole growth).
+  /// The top anchor from the layout: the first visible row whose top is at or below the ruler, else the row
+  /// containing the ruler (the binding rule of `TimelineAnchor`, as `AnchorPicker.topAnchor` picks it).
+  /// "At the ruler" allows the binding rule's tolerance: a row whose top sits on the ruler but a few 1e-10 pt
+  /// above it in content coordinates is the anchor, not the row below it (otherwise a growth of that row would
+  /// be compensated against the next row and move the row on screen by the whole growth). "Visible" is the
+  /// picker's rule too (overlaps the viewport by more than the tolerance): when the row containing the ruler
+  /// fills the viewport, it is the anchor, not the next row below the screen (compensating against that row
+  /// would move the only visible row by its own growth).
   func currentReference() -> Reference? {
-    guard !ids.isEmpty, layout.count == ids.count else { return nil }
+    guard !ids.isEmpty, layout.count == ids.count, let collectionView else { return nil }
     let ruler = rulerY
     let tolerance = CGFloat(ProbeViewport.visibilityTolerance)
     let containing = layout.firstIndex(endingBelow: ruler + tolerance)
     guard containing < layout.count else { return nil }
     var index = containing
-    if layout.top(of: containing) < ruler - tolerance && containing + 1 < layout.count { index = containing + 1 }
+    if layout.top(of: containing) < ruler - tolerance && containing + 1 < layout.count {
+      let inset = collectionView.adjustedContentInset
+      let bottom = ruler + collectionView.bounds.height - inset.top - inset.bottom
+      let next = layout.frame(of: containing + 1)
+      if min(next.maxY, bottom) - max(next.minY, ruler) > tolerance { index = containing + 1 }
+    }
     return Reference(id: ids[index], offset: layout.top(of: index) - ruler)
   }
 
