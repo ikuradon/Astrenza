@@ -128,4 +128,24 @@ struct AuthRoundTests {
     _ = readOnly.handle(.updateContext(Self.own), now: .zero)
     #expect(Self.plain(readOnly.handle(.refused, now: .zero)) == [.sign(Self.template("c"))])
   }
+
+  @Test func aNewQuestionAfterAnAnswerOnlyQuestionIsAnsweredForReal() {
+    let other = AuthContext(isOwnRelay: false, hasSigner: true)
+    var machine = AuthMachine(relay: Self.relay, context: other)
+    _ = machine.handle(.challenge("c1"), now: .zero)
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(Self.relay)])
+    // The connection drops with the question open: its answer would only be remembered.
+    _ = machine.handle(.disconnected, now: .zero)
+    // The relay becomes an own relay (the next refusal signs), then stops being one (the round stops).
+    _ = machine.handle(.updateContext(Self.own), now: .zero)
+    _ = machine.handle(.challenge("c2"), now: .zero)
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.sign(Self.template("c2"))])
+    #expect(Self.plain(machine.handle(.updateContext(other), now: .zero)) == [.fail("AUTH no longer permitted")])
+    // A new question on this connection: the user's answer applies to it.
+    #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(Self.relay)])
+    #expect(
+      Self.plain(machine.handle(.userAnswered(.allow), now: .zero)) == [
+        .rememberAnswer(Self.relay, .allow), .sign(Self.template("c2")),
+      ])
+  }
 }

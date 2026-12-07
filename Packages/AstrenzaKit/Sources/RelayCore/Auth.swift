@@ -238,6 +238,7 @@ public struct AuthMachine: Hashable, Sendable {
         return []
       }
       phase = .askingUser
+      answerOnly = false  // A new question: its answer applies to this connection.
       return [.askUser(relay)]
     }
   }
