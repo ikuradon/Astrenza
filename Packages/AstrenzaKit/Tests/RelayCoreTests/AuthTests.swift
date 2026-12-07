@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 import NostrTestSupport
 import Testing
@@ -136,5 +137,47 @@ struct AuthTests {
     let template = Self.template(machine.handle(.refused))
     _ = machine.handle(.disconnected)
     #expect(machine.handle(.signed(Self.signed(template ?? AuthTemplate(relay: Self.relay, challenge: "")))).isEmpty)
+  }
+}
+
+extension AuthMachine {
+  /// The transitions without the timeout bookkeeping, at time zero (the timeout has its own test).
+  fileprivate mutating func handle(_ input: Input) -> [Command] {
+    handle(input, now: .zero).filter { command in
+      switch command {
+      case .scheduleTimeout, .cancelTimeout: false
+      default: true
+      }
+    }
+  }
+}
+
+struct AuthTimeoutTests {
+  static let relay = RelayURL("wss://auth-timeout.example")
+
+  @Test func heldMessagesEndWhenNoChallengeArrives() {
+    var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
+    #expect(machine.handle(.refused, now: .seconds(1)) == [.scheduleTimeout(at: .seconds(31))])
+    #expect(machine.handle(.timeout, now: .seconds(31)) == [.fail("AUTH timed out")])
+    #expect(machine.phase == .idle)
+  }
+
+  @Test func theTimeoutMovesWithEachWaitAndStopsWhenDone() {
+    var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: true, hasSigner: true))
+    _ = machine.handle(.challenge("c"), now: .zero)
+    let signing = machine.handle(.refused, now: .seconds(2))
+    #expect(signing.contains(.scheduleTimeout(at: .seconds(32))))
+    let event = AuthTests.signer.sign(
+      createdAt: 1, kind: 22242, tags: AuthTemplate(relay: Self.relay, challenge: "c").tags, content: "")
+    #expect(machine.handle(.signed(event), now: .seconds(5)).contains(.scheduleTimeout(at: .seconds(35))))
+    let done = machine.handle(.ok(event.id, accepted: true, reason: RelayReason("")), now: .seconds(6))
+    #expect(done == [.authenticated, .replay, .cancelTimeout])
+    #expect(machine.handle(.timeout, now: .seconds(35)).isEmpty)
+  }
+
+  @Test func theUserIsNotTimedOut() {
+    var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
+    #expect(machine.handle(.refused, now: .zero) == [.askUser(Self.relay)])
+    #expect(machine.handle(.timeout, now: .seconds(3600)).isEmpty)
   }
 }

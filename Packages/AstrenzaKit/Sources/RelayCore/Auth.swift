@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 
 /// The user's answer to "authenticate to this relay?", remembered per relay and account.
@@ -67,6 +68,8 @@ public struct AuthMachine: Hashable, Sendable {
     /// An OK for our AUTH event.
     case ok(EventID, accepted: Bool, reason: RelayReason)
     case disconnected
+    /// The AUTH timeout fired.
+    case timeout
   }
 
   public enum Command: Hashable, Sendable {
@@ -80,6 +83,8 @@ public struct AuthMachine: Hashable, Sendable {
     /// End the held messages (`RequestInput.failAwaitingAuth`).
     case fail(String)
     case routeCannotServe(RelayURL, reason: String)
+    case scheduleTimeout(at: Instant)
+    case cancelTimeout
   }
 
   public let relay: RelayURL
@@ -90,6 +95,9 @@ public struct AuthMachine: Hashable, Sendable {
   public private(set) var authEventIDs: Set<EventID> = []
   /// Set when the user was asked and the connection went away before the answer: the answer is only remembered.
   private var answerOnly = false
+  private var timeoutScheduled = false
+  /// How long AUTH may wait for a challenge, the signer or the relay's OK before the held messages end.
+  public var timeout: Interval = .seconds(30)
 
   public init(relay: RelayURL, context: AuthContext) {
     self.relay = relay
@@ -100,7 +108,28 @@ public struct AuthMachine: Hashable, Sendable {
     context.isOwnRelay ? .allow : context.rememberedAnswer
   }
 
-  public mutating func handle(_ input: Input) -> [Command] {
+  /// Waiting on the relay or the signer (not on the user, who may take as long as they like).
+  private var isWaiting: Bool {
+    switch phase {
+    case .awaitingChallenge, .signing, .awaitingOK: true
+    default: false
+    }
+  }
+
+  public mutating func handle(_ input: Input, now: Instant) -> [Command] {
+    let before = phase
+    var commands = transition(input)
+    if isWaiting, phase != before || !timeoutScheduled {
+      timeoutScheduled = true
+      commands.append(.scheduleTimeout(at: now + timeout))
+    } else if !isWaiting, timeoutScheduled {
+      timeoutScheduled = false
+      commands.append(.cancelTimeout)
+    }
+    return commands
+  }
+
+  private mutating func transition(_ input: Input) -> [Command] {
     switch input {
     case .challenge(let value):
       challenge = value
@@ -110,15 +139,25 @@ public struct AuthMachine: Hashable, Sendable {
     case .userAnswered(let answer): return answered(answer)
     case .signed, .signingFailed: return signerAnswered(input)
     case .ok(let id, let accepted, let reason): return relayAnswered(id, accepted: accepted, reason: reason)
-    case .disconnected:
-      challenge = nil
-      switch phase {
-      case .cannotServe: break
-      case .askingUser: answerOnly = true
-      default: phase = .idle
-      }
-      return []
+    case .timeout, .disconnected: return interrupted(by: input)
     }
+  }
+
+  /// The timeout fired or the connection went away.
+  private mutating func interrupted(by input: Input) -> [Command] {
+    if input == .timeout {
+      guard isWaiting else { return [] }
+      timeoutScheduled = false
+      phase = .idle
+      return [.fail("AUTH timed out")]
+    }
+    challenge = nil
+    switch phase {
+    case .cannotServe: break
+    case .askingUser: answerOnly = true
+    default: phase = .idle
+    }
+    return []
   }
 
   private mutating func signerAnswered(_ input: Input) -> [Command] {

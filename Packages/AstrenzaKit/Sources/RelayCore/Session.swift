@@ -4,6 +4,7 @@ import NostrKit
 public enum SessionTimer: Hashable, Sendable {
   case connection(ConnectionTimer)
   case request(RequestTimer)
+  case auth
 }
 
 public enum SessionInput: Hashable, Sendable {
@@ -122,6 +123,7 @@ public struct RelaySession: Hashable, Sendable {
     case .authAnswer(let answer): .userAnswered(answer)
     case .authSigned(let event): .signed(event)
     case .authSigningFailed(let reason): .signingFailed(reason)
+    case .timer(.auth): .timeout
     default: nil
     }
   }
@@ -214,19 +216,32 @@ public struct RelaySession: Hashable, Sendable {
   }
 
   private mutating func authenticate(_ input: AuthMachine.Input, _ now: Instant, _ output: inout [SessionCommand]) {
-    for command in auth.handle(input) {
+    for command in auth.handle(input, now: now) {
+      if let external = Self.external(command) {
+        output.append(external)
+        continue
+      }
       switch command {
-      case .askUser(let relay): output.append(.askUserForAuth(relay))
-      case .rememberAnswer(let relay, let answer): output.append(.rememberAuthAnswer(relay, answer))
-      case .sign(let template): output.append(.signAuth(template))
-      case .send(let message): output.append(.send(message))
-      case .authenticated: output.append(.authenticated)
       case .replay: request(.replayAfterAuth, now, &output)
       case .fail(let reason):
         output.append(.diagnostic(.authUnavailable(reason)))
         request(.failAwaitingAuth(reason: reason), now, &output)
-      case .routeCannotServe(let relay, let reason): output.append(.routeCannotServe(relay, reason: reason))
+      default: break
       }
+    }
+  }
+
+  private static func external(_ command: AuthMachine.Command) -> SessionCommand? {
+    switch command {
+    case .askUser(let relay): .askUserForAuth(relay)
+    case .rememberAnswer(let relay, let answer): .rememberAuthAnswer(relay, answer)
+    case .sign(let template): .signAuth(template)
+    case .send(let message): .send(message)
+    case .authenticated: .authenticated
+    case .routeCannotServe(let relay, let reason): .routeCannotServe(relay, reason: reason)
+    case .scheduleTimeout(let at): .schedule(.auth, at: at)
+    case .cancelTimeout: .cancel(.auth)
+    default: nil
     }
   }
 }
