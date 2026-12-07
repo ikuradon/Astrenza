@@ -72,6 +72,35 @@ struct RestoreReferenceTests {
     #expect(abs(Self.offset(Self.restored, in: sim) - Self.savedOffset + 50) < 1e-6, "\(sim.state())")
   }
 
+  /// The persisted position stays the restored one until the user acts: after a relaunch restore, a batch
+  /// arrives (`batch`), the user leaves without touching the list, and the app relaunches again (e00100 still
+  /// unresolved). There the restored row resolves (+`points`) and stays at its saved offset within 1 pt.
+  @Test(arguments: ["resize above", "resize far below", "top insert", "mute"], [50, 200] as [CGFloat])
+  func secondRelaunchAfterABatchStaysAtTheSavedOffset(batch: String, points: CGFloat) throws {
+    let first = Self.restore()
+    let index = try #require(first.store.index(of: Self.restored))
+    switch batch {
+    case "resize above": first.store.enqueue(.growth(first.store.rows[index - 1].id, points: 30))
+    case "resize far below": first.store.enqueue(.growth(first.store.rows[index + 40].id, points: 30))
+    case "top insert": first.store.enqueue(.insertAtTop(count: 2))
+    default: first.store.enqueue(.muteAuthor(authorID: first.store.rows[index + 1].event.author.id))
+    }
+    first.idle(10)
+    let persisted = try #require(first.store.readingAnchor)
+    first.tearDown()
+    #expect(persisted.rowID == Self.restored && abs(persisted.offset - Self.savedOffset) < 1e-6, "\(persisted)")
+
+    let second = ContainerSimulation(seed: 1, restoring: persisted) { $0.resolvesEnabled = false }
+    defer { second.tearDown() }
+    second.idle(10)
+    #expect(abs(Self.offset(Self.restored, in: second) - Self.savedOffset) < 1e-6, "\(second.state())")
+    second.store.enqueue(.growth(Self.restored, points: points))
+    second.idle(10)
+    #expect(
+      abs(Self.offset(Self.restored, in: second) - Self.savedOffset) <= ContainerSimulation.threshold,
+      "\(batch) +\(points): \(second.state())")
+  }
+
   /// A simulation restored to e00100 at the saved offset, settled; e00100 is 150 pt (unresolved).
   private static func restore() -> ContainerSimulation {
     let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }

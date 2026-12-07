@@ -291,12 +291,15 @@ extension CollectionTimelineController {
     store.readingAnchor = anchor
   }
 
-  /// Reports the current top anchor as the reading position.
+  /// Reports the compensation reference as the reading position: the restored row at its saved offset while
+  /// it holds (so a relaunch before the user acts restores the same saved position, TL-1 b), else the top
+  /// anchor.
   func reportReadingAnchor() {
-    guard let reference = currentReference() else { return }
+    guard let reference = compensationReference() else { return }
     let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
     if store.readingAnchor != anchor { store.readingAnchor = anchor }
   }
+
 }
 
 extension CollectionTimelineController: UICollectionViewDelegate {
