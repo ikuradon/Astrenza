@@ -1,0 +1,31 @@
+{
+  "note": "A sample the R12 scrub check must reject (scripts/tests/test_scrub_fixtures.py). Every value is random or made up, not real data.",
+  "label": "alice",
+  "events": [
+    {
+      "id": "1aa594eed263b37dcfbb508b5a2be2e91b7c66faf3cc0857f3b37fc38fddc747",
+      "pubkey": "b0f2f28b90c1a5d2cae7433990cfb18e094a2471c08b279a75e26a32d78595b4",
+      "created_at": 1700000000,
+      "kind": 1,
+      "tags": [],
+      "content": "foreign key",
+      "sig": "86b90dac818d78b489d2a6fb532e19586be987c248f060a2c0f8b8cb513bf4e7a5f065ea78762a69244b0ed4430b03cbd2bf161be1adc0b2f95192f21c746be6"
+    },
+    {
+      "id": "49e5966f5c547c8aa57367bd24014e33f1db2bf768ea3c2afec74984b3b8bf62",
+      "pubkey": "df249397bcae040b78705eff6cf9c7c748b3d9d89405dd03b6326dba60098500",
+      "created_at": 1700000000,
+      "kind": 1,
+      "tags": [
+        [
+          "p",
+          "63da2f8b6af267c8f5ae8d9cacd52b16b675bcca2083c264a81c071d3d3a29f4"
+        ]
+      ],
+      "content": "wrong id",
+      "sig": "1712d8bb8855f87a1e38a913ca9ecd62534c1f3d0399e3111cb37a89fdb885183411498dfac132f43da1c877243bdb7719e95a9f3edcd9e3410bd9b4bb42f92a"
+    }
+  ],
+  "relay": "wss://relay.not-an-example.invalid",
+  "mention": "nostr:npub1kre09zuscxja9jh8gvuepna33cy55fr3cz9j0xn4uf4r94u9jk6qv69vun"
+}
