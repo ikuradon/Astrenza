@@ -252,6 +252,28 @@ struct AnchorPickerTests {
       Self.pick([Self.row("tall", -579.5, 1_000), Self.row("next", 420.5, 400)])?.frame.rowID == TimelineRowID("tall"))
   }
 
+  /// Exactly half with float noise (the container picks in content coordinates at a large offset, the probe in
+  /// window coordinates): within the visibility tolerance, half is half on either side, on each criterion, so
+  /// both pick the next row; more than the tolerance over half keeps the containing row.
+  @Test(arguments: [-1e-9, 1e-9, -1e-6, 1e-6, -0.009, 0.009])
+  func noisyExactlyHalfIsNotEnoughInEitherCoordinateSpace(noise: Double) {
+    // Window coordinates (ruler 120) and content coordinates near the end of a 10 000-row list.
+    for shift in [0, 1_602_998.333_333_333_3 - 120] {
+      let area = ProbeViewport(minY: 120 + shift, maxY: 720 + shift)
+      let ownHalf = AnchorPicker.topAnchor(
+        rows: [Self.row("top", 60 + shift + noise, 120), Self.row("next", 180 + shift + noise, 150)], viewport: area)
+      #expect(ownHalf?.frame.rowID == TimelineRowID("next"), "own half, shift \(shift)")
+      let areaHalf = AnchorPicker.topAnchor(
+        rows: [Self.row("tall", -580 + shift + noise, 1_000), Self.row("next", 420 + shift + noise, 400)],
+        viewport: area)
+      #expect(areaHalf?.frame.rowID == TimelineRowID("next"), "visible-area half, shift \(shift)")
+    }
+    let over = ProbeViewport.visibilityTolerance * 2
+    #expect(
+      Self.pick([Self.row("top", 60 + over, 120), Self.row("next", 180 + over, 150)])?.frame.rowID
+        == TimelineRowID("top"))
+  }
+
   /// A row less than half visible stays the anchor when no later row is visible: none follows it, or the next
   /// one starts at the bottom of the visible area.
   @Test func containingRowStaysWhenNoLaterRowIsVisible() {

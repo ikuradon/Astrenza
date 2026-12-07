@@ -78,7 +78,8 @@ public enum AnchorPicker {
   /// Returns the row and its offset from the ruler (`minY - rulerY`). "At the ruler" allows
   /// `ProbeViewport.visibilityTolerance` (content-to-window conversion noise at a large content offset puts
   /// a row placed exactly at the ruler a few 1e-10 pt above it): such a row does not contain the ruler, and a
-  /// row ending within the tolerance below the ruler does not either. The container's reference, the probe,
+  /// row ending within the tolerance below the ruler does not either; and "more than half" means more than half
+  /// plus the tolerance, on each criterion. The container's reference, the probe,
   /// the evaluator, the simulation and the restore all pick through this function.
   public static func topAnchor(
     rows: [RowFrame], rulerY: Double, bottomY: Double
@@ -94,7 +95,9 @@ public enum AnchorPicker {
     }
     let containing = sorted[index]
     let shown = min(containing.minY + containing.height, bottomY) - rulerY
-    if shown > containing.height / 2 || shown > (bottomY - rulerY) / 2 {
+    // "More than half" by more than the tolerance on each criterion: exactly half with conversion noise is not,
+    // in content coordinates (the container) and in window coordinates (the probe) alike.
+    if shown > containing.height / 2 + tolerance || shown > (bottomY - rulerY) / 2 + tolerance {
       return (containing, containing.minY - rulerY)
     }
     let area = ProbeViewport(minY: rulerY, maxY: bottomY)
