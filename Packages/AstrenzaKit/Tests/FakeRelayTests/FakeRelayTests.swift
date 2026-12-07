@@ -96,9 +96,11 @@ struct FakeRelayTests {
   @Test func writesNeedAuthWhenConfigured() {
     var relay = Self.relay { $0.authRequiredForWrites = true }
     let event = Self.author.sign(createdAt: 1, kind: 1, content: "w")
-    #expect(
-      relay.receive(.event(event)).messages
-        == [.ok(eventID: event.id, accepted: false, reason: RelayReason("auth-required: sign in to write"))])
+    // Without a challenge on connect, the challenge comes with the first refusal, once.
+    let refusal = RelayMessage.ok(
+      eventID: event.id, accepted: false, reason: RelayReason("auth-required: sign in to write"))
+    #expect(relay.receive(.event(event)).messages == [.auth(challenge: relay.challenge ?? ""), refusal])
+    #expect(relay.receive(.event(event)).messages == [refusal])
   }
 
   @Test func rateLimitsEveryNthREQ() {

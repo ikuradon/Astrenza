@@ -73,6 +73,7 @@ public struct FakeRelay: Hashable, Sendable {
   public private(set) var overLimitREQs = 0
   public private(set) var reqCount = 0
   private var refusedForAuth = false
+  private var challengeSent = false
   private var connectionNumber = 0
   private var messagesOnConnection = 0
   private var messagesTotal = 0
@@ -95,6 +96,7 @@ public struct FakeRelay: Hashable, Sendable {
     authenticated = []
     refusedForAuth = false
     challenge = "challenge-\(config.url.string.utf8.count)-\(connectionNumber)"
+    challengeSent = config.challengeOnConnect
     return config.challengeOnConnect ? [.auth(challenge: challenge ?? "")] : []
   }
 
@@ -161,7 +163,7 @@ public struct FakeRelay: Hashable, Sendable {
     }
     if config.authRequiredForReads, authenticated.isEmpty {
       refusedForAuth = true
-      return [.closed(subscriptionID: id, reason: RelayReason("auth-required: sign in to read"))]
+      return challengeOnce() + [.closed(subscriptionID: id, reason: RelayReason("auth-required: sign in to read"))]
     }
     subscriptions[id] = filters
     peakSubscriptions = max(peakSubscriptions, subscriptions.count)
@@ -191,7 +193,8 @@ public struct FakeRelay: Hashable, Sendable {
   private mutating func write(_ event: Event) -> [RelayMessage] {
     if config.authRequiredForWrites, authenticated.isEmpty {
       refusedForAuth = true
-      return [.ok(eventID: event.id, accepted: false, reason: RelayReason("auth-required: sign in to write"))]
+      return challengeOnce()
+        + [.ok(eventID: event.id, accepted: false, reason: RelayReason("auth-required: sign in to write"))]
     }
     guard event.verify().isValid else {
       return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: bad signature"))]
@@ -200,6 +203,13 @@ public struct FakeRelay: Hashable, Sendable {
     let fanOut = publish(event)
     return [.ok(eventID: event.id, accepted: true, reason: RelayReason(duplicate ? "duplicate: have it" : ""))]
       + fanOut
+  }
+
+  /// A relay that did not challenge on connect sends its challenge with the first refusal.
+  private mutating func challengeOnce() -> [RelayMessage] {
+    guard !challengeSent else { return [] }
+    challengeSent = true
+    return [.auth(challenge: challenge ?? "")]
   }
 
   private mutating func auth(_ event: Event) -> [RelayMessage] {
