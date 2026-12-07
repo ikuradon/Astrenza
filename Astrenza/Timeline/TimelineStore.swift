@@ -62,10 +62,17 @@ final class TimelineStore {
   /// Decides whether an unclamped growth for a row may apply now (scenario growth placement).
   /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
   @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
-  /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Growth it holds
-  /// (scheduled resolves and growth mutations) waits in the store and applies, as one batch, in the first
-  /// tick after the hold releases it. Every hold and release is counted in `holdLog`.
-  @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)?
+  /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Every change that
+  /// resizes a row and that it holds (growth resolves, growth and expand mutations) waits in the store and
+  /// applies, as one batch, in the first tick after the hold releases it. Every hold and release is logged in
+  /// `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
+  @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
+    didSet { holdGeneration += 1 }
+  }
+  /// Counts assignments of `growthHold`; `heldGeneration` is the one the held items were held under. Items
+  /// held by a list that another list replaced are released (`detached`), not left to the new list's latch.
+  @ObservationIgnored var holdGeneration = 0
+  @ObservationIgnored var heldGeneration = 0
   /// Hold and release events since the store was created (counts are per row and growth item). Written
   /// only by `TimelineStore+GrowthHold`.
   @ObservationIgnored var holdLog = GrowthHoldLog()
@@ -80,7 +87,7 @@ final class TimelineStore {
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var activated: Set<TimelineRowID> = []
   @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
-  /// Growth the list holds, in the order it was held (`TimelineStore+GrowthHold`).
+  /// Changes the list holds, in the order they were held (`TimelineStore+GrowthHold`).
   @ObservationIgnored var heldGrowth: [HeldGrowth] = []
   @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
   @ObservationIgnored private var nextScrollID = 0
@@ -202,9 +209,6 @@ final class TimelineStore {
 
   var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
 
-  /// Growth items the list holds right now.
-  var heldGrowthCount: Int { heldGrowth.count }
-
   // MARK: Display link
 
   /// Starts applying batches once per display frame.
@@ -229,9 +233,9 @@ final class TimelineStore {
   ///
   /// Momentum hold (plan 4.5 c): the list is asked once per tick whether its momentum ended
   /// (`TimelineGrowthHold.pollMomentum()`); if so, everything it held applies in this batch. Growth the
-  /// harness gate lets through (`growthGate`) and the list holds (`holds(_:)`) moves out of the resolve
-  /// coalescer and the mutation queue into the held list, where it is not offered to the gate again: the
-  /// gate admitted it, the list only defers it.
+  /// harness gate lets through (`growthGate`), and every other change that resizes a row (expand), that the
+  /// list holds (`holds(_:)`) moves out of the resolve coalescer and the mutation queue into the held list,
+  /// where it is not offered to the gate again: the gate admitted it, the list only defers it.
   func tick(now: Double) {
     currentTime = now
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
@@ -268,11 +272,11 @@ final class TimelineStore {
     return due
   }
 
-  /// Queued mutations; growth mutations the list holds move to the held list.
+  /// Queued mutations; those that resize a row (growth, expand) and that the list holds move to the held list.
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
     for queued in queuedMutations {
-      if case .growth(let id, _) = queued.mutation, let hold = growthHold, hold.holds(id) {
+      if let id = queued.mutation.resizedRow, let hold = growthHold, hold.holds(id) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
       } else {
         due.append(queued)
