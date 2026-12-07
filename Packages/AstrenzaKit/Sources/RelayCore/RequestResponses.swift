@@ -159,13 +159,14 @@ extension RequestMachine {
 
 /// Reading relay refusal texts. Relays word these freely, so the checks look for the usual phrasings.
 enum RefusalText {
-  /// Only subscription or concurrent-REQ wording: "too many filters", "too many requests" (a rate) and a bare "REQ"
-  /// are other refusals.
+  /// Only adjacent subscription or concurrent-REQ wording: "too many filters (in subscription)", "too many requests"
+  /// (a rate) and a bare "REQ" are other refusals.
   static func isTooManySubscriptions(_ text: String) -> Bool {
     let text = text.lowercased()
-    let tooMany = text.contains("too many") && ["subscription", "concurrent"].contains { text.contains($0) }
-    return tooMany || text.contains("max_subscriptions") || text.contains("maximum subscriptions")
-      || text.contains("subscription limit")
+    return [
+      "too many subscriptions", "too many concurrent", "too many open subscriptions", "max_subscriptions",
+      "maximum subscriptions", "subscription limit",
+    ].contains { text.contains($0) }
   }
 
   static func isUnknownMessage(_ text: String) -> Bool {

@@ -72,6 +72,7 @@ struct RequestLimitsTests {
 
   @Test(arguments: [
     "invalid: too many filters", "error: too many requests, slow down", "blocked: too many REQ messages",
+    "invalid: too many filters in subscription", "error: too many tags, subscription refused",
   ])
   func tooManyOfSomethingElseIsNotAConcurrencyRefusal(_ text: String) {
     #expect(!RefusalText.isTooManySubscriptions(text))
@@ -88,6 +89,7 @@ struct RequestLimitsTests {
 
   @Test(arguments: [
     "error: too many subscriptions", "error: too many concurrent REQs", "ERROR: max_subscriptions reached",
+    "error: too many open subscriptions", "rate-limited: Too Many Subscriptions",
   ])
   func concurrencyWordingIsRecognised(_ text: String) {
     #expect(RefusalText.isTooManySubscriptions(text))
