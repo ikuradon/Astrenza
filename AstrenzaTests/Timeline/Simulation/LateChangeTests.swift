@@ -8,7 +8,7 @@ import UIKit
 /// Rule R11 (decision 0002) in the real container: a late insert or removal whose position is off screen applies
 /// at once with anchor compensation; one whose position is on screen (inside the collection view's bounds),
 /// including between a partly visible top row and the anchor, waits until the position is off screen, the user
-/// pulls to refresh, or taps the "N new"/"N more" indicator. Run in the frame-stepped simulation (seed 1, resolves
+/// pulls to refresh, or taps the new and waiting posts pill. Run in the frame-stepped simulation (seed 1, resolves
 /// off, so only the scripted changes move rows), which checks the pinned anchor on every frame and judges every
 /// applied late change against the geometry before its batch (`lateChangeOnScreen`).
 @MainActor
@@ -16,7 +16,7 @@ import UIKit
 struct LateChangeTests {
   static let anchor = TimelineRowID("e00100")
 
-  /// An insert below a visible row waits while that boundary is on screen ("N more" counts it); a drag that takes
+  /// An insert below a visible row waits while that boundary is on screen ("N waiting" counts it); a drag that takes
   /// the boundary above the screen applies it in that frame, compensated.
   @Test func onScreenInsertWaitsUntilItsPositionLeavesTheScreen() throws {
     let sim = Self.placed(Self.anchor, offset: 0)
@@ -44,8 +44,8 @@ struct LateChangeTests {
   }
 
   /// The top row scrolled so less than half of it shows: the next row is the anchor (R6). An insert between the two
-  /// is on screen and waits; the indicator's tap applies it, and the anchor stays within 1 pt.
-  @Test func insertBetweenAPartlyVisibleTopRowAndTheAnchorWaitsForTheIndicator() throws {
+  /// is on screen and waits; the pill's tap applies it, and the anchor stays within 1 pt.
+  @Test func insertBetweenAPartlyVisibleTopRowAndTheAnchorWaitsForThePill() throws {
     let sim = Self.placed(Self.anchor, offset: 0)
     defer { sim.tearDown() }
     let store = sim.store
@@ -66,10 +66,10 @@ struct LateChangeTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
-  /// A removal of a visible row at the top of the list waits; pull-to-refresh applies it. The finger lifts and the
-  /// list bounces back to its top (decelerating: the momentum hold defers the refresh's batch, decision 0002
-  /// "Hold"), and the removal applies when the bounce stops. The pull changes no content inset, and the anchor
-  /// follows only the finger and the bounce (within 1 pt).
+  /// A removal of a visible row at the top of the list waits; pull-to-refresh applies it. The finger pulls the
+  /// list down past its top, the refresh control triggers (its `valueChanged`, while the finger is still down),
+  /// and the removal applies in the next frame, compensated: the anchor follows only the finger. The control
+  /// stops refreshing once nothing waits, and the list bounces back. No content inset changes.
   @Test func onScreenRemovalWaitsForPullToRefresh() throws {
     let top = TimelineRowID("e00000")
     let sim = Self.placed(top, offset: 0)
@@ -84,20 +84,55 @@ struct LateChangeTests {
     sim.begin("pull to refresh", moving: true)
     sim.momentum.isTracking = true
     for _ in 0..<9 { sim.step(scroll: -10) }
-    #expect(sim.controller.pullDistance >= CollectionTimelineController.refreshPullDistance)
     #expect(store.index(of: removed) != nil, "the removal applied during the pull")
-    // The finger lifts (`scrollViewWillEndDragging`) and the list bounces back.
-    sim.controller.didEndDragging()
+    sim.controller.refreshControlDidTrigger()
+    sim.step(userAction: true)
+    #expect(store.index(of: removed) == nil && store.lateLog.entry(1)?.reason == .shownByUser)
+    #expect(!sim.controller.refreshPending, "the refresh did not end once nothing waited")
+    // The finger lifts and the list bounces back.
     sim.momentum.isTracking = false
     sim.momentum.isDecelerating = true
     for _ in 0..<9 { sim.step(scroll: 10) }
-    #expect(store.index(of: removed) != nil, "the removal applied during the bounce")
     sim.momentum.isDecelerating = false
-    sim.step(userAction: true)
-    #expect(store.index(of: removed) == nil && store.lateLog.entry(1)?.reason == .shownByUser)
     sim.idle(10)
     #expect(sim.collectionView.contentInset == insets, "pull-to-refresh changed the content inset")
     #expect(abs(Self.offset(top, in: sim)) < 1e-6, "\(sim.state())")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
+  /// The refresh control's own inset: while it refreshes UIKit adds the control's height (60 pt) to the content
+  /// inset. The ruler leaves that inset out (`barInsets`), so the inset change moves no anchor: a top insert
+  /// applied while the control refreshes is compensated against the same ruler, the reading position the list
+  /// reports (and a relaunch would restore) stays the same row at the same offset, and the waiting insert the
+  /// refresh shows applies with the anchor within 1 pt on every frame. (With the ruler at the content inset the
+  /// reported position moved to the next row, 60 pt off.)
+  @Test func refreshControlInsetMovesNoAnchor() throws {
+    let sim = Self.placed(Self.anchor, offset: -20)
+    defer { sim.tearDown() }
+    let store = sim.store
+    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
+    let below = try #require(Self.row(after: Self.anchor, in: sim))
+    sim.begin("late insert on screen", moving: false)
+    store.enqueue(.insertLate(after: below, count: 2), request: 1)
+    sim.idle(5)
+    #expect(store.waitingLateCount == 2)
+    let before = Self.offset(Self.anchor, in: sim)
+    let reading = try #require(store.readingAnchor)
+    let inset = sim.collectionView.adjustedContentInset.top
+    sim.begin("refresh", moving: false)
+    control.beginRefreshing()
+    let refreshingInset = sim.collectionView.adjustedContentInset.top
+    sim.step { store.enqueue(.insertAtTop(count: 3), request: 2) }
+    let refreshing = try #require(store.readingAnchor)
+    #expect(
+      refreshing.rowID == reading.rowID && abs(refreshing.offset - reading.offset) < 1e-6,
+      "the reported position moved while refreshing: \(reading) -> \(refreshing)")
+    sim.controller.refreshControlDidTrigger()
+    sim.step(userAction: true)
+    #expect(store.lateLog.entry(1)?.reason == .shownByUser && !control.isRefreshing)
+    sim.idle(10)
+    #expect(refreshingInset > inset, "beginRefreshing added no inset: \(inset) -> \(refreshingInset)")
+    #expect(abs(Self.offset(Self.anchor, in: sim) - before) <= ContainerSimulation.threshold, "\(sim.state())")
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 

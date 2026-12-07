@@ -17,7 +17,9 @@ final class TimelineStore: TimelineSource {
   private(set) var rows: [TimelineRowModel]
   /// New posts inserted above the reading position and not acknowledged yet ("N new" pill).
   private(set) var newPostsCount = 0
-  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N more"). Written only
+  /// Authors of the shown new posts (the pill's avatars). Written only by `TimelineStore+NewPosts`.
+  var newPostAuthors: [Int] = []
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting"). Written only
   /// by `TimelineStore+LateChanges`.
   var waitingLateCount = 0
   /// Current reading position, reported by the list implementation.
@@ -107,20 +109,11 @@ final class TimelineStore: TimelineSource {
   /// The synthetic event a row shows.
   func event(_ id: TimelineRowID) -> SyntheticEvent? { eventsByID[id] }
 
-  /// The row's post grows when expanded: long text or a content warning.
-  func isExpandable(_ id: TimelineRowID) -> Bool {
-    eventsByID[id].map { $0.body.isLong || $0.contentWarning != nil } ?? false
-  }
-
   var rowIDs: [TimelineRowID] { rows.map(\.id) }
 
   var diagnosticsID: UInt64 { seed }
 
   func index(of id: TimelineRowID) -> Int? { indexByID[id] }
-
-  var gapID: TimelineRowID? {
-    rows.first { eventsByID[$0.id]?.kind == .gap }?.id
-  }
 
   // MARK: Apply observers
 
@@ -148,10 +141,6 @@ final class TimelineStore: TimelineSource {
     for resolve in ResolveScheduleBuilder.schedule(for: event, timeScale: timeScale, using: &generator) {
       coalescer.schedule(resolve, dueAt: currentTime + resolve.delay)
     }
-  }
-
-  func enqueue(_ mutation: TimelineMutation) {
-    enqueue(mutation, request: nil)
   }
 
   /// Queues `mutation` tagged with the caller's `request` id, reported in the batch that applies it
@@ -192,6 +181,7 @@ final class TimelineStore: TimelineSource {
 
   func acknowledgeNewPosts() {
     newPostsCount = 0
+    newPostAuthors = []
   }
 
   /// `holdsPosition`: a relaunch restore (the saved row stays put until the user acts); false for a jump.
@@ -298,9 +288,11 @@ final class TimelineStore: TimelineSource {
   private func apply(_ mutation: TimelineMutation, _ builder: inout BatchBuilder) {
     switch mutation {
     case .insertAtTop(let count):
-      let models = makeModels(timeline.topInserts.makeEvents(count: count))
+      let events = timeline.topInserts.makeEvents(count: count)
+      let models = makeModels(events)
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
+      if newPostsCount > 0 { noteNewPostAuthors(events.map(\.author.id)) }
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
       let models = makeModels(timeline.gapFill.makeEvents(count: count))

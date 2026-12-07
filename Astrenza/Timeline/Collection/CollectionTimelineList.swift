@@ -11,22 +11,29 @@ import TimelineSpikeKit
 ///   committed): heights of changed rows are re-measured, inserts and removals are applied without
 ///   animation, and `contentOffset` is shifted so the anchor row keeps its offset from the ruler.
 ///
-/// The "N new"/"N more" indicator overlays the list (no layout change): its tap acknowledges the new posts and shows
-/// the late inserts and removals waiting under rule R11, compensated so the post being read does not move.
+/// The new and waiting posts pill (`TimelinePendingPill`) overlays the list (no layout change): its tap acknowledges
+/// the new posts and shows the late inserts and removals waiting under rule R11, compensated so the post being read
+/// does not move. It hides while the user scrolls the list down.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
+  @State private var scrollDirection = TimelineScrollDirection()
 
   var body: some View {
-    CollectionTimelineRepresentable(source: source, dynamicTypeSize: dynamicTypeSize, activation: activation)
-      .accessibilityIdentifier("timeline.list")
-      .overlay(alignment: .top) {
-        TimelinePendingIndicator(newCount: source.newPostsCount, waitingCount: source.waitingLateCount) {
-          source.acknowledgeNewPosts()
-          source.showWaitingChanges()
-        }
+    CollectionTimelineRepresentable(
+      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, scrollDirection: scrollDirection
+    )
+    .accessibilityIdentifier("timeline.list")
+    .overlay(alignment: .top) {
+      TimelinePendingPill(
+        newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
+        hidden: scrollDirection.isScrollingDown
+      ) {
+        source.acknowledgeNewPosts()
+        source.showWaitingChanges()
       }
+    }
   }
 }
 
@@ -34,11 +41,14 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let source: any TimelineSource
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
+  let scrollDirection: TimelineScrollDirection
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
-    CollectionTimelineController(
+    let controller = CollectionTimelineController(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
+    controller.scrollDirection = scrollDirection
+    return controller
   }
 
   func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {

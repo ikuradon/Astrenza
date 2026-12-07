@@ -34,7 +34,7 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// The simulation could not set up a scripted workload (no target row): the run proves nothing.
     case workloadMissing
     /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
-    /// action (an indicator tap or pull-to-refresh).
+    /// action (a tap on the pill or pull-to-refresh).
     case lateChangeOnScreen
   }
 
@@ -154,7 +154,7 @@ final class ContainerSimulation {
   // MARK: Frames
 
   /// One display frame. `scroll`: the user's (finger or deceleration) content motion this frame, in points
-  /// (positive = content moves up). `userAction`: the user asked to see what waits (indicator tap,
+  /// (positive = content moves up). `userAction`: the user asked to see what waits (the pill's tap,
   /// pull-to-refresh), so a late change may apply on screen in this frame. `before`: work done at the start of the
   /// frame (queued mutations).
   func step(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
@@ -198,9 +198,10 @@ final class ContainerSimulation {
 
   // MARK: Geometry
 
-  /// The visible region in window coordinates; its top is the ruler.
+  /// The visible region in window coordinates (the list's own frame, as the app's probe sees it); its top is the
+  /// ruler. Not inset by the refresh control's inset (added to the content inset while it refreshes).
   var viewport: CGRect {
-    collectionView.convert(collectionView.bounds.inset(by: collectionView.adjustedContentInset), to: window)
+    collectionView.convert(collectionView.bounds.inset(by: controller.barInsets), to: window)
   }
 
   /// Laid-out cells in window coordinates.
@@ -376,25 +377,4 @@ final class ContainerSimulation {
   }
 
   nonisolated static func format(_ value: Double) -> String { String(format: "%.3f", value) }
-}
-
-/// The container's layout and bounds at one moment (content coordinates), for judging positions afterwards.
-@MainActor
-struct LayoutSnapshot {
-  let bounds: CGRect
-  private let indexByID: [TimelineRowID: Int]
-  private let tops: [CGFloat]
-  private let heights: [CGFloat]
-
-  init(controller: CollectionTimelineController) {
-    bounds = controller.collectionView?.bounds ?? .zero
-    indexByID = controller.indexByID
-    heights = controller.layout.heights
-    tops = controller.layout.tops
-  }
-
-  func frame(of id: TimelineRowID) -> CGRect? {
-    guard let index = indexByID[id], index < heights.count else { return nil }
-    return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])
-  }
 }

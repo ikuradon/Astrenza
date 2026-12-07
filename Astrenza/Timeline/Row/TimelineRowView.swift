@@ -64,8 +64,15 @@ private struct AvatarView: View {
 
   var body: some View {
     Circle()
-      .fill(resolved ? Color(hue: Double(seed % 36) / 36, saturation: 0.5, brightness: 0.8) : Color.gray.opacity(0.25))
+      .fill(resolved ? TimelineAvatarPlaceholder.color(seed: seed) : Color.gray.opacity(0.25))
       .frame(width: size, height: size)
+  }
+}
+
+/// The synthetic source's avatar placeholder: a colour per author.
+enum TimelineAvatarPlaceholder {
+  static func color(seed: Int) -> Color {
+    Color(hue: Double(seed % 36) / 36, saturation: 0.5, brightness: 0.8)
   }
 }
 

@@ -44,8 +44,17 @@ final class CollectionTimelineController: UIViewController {
   /// for the end of the momentum like growth (`CollectionTimelineController+Hold`). Until then the cells keep
   /// the previous size and every row keeps its height.
   var heldRebuild: RowHeightCache.Key?
-  /// Pull-to-refresh's placeholder (`CollectionTimelineController+Refresh`).
-  var refreshPlaceholder: TimelineRefreshPlaceholder?
+  /// Pull-to-refresh started and the source still shows something waiting (`CollectionTimelineController+Refresh`).
+  var refreshPending = false
+  /// Whether the user scrolls the list down (towards older posts) now: the pill hides meanwhile. Shared with the
+  /// SwiftUI overlay.
+  var scrollDirection: TimelineScrollDirection?
+  /// The part of the content inset that keeps the visible region at this view's frame under the bars
+  /// (`extendUnderBars()`); the ruler is its top. The refresh control adds its own height to the content inset
+  /// while it refreshes; that part is not in here.
+  private(set) var barInsets = UIEdgeInsets.zero
+  /// Content offset at the last `scrollViewDidScroll`, compensations included.
+  var lastScrollOffsetY: CGFloat = 0
 
   init(
     source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -96,7 +105,7 @@ final class CollectionTimelineController: UIViewController {
     applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
     source.growthHold = self
     observeRestoreRequests()
-    installRefreshPlaceholder()
+    installRefreshControl()
     startMeasuringAhead()
   }
 
@@ -116,7 +125,6 @@ final class CollectionTimelineController: UIViewController {
     }
     applyPendingRestore()
     ensureMeasured()
-    layoutRefreshPlaceholder()
   }
 
   override func viewIsAppearing(_ animated: Bool) {
@@ -137,13 +145,18 @@ final class CollectionTimelineController: UIViewController {
       outset.bottom = max(0, window.bounds.maxY - frame.maxY)
     }
     let frame = view.bounds.inset(by: UIEdgeInsets(top: -outset.top, left: 0, bottom: -outset.bottom, right: 0))
-    guard collectionView.frame != frame || collectionView.contentInset != outset else { return }
+    guard collectionView.frame != frame || barInsets != outset else { return }
     let change = { [self] in
       // A frame change sets the content offset (UIKit); that is not a user scroll (`scrollViewDidScroll`
       // would end a restored reference, and the compensation below keeps the anchor).
       isAdjusting = true
       collectionView.frame = frame
-      collectionView.contentInset = outset
+      // Keeps what the refresh control added to the content inset.
+      var inset = collectionView.contentInset
+      inset.top += outset.top - barInsets.top
+      inset.bottom += outset.bottom - barInsets.bottom
+      barInsets = outset
+      collectionView.contentInset = inset
       collectionView.verticalScrollIndicatorInsets = outset
       isAdjusting = false
     }

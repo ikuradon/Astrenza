@@ -10,10 +10,13 @@ extension CollectionTimelineController {
     var offset: CGFloat
   }
 
-  /// The ruler in content coordinates.
+  /// The ruler in content coordinates: the top of the list's own frame (`barInsets`, set by
+  /// `extendUnderBars()`). Not the content inset: the refresh control adds its height to it while it refreshes,
+  /// and that inset change must not move the ruler, and so the anchor or the reported reading position
+  /// (decision 0002).
   var rulerY: CGFloat {
     guard let collectionView else { return 0 }
-    return collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+    return collectionView.contentOffset.y + barInsets.top
   }
 
   /// The top anchor from the layout, picked by the shared picker (`AnchorPicker.topAnchor`, rule R6 of
@@ -27,7 +30,7 @@ extension CollectionTimelineController {
   func currentReference() -> Reference? {
     guard !ids.isEmpty, layout.count == ids.count, let collectionView else { return nil }
     let ruler = rulerY
-    let inset = collectionView.adjustedContentInset
+    let inset = barInsets
     let bottom = ruler + collectionView.bounds.height - inset.top - inset.bottom
     let tolerance = CGFloat(ProbeViewport.visibilityTolerance)
     // From the row before the one ending below the ruler (a row ending within the tolerance of it) to the
@@ -71,7 +74,7 @@ extension CollectionTimelineController {
     change()
     var delta: CGFloat = 0
     if let reference, let index = indexByID[reference.id], let collectionView {
-      let target = layout.top(of: index) - reference.offset - collectionView.adjustedContentInset.top
+      let target = layout.top(of: index) - reference.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
     }
     let mutant = mutable ? mutant?.compensationMutant : nil
@@ -148,6 +151,7 @@ extension CollectionTimelineController {
     // scroll request moved the content on purpose, so the pick is fresh then.
     ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
     reportReadingAnchor()
+    endRefreshingWhenShown()
   }
 
   /// New heights of the batch's updated rows that were measured before, by layout index.
@@ -294,7 +298,7 @@ extension CollectionTimelineController {
     // included). A jump (setup, or a future "jump to post") holds nothing: rule R6 picks the reference.
     restoredReference = source.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
     let place = {
-      self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
+      self.setOffsetY(self.layout.top(of: index) - anchor.offset - self.barInsets.top)
     }
     place()
     ensureMeasured()
@@ -316,17 +320,20 @@ extension CollectionTimelineController {
 
 extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    defer { lastScrollOffsetY = scrollView.contentOffset.y }
     guard !isAdjusting else { return }
     log("scroll")
     restoredReferenceEnded("scroll")
     ensureMeasured()
     reportReadingAnchor()
-    layoutRefreshPlaceholder()
+    trackScrollDirection(scrollView)
   }
 
-  func scrollViewWillEndDragging(
-    _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
-  ) {
-    didEndDragging()
+  func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+    if !decelerate { scrollDidStop() }
+  }
+
+  func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+    scrollDidStop()
   }
 }

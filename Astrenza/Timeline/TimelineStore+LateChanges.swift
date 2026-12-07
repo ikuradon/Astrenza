@@ -4,7 +4,7 @@ import TimelineSpikeKit
 /// late insert or removal whose position is off screen applies at once, compensated by the list like any batch;
 /// one whose position is on screen (asked of the list, `TimelineGrowthHold.isOnScreen(_:)`), including between a
 /// partly visible top row and the anchor, waits until that position is off screen or the user asks to see what
-/// waits (`showWaitingChanges()`: the "N new"/"N more" indicator's tap, pull-to-refresh). No visible post moves
+/// waits (`showWaitingChanges()`: the new and waiting posts pill's tap, pull-to-refresh). No visible post moves
 /// without a user action.
 ///
 /// Hold interplay (decision 0002 "Hold"): while the list decelerates every late change waits, off screen too; in

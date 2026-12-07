@@ -1,42 +1,58 @@
 import UIKit
 
-/// Pull-to-refresh (decision 0002: new in the container in M2b-6a): pulling the list down past its top by
-/// `refreshPullDistance` and lifting the finger refreshes the source, which shows what waits under rule R11 (a real
-/// source also fetches the newest page). No content inset changes, during the pull or after it: the placeholder
-/// (`TimelineRefreshPlaceholder`) sits in the area the pull reveals above the first row, and the list bounces back
-/// as from any overscroll, so the refresh cannot move the anchor by an inset change. What it applies is compensated
-/// like any batch: the post being read does not move.
+/// Pull-to-refresh with the standard iOS refresh control (decision 0002, owner's M2b-0u look). Pulling the list
+/// down past the control's threshold refreshes the source, which shows what waits under rule R11 (a real source
+/// also fetches the newest page); the control stops refreshing once nothing waits. While it refreshes, UIKit adds
+/// the control's height to the content inset; the ruler does not include that inset (`rulerY` reads
+/// `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like any
+/// batch: the post being read does not move.
+///
+/// Also the pill's scroll direction: it hides while the user scrolls the list down (towards older posts).
 extension CollectionTimelineController {
-  /// How far past its top the list must be pulled when the finger lifts.
-  static let refreshPullDistance: CGFloat = 72
-
-  /// How far the list is pulled down past its top now (0 when it is not).
-  var pullDistance: CGFloat {
-    guard let collectionView else { return 0 }
-    return max(0, -(collectionView.contentOffset.y + collectionView.adjustedContentInset.top))
-  }
-
-  /// The finger lifts: refreshes when the list was pulled far enough.
-  func didEndDragging() {
-    guard pullDistance >= Self.refreshPullDistance else { return }
-    log("refresh", detail: "pulled \(pullDistance)")
-    source.refresh()
-  }
-
-  /// Adds the placeholder above the first row (content coordinates; it scrolls with the content).
-  func installRefreshPlaceholder() {
+  func installRefreshControl() {
     guard let collectionView else { return }
-    let placeholder = TimelineRefreshPlaceholder()
-    collectionView.addSubview(placeholder)
-    refreshPlaceholder = placeholder
-    layoutRefreshPlaceholder()
+    let control = UIRefreshControl()
+    control.accessibilityIdentifier = "timeline.refreshControl"
+    control.addTarget(self, action: #selector(refreshControlDidTrigger), for: .valueChanged)
+    collectionView.refreshControl = control
   }
 
-  func layoutRefreshPlaceholder() {
-    guard let collectionView, let refreshPlaceholder else { return }
-    let height = TimelineRefreshPlaceholder.height
-    let frame = CGRect(x: 0, y: -height, width: collectionView.bounds.width, height: height)
-    if refreshPlaceholder.frame != frame { refreshPlaceholder.frame = frame }
-    refreshPlaceholder.update(armed: pullDistance >= Self.refreshPullDistance)
+  /// The control's `valueChanged` (the pull passed its threshold).
+  @objc func refreshControlDidTrigger() {
+    log("refresh", detail: "waiting \(source.waitingLateCount)")
+    refreshPending = true
+    source.refresh()
+    endRefreshingWhenShown()
   }
+
+  /// Ends the refresh once the source shows nothing waiting (when it starts, and after every batch).
+  func endRefreshingWhenShown() {
+    guard refreshPending, source.waitingLateCount == 0 else { return }
+    refreshPending = false
+    collectionView?.refreshControl?.endRefreshing()
+  }
+
+  // MARK: Scroll direction
+
+  /// User motion only (a finger or a momentum; a compensation never gets here): content moving up is the user
+  /// scrolling down.
+  func trackScrollDirection(_ scrollView: UIScrollView) {
+    guard let scrollDirection, let motion = scrollMotion, motion.tracking || motion.decelerating else { return }
+    let delta = scrollView.contentOffset.y - lastScrollOffsetY
+    guard abs(delta) > 0.5 else { return }
+    let down = delta > 0
+    if scrollDirection.isScrollingDown != down { scrollDirection.isScrollingDown = down }
+  }
+
+  /// The list stopped: the pill shows again.
+  func scrollDidStop() {
+    if scrollDirection?.isScrollingDown == true { scrollDirection?.isScrollingDown = false }
+  }
+}
+
+/// Whether the user scrolls the list down now (the pill hides meanwhile).
+@MainActor
+@Observable
+final class TimelineScrollDirection {
+  var isScrollingDown = false
 }
