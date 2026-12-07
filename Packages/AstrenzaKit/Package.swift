@@ -17,6 +17,8 @@ var products: [Product] = [
   .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
   // Pure relay state machines (connection, REQ planning, responses, paging, AUTH); sans-I/O (R1).
   .library(name: "RelayCore", targets: ["RelayCore"]),
+  // Store protocols (events, filter shapes, coverage) and an in-memory store; pure, so it also runs on Linux.
+  .library(name: "StoreCore", targets: ["StoreCore"]),
 ]
 
 var targets: [Target] = [
@@ -31,6 +33,12 @@ var targets: [Target] = [
     exclude: ["Fixtures"]),
   .target(name: "RelayCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
+  .target(name: "StoreCore", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
+  // The behaviour every store must show; the GRDB store (M2b-4) runs the same cases. In no product.
+  .target(name: "StoreConformance", dependencies: ["StoreCore", "NostrKit", "RelayCore", "NostrTestSupport"]),
+  .testTarget(
+    name: "StoreCoreTests",
+    dependencies: ["StoreCore", "StoreConformance", "NostrKit", "RelayCore", "NostrTestSupport"]),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]

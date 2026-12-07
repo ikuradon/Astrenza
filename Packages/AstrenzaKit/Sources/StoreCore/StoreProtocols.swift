@@ -1,0 +1,90 @@
+import NostrCrypto
+import NostrKit
+import RelayCore
+
+/// An event whose id and signature verified. The only way to get one is to verify, so the store protocols cannot be
+/// handed an unverified event.
+public struct VerifiedEvent: Hashable, Sendable {
+  public let event: Event
+
+  public init?(verifying event: Event) {
+    guard EventVerifier.verify(event).isValid else { return nil }
+    self.event = event
+  }
+
+  public var id: EventID { event.id }
+}
+
+/// What an insert did with each event.
+public struct InsertResult: Hashable, Sendable {
+  public var inserted: [EventID] = []
+  /// Already stored: only the relay that sent it was recorded.
+  public var duplicates: [EventID] = []
+  /// A replaceable event older than the stored one of its key (or the same age with a higher id): not stored.
+  public var superseded: [EventID] = []
+
+  public init() {}
+}
+
+/// Events, shared across accounts (plan 5.3). Writes are synchronous: the world loop writes inline, and the GRDB store
+/// (M2b-4) implements the same protocol over its own queue.
+public protocol EventStore {
+  /// Inserts verified events idempotently and records which relay sent each one (`event_seen`). Replaceable kinds
+  /// (0, 3, 10000-19999) keep only the newest per author and kind, addressable kinds (30000-39999) per author, kind and
+  /// `d` tag; on equal `created_at` the lower id wins (NIP-01).
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult
+  /// Stored events matching the filter, newest first (ties by id, descending), at most `limit`.
+  func events(matching filter: Filter) -> [Event]
+  func event(id: EventID) -> Event?
+  /// The relays an event was received from.
+  func relays(seen id: EventID) -> Set<RelayURL>
+}
+
+/// Filter shapes and completed intervals per relay (decision 0002, "Coverage per author").
+public protocol CoverageStore {
+  /// Records the shape of a REQ actually sent to a relay.
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL)
+  func filterShapes(relay: RelayURL) -> Set<FilterShape>
+  /// Records a completed interval (only after EOSE, from the pager). Overlapping and adjacent intervals merge.
+  mutating func recordCompleted(_ interval: CoverageInterval)
+  /// Completed intervals of a relay and shape, merged and sorted.
+  func completedIntervals(relay: RelayURL, shape: FilterShape) -> [ClosedRange<Int64>]
+}
+
+public typealias SyncStore = CoverageStore & EventStore
+
+/// Replaceable-event keys (NIP-01).
+public enum ReplaceableKey: Hashable, Sendable {
+  case replaceable(PublicKey, kind: Int)
+  case addressable(PublicKey, kind: Int, identifier: String)
+
+  public init?(_ event: Event) {
+    switch event.kind {
+    case 0, 3, 10_000..<20_000: self = .replaceable(event.pubkey, kind: event.kind)
+    case 30_000..<40_000:
+      let identifier = event.tags.first { $0.name == "d" }?.value ?? ""
+      self = .addressable(event.pubkey, kind: event.kind, identifier: identifier)
+    default: return nil
+    }
+  }
+
+  /// True when `candidate` replaces `stored` (newer, or as new with a lower id).
+  public static func replaces(_ candidate: Event, _ stored: Event) -> Bool {
+    candidate.createdAt > stored.createdAt || candidate.createdAt == stored.createdAt && candidate.id < stored.id
+  }
+}
+
+extension ClosedRange where Bound == Int64 {
+  /// Sorted, merged ranges; ranges that overlap or touch (`a.upperBound + 1 == b.lowerBound`) become one.
+  public static func merged(_ ranges: [ClosedRange<Int64>]) -> [ClosedRange<Int64>] {
+    var result: [ClosedRange<Int64>] = []
+    for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+      if let last = result.last, range.lowerBound <= last.upperBound &+ 1 {
+        result[result.count - 1] = last.lowerBound...Swift.max(last.upperBound, range.upperBound)
+      } else {
+        result.append(range)
+      }
+    }
+    return result
+  }
+}

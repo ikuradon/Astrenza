@@ -1,0 +1,159 @@
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import StoreCore
+
+/// The behaviour every implementation of the store protocols must show. The in-memory store runs it now; the GRDB
+/// store (M2b-4) runs the same cases. A case throws `StoreConformance.Failure` on the first broken expectation.
+///
+/// Usage in a test target:
+///
+///     @Test(arguments: StoreConformance.caseNames)
+///     func conformance(_ name: String) throws {
+///       var store = MyStore()
+///       try StoreConformance.run(name, on: &store)
+///     }
+public enum StoreConformance {
+  public struct Failure: Error, CustomStringConvertible {
+    public let description: String
+  }
+
+  public static var caseNames: [String] { cases.map(\.name) }
+
+  public static func run<Store: SyncStore>(_ name: String, on store: inout Store) throws {
+    guard let entry = cases.first(where: { $0.name == name }) else { throw Failure(description: "no case \(name)") }
+    try entry.run(&store)
+  }
+
+  private struct Case {
+    let name: String
+    let run: (inout any SyncStore) throws -> Void
+
+    func run<Store: SyncStore>(_ store: inout Store) throws {
+      var erased: any SyncStore = store
+      try run(&erased)
+      if let back = erased as? Store { store = back }
+    }
+  }
+
+  private static func check(_ condition: Bool, _ message: String) throws {
+    if !condition { throw Failure(description: message) }
+  }
+
+  static let author = TestSigner(label: "store-conformance-author")
+  static let other = TestSigner(label: "store-conformance-other")
+  static let relayA = RelayURL("wss://store-a.example")
+  static let relayB = RelayURL("wss://store-b.example")
+
+  static func verified(_ event: Event) throws -> VerifiedEvent {
+    guard let verified = VerifiedEvent(verifying: event) else { throw Failure(description: "fixture did not verify") }
+    return verified
+  }
+
+  static func note(_ second: Int64, _ content: String, by signer: TestSigner = author, tags: [Tag] = []) throws
+    -> VerifiedEvent
+  {
+    try verified(signer.sign(createdAt: second, kind: 1, tags: tags, content: content))
+  }
+
+  private static var cases: [Case] {
+    [
+      Case(name: "insert is idempotent", run: insertIsIdempotent),
+      Case(name: "relays seen are recorded for duplicates", run: relaysSeen),
+      Case(name: "query is newest first with limit and id ties", run: newestFirst),
+      Case(name: "query applies every filter condition", run: filterConditions),
+      Case(name: "replaceable kinds keep the newest", run: replaceableKinds),
+      Case(name: "addressable kinds keep the newest per d tag", run: addressableKinds),
+      Case(name: "filter shapes are recorded per relay", run: filterShapes),
+      Case(name: "completed intervals merge per relay and shape", run: completedIntervals),
+    ]
+  }
+
+  private static func insertIsIdempotent(_ store: inout any SyncStore) throws {
+    let first = try note(100, "a")
+    let second = try note(200, "b")
+    let result = store.insert([first, second], from: relayA)
+    try check(result.inserted == [first.id, second.id], "both inserted")
+    let again = store.insert([first], from: relayA)
+    try check(again.inserted.isEmpty && again.duplicates == [first.id], "second insert is a duplicate")
+    try check(store.events(matching: Filter(kinds: [1])).count == 2, "two events stored")
+    try check(store.event(id: first.id) == first.event, "lookup by id returns the event")
+    try check(store.event(id: try note(300, "c").id) == nil, "unknown id is absent")
+  }
+
+  private static func relaysSeen(_ store: inout any SyncStore) throws {
+    let event = try note(100, "a")
+    _ = store.insert([event], from: relayA)
+    _ = store.insert([event], from: relayB)
+    _ = store.insert([event], from: nil)
+    try check(store.relays(seen: event.id) == [relayA, relayB], "both relays recorded")
+  }
+
+  private static func newestFirst(_ store: inout any SyncStore) throws {
+    let events = try [note(100, "a"), note(300, "b"), note(200, "c"), note(300, "d"), note(300, "e")]
+    _ = store.insert(events, from: relayA)
+    let expected = events.map(\.event).sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+    try check(store.events(matching: Filter(kinds: [1])) == expected, "newest first, ties by id descending")
+    try check(
+      store.events(matching: Filter(kinds: [1], limit: 2)) == Array(expected.prefix(2)), "limit keeps the newest")
+  }
+
+  private static func filterConditions(_ store: inout any SyncStore) throws {
+    let tagged = try note(150, "tagged", tags: [["t", "synthetic"]])
+    let byOther = try note(150, "other author", by: other)
+    let events = try [note(100, "a"), tagged, byOther, verified(author.sign(createdAt: 150, kind: 7, content: "+"))]
+    _ = store.insert(events, from: relayA)
+    try check(store.events(matching: Filter(authors: [other.publicKey], kinds: [1])) == [byOther.event], "authors")
+    try check(store.events(matching: Filter(kinds: [7])).count == 1, "kinds")
+    try check(store.events(matching: Filter(kinds: [1], since: 101, until: 150)).count == 2, "since and until")
+    try check(store.events(matching: Filter(kinds: [1], tagValues: ["t": ["synthetic"]])) == [tagged.event], "tags")
+  }
+
+  private static func replaceableKinds(_ store: inout any SyncStore) throws {
+    let old = try verified(author.sign(createdAt: 100, kind: 0, content: "{\"name\":\"old\"}"))
+    let new = try verified(author.sign(createdAt: 200, kind: 0, content: "{\"name\":\"new\"}"))
+    _ = store.insert([old], from: relayA)
+    let replaced = store.insert([new], from: relayA)
+    try check(replaced.inserted == [new.id] && replaced.superseded == [old.id], "newer profile replaces")
+    let stale = store.insert([old], from: relayB)
+    try check(stale.superseded == [old.id] && stale.inserted.isEmpty, "older profile is not stored again")
+    try check(store.events(matching: Filter(kinds: [0])) == [new.event], "one profile per author")
+    let tieA = try verified(other.sign(createdAt: 300, kind: 10002, content: "a"))
+    let tieB = try verified(other.sign(createdAt: 300, kind: 10002, content: "b"))
+    _ = store.insert([tieA, tieB], from: relayA)
+    let winner = tieA.id < tieB.id ? tieA.event : tieB.event
+    try check(store.events(matching: Filter(kinds: [10002])) == [winner], "same second: lower id wins")
+  }
+
+  private static func addressableKinds(_ store: inout any SyncStore) throws {
+    let first = try verified(author.sign(createdAt: 100, kind: 30023, tags: [["d", "one"]], content: "v1"))
+    let second = try verified(author.sign(createdAt: 200, kind: 30023, tags: [["d", "one"]], content: "v2"))
+    let otherD = try verified(author.sign(createdAt: 50, kind: 30023, tags: [["d", "two"]], content: "x"))
+    _ = store.insert([first, otherD, second], from: relayA)
+    let stored = Set(store.events(matching: Filter(kinds: [30023])).map(\.id))
+    try check(stored == [second.id, otherD.id], "newest per d tag")
+  }
+
+  private static func filterShapes(_ store: inout any SyncStore) throws {
+    let shape = Filter(authors: [other.publicKey, author.publicKey], kinds: [1]).shape
+    store.recordFilterShape(shape, relay: relayA)
+    store.recordFilterShape(
+      Filter(authors: [author.publicKey, other.publicKey], kinds: [1], limit: 5).shape, relay: relayA)
+    try check(store.filterShapes(relay: relayA) == [shape], "same shape once")
+    try check(store.filterShapes(relay: relayB).isEmpty, "per relay")
+  }
+
+  private static func completedIntervals(_ store: inout any SyncStore) throws {
+    let shape = Filter(authors: [author.publicKey], kinds: [1]).shape
+    let otherShape = Filter(authors: [other.publicKey], kinds: [1]).shape
+    store.recordCompleted(CoverageInterval(relay: relayA, shape: shape, since: 300, until: 400))
+    store.recordCompleted(CoverageInterval(relay: relayA, shape: shape, since: 100, until: 200))
+    try check(store.completedIntervals(relay: relayA, shape: shape) == [100...200, 300...400], "sorted, apart")
+    store.recordCompleted(CoverageInterval(relay: relayA, shape: shape, since: 201, until: 250))
+    try check(store.completedIntervals(relay: relayA, shape: shape) == [100...250, 300...400], "adjacent merge")
+    store.recordCompleted(CoverageInterval(relay: relayA, shape: shape, since: 240, until: 350))
+    try check(store.completedIntervals(relay: relayA, shape: shape) == [100...400], "overlap merges")
+    try check(store.completedIntervals(relay: relayB, shape: shape).isEmpty, "per relay")
+    try check(store.completedIntervals(relay: relayA, shape: otherShape).isEmpty, "per shape")
+  }
+}
