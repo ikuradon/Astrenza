@@ -1,7 +1,7 @@
 # 0001: Timeline row-stability spike (M1)
 
-Status: accepted (owner decision 2026-12-07). The timeline list uses the UICollectionView container with the momentum hold, the justified UIKit exception of plan 4.3; cells stay SwiftUI. The strict gate is not yet green: three review items stay open and are the first M2 work (see "Decision").
-Date: 2026-12-07. Milestone M1, plan section 4.5 (d).
+Status: accepted (owner decision 2026-12-07). The timeline list uses the UICollectionView container with the momentum hold, the justified UIKit exception of plan 4.3; cells stay SwiftUI. The three review items left open by M1 are fixed in M2, the hold covers all row growth while the list decelerates, and the timeline checks run in three tiers: deterministic in CI, the live probe locally before a pull request, smoothness on a device (see "M2").
+Date: 2026-12-07. Milestones M1 and M2, plan section 4.5 (d).
 
 ## Owner requirement (verbatim)
 
@@ -16,7 +16,51 @@ The owner chose option 1 of the final round on 2026-12-07:
   1. The fling judge still passes near-stalls next to a height change: a late frame that moves one pixel instead of holding still, and a stall two frames after the change (replays pass with 5.7-6.0 pt of lag).
   2. The strict report checker still accepts reports missing evidence the verdict used: fling samples without timestamps or row geometry and with gaps in the frame identities, secondary anchors without positions, a missing saved offset, and a restored row outside the viewport.
   3. The hold decides per frame from the row's current position, so held growth applies mid-deceleration once the row leaves the 50 pt band; it must latch until the deceleration ends, and the fling verdict must require that held growth was released within the phase.
-- CI: the strict candidate gate (`Timeline candidate gate`, `TIMELINE_IMPL=collection`) keeps running on every pull request and push to `main`, as a tracked, known-failing job that does not block merges (`continue-on-error`); its smoothness soak step is non-blocking with it. A failing gate still shows as an error annotation on the run. It must be made blocking again (remove `continue-on-error`) in the change that fixes the three items, and must be green before timeline feature work builds on the container.
+- CI (M1 close): the strict candidate gate ran on every pull request as a tracked, known-failing, non-blocking job until the three items were fixed. Superseded in M2: CI runs deterministic checks only, and the live gate runs locally (see "M2").
+
+## M2: review items fixed, hold for all rows, test tiers
+
+The first M2 work fixed the three open review items, and two owner decisions (2026-12-07) changed the hold and where the checks run.
+
+### The three review items
+
+1. **Near-stalls after a height change.** The fling judge keeps a post-change window after every observed presentation change: from the next sample to the later of the third sample after it and the first clean on-time sample. No sample in the window is excused by a late-frame or stall window, whatever the stall detector finds; each is judged against the fitted trajectory at its own timestamp, and more than 1.0 pt fails. A late frame whose content is on the trajectory at its timestamp still passes. Both review replays now fail (6.0 and 5.7 pt). A sweep of 108 traces around a change (stall, one and two pixel near-stalls at one to three samples after it, on time and 9 or 17 ms late, at four speeds) checks that every trace that still passes stays within 1 pt plus one pixel of the clean trace, and that nothing the earlier rule failed now passes. Re-judging the recorded fling attempts of two CI runs and one local run (142 attempts) changed no failure into a pass.
+2. **Incomplete evidence.** The strict checker now requires, for every dumped sample of a measured phase, a timestamp, rows with geometry, a top anchor that matches its row, and contiguous frame identities that match the counters; secondary anchors need a position and height that match their row; both checkpoints need an explicit offset and the restore is judged against the saved one; the restored row must be visible and inside the viewport. Each review replay is a fixture that fails; genuine complete reports still pass.
+3. **Hold released mid-momentum.** The hold is decided per momentum: growth held once stays held until the list stops decelerating or a touch begins, and then applies in one compensated batch. Every full fling now injects a growth the hold must hold, and the fling verdict fails if held growth is released while the list decelerates or is still pending at the end of the phase (the phase waits up to 2 s for the release). The strict checker re-derives this from the report. A mutant with the old per-frame decision fails.
+
+### Hold for all rows (owner decision)
+
+The CI runs of the M1 container showed that growth of rows off screen above the anchor, applied mid-deceleration with correct compensation, is followed by a stall of the deceleration one to three frames later far more often than other frames (14.5 % against 4.6-7.5 % on the iOS 26 runner, 2.4 % against 1.3 % locally). The same growth applied when the list stops passes. The owner extended the hold to all row growth while the list decelerates. Rows scrolled into view mid-fling show their pre-growth state until the list stops; the anchor is unaffected.
+
+### Test tiers (owner decision)
+
+"A test that becomes flaky depending on performance is not a test." The live probe's verdict depends on the runner's frame timing (the iOS 26 CI runner hitched at 210-240 ms/s and dropped touch events), so it left CI:
+
+| Tier | Runs | What |
+| --- | --- | --- |
+| CI, blocking | every pull request and push to `main` | lint; the strict checker's fixtures; the judges on synthetic and recorded traces (including the review replays and the near-stall sweep); app unit tests: layout policy, store batching, the hold, and a frame-stepped simulation of the real container (below) |
+| Local simulator | before every pull request that touches the timeline (`make gate-local`), summary in the pull request | the seeded live probe over 20 seeds with real drags and flings, cold restores, the strict checker, the probe controls (negative control, fault matrix, restore control) and the soak smoke; an inconclusive interaction is repeated up to three times, a failure never |
+| Owner's iPhone | manually, before the timeline milestones close | hitch ratio under 5 ms/s and fling feel |
+
+The simulation hosts the real collection controller, layout and SwiftUI cells in a unit test and steps it frame by frame with a test clock: store ticks at given times, offsets set directly, the momentum state injected. Over seeds 1-20 it applies every workload of the synthetic scenario (resolves, unclamped growth, top inserts, gap load, expand, mute, Dynamic Type, scripted scroll, drags, fling frames, a long scroll back over rows that grew off screen, restore) and requires that the anchored row moves at most 1 pt on every step, that no row changes height while the list decelerates, and that held growth applies at the stop or touch. The late, 90 % and uncompensated compensation mutants and the per-frame hold mutant fail it.
+
+### Product defects found in M2
+
+- Stale layout attributes: the stack layout invalidated only items near the visible bounds on a height change, but UIKit keeps the attributes it was given, so a row that moved while far off screen was drawn at its old frame when the list scrolled back, and the read row jumped by the growth (315 pt in one seed) when a later batch refreshed it. The layout now invalidates every item it handed out that the change moves. Found by the simulation; the live scenario never scrolled back over such rows.
+- Anchor on the ruler: a row whose top sat a fraction of a point above the ruler was not taken as the anchor, so its own growth moved it on screen. The anchor uses the shared picker's tolerance.
+- Mention images were cached by synthetic author index across seeds, so a later seed's row could draw another seed's label and rewrap. The cache key is what is drawn. Announced growth is kept pixel exact in the height cache.
+
+### Results
+
+| | Result |
+| --- | --- |
+| CI, deterministic tier (iOS 26 runner) | green: 146 package tests (judges, review replays, near-stall sweep, recorded traces), 62 checker and summary fixtures, 30 app unit tests including the container simulation over seeds 1-20 and its mutants |
+| Simulation repeatability | the suite gave identical per-seed output in 3 consecutive local runs |
+| Local live gate (iOS 27.3 simulator) | strict checker PASS: 20/20 seeds, 20/20 cold restores at 0.000 pt; fling max 0.782 pt, every other phase 0.000 pt; 3 interactions repeated after an inconclusive attempt (touch gap before the lift), no failure repeated; stall after a height change during a fling 0 of 23 (other frames 23 of 3,152); probe controls (negative control, fault matrix, restore control) and soak pass |
+| Hold | 5-8 growth items held per fling and released at the stop with 0.00 pt anchor motion; the per-frame hold mutant fails live (seeds 3, 4, 15, 18) and in every simulated seed |
+| Earlier CI failures | the iOS 26 CI failures of seeds 9 (2.65 pt, M1 final round), 11 and 18 were stalls after off-screen growth mid-deceleration, which the hold for all rows removes; seeds 17 and 20 of the last M1 CI run were runner input and frame pacing with no height change involved |
+
+The fault-injection UI test flaked on CI when a cold launch left the naive list without its start row after the setup jump; a repeated setup jump now detours to the top first, and a fault launch with a setup error is repeated once (the repeat must be clean). It did not reproduce locally.
 
 ## Summary
 
@@ -60,12 +104,12 @@ The probe reads each row's presented geometry in window coordinates after every 
 - idle, resolves, top inserts, gap load, expand, mute, Dynamic Type: the post must not move;
 - scripted scroll: the post must move by exactly the requested deltas;
 - real drags: the post must follow the finger;
-- real flings: the post must follow the fitted deceleration curve. Late or skipped frames that the system causes on its own are tolerated inside a bounded envelope; a skipped frame right after a height change is never tolerated. An interaction that cannot be judged against an independent reference is repeated (up to 3 times, plus up to 3 more on CI when only runner frame drops were the cause) and otherwise fails the seed;
+- real flings: the post must follow the fitted deceleration curve. Late or skipped frames that the system causes on its own are tolerated inside a bounded envelope; no sample in the window after a height change is tolerated that way: each is judged against the curve at its own timestamp (since M2). A fling also fails if growth the hold held is released while the list decelerates or is still pending at the end. An interaction that cannot be judged against an independent reference is repeated (up to 3 times; in M1 CI allowed 3 more when only runner frame drops were the cause) and otherwise fails the seed;
 - relaunch restore: the first frame with content must show the saved post at its saved offset.
 
 Evidence that the probe catches errors: the naive list fails by up to 842 pt; 17 deliberate faults (one-frame and permanent shifts at idle, at anchor handoff, at fling onset and mid-fling) are flagged; a list that first shows other content and then jumps to the saved post fails restore; two mutants of the UICollectionView list (compensation one frame late, compensation of 90 %) fail all 20 seeds by up to 640 and 712 pt.
 
-The probe went through five independent reviews. The last one still lists three open items (see "Decision").
+The probe went through five independent reviews in M1; the last one left three open items, fixed in M2 (see "M2").
 
 ## Measurements
 
@@ -108,14 +152,13 @@ A layout test renders rows at 320 and 393 pt widths and two Dynamic Type sizes a
 
 ## Known limits of the probe
 
-- Open review items: the three blocking items under "Final round" (stall rule limited to the frame right after a change, checker gaps, hold release condition).
 - Release velocity is fitted from clean samples at the start of a fling. A small untagged offset near the lift, around one pixel, can look like real velocity.
 - Coverage follows delivered display callbacks and commit witnesses; offscreen or duplicated markers can limit attribution.
-- Equal seeds reproduce the planned workload, but which rows are visible when changes apply depends on the list and on retries. A green fling does not show that a visible-row hold was exercised and released.
-- The hold's "visible" is the layout frame within 50 pt of the visible bounds, not the cells actually mounted on screen.
-- The container's anchor reference (`currentReference()`) takes the next row by index when the row containing the ruler starts above it, even if that next row is below the viewport; a growth of the only visible row while parked mid-row would then move that row. The probe pins presented markers and would catch it, but no scenario exercises it yet: check it in M2.
-- The strict checker requires strictly increasing frame identities, which rejects legitimate out-of-cycle commits sampled with the same update identity (a false rejection, not a false pass).
-- Simulator numbers are smoke evidence; frame pacing on hosted CI runners is poor.
+- Equal seeds reproduce the planned workload, but which rows are visible when changes apply depends on the list and on retries. Since M2 every full fling injects a growth that the hold must hold and release in the phase, and the verdict requires it.
+- The container's anchor reference (`currentReference()`) takes the next row by index when the row containing the ruler starts above it, even if that next row is below the viewport; a growth of the only visible row while parked mid-row would then move that row. The probe pins presented markers and would catch it, but no scenario exercises it yet. Still open after M2 (the M2 ruler-tolerance fix is a different case).
+- The strict checker requires strictly increasing and contiguous frame identities, which rejects legitimate out-of-cycle commits sampled with the same update identity (a false rejection, not a false pass; none occurred in the recorded runs).
+- The deterministic simulation sets offsets and the momentum state itself; it cannot show how UIKit's own deceleration reacts to a change (the stall after a height change). Only the live probe and the device can.
+- Simulator numbers are smoke evidence; frame pacing on hosted CI runners is poor, which is why the live probe left CI.
 
 ## Owner decisions
 
@@ -129,6 +172,8 @@ Decided by the owner on 2026-12-07 and recorded in plan 4.5:
 | New posts while at the top | Keep the anchor, show an "N new" pill |
 | Mute added by the user | Dim at once, collapse on the next refresh |
 | Visible-row growth during a fling | Held until the list stops, then applied with compensation (spike fallback) |
+| Any row growth during a fling (M2) | Held while the list decelerates, for all rows, and applied with compensation in the first frame after it stops or a touch begins; rows scrolled into view mid-fling show their pre-growth state until then |
+| Where timeline checks run (M2) | CI: deterministic checks only, blocking. Local simulator: the seeded live probe, before every pull request that touches the timeline. Owner's iPhone: smoothness and fling feel. A check whose verdict depends on runner speed is not used as a CI test |
 
 Next step: the owner chose option 1 on 2026-12-07 (see "Decision"). The options were:
 

@@ -50,7 +50,19 @@ make test-ui TIMELINE_IMPL=collection TIMELINE_SEEDS=1-20
 
 Real flings are judged against an exponential decay calibrated per phase. Frames that arrive late
 (hitches) open a short window in which the scroll view may lag and catch up; samples in it are judged
-against an envelope instead of frame by frame (`Packages/AstrenzaKit/Sources/TimelineSpikeKit/FlingJudge.swift`).
+against an envelope instead of frame by frame, except right after a height change, where every sample is
+judged against the decay curve (`Packages/AstrenzaKit/Sources/TimelineSpikeKit/FlingJudge.swift`).
+
+The timeline checks run in three tiers (plan 4.5 d). CI runs only deterministic checks, including a
+frame-stepped simulation of the timeline container (`AstrenzaTests/Timeline/Simulation`). The live probe
+depends on frame timing and runs locally before every pull request that touches the timeline; paste its
+summary into the pull request:
+
+```sh
+make gate-local DESTINATION='platform=iOS Simulator,name=iPhone 17'
+```
+
+Smoothness (hitch ratio) and fling feel are checked by hand on a device.
 
 ## Project layout
 

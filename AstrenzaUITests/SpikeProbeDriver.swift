@@ -245,7 +245,7 @@ enum ProbeRun {
   static let timeScale = SpikeEnvironment.value("TIMELINE_TIME_SCALE") ?? "1"
 
   /// Further attempts of an interaction inconclusive only because of a hitch or stall window
-  /// (`TIMELINE_HITCH_RETRIES`, set on CI).
+  /// (`TIMELINE_HITCH_RETRIES`; 0 by default and in `make gate-local`).
   static let hitchRetries = SpikeEnvironment.value("TIMELINE_HITCH_RETRIES") ?? "0"
 
   static func arguments(implementation: String, scenario: String, seeds: String) -> [String] {
