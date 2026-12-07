@@ -91,7 +91,10 @@ public struct AuthRequest: Hashable, Sendable {
 /// - After `OK true` for our AUTH event the held messages are replayed (the request machine replays each once, so a
 ///   message refused only after the OK, sent before it, is replayed too); anything else ends them, and a failed round
 ///   (`OK false`, a timeout, a signer failure) is not tried again on the same connection.
-/// - Without a signer the relay is reported as a route that cannot serve this account.
+/// - Without a signer the relay is reported as a route that cannot serve this account. Every context update rechecks
+///   the signer: removed while signing (or waiting for a challenge), the round ends, the held messages fail and an
+///   outstanding signature is never sent; removed while the question is open, the question is withdrawn, the held
+///   messages fail, and a later answer is only remembered. `sign()` itself refuses without a signer.
 /// - Signing is a command: the signer lives outside RelayCore. Every signing attempt has an id bound to the current
 ///   connection (`AuthAttempt`); a new challenge while signing starts a new attempt. A signed event is sent only for
 ///   the pending attempt and only if it is exactly the pending template; a signer failure counts only for the pending
@@ -134,6 +137,8 @@ public struct AuthMachine: Hashable, Sendable {
 
   public enum Command: Hashable, Sendable {
     case askUser(RelayURL)
+    /// The open question no longer applies (for example the signer was removed): take it off the screen.
+    case withdrawPrompt(RelayURL)
     case rememberAnswer(RelayURL, AuthAnswer)
     case sign(AuthRequest)
     case send(ClientMessage)
@@ -287,10 +292,7 @@ public struct AuthMachine: Hashable, Sendable {
     case .idle, .askingUser:
       break
     }
-    guard context.hasSigner else {
-      phase = .cannotServe
-      return [.routeCannotServe(relay, reason: "AUTH required without a signer"), .fail("AUTH needs a signer")]
-    }
+    guard context.hasSigner else { return cannotServe() }
     switch permission {
     case .allow: return sign()
     case .deny: return [.fail("AUTH not permitted for this relay")]
@@ -306,9 +308,10 @@ public struct AuthMachine: Hashable, Sendable {
   }
 
   private mutating func answered(_ answer: AuthAnswer) -> [Command] {
-    guard phase == .askingUser else { return [] }
     context.rememberedAnswer = answer
     let remember = Command.rememberAnswer(relay, answer)
+    // An answer to a question that was withdrawn is only remembered.
+    guard phase == .askingUser else { return [remember] }
     if answerOnly {
       answerOnly = false
       phase = .idle
@@ -325,6 +328,7 @@ public struct AuthMachine: Hashable, Sendable {
   /// by an answer given elsewhere, and a signer added to a read-only account lets the next refusal authenticate.
   private mutating func contextChanged(to context: AuthContext) -> [Command] {
     self.context = context
+    if !context.hasSigner { return signerRemoved() }
     switch phase {
     case .cannotServe where context.hasSigner:
       phase = .idle
@@ -344,8 +348,32 @@ public struct AuthMachine: Hashable, Sendable {
     return []
   }
 
-  /// Signs with the latest challenge, or waits for one.
+  /// The signer is gone: a round in progress or an open question for this connection ends as cannot-serve.
+  private mutating func signerRemoved() -> [Command] {
+    switch phase {
+    case .askingUser where !answerOnly:
+      return [.withdrawPrompt(relay)] + cannotServe()
+    case .askingUser:
+      // The question was asked on an earlier connection: nothing is held on this one.
+      answerOnly = false
+      phase = .idle
+      return [.withdrawPrompt(relay)]
+    case .awaitingChallenge, .signing:
+      return cannotServe()
+    default:
+      return []
+    }
+  }
+
+  private mutating func cannotServe() -> [Command] {
+    phase = .cannotServe
+    answerOnly = false
+    return [.routeCannotServe(relay, reason: "AUTH required without a signer"), .fail("AUTH needs a signer")]
+  }
+
+  /// Signs with the latest challenge, or waits for one. Never without a signer.
   private mutating func sign() -> [Command] {
+    guard context.hasSigner else { return cannotServe() }
     guard let challenge else {
       phase = .awaitingChallenge
       return []

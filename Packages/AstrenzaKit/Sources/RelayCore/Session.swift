@@ -57,6 +57,8 @@ public enum SessionCommand: Hashable, Sendable {
   case persistLearned(LearnedLimits)
   case health(ConnectionHealth)
   case askUserForAuth(RelayURL)
+  /// Take the AUTH question for this relay off the screen.
+  case withdrawAuthPrompt(RelayURL)
   case rememberAuthAnswer(RelayURL, AuthAnswer)
   case signAuth(AuthRequest)
   case routeCannotServe(RelayURL, reason: String)
@@ -247,6 +249,7 @@ public struct RelaySession: Hashable, Sendable {
   private static func external(_ command: AuthMachine.Command) -> SessionCommand? {
     switch command {
     case .askUser(let relay): .askUserForAuth(relay)
+    case .withdrawPrompt(let relay): .withdrawAuthPrompt(relay)
     case .rememberAnswer(let relay, let answer): .rememberAuthAnswer(relay, answer)
     case .sign(let request): .signAuth(request)
     case .send(let message): .send(message)
