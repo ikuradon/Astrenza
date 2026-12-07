@@ -154,6 +154,9 @@ extension DeviationEvaluator {
     if let last = walker.lastDisplacement, abs(last) > stopThreshold {
       context.fail(.decelerationDidNotFinish, anchor: "top", sample: samples.count - 1)
     }
+    if let stall = context.unexcusedStalls.first(where: Set(context.excusedSamples).contains) {
+      context.fail(.postChangeStallExcused, anchor: "top", sample: stall)
+    }
   }
 
 }
