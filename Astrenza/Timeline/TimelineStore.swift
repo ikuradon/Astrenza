@@ -62,6 +62,10 @@ final class TimelineStore {
   /// Decides whether an unclamped growth for a row may apply now (scenario growth placement).
   /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
   @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
+  /// Set by the list implementation: growth of a row it must not resize right now (for example a visible
+  /// row while the list decelerates, plan 4.5 c). Held growth (resolves and growth mutations) stays
+  /// pending and applies in the first frame the hold is released, as one batch.
+  @ObservationIgnored var growthHold: (@MainActor (TimelineRowID) -> Bool)?
   /// When `false`, rows never schedule resolves (static scenario).
   @ObservationIgnored var resolvesEnabled: Bool
 
@@ -215,12 +219,14 @@ final class TimelineStore {
   func tick(now: Double) {
     currentTime = now
     let gate = growthGate
+    let hold = growthHold
     let due =
       coalescer.tick(now: now) { resolve in
-        !resolve.effect.isGrowth || gate?(resolve.rowID) ?? true
+        !resolve.effect.isGrowth || (gate?(resolve.rowID) ?? true) && !(hold?(resolve.rowID) ?? false)
       }?.items ?? []
-    let mutations = queuedMutations
-    queuedMutations.removeAll()
+    let held = queuedMutations.map { Self.isHeld($0.mutation, by: hold) }
+    let mutations = zip(queuedMutations, held).filter { !$0.1 }.map(\.0)
+    queuedMutations = zip(queuedMutations, held).filter(\.1).map(\.0)
     let scrolls = queuedScrolls
     queuedScrolls.removeAll()
     guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }
@@ -234,6 +240,12 @@ final class TimelineStore {
     batch.requestIDs = mutations.compactMap(\.request)
     deliveredScrollIDs.append(contentsOf: scrolls.map(\.id))
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
+  }
+
+  /// A growth mutation of a row the list holds (`growthHold`).
+  private static func isHeld(_ mutation: TimelineMutation, by hold: (@MainActor (TimelineRowID) -> Bool)?) -> Bool {
+    guard let hold, case .growth(let id, _) = mutation else { return false }
+    return hold(id)
   }
 
   private func apply(_ effect: ResolveEffect, to id: TimelineRowID, _ builder: inout BatchBuilder) {
