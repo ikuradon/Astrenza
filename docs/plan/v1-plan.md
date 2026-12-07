@@ -1,6 +1,6 @@
 # Astrenza v1 plan
 
-Status: accepted by the owner on 2026-12-06. The owner accepted the recommendations in section 10 as written, chose a free Apple personal team (D18) and made the repository public (D8). Sections that still say **Decision** or show options keep them for the record; the recommendation is what applies. Items marked **PROPOSED, pending owner** are still open.
+Status: accepted by the owner on 2026-12-06. The owner accepted the recommendations in section 10 as written, chose a free Apple personal team (D18) and made the repository public (D8). Sections that still say **Decision** or show options keep them for the record; the recommendation is what applies. Items marked **PROPOSED, pending owner** are still open. Updated 2026-12-08 with the owner's M2b decisions (`docs/decisions/0002-m2b-core-sync-and-timeline-policies.md`).
 
 **UX status:** the owner decided the v1 UX behaviours on 2026-12-06 (section 1.1, requirements UX-1 to UX-7). The exact gesture mapping and all visuals are still **PROPOSED, pending owner**. The skeleton contains none of them. The design is original: Astrenza takes the spirit of a fast, gesture-driven client, not another app's name, look or assets.
 
@@ -63,34 +63,43 @@ AstrenzaTests/              App-level tests (Swift Testing)
 Packages/AstrenzaKit/       Local Swift package with all non-UI logic
   Sources/
     AstrenzaCore/           Shared value types, utilities (exists in skeleton)
-    NostrKit/               Events, tags, NIP-19, NIP-10 threading, filters (pure Swift, no I/O)
+    NostrKit/               Events, tags, NIP-19, NIP-10 threading, filters and local matching, message codec (pure Swift, no I/O)
     NostrCrypto/            Schnorr (secp256k1), NIP-44, NIP-59, NIP-04 decrypt-only
-    RelayPool/              WebSocket connections, subscriptions, outbox routing, rate limits
+    Negentropy/             NIP-77 codec and reconciler (pure, M2c)
+    RelayCore/              Pure relay state machines: connection and backoff, health, REQ planning, EOSE/CLOSED/NOTICE/AUTH
+    RelayPool/              Actor shell: WebSocket transport, NIP-11, ping, app lifecycle and network path inputs
     Signer/                 Signer protocol, LocalKeySigner (Keychain), RemoteSigner (NIP-46)
-    Store/                  Event store, indexes, timeline materialisation (SQLite)
+    Store/                  Event store, indexes, filter shapes and coverage (SQLite via GRDB)
+    SyncCore/               Pure sync decisions: timelines, outbox routes, live/backfill plans, coverage and gaps
+    Sync/                   Shell that runs SyncCore against RelayPool and Store
+    Resolvers/              Profiles, NIP-05, images and avatars, custom emoji, link previews (write to the Store)
+    Timeline/               Materialiser: store snapshot to ordered rows, gaps, layout inputs and mute verdicts
     Accounts/               Account registry, per-account settings, mute engine
     Wallet/                 NWC client (NIP-47), LNURL, zap requests (NIP-57)
+    FakeRelay/              In-memory NIP-01 relay with fault injection (test support, also usable in debug builds)
     Features/*              View models per feature (Timeline, Thread, Profile, Compose, DMs, Settings)
 docs/                       Plans, decisions, NIP notes
 ```
 
-Pure-logic modules target iOS 26 and macOS 26 so they test with `swift test` on macOS: faster CI and no simulator needed. Only the app target and UI tests need the simulator.
+Pure-logic modules target iOS 26 and macOS 26 so they test with `swift test` on macOS: faster CI and no simulator needed. Only the app target and UI tests need the simulator. The pure targets (`NostrKit`, `NostrCrypto`, `Negentropy`, `RelayCore`, `SyncCore`, `FakeRelay`) also build and test on Linux in a blocking CI job, so an Apple-only import in them fails the build (owner decision R2, `docs/decisions/0002-m2b-core-sync-and-timeline-policies.md`); they use swift-crypto, never CryptoKit or URLSession. `Store` (GRDB) and the shells are tested on macOS only.
 
-Dependency direction: `Features → Accounts/Store/RelayPool/Signer/Wallet → NostrKit/NostrCrypto → AstrenzaCore`. Features never talk to a WebSocket directly.
+Dependency direction: `Features → Timeline/Accounts/Sync/Resolvers/Signer/Wallet → Store/RelayPool/SyncCore → RelayCore/Negentropy → NostrKit/NostrCrypto → AstrenzaCore`. `SyncCore` depends on store protocols, not on GRDB. Features never talk to a WebSocket directly.
 
 ## 4. Architecture
 
 ### 4.1 Concurrency model
 
 - Swift 6 complete strict concurrency from day one.
-- `RelayPool`, each relay connection, `Store` and each `Signer` are actors. View models are `@MainActor @Observable`.
+- Sans-I/O core (owner decision R1, decision 0002): every decision (connection lifecycle, backoff, REQ planning, completeness, coverage, gaps, resolver batching) is a pure state machine `(state, input, now) -> (state, [command])`. Machines return timer requests as commands; they never read a clock or sleep.
+- Thin shells own the I/O: `RelayPool`, each relay connection, the `Store` ingest and each `Signer` are actors that feed inputs in arrival order and execute commands. Each piece of state has exactly one owner. View models are `@MainActor @Observable`.
+- Time comes from an own `ManualClock`/`TimerDriver` (R3): production sleeps on a real clock, tests fire timers by hand.
 - Events are immutable `Sendable` value types. Raw JSON is kept alongside the parsed event so signatures verify on the exact bytes and re-broadcast is lossless.
 - Signature verification and decoding run off the main actor in batches; the UI only receives verified, deduplicated, mute-filtered rows.
 
 ### 4.2 Data flow
 
 ```
-Relays ⇄ RelayPool (actor) → verify + dedupe → Store (SQLite, per account DB + shared event DB)
+Relays ⇄ RelayPool (actor) → dedupe + verify → Store (SQLite, per account DB + shared event DB)
                                                      ↓ change stream (AsyncSequence)
                                   Timeline materialiser (mute filter, thread context)
                                                      ↓ snapshots/diffs
@@ -152,7 +161,13 @@ Height changes during a drag or deceleration are the classic failure: changing `
 
 When the user is already at the very top and new posts arrive, the list keeps the anchor and shows an "N new" pill (owner decision 2026-12-07), so the anchor rule applies everywhere.
 
-**(c) Batching.** Resolvers (profiles, NIP-05, previews, quotes, counts) write to the Store. The materialiser combines changes into one snapshot per display frame (or a 100 ms window under load) and applies one diff to the list. Rows off screen are measured before they scroll into view (prefetch). No row changes height in the middle of a scroll gesture unless the anchor compensates in that same frame.
+Which row is the anchor (owner decision R6, decision 0002): the ruler is the top edge of the visible area; the row that contains the ruler is the anchor while it is more than half visible (its visible part is more than half of its own height, or more than half of the viewport height); otherwise the next row is. A tall post filling the screen therefore stays the anchor when a sliver of the next row shows, and a top row scrolled almost past does not push the post below it. The picker, the container, the probe, the simulation and the restore use the same rule.
+
+Late inserts and removals inside the visible range (owner decision R11): with real relays, older events arrive late and sort into the middle of rows already on screen (several relays answering at different times, backfill overlapping the viewport), and rows can be removed (a deletion, a late mute verdict on a new event). An insert or removal whose position is outside the viewport applies at once, compensated on the anchor. One whose position is on screen, including between a partly visible top row and the anchor, waits until that position is off screen, the user pulls to refresh, or the user taps the "N new"/"N more" indicator. No visible post moves without a user action.
+
+During momentum (owner decision, extends decision 0001): while the list decelerates, every height change, top insert, gap load and late insert or removal waits and applies, compensated, in the first frame after the list stops or a touch begins. The one exception is a row measured for the first time just before it scrolls into view; measuring ahead keeps it rare.
+
+**(c) Batching.** Resolvers (profiles, NIP-05, previews, quotes, counts) write to the Store. The materialiser combines changes into one snapshot per display frame (or a 100 ms window under load) and applies one diff to the list. Rows within a few screens of the viewport are resolved and measured before they scroll into view (prefetch). Paging prefetch stops while fetched rows wait to be shown, and an older page is released only when its window is loaded from the fastest route or after a deadline, so older rows never trickle into the visible range. No row changes height in the middle of a scroll gesture unless the anchor compensates in that same frame, nothing animates while the list scrolls, and debug builds keep a log of every batch (anchor id, offset, content height, reason) so a jump seen on a device can be traced.
 
 **(d) Spike first (milestone M1, before any feature work).** Build a timeline prototype with synthetic data:
 - 10k events of varied heights;
@@ -179,6 +194,8 @@ Outcome (owner decision 2026-12-07): neither candidate passed every seed of the 
 
 M2 outcome (2026-12-07): the three items are fixed (`docs/decisions/0001-timeline-row-stability-spike.md`, "M2"). By owner decision the hold covers all row growth while the list decelerates (growth of off-screen rows applied mid-deceleration was followed by a stall of the deceleration), and the checks moved to the three tiers above; the known-failing CI job is gone.
 
+M2b (2026-12-08, decision 0002): the anchor rule (R6) and the extended hold change the container, the probe, the simulation and `make gate-local` together before the container takes real data (M2b-1a), and the late insert and removal policy (R11) gets its own simulation and `gate-local` workloads (M2b-6a); a real-data workload from the deterministic world loop joins the simulation in M2b-6b.
+
 Every task and pull request that touches the timeline quotes the owner requirement above verbatim.
 
 ## 5. Nostr layer
@@ -196,18 +213,20 @@ Every task and pull request that touches the timeline quotes the owner requireme
 ### 5.2 Relay pool and outbox model
 
 - One `RelayConnection` actor per (relay URL, account) by default. Sharing one socket per relay across accounts saves connections but lets a relay link a user's accounts; **Decision (owner, D17):** shared vs per-account connections. Recommendation: per-account, with sharing only for anonymous discovery lookups. NIP-42 auth is always per account.
-- `URLSessionWebSocketTask` has a maximum message size (default 1 MiB, raised where relays send large events) and the OS limits concurrent connections; the pool caps total sockets.
-- Outbox model: read each followed author from that author's NIP-65 write relays; write to own write relays plus the read relays of mentioned users. Relay lists are cached and refreshed lazily. A relay selection step picks a small covering set (cap on connection count, e.g. 12-20) instead of connecting to every relay of every follow.
-- Fallback relays for discovery (profile/relay list lookups) are a short configurable list. **Decision:** default bootstrap relays (owner).
-- Backoff with jitter, per-relay health score, NIP-11 limits respected, `CLOSED`/`NOTICE` surfaced in a relay diagnostics screen.
-- Subscriptions: one long-lived "live" subscription per timeline (since = newest stored), paged "backfill" requests (until = oldest loaded) for gaps and older history. EOSE marks a page complete.
+- `URLSessionWebSocketTask` has a maximum message size (default 1 MiB, raised where relays send large events) and the OS limits concurrent connections; the pool caps total sockets. The HTTP upgrade identifies the app in `User-Agent`.
+- Outbox model: read each followed author from that author's NIP-65 write relays; write to own write relays plus the read relays of mentioned users. Relay lists are cached and refreshed lazily. A relay selection step picks a covering set under a budget instead of connecting to every relay of every follow: the budget is a setting, default 20 relays (8 in mobile data mode), each author read from 2 relays where possible, a smaller budget for resume bursts; relay diagnostics shows the share of follows covered (owner decision S1; the default is checked against a local measurement in M2b-5).
+- Bootstrap relays for discovery (owner decision R10): yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es, editable in settings, with at least one non-Japanese relay kept. They find kind 10002, 3 and 0 for a newly entered npub, followees' kind 10002 (through the purplepag.es index), serve authors without kind 10002 and links without relay hints; they are not used for normal outbox reads or writes.
+- Transport behaviour (decision 0002, "Transport"): keep connections to the account's own relays and lazy ones elsewhere; capped backoff with jitter, reset only after a connection proved healthy; health suppression; ping and a dead-socket probe after resume; REQ queue by `max_subscriptions`; batching, chunking by `max_message_length` and clamping to `max_limit`; limits learned from refusals; EOSE idle timeout on relay progress; NOTICE and `CLOSED` reasons handled explicitly and surfaced in a relay diagnostics screen; filters always name their kinds, and NEG/COUNT filters never match DM kinds.
+- AUTH (NIP-42, owner decisions R13, S3): the account's own relays authenticate automatically, other relays ask once and the answer is remembered per relay; AUTH is answered only after an `auth-required` refusal, with the refused messages replayed once. Read-only accounts cannot authenticate, so relays that require AUTH to read are skipped for them and listed in diagnostics.
+- Subscriptions: one long-lived "live" subscription per timeline, re-sent after a reconnect with `since` = the upper end of the synced range minus an overlap, and paged "backfill" requests (until = oldest loaded) for gaps and older history. EOSE ends a request but does not prove a range complete (section 5.3).
 
 ### 5.3 Storage and cache
 
 - SQLite (via a thin wrapper, GRDB.swift or direct `sqlite3`; **Decision** in section 10) in the app's container. Raw event JSON + extracted columns (id, pubkey, kind, created_at) + tag index table for `e`/`p`/`t`/`a`/`q`.
 - Shared event table across accounts (events are public and identical); per-account tables for timelines, read markers, gaps, DMs plaintext cache (encrypted at rest with a per-account key from the Keychain), and mute state.
-- Gap table: per timeline, ranges known to be incomplete. The data model is needed whatever the UX; gap detection with load-more is required (UX-3); the look of the gap row is PROPOSED, pending owner.
-- Retention: keep followed authors' events for N days, everything referenced by visible rows, own events forever; periodic compaction on app background. Target DB size cap configurable.
+- Coverage instead of a gap table (decision 0002, "Sync, coverage and gaps"): every REQ sent records its filter shape (the filter without `since`/`until`/`limit`) and, after EOSE, the completed range per relay. A range is complete only on a NIP-67 `finish` hint, or when a page brings nothing new **and** one more request with `until` = oldest − 1 s brings nothing; fewer events than `limit`, a timeout or CLOSED never prove it. Coverage is judged per author, so a new follow fetches only the delta. Gaps are derived per timeline from coverage: a range where a followed author is not covered by any usable route shows a gap row (UX-3), and a temporary outage keeps it; authors whose routes cannot serve the account are listed in relay diagnostics instead. The look of the gap row is PROPOSED, pending owner.
+- `event_seen` records which relay sent an event. Muted events stay in the store (the materialiser applies the verdict), so unmuting needs no refetch.
+- Retention: keep followed authors' events for N days, everything referenced by visible rows, own events forever, deletion requests (kind 5) forever; periodic compaction on app background; evicting events shrinks coverage to match. Target DB size cap configurable.
 - Replaceable events (kinds 0, 3, 10000-19999, 30000-39999) store only the newest by `created_at` per (pubkey, kind, d-tag).
 
 ### 5.4 Writing
@@ -244,6 +263,14 @@ protocol Signer: Sendable {
 - Account registry stores pubkey, signer type, display cache, and per-account settings. Per-account relay lists, mutes, timelines, read markers.
 - Only the active account keeps live subscriptions; inactive accounts keep a lightweight mentions subscription for unread badges (capped). Gift-wrapped DMs for inactive NIP-46 accounts are fetched but not decrypted until that account is opened, because each decrypt is a remote signer round trip; local-key accounts decrypt in the background as usual.
 - Switching accounts is a Store query plus subscription swap; no relaunch. Fast switching is required (UX-5); where the switcher lives is PROPOSED, pending owner (section 4.4).
+
+### 5.7 Sync and modes
+
+- **First load** of a timeline: the first frame comes from the Store; the network fills in. Local and network completion are separate signals.
+- **Resume** (foreground, relaunch): live REQs restart from the synced range. After a long absence, each route fetches its newest page only and a gap row covers the range down to the previous coverage, loaded on demand; the reading position is untouched (owner decision S2).
+- **Gap fill** (UX-3): backfill pages for the gap's range per relay until the range is complete or the relay stalls.
+- **NIP-77 (Negentropy), M2c** (owner decisions R4, R5): our own multi-round implementation, used for resume and gap verification on relays where a probe shows support (NIP-11 is not trusted for this); the REQ path always remains. Filters name their kinds and never match DM kinds.
+- **Modes, in v1** (owner decisions R7-R9, R14): outbox reading is the default. "Own relays" mode (the owner's "10003 mode") reads only from the account's own kind 10002 relays and says in settings that authors who never publish there are not shown. Mobile data mode turns on automatically on a constrained or expensive network path, or by hand, and lowers the relay budget, stops media and link-preview autoload (tap to load, same reserved box), fetches fewer kinds and smaller pages, and reuses cached profiles. Authors left out by the budget or the mode appear in relay diagnostics, not as gaps.
 
 ## 6. Mute filters
 
@@ -303,8 +330,10 @@ App Store note: in 2023 Apple told Damus that zaps on posts break guideline 3.1.
 | M | Content | Exit criteria |
 | --- | --- | --- |
 | M0 | Skeleton: app + test targets, local package, lint/format, CI | Builds, launches on iOS 26.5 simulator, CI green |
-| M1 | Timeline row-stability spike (section 4.5 d), before any feature work. NostrKit + NostrCrypto (events, NIP-19, BIP-340, NIP-44 vectors) may run in parallel because they touch no UI | Anchor probe passes for the chosen implementation over all seeds (V1-7) in simulator CI, and the hitch test passes on the owner's iPhone (manual run); spike report and UIKit decision in `docs/decisions/`. Outcome: the spike report and the UIKit decision are recorded; by owner decision (2026-12-07) M1 closes with the strict gate not yet green, and the all-seeds gate moves to the start of M2 (section 4.5 d); all vectors pass |
-| M2 | First: fix the three open review items (section 4.5 d), with the deterministic tier green in CI and the local live gate 20/20 under the strict checker (done 2026-12-07, decision 0001 "M2"); no timeline feature work on the container before that. Then RelayPool, Store, read-only account (npub), home timeline built on the M1 container, with the 4.5 layout policy, resume position (UX-2) and gap load-more (UX-3), reorderable tabs (UX-6), profiles, threads, NIP-05 | V1-1, V1-2, V1-7 with real relays: simulator in CI, timings on the owner's iPhone (manual run) |
+| M1 | Timeline row-stability spike (section 4.5 d), before any feature work. NostrKit + NostrCrypto (events, NIP-19, BIP-340, NIP-44 vectors) may run in parallel because they touch no UI | Anchor probe passes for the chosen implementation over all seeds (V1-7) in simulator CI, and the hitch test passes on the owner's iPhone (manual run); spike report and UIKit decision in `docs/decisions/`. Outcome: the spike report and the UIKit decision are recorded; by owner decision (2026-12-07) M1 closes with the strict gate not yet green, and the all-seeds gate moves to the start of M2 (section 4.5 d). NostrKit and NostrCrypto were not built in M1; they move to M2b-1 |
+| M2 | Fix the three open review items (section 4.5 d), with the deterministic tier green in CI and the local live gate 20/20 under the strict checker (done 2026-12-07, decision 0001 "M2"). The rest of the former M2 scope is M2b | Done |
+| M2b | Read-only account (npub) with a home timeline from real relays on the M1 container, in steps that are each one pull request (decision 0002, "M2b breakdown"): M2b-0 plan and decisions; M2b-0u UX proposals for the owner; M2b-1 NostrKit and NostrCrypto verification; M2b-1a anchor rule and extended hold; M2b-2 RelayCore, FakeRelay and the world loop; M2b-3 RelayPool shell; M2b-4 Store; M2b-5 Sync and the read-only account; M2b-6a container on a timeline source with the late insert policy; M2b-6b real data in the container; M2b-6c resume position (UX-2) and gap load-more (UX-3); M2b-R resolvers; M2b-7 profiles, threads, NIP-05, reorderable tabs (UX-6) | Deterministic checks in CI for V1-2 and V1-7 (simulation with the real-data workload, world-loop scenarios, vectors), blocking; `make gate-local` 20/20 for every step that touches the timeline; V1-1 timings on the owner's iPhone (manual run) |
+| M2c | NIP-77 (own Negentropy), mobile data mode, own-relays mode; may run in parallel with M3 and finishes before M8 | The same store with and without NIP-77 in world-loop scenarios; Negentropy fixtures from the reference implementation |
 | M3 | LocalKeySigner, compose/post/reply/repost/react, follow, NIP-65 editor, outbox writes, swipe actions (UX-1) and long-press quick actions (UX-7) | Events accepted by relays; contact list safety test |
 | M4 | Multiple accounts with fast switching (UX-5), NIP-51 mute list + fine-grained local mutes (UX-4) | V1-3, V1-4 |
 | M5 | NIP-46 RemoteSigner | Bunker and nostrconnect flows against at least two signers chosen at M5 start; `get_public_key`, `secret` check, `auth_url` and `switch_relays` covered by tests |
@@ -331,13 +360,15 @@ Owner, 2026-12-06: the recommendations below are accepted as written, except D18
 | D9 | Bundle id | `io.github.ikuradon.astrenza` placeholder | Owner to confirm before any signing |
 | D10 | Background delivery | Accept foreground-only DMs/mentions in v1 / plan a push service | Accept for v1 (section 7) |
 | D11 | Local mute filters sync | Device-local / private NIP-51 items | Device-local in v1 (section 6) |
-| D12 | Default bootstrap relays | Owner's list / proposal in M2 | Proposal in M2 for owner review |
+| D12 | Default bootstrap relays | Owner's list / proposal in M2 | Decided 2026-12-08 (R10): yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es (section 5.2) |
 | D13 | Exact gesture mapping and visuals for UX-1 to UX-7, plus other items marked PROPOSED | Proposals in sections 4.4, 5.4, 6, 7, 8 | Owner reviews before M2 UI work starts |
 | D14 | Search | Out of v1 / NIP-50 search against relays that support it / local search of the store only | Local store search + NIP-50 on relays that advertise it (NIP-11) |
 | D15 | Media upload | Out of v1 (paste URLs only) / NIP-96 or Blossom to a free server the user picks | Out of v1; avoids choosing or paying for a provider |
 | D16 | Deletion (NIP-09 kind 5) | In v1 / out | In v1: small, and users expect to delete their own posts |
 | D17 | Relay connections across accounts | Shared socket per relay / per account | Per account (section 5.2) |
 | D18 | Apple developer account | Decided: free personal team, no paid account | Simulator first: CI and all automated tests run on the simulator. Device runs are manual installs from Xcode, which expire after a few days and must be reinstalled. No App Groups, keychain sharing, push notifications or other capabilities that need a paid account; no app extensions in v1. Nothing is distributed (no TestFlight or App Store) |
+
+Decided 2026-12-07/08 before M2b (R1-R14, S1-S4) and recorded with their reasons in `docs/decisions/0002-m2b-core-sync-and-timeline-policies.md`: sans-I/O core (R1), Linux CI for pure targets (R2), own test clock (R3), NIP-77 in M2c with our own implementation (R4, R5), the anchor rule (R6), mobile data mode (R7), own-relays mode, which is also the "10003 mode" (R8, R9), bootstrap relays (R10), late inserts and removals in the visible range (R11), synthetic test data only (R12), AUTH policy (R13, S3), modes in v1 and M2c beside M3 (R14), the outbox relay budget (S1) and resume after a long absence (S2).
 
 ## 11. Risks
 
@@ -358,6 +389,8 @@ Owner, 2026-12-06: the recommendations below are accepted as written, except D18
 | NWC secret leaked from a compromised device | Wallet funds spent up to the connection's budget | Keychain `ThisDeviceOnly`, recommend wallet-side budgets, easy revoke |
 | NIP-46 bunker relays unavailable | Cannot sign | Show signer relays, `switch_relays`, re-pair flow |
 | WebSocket message size and OS connection limits | Dropped events | Raise max message size, cap sockets (5.2) |
+| Relays cap results silently, and EOSE or a short page does not mean a range is complete | Posts missing without a gap row | Completeness rule and per-author coverage (5.3); fake relay with silent caps and same-second ties in the deterministic tier |
+| Late events from many relays sort into the visible range | Visible posts move | Late inserts and removals on screen wait (R11, 4.5 b), with their own simulation and `gate-local` workloads |
 
 ## 12. Working agreements
 
@@ -365,4 +398,6 @@ Owner, 2026-12-06: the recommendations below are accepted as written, except D18
 - Tests: Swift Testing. Protocol and crypto code lives in the package and is tested on macOS without a simulator.
 - Each UIKit use and each new dependency gets a short record in `docs/decisions/`.
 - CI tests must give the same verdict on every run, whatever the runner's speed. Timing-dependent checks run locally or on a device. A pull request that touches the timeline runs `make gate-local` and puts its summary in the description.
+- Deterministic tests never wait on wall time: state machines take time as an input, multi-component scenarios run in the single-threaded world loop, quiescence is explicit, and a hang fails at a generous cap.
+- Test data is synthetic (R12): throwaway identities and synthetic, re-signed content only, checked by a scrub script before commit. No real account, key, public key or follow graph of the owner goes into the repository.
 - Commits and PRs are written as if public: no host names, local paths or internal details.

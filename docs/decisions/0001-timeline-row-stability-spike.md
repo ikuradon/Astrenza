@@ -1,6 +1,6 @@
 # 0001: Timeline row-stability spike (M1)
 
-Status: accepted (owner decision 2026-12-07). The timeline list uses the UICollectionView container with the momentum hold, the justified UIKit exception of plan 4.3; cells stay SwiftUI. The three review items left open by M1 are fixed in M2, the hold covers all row growth while the list decelerates, and the timeline checks run in three tiers: deterministic in CI, the live probe locally before a pull request, smoothness on a device (see "M2").
+Status: accepted (owner decision 2026-12-07). The timeline list uses the UICollectionView container with the momentum hold, the justified UIKit exception of plan 4.3; cells stay SwiftUI. The three review items left open by M1 are fixed in M2, the hold covers all row growth while the list decelerates, and the timeline checks run in three tiers: deterministic in CI, the live probe locally before a pull request, smoothness on a device (see "M2"). Decision 0002 (2026-12-08) changes two points for M2b: the anchor rule (the open item on a tall row with a sliver of the next row, "Known limits of the probe") and the hold, which now also covers top inserts, gap loads and late inserts and removals.
 Date: 2026-12-07. Milestones M1 and M2, plan section 4.5 (d).
 
 ## Owner requirement (verbatim)
