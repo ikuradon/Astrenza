@@ -58,3 +58,11 @@ extension Filter {
 
   public var shape: FilterShape { FilterShape(self) }
 }
+
+extension Event {
+  /// NIP-01 result order: newest first, and on equal `created_at` the lower id first. A relay that cuts a result at
+  /// `limit` keeps the events this order lists first.
+  public static func listedBefore(_ lhs: Event, _ rhs: Event) -> Bool {
+    lhs.createdAt != rhs.createdAt ? lhs.createdAt > rhs.createdAt : lhs.id < rhs.id
+  }
+}

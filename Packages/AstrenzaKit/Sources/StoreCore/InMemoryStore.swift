@@ -40,7 +40,7 @@ public struct InMemoryStore: SyncStore, Sendable {
   }
 
   public func events(matching filter: Filter) -> [Event] {
-    let matching = byID.values.filter(filter.matches).sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+    let matching = byID.values.filter(filter.matches).sorted(by: Event.listedBefore)
     return Array(matching.prefix(filter.limit ?? .max))
   }
 

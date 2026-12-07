@@ -33,7 +33,7 @@ public protocol EventStore {
   /// (0, 3, 10000-19999) keep only the newest per author and kind, addressable kinds (30000-39999) per author, kind and
   /// `d` tag; on equal `created_at` the lower id wins (NIP-01).
   mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult
-  /// Stored events matching the filter, newest first (ties by id, descending), at most `limit`.
+  /// Stored events matching the filter, newest first (ties by lower id first, NIP-01), at most `limit`.
   func events(matching filter: Filter) -> [Event]
   func event(id: EventID) -> Event?
   /// The relays an event was received from.

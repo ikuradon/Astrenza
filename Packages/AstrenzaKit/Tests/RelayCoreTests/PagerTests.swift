@@ -4,14 +4,14 @@ import Testing
 
 @testable import RelayCore
 
-/// A relay reduced to its answer to one filter: newest first (ties by id, descending), at most `min(limit, cap)`.
+/// A relay reduced to its answer to one filter: newest first (ties by lower id first, NIP-01), at most `min(limit, cap)`.
 struct PagedRelay {
   var events: [Event]
   var cap: Int?
   var hints: (_ returned: [Event], _ matching: [Event]) -> [EOSEHint]? = { _, _ in nil }
 
   func answer(_ filter: Filter) -> ([Event], RequestOutcome) {
-    let matching = events.filter(filter.matches).sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+    let matching = events.filter(filter.matches).sorted(by: Event.listedBefore)
     let count = min(filter.limit ?? .max, cap ?? .max)
     let returned = Array(matching.prefix(count))
     return (returned, RequestOutcome(ends: [.eose(hints: hints(returned, matching))]))

@@ -173,20 +173,20 @@ public struct FakeRelay: Hashable, Sendable {
     return matched.map { .event(subscriptionID: id, event: $0) } + [.eose(subscriptionID: id, hints: hints)]
   }
 
-  /// Stored events for the filters, newest first (ties by id, descending), each filter limited by its `limit`, the
+  /// Stored events for the filters, newest first (ties by lower id first, NIP-01), each filter limited by its `limit`, the
   /// relay's `max_limit` and the silent cap; and whether every filter got everything it matched.
   public func stored(matching filters: [Filter]) -> ([Event], Bool) {
     var chosen: [EventID: Event] = [:]
     var complete = true
     for filter in filters {
-      let matching = events.filter(filter.matches).sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+      let matching = events.filter(filter.matches).sorted(by: Event.listedBefore)
       var count = filter.limit ?? config.defaultLimit
       if let maxLimit = config.maxLimit { count = min(count, maxLimit) }
       if let cap = config.silentCap { count = min(count, cap) }
       if matching.count > count { complete = false }
       for event in matching.prefix(count) { chosen[event.id] = event }
     }
-    let ordered = chosen.values.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+    let ordered = chosen.values.sorted(by: Event.listedBefore)
     return (ordered, complete)
   }
 

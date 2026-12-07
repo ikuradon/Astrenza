@@ -92,8 +92,10 @@ public enum StoreConformance {
   private static func newestFirst(_ store: inout any SyncStore) throws {
     let events = try [note(100, "a"), note(300, "b"), note(200, "c"), note(300, "d"), note(300, "e")]
     _ = store.insert(events, from: relayA)
-    let expected = events.map(\.event).sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
-    try check(store.events(matching: Filter(kinds: [1])) == expected, "newest first, ties by id descending")
+    let expected = events.map(\.event).sorted(by: Event.listedBefore)
+    try check(store.events(matching: Filter(kinds: [1])) == expected, "newest first, ties by lower id first")
+    let tied = store.events(matching: Filter(kinds: [1], limit: 3)).map(\.id)
+    try check(tied == events.filter { $0.event.createdAt == 300 }.map(\.id).sorted(), "a tie lists the lower id first")
     try check(
       store.events(matching: Filter(kinds: [1], limit: 2)) == Array(expected.prefix(2)), "limit keeps the newest")
   }

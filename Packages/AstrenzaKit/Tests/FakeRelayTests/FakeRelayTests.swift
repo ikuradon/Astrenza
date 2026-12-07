@@ -33,7 +33,7 @@ struct FakeRelayTests {
     var limited = Self.notes
     limited.limit = 3
     let messages = relay.receive(.req(subscriptionID: "s", filters: [limited])).messages
-    let expected = events.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }.prefix(3).map(\.id)
+    let expected = events.sorted(by: Event.listedBefore).prefix(3).map(\.id)
     #expect(Self.eventIDs(messages) == Array(expected))
     #expect(messages.last == .eose(subscriptionID: "s", hints: nil))
   }
@@ -151,6 +151,15 @@ struct FakeRelayTests {
     let events = Self.history([100, 100, 100])
     var relay = Self.relay(events: events)
     let ids = Self.eventIDs(relay.receive(.req(subscriptionID: "s", filters: [Self.notes])).messages)
-    #expect(ids == events.map(\.id).sorted(by: >))
+    #expect(ids == events.map(\.id).sorted())
+  }
+
+  @Test func aLimitInsideOneSecondKeepsTheLowestIDs() {
+    let events = Self.history([100, 100, 100, 100])
+    var relay = Self.relay(events: events)
+    var limited = Self.notes
+    limited.limit = 2
+    let ids = Self.eventIDs(relay.receive(.req(subscriptionID: "s", filters: [limited])).messages)
+    #expect(ids == Array(events.map(\.id).sorted().prefix(2)))
   }
 }
