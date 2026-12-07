@@ -33,6 +33,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     case restoreMissed
     /// The simulation could not set up a scripted workload (no target row): the run proves nothing.
     case workloadMissing
+    /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
+    /// action (an indicator tap or pull-to-refresh).
+    case lateChangeOnScreen
   }
 
   let frame: Int
@@ -151,8 +154,10 @@ final class ContainerSimulation {
   // MARK: Frames
 
   /// One display frame. `scroll`: the user's (finger or deceleration) content motion this frame, in points
-  /// (positive = content moves up). `before`: work done at the start of the frame (queued mutations).
-  func step(scroll: CGFloat = 0, before: () -> Void = {}) {
+  /// (positive = content moves up). `userAction`: the user asked to see what waits (indicator tap,
+  /// pull-to-refresh), so a late change may apply on screen in this frame. `before`: work done at the start of the
+  /// frame (queued mutations).
+  func step(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
     frame += 1
     time += Self.frameDuration
     let coasting = momentum.isCoasting
@@ -163,6 +168,7 @@ final class ContainerSimulation {
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
       collectionView.contentOffset.y += scroll
     }
+    let geometry = LayoutSnapshot(controller: controller)
     store.tick(now: time)
     controller.measureAhead()
     window.layoutIfNeeded()
@@ -174,6 +180,7 @@ final class ContainerSimulation {
       checkHeldHeights(heights)
       checkNoStructureChange()
     }
+    if !userAction { checkLateChangesOffScreen(geometry) }
   }
 
   /// `count` frames without user motion.
@@ -310,6 +317,31 @@ final class ContainerSimulation {
         + "from the ruler, laid out off by \(Self.format(deviation)) pt; \(state())")
   }
 
+  /// Rule R11, judged from the geometry before this frame's batches (after the user's motion): every late insert
+  /// (a row of the synthetic source's `l` stream) landed at a boundary outside the collection view's bounds, and
+  /// every late removal (a removed row other than a gap row) was outside them.
+  private func checkLateChangesOffScreen(_ geometry: LayoutSnapshot) {
+    var onScreen: [String] = []
+    for batch in frameBatches {
+      let late = Set(batch.insertedIDs.filter { $0.rawValue.hasPrefix("l") })
+      for (index, id) in batch.rowIDs.enumerated() where late.contains(id) && index > 0 {
+        let above = batch.rowIDs[index - 1]
+        guard !late.contains(above), let frame = geometry.frame(of: above) else { continue }
+        if frame.maxY > geometry.bounds.minY && frame.maxY < geometry.bounds.maxY {
+          onScreen.append("insert below \(above.rawValue) at \(Self.format(Double(frame.maxY - geometry.bounds.minY)))")
+        }
+      }
+      for id in batch.removedIDs where !id.rawValue.hasPrefix("gap") {
+        guard let frame = geometry.frame(of: id) else { continue }
+        if frame.maxY > geometry.bounds.minY && frame.minY < geometry.bounds.maxY {
+          onScreen.append("removal of \(id.rawValue) at \(Self.format(Double(frame.minY - geometry.bounds.minY)))")
+        }
+      }
+    }
+    guard !onScreen.isEmpty else { return }
+    record(.lateChangeOnScreen, onScreen.joined(separator: ", ") + " pt from the bounds' top; \(state())")
+  }
+
   /// No batch of a decelerating frame inserted or removed rows.
   private func checkNoStructureChange() {
     let changed = frameBatches.filter { !$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty }
@@ -344,4 +376,25 @@ final class ContainerSimulation {
   }
 
   nonisolated static func format(_ value: Double) -> String { String(format: "%.3f", value) }
+}
+
+/// The container's layout and bounds at one moment (content coordinates), for judging positions afterwards.
+@MainActor
+struct LayoutSnapshot {
+  let bounds: CGRect
+  private let indexByID: [TimelineRowID: Int]
+  private let tops: [CGFloat]
+  private let heights: [CGFloat]
+
+  init(controller: CollectionTimelineController) {
+    bounds = controller.collectionView?.bounds ?? .zero
+    indexByID = controller.indexByID
+    heights = controller.layout.heights
+    tops = controller.layout.tops
+  }
+
+  func frame(of id: TimelineRowID) -> CGRect? {
+    guard let index = indexByID[id], index < heights.count else { return nil }
+    return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])
+  }
 }

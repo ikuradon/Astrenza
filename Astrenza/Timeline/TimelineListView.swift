@@ -22,7 +22,8 @@ struct TimelineListView: View {
       }
       .overlay(alignment: .top) {
         // At-top policy (owner decision, plan 4.5 b): keep the anchor and show the count. Overlay only: no layout change.
-        if store.newPostsCount > 0 {
+        // The collection list shows its own indicator ("N new"/"N more", `CollectionTimelineList`).
+        if implementation != .collection && store.newPostsCount > 0 {
           Button {
             store.acknowledgeNewPosts()
           } label: {
@@ -43,7 +44,7 @@ struct TimelineListView: View {
   @ViewBuilder private var list: some View {
     switch implementation {
     case .naive: NaiveTimelineList(store: store)
-    case .collection: CollectionTimelineList(store: store)
+    case .collection: CollectionTimelineList(source: store)
     case .swiftUI: SwiftUIScrollTimelineList(store: store)
     case .swiftUIList: SwiftUIListTimelineList(store: store)
     }

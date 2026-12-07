@@ -102,6 +102,20 @@ extension CollectionTimelineController: TimelineGrowthHold {
     return GrowthHoldScrollState(decelerating: motion.decelerating, tracking: motion.tracking)
   }
 
+  /// Rule R11: a late insert's boundary, or a late removal's row, lies inside the collection view's bounds, which
+  /// reach under the translucent bars. The `r11Ignored` mutant reports every position off screen.
+  func isOnScreen(_ position: TimelineLatePosition) -> Bool {
+    guard mutant != .r11Ignored, let collectionView, layout.count == ids.count,
+      let index = indexByID[position.rowID]
+    else { return false }
+    let bounds = collectionView.bounds
+    let frame = layout.frame(of: index)
+    switch position {
+    case .below: return frame.maxY > bounds.minY && frame.maxY < bounds.maxY
+    case .row: return frame.maxY > bounds.minY && frame.minY < bounds.maxY
+    }
+  }
+
   /// The row's layout frame intersects the visible region widened by `growthHoldMargin`.
   private func isInHoldBand(_ id: TimelineRowID) -> Bool {
     guard let collectionView, layout.count == ids.count, let index = indexByID[id] else { return false }

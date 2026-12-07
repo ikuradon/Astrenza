@@ -67,4 +67,14 @@ protocol TimelineSource: AnyObject {
   var readingAnchor: TimelineAnchor? { get set }
   /// The list applied the scroll request `id` (same UI update as its batch).
   func didApplyScroll(_ id: Int)
+
+  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new").
+  var newPostsCount: Int { get }
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N more").
+  var waitingLateCount: Int { get }
+  func acknowledgeNewPosts()
+  /// The user asks to see what waits (the indicator's tap): every waiting late change applies in the next batch.
+  func showWaitingChanges()
+  /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
+  func refresh()
 }

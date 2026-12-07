@@ -44,6 +44,8 @@ final class CollectionTimelineController: UIViewController {
   /// for the end of the momentum like growth (`CollectionTimelineController+Hold`). Until then the cells keep
   /// the previous size and every row keeps its height.
   var heldRebuild: RowHeightCache.Key?
+  /// Pull-to-refresh's placeholder (`CollectionTimelineController+Refresh`).
+  var refreshPlaceholder: TimelineRefreshPlaceholder?
 
   init(
     source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -94,6 +96,7 @@ final class CollectionTimelineController: UIViewController {
     applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
     source.growthHold = self
     observeRestoreRequests()
+    installRefreshPlaceholder()
     startMeasuringAhead()
   }
 
@@ -113,6 +116,7 @@ final class CollectionTimelineController: UIViewController {
     }
     applyPendingRestore()
     ensureMeasured()
+    layoutRefreshPlaceholder()
   }
 
   override func viewIsAppearing(_ animated: Bool) {

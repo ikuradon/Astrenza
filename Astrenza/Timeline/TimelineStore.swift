@@ -17,6 +17,9 @@ final class TimelineStore: TimelineSource {
   private(set) var rows: [TimelineRowModel]
   /// New posts inserted above the reading position and not acknowledged yet ("N new" pill).
   private(set) var newPostsCount = 0
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N more"). Written only
+  /// by `TimelineStore+LateChanges`.
+  var waitingLateCount = 0
   /// Current reading position, reported by the list implementation.
   var readingAnchor: TimelineAnchor?
   /// Anchor to restore before the first frame (relaunch, or a setup jump). Cleared by `didRestore()`.
@@ -58,6 +61,13 @@ final class TimelineStore: TimelineSource {
   /// applied) are dimmed when they are inserted.
   @ObservationIgnored private var mutedAuthors: Set<Int> = []
   @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
+  /// Late inserts and removals (R11) waiting for their position to leave the screen, in arrival order, the user's
+  /// request to show them (indicator tap, pull-to-refresh), and their log (`TimelineStore+LateChanges`).
+  @ObservationIgnored var waitingLate: [WaitingLateChange] = []
+  @ObservationIgnored var showsWaitingRequested = false
+  @ObservationIgnored var lateLog = LateChangeLog()
+  /// Source of late inserts: a stream of its own (id prefix `l`), so other draws stay the same.
+  @ObservationIgnored private var lateInserts: SyntheticEventFactory
   /// Changes the list holds, in the order they were held (`TimelineStore+GrowthHold`).
   @ObservationIgnored var heldGrowth: [HeldGrowth] = []
   @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
@@ -83,6 +93,7 @@ final class TimelineStore: TimelineSource {
     self.resolvesEnabled = resolvesEnabled
     self.timeline = SyntheticTimeline(seed: seed, count: eventCount)
     self.coalescer = ResolveCoalescer(mode: coalescing)
+    self.lateInserts = SyntheticEventFactory(seed: seed, idPrefix: "l", authors: timeline.authors)
     self.currentTime = CACurrentMediaTime()
     self.rows = []
     self.rows = makeModels(timeline.events)
@@ -225,7 +236,7 @@ final class TimelineStore: TimelineSource {
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
     // Released growth was due earlier than anything offered now: it applies first, in hold order.
     let due = releasedResolves + dueResolves(now: now)
-    let mutations = releasedMutations + dueMutations()
+    let mutations = releasedMutations + dueMutations() + releaseLateChanges(now: now)
     let scrolls = queuedScrolls
     queuedScrolls.removeAll()
     guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }
@@ -260,6 +271,10 @@ final class TimelineStore: TimelineSource {
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
     for queued in queuedMutations {
+      if queued.mutation.latePosition != nil {
+        waitLate(queued.mutation, request: queued.request)
+        continue
+      }
       if case .insertAtTop(let count) = queued.mutation { newPostsCount += count }
       if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
@@ -310,6 +325,23 @@ final class TimelineStore: TimelineSource {
       }
     case .growth(let id, let points):
       apply(.unclampedGrowth(points: points), to: id, &builder)
+    case .insertLate, .removeLate:
+      applyLate(mutation, &builder)
+    }
+  }
+
+  /// A late insert below its row, or a late removal (rule R11 decided that it applies now).
+  private func applyLate(_ mutation: TimelineMutation, _ builder: inout BatchBuilder) {
+    guard let row = mutation.latePosition?.rowID, let index = indexByID[row] else { return }
+    if case .insertLate(_, let count) = mutation {
+      let models = makeModels(lateInserts.makeEvents(count: count))
+      rows.insert(contentsOf: models, at: index + 1)
+      register(models, &builder)
+    } else {
+      rows.remove(at: index)
+      (modelsByID[row], eventsByID[row]) = (nil, nil)
+      builder.removed.append(row)
+      rebuildIndex()
     }
   }
 
@@ -339,30 +371,6 @@ final class TimelineStore: TimelineSource {
       modelsByID[model.id] = model
       indexByID[model.id] = index
     }
-  }
-
-  // MARK: Persistence
-
-  private var anchorDefaultsKey: String { "timeline.readingAnchor.\(persistenceScope).\(seed)" }
-
-  func persistReadingAnchor(to defaults: UserDefaults = .standard) {
-    guard let readingAnchor, let data = try? JSONEncoder().encode(readingAnchor) else { return }
-    defaults.set(data, forKey: anchorDefaultsKey)
-  }
-
-  func loadPersistedAnchor(from defaults: UserDefaults = .standard) -> TimelineAnchor? {
-    guard let data = defaults.data(forKey: anchorDefaultsKey) else { return nil }
-    return try? JSONDecoder().decode(TimelineAnchor.self, from: data)
-  }
-
-  /// FNV-1a, stable across launches (unlike `Hasher`).
-  private static func stableHash(_ string: String) -> UInt64 {
-    var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-    for byte in string.utf8 {
-      hash ^= UInt64(byte)
-      hash = hash &* 0x0000_0100_0000_01B3
-    }
-    return hash
   }
 }
 

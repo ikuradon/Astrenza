@@ -19,4 +19,33 @@ enum TimelineMutation: Hashable, Sendable {
   case muteAuthor(authorID: Int)
   /// Scenario-injected unclamped growth.
   case growth(TimelineRowID, points: Double)
+  /// A late insert (decision 0002, R11): `count` posts arriving right below `after` (a multi-relay merge, a
+  /// backfill overlapping the list). Waits while that position is on screen (`TimelineStore+LateChanges`).
+  case insertLate(after: TimelineRowID, count: Int)
+  /// A late removal (R11): a deletion or a late mute verdict on a post in the list. Waits while the row is on
+  /// screen.
+  case removeLate(TimelineRowID)
+
+  /// Where a late insert or removal lands (`nil` for every other mutation).
+  var latePosition: TimelineLatePosition? {
+    switch self {
+    case .insertLate(let after, _): .below(after)
+    case .removeLate(let id): .row(id)
+    case .insertAtTop, .loadGap, .expand, .muteAuthor, .growth: nil
+    }
+  }
+}
+
+/// The position of a late insert or removal (R11), which the list judges on or off screen.
+enum TimelineLatePosition: Hashable, Sendable {
+  /// The boundary right below a row (a late insert).
+  case below(TimelineRowID)
+  /// A row (a late removal).
+  case row(TimelineRowID)
+
+  var rowID: TimelineRowID {
+    switch self {
+    case .below(let id), .row(let id): id
+    }
+  }
 }
