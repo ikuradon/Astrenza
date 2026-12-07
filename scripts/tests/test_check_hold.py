@@ -57,14 +57,33 @@ def green_fling():
             "hold": hold}
 
 
-def applied_log():
-    return [{"batch": 3, "frame": RELEASE, "step": 7, "sample": RELEASE, "inserted": [], "removed": [],
+def applied_log(phase=None):
+    """The seed's workload log: the release's batch, logged at the release's sample and update."""
+    hold = (phase or {}).get("hold")
+    releases = hold.get("releases") if isinstance(hold, dict) else None
+    release = releases[0] if isinstance(releases, list) and releases and isinstance(releases[0], dict) else {}
+    at = release.get("sample", RELEASE)
+    return [{"batch": 3, "frame": at, "step": 7, "sample": at, "inserted": [], "removed": [],
              "heightChanges": {"e00001": 40, "e00005": 25}, "scroll": 0, "requests": [EXERCISE_REQUEST]}]
 
 
-def problems(phase, applied=None):
+def requested_log():
+    """The seed's requested mutations: the hold exercise of step 7 and an unrelated growth of step 6."""
+    return [{"step": 6, "offset": 0.2, "kind": "growth", "rowID": "e00002", "points": 40, "request": 10},
+            {"step": 7, "offset": 0.4, "kind": "holdExercise", "rowID": "e00001", "points": 40,
+             "request": EXERCISE_REQUEST}]
+
+
+DEFAULT = object()
+
+
+def problems(phase, applied=DEFAULT, requested=DEFAULT):
+    """check_hold's problems with the seed's workload log and requested mutations (by default the ones that
+    match the phase's release; pass None to leave one out)."""
     found = []
-    hold_module.check_hold(phase, "seed 1 step 7 [fling]", found, applied)
+    hold_module.check_hold(phase, "seed 1 step 7 [fling]", found,
+                           applied_log(phase) if applied is DEFAULT else applied,
+                           requested_log() if requested is DEFAULT else requested)
     return found
 
 
@@ -92,7 +111,6 @@ class CheckHoldTests(unittest.TestCase):
 
     def test_green_fling_passes(self):
         self.assertEqual(problems(green_fling()), [])
-        self.assertEqual(problems(green_fling(), applied_log()), [])
 
     def test_touch_release_with_a_touch_passes(self):
         phase = green_fling()
@@ -230,6 +248,21 @@ class CheckHoldTests(unittest.TestCase):
         phase = green_fling()
         self.assertTrue(problems(phase, []), "batch missing from the workload log: accepted")
         log = applied_log()
+        log[0]["step"] = 6
+        self.assertTrue(problems(green_fling(), log), "batch logged in another step: accepted")
+        log = applied_log()
+        log[0]["requests"] = []
+        self.assertTrue(problems(green_fling(), log), "logged batch without the exercise request: accepted")
+        log = applied_log()
+        log[0]["heightChanges"]["e00007"] = 10
+        self.assertTrue(problems(green_fling(), log), "logged batch with a row the release batch lacks: accepted")
+        log = applied_log()
+        log[0]["heightChanges"]["e00001"] = 4
+        self.assertTrue(any("logged with 4" in problem for problem in problems(green_fling(), log)),
+                        "logged growth other than the announced points: accepted")
+        log = applied_log() + applied_log()
+        self.assertTrue(problems(green_fling(), log), "the batch logged twice: accepted")
+        log = applied_log()
         log[0]["sample"] = 8
         self.assertTrue(problems(green_fling(), log), "batch logged at another sample: accepted")
         log = applied_log()
@@ -274,6 +307,70 @@ class CheckHoldTests(unittest.TestCase):
     def test_samples_are_required(self):
         self.fails(lambda phase: phase.pop("samples"), "no dumped samples")
         self.fails(lambda phase: phase.update(sampleCount=15), "sample count differs from the dump")
+
+    # Second review (R2-1): the workload log and the requested exercise are required, and the exercise row is
+    # observed growing at its release.
+
+    def test_replay_a_missing_log_and_unknown_batch_fails(self):
+        """A: no workload log and the release's batch renumbered 999999."""
+        def renumbered(phase):
+            phase["hold"]["releases"][0]["batch"]["sequence"] = 999999
+        phase = green_fling()
+        renumbered(phase)
+        for applied in (None, {}, "log", [1]):
+            found = problems(phase, applied)
+            self.assertTrue(any("no workload log" in problem for problem in found), f"{applied!r}: {found}")
+        self.assertTrue(any("no workload log" in problem for problem in problems(green_fling(), None)))
+        self.fails(renumbered, "batch 999999 against the log", "not exactly one entry of the workload log")
+
+    def test_replay_b_exercise_not_requested_fails(self):
+        """B: no holdExercise request in the seed's requested mutations."""
+        without = [entry for entry in requested_log() if entry["kind"] != "holdExercise"]
+        found = problems(green_fling(), requested=without)
+        self.assertTrue(any("not exactly one holdExercise request" in problem for problem in found), found)
+        found = problems(green_fling(), requested=None)
+        self.assertTrue(any("no requested mutations" in problem for problem in found), found)
+
+    def test_exercise_must_match_its_request(self):
+        def requested(**change):
+            entries = requested_log()
+            entries[1].update(change)
+            return entries
+        for change in ({"points": 35}, {"rowID": "e00009"}, {"request": 12}, {"step": 6}, {"kind": "growth"}):
+            found = problems(green_fling(), requested=requested(**change))
+            self.assertTrue(any("holdExercise request" in problem for problem in found), f"{change}: {found}")
+        twice = requested_log() + [requested_log()[1]]
+        self.assertTrue(problems(green_fling(), requested=twice), "the exercise requested twice: accepted")
+
+    def test_replay_c_exercise_row_not_in_the_samples_fails(self):
+        """C: the exercise row deleted from every sample (and, separately, from one of the two samples)."""
+        def without_row(indices):
+            def change(phase):
+                for index in indices(phase):
+                    phase["samples"][index]["rows"] = [entry for entry in phase["samples"][index]["rows"]
+                                                       if entry["rowID"]["rawValue"] != "e00001"]
+            return change
+        self.fails(without_row(lambda phase: range(len(phase["samples"]))), "exercise row in no sample",
+                   "is not seen once")
+        self.fails(without_row(lambda phase: [RELEASE - 1]), "exercise row not in the sample before", "not seen once")
+        self.fails(without_row(lambda phase: [RELEASE]), "exercise row not in the release sample", "not seen once")
+
+    def test_exercise_row_must_grow_at_its_release(self):
+        """Control E: the exercise row present but never growing."""
+        def flat(phase):
+            for entry in phase["samples"]:
+                entry["rows"][1]["height"] = 100
+        self.fails(flat, "exercise row never grows", "the exercise row e00001 grew 0.000")
+
+    def test_touch_release_at_sample_zero_needs_a_touch(self):
+        def change(phase):
+            move_release(phase, 0, "touch")
+            phase["hold"]["exercise"]["release"] = 0
+        self.fails(change, "touch release at sample 0 without a touch", "without a touch")
+        phase = green_fling()
+        change(phase)
+        phase["samples"][0]["touching"] = True
+        self.assertFalse(any("without a touch" in problem for problem in problems(phase)))
 
     def test_fixture_is_not_mutated(self):
         phase = green_fling()

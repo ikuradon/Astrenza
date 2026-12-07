@@ -1,8 +1,10 @@
 """Momentum hold evidence of a fling phase (plan 4.5 c), for the strict candidate gate.
 
-`check_hold(phase, step, problems, applied=None)` appends to `problems` every reason the phase's hold
-evidence is not a green result. It re-derives the verdict from the report instead of trusting the phase
-status or the counters:
+`check_hold(phase, step, problems, applied, requested)` appends to `problems` every reason the phase's hold
+evidence is not a green result; `applied` and `requested` are the seed's workload log (`appliedMutations`)
+and requested mutations (`requestedMutations`), both required (missing or not a list is a problem, never a
+skipped check). It re-derives the verdict from the report instead of trusting the phase status or the
+counters:
 
 - every fling phase carries `hold` with the counters (`held`, `released`, `releasedWhileDecelerating`,
   `pendingAtEnd`), the per-release lists (`releaseSamples`, `releaseReasons`), every held item (`items`:
@@ -15,16 +17,23 @@ status or the counters:
   releases taken while the list decelerated with no finger on it; the hold was exercised (held > 0), nothing
   was released while decelerating or still held at the closure, and every wait succeeded;
 - every release is `stopped` (the list neither decelerated nor was touched when it released) or `touch` (a
-  finger was on the list, and a dumped sample at or just before the release shows the touch);
+  finger was on the list, and a dumped sample at or just before the release shows the touch; at sample 0,
+  that sample);
 - every release is presented by a judged sample of the same UI update, followed by at least
   `SAMPLES_AFTER_RELEASE` samples; that sample's changed rows and applied requests contain the release's rows
-  and requests, and so does the applying batch (also against the seed's `appliedMutations`, when given);
-  a released row seen once in the samples before and at the release grew by at least its announced points;
+  and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged
+  in this step at the release's sample and update, with the batch's rows and requests, and for every
+  released row the logged height change is the sum of the points announced for it (an expand: none);
+- a released row seen once in the samples before and at the release grew by at least its announced points
+  (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
+  checked through the batch and the workload log only);
 - after a `stopped` release the top anchor travels at most `STOPPED_TRAVEL` points in total, reconciled
   across anchor handoffs by the position of the previous anchor row (or the new one) in both samples; a
   handoff that cannot be reconciled is a problem;
-- the hold exercise (a tagged growth of a visible row) is one of the held items and was applied by a
-  specific release whose sample presents its request;
+- the hold exercise (a tagged growth of a visible row) is exactly one `holdExercise` entry of the step's
+  requested mutations (same request, row and points), one of the held items, and applied by a specific
+  release whose sample presents its request; the exercise row is seen once in the sample before that
+  release and once in the release sample, and grows there by at least the points announced for it;
 - every number used is finite.
 
 Phases of other kinds are not checked.
@@ -261,16 +270,16 @@ def check_presentation(release, position, items, samples, step, problems):
     if not isinstance(batch, dict) or not is_count(batch.get("sequence")) or not rows <= set(batch.get("rows") or []) \
             or not requests <= set(batch.get("requests") or []):
         problems.append(f"{step} hold: release {position} has no batch that applied its rows and requests")
-    if index > 0 and release.get("reason") == "touch" \
-            and not any(samples[at].get("touching") is True for at in (index - 1, index)):
+    if release.get("reason") == "touch" \
+            and not any(samples[at].get("touching") is True for at in (index - 1, index) if at >= 0):
         problems.append(f"{step} hold: touch release {position} at sample {index} without a touch in the samples")
     if index > 0:
         check_observed_growth(release, position, items, samples[index - 1], sample, step, problems)
     return True
 
 
-def check_observed_growth(release, position, items, before, after, step, problems):
-    """A released row seen once in both samples grew by at least the points announced for it."""
+def announced_growth(release, items):
+    """Points announced per released row: the sum over its items (None when one of them is an expand)."""
     announced = {}
     for number in item_numbers(release):
         if number not in items:
@@ -278,7 +287,12 @@ def check_observed_growth(release, position, items, before, after, step, problem
         points = items[number].get("points")
         row = items[number]["row"]
         announced[row] = None if points is None or announced.get(row, 0) is None else announced.get(row, 0) + points
-    for row, points in announced.items():
+    return announced
+
+
+def check_observed_growth(release, position, items, before, after, step, problems):
+    """A released row seen once in both samples grew by at least the points announced for it."""
+    for row, points in announced_growth(release, items).items():
         first, second = row_entry(before, row), row_entry(after, row)
         if points is None or points <= 0 or first is None or second is None:
             continue
@@ -288,28 +302,77 @@ def check_observed_growth(release, position, items, before, after, step, problem
                             f"announced {points:.3f}")
 
 
-def check_applied(release, position, applied, step, problems):
-    """The applying batch in the seed's workload log (`appliedMutations`)."""
+def check_applied(release, position, items, applied, phase_step, step, problems):
+    """The applying batch: exactly one entry of the seed's workload log (`appliedMutations`), logged in this
+    step at the release's sample and update, with the batch's rows and requests and, for every released row,
+    the announced growth."""
     batch = release.get("batch") or {}
     entries = [entry for entry in applied if entry.get("batch") == batch.get("sequence")]
-    if len(entries) != 1:
-        problems.append(f"{step} hold: release {position} batch {batch.get('sequence')} is not in the workload log")
+    if not is_count(batch.get("sequence")) or len(entries) != 1:
+        problems.append(f"{step} hold: release {position} batch {batch.get('sequence')} is not exactly one entry "
+                        f"of the workload log")
         return
     entry = entries[0]
-    if entry.get("sample") != release.get("sample") or entry.get("frame") != release.get("frame"):
-        problems.append(f"{step} hold: release {position} batch was logged at sample {entry.get('sample')} update "
-                        f"{entry.get('frame')}")
-    if not set(release.get("rows") or []) <= set(entry.get("heightChanges") or {}) \
-            or not set(release.get("requests") or []) <= set(entry.get("requests") or []):
+    if entry.get("step") != phase_step or entry.get("sample") != release.get("sample") \
+            or entry.get("frame") != release.get("frame"):
+        problems.append(f"{step} hold: release {position} batch was logged in step {entry.get('step')} at sample "
+                        f"{entry.get('sample')} update {entry.get('frame')}")
+    changes, requests = entry.get("heightChanges"), entry.get("requests")
+    if not isinstance(changes, dict) or not is_list_of(requests, is_count):
+        problems.append(f"{step} hold: release {position} batch has no height changes or requests in the workload "
+                        f"log")
+        return
+    if set(changes) != set(batch.get("rows") or []) or set(requests) != set(batch.get("requests") or []):
+        problems.append(f"{step} hold: release {position} batch rows {batch.get('rows')} and requests "
+                        f"{batch.get('requests')} differ from the workload log's {sorted(changes)} and {requests}")
+    if not set(release.get("rows") or []) <= set(changes) \
+            or not set(release.get("requests") or []) <= set(requests):
         problems.append(f"{step} hold: release {position} batch in the workload log does not apply its items")
+        return
+    for row, points in announced_growth(release, items).items():
+        logged = changes.get(row)
+        if (points is None) != (logged is None) or (points is not None and (
+                not is_finite(logged) or abs(logged - points) > 1e-6)):
+            problems.append(f"{step} hold: release {position} row {row} was logged with {logged} pt, announced "
+                            f"{points}")
 
 
-def check_exercise(hold, items, releases, samples, step, problems):
-    """The hold exercise: a held tagged growth applied by one specific release."""
+def check_exercise_request(exercise, requested, phase_step, step, problems):
+    """The exercise is exactly one `holdExercise` request of this step (request, row and points)."""
+    matches = [entry for entry in requested if isinstance(entry, dict) and entry.get("step") == phase_step
+               and entry.get("kind") == "holdExercise" and entry.get("request") == exercise.get("request")
+               and entry.get("rowID") == exercise.get("row") and is_finite(entry.get("points"))
+               and is_finite(exercise.get("points")) and abs(entry["points"] - exercise["points"]) <= 1e-9]
+    if len(matches) != 1:
+        problems.append(f"{step} hold: the exercise {exercise} is not exactly one holdExercise request of step "
+                        f"{phase_step} ({len(matches)} match)")
+
+
+def check_exercise_growth(exercise, release, items, samples, step, problems):
+    """The exercise row is seen once in the sample before the release and once in the release sample, and
+    grows there by at least the points announced for it."""
+    index, row = release.get("sample"), exercise["row"]
+    if not is_count(index) or index == 0 or index >= len(samples):
+        problems.append(f"{step} hold: the exercise release at sample {index} has no sample before it")
+        return
+    before, after = row_entry(samples[index - 1], row), row_entry(samples[index], row)
+    if before is None or after is None:
+        problems.append(f"{step} hold: the exercise row {row} is not seen once in samples {index - 1} and {index}")
+        return
+    points = announced_growth(release, items).get(row)
+    grown = after["height"] - before["height"]
+    if points is None or grown < points - HEIGHT_TOLERANCE:
+        problems.append(f"{step} hold: the exercise row {row} grew {grown:.3f} pt at its release, announced {points}")
+
+
+def check_exercise(hold, items, releases, samples, requested, phase_step, step, problems):
+    """The hold exercise: a requested, held tagged growth applied by one specific release and observed."""
     exercise = hold["exercise"]
     if not isinstance(exercise, dict):
         problems.append(f"{step} hold: no hold exercise")
         return
+    if requested is not None:
+        check_exercise_request(exercise, requested, phase_step, step, problems)
     number, position = exercise.get("item"), exercise.get("release")
     item = items.get(number) if is_count(number) else None
     if item is None or item.get("request") != exercise.get("request") or item.get("row") != exercise.get("row") \
@@ -324,13 +387,22 @@ def check_exercise(hold, items, releases, samples, step, problems):
     if not is_count(index) or index >= len(samples) \
             or exercise["request"] not in (samples[index].get("appliedRequests") or []):
         problems.append(f"{step} hold: the exercise request {exercise['request']} is not presented by its release")
+        return
+    check_exercise_growth(exercise, releases[position], items, samples, step, problems)
 
 
-def check_hold(phase, step, problems, applied=None):
-    """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`. `applied`:
-    the seed's `appliedMutations`, when the caller has them."""
+def check_hold(phase, step, problems, applied=None, requested=None):
+    """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`. `applied` and
+    `requested`: the seed's `appliedMutations` and `requestedMutations`; each is required, and a missing one
+    (or one that is not a list of entries) is a problem."""
     if phase.get("kind") != "fling":
         return
+    if not is_list_of(applied, lambda entry: isinstance(entry, dict)):
+        problems.append(f"{step} hold: no workload log (appliedMutations) to check the releases against")
+        applied = None
+    if not is_list_of(requested, lambda entry: isinstance(entry, dict)):
+        problems.append(f"{step} hold: no requested mutations to check the hold exercise against")
+        requested = None
     hold = phase.get("hold")
     if not isinstance(hold, dict) or any(field not in hold for field in HOLD_FIELDS):
         problems.append(f"{step} has no hold evidence")
@@ -366,7 +438,7 @@ def check_hold(phase, step, problems, applied=None):
         if not check_presentation(release, position, items, samples, step, problems):
             continue
         if applied is not None:
-            check_applied(release, position, applied, step, problems)
+            check_applied(release, position, items, applied, phase.get("stepIndex"), step, problems)
         if release.get("reason") == "stopped":
             travel, unreconciled = anchor_travel_after(samples, release["sample"])
             if unreconciled is not None:
@@ -375,4 +447,4 @@ def check_hold(phase, step, problems, applied=None):
             if travel > STOPPED_TRAVEL:
                 problems.append(f"{step} hold: the top anchor travelled {travel:.3f} pt after the release at sample "
                                 f"{release['sample']} (released while the list still moved)")
-    check_exercise(hold, items, releases, samples, step, problems)
+    check_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)
