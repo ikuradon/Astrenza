@@ -144,6 +144,10 @@ public struct RequestConfig: Hashable, Sendable {
   /// First step of the rate ladder when the relay gives no delay.
   public var rateBase: Interval = .seconds(1)
   public var rateCap: Interval = .seconds(60)
+  /// Concurrency refusals ("too many subscriptions") one subscription may get before it ends: each one lowers the cap
+  /// and waits longer (rate base, doubling, up to the rate cap), so a relay that refuses even one subscription is not
+  /// asked forever. Five sends cover a busy relay freeing a slot within about 15 s.
+  public var concurrencyRefusalLimit = 5
   /// Prefix of the subscription ids this machine generates.
   public var subscriptionPrefix = "rc-"
 

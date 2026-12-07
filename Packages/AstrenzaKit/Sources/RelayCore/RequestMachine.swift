@@ -24,6 +24,7 @@ public struct RequestMachine: Hashable, Sendable {
     var eoseReceived = false
     var answered = false
     var authReplayed = false
+    var concurrencyRefusals = 0
   }
 
   struct Request: Hashable, Sendable {

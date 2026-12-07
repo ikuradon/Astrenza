@@ -15,7 +15,7 @@ extension RequestMachine {
       end(id, .counted(result), &commands)
     case .ok(let eventID, let accepted, let reason):
       receivedOK(eventID, accepted: accepted, reason: reason, now: now, &commands)
-    case .notice(let text): receivedNotice(text, &commands)
+    case .notice(let text): receivedNotice(text, now: now, &commands)
     case .auth, .negMsg, .negErr: break  // AUTH goes to the AUTH machine; NIP-77 arrives in M2c.
     }
   }
@@ -87,9 +87,7 @@ extension RequestMachine {
       subscriptions[id]?.phase = .queued(notBefore: now + delay)
     default:
       if RefusalText.isTooManySubscriptions(reason.raw) {
-        // Sent again under the lowered cap, after a short pause in case the cap was already at its floor.
-        lowerConcurrencyCap(to: activeBefore - 1, &commands)
-        subscriptions[id]?.phase = .queued(notBefore: now + config.rateBase)
+        concurrencyRefused(id, activeBefore: activeBefore, endAs: .closed(reason), now: now, &commands)
       } else {
         commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
         learnRefusal(of: subscription, reason: reason.raw, &commands)
@@ -125,17 +123,16 @@ extension RequestMachine {
   /// Every NOTICE is surfaced. One that says we have too many subscriptions lowers the cap; one that names an
   /// unanswered request we sent (by subscription id, or an unknown or unsupported message type while a COUNT or
   /// NEG request waits) ends that request as refused instead of waiting for its timeout.
-  private mutating func receivedNotice(_ text: String, _ commands: inout [RequestCommand]) {
+  private mutating func receivedNotice(_ text: String, now: Instant, _ commands: inout [RequestCommand]) {
     commands.append(.diagnostic(.notice(text)))
     let waiting = subscriptions.values.filter { $0.phase == .active && !$0.answered }.sorted {
       $0.sequence > $1.sequence
     }
     if RefusalText.isTooManySubscriptions(text), let newest = waiting.first {
       let activeBefore = activeCount
-      commands.append(.send(.close(subscriptionID: newest.id)))
-      commands.append(.cancel(.eoseIdle(subscriptionID: newest.id)))
+      closeIfActive(newest.id, &commands)
       subscriptions[newest.id]?.phase = .queued(notBefore: nil)
-      lowerConcurrencyCap(to: activeBefore - 1, &commands)
+      concurrencyRefused(newest.id, activeBefore: activeBefore, endAs: .refused(text), now: now, &commands)
       return
     }
     let tokens = RefusalText.tokens(text)
@@ -158,9 +155,11 @@ extension RequestMachine {
 
 /// Reading relay refusal texts. Relays word these freely, so the checks look for the usual phrasings.
 enum RefusalText {
+  /// Only subscription or concurrent-REQ wording: "too many filters", "too many requests" (a rate) and a bare "REQ"
+  /// are other refusals.
   static func isTooManySubscriptions(_ text: String) -> Bool {
     let text = text.lowercased()
-    let tooMany = text.contains("too many") && ["sub", "req", "concurrent", "filter"].contains { text.contains($0) }
+    let tooMany = text.contains("too many") && ["subscription", "concurrent"].contains { text.contains($0) }
     return tooMany || text.contains("max_subscriptions") || text.contains("maximum subscriptions")
       || text.contains("subscription limit")
   }

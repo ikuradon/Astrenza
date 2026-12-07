@@ -12,6 +12,23 @@ extension RequestMachine {
     commands.append(.persistLearned(learned))
   }
 
+  /// A subscription refused for concurrency (CLOSED or NOTICE; its slot is already free): lower the cap, and send it
+  /// again after a growing delay, or end it after `concurrencyRefusalLimit` refusals.
+  mutating func concurrencyRefused(
+    _ id: String, activeBefore: Int, endAs ending: ChunkEnd, now: Instant, _ commands: inout [RequestCommand]
+  ) {
+    lowerConcurrencyCap(to: activeBefore - 1, &commands)
+    let refusals = (subscriptions[id]?.concurrencyRefusals ?? 0) + 1
+    guard refusals < config.concurrencyRefusalLimit else {
+      commands.append(.diagnostic(.closed(subscriptionID: id, RelayReason("concurrency refused \(refusals) times"))))
+      end(id, ending, &commands)
+      return
+    }
+    subscriptions[id]?.concurrencyRefusals = refusals
+    let delay = min(config.rateCap, config.rateBase * (Int64(1) << Int64(min(refusals - 1, 20))))
+    subscriptions[id]?.phase = .queued(notBefore: now + delay)
+  }
+
   /// The delay before the next message of this type: the relay's delay when it gave one, never less than the ladder
   /// step; the ladder grows with each refusal. No delay from the relay is not permission to retry at once. Every
   /// message of the type waits it out, queued or submitted later (NIP-01 `rate-limited`).
