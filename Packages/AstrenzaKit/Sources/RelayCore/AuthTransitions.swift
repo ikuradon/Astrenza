@@ -13,6 +13,8 @@ extension AuthMachine {
     }
     challenge = nil
     connection += 1
+    attemptsOnConnection = 0
+    signingDeadline = nil
     // An open question stays open, but its answer is now only remembered.
     if phase != .cannotServe { phase = .idle }
     return []
@@ -141,6 +143,16 @@ extension AuthMachine {
       phase = .awaitingChallenge
       return []
     }
+    if let signingDeadline, now >= signingDeadline {
+      phase = .failed
+      return [.fail("AUTH timed out")]
+    }
+    guard attemptsOnConnection < maxSigningAttempts else {
+      phase = .failed
+      return [.fail("AUTH re-signed too often on this connection")]
+    }
+    attemptsOnConnection += 1
+    if signingDeadline == nil { signingDeadline = now + signingTimeout }
     attempts += 1
     let createdAt =
       if let wallClock { wallClock.unix + (now - wallClock.at).milliseconds / 1000 } else { now.milliseconds / 1000 }

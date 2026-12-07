@@ -27,12 +27,16 @@ public struct AuthContext: Hashable, Sendable {
 public struct AuthConfig: Hashable, Sendable {
   /// For a challenge or the relay's OK.
   public var timeout: Interval
-  /// For the signer (a remote signer may need the user's approval).
+  /// For the signer (a remote signer may need the user's approval): one deadline per connection, from the first
+  /// signing start; a rotating challenge does not move it.
   public var signingTimeout: Interval
+  /// Signing attempts per connection (the first one and the re-signs for new challenges).
+  public var maxSigningAttempts: Int
 
-  public init(timeout: Interval = .seconds(30), signingTimeout: Interval = .seconds(120)) {
+  public init(timeout: Interval = .seconds(30), signingTimeout: Interval = .seconds(120), maxSigningAttempts: Int = 3) {
     self.timeout = timeout
     self.signingTimeout = signingTimeout
+    self.maxSigningAttempts = maxSigningAttempts
   }
 }
 
@@ -118,7 +122,9 @@ public struct AuthPrompt: Hashable, Sendable {
 /// - Signing is a command: the signer lives outside RelayCore. Every signing attempt has an id bound to the current
 ///   connection (`AuthAttempt`); a new challenge while signing starts a new attempt. A signed event is sent only for
 ///   the pending attempt and only if it is exactly the pending template; a signer failure counts only for the pending
-///   attempt. Signing has its own, longer timeout (remote and biometric signers can take a while). The template's
+///   attempt. Signing has its own, longer timeout (remote and biometric signers can take a while): one deadline per
+///   connection from the first signing start, which a rotating challenge may re-sign within but never moves, and at
+///   most `maxSigningAttempts` attempts per connection; either limit fails the round and latches. The template's
 ///   `created_at` is the wall time the shell passes with its inputs (`unixTime`), carried forward on the monotonic
 ///   clock.
 /// - The context (own relays, remembered answers, a signer) can change during the session (`updateContext`). One
@@ -193,14 +199,19 @@ public struct AuthMachine: Hashable, Sendable {
   /// The connection generation: it grows on every disconnect.
   public internal(set) var connection = 0
   var attempts = 0
+  /// Signing attempts on this connection, and when signing must be done by.
+  var attemptsOnConnection = 0
+  var signingDeadline: Instant?
   var timeoutScheduled = false
   /// The last wall time the shell passed, and when.
   var wallClock: WallClock?
   var now = Instant.zero
   /// How long AUTH may wait for a challenge or the relay's OK before the held messages end.
   public var timeout: Interval
-  /// How long AUTH may wait for the signer.
+  /// How long AUTH may wait for the signer, in all, per connection.
   public var signingTimeout: Interval
+  /// Signing attempts per connection.
+  public var maxSigningAttempts: Int
 
   public init(relay: RelayURL, account: PublicKey? = nil, context: AuthContext, config: AuthConfig = AuthConfig()) {
     self.relay = relay
@@ -208,6 +219,7 @@ public struct AuthMachine: Hashable, Sendable {
     self.context = context
     timeout = config.timeout
     signingTimeout = config.signingTimeout
+    maxSigningAttempts = config.maxSigningAttempts
   }
 
   var permission: AuthAnswer? {
@@ -231,8 +243,8 @@ public struct AuthMachine: Hashable, Sendable {
     var commands = transition(input)
     if isWaiting, phase != before || !timeoutScheduled {
       timeoutScheduled = true
-      let wait = if case .signing = phase { signingTimeout } else { timeout }
-      commands.append(.scheduleTimeout(at: now + wait))
+      let deadline = if case .signing = phase, let signingDeadline { signingDeadline } else { now + timeout }
+      commands.append(.scheduleTimeout(at: deadline))
     } else if !isWaiting, timeoutScheduled {
       timeoutScheduled = false
       commands.append(.cancelTimeout)
