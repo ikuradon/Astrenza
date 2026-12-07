@@ -48,6 +48,8 @@ extension RequestMachine {
     }
     subscriptions[id]?.answered = true
     subscriptions[id]?.eoseReceived = true
+    // The relay served it: earlier concurrency refusals no longer count towards ending it.
+    subscriptions[id]?.concurrencyRefusals = 0
     commands.append(.cancel(.eoseIdle(subscriptionID: id)))
     resetRateLevel(subscription.operation.rawValue, &commands)
     shapesServed(subscription, &commands)
