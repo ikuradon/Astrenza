@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Prints a markdown summary of a local timeline gate run (`make gate-local`, `scripts/gate-local.sh`) for a
+pull request body: the commit, the simulator, every step's result, the result of every seed (probe and
+cold restore), the largest deviation of every phase over all seeds, and the strict checker's verdict.
+
+The strict verdict is computed here with the strict checker itself (`spike-report.py --strict-candidate`)
+from the candidate gate's reports, so the summary cannot disagree with it."""
+import argparse
+import glob
+import importlib.util
+import json
+import os
+import re
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spike-report.py")
+spec = importlib.util.spec_from_file_location("spike_report", SCRIPT)
+spike_report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(spike_report)
+
+# Lines a step's log may contain that the run should mention: the harness's setup detour (a report note) and
+# the fault test's repeated launch after a setup error (test output).
+LOG_MARKERS = ("launching again",)
+NOTE_MARKERS = ("setup: detour to",)
+
+
+def load_reports(directory):
+    reports = {}
+    for path in sorted(glob.glob(os.path.join(directory, "*.json"))):
+        if "diagnostics" in os.path.basename(path):
+            continue
+        with open(path) as handle:
+            reports[os.path.basename(path)] = json.load(handle)
+    return reports
+
+
+def describe_destination(destination, devices):
+    """`name, runtime` of the destination: from `simctl list devices -j` output for an `id=` destination,
+    else from its `name=` and `OS=` keys."""
+    keys = dict(part.split("=", 1) for part in destination.split(",") if "=" in part)
+    udid = keys.get("id")
+    if udid and devices:
+        for runtime, entries in devices.get("devices", {}).items():
+            for device in entries:
+                if device.get("udid") == udid:
+                    match = re.search(r"SimRuntime\.(\w+)-(\d+)-(\d+)", runtime)
+                    version = f"{match.group(1)} {match.group(2)}.{match.group(3)}" if match else runtime
+                    return f"{device.get('name')}, {version} simulator"
+    name = keys.get("name", "unknown device")
+    return f"{name}, iOS {keys['OS']} simulator" if "OS" in keys else f"{name} simulator"
+
+
+def number(value):
+    return f"{value:.3f}" if isinstance(value, (int, float)) else "n/a"
+
+
+def interactions(seed):
+    """Repeated attempts and hitch-window retries of the seed's drags and flings."""
+    phases = [phase for phase in seed.get("phases", []) if phase.get("kind") in ("drag", "fling")]
+    return sum(len(phase.get("attempts", [])) for phase in phases), sum(phase.get("hitchRetries") or 0 for phase in phases)
+
+
+def restore_by_seed(reports):
+    restores = {}
+    for report in reports.values():
+        if report.get("mode") != "restore":
+            continue
+        for seed in report.get("seeds", []):
+            phase = next((p for p in seed.get("phases", []) if p.get("kind") == "relaunchRestore"), None)
+            restores[seed.get("seed")] = (seed, phase)
+    return restores
+
+
+def seed_rows(probe, restores, seeds):
+    lines = ["| Seed | Probe | Max deviation (pt) | Repeated attempts | Inconclusive phases | Cold restore |",
+             "| ---: | --- | ---: | ---: | ---: | --- |"]
+    measured = {seed.get("seed"): seed for seed in (probe or {}).get("seeds", [])}
+    for number_ in seeds:
+        seed = measured.get(number_)
+        restored = restores.get(number_)
+        if restored and restored[1]:
+            restore = f"{restored[1].get('status')} {number(restored[1].get('maxDeviation'))} pt"
+        else:
+            restore = "missing"
+        if seed is None:
+            lines.append(f"| {number_} | missing | n/a | n/a | n/a | {restore} |")
+            continue
+        result = "pass" if seed.get("passed") else "**FAIL**"
+        if seed.get("setupError"):
+            result += f" (setup error: {seed['setupError']})"
+        repeated, _ = interactions(seed)
+        inconclusive = sum(1 for p in seed.get("phases", []) if p.get("status") == "inconclusive")
+        lines.append(f"| {number_} | {result} | {number(spike_report.max_deviation(seed))} | {repeated} | "
+                     f"{inconclusive} | {restore} |")
+    return lines
+
+
+def phase_rows(probe, restores):
+    """Largest deviation of every step over all seeds, with its status counts."""
+    steps = {}
+    for seed in (probe or {}).get("seeds", []):
+        for phase in seed.get("phases", []):
+            steps.setdefault((phase.get("stepIndex"), phase.get("kind")), []).append(phase)
+    for seed, phase in restores.values():
+        if phase:
+            steps.setdefault((phase.get("stepIndex"), "relaunchRestore (cold)"), []).append(phase)
+    lines = ["| Step | Phase | Max deviation (pt) | Passed | Inconclusive | Failed | Skipped |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"]
+    for (step, kind), phases in sorted(steps.items(), key=lambda item: (item[0][0] or 0, item[0][1] or "")):
+        deviations = [p.get("maxDeviation") for p in phases if isinstance(p.get("maxDeviation"), (int, float))]
+        count = lambda status: sum(1 for p in phases if p.get("status") == status and not p.get("skipped"))
+        skipped = sum(1 for p in phases if p.get("skipped"))
+        lines.append(f"| {step} | {kind} | {number(max(deviations) if deviations else None)} | {count('passed')} | "
+                     f"{count('inconclusive')} | {count('failed')} | {skipped} |")
+    return lines
+
+
+def markers(report_directories, log_directory):
+    found = []
+    for directory in report_directories:
+        for name, report in load_reports(directory).items():
+            for note in report.get("notes", []):
+                if any(marker in note for marker in NOTE_MARKERS):
+                    found.append(f"{name}: {note}")
+    for path in sorted(glob.glob(os.path.join(log_directory, "*.log"))) if log_directory else []:
+        with open(path, errors="replace") as handle:
+            for line in handle:
+                if any(marker in line for marker in LOG_MARKERS):
+                    found.append(f"{os.path.basename(path)}: {line.strip()}")
+    return list(dict.fromkeys(found))
+
+
+def read_steps(path):
+    steps = []
+    if path and os.path.exists(path):
+        with open(path) as handle:
+            for line in handle:
+                name, _, code = line.rstrip("\n").partition("\t")
+                if name:
+                    steps.append((name, int(code) if code.strip().lstrip("-").isdigit() else None))
+    return steps
+
+
+def summary(implementation, seeds_text, candidate_directory, commit, device, steps, report_directories=(),
+            log_directory=None):
+    seeds = spike_report.seed_list(seeds_text)
+    reports = load_reports(candidate_directory)
+    probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
+    restores = restore_by_seed(reports)
+    problems = spike_report.strict_candidate(implementation, seeds, list(reports.values()))
+    lines = ["## Local timeline gate", "",
+             f"- Commit: `{commit}`",
+             f"- Device: {device}",
+             f"- Candidate: `{implementation}`, seeds {seeds_text}, full scenario, then a cold restore per seed",
+             "- Interactions: an inconclusive drag or fling is repeated up to 3 times, failures never; no extra "
+             "hitch-window retries", ""]
+    if steps:
+        lines += ["| Step | Result |", "| --- | --- |"]
+        lines += [f"| {name} | {'pass' if code == 0 else f'**FAIL** (exit {code})'} |" for name, code in steps]
+        lines.append("")
+    verdict = "PASS" if not problems else "**FAIL**"
+    lines.append(f"Strict checker (`spike-report.py --strict-candidate {implementation} --seeds {seeds_text}`): "
+                 f"{verdict}")
+    lines += [f"- {problem}" for problem in problems[:20]]
+    if len(problems) > 20:
+        lines.append(f"- … {len(problems) - 20} more")
+    if probe is not None:
+        repeated = sum(interactions(seed)[0] for seed in probe.get("seeds", []))
+        hitch = sum(interactions(seed)[1] for seed in probe.get("seeds", []))
+        lines += ["", f"Repeated interaction attempts: {repeated} (hitch-window retries: {hitch}). "
+                  f"{spike_report.describe_stalls(spike_report.post_change_stalls(probe)).capitalize()}."]
+    lines += ["", "### Seeds", ""] + seed_rows(probe, restores, seeds)
+    lines += ["", "### Max deviation per phase (all seeds)", ""] + phase_rows(probe, restores)
+    found = markers([candidate_directory, *report_directories], log_directory)
+    lines += ["", "### Setup detours and repeated launches", ""]
+    lines += [f"- {line}" for line in found] if found else ["None."]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--implementation", default="collection")
+    parser.add_argument("--seeds", default="1-20")
+    parser.add_argument("--candidate", required=True, help="report directory of the candidate gate")
+    parser.add_argument("--reports", action="append", default=[], help="other report directories")
+    parser.add_argument("--logs", help="directory of the steps' logs")
+    parser.add_argument("--steps", help="tab-separated step name and exit code per line")
+    parser.add_argument("--commit", default="unknown")
+    parser.add_argument("--destination", default="")
+    parser.add_argument("--devices", help="`xcrun simctl list devices -j` output")
+    options = parser.parse_args(argv)
+    devices = None
+    if options.devices and os.path.exists(options.devices):
+        with open(options.devices) as handle:
+            devices = json.load(handle)
+    print(summary(options.implementation, options.seeds, options.candidate, options.commit,
+                  describe_destination(options.destination, devices), read_steps(options.steps),
+                  options.reports, options.logs), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
