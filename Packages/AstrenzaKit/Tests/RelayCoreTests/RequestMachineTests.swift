@@ -185,6 +185,14 @@ struct RequestMachineTests {
       RequestHarness.finished(named)[RequestID("a")] == RequestOutcome(ends: [.refused("ERROR: bad filter in rc-f1")]))
   }
 
+  @Test func aNoticeNamingARequestBeforeAColonEndsIt() {
+    var harness = RequestHarness()
+    harness.send(Self.fetch("a"))
+    let named = harness.receive(.notice("ERROR on rc-f1: bad filter"))
+    #expect(
+      RequestHarness.finished(named)[RequestID("a")] == RequestOutcome(ends: [.refused("ERROR on rc-f1: bad filter")]))
+  }
+
   @Test func aNoticeAboutAnUnknownMessageEndsTheWaitingCount() {
     var harness = RequestHarness()
     harness.send(Self.fetch("plain"))

@@ -186,12 +186,13 @@ enum RefusalText {
     return nil
   }
 
-  /// Words of a text, splitting on characters that never occur in our subscription ids.
+  /// Words of a text, splitting on characters that never occur in our subscription ids (`:` included, so
+  /// "on rc-f1: bad filter" names rc-f1).
   static func tokens(_ text: String) -> Set<String> {
     let separators = text.unicodeScalars.map { scalar -> Character in
       let allowed =
         ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar) || scalar == "-"
-        || scalar == "_" || scalar == ":"
+        || scalar == "_"
       return allowed ? Character(scalar) : " "
     }
     return Set(String(separators).split(separator: " ").map(String.init))
