@@ -64,7 +64,7 @@ public enum PagerStatus: Hashable, Sendable {
 /// - When the boundary second is `since` itself, the follow-up drops `since`: the boundary page again without it, and
 ///   if that brings only the boundary second, one older event (below `since`) proves the second was cut.
 /// - Known limit (decision 0002): a silent cap never observed on the relay, cutting a second that is the oldest history
-///   the relay holds, cannot be proven by REQ paging; such a range is marked complete.
+///   the relay holds that matches the filter, cannot be proven by REQ paging; such a range is marked complete.
 public struct PagerMachine: Hashable, Sendable {
   public enum Input: Hashable, Sendable {
     case start
