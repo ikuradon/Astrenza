@@ -66,6 +66,21 @@ struct ThreadingTests {
     #expect(references.reply?.id == Synthetic.idB)
   }
 
+  /// A `mention`-marked tag is never part of the positional scheme (NIP-10: positional tags have no marker).
+  @Test func mentionOnlyIsNotAReply() {
+    let references = ThreadReferences(tags: [["e", Self.other, "", "mention"]])
+    #expect(!references.isReply)
+    #expect(references.root == nil)
+    #expect(references.mentions.map(\.id) == [Synthetic.idC])
+  }
+
+  @Test func positionalWithAMentionMarkedTag() {
+    let references = ThreadReferences(tags: [["e", Self.parent], ["e", Self.other, "", "mention"]])
+    #expect(references.root?.id == Synthetic.idB)
+    #expect(references.reply?.id == Synthetic.idB)
+    #expect(references.mentions.map(\.id) == [Synthetic.idC])
+  }
+
   @Test func nip01PubkeyInFourthElement() {
     let references = ThreadReferences(tags: [["e", Self.parent, "", Self.author]])
     #expect(references.reply?.author == Synthetic.pubkeyB)

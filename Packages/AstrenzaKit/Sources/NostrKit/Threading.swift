@@ -34,7 +34,7 @@ public struct EventReference: Hashable, Sendable {
 }
 
 /// The thread position of a note from its `e` tags (NIP-10): marked tags when any tag is marked `root` or `reply`,
-/// otherwise the deprecated positional scheme. Tags with an invalid id are ignored.
+/// otherwise the deprecated positional scheme over the unmarked tags. Tags with an invalid id are ignored.
 public struct ThreadReferences: Hashable, Sendable {
   public var root: EventReference?
   /// The event this note replies to directly; equal to `root` for a direct reply to the root.
@@ -51,11 +51,20 @@ public struct ThreadReferences: Hashable, Sendable {
       reply = references.last { $0.marker == "reply" } ?? root
       mentions = references.filter { $0.marker != "root" && $0.marker != "reply" }
     } else {
-      // Positional: one tag is the parent (and root); with more, the first is the root, the last the parent and
-      // the ones between are mentions.
-      root = references.first
-      reply = references.last
-      mentions = references.count > 2 ? Array(references.dropFirst().dropLast()) : []
+      // Positional, over the tags without a marker only (NIP-10): one tag is the parent (and root); with more, the
+      // first is the root, the last the parent and the ones between are mentions. `mention`-marked tags are
+      // mentions wherever they are.
+      let unmarked = references.filter { $0.marker == nil }
+      let first = unmarked.indices.first
+      let last = unmarked.indices.last
+      root = unmarked.first
+      reply = unmarked.last
+      var unmarkedIndex = 0
+      mentions = references.filter { reference in
+        guard reference.marker == nil else { return true }
+        defer { unmarkedIndex += 1 }
+        return unmarkedIndex != first && unmarkedIndex != last
+      }
     }
   }
 }
