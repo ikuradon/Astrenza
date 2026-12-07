@@ -131,7 +131,8 @@ extension CollectionTimelineController {
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
-    preservingAnchor(reference: referenceSurviving(batch.removedIDs), mutable: true) {
+    let reference = referenceSurviving(batch.removedIDs)
+    preservingAnchor(reference: reference, mutable: true) {
       let changes = updatedHeights(batch, heightCache)
       for id in batch.removedIDs { heightCache.forget(id) }
       if structural {
@@ -141,7 +142,11 @@ extension CollectionTimelineController {
       }
     }
     applyScrollRequests(batch)
-    ensureMeasured()
+    // Rows this batch inserted near the screen are measured now, against the post the batch held: after a gap
+    // load (or any insert or removal) a fresh R6 pick can be one of the new, still estimated rows, and
+    // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
+    // scroll request moved the content on purpose, so the pick is fresh then.
+    ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
     reportReadingAnchor()
   }
 
@@ -220,8 +225,9 @@ extension CollectionTimelineController {
 
   /// Measures every unmeasured row within `prefetchScreens` viewport heights of the visible area, so
   /// rows never enter the screen with an estimated height. Estimate-to-measured changes above the
-  /// anchor are compensated like any other height change.
-  func ensureMeasured() {
+  /// anchor are compensated like any other height change. `holding`: the row to compensate against (the post a
+  /// structural batch just held) instead of the compensation reference picked afresh.
+  func ensureMeasured(holding held: TimelineRowID? = nil) {
     guard let collectionView, let heightCache, collectionView.bounds.height > 0, layout.count == ids.count else {
       return
     }
@@ -233,7 +239,8 @@ extension CollectionTimelineController {
       let missing = range.filter { !heightCache.isMeasured(ids[$0]) }
       guard !missing.isEmpty else { return }
       log("measureNear", rows: missing.map { ids[$0] })
-      preservingAnchor {
+      let reference = held.flatMap(heldReference)
+      preservingAnchor(reference: reference) {
         var changes: [Int: CGFloat] = [:]
         for index in missing {
           guard let row = store.row(ids[index]) else { continue }
@@ -242,6 +249,11 @@ extension CollectionTimelineController {
         layout.updateHeights(changes)
       }
     }
+  }
+
+  /// `id` at its current offset from the ruler, as a compensation reference.
+  private func heldReference(_ id: TimelineRowID) -> Reference? {
+    indexByID[id].map { Reference(id: id, offset: layout.top(of: $0) - rulerY) }
   }
 
   /// Measures the rows around the current reference (used after a size or width change).

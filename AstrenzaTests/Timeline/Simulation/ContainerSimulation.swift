@@ -86,14 +86,15 @@ final class ContainerSimulation {
   private var checking = false
 
   /// A fresh store for `seed` and a controller in a new window, laid out once.
-  /// `restoring`: given to the store before the controller exists (relaunch restore).
+  /// `restoring`: given to the store before the controller exists (relaunch restore). `eventCount`: a shorter
+  /// timeline for cases that need many fresh lists (the gap row stays in the middle).
   init(
     seed: UInt64, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
-    prepare: (TimelineStore) -> Void = { _ in }
+    eventCount: Int = SyntheticTimeline.defaultEventCount, prepare: (TimelineStore) -> Void = { _ in }
   ) {
     self.seed = seed
     time = Self.startTime
-    store = TimelineStore(seed: seed, timeScale: 1, persistenceScope: "simulation")
+    store = TimelineStore(seed: seed, eventCount: eventCount, timeScale: 1, persistenceScope: "simulation")
     store.tick(now: time)
     prepare(store)
     if let anchor { store.requestRestore(anchor, holdsPosition: true) }
