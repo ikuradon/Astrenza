@@ -49,11 +49,13 @@ extension CollectionTimelineController: TimelineGrowthHold {
   /// view's bounds, which reach under the bars).
   static let growthHoldMargin: CGFloat = 50
 
-  /// The scroll state the hold reads, in one place: the scroll view's deceleration and touch, polled (not
-  /// taken from the delegate: `isDecelerating` is the state UIKit scrolls with). Nil without a list.
+  /// The scroll state the hold and the idle measuring read, in one place: the scroll view's deceleration and
+  /// touch, polled (not taken from the delegate: `isDecelerating` is the state UIKit scrolls with). Nil
+  /// without a list. The source is the collection view itself unless a test injects `momentumSource`.
   var scrollMotion: (decelerating: Bool, tracking: Bool)? {
     guard let collectionView else { return nil }
-    return (collectionView.isDecelerating, collectionView.isTracking)
+    let source: any TimelineMomentumSource = momentumSource ?? collectionView
+    return (source.isDecelerating, source.isTracking)
   }
 
   func pollMomentum() -> GrowthHoldRelease? {
@@ -83,3 +85,13 @@ extension CollectionTimelineController: TimelineGrowthHold {
     return layout.frame(of: index).intersects(band)
   }
 }
+
+/// Where the controller reads whether the list decelerates or is touched (`scrollMotion`). The app uses the
+/// collection view (UIKit's own state); the frame-stepped container simulation injects a scripted source.
+@MainActor
+protocol TimelineMomentumSource: AnyObject {
+  var isDecelerating: Bool { get }
+  var isTracking: Bool { get }
+}
+
+extension UIScrollView: TimelineMomentumSource {}

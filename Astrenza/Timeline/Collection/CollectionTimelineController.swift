@@ -33,6 +33,8 @@ final class CollectionTimelineController: UIViewController {
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
   /// The momentum hold's latch (`CollectionTimelineController+Hold`).
   var momentum: MomentumLatch
+  /// Test seam: the scroll state `scrollMotion` reads instead of the collection view's. `nil` in the app.
+  var momentumSource: (any TimelineMomentumSource)?
 
   init(
     store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,

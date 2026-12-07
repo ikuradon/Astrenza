@@ -23,13 +23,14 @@ extension CollectionTimelineController {
   }
 
   /// One slice per frame: re-checks one stale row near the viewport, else measures the unmeasured row
-  /// nearest the viewport (below and above alternately). Any height difference is compensated.
-  private func measureAhead() {
-    guard let collectionView else { return }
+  /// nearest the viewport (below and above alternately). Any height difference is compensated. Called by
+  /// the display link; the container simulation calls it once per simulated frame instead.
+  func measureAhead() {
+    guard let collectionView, let motion = scrollMotion else { return }
     // Only while the list rests: during a drag, a fling or a scripted scroll every frame counts.
     let offset = collectionView.contentOffset.y
     defer { lastAheadOffset = offset }
-    guard !collectionView.isTracking, !collectionView.isDecelerating, offset == lastAheadOffset else { return }
+    guard !motion.tracking, !motion.decelerating, offset == lastAheadOffset else { return }
     guard let heightCache, collectionView.bounds.height > 0, layout.count == ids.count,
       let index = nextRowToMeasure(in: collectionView, heightCache), let row = store.row(ids[index])
     else { return }
