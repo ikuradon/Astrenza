@@ -266,7 +266,11 @@ final class ContainerSimulation {
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {
-      if isStaticPhase { record(.anchorLost, "\(current.id.rawValue) is not on screen") }
+      if isStaticPhase {
+        record(.anchorLost, "\(current.id.rawValue) is not on screen")
+      } else {
+        checkPinLeftByScroll(current)
+      }
       repin()
       return
     }
@@ -278,6 +282,26 @@ final class ContainerSimulation {
     pin = current
     // Moving phases follow the probe's top anchor: once the row's top passed the ruler, the next row is it.
     if !isStaticPhase, let top = topAnchor(), top.frame.rowID != current.id { repin() }
+  }
+
+  /// A moving phase hands the pin over when its row leaves the screen, but only when the commanded motion
+  /// takes it there: a pinned row whose expected position still overlaps the viewport (by more than the
+  /// visibility tolerance) and that is gone was moved off screen by something else (a jump). A row the list
+  /// no longer has (removed) is handed over without a check.
+  private func checkPinLeftByScroll(_ pin: Pin) {
+    guard let index = controller.indexByID[pin.id], index < controller.layout.count else { return }
+    let expectedMinY = pin.minY + pin.expected
+    let height = Double(controller.layout.heights[index])
+    let viewport = viewport
+    let overlap = min(expectedMinY + height, Double(viewport.maxY)) - max(expectedMinY, Double(viewport.minY))
+    guard overlap > ProbeViewport.visibilityTolerance else { return }
+    let laidOut = collectionView.convert(CGPoint(x: 0, y: controller.layout.top(of: index)), to: window).y
+    let deviation = Double(laidOut) - expectedMinY
+    maxDeviation[phase] = max(maxDeviation[phase] ?? 0, abs(deviation))
+    record(
+      .anchorMoved,
+      "\(pin.id.rawValue) left the viewport, expected at \(Self.format(expectedMinY - Double(viewport.minY))) pt "
+        + "from the ruler, laid out off by \(Self.format(deviation)) pt; \(state())")
   }
 
   private func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {

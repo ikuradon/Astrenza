@@ -47,4 +47,32 @@ struct ContainerSimulationTests {
   }
 
   static let mutantSeeds: [UInt64] = [1, 2, 3]
+
+  /// A jump that takes the pinned row off screen while the commanded scroll keeps it in view is caught: the
+  /// uncompensated mutant (seed 1, no resolves, e00100 at +40 pt, a moving phase whose 1 pt scroll comes with
+  /// +1800 pt on e00099 above it) pushes e00100 below the screen, where the 1 pt scroll puts it at +39 pt. The
+  /// real container keeps it there.
+  @Test(arguments: [nil, CollectionTimelineMutant.uncompensated])
+  func growthThatPushesThePinOffScreen(mutant: CollectionTimelineMutant?) {
+    let sim = ContainerSimulation(seed: 1, mutant: mutant)
+    defer { sim.tearDown() }
+    let store = sim.store
+    store.resolvesEnabled = false
+    let pinned = TimelineRowID("e00100")
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 40))
+    sim.controller.applyPendingRestore()
+    sim.idle(8)
+    sim.begin("growth above while scrolling", moving: true)
+    sim.step(scroll: 1) { store.enqueue(.growth(TimelineRowID("e00099"), points: 1_800)) }
+    let row = sim.visibleRows().first { $0.rowID == pinned }
+    if mutant == nil {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(row.map { abs($0.minY - Double(sim.viewport.minY) - 39) < 1e-6 } == true, "\(sim.state())")
+    } else {
+      #expect(row == nil, "the mutant left e00100 on screen")
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("e00100 left the viewport") },
+        "\(sim.violations.map(\.description))")
+    }
+  }
 }
