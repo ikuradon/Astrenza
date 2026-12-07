@@ -21,7 +21,7 @@ struct TimelineListView: View {
         store.viewport = viewport
       }
       .overlay(alignment: .top) {
-        // At-top policy (PROPOSED default): keep the anchor and show the count. Overlay only: no layout change.
+        // At-top policy (owner decision, plan 4.5 b): keep the anchor and show the count. Overlay only: no layout change.
         if store.newPostsCount > 0 {
           Button {
             store.acknowledgeNewPosts()

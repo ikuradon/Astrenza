@@ -144,7 +144,7 @@ public enum ScenarioAction: Hashable, Sendable {
   case fling(distance: Double)
   /// Change Dynamic Type to `size` while scrolled into the middle.
   case dynamicType(SpikeDynamicTypeSize)
-  /// The user mutes the author of the target row (PROPOSED default: dim in place, same height).
+  /// The user mutes the author of the target row (owner decision: dim in place, same height).
   case muteAuthor(RelativeRowTarget)
   /// Save the anchor, terminate and relaunch, then measure the restore.
   case relaunchCheckpoint
@@ -184,7 +184,7 @@ public struct ScenarioStep: Hashable, Sendable {
 
 /// What to do when new posts arrive while the user is at the very top.
 public enum AtTopPolicy: String, Hashable, Sendable, Codable {
-  /// PROPOSED default: keep the anchor and show an "N new" pill. Measured like any other insert.
+  /// Owner decision: keep the anchor and show an "N new" pill. Measured like any other insert.
   case keepAnchorShowPill
   /// Show the newest posts (scroll to top). Not measured by the anchor probe.
   case showNewest

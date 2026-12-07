@@ -61,7 +61,7 @@ struct TimelineRowLayoutPolicyTests {
           }
           height = next
         }
-        // Mute added by the user while visible (PROPOSED default): dims in place, same height.
+        // Mute added by the user while visible (owner decision): dims in place, same height.
         state.isDimmedByMute = true
         #expect(measurer.height(event, state) == height, "\(label) row \(event.id): mute dimming changed height")
       }

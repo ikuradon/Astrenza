@@ -19,7 +19,7 @@ enum TimelineLayoutPolicy {
   /// Lines of a long text body before "show more".
   static let collapsedLineLimit = 6
 
-  /// Default aspect (width / height) for media without `imeta dim`. PROPOSED, pending owner.
+  /// Default aspect (width / height) for media without `imeta dim` (owner decision, plan 4.5 a).
   static let defaultVideoAspect: CGFloat = 16.0 / 9.0
   static let defaultImageAspect: CGFloat = 4.0 / 3.0
   /// Very tall or very wide `dim` values are clamped to this aspect range (cropped to fit).
@@ -34,7 +34,8 @@ enum TimelineLayoutPolicy {
     return min(max(aspect, aspectRange.lowerBound), aspectRange.upperBound)
   }
 
-  /// Aspect of the fixed gallery grid box by item count. PROPOSED, pending owner.
+  /// Aspect of the fixed gallery grid box by item count (owner decision, plan 4.5 a; recheck with real
+  /// content).
   static func galleryAspect(count: Int) -> CGFloat {
     switch count {
     case 2: 2
