@@ -12,10 +12,11 @@ import Testing
 /// `TIMELINE_REJUDGE_REPORTS=uitest-probe-collection.json swift test --filter ReportRejudgeTests`.
 /// `TIMELINE_REJUDGE_OUTPUT` optionally names a JSON file for the full table.
 ///
-/// The reports do not carry the commit before the touch-down or the commits since a batch before the
-/// phase, so the leading samples are judged without them: the verdicts here leave out the resulting
-/// first-sample inconclusive (`mutationOverlaps(.firstSample)`), and each row also gives the reported
-/// status, so a re-judge that differs from the run without the rule shows any other gap.
+/// A phase with its judge input (`judgeInput`, reports since the second G1e review) is judged with
+/// exactly that input. Older reports do not carry the commit before the touch-down or the commits since a
+/// batch before the phase, so their leading samples are judged without them: the verdicts here leave out
+/// the resulting first-sample inconclusive (`mutationOverlaps(.firstSample)`), and each row also gives the
+/// reported status, so a re-judge that differs from the run without the rule shows any other gap.
 struct ReportRejudgeTests {
   static let reports = ProcessInfo.processInfo.environment["TIMELINE_REJUDGE_REPORTS"]
 
@@ -76,6 +77,7 @@ struct DumpedPhase: Decodable {
   let liftIndex: Int?
   let gesture: GestureRecord?
   let samples: [ProbeSample]?
+  let judgeInput: ProbeJudgeInput?
   let attempts: [DumpedPhase]?
 }
 
@@ -123,10 +125,12 @@ struct RejudgedAttempt: Encodable {
 
   init?(file: String, seed: UInt64, attempt: Int, final: Bool, phase: DumpedPhase, viewport: ProbeViewport) {
     guard let samples = phase.samples, !samples.isEmpty else { return nil }
-    let record = ProbePhaseRecord(
-      stepIndex: phase.stepIndex, kind: phase.kind, checksSecondaryAnchor: false, viewport: viewport,
-      expectedFrames: phase.expectedFrames ?? samples.count, coveredFrames: phase.coveredFrames, samples: samples,
-      gesture: phase.gesture, liftIndex: phase.liftIndex)
+    let record =
+      phase.judgeInput?.record(stepIndex: phase.stepIndex, kind: phase.kind, samples: samples)
+      ?? ProbePhaseRecord(
+        stepIndex: phase.stepIndex, kind: phase.kind, checksSecondaryAnchor: false, viewport: viewport,
+        expectedFrames: phase.expectedFrames ?? samples.count, coveredFrames: phase.coveredFrames, samples: samples,
+        gesture: phase.gesture, liftIndex: phase.liftIndex)
     var old = DeviationEvaluator()
     old.judgesPostChangeWindows = false
     let before = old.evaluate(seed: seed, phase: record)
