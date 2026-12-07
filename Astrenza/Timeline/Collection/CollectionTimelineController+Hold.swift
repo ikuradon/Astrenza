@@ -73,6 +73,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
 
   func pollMomentum() -> GrowthHoldRelease? {
     guard let motion = scrollMotion else { return nil }
+    if motion.tracking { restoredReferenceEnded("touch") }
     let release = momentum.poll(decelerating: motion.decelerating, tracking: motion.tracking)
     if let release { log("holdRelease", detail: release.rawValue) }
     // A rebuild held during the momentum applies once the list no longer coasts, before the store's batch.

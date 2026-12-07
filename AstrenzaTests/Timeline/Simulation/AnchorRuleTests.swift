@@ -98,11 +98,18 @@ struct AnchorRuleTests {
     #expect(abs(collectionView.contentOffset.y - end) < 1e-6, "the list did not return to its end: \(sim.state())")
   }
 
-  /// Places `id` at `offset` from the ruler through the restore path and lets the list settle.
+  /// Places `id` at `offset` from the ruler through the restore path and lets the list settle, then scrolls one
+  /// device pixel down and back as a user would have scrolled there: that ends the restored reference
+  /// (`RestoreReferenceTests`), so rule R6 alone picks the reference these cases check.
   private static func place(_ sim: ContainerSimulation, _ id: TimelineRowID, offset: CGFloat) {
     sim.store.requestRestore(TimelineAnchor(rowID: id, offset: offset))
     sim.controller.applyPendingRestore()
     sim.idle(10)
+    let pixel = 1 / sim.window.screen.scale
+    sim.step(scroll: pixel)
+    sim.step(scroll: -pixel)
+    sim.idle(2)
+    #expect(sim.controller.restoredReference == nil, "the restored reference did not end: \(sim.state())")
   }
 
   private static func height(_ id: TimelineRowID, in sim: ContainerSimulation) -> CGFloat {

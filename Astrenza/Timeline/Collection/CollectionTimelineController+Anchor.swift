@@ -47,12 +47,26 @@ extension CollectionTimelineController {
     return Reference(id: ids[pickedIndex], offset: layout.top(of: pickedIndex) - ruler)
   }
 
-  /// Performs `change` (heights, rows) and moves the content so `reference` (default: the current top
-  /// anchor) keeps its offset from the ruler. Runs before the frame is committed.
+  /// The reference compensation keeps in place: the restored row at its saved offset while it holds
+  /// (`restoredReference`), else the current top anchor.
+  func compensationReference() -> Reference? {
+    if let restored = restoredReference, indexByID[restored.id] != nil { return restored }
+    return currentReference()
+  }
+
+  /// The restored reference ends at the first touch or scroll of the list (`reason` is logged).
+  func restoredReferenceEnded(_ reason: String) {
+    guard restoredReference != nil else { return }
+    restoredReference = nil
+    log("restoreReferenceEnd", detail: reason)
+  }
+
+  /// Performs `change` (heights, rows) and moves the content so `reference` (default:
+  /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed.
   /// `mutable`: the probe sensitivity mutants apply to this compensation (store batches and Dynamic
   /// Type changes, not setup work such as restore).
   func preservingAnchor(reference explicit: Reference? = nil, mutable: Bool = false, _ change: () -> Void) {
-    let reference = explicit ?? currentReference()
+    let reference = explicit ?? compensationReference()
     change()
     var delta: CGFloat = 0
     if let reference, let index = indexByID[reference.id], let collectionView {
@@ -166,6 +180,7 @@ extension CollectionTimelineController {
   /// update, the content moves by exactly the requested deltas (unrounded, not animated).
   private func applyScrollRequests(_ batch: TimelineApplyBatch) {
     guard !batch.scrollRequests.isEmpty else { return }
+    restoredReferenceEnded("scrollRequest")
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
     for request in batch.scrollRequests { store.didApplyScroll(request.id) }
   }
@@ -186,9 +201,11 @@ extension CollectionTimelineController {
     }
   }
 
-  /// The top anchor, or when it is removed in this batch the next surviving row below it.
+  /// The compensation reference, or when it is removed in this batch the next surviving row below it (a removed
+  /// restored row ends the restored reference).
   private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
-    guard let reference = currentReference() else { return nil }
+    if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
+    guard let reference = compensationReference() else { return nil }
     guard !removed.isEmpty, removed.contains(reference.id), var index = indexByID[reference.id] else {
       return reference
     }
@@ -260,6 +277,8 @@ extension CollectionTimelineController {
     let height = heightCache.measure(row)
     layout.updateHeights([index: height])
     layout.commitHeightChanges(offsetAdjustment: 0)
+    // From here on the restored row is the compensation reference (measuring around it included).
+    restoredReference = Reference(id: anchor.rowID, offset: anchor.offset)
     let place = {
       self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
     }
@@ -282,6 +301,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     guard !isAdjusting else { return }
     log("scroll")
+    restoredReferenceEnded("scroll")
     ensureMeasured()
     reportReadingAnchor()
   }

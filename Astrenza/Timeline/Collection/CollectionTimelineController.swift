@@ -24,6 +24,10 @@ final class CollectionTimelineController: UIViewController {
   private var applyToken: Int?
   /// Set while the controller itself changes `contentOffset`, so `scrollViewDidScroll` does not re-enter.
   var isAdjusting = false
+  /// The restored row at its saved offset: the compensation reference after a restore until the user first
+  /// touches the list or it scrolls (`restoredReferenceEnded`), so a later resolve of the restored row or of
+  /// rows above it does not move it (owner requirement TL-1 b).
+  var restoredReference: Reference?
   /// Rows measured before they scroll into view: this many viewport heights above and below.
   let prefetchScreens: CGFloat = 1
   var aheadLink: CADisplayLink?
