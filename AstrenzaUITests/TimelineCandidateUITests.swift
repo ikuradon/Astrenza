@@ -126,7 +126,28 @@ final class TimelineCandidateUITests: XCTestCase {
         XCTAssertTrue(phase.delivered, "\(step) was not delivered")
         XCTAssertGreaterThan(phase.travel ?? 0, 30, "\(step) did not scroll")
       }
+      if phase.kind == "fling" { checkHold(phase, label: step) }
     }
+  }
+
+  /// Fling: the momentum hold held growth and released all of it after the momentum, inside the phase
+  /// (`scripts/check_hold.py` re-derives the same from the report).
+  private func checkHold(_ phase: SpikeStatus.Phase, label step: String) {
+    guard let hold = phase.hold else {
+      XCTFail("\(step) has no hold evidence")
+      return
+    }
+    XCTAssertGreaterThan(hold.held, 0, "\(step): no growth was held")
+    XCTAssertEqual(hold.released, hold.held, "\(step): held and released growth differ")
+    XCTAssertEqual(hold.releasedWhileDecelerating, 0, "\(step): held growth released while decelerating")
+    XCTAssertEqual(hold.pendingAtEnd, 0, "\(step): held growth pending at the phase end")
+    XCTAssertFalse(hold.releaseSamples.isEmpty, "\(step): no release presented in the phase")
+    XCTAssertEqual(hold.releaseReasons.count, hold.releaseSamples.count, "\(step): release records")
+    XCTAssertTrue(
+      hold.releaseReasons.allSatisfy { ["stopped", "touch"].contains($0) }, "\(step): \(hold.releaseReasons)")
+    XCTAssertTrue(
+      hold.releaseSamples.allSatisfy { $0 >= 0 && $0 < (phase.sampleCount ?? 0) },
+      "\(step): release outside the samples")
   }
 
   /// The step's workload evidence: at least the scenario's number of met requirements of each kind, each

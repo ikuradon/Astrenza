@@ -52,13 +52,21 @@ struct CollectionRowContent: View {
   }
 }
 
-/// Probe sensitivity mutants, selected with `-TimelineCollectionMutant late|partial`. Without the
-/// argument the implementation is unchanged.
+/// Probe sensitivity mutants, selected with `-TimelineCollectionMutant late|partial|perFrameHold`. Without
+/// the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
   case late
   /// Compensates only 90 % of every height delta.
   case partial
+  /// The momentum hold decides per frame again (no latch): held growth is released, mid-deceleration, as
+  /// soon as its row leaves the hold band, in the controller and in the store.
+  case perFrameHold
+
+  /// The mutant that changes the anchor compensation, if this one does.
+  var compensationMutant: CollectionTimelineMutant? {
+    self == .perFrameHold ? nil : self
+  }
 
   static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> CollectionTimelineMutant? {
     defaults.string(forKey: "TimelineCollectionMutant").flatMap(CollectionTimelineMutant.init(rawValue:))

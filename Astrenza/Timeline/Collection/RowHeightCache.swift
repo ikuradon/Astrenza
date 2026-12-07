@@ -103,9 +103,16 @@ final class RowHeightCache {
     }
   #endif
 
+  /// Rounds up to whole device pixels. A value within float noise of a pixel boundary is that pixel: an
+  /// aligned height plus whole points (`assume`) must stay exact, not gain a pixel from the noise.
   private func aligned(_ value: CGFloat) -> CGFloat {
-    (value * scale).rounded(.up) / scale
+    let pixels = value * scale
+    let nearest = pixels.rounded()
+    return (abs(pixels - nearest) < Self.pixelNoise ? nearest : pixels.rounded(.up)) / scale
   }
+
+  /// Float noise of a pixel count, far below anything a layout produces.
+  private static let pixelNoise: CGFloat = 1e-6
 }
 
 /// The sizing host's root view: the cell content with an identity.

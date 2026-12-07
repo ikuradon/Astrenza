@@ -17,14 +17,18 @@ extension CollectionTimelineController {
   }
 
   /// The top anchor from the layout: the first row whose top is at or below the ruler, else the row
-  /// containing the ruler (the binding rule of `TimelineAnchor`).
+  /// containing the ruler (the binding rule of `TimelineAnchor`). "At the ruler" allows the binding rule's
+  /// tolerance (`AnchorPicker`): a row whose top sits on the ruler but a few 1e-10 pt above it in content
+  /// coordinates is the anchor, not the row below it (otherwise a growth of that row would be compensated
+  /// against the next row and move the row on screen by the whole growth).
   func currentReference() -> Reference? {
     guard !ids.isEmpty, layout.count == ids.count else { return nil }
     let ruler = rulerY
-    let containing = layout.firstIndex(endingBelow: ruler)
+    let tolerance = CGFloat(ProbeViewport.visibilityTolerance)
+    let containing = layout.firstIndex(endingBelow: ruler + tolerance)
     guard containing < layout.count else { return nil }
     var index = containing
-    if layout.top(of: containing) < ruler && containing + 1 < layout.count { index = containing + 1 }
+    if layout.top(of: containing) < ruler - tolerance && containing + 1 < layout.count { index = containing + 1 }
     return Reference(id: ids[index], offset: layout.top(of: index) - ruler)
   }
 
@@ -40,7 +44,7 @@ extension CollectionTimelineController {
       let target = layout.top(of: index) - reference.offset - collectionView.adjustedContentInset.top
       delta = target - collectionView.contentOffset.y
     }
-    let mutant = mutable ? mutant : nil
+    let mutant = mutable ? mutant?.compensationMutant : nil
     if layout.hasPendingHeightChanges && mutant == nil {
       // Height-only change: the compensation travels with the layout invalidation.
       log("adjust", delta: delta)
@@ -67,6 +71,9 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
+    case .perFrameHold:
+      // Not a compensation mutant (`compensationMutant` is nil for it).
+      setOffsetY(collectionView.contentOffset.y + delta)
     }
   }
 
@@ -80,22 +87,6 @@ extension CollectionTimelineController {
   }
 
   // MARK: Batches
-
-  /// Rows within this distance of the visible region count as visible for `holdsGrowth(of:)`.
-  static let growthHoldMargin: CGFloat = 50
-
-  /// While the list decelerates after a fling, a row on screen does not resize: resizing a visible
-  /// hosting cell mid-deceleration makes the scroll view skip its next deceleration step (a one-frame
-  /// stutter, plan 4.5 c). Its growth waits in the store and applies, compensated, in the first frame
-  /// after the list stops. Rows off screen keep resizing at once (compensated). Owner decision for the
-  /// M1 spike.
-  func holdsGrowth(of id: TimelineRowID) -> Bool {
-    guard let collectionView, collectionView.isDecelerating, !collectionView.isTracking,
-      layout.count == ids.count, let index = indexByID[id]
-    else { return false }
-    let visible = collectionView.bounds.insetBy(dx: 0, dy: -Self.growthHoldMargin)
-    return layout.frame(of: index).intersects(visible)
-  }
 
   /// Applies one store batch in one step, synchronously inside the store's display-link tick.
   func apply(_ batch: TimelineApplyBatch) {

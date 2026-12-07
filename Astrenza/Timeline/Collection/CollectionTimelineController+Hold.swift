@@ -1,0 +1,85 @@
+import TimelineSpikeKit
+import UIKit
+
+/// The momentum hold (plan 4.5 c, owner decisions): while the list decelerates after a fling, no row
+/// changes height. Resizing a row mid-deceleration makes the scroll view skip its next deceleration step (a
+/// one-frame stutter), on screen or off it (an off-screen row above the anchor shifts the content by its
+/// compensation). Growth waits in the store and applies, compensated, in one batch in the first frame
+/// after the momentum ends. Rows scrolled into view mid-fling show their pre-growth state until then.
+///
+/// The decision is tied to the momentum, not to the frame: growth held once stays held until the
+/// momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold only rows within
+/// `growthHoldMargin` of the screen, release as soon as a row leaves that band).
+struct MomentumLatch: Sendable, Equatable {
+  /// Per-frame release instead of the latch (the `perFrameHold` probe sensitivity mutant).
+  let perFrame: Bool
+  /// A momentum is in progress: it began when the list was seen decelerating with no finger on it.
+  private(set) var isActive = false
+  /// Rows whose growth was held in this momentum.
+  private(set) var heldRows: Set<TimelineRowID> = []
+
+  init(perFrame: Bool = false) {
+    self.perFrame = perFrame
+  }
+
+  /// Polled once per store tick with the scroll view's state. The momentum ends when the list no longer
+  /// decelerates (`stopped`) or a touch began (`touch`); everything held is then released.
+  mutating func poll(decelerating: Bool, tracking: Bool) -> GrowthHoldRelease? {
+    if isActive && (!decelerating || tracking) {
+      isActive = false
+      heldRows.removeAll()
+      return tracking ? .touch : .stopped
+    }
+    if !isActive && decelerating && !tracking { isActive = true }
+    return nil
+  }
+
+  /// Whether growth of `id` waits: during a momentum every row's growth is held and latched until the
+  /// momentum ends. The mutant decides per frame from `inBand` (evaluated only for the mutant).
+  mutating func holds(_ id: TimelineRowID, inBand: () -> Bool) -> Bool {
+    guard isActive else { return false }
+    if perFrame { return inBand() }
+    heldRows.insert(id)
+    return true
+  }
+}
+
+extension CollectionTimelineController: TimelineGrowthHold {
+  /// The `perFrameHold` mutant's band: rows within this distance of the visible region (the collection
+  /// view's bounds, which reach under the bars).
+  static let growthHoldMargin: CGFloat = 50
+
+  /// The scroll state the hold reads, in one place: the scroll view's deceleration and touch, polled (not
+  /// taken from the delegate: `isDecelerating` is the state UIKit scrolls with). Nil without a list.
+  var scrollMotion: (decelerating: Bool, tracking: Bool)? {
+    guard let collectionView else { return nil }
+    return (collectionView.isDecelerating, collectionView.isTracking)
+  }
+
+  func pollMomentum() -> GrowthHoldRelease? {
+    guard let motion = scrollMotion else { return nil }
+    let release = momentum.poll(decelerating: motion.decelerating, tracking: motion.tracking)
+    if let release { log("holdRelease", detail: release.rawValue) }
+    return release
+  }
+
+  func holds(_ id: TimelineRowID) -> Bool {
+    let held = momentum.holds(id) { isInHoldBand(id) }
+    if held { log("hold", rows: [id]) }
+    return held
+  }
+
+  var releasesPerFrame: Bool { momentum.perFrame }
+
+  var isDecelerating: Bool {
+    guard let motion = scrollMotion else { return false }
+    return motion.decelerating && !motion.tracking
+  }
+
+  /// The row's layout frame intersects the visible region widened by `growthHoldMargin`.
+  private func isInHoldBand(_ id: TimelineRowID) -> Bool {
+    guard let collectionView, layout.count == ids.count, let index = indexByID[id] else { return false }
+    let band = collectionView.bounds.insetBy(dx: 0, dy: -Self.growthHoldMargin)
+    return layout.frame(of: index).intersects(band)
+  }
+}

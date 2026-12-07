@@ -127,9 +127,9 @@ final class TimelineProbeUITests: XCTestCase {
     }
   }
 
+  /// One launch of the fault matrix entry `fault`.
   @MainActor
-  private func runFault(_ fault: String, phases: String, mustFail: Bool, seeds: String) throws {
-    let name = fault.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "@", with: "-")
+  private func launchFault(_ fault: String, phases: String, seeds: String, name: String) throws -> SpikeStatus {
     var base = ProbeRun.arguments(implementation: "naive", scenario: "staticOnly", seeds: seeds)
     base += ["-TimelinePhases", phases, "-TimelineFault", fault]
     let driver = SpikeProbeDriver(arguments: base)
@@ -138,10 +138,27 @@ final class TimelineProbeUITests: XCTestCase {
       driver.attachStatus(to: self, name: "fault-\(name)-status.json")
       driver.app.terminate()
     }
-    let status = try driver.run(until: ["done"], timeout: ProbeRun.timeout(seeds: seeds, perSeed: 120))
+    return try driver.run(until: ["done"], timeout: ProbeRun.timeout(seeds: seeds, perSeed: 120))
+  }
+
+  @MainActor
+  private func runFault(_ fault: String, phases: String, mustFail: Bool, seeds: String) throws {
+    let name = fault.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "@", with: "-")
+    var status = try launchFault(fault, phases: phases, seeds: seeds, name: name)
+    // A seed whose unmeasured setup failed (the naive control did not show its start row after a cold
+    // launch) measured nothing, so no fault could be injected: the launch is repeated once, and every check
+    // below applies to the repeat. A setup error in the repeat fails the test like any other seed.
+    let setupErrors = status.seeds.filter { $0.setupError != nil }
+    if !setupErrors.isEmpty {
+      print(
+        "fault \(fault): setup error in seeds \(setupErrors.map(\.seed)) (\(setupErrors.compactMap(\.setupError))); "
+          + "launching again")
+      status = try launchFault(fault, phases: phases, seeds: seeds, name: "\(name)-relaunch")
+    }
     XCTAssertEqual(status.seeds.map(\.seed), SpikeEnvironment.seedList(seeds), fault)
     for seed in status.seeds {
       let label = "\(fault) seed \(seed.seed)"
+      XCTAssertNil(seed.setupError, "\(label): setup failed in the repeated launch")
       XCTAssertFalse(seed.passed, "\(label) passed")
       let faulted = (seed.phases + seed.phases.flatMap(\.attempts)).filter { $0.fault != nil }
       XCTAssertFalse(faulted.isEmpty, "\(label): the fault was never injected")

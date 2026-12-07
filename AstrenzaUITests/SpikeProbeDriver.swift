@@ -23,6 +23,16 @@ struct SpikeStatus: Decodable {
     let met: Bool
   }
 
+  /// Fling: the list's momentum hold in the phase (`SpikeHoldEvidence`).
+  struct Hold: Decodable {
+    let held: Int
+    let released: Int
+    let releasedWhileDecelerating: Int
+    let pendingAtEnd: Int
+    let releaseSamples: [Int]
+    let releaseReasons: [String]
+  }
+
   struct Phase: Decodable {
     let stepIndex: Int
     let kind: String
@@ -44,6 +54,7 @@ struct SpikeStatus: Decodable {
     let requirements: [Requirement]
     let attempts: [Phase]
     let hitchRetries: Int?
+    let hold: Hold?
 
     var isInteraction: Bool { kind == "drag" || kind == "fling" }
   }
@@ -132,6 +143,10 @@ final class SpikeProbeDriver {
     // survive the test run).
     if let directory = SpikeEnvironment.value("PROBE_REPORT_DIR") {
       base += ["-TimelineReportCopyDirectory", directory]
+    }
+    // Probe sensitivity mutant of the collection list (`late`, `partial`, `perFrameHold`); never set by CI.
+    if let mutant = SpikeEnvironment.value("TIMELINE_COLLECTION_MUTANT") {
+      base += ["-TimelineCollectionMutant", mutant]
     }
     app.launchArguments = base + arguments
   }
