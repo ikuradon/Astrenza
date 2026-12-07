@@ -60,6 +60,11 @@ public struct RequestMachine: Hashable, Sendable {
 
   public var limits: EffectiveLimits { EffectiveLimits(information: information, learned: learned) }
 
+  /// The request and mode a subscription id belongs to, while the subscription exists.
+  public func owner(ofSubscription id: String) -> (request: RequestID, mode: RequestMode)? {
+    subscriptions[id].map { ($0.request, $0.mode) }
+  }
+
   /// Subscriptions holding a slot, the probe included.
   public var activeCount: Int {
     subscriptions.values.count { $0.phase == .active } + (probeID == nil ? 0 : 1)

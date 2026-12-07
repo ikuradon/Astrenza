@@ -1,0 +1,233 @@
+import AstrenzaCore
+import FakeRelay
+import NostrKit
+import RelayCore
+import StoreCore
+
+// Carrying out session commands and delivering queued messages.
+extension World {
+  /// Virtual time 0 is this Unix time for events and AUTH signed inside a world.
+  public static let epoch: Int64 = 1_700_000_000
+
+  public var unixNow: Int64 { Self.epoch + clock.now.milliseconds / 1000 }
+
+  mutating func execute(_ command: SessionCommand, relay: RelayURL) {
+    switch command {
+    case .open, .close, .sendPing: transport(command, relay: relay)
+    case .send(let message): send(message, relay: relay)
+    case .schedule(let timer, let at): clock.schedule(WorldTimer(relay: relay, timer: timer), at: at)
+    case .cancel(let timer): clock.cancel(WorldTimer(relay: relay, timer: timer))
+    case .event(let id, let event): received(event, for: id, relay: relay)
+    case .caughtUp(let id, let end): records.requestTrail[id, default: []].append("caught-up \(end)")
+    case .finished(let id, let outcome): finished(id, outcome)
+    default: record(command, relay: relay)
+    }
+  }
+
+  private mutating func transport(_ command: SessionCommand, relay: RelayURL) {
+    switch command {
+    case .open:
+      generation[relay, default: 0] += 1
+      log(relay, "open")
+      let unreachable = setups[relay]?.unreachable ?? false
+      enqueue(unreachable ? .closed(code: nil) : .opened, relay: relay, direction: "in")
+    case .close(let code):
+      log(relay, "close \(code)")
+      generation[relay, default: 0] += 1
+      if transportOpen.remove(relay) != nil { fakes[relay]?.disconnect() }
+    default:
+      log(relay, "ping")
+      if transportOpen.contains(relay) { enqueue(.pong, relay: relay, direction: "in") }
+    }
+  }
+
+  private mutating func record(_ command: SessionCommand, relay: RelayURL) {
+    switch command {
+    case .diagnostic(let diagnostic):
+      records.diagnostics[relay, default: []].append(diagnostic)
+      if case .notice = diagnostic { records.noticesReceived[relay, default: 0] += 1 }
+    case .persistLearned(let learned): records.learned[relay] = learned
+    case .health(let health):
+      records.health[relay, default: []].append("\(clock.now.milliseconds) \(health)")
+      if health == .healthy { checkHealthy(relay) }
+    default: recordAuth(command, relay: relay)
+    }
+  }
+
+  /// The simulated user and signer answer through the queue, like the shell would.
+  private mutating func recordAuth(_ command: SessionCommand, relay: RelayURL) {
+    switch command {
+    case .askUserForAuth:
+      records.askedUser.append(relay)
+      if let answer = setups[relay]?.userAnswer {
+        enqueue(.input(.authAnswer(answer)), relay: relay, direction: "user")
+      }
+    case .signAuth(let template):
+      if let signer {
+        let event = signer.sign(createdAt: unixNow, kind: template.kind, tags: template.tags, content: template.content)
+        enqueue(.input(.authSigned(event)), relay: relay, direction: "signer")
+      } else {
+        enqueue(.input(.authSigningFailed("no signer")), relay: relay, direction: "signer")
+      }
+    case .routeCannotServe: records.cannotServe.append(relay)
+    case .authenticated: records.authenticated.append(relay)
+    default: break
+    }
+  }
+
+  private mutating func send(_ message: ClientMessage, relay: RelayURL) {
+    guard let bytes = try? message.encoded() else {
+      records.violations.append("could not encode \(message.type) for \(relay)")
+      return
+    }
+    log(relay, "> " + (String(validating: bytes, as: UTF8.self) ?? "<invalid UTF-8>"))
+    if case .req(let id, _) = message {
+      let owner = sessions[relay]?.requests.owner(ofSubscription: id)
+      let key = "\(relay.string) \(id)"
+      records.subscriptionOwners[key, default: []].append(owner?.request ?? RequestID("probe"))
+      if let mode = owner?.mode {
+        if let known = records.subscriptionModes[key], known != mode {
+          records.violations.append("subscription \(key) used for \(known) and \(mode)")
+        }
+        records.subscriptionModes[key] = mode
+      }
+    }
+    enqueue(.toRelay(message), relay: relay, direction: "out")
+  }
+
+  private mutating func received(_ event: Event, for id: RequestID, relay: RelayURL) {
+    records.requestTrail[id, default: []].append("event \(event.id.hex.prefix(8))")
+    guard let verified = VerifiedEvent(verifying: event) else {
+      records.violations.append("unverifiable event \(event.id) from \(relay)")
+      return
+    }
+    _ = store.insert([verified], from: relay)
+    if pagerOfRequest[id] != nil { pageEvents[id, default: []].append(event) }
+  }
+
+  private mutating func finished(_ id: RequestID, _ outcome: RequestOutcome) {
+    records.requestTrail[id, default: []].append("finished")
+    records.outcomes[id] = outcome
+    guard let index = pagerOfRequest.removeValue(forKey: id) else { return }
+    let events = pageEvents.removeValue(forKey: id) ?? []
+    deferred.append(.page(index, events, outcome))
+  }
+
+  mutating func runPager(_ index: Int, _ commands: [PagerMachine.Command]) {
+    let relay = pagers[index].relay
+    for command in commands {
+      switch command {
+      case .fetch(let filter):
+        let id = nextRequestID("page\(index)")
+        pagerOfRequest[id] = index
+        submit(RequestSpec(id: id, mode: .fetch, filters: [filter]), to: relay)
+      case .completed(let interval):
+        store.recordCompleted(interval)
+        records.completed.append(interval)
+      case .stalled(let reason):
+        records.stalls[relay, default: []].append(reason)
+      }
+    }
+  }
+
+  /// Work that must wait until the commands of the current input are all carried out (so a pager's next REQ never
+  /// goes out before the CLOSE that freed its slot).
+  enum Deferred: Hashable, Sendable {
+    case page(Int, [Event], RequestOutcome)
+  }
+
+  mutating func runDeferred() {
+    while !deferred.isEmpty {
+      let next = deferred.removeFirst()
+      switch next {
+      case .page(let index, let events, let outcome):
+        runPager(index, pagers[index].handle(.page(events, outcome)))
+      }
+    }
+  }
+
+  // MARK: - Delivery
+
+  mutating func deliver(_ item: Queued) {
+    let relay = item.relay
+    if item.generation != generation[relay, default: 0], item.message.belongsToConnection { return }
+    switch item.message {
+    case .toRelay(let message): relayReceives(message, relay: relay)
+    case .toClient(let message):
+      let bytes = message.encoded()
+      guard let decoded = try? RelayMessage(json: bytes) else {
+        records.violations.append("could not decode a relay message from \(relay)")
+        return
+      }
+      log(relay, "< " + (String(validating: bytes, as: UTF8.self) ?? "<invalid UTF-8>"))
+      if ["EVENT", "EOSE", "OK"].contains(decoded.type) { answeredSinceOpen.insert(relay) }
+      input(.received(decoded), to: relay)
+    case .opened:
+      transportOpen.insert(relay)
+      openedAt[relay] = clock.now
+      answeredSinceOpen.remove(relay)
+      log(relay, "opened")
+      let greeting = fakes[relay]?.connect() ?? []
+      input(.opened, to: relay)
+      for message in greeting { enqueue(.toClient(message), relay: relay, direction: "in") }
+    case .closed(let code):
+      transportOpen.remove(relay)
+      fakes[relay]?.disconnect()
+      log(relay, "closed \(code.map(String.init) ?? "-")")
+      input(.closed(code: code), to: relay)
+    case .pong: input(.pong, to: relay)
+    case .input(let sessionInput): input(sessionInput, to: relay)
+    }
+  }
+
+  private mutating func relayReceives(_ message: ClientMessage, relay: RelayURL) {
+    guard transportOpen.contains(relay), let bytes = try? message.encoded(),
+      let decoded = try? ClientMessage(json: bytes), var fake = fakes[relay]
+    else { return }
+    let output = fake.receive(decoded)
+    fakes[relay] = fake
+    for answer in output.messages { enqueue(.toClient(answer), relay: relay, direction: "in") }
+    if let code = output.closeCode {
+      transportOpen.remove(relay)
+      log(relay, "relay drops \(code)")
+      enqueue(.closed(code: code), relay: relay, direction: "in")
+    }
+  }
+
+  // MARK: - Checks
+
+  /// A backoff reset must come from a healthy connection: open at least 30 s and answered EVENT, EOSE or OK.
+  private mutating func checkHealthy(_ relay: RelayURL) {
+    guard let opened = openedAt[relay], transportOpen.contains(relay) else {
+      records.violations.append("healthy without an open connection on \(relay) at \(clock.now)")
+      return
+    }
+    if clock.now - opened < .seconds(30) {
+      records.violations.append("healthy after \(clock.now - opened) open on \(relay)")
+    }
+    if !answeredSinceOpen.contains(relay) {
+      records.violations.append("healthy without an answer on \(relay) at \(clock.now)")
+    }
+  }
+
+  mutating func checkBackoff(
+    _ relay: RelayURL, before: Int, after: Int, input: SessionInput, commands: [SessionCommand]
+  ) {
+    guard after < before, input != .resetBackoff else { return }
+    if !commands.contains(.health(.healthy)) {
+      records.violations.append("backoff reset without a healthy connection on \(relay) at \(clock.now)")
+    }
+  }
+
+  mutating func log(_ relay: RelayURL, _ text: String) {
+    records.log.append("t=\(clock.now.milliseconds) \(relay.string) \(text)")
+  }
+}
+
+extension WorldMessage {
+  /// Messages that die with their connection (everything but inputs from the user or the signer).
+  var belongsToConnection: Bool {
+    if case .input = self { return false }
+    return true
+  }
+}
