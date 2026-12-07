@@ -12,12 +12,15 @@ extension TimelineSpikeHarness {
       return failedPhase(step, reason: "no anchor to checkpoint")
     }
     store.persistReadingAnchor()
-    SpikeCheckpoint(
+    let saved = SpikeCheckpoint(
       implementation: configuration.implementation.rawValue, seed: seed, rowID: top.rowID, offset: top.offset,
       viewport: [Double(viewport.rulerY), Double(viewport.minY), Double(viewport.maxY)], mutations: mutationLog,
-      readingAnchorReported: store.readingAnchor != nil
-    ).save()
-    updateSeed { $0.restorePending = true }
+      readingAnchorReported: store.readingAnchor != nil)
+    saved.save()
+    updateSeed {
+      $0.restorePending = true
+      $0.checkpoint = saved.summary
+    }
     return SpikePhaseReport(stepIndex: step.index, kind: step.phase).skipping("measured after relaunch")
   }
 
@@ -40,6 +43,7 @@ extension TimelineSpikeHarness {
         continue
       }
       seedReport.coldLaunch = cold
+      seedReport.checkpoint = saved.summary
       cold = false
       report.seeds.append(seedReport)
       let phase = await measureRestore(step, seed: seed, saved: saved)

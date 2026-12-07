@@ -140,6 +140,9 @@ struct SpikeSeedReport: Codable, Sendable {
   var restorePending = false
   /// Restore launch: this seed was restored right after a cold launch (the only seed of its launch).
   var coldLaunch = false
+  /// The relaunch checkpoint: saved (scenario launch) or restored (restore launch). The strict checker
+  /// matches the two and re-judges the restore samples against it.
+  var checkpoint: SpikeCheckpointSummary?
   var seconds = 0.0
   /// The seeded mutation script as resolved at run time, and every applied batch (F12 workload log).
   var requestedMutations: [SpikeRequestedMutation] = []
@@ -315,6 +318,14 @@ struct SpikeMutationRecord: Codable, Sendable, Equatable {
   let count: Int
 }
 
+/// The part of a relaunch checkpoint a report carries: the saved row, its offset from the ruler, and the
+/// ruler, in window coordinates.
+struct SpikeCheckpointSummary: Codable, Sendable {
+  let rowID: TimelineRowID
+  let offset: Double
+  let rulerY: Double
+}
+
 /// What the probe saw at a relaunch checkpoint (ground truth for the restore check), saved per
 /// implementation and seed.
 struct SpikeCheckpoint: Codable, Sendable {
@@ -328,6 +339,10 @@ struct SpikeCheckpoint: Codable, Sendable {
   let mutations: [SpikeMutationRecord]
   /// Whether the implementation had reported a reading anchor to persist.
   let readingAnchorReported: Bool
+
+  var summary: SpikeCheckpointSummary {
+    SpikeCheckpointSummary(rowID: rowID, offset: offset, rulerY: viewport.first ?? 0)
+  }
 
   private static func key(implementation: String, seed: UInt64) -> String {
     "timelineSpike.checkpoint.\(implementation).\(seed)"

@@ -28,9 +28,13 @@ def row(row_id, height=100):
     return {"rowID": {"rawValue": row_id}, "minY": 120, "height": height, "order": 3, "visible": True}
 
 
+CHECKPOINT = {"rowID": {"rawValue": "e00003"}, "offset": 20, "rulerY": 100}
+
+
 def sample(applied=(), changed=(), height=100, secondary=True):
     entry = {"timestamp": 0, "appliedRequests": list(applied), "changedRows": [{"rawValue": item} for item in changed],
-             "rows": [row("e00003", height)], "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": 100}}
+             "rows": [row("e00003", height)], "topAnchor": {"rowID": {"rawValue": "e00003"}, "minY": 120, "height": 100},
+             "rulerY": 100}
     if secondary:
         entry["secondaryAnchor"] = {"rowID": {"rawValue": "e00009"}, "minY": 500, "height": 100}
     return entry
@@ -76,6 +80,8 @@ def measured_phase(index, kind, ids=None, requested=None):
         "inconclusive": [], "delivered": kind in ("drag", "fling"), "requirements": requirements, "attempts": [],
         "samples": samples,
     }
+    for frame, entry in enumerate(samples):
+        entry["frame"] = frame
     return phase
 
 
@@ -90,7 +96,8 @@ def seed_report(seed):
         else:
             phases.append(measured_phase(index, kind, ids, requested))
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.EXPECTED_PHASES), "phases": phases,
-            "restorePending": True, "coldLaunch": False, "seconds": 60, "requestedMutations": requested}
+            "restorePending": True, "coldLaunch": False, "seconds": 60, "requestedMutations": requested,
+            "checkpoint": dict(CHECKPOINT)}
 
 
 def base_report(mode, seeds, state):
@@ -110,7 +117,7 @@ def restore_report(seed):
     phase = measured_phase(report_module.RESTORE_STEP, "relaunchRestore")
     phase["requirements"] = []
     report["seeds"] = [{"seed": seed, "passed": True, "plannedPhases": [], "phases": [phase],
-                        "restorePending": False, "coldLaunch": True, "seconds": 3}]
+                        "restorePending": False, "coldLaunch": True, "seconds": 3, "checkpoint": dict(CHECKPOINT)}]
     return report
 
 
@@ -268,6 +275,98 @@ class StrictCandidateTests(unittest.TestCase):
                 paths.append(path)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1)
+
+    # Raw evidence for the verdict (G1d item 2): samples, frame identities and geometry are re-checked.
+
+    def test_restore_without_dumped_samples_fails(self):
+        def change(reports):
+            for report in reports[1:]:
+                report["seeds"][0]["phases"][0].pop("samples")
+        self.fails(change, "cold restore phases without samples")
+
+    def test_samples_without_anchor_geometry_fail(self):
+        def change(reports):
+            for seed in reports[0]["seeds"]:
+                for phase in seed["phases"]:
+                    if phase["kind"] == "dynamicType":
+                        continue
+                    for entry in phase.get("samples", []):
+                        entry.pop("rows", None)
+                        entry.pop("topAnchor", None)
+        self.fails(change, "rows and top anchor removed from every non-Dynamic-Type sample")
+        self.fails(lambda reports: reports[0]["seeds"][0]["phases"][7]["samples"][1]["topAnchor"].pop("minY"),
+                   "one fling sample without the anchor position")
+
+    def test_restore_samples_without_geometry_fail(self):
+        self.fails(lambda reports: reports[1]["seeds"][0]["phases"][0]["samples"][0].pop("rulerY"),
+                   "restore sample without its ruler")
+        def anchorless(reports):
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry.pop("topAnchor")
+        self.fails(anchorless, "restore samples without the anchor")
+
+    def test_frame_identities_must_account_for_coverage(self):
+        def duplicate(reports):
+            samples = reports[0]["seeds"][0]["phases"][1]["samples"]
+            samples[1]["frame"] = samples[0]["frame"]
+        self.fails(duplicate, "two samples of one frame")
+        def unframed(reports):
+            for entry in reports[1]["seeds"][0]["phases"][0]["samples"]:
+                entry.pop("frame")
+        self.fails(unframed, "restore samples without frame identities")
+        def overclaimed(reports):
+            phase = reports[0]["seeds"][0]["phases"][0]
+            phase.update(coveredFrames=phase["coveredFrames"] + 5, expectedFrames=phase["expectedFrames"] + 5)
+        self.fails(overclaimed, "coverage claims more frames than were dumped")
+
+    def test_restore_rejudged_from_samples(self):
+        self.fails(lambda reports: reports[1]["seeds"][0]["phases"][0]["samples"][1]["topAnchor"].update(minY=122),
+                   "restored row 2 pt off in one dumped sample")
+        self.fails(lambda reports: reports[1]["seeds"][0]["phases"][0]["samples"][0]["topAnchor"].update(
+            rowID={"rawValue": "e00009"}), "first presented sample shows another row")
+        self.fails(lambda reports: reports[1]["seeds"][0].update(checkpoint=None), "restore without checkpoint")
+        self.fails(lambda reports: reports[1]["seeds"][0]["checkpoint"].update(offset=25),
+                   "restored checkpoint differs from the saved one")
+        self.fails(lambda reports: reports[0]["seeds"][0].pop("checkpoint"), "probe saved no checkpoint")
+
+    def test_blank_frames_before_a_restore_presents_pass(self):
+        reports = green()
+        phase = reports[1]["seeds"][0]["phases"][0]
+        blank = {"timestamp": 0, "appliedRequests": [], "changedRows": [], "rows": [], "topAnchor": None}
+        phase["samples"] = [dict(blank, frame=0), dict(blank, frame=1)] + phase["samples"]
+        for frame, entry in enumerate(phase["samples"]):
+            entry["frame"] = frame
+        phase.update(sampleCount=len(phase["samples"]), coveredFrames=len(phase["samples"]),
+                     expectedFrames=len(phase["samples"]))
+        self.assertEqual(problems(reports), [])
+
+    def test_static_anchor_moving_in_the_samples_fails(self):
+        self.fails(lambda reports: reports[0]["seeds"][0]["phases"][3]["samples"][2]["topAnchor"].update(minY=121.5),
+                   "top inserts: pinned anchor 1.5 pt off in one dumped sample")
+
+    def test_missing_evidence_cli_replays_fail(self):
+        def restore_samples_removed(report):
+            if report["mode"] == "restore":
+                report["seeds"][0]["phases"][0].pop("samples")
+        def geometry_removed(report):
+            for seed in report["seeds"]:
+                for phase in seed["phases"]:
+                    if phase["kind"] != "dynamicType":
+                        for entry in phase.get("samples", []):
+                            entry.pop("rows", None)
+                            entry.pop("topAnchor", None)
+        for strip in (restore_samples_removed, geometry_removed):
+            with tempfile.TemporaryDirectory() as directory:
+                paths = []
+                for index, report in enumerate(green()):
+                    strip(report)
+                    path = os.path.join(directory, f"report{index}.json")
+                    with open(path, "w") as handle:
+                        json.dump(report, handle)
+                    paths.append(path)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(report_module.main(["--strict-candidate", IMPL, "--seeds", "1-2"] + paths), 1,
+                                     strip.__name__)
 
     def test_strict_ignores_the_expectation_flag(self):
         with tempfile.TemporaryDirectory() as directory:
