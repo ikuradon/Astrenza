@@ -90,6 +90,8 @@ struct SpikePhaseReport: Codable, Sendable {
   /// Interactions: attempts made beyond the usual ones for hitch-window inconclusives.
   var hitchRetries: Int?
   var diagnostics: ProbePhaseDiagnostics?
+  /// Fling: what the list's momentum hold did in this phase (attempt).
+  var hold: SpikeHoldEvidence?
   /// Raw samples, only with `-TimelineDumpSamples YES`.
   var samples: [ProbeSample]?
 }
