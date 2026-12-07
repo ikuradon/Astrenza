@@ -1,7 +1,8 @@
 import TimelineSpikeKit
 
 /// The momentum hold's side of the store (`TimelineStore.tick(now:)`): holding and releasing every change
-/// that resizes a row (growth resolves, growth and expand mutations).
+/// that resizes or moves a shown row (growth resolves, growth and expand mutations, top inserts and gap
+/// loads).
 extension TimelineStore {
   /// Items the list holds right now.
   var heldGrowthCount: Int { heldGrowth.count }
@@ -34,8 +35,8 @@ extension TimelineStore {
         released = heldGrowth
         heldGrowth.removeAll()
       } else if hold.releasesPerFrame {
-        released = heldGrowth.filter { !hold.holds($0.rowID) }
-        heldGrowth.removeAll { !hold.holds($0.rowID) }
+        released = heldGrowth.filter { !hold.stillHolds($0) }
+        heldGrowth.removeAll { !hold.stillHolds($0) }
       }
     } else {
       // The list that held these items went away: nothing holds them any more.
@@ -69,11 +70,36 @@ extension TimelineMutation {
     case .insertAtTop, .loadGap, .muteAuthor: nil
     }
   }
+
+  /// Inserts or removes rows (a top insert, a gap load): held during a momentum like a resize (owner decision
+  /// 2026-12-07, decision 0002). Mute changes no layout and is never held.
+  var changesStructure: Bool {
+    switch self {
+    case .insertAtTop, .loadGap: true
+    case .growth, .expand, .muteAuthor: false
+    }
+  }
+
+  /// Whether `hold` holds this mutation now (asked once, when the store would apply it).
+  @MainActor
+  func isHeld(by hold: any TimelineGrowthHold) -> Bool {
+    if let id = resizedRow { return hold.holds(id) }
+    return changesStructure && hold.holdsStructure()
+  }
+
+  /// Rows this mutation inserts (top insert, gap fill), `nil` for the others.
+  var insertedCount: Int? {
+    switch self {
+    case .insertAtTop(let count), .loadGap(_, let count): count
+    case .growth, .expand, .muteAuthor: nil
+    }
+  }
 }
 
-/// The list's momentum hold (plan 4.5 c): while the list decelerates after a fling, no row changes height.
-/// Implemented by the list; the store asks it once per tick (`pollMomentum()`) and then for every change
-/// that would resize a row (`holds(_:)`).
+/// The list's momentum hold (plan 4.5 c, decision 0002 "Hold"): while the list decelerates after a fling, no
+/// row changes height and no row is inserted or removed. Implemented by the list; the store asks it once per
+/// tick (`pollMomentum()`) and then for every change that would resize a row (`holds(_:)`) or insert or
+/// remove rows (`holdsStructure()`).
 @MainActor
 protocol TimelineGrowthHold: AnyObject {
   /// Called once at the start of every store tick, before any `holds(_:)`. Returns why the momentum
@@ -81,6 +107,8 @@ protocol TimelineGrowthHold: AnyObject {
   func pollMomentum() -> GrowthHoldRelease?
   /// Whether a change resizing `id` must wait now. A row held once stays held until the momentum ends.
   func holds(_ id: TimelineRowID) -> Bool
+  /// Whether a top insert or a gap load must wait now (until the momentum ends).
+  func holdsStructure() -> Bool
   /// Probe sensitivity mutant only: the store re-asks `holds(_:)` for held growth every tick and applies
   /// what is no longer held (per-frame release).
   var releasesPerFrame: Bool { get }
@@ -91,6 +119,11 @@ protocol TimelineGrowthHold: AnyObject {
 extension TimelineGrowthHold {
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
   var isDecelerating: Bool { scrollState.isCoasting }
+
+  /// The per-frame mutant's re-ask for a held item: its row for a resize, the structure hold for an insert.
+  func stillHolds(_ item: HeldGrowth) -> Bool {
+    item.changesStructure ? holdsStructure() : holds(item.rowID)
+  }
 }
 
 /// Whether the list decelerates and whether a finger is on it.
@@ -116,8 +149,8 @@ enum GrowthHoldRelease: String, Codable, Sendable {
   case detached
 }
 
-/// Hold and release events of a store. Counts are per held item (a scheduled growth resolve or a resizing
-/// mutation of one row), so background resolves count like tagged mutations. Every item has a number, and
+/// Hold and release events of a store. Counts are per held item (a scheduled growth resolve, a resizing
+/// mutation of one row, a top insert or a gap load), so background resolves count like tagged mutations. Every item has a number, and
 /// every release lists the items it applied.
 struct GrowthHoldLog: Sendable, Equatable {
   /// One held change.
@@ -126,8 +159,10 @@ struct GrowthHoldLog: Sendable, Equatable {
     let item: Int
     let rowID: TimelineRowID
     let kind: GrowthHoldItemKind
-    /// Announced growth in points (`nil` for expand).
+    /// Announced growth in points (`nil` for expand, top insert and gap load).
     let points: Double?
+    /// Rows a top insert or gap load inserts (`nil` for the others).
+    let count: Int?
     /// The tagged request of a mutation.
     let request: Int?
     /// Store tick in which it was held.
@@ -163,8 +198,8 @@ struct GrowthHoldLog: Sendable, Equatable {
   /// Records a held item; returns its number.
   mutating func recordHeld(_ work: HeldGrowth.Work, time: Double) -> Int {
     let item = Item(
-      item: items.count + 1, rowID: work.rowID, kind: work.kind, points: work.points, request: work.request,
-      time: time)
+      item: items.count + 1, rowID: work.rowID, kind: work.kind, points: work.points, count: work.count,
+      request: work.request, time: time)
     items.append(item)
     if let request = work.request { heldRequests.insert(request) }
     return item.item
@@ -186,6 +221,10 @@ enum GrowthHoldItemKind: String, Sendable, Codable {
   case growth
   /// An expand mutation (height not known up front).
   case expand
+  /// A top insert (its row is empty: the inserted rows exist only once it applies).
+  case insert
+  /// A gap load (its row is the gap row it replaces).
+  case gapLoad
 }
 
 /// A change the list holds, with its item number in the store's hold log.
@@ -194,9 +233,11 @@ struct HeldGrowth {
     case resolve(ScheduledResolve)
     case mutation(TimelineMutation, request: Int?)
 
+    /// The resized row, the gap row of a gap load, or the empty id of a top insert.
     var rowID: TimelineRowID {
       switch self {
       case .resolve(let resolve): resolve.rowID
+      case .mutation(.loadGap(let gapID, _), _): gapID
       case .mutation(let mutation, _): mutation.resizedRow ?? TimelineRowID("")
       }
     }
@@ -210,8 +251,15 @@ struct HeldGrowth {
       switch self {
       case .resolve: .resolve
       case .mutation(.expand, _): .expand
+      case .mutation(.insertAtTop, _): .insert
+      case .mutation(.loadGap, _): .gapLoad
       case .mutation: .growth
       }
+    }
+
+    var count: Int? {
+      if case .mutation(let mutation, _) = self { return mutation.insertedCount }
+      return nil
     }
 
     var points: Double? {
@@ -231,6 +279,12 @@ struct HeldGrowth {
 
   var isResolve: Bool {
     if case .resolve = work { return true }
+    return false
+  }
+
+  /// A held top insert or gap load.
+  var changesStructure: Bool {
+    if case .mutation(let mutation, _) = work { return mutation.changesStructure }
     return false
   }
 }

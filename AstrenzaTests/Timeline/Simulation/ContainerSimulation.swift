@@ -25,6 +25,8 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     case cellOffLayout
     /// A measured row's laid-out height changed while the list decelerated.
     case heightChangedWhileDecelerating
+    /// Rows were inserted or removed (top insert, gap load) while the list decelerated.
+    case structureChangedWhileDecelerating
     /// Held growth was not applied in one batch at the end of the momentum.
     case releaseNotOneBatch
     /// The restored row did not land at its saved offset.
@@ -45,9 +47,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
 /// SwiftUI cells measured through the real path) in a window, stepped frame by frame with a test clock:
 /// no display link, no timers, no sleeping. Every frame sets an explicit time, applies the user's scroll for
 /// that frame, runs the store's tick and the controller's measure-ahead step, lays the window out, and then
-/// checks the laid-out geometry: the anchored row (picked like the probe, `AnchorPicker.topAnchor`) must be
+/// checks the laid-out geometry: the anchored row (picked like the probe, `AnchorPicker.topAnchor`, rule R6) must be
 /// within 1.0 pt of where the scripted motion puts it, and while the list decelerates no measured row may
-/// change height.
+/// change height and no row may be inserted or removed.
 @MainActor
 final class ContainerSimulation {
   static let frameDuration = 1.0 / 60
@@ -94,7 +96,7 @@ final class ContainerSimulation {
     store = TimelineStore(seed: seed, timeScale: 1, persistenceScope: "simulation")
     store.tick(now: time)
     prepare(store)
-    if let anchor { store.requestRestore(anchor) }
+    if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
       store: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum
@@ -167,7 +169,10 @@ final class ContainerSimulation {
     let scripted = frameBatches.reduce(0) { $0 + Double($1.scrollDelta) }
     checkAnchor(expectedMotion: -Double(scroll) - scripted)
     if checking { checkCellsAtLayoutFrames() }
-    if coasting { checkHeldHeights(heights) }
+    if coasting {
+      checkHeldHeights(heights)
+      checkNoStructureChange()
+    }
   }
 
   /// `count` frames without user motion.
@@ -213,7 +218,7 @@ final class ContainerSimulation {
 
   /// The probe's top anchor in the laid-out geometry and its offset from the ruler.
   func topAnchor() -> (frame: RowFrame, offset: Double)? {
-    AnchorPicker.topAnchor(rows: visibleRows(), rulerY: Double(viewport.minY))
+    AnchorPicker.topAnchor(rows: visibleRows(), rulerY: Double(viewport.minY), bottomY: Double(viewport.maxY))
   }
 
   /// Laid-out heights of every measured row.
@@ -302,6 +307,14 @@ final class ContainerSimulation {
       .anchorMoved,
       "\(pin.id.rawValue) left the viewport, expected at \(Self.format(expectedMinY - Double(viewport.minY))) pt "
         + "from the ruler, laid out off by \(Self.format(deviation)) pt; \(state())")
+  }
+
+  /// No batch of a decelerating frame inserted or removed rows.
+  private func checkNoStructureChange() {
+    let changed = frameBatches.filter { !$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty }
+    guard !changed.isEmpty else { return }
+    let detail = changed.map { "+\($0.insertedIDs.count) -\($0.removedIDs.map(\.rawValue))" }
+    record(.structureChangedWhileDecelerating, detail.joined(separator: ", ") + "; \(state())")
   }
 
   private func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {

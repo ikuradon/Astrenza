@@ -88,7 +88,7 @@ struct NaiveTimelineList: View {
       let frame = marker.convert(marker.bounds, to: window)
       return RowFrame(rowID: marker.rowID, minY: Double(frame.minY), height: Double(frame.height))
     }
-    if let top = AnchorPicker.topAnchor(rows: rows, rulerY: rulerY) {
+    if let top = AnchorPicker.topAnchor(rows: rows, rulerY: rulerY, bottomY: Double(store.viewport.maxY)) {
       store.readingAnchor = TimelineAnchor(rowID: top.frame.rowID, offset: CGFloat(top.offset))
     }
   }

@@ -16,11 +16,19 @@ extension ScenarioSimulation {
 
   /// The scenario's fling (content moves up for a negative distance). Growth lands during the deceleration:
   /// the scenario's growth above the anchor and its hold exercise (a visible row), plus one growth of a row
-  /// below the viewport. All of it must be held until the list stops, then applied in one batch.
+  /// below the viewport; and its insert exercise (a top insert). All of it must be held until the list stops,
+  /// then applied in one batch.
   func fling(distance: Double, step: ScenarioStep, name: String) {
     sim.begin(name, moving: true)
     let lift = ScenarioSimulation.touchFrames
     var actions = injections(step.injectedGrowth + [step.holdExercise].compactMap { $0 }, from: lift)
+    if let insert = step.insertExercise {
+      actions[lift + ScenarioSimulation.frameIndex(insert.offset), default: []].append { [self] in
+        sim.store.enqueue(.insertAtTop(count: insert.count), request: makeRequest())
+        structure.append(.insertAtTop(count: insert.count))
+        exercise.topInsertedRows += insert.count
+      }
+    }
     let points = Double(generator.int(in: ResolveScheduleBuilder.growthRange))
     actions[lift + ScenarioSimulation.frameIndex(generator.double(in: 0.3...0.6)), default: []].append { [self] in
       enqueueGrowth(belowViewport(rows: generator.int(in: 1...4)), points: points, label: "below the viewport")
@@ -121,12 +129,16 @@ extension ScenarioSimulation {
     }
   }
 
-  /// Everything held in this momentum was applied in the frame that ended it, in one batch, for `reason`.
+  /// Everything held in this momentum was applied in the frame that ended it, in one batch, for `reason`: the
+  /// held growth rows, and as many inserted rows as the held top inserts and gap loads add.
   private func checkRelease(
     _ reason: GrowthHoldRelease, heldBefore: Int, releasesBefore: Int, rows: Set<TimelineRowID>
   ) {
     let log = sim.store.holdLog
     let held = log.held - heldBefore
+    let heldInserts = log.items.dropFirst(heldBefore).compactMap(\.count).reduce(0, +)
+    let inserted = sim.frameBatches.reduce(0) { $0 + $1.insertedIDs.count }
+    exercise.heldInsertRows += heldInserts
     let releases = Array(log.releases.dropFirst(releasesBefore))
     exercise.holds.append("\(reason.rawValue) \(held)")
     guard held > 0 else {
@@ -142,6 +154,7 @@ extension ScenarioSimulation {
       sim.store.heldGrowthCount == 0 ? nil : "\(sim.store.heldGrowthCount) still held",
       sim.frameBatches.count == 1 ? nil : "\(sim.frameBatches.count) batches in the release frame",
       rows.isSubset(of: batchRows) ? nil : "held rows missing from the release batch",
+      inserted == heldInserts ? nil : "\(inserted) rows inserted at the release, \(heldInserts) held",
     ].compactMap { $0 }
     if !problems.isEmpty { sim.record(.releaseNotOneBatch, problems.joined(separator: "; ")) }
   }

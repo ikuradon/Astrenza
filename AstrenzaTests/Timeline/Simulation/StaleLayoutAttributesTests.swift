@@ -40,7 +40,7 @@ struct StaleLayoutAttributesTests {
     let store = sim.store
     store.resolvesEnabled = false
     let row = store.rows[100].id
-    store.requestRestore(TimelineAnchor(rowID: row, offset: 300))
+    store.requestRestore(TimelineAnchor(rowID: row, offset: 300), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(5)
     sim.momentum.isTracking = true

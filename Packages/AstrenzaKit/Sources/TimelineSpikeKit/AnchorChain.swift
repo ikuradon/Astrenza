@@ -5,7 +5,7 @@ import Foundation
 ///
 /// The pinned top anchor is handed over only after it was observed entirely outside the viewport, by
 /// more than `margin`, or was not on screen at all. The handoff happens at the next sample, which pins
-/// the binding top anchor (`AnchorPicker.topAnchor`) among the rows visible in that sample. The ruler of
+/// the binding top anchor (`AnchorPicker.topAnchor`, rule R6) among the rows visible in that sample. The ruler of
 /// every implementation is the viewport's top.
 public enum AnchorHandoff {
   /// Points beyond the viewport edge before an observed rect counts as having left it.
@@ -20,7 +20,7 @@ public enum AnchorHandoff {
   /// The row a handoff sample must pin: the top anchor among its visible rows.
   public static func successor(in sample: ProbeSample, viewport: ProbeViewport) -> TimelineRowID? {
     let visible = sample.rows.filter(\.visible).map { RowFrame(rowID: $0.rowID, minY: $0.minY, height: $0.height) }
-    return AnchorPicker.topAnchor(rows: visible, rulerY: viewport.minY)?.frame.rowID
+    return AnchorPicker.topAnchor(rows: visible, viewport: viewport)?.frame.rowID
   }
 }
 
