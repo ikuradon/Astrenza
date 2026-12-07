@@ -1,15 +1,15 @@
 import TimelineSpikeKit
 import UIKit
 
-/// The momentum hold (plan 4.5 c, owner decision): while the list decelerates after a fling, a row near
-/// the screen does not resize. Resizing a visible hosting cell mid-deceleration makes the scroll view skip
-/// its next deceleration step (a one-frame stutter). Its growth waits in the store and applies, compensated,
-/// in one batch in the first frame after the momentum ends. Rows that never come near the screen during
-/// the momentum keep resizing at once (compensated).
+/// The momentum hold (plan 4.5 c, owner decisions): while the list decelerates after a fling, no row
+/// changes height. Resizing a row mid-deceleration makes the scroll view skip its next deceleration step (a
+/// one-frame stutter), on screen or off it (an off-screen row above the anchor shifts the content by its
+/// compensation). Growth waits in the store and applies, compensated, in one batch in the first frame
+/// after the momentum ends. Rows scrolled into view mid-fling show their pre-growth state until then.
 ///
-/// The decision is tied to the momentum, not to the frame: a row whose growth was held once stays held
-/// until the momentum ends, even after it scrolls away from the screen (a per-frame decision would apply
-/// the held growth mid-deceleration as soon as the row left the band).
+/// The decision is tied to the momentum, not to the frame: growth held once stays held until the
+/// momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold only rows within
+/// `growthHoldMargin` of the screen, release as soon as a row leaves that band).
 struct MomentumLatch: Sendable, Equatable {
   /// Per-frame release instead of the latch (the `perFrameHold` probe sensitivity mutant).
   let perFrame: Bool
@@ -34,21 +34,19 @@ struct MomentumLatch: Sendable, Equatable {
     return nil
   }
 
-  /// Whether growth of `id` waits: during a momentum, a row inside the hold band is held and latched; a
-  /// latched row stays held wherever it is until the momentum ends.
-  mutating func holds(_ id: TimelineRowID, inBand: Bool) -> Bool {
+  /// Whether growth of `id` waits: during a momentum every row's growth is held and latched until the
+  /// momentum ends. The mutant decides per frame from `inBand` (evaluated only for the mutant).
+  mutating func holds(_ id: TimelineRowID, inBand: () -> Bool) -> Bool {
     guard isActive else { return false }
-    if perFrame { return inBand }
-    if heldRows.contains(id) { return true }
-    guard inBand else { return false }
+    if perFrame { return inBand() }
     heldRows.insert(id)
     return true
   }
 }
 
 extension CollectionTimelineController: TimelineGrowthHold {
-  /// Rows within this distance of the visible region (the collection view's bounds, which reach under the
-  /// bars) are in the hold band.
+  /// The `perFrameHold` mutant's band: rows within this distance of the visible region (the collection
+  /// view's bounds, which reach under the bars).
   static let growthHoldMargin: CGFloat = 50
 
   func pollMomentum() -> GrowthHoldRelease? {
@@ -60,7 +58,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
   }
 
   func holds(_ id: TimelineRowID) -> Bool {
-    let held = momentum.holds(id, inBand: isInHoldBand(id))
+    let held = momentum.holds(id) { isInHoldBand(id) }
     if held { log("hold", rows: [id]) }
     return held
   }
