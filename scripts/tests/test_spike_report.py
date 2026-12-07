@@ -132,14 +132,11 @@ def measured_phase(index, kind, ids=None, requested=None):
                               "points": 40, "request": request})
         requirements.append({"name": "hold exercise: growth of a visible row held during the deceleration and "
                                      "released in the phase", "met": True})
-        release = len(samples) - 1
+        # The recorded interaction's samples stay as the judge input has them: the release is a sample that
+        # five recorded samples at rest follow.
+        release = len(samples) - 6
         samples[release]["changedRows"].append({"rawValue": "e00004"})
         samples[release]["appliedRequests"].append(request)
-        for _ in range(5):
-            entry = copy.deepcopy(samples[release])
-            entry.update(changedRows=[], appliedRequests=[], frame=len(samples), timestamp=len(samples) / 60)
-            samples.append(entry)
-        phase.update(sampleCount=len(samples), coveredFrames=len(samples), expectedFrames=len(samples))
         phase["hold"] = {
             "held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
             "releaseSamples": [release], "releaseReasons": ["stopped"],

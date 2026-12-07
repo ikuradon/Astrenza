@@ -468,7 +468,7 @@ def check_seed(seed, problems):
         if phase.get("stepIndex") in SECONDARY_STEPS:
             check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
-        check_hold(phase, step, problems)
+        check_hold(phase, step, problems, seed.get("appliedMutations"))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
 
