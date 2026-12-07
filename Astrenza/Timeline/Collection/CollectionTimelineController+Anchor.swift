@@ -73,8 +73,8 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold:
-      // Not a compensation mutant (`compensationMutant` is nil for it).
+    case .perFrameHold, .nearInvalidation:
+      // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
   }

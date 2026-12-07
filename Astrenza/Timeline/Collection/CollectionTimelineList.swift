@@ -52,8 +52,9 @@ struct CollectionRowContent: View {
   }
 }
 
-/// Probe sensitivity mutants, selected with `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold`.
-/// Without the argument the implementation is unchanged.
+/// Probe sensitivity mutants, selected with
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation`. Without the argument the
+/// implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
   case late
@@ -65,12 +66,15 @@ enum CollectionTimelineMutant: String, Sendable {
   /// The momentum hold decides per frame again (no latch): held growth is released, mid-deceleration, as
   /// soon as its row leaves the hold band, in the controller and in the store.
   case perFrameHold
+  /// A height change invalidates only the items near the viewport again, so UIKit keeps stale attributes for
+  /// items it laid out earlier and draws them off their layout frame when they scroll back into view.
+  case nearInvalidation
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated: self
-    case .perFrameHold: nil
+    case .perFrameHold, .nearInvalidation: nil
     }
   }
 
