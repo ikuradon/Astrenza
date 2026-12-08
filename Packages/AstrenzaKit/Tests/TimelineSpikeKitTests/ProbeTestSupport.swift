@@ -139,6 +139,9 @@ struct TestGesture {
   /// before it skipped the row containing the ruler, every second row); motion and pixel alignment are
   /// unchanged by the shift.
   var startTop = -1_950.0
+  /// Frames the pan begins after the finger passed `FingerLock.panHysteresis` (a late UIKit pan begin,
+  /// `LatePanBegin`); the content then follows the finger's travel since the pan began.
+  var panDelayFrames = 0
 
   struct Built {
     var frames: [TestList.Frame]
@@ -166,15 +169,24 @@ struct TestGesture {
     var finger = touchDown
     var top = startTop
     var time = 0.0
+    var passed: Int?
+    let contentDisplacement = { (finger: Double) -> Double in
+      guard gesture.panBegan else { return 0 }
+      guard self.panDelayFrames > 0, let pan = gesture.panBeganFingerY else {
+        return FingerLock.followedDisplacement(travel: finger - self.touchDown)
+      }
+      return finger - pan
+    }
     for index in 0..<(stillFrames + movingFrames) {
       if index >= stillFrames { finger += step }
       let travel = finger - touchDown
-      if abs(travel) > FingerLock.panHysteresis && !gesture.panBegan {
+      if abs(travel) > FingerLock.panHysteresis && passed == nil { passed = index }
+      if let passed, index >= passed + panDelayFrames, !gesture.panBegan {
         gesture.panBegan = true
         gesture.panBeganFingerY = finger
         gesture.panBeganFrame = index
       }
-      let displacement = gesture.panBegan ? FingerLock.followedDisplacement(travel: travel) : 0
+      let displacement = contentDisplacement(finger)
       frames.append(
         TestList.Frame(
           time: time, top: TestList.aligned(startTop + displacement), heights: heights, finger: finger,
@@ -185,7 +197,7 @@ struct TestGesture {
     guard lift else { return Built(frames: frames, gesture: gesture, liftIndex: nil) }
     // Lift: the last finger step is still followed; then exponential decay from the lift sample.
     finger += step / 2
-    top = startTop + FingerLock.followedDisplacement(travel: finger - touchDown)
+    top = startTop + contentDisplacement(finger)
     let liftIndex = frames.count
     let liftTime = time
     gesture.liftFrame = liftIndex

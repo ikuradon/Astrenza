@@ -49,6 +49,21 @@ attempt of every drag and fling must pass that re-judge, whatever verdict the re
 travel is recomputed from the samples (the claimed travel must match it, and exceed 30 pt). Every number
 in every report must be finite (no NaN or infinity, also not as the strings the app writes for them),
 and dumped sample timestamps must strictly increase (one presentation per sample).
+
+Earlier attempts of a repeated drag or fling are judged again too: none may fail. A late UIKit pan begin
+(decision 0002, gate tooling; `LatePanBegin` in the Swift judge) is the one inconclusive interaction the run
+counts: the content stayed still while the finger travelled 40 pt because the list's pan began late. Each one
+is re-derived here from the attempt's dump (`late_pan`), independently of the judge: it qualifies only when
+the touches were delivered (finger positions while touching up to the pan), frames were on time (contiguous
+from the commit before the touch-down, no interval above 1.5x the attempt's median up to the pan's sample), no
+batch applied and no row moved or resized between the touch-down and the pan begin (no store batch at all,
+content-only ones included, from the commit before the touch-down through the pan's sample, no tagged or
+logged batch, no scripted scroll, no batch just before the touch-down, the rows of the commit before the
+touch-down unchanged), the pan began at most 15 frames (250 ms at 60 Hz) after the finger passed the pan
+hysteresis, and the content follows once the pan began (it moves in at least 3 finger-down samples after the
+pan's, and the Swift re-judge of the attempt has no failure and reports the same delay). A late pan begin that
+does not qualify fails the run, a qualifying one is counted (`late_pan_events`), and more than one fails the
+run.
 """
 import argparse
 import json
@@ -608,28 +623,250 @@ def swift_rejudge(executable):
 
 def check_rejudged(probe, rejudge, problems):
     """Every seed's final drag and fling, judged again by the Swift judge from the dumped samples and
-    judge input, passes."""
+    judge input, passes; no earlier attempt of one fails. Returns the verdicts by (seed, step, attempt index,
+    None for the final attempt), or None when they could not be judged again."""
     if rejudge is None:
         problems.append("drags and flings were not judged again (no Swift re-judge)")
-        return
+        return None
     try:
         verdicts = rejudge(probe)
     except (RejudgeError, ValueError, OSError) as error:
         problems.append(f"drags and flings could not be judged again: {error}")
-        return
-    judged = {(item.get("seed"), item.get("step")): item for item in verdicts if isinstance(item, dict)}
+        return None
+    judged = {(item.get("seed"), item.get("step"), item.get("attempt")): item for item in verdicts
+              if isinstance(item, dict)}
     for seed in probe.get("seeds", []):
         for phase in seed.get("phases", []):
             if phase.get("kind") not in ("drag", "fling"):
                 continue
             step = f"seed {seed.get('seed')} step {phase.get('stepIndex')} [{phase.get('kind')}]"
-            verdict = judged.get((seed.get("seed"), phase.get("stepIndex")))
+            verdict = judged.get((seed.get("seed"), phase.get("stepIndex"), None))
             if verdict is None:
                 problems.append(f"{step} was not judged again")
             elif verdict.get("verdict") != "passed":
                 reasons = (verdict.get("failures") or []) + (verdict.get("inconclusive") or [])
                 problems.append(f"{step} judged again from its samples: {verdict.get('verdict')} "
                                 f"{verdict.get('problem') or ''} {reasons[:2]}".rstrip())
+            for index, _ in enumerate(phase.get("attempts") or []):
+                earlier = judged.get((seed.get("seed"), phase.get("stepIndex"), index))
+                if earlier is None:
+                    problems.append(f"{step} attempt {index + 1} was not judged again")
+                elif earlier.get("verdict") == "failed":
+                    problems.append(f"{step} attempt {index + 1} judged again from its samples: failed "
+                                    f"{(earlier.get('failures') or [])[:2]} (a failure is never repeated)")
+                elif earlier.get("verdict") not in ("passed", "inconclusive"):
+                    problems.append(f"{step} attempt {index + 1} judged again from its samples: "
+                                    f"{earlier.get('verdict')} {earlier.get('problem') or ''}".rstrip())
+    return judged
+
+
+# Late UIKit pan begin (`LatePanBegin` in the Swift judge; the constants are the judge's).
+MAXIMUM_SLOP = 40.0  # FingerLock.maximumSlop
+PAN_HYSTERESIS = 10.0  # FingerLock.panHysteresis
+STILL_TOLERANCE = 0.01  # FingerLock.stillTolerance
+LATE_FACTOR = 1.5  # FlingJudge.lateFactor: the hitch threshold
+TRAILING_SAMPLES = 3  # MutationWindows.trailingSamples
+ROW_TOLERANCE = 0.01  # MutationWindows.heightTolerance
+# The longest pan delay that qualifies (`LatePanBegin.maximumDelayFrames`): 15 frames, 250 ms at 60 Hz.
+MAXIMUM_PAN_DELAY_FRAMES = 15
+# Finger-down samples after the pan's sample in which the content must follow (`LatePanBegin.minimumFollowSamples`).
+MINIMUM_FOLLOW_SAMPLES = 3
+# Qualifying late pan begins allowed per gate run (decision 0002); one more fails the run.
+LATE_PAN_CAP = 1
+LATE_PAN_PATTERN = re.compile(r"latePanBegin\(delayFrames: (\d+)\)")
+
+
+def same_rows(sample, reference):
+    """The sample shows exactly the reference's rows, each once, at the same position and height."""
+    def geometry(entry):
+        rows = [row for row in entry.get("rows") or [] if isinstance(row, dict)]
+        ids = [raw_id(row.get("rowID")) for row in rows]
+        if len(ids) != len(set(ids)) or not all(number(row.get("minY")) and number(row.get("height")) for row in rows):
+            return None
+        return {raw_id(row.get("rowID")): (row["minY"], row["height"]) for row in rows}
+    now, before = geometry(sample), geometry(reference or {})
+    if not now or before is None or now.keys() != before.keys():
+        return False
+    return all(abs(now[key][0] - before[key][0]) <= ROW_TOLERANCE and abs(now[key][1] - before[key][1]) <= ROW_TOLERANCE
+               for key in now)
+
+
+def late_pan(attempt, applied_log):
+    """One drag or fling attempt: None when it is no late pan begin (the pan never began, or the content did not
+    stay still while the finger travelled MAXIMUM_SLOP before it); else (delay, reasons): the frames from the
+    first sample with finger travel past PAN_HYSTERESIS to the pan's frame, and why it does not qualify (empty
+    when it does), re-derived from the dumped samples, judge input and the seed's workload log (`applied_log`).
+    The judge's verdict on the attempt is checked by `late_pan_events`."""
+    samples = attempt.get("samples")
+    if not isinstance(samples, list) or not samples or not all(isinstance(entry, dict) for entry in samples):
+        return None
+    judge = attempt.get("judgeInput") or {}
+    gesture = judge.get("gesture") or {}
+    pan_frame = gesture.get("panBeganFrame")
+    touch = gesture.get("touchDownFingerY")
+    touch_reference = touch if number(touch) else samples[0].get("fingerY")
+    start = samples[0].get("topAnchor") or {}
+    if not gesture.get("panBegan") or not isinstance(pan_frame, int) or not number(touch_reference):
+        return None
+    def still(entry):
+        anchor = entry.get("topAnchor") or {}
+        return (raw_id(anchor.get("rowID")) == raw_id(start.get("rowID")) and number(anchor.get("minY"))
+                and number(start.get("minY")) and abs(anchor["minY"] - start["minY"]) <= STILL_TOLERANCE)
+    def travel(entry):
+        return abs(entry["fingerY"] - touch_reference) if number(entry.get("fingerY")) else 0
+    frames = [entry.get("frame") for entry in samples]
+    if not any(isinstance(frame, int) and frame < pan_frame and travel(entry) >= MAXIMUM_SLOP and still(entry)
+               for frame, entry in zip(frames, samples)):
+        return None
+    reasons = []
+    passed = next((entry.get("frame") for entry in samples if travel(entry) > PAN_HYSTERESIS), None)
+    delay = pan_frame - passed if isinstance(passed, int) else None
+    if delay is None or delay <= 0:
+        reasons.append("no sample with finger travel past the pan hysteresis has a frame before the pan's")
+    pan = next((index for index, frame in enumerate(frames) if isinstance(frame, int) and frame >= pan_frame), None)
+    if not pan:
+        return delay, reasons + ["no sample from the pan's frame on after the touch-down"]
+    before = samples[:pan]
+    # Touches delivered to the app.
+    if not number(touch) or not all(number(entry.get("fingerY")) and entry.get("touching") is True
+                                    for entry in before):
+        reasons.append("touches not delivered (a sample before the pan has no finger position while touching)")
+    # Frames on time from the commit before the touch-down through the pan's sample.
+    times = [entry.get("timestamp") for entry in samples]
+    usable = all(number(time) for time in times)
+    intervals = sorted(b - a for a, b in zip(times, times[1:])) if usable else []
+    median = intervals[len(intervals) // 2] if intervals else 0
+    if median <= 0:
+        reasons.append("no usable timestamps")
+    elif any(times[index] - times[index - 1] > LATE_FACTOR * median for index in range(1, pan + 1)):
+        reasons.append("a late frame between the touch-down and the pan")
+    if any(not isinstance(frames[index], int) or not isinstance(frames[index - 1], int)
+           or frames[index] != frames[index - 1] + 1 for index in range(1, pan + 1)):
+        reasons.append("frame identities are not contiguous between the touch-down and the pan")
+    if judge.get("framesWithoutSample"):
+        reasons.append("a display frame without a sampled commit")
+    reference = judge.get("preTouchSample")
+    if not (isinstance(reference, dict) and isinstance(reference.get("frame"), int) and isinstance(frames[0], int)
+            and frames[0] == reference["frame"] + 1 and number(reference.get("timestamp")) and median > 0
+            and times[0] - reference["timestamp"] <= LATE_FACTOR * median):
+        reasons.append("the commit before the touch-down is not the frame before sample 0, on time")
+    # No batch and no row movement between the touch-down and the pan begin.
+    window = samples[:pan + 1]
+    if any(entry.get("appliedRequests") or entry.get("changedRows") or entry.get("heightChangeApplied")
+           or entry.get("intendedScrollDelta") for entry in window):
+        reasons.append("a batch applied between the touch-down and the pan")
+    distance = judge.get("commitsSinceChangeBeforeStart")
+    if isinstance(distance, int) and distance - 1 <= TRAILING_SAMPLES:
+        reasons.append(f"a batch tagged {distance} commits before the touch-down")
+    first, last = window[0].get("frame"), window[-1].get("frame")
+    logged = [batch.get("batch") for batch in (applied_log if isinstance(applied_log, list) else [])
+              if isinstance(batch, dict) and batch.get("step") == attempt.get("stepIndex")
+              and isinstance(batch.get("frame"), int) and isinstance(first, int) and first <= batch["frame"] <= last]
+    if logged:
+        reasons.append(f"the workload log applied batches {logged} between the touch-down and the pan")
+    # Any store batch, content-only resolves included (`batchApplied`, logged on every sample).
+    if not isinstance(reference, dict) or any(entry.get("batchApplied") is not False for entry in [reference] + window):
+        reasons.append("a store batch was presented (or not logged) from the commit before the touch-down through "
+                       "the pan's sample")
+    last_batch = judge.get("lastBatchFrameBeforeStart")
+    if last_batch is not None and not (isinstance(last_batch, int) and isinstance(reference, dict)
+                                       and isinstance(reference.get("frame"), int) and last_batch < reference["frame"]):
+        reasons.append(f"the last batch before the phase was presented in update {last_batch}, not before the commit "
+                       f"before the touch-down")
+    if not isinstance(reference, dict) or not all(same_rows(entry, reference) for entry in before):
+        reasons.append("a row moved or resized between the touch-down and the pan (against the commit before it)")
+    if observed_height_change(window if not isinstance(reference, dict) else [reference] + window,
+                              minimum=ROW_TOLERANCE):
+        reasons.append("a row height changed up to the pan's sample")
+    # The content follows once the pan began, finger down, in at least MINIMUM_FOLLOW_SAMPLES samples.
+    if all(still(entry) for entry in samples[pan:]):
+        reasons.append("the content never followed after the pan began")
+    following = sum(1 for entry in samples[pan + 1:] if entry.get("touching") is True and not still(entry))
+    if following < MINIMUM_FOLLOW_SAMPLES:
+        reasons.append(f"the content follows in {following} finger-down samples after the pan's, fewer than "
+                       f"{MINIMUM_FOLLOW_SAMPLES}")
+    if delay is not None and delay > MAXIMUM_PAN_DELAY_FRAMES:
+        reasons.append(f"pan delay {delay} frames is above {MAXIMUM_PAN_DELAY_FRAMES} (250 ms at 60 Hz)")
+    return delay, reasons
+
+
+def stated_late_pan(attempt):
+    """The pan delay an attempt's report states (`latePanBegin(delayFrames: N)` among its inconclusive reasons)."""
+    for reason in attempt.get("inconclusive") or []:
+        match = LATE_PAN_PATTERN.search(str(reason))
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def late_pan_events(probe, judged, stated_only=False):
+    """The qualifying late pan begins of the probe report's drags and flings (every attempt), and the problems:
+    a late pan begin that does not qualify, one the re-judge (`judged`, from `check_rejudged`), the report and the
+    dump disagree on, and more than LATE_PAN_CAP in the report. Events are dicts: seed, step, kind, attempt
+    (1-based), attempts (of the step), delay (frames). `stated_only` (the probe tests' reports, whose failures
+    belong to those tests): only the attempts the report or the re-judge states as late pan begins are
+    re-derived."""
+    events, problems = [], []
+    for seed in probe.get("seeds", []):
+        for phase in seed.get("phases", []):
+            if phase.get("kind") not in ("drag", "fling"):
+                continue
+            attempts = list(phase.get("attempts") or []) + [phase]
+            for number_, attempt in enumerate(attempts, start=1):
+                index = None if number_ == len(attempts) else number_ - 1
+                label = (f"seed {seed.get('seed')} step {phase.get('stepIndex')} [{phase.get('kind')}] attempt "
+                         f"{number_}/{len(attempts)}")
+                verdict = (judged or {}).get((seed.get("seed"), phase.get("stepIndex"), index))
+                judged_delay = (verdict or {}).get("latePanBeginFrames")
+                stated = stated_late_pan(attempt)
+                found = late_pan(attempt, seed.get("appliedMutations"))
+                if found is None:
+                    if judged_delay is not None:
+                        problems.append(f"{label}: judged a late pan begin, but its dump shows none")
+                    if stated is not None:
+                        problems.append(f"{label}: states a late pan begin, but its dump shows none")
+                    continue
+                if stated_only and stated is None and judged_delay is None:
+                    continue
+                delay, reasons = found
+                if verdict is None:
+                    reasons.append("not judged again")
+                elif verdict.get("failures") or judged_delay != delay:
+                    reasons.append(f"judged again: {verdict.get('verdict')}, pan delay {judged_delay} "
+                                   f"{(verdict.get('failures') or [])[:2]}")
+                elif any("latePanBegin" not in str(reason) for reason in verdict.get("inconclusive") or []):
+                    reasons.append(f"judged again with another inconclusive reason "
+                                   f"{[r for r in verdict['inconclusive'] if 'latePanBegin' not in str(r)][:2]}")
+                if stated is not None and stated != delay:
+                    reasons.append(f"the report states a pan delay of {stated} frames")
+                if reasons:
+                    problems.append(f"{label}: late pan begin ({delay} frames) does not qualify: "
+                                    f"{'; '.join(reasons)}")
+                else:
+                    events.append({"seed": seed.get("seed"), "step": phase.get("stepIndex"), "kind": phase.get("kind"),
+                                   "attempt": number_, "attempts": len(attempts), "delay": delay})
+    if len(events) > LATE_PAN_CAP:
+        problems.append(f"{len(events)} late pan begins in the run, at most {LATE_PAN_CAP}: "
+                        + ", ".join(describe_late_pan(event) for event in events))
+    return events, problems
+
+
+def describe_late_pan(event):
+    return (f"seed {event['seed']} step {event['step']} [{event['kind']}] attempt {event['attempt']}/"
+            f"{event['attempts']}: pan began {event['delay']} frames late")
+
+
+def probe_test_late_pans(report, rejudge):
+    """The late pan begins of a report the strict candidate checker does not read (the probe tests'), re-derived
+    with the same rules (`late_pan_events`, `stated_only`): (events, problems). A late pan begin the report or the
+    re-judge states that cannot be re-derived, or that does not qualify, is a problem (one the re-judge could not
+    see is "not judged again")."""
+    if not any(phase.get("kind") in ("drag", "fling") for seed in report.get("seeds", [])
+               for phase in seed.get("phases", [])):
+        return [], []
+    # The probe tests judge their own verdicts; only the re-judge's verdicts are used here.
+    judged = check_rejudged(report, rejudge, []) if rejudge is not None else None
+    return late_pan_events(report, judged, stated_only=True)
 
 
 def check_restore(report, implementation, problems, saved=None):
@@ -672,6 +909,11 @@ def strict_candidate(implementation, seeds, reports, rejudge=None):
     counters): this checker re-derives the verdicts from the dumped evidence (samples, workload log, hold
     releases) and judges drags and flings again with the Swift judge (`rejudge`: a report dict to its
     verdicts, see `swift_rejudge`; without it the run is not green)."""
+    return strict_candidate_details(implementation, seeds, reports, rejudge)[0]
+
+
+def strict_candidate_details(implementation, seeds, reports, rejudge=None):
+    """`strict_candidate`'s problems and the run's qualifying late pan begins (`late_pan_events`)."""
     problems = []
     for report in reports:
         if report.get("mode") not in KNOWN_MODES or report.get("mode") == "soak":
@@ -682,7 +924,7 @@ def strict_candidate(implementation, seeds, reports, rejudge=None):
     probes = [report for report in reports if report.get("mode") == "scenario"]
     restores = [report for report in reports if report.get("mode") == "restore"]
     if len(probes) != 1:
-        return problems + [f"expected one probe report, found {len(probes)}"]
+        return problems + [f"expected one probe report, found {len(probes)}"], []
     probe = probes[0]
     order = probe.get("observerOrder") or {}
     expected = [("implementation", implementation), ("scenario", "full"), ("plannedSeeds", seeds),
@@ -698,7 +940,9 @@ def strict_candidate(implementation, seeds, reports, rejudge=None):
         problems.append("sampling order not verified while scrolling")
     for seed in probe.get("seeds", []):
         check_seed(seed, problems)
-    check_rejudged(probe, rejudge, problems)
+    judged = check_rejudged(probe, rejudge, problems)
+    late_pans, late_problems = late_pan_events(probe, judged)
+    problems += late_problems
     restored = []
     saved = {seed.get("seed"): seed.get("checkpoint") for seed in probe.get("seeds", []) if seed.get("checkpoint")}
     for report in restores:
@@ -710,7 +954,7 @@ def strict_candidate(implementation, seeds, reports, rejudge=None):
         problems.append(f"duplicate restore reports for seeds {duplicates}")
     if sorted(set(restored)) != sorted(seeds):
         problems.append(f"restored seeds {sorted(set(restored))} differ from the planned seeds")
-    return problems
+    return problems, late_pans
 
 
 def post_change_stalls(report):
@@ -755,9 +999,13 @@ def main(argv=None):
             rejudge = swift_rejudge(options.rejudge or build_rejudge())
         except RejudgeError as error:
             print(f"  strict: no Swift re-judge: {error}")
-        problems = strict_candidate(options.strict_candidate, seed_list(options.seeds), reports, rejudge)
+        problems, late_pans = strict_candidate_details(options.strict_candidate, seed_list(options.seeds), reports,
+                                                       rejudge)
         for problem in problems[:40]:
             print(f"  strict: {problem}")
+        print(f"  strict: late pan begins (inconclusive, max {LATE_PAN_CAP}): {len(late_pans)}")
+        for event in late_pans:
+            print(f"    {describe_late_pan(event)}")
         probe = next((report for report in reports if report.get("mode") == "scenario"), None)
         if probe is not None:
             print(f"  strict summary: {describe_stalls(post_change_stalls(probe))}")

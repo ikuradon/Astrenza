@@ -94,6 +94,10 @@ public struct ProbeSample: Hashable, Sendable, Codable {
   public var anchorOrders: [RowOrder]
   /// Ids of the harness requests (scripted mutations) applied in the batch this sample presents.
   public var appliedRequests: [Int]
+  /// Any store batch was applied in the update this sample presents, content-only ones included (resolves
+  /// without a height change, which tag no layout change and no request). Reports from before it was logged
+  /// decode it as `true`: unknown is never "no batch".
+  public var batchApplied: Bool
   /// Relaunch restore: the list's ruler and visible region when the sample was taken (contemporaneous;
   /// `nil` while the list had not reported them).
   public var rulerY: Double?
@@ -104,7 +108,7 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     intendedScrollDelta: Double = 0, fingerY: Double? = nil, heightChangeApplied: Bool = false, frame: Int? = nil,
     outOfCycle: Bool = false, touching: Bool = false, rows: [RowObservation] = [], changedRows: [TimelineRowID] = [],
     changedOrders: [Int] = [], anchorOrders: [RowOrder] = [], appliedRequests: [Int] = [], rulerY: Double? = nil,
-    listViewport: ProbeViewport? = nil
+    listViewport: ProbeViewport? = nil, batchApplied: Bool = false
   ) {
     self.timestamp = timestamp
     self.topAnchor = topAnchor
@@ -122,11 +126,12 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     self.appliedRequests = appliedRequests
     self.rulerY = rulerY
     self.listViewport = listViewport
+    self.batchApplied = batchApplied
   }
 
   private enum CodingKeys: String, CodingKey {
     case timestamp, topAnchor, secondaryAnchor, intendedScrollDelta, fingerY, heightChangeApplied, frame, outOfCycle
-    case touching, rows, changedRows, changedOrders, anchorOrders, appliedRequests, rulerY, listViewport
+    case touching, rows, changedRows, changedOrders, anchorOrders, appliedRequests, rulerY, listViewport, batchApplied
   }
 
   /// Fields added after the first reports decode with their defaults, so older reports replay.
@@ -148,6 +153,7 @@ public struct ProbeSample: Hashable, Sendable, Codable {
     appliedRequests = try container.decodeIfPresent([Int].self, forKey: .appliedRequests) ?? []
     rulerY = try container.decodeIfPresent(Double.self, forKey: .rulerY)
     listViewport = try container.decodeIfPresent(ProbeViewport.self, forKey: .listViewport)
+    batchApplied = try container.decodeIfPresent(Bool.self, forKey: .batchApplied) ?? true
   }
 
   /// A batch that changes layout (height change, insert, removal) was tagged on this sample.
@@ -253,6 +259,9 @@ public struct ProbePhaseRecord: Hashable, Sendable, Codable {
   /// Drag and fling: the rows the probe saw in the commit right before the touch-down (`nil` when that
   /// commit was not observed). The first touched sample is judged against it.
   public var preTouchSample: ProbeSample?
+  /// Drag and fling: the UI update (`ProbeSample.frame`) of the last store batch applied before the phase's
+  /// first sample, any batch (`ProbeSample.batchApplied`); `nil` when none since the probe attached.
+  public var lastBatchFrameBeforeStart: Int?
 
   public init(
     stepIndex: Int, kind: ProbePhaseKind, checksSecondaryAnchor: Bool, viewport: ProbeViewport, expectedFrames: Int,

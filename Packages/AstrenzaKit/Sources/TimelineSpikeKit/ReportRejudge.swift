@@ -3,13 +3,17 @@ import Foundation
 /// Judges the drags and flings of a run report again from its dumped samples and judge input
 /// (`ProbeJudgeInput`), with the same evaluator the probe used, instead of trusting the reported verdict.
 /// The strict candidate checker runs it on the probe report (`spike-rejudge`) and requires every final
-/// drag and fling to pass.
+/// drag and fling to pass; earlier attempts of a repeated interaction are judged too (late pan begins,
+/// `LatePanBegin`, are counted from them).
 public enum ReportRejudge {
-  /// The verdict of one phase (the final attempt of its step) judged again.
+  /// The verdict of one attempt of a phase judged again.
   public struct Verdict: Codable, Sendable, Equatable {
     public let seed: UInt64
     public let step: Int
     public let kind: ProbePhaseKind
+    /// `nil` for the final attempt (the phase itself); else the index of an earlier attempt in the phase's
+    /// `attempts`, oldest first.
+    public var attempt: Int?
     /// `passed`, `failed` or `inconclusive`; `unjudgeable` when the report lacks what the judge needs
     /// (`problem` says what).
     public let verdict: String
@@ -17,17 +21,27 @@ public enum ReportRejudge {
     public let failures: [String]
     public let inconclusive: [String]
     public let problem: String?
+    /// The pan delay in frames when the attempt is inconclusive for a late pan begin
+    /// (`ProbeFailureReason.latePanBegin`).
+    public var latePanBeginFrames: Int?
   }
 
   /// The kinds judged again.
   public static let kinds: Set<ProbePhaseKind> = [.drag, .fling]
 
-  /// Every phase of `kinds` in the report, in order. Throws when the report does not decode (a
-  /// non-finite number, a missing field the judge needs).
+  /// Every phase of `kinds` in the report, in order, each followed by its earlier attempts (oldest first).
+  /// Throws when the report does not decode (a non-finite number, a missing field the judge needs).
   public static func rejudge(_ data: Data, evaluator: DeviationEvaluator = DeviationEvaluator()) throws -> [Verdict] {
     let report = try JSONDecoder().decode(RejudgedReport.self, from: data)
     return report.seeds.flatMap { seed in
-      seed.phases.filter { kinds.contains($0.kind) }.map { judge($0, seed: seed.seed, evaluator: evaluator) }
+      seed.phases.filter { kinds.contains($0.kind) }.flatMap { phase in
+        [judge(phase, seed: seed.seed, evaluator: evaluator)]
+          + (phase.attempts ?? []).enumerated().map { index, attempt in
+            var verdict = judge(attempt, seed: seed.seed, evaluator: evaluator)
+            verdict.attempt = index
+            return verdict
+          }
+      }
     }
   }
 
@@ -48,10 +62,15 @@ public enum ReportRejudge {
     if let mismatch = phase.mismatch(with: input, sampleCount: samples.count) { return unjudgeable(mismatch) }
     let result = evaluator.evaluate(
       seed: seed, phase: input.record(stepIndex: phase.stepIndex, kind: phase.kind, samples: samples))
-    return Verdict(
+    var verdict = Verdict(
       seed: seed, step: phase.stepIndex, kind: phase.kind, verdict: result.verdict.rawValue,
       maxDeviation: result.maxDeviation, failures: result.failures.map(\.description),
       inconclusive: result.inconclusive.map(\.description), problem: nil)
+    verdict.latePanBeginFrames =
+      result.inconclusive.lazy.compactMap { failure -> Int? in
+        if case .latePanBegin(let frames) = failure.reason { frames } else { nil }
+      }.first
+    return verdict
   }
 }
 
@@ -75,9 +94,11 @@ struct RejudgedPhase: Decodable {
   let gesture: GestureRecord?
   let samples: [ProbeSample]?
   let judgeInput: ProbeJudgeInput?
+  /// Earlier attempts of a repeated interaction, oldest first.
+  let attempts: [RejudgedPhase]?
 
   private enum CodingKeys: String, CodingKey {
-    case stepIndex, kind, sampleCount, expectedFrames, coveredFrames, liftIndex, gesture, samples, judgeInput
+    case stepIndex, kind, sampleCount, expectedFrames, coveredFrames, liftIndex, gesture, samples, judgeInput, attempts
   }
 
   /// Only phases of `ReportRejudge.kinds` are read beyond their step and kind.
@@ -93,6 +114,7 @@ struct RejudgedPhase: Decodable {
     gesture = judged ? try container.decodeIfPresent(GestureRecord.self, forKey: .gesture) : nil
     samples = judged ? try container.decodeIfPresent([ProbeSample].self, forKey: .samples) : nil
     judgeInput = judged ? try container.decodeIfPresent(ProbeJudgeInput.self, forKey: .judgeInput) : nil
+    attempts = judged ? try container.decodeIfPresent([RejudgedPhase].self, forKey: .attempts) : nil
   }
 
   /// How the reported summary differs from the judge input, if it does.

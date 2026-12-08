@@ -5,7 +5,8 @@ import TimelineSpikeKit
 // (`ReportRejudge`), for the strict candidate checker (scripts/spike-report.py).
 //
 // Usage: spike-rejudge REPORT.json [REPORT.json ...]
-// Prints a JSON array with one verdict per drag and fling phase of every report, in order, and exits 0;
+// Prints a JSON array with one verdict per drag and fling phase of every report, in order, each followed by its
+// earlier attempts (`attempt`: their index), and exits 0;
 // exits 1 when a report cannot be read or decoded (with the reason on standard error).
 
 let paths = CommandLine.arguments.dropFirst()

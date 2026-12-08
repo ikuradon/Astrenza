@@ -46,7 +46,7 @@ public struct DeviationEvaluator: Sendable {
         evaluateStatic(&context, anchor: \.secondaryAnchor, label: "secondary")
       }
     }
-    if phase.kind == .fling && judgesPostChangeWindows { keepEarlierRuleFailures(&context, seed: seed) }
+    if interaction { finishInteraction(&context, seed: seed) }
     var result = ProbePhaseResult(
       stepIndex: phase.stepIndex, kind: phase.kind, sampleCount: phase.samples.count, coveredFrames: covered,
       expectedFrames: phase.expectedFrames, maxDeviation: context.maxDeviation, failures: context.failures,
@@ -76,6 +76,20 @@ public struct DeviationEvaluator: Sendable {
         context.maxDeviation = max(context.maxDeviation, points)
       }
     }
+  }
+
+  /// Drag and fling, after the judgement: a fling keeps the earlier rule's failures; then a
+  /// content-did-not-follow failure that is the only failure of the phase, in a phase judged in full (no
+  /// inconclusive reason), whose late pan begin qualifies (`LatePanBegin`), is inconclusive instead
+  /// (`latePanBegin`).
+  private func finishInteraction(_ context: inout PhaseContext, seed: UInt64) {
+    if context.phase.kind == .fling && judgesPostChangeWindows { keepEarlierRuleFailures(&context, seed: seed) }
+    guard context.failures.count == 1, context.failures[0].reason == .contentDidNotFollowFinger,
+      context.inconclusive.isEmpty,
+      let delay = LatePanBegin.qualifyingDelay(context.phase, windows: context.windows)
+    else { return }
+    let failure = context.failures.removeFirst()
+    context.fail(.latePanBegin(delayFrames: delay), anchor: failure.anchor, sample: failure.sampleIndex)
   }
 
   // MARK: Presence

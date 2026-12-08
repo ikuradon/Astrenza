@@ -35,6 +35,7 @@ extension AnchorProbe {
     if phase.samples.isEmpty {
       // Carry-in: a batch tagged on a commit before the phase may still present in its first commits.
       phase.commitsSinceChangeBeforeStart = commitsSinceLayoutChange
+      phase.lastBatchFrameBeforeStart = lastBatchFrame
     }
     // A backstop commit carries the changes of its update like any other sample.
     let changes = consumePending()
@@ -52,7 +53,7 @@ extension AnchorProbe {
       intendedScrollDelta: changes.intendedDelta, fingerY: finger.fingerY.map(Double.init),
       heightChangeApplied: changes.layoutChanged, frame: updateIndex, outOfCycle: outOfCycle,
       touching: finger.isTouching, rows: rows, changedRows: changes.rows, changedOrders: changedOrders,
-      anchorOrders: anchorOrders, appliedRequests: changes.requests)
+      anchorOrders: anchorOrders, appliedRequests: changes.requests, batchApplied: changes.batchApplied)
     if kind == .relaunchRestore, let list = listViewport?(), list.maxY > list.minY {
       // The restore is judged against the list's contemporaneous ruler and visible region.
       sample.rulerY = Double(list.rulerY)
@@ -168,7 +169,8 @@ extension ProbePhaseRecord {
         heightChangeApplied: sample.heightChangeApplied, frame: sample.frame, outOfCycle: sample.outOfCycle,
         touching: sample.touching, rows: sample.rows, changedRows: sample.changedRows,
         changedOrders: sample.changedOrders, anchorOrders: sample.anchorOrders,
-        appliedRequests: sample.appliedRequests, rulerY: sample.rulerY, listViewport: sample.listViewport)
+        appliedRequests: sample.appliedRequests, rulerY: sample.rulerY, listViewport: sample.listViewport,
+        batchApplied: sample.batchApplied)
     }
     var copy = ProbePhaseRecord(
       stepIndex: stepIndex, kind: kind, checksSecondaryAnchor: true, viewport: viewport,
@@ -177,6 +179,7 @@ extension ProbePhaseRecord {
       framesWithoutSample: framesWithoutSample, gesture: gesture, liftIndex: liftIndex,
       commitsSinceChangeBeforeStart: commitsSinceChangeBeforeStart, preTouchSample: preTouchSample)
     copy.savedAnchorOffset = savedAnchorOffset
+    copy.lastBatchFrameBeforeStart = lastBatchFrameBeforeStart
     return copy
   }
 }

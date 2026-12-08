@@ -90,6 +90,8 @@ struct ActivePhase {
   var commitsSinceChangeBeforeStart: Int?
   /// Rows presented by the idle commit right before a touched phase's first sample.
   var preTouchSample: ProbeSample?
+  /// The UI update of the last store batch (any) applied before the phase's first sample.
+  var lastBatchFrameBeforeStart: Int?
   /// The pinned anchor was observed outside the viewport; the next sample hands it over.
   var handoffPending = false
   var gesture: GestureRecord?
@@ -112,6 +114,8 @@ struct PendingChanges {
   var layoutChanged = false
   var rows: [TimelineRowID] = []
   var requests: [Int] = []
+  /// Any store batch was applied in this frame (content-only ones included).
+  var batchApplied = false
 }
 
 /// `CADisplayLink` needs an Objective-C target; this one forwards to a closure.

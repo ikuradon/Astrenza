@@ -257,8 +257,10 @@ struct DragTests {
     #expect(result.reasons.contains(.contentDidNotFollowFinger))
   }
 
-  @Test func contentStartingAfterFortyPointsStillFails() {
-    // The content starts following only after the finger travelled 48 pt.
+  @Test func contentStartingAfterFortyPointsIsNeverAPass() {
+    // The content starts following only after the finger travelled 48 pt: the pan began 4 frames after the
+    // finger passed the hysteresis. Touches, frames and rows are clean before it, so this is a late pan begin
+    // (inconclusive, capped per gate run; `LatePanBeginTests` keeps every unclean variant a failure).
     let built = TestGesture(stillFrames: 1, movingFrames: 12, lift: false).build()
     var frames = built.frames
     var gesture = built.gesture
@@ -269,7 +271,8 @@ struct DragTests {
       frames[index].top = index < 5 ? -2_000 : TestList.aligned(-2_000 + (frames[index].finger ?? 0) - panFinger)
     }
     let result = TestList.evaluate(TestList.record(.drag, TestList.samples(frames, scroll: true), gesture: gesture))
-    #expect(result.reasons.contains(.contentDidNotFollowFinger))
+    #expect(result.verdict == .inconclusive)
+    #expect(result.inconclusiveReasons == [.latePanBegin(delayFrames: 4)], "\(result.failures) \(result.inconclusive)")
   }
 
   /// Measured (collection, seed 16): 100 ms without an update after touch-down, then the pan began in

@@ -176,7 +176,7 @@ final class TimelineSpikeHarness {
   private func batchApplied(_ batch: TimelineApplyBatch) {
     let rows = batch.layoutChangedRows
     if batch.changesLayout { probe.noteLayoutChange(rows: rows) }
-    probe.noteAppliedRequests(batch.requestIDs)
+    probe.noteBatchApplied(requests: batch.requestIDs)
     if !batch.scrollRequests.isEmpty { probe.addIntendedScrollDelta(Double(batch.scrollDelta)) }
     if configuration.soak { countSoakMutations(batch) }
     guard batch.changesLayout || !batch.scrollRequests.isEmpty || !batch.requestIDs.isEmpty else { return }
