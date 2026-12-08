@@ -13,7 +13,7 @@ extension Sync {
   func beginDiscovery() async {
     // A discovery that is running goes on; a new one starts after it finished.
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
-    discovery = DiscoveryMachine(account: account, bootstrap: settings.bootstrap)
+    discovery = DiscoveryMachine(account: account, bootstrap: settings.bootstrap, known: knownLists())
     discoveryResult = nil
     state.discovery = DiscoveryState()
     await feedDiscovery(.start)
@@ -55,6 +55,26 @@ extension Sync {
       await closeSession(relay)
     }
   }
+
+  /// The stored kind 0, 3 and 10002 of the account and of the follows of its stored kind 3, for the cheap refetch
+  /// (decision 0002): discovery asks only for versions newer than these. A store that cannot be read gives none, which
+  /// only fetches everything again.
+  func knownLists() -> [Event] {
+    let kinds = [0, 3, 10_002]
+    guard let own = try? store.events(matching: Filter(authors: [account], kinds: kinds)) else { return [] }
+    let contactList = own.filter { $0.kind == 3 }.max { $0.createdAt < $1.createdAt }
+    let follows = contactList.map(RelayLists.follows(contactList:)) ?? []
+    guard !follows.isEmpty else { return own }
+    var known = own
+    for start in stride(from: 0, to: follows.count, by: Self.knownChunk) {
+      let chunk = Array(follows[start..<min(start + Self.knownChunk, follows.count)])
+      known += (try? store.events(matching: Filter(authors: chunk, kinds: kinds))) ?? []
+    }
+    return known
+  }
+
+  /// Authors per store query of `knownLists`, well under SQLite's bound parameters.
+  static let knownChunk = 500
 
   // MARK: - NIP-05 (route step 3)
 
