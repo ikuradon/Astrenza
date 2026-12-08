@@ -10,6 +10,10 @@ extension SyncMachine {
   mutating func noteFailures(
     _ relay: RelayURL, old: RelayStatus?, new: RelayStatus, _ output: inout [SyncCommand]
   ) {
+    if let base = failureBase[relay], new.failures < base {
+      // The count was reset (a healthy connection, or a new session): it starts from zero anyway.
+      failureBase[relay] = nil
+    }
     if new.link == .open, degraded[relay] != nil {
       // It connected: whatever failed before, it is a candidate again.
       output.append(.cancelTimer(.degraded(relay)))
@@ -17,13 +21,15 @@ extension SyncMachine {
       scheduleReplan(&output)
       return
     }
-    if !degraded.isEmpty, ownNetworkFailing {
-      // The failures turned out to be ours (review r2): relays degraded before that was visible are candidates again.
+    if ownNetworkFailing {
+      // The failures are ours: relays degraded before that was visible are candidates again, and every count starts
+      // afresh, so a relay that answers later than the others is not degraded for failures of the outage.
       liftDegradations(&output)
       return
     }
-    guard new.failures > (old?.failures ?? 0), new.failures >= max(1, config.degradeAfterFailures),
-      degraded[relay] == nil, !ownNetworkFailing, !wouldEmptyThePlan(degrading: relay)
+    let counted = new.failures - (failureBase[relay] ?? 0)
+    guard new.failures > (old?.failures ?? 0), counted >= max(1, config.degradeAfterFailures),
+      degraded[relay] == nil, !wouldEmptyThePlan(degrading: relay)
     else { return }
     let until = now + config.degradedCooldown
     degraded[relay] = until
@@ -51,8 +57,11 @@ extension SyncMachine {
     return reported.count >= 2 && failing * 2 > reported.count
   }
 
-  /// Every relay is a candidate again (the path came back, the app came to the foreground, or a resume): one replan.
+  /// Every relay is a candidate again (the path came back, the app came to the foreground, a resume, or the failures
+  /// turned out to be our network's): one replan. The failures counted so far were not the relays' fault, so every
+  /// relay's count starts afresh: it is degraded only after `degradeAfterFailures` more.
   mutating func liftDegradations(_ output: inout [SyncCommand]) {
+    for (relay, status) in statuses { failureBase[relay] = status.failures }
     guard !degraded.isEmpty else { return }
     for relay in degraded.keys.sorted() { output.append(.cancelTimer(.degraded(relay))) }
     degraded = [:]

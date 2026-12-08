@@ -14,7 +14,8 @@ import RelayCore
 ///   failures look like our own network (no relay of the plan is open and more than half of the relays in the plan or
 ///   degraded are failing), and once they do, every degradation is lifted at once. No relay is degraded when that
 ///   would leave the plan without a relay (a plan of one relay). A relay whose connection opens is no longer
-///   degraded, and the path coming back, the app coming to the foreground and a resume lift every degradation at once.
+///   degraded, and the path coming back, the app coming to the foreground and a resume lift every degradation at once. Each lift
+///   starts every relay's failure count afresh.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
 ///   to now), cancelled when the connection goes away; while the relay waits to reconnect (and the path is up and the
 ///   app in the foreground) a stream is queued again, so the lazy session keeps a reason to reconnect, and the resume
@@ -46,6 +47,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
   public internal(set) var degraded: [RelayURL: Instant] = [:]
+  /// Each relay's failure count when degradations were last lifted: only failures after it count toward degrading.
+  var failureBase: [RelayURL: Int] = [:]
   /// A batched replan is scheduled (`SyncTimer.replan`).
   var replanScheduled = false
   public internal(set) var relays: [RelayURL: RelaySync] = [:]

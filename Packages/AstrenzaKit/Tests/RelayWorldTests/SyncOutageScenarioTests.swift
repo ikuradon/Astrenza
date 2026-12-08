@@ -133,6 +133,41 @@ struct SyncOutageScenarioTests {
   }
 }
 
+/// Every relay goes down for a minute and they answer again 10 s apart: the failures of the outage were ours, so the
+/// relays that answer after the first one are not degraded for them, and the plan is whole after.
+struct SyncStaggeredRecoveryScenarioTests {
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func relaysThatAnswerLaterAreNotLeftDegraded(store: WorldStore, seed: UInt64) throws {
+    let relays = Array(SyncPool.relays[0...3])
+    let world = try repeatable(seed: seed) {
+      let setups = SyncPool.setups(SyncOutageScenarioTests.table, relayCount: 4, seed: seed)
+      var world = World(seed: seed, relays: setups, signer: nil, store: try store.make())
+      world.broadcast(.foreground)
+      world.startSync(SyncPool.setup(SyncOutageScenarioTests.table), config: SyncPool.config)
+      world.run(for: .minutes(2))
+      for relay in relays {
+        world.setUnreachable(true, relay: relay)
+        world.relayDrops(relay)
+      }
+      world.run(for: .seconds(61))
+      for relay in relays {
+        world.setUnreachable(false, relay: relay)
+        world.run(for: .seconds(10))
+      }
+      world.run(for: .seconds(60))
+      return world
+    }
+    let problems = try world.syncViolations()
+    #expect(problems.isEmpty, "seed \(seed): \(problems)")
+    let sync = try #require(world.sync)
+    #expect(sync.degraded.isEmpty, "seed \(seed): left degraded \(sync.degraded.keys.sorted())")
+    #expect(Set(sync.plan.relays) == Set(relays), "seed \(seed): \(sync.plan.relays)")
+    for relay in relays {
+      #expect(sync.statuses[relay]?.link == .open, "seed \(seed): \(relay) not open")
+    }
+  }
+}
+
 /// A plan of one relay and a 40 s outage: the outage guard has no second relay to compare, so the relay
 /// is never degraded instead; the plan keeps it during the outage, and it reconnects and reads again after.
 struct SyncLoneRelayScenarioTests {
