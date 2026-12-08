@@ -183,4 +183,49 @@ struct PoolLifecycleTests {
     #expect(bed.transport.connections.isEmpty)
     #expect(bed.fetcher.fetches.isEmpty)
   }
+
+  /// The M2b-3 re-review's F1: two opens of one key while the limits load both end with the session open, whichever
+  /// load returns first; the second reuses the first's session.
+  @Test func twoOpensWhileTheLimitsLoadBothEndWithTheSession() async {
+    let gate = GatedLearnedLimits()
+    let bed = PoolTestBed(persistence: gate)
+    let key = SessionKey(relay: Fixtures.relayA, account: Fixtures.account.publicKey)
+    let first = Task { await bed.pool.openSession(relay: Fixtures.relayA, account: key.account, role: .own) }
+    await gate.waitForLoad()
+    let second = Task { await bed.pool.openSession(relay: Fixtures.relayA, account: key.account, role: .own) }
+    await gate.waitForLoad(count: 2)
+    gate.releaseFirst()
+    #expect(await first.value == key)
+    #expect(await bed.pool.submit(Fixtures.fetch("first"), to: key))
+    gate.releaseFirst()
+    #expect(await second.value == key)
+    #expect(await bed.pool.submit(Fixtures.fetch("second"), to: key))
+    await bed.pool.drain()
+    #expect(await bed.pool.sessionKeys == [key])
+    #expect(bed.transport.connections.count == 1)
+    #expect(bed.fetcher.fetches == [Fixtures.relayA])
+  }
+
+  /// Open, close, open while the limits load: the close cancels only the open that started before it; the later open
+  /// opens the session.
+  @Test func aCloseCancelsOnlyTheOpensStartedBeforeIt() async {
+    let gate = GatedLearnedLimits()
+    let bed = PoolTestBed(persistence: gate)
+    let key = SessionKey(relay: Fixtures.relayA, account: Fixtures.account.publicKey)
+    let cancelled = Task { await bed.pool.openSession(relay: Fixtures.relayA, account: key.account, role: .own) }
+    await gate.waitForLoad()
+    await bed.pool.closeSession(key)
+    let reopened = Task { await bed.pool.openSession(relay: Fixtures.relayA, account: key.account, role: .own) }
+    await gate.waitForLoad(count: 2)
+    gate.releaseFirst()
+    #expect(await cancelled.value == key)
+    #expect(await bed.pool.sessionKeys.isEmpty)
+    #expect(await !bed.pool.submit(Fixtures.fetch("too early"), to: key))
+    gate.releaseFirst()
+    #expect(await reopened.value == key)
+    #expect(await bed.pool.submit(Fixtures.fetch("reopened"), to: key))
+    await bed.pool.drain()
+    #expect(await bed.pool.sessionKeys == [key])
+    #expect(bed.transport.connections.count == 1)
+  }
 }

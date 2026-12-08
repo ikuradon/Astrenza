@@ -59,8 +59,8 @@ public actor MemoryLearnedLimits: LearnedLimitsPersistence {
 
 /// Learned-limit loads held until the test releases them, so a close can arrive while an open waits.
 public final class GatedLearnedLimits: LearnedLimitsPersistence, Sendable {
-  private let state = Mutex<(held: [CheckedContinuation<Void, Never>], watchers: [CheckedContinuation<Void, Never>])>(
-    ([], []))
+  private typealias Watcher = (count: Int, continuation: CheckedContinuation<Void, Never>)
+  private let state = Mutex<(held: [CheckedContinuation<Void, Never>], watchers: [Watcher])>(([], []))
 
   public init() {}
 
@@ -68,8 +68,9 @@ public final class GatedLearnedLimits: LearnedLimitsPersistence, Sendable {
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       state.withLock { state in
         state.held.append(continuation)
-        for watcher in state.watchers { watcher.resume() }
-        state.watchers = []
+        let count = state.held.count
+        for watcher in state.watchers where watcher.count <= count { watcher.continuation.resume() }
+        state.watchers.removeAll { $0.count <= count }
       }
     }
     return nil
@@ -77,13 +78,25 @@ public final class GatedLearnedLimits: LearnedLimitsPersistence, Sendable {
 
   public func save(_ limits: PersistedLearnedLimits, relay: RelayURL) {}
 
-  /// Returns once a load is held (explicit quiescence, no wall-time wait).
-  public func waitForLoad() async {
+  /// Returns once `count` loads are held (explicit quiescence, no wall-time wait).
+  public func waitForLoad(count: Int = 1) async {
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       state.withLock { state in
-        if state.held.isEmpty { state.watchers.append(continuation) } else { continuation.resume() }
+        if state.held.count >= count {
+          continuation.resume()
+        } else {
+          state.watchers.append((count, continuation))
+        }
       }
     }
+  }
+
+  /// Releases the load held longest.
+  public func releaseFirst() {
+    let first = state.withLock { state -> CheckedContinuation<Void, Never>? in
+      state.held.isEmpty ? nil : state.held.removeFirst()
+    }
+    first?.resume()
   }
 
   public func releaseAll() {
