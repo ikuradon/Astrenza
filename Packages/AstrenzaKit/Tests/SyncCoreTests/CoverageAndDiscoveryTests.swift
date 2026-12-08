@@ -85,7 +85,7 @@ struct CoverageAndDiscoveryTests {
   /// Runs discovery against fixed events per relay; `nip05` answers lookups.
   static func discover(
     _ events: [RelayURL: [Event]], nip05: [PublicKey: [String]], known: [Event] = [],
-    ignoresSince: Bool = false
+    ignoresSince: Bool = false, down: Set<RelayURL> = []
   ) -> DiscoveryRun {
     var machine = DiscoveryMachine(account: account.publicKey, known: known)
     var queue = machine.handle(.start, now: .zero)
@@ -96,6 +96,10 @@ struct CoverageAndDiscoveryTests {
       switch command {
       case .submit(let relay, let spec):
         submitted.append((relay, spec))
+        if down.contains(relay) {
+          queue += machine.handle(.failed(spec.id), now: .zero)
+          continue
+        }
         let answer = spec.filters.flatMap { filter in
           var filter = filter
           if ignoresSince { filter.since = nil }
@@ -259,6 +263,7 @@ struct DiscoveryIndexOrderTests {
 struct DiscoveryRefetchTests {
   static let damus = RelayURL("wss://relay.damus.io")
   static let purple = BootstrapRelays.indexes[0]
+  static let directory = BootstrapRelays.indexes[1]
 
   static let contacts = account.sign(
     createdAt: 400, kind: 3, tags: [followA, followB].map { ["p", $0.publicKey.hex] }, content: "")
@@ -305,6 +310,35 @@ struct DiscoveryRefetchTests {
     let run = CoverageAndDiscoveryTests.discover(
       [Self.damus: [Self.contacts], Self.purple: [older, Self.storedListA]], nip05: [:],
       known: [Self.storedListA], ignoresSince: true)
+    #expect(try #require(run.result).routes[followA.publicKey]?.relays == ["wss://a-stored.example"])
+  }
+
+  /// Review r1 F5: purplepag.es is down. A failed fetch is no answer: the known authors are asked of directory.yabu.me
+  /// (still with `since`), where an empty answer means unchanged.
+  @Test func aFailedFetchLeavesKnownAuthorsMissingForTheNextIndex() throws {
+    let storedListB = followB.sign(createdAt: 600, kind: 10_002, tags: [["r", "wss://b-stored.example"]], content: "")
+    let newerA = followA.sign(createdAt: 900, kind: 10_002, tags: [["r", "wss://a-new.example"]], content: "")
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [Self.contacts], Self.directory: [newerA]], nip05: [:],
+      known: [Self.contacts, Self.storedListA, storedListB], down: [Self.purple])
+    let directory = Self.filters(run, kind: 10_002, relay: Self.directory)
+    #expect(directory.count == 2)
+    #expect(directory.contains { $0.0 == 501 && $0.1 == [followA.publicKey] })
+    #expect(directory.contains { $0.0 == 601 && $0.1 == [followB.publicKey] })
+    // directory.yabu.me answered for both: nobody is asked of the other relays.
+    #expect(Self.filters(run, kind: 10_002, relay: Self.damus).isEmpty)
+    let result = try #require(run.result)
+    #expect(result.routes[followA.publicKey]?.relays == ["wss://a-new.example"])
+    #expect(result.routes[followB.publicKey]?.relays == ["wss://b-stored.example"])
+  }
+
+  @Test func whenEveryRelayFailsTheKnownVersionStays() throws {
+    let relays = Set(BootstrapRelays.defaults).subtracting([Self.damus])
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [Self.contacts]], nip05: [:], known: [Self.contacts, Self.storedListA], down: relays)
+    // Asked of every step, and of damus (which answers) last.
+    #expect(Set(Self.filters(run, kind: 10_002).filter { $0.1.contains(followA.publicKey) }.map(\.0)) == [501])
+    #expect(!Self.filters(run, kind: 10_002, relay: Self.damus).isEmpty)
     #expect(try #require(run.result).routes[followA.publicKey]?.relays == ["wss://a-stored.example"])
   }
 

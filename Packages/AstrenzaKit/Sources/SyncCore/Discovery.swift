@@ -35,8 +35,10 @@ public struct DiscoveryResult: Hashable, Sendable {
 ///
 /// Cheap refetch (owner decision 2026-12-08): the stored kind 0, 3 and 10002 versions are an input (`known`). An author
 /// whose version of a kind is known is asked for that kind with `since` = its `created_at` + 1, and an empty answer
-/// means "unchanged": the known version stays and counts as found, so later steps do not ask for it again. A newer
-/// answer replaces it; an older or equal one (a relay that ignores `since`) does not.
+/// means "unchanged": the known version stays and counts as found, so later steps do not ask for it again. Only an
+/// answer counts: a fetch that `failed` (the relay was down, the request was refused or interrupted) leaves its
+/// authors missing, so the next step asks for them. A newer answer replaces the known version; an older or equal one (a
+/// relay that ignores `since`) does not.
 ///
 /// A step ends when all its fetches ended, however they ended; an unreachable relay ends its fetches as interrupted.
 /// Then `RouteDiscovery` gives the routes, with the bootstrap relays (without the index relays) as the last step.
@@ -55,7 +57,10 @@ public struct DiscoveryMachine: Hashable, Sendable {
     case start
     /// Events a fetch received (verified and stored by the shell).
     case events(RequestID, [Event])
+    /// The fetch ended with an answer (EOSE on every filter).
     case finished(RequestID)
+    /// The fetch ended without an answer (unreachable, interrupted, CLOSED or refused): its authors stay missing.
+    case failed(RequestID)
     /// The relays of the author's verified NIP-05 document, or nil when the lookup failed or did not verify.
     case nip05(PublicKey, relays: [String]?)
     /// The NIP-05 deadline passed.
@@ -84,6 +89,14 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var stepKind = 0
   private var stepAuthors: [PublicKey] = []
   private var pending: Set<RequestID> = []
+  /// The authors each fetch asks for.
+  private var requestAuthors: [RequestID: [PublicKey]] = [:]
+  /// Authors with a known version, per kind (from `known`).
+  private var knownAuthors: [Int: Set<PublicKey>] = [:]
+  /// Authors an event of the kind arrived for from a relay, per kind.
+  private var received: [Int: Set<PublicKey>] = [:]
+  /// Authors of the current phase a fetch answered for (EOSE).
+  private var answeredInPhase: Set<PublicKey> = []
   private var relayLists: [PublicKey: Event] = [:]
   private var contactLists: [PublicKey: Event] = [:]
   private var profiles: [PublicKey: Event] = [:]
@@ -105,6 +118,9 @@ public struct DiscoveryMachine: Hashable, Sendable {
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
     keep(known)
+    for event in known where [0, RelayLists.contactListKind, RelayLists.relayListKind].contains(event.kind) {
+      knownAuthors[event.kind, default: []].insert(event.pubkey)
+    }
   }
 
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
@@ -114,14 +130,26 @@ public struct DiscoveryMachine: Hashable, Sendable {
       phase = .account
       return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
     case .events(let id, let events):
-      if pending.contains(id) { keep(events) }
+      guard pending.contains(id) else { return [] }
+      keep(events)
+      for event in events { received[event.kind, default: []].insert(event.pubkey) }
       return []
     case .finished(let id):
-      guard pending.remove(id) != nil, pending.isEmpty else { return [] }
-      return nextStep() ?? advance(now: now)
+      guard pending.contains(id) else { return [] }
+      answeredInPhase.formUnion(requestAuthors[id] ?? [])
+      return ended(id, now: now)
+    case .failed(let id): return ended(id, now: now)
     case .nip05(let author, let relays): return answered(author, relays: relays)
     case .timer: return phase == .nip05 ? finish() : []
     }
+  }
+
+  /// A fetch ended; once every fetch of the step ended, the next step or phase starts.
+  private mutating func ended(_ id: RequestID, now: Instant) -> [Command] {
+    guard pending.remove(id) != nil else { return [] }
+    requestAuthors[id] = nil
+    guard pending.isEmpty else { return [] }
+    return nextStep() ?? advance(now: now)
   }
 
   private mutating func answered(_ author: PublicKey, relays: [String]?) -> [Command] {
@@ -158,6 +186,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     step = 0
     stepKind = kind
     stepAuthors = authors
+    answeredInPhase = []
     let commands = steps.isEmpty ? [] : fetch(authors: authors, kinds: [kind], on: steps[0])
     return commands.isEmpty ? advance(now: now) : commands
   }
@@ -175,7 +204,12 @@ public struct DiscoveryMachine: Hashable, Sendable {
   }
 
   /// A version of the kind by the author is known or was received.
-  private func found(_ author: PublicKey, kind: Int) -> Bool { version(author, kind: kind) != nil }
+  /// An event of the kind by the author arrived, or its known version was answered for (an empty answer to `since`
+  /// means unchanged).
+  private func found(_ author: PublicKey, kind: Int) -> Bool {
+    received[kind, default: []].contains(author)
+      || (knownAuthors[kind, default: []].contains(author) && answeredInPhase.contains(author))
+  }
 
   /// One fetch per relay and chunk of authors, one filter per kind (limit: one event per author and kind).
   private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
@@ -187,6 +221,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
         requestNumber += 1
         let id = RequestID("discovery-\(requestNumber)")
         pending.insert(id)
+        requestAuthors[id] = chunk
         commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters(chunk, kinds: kinds))))
       }
     }
