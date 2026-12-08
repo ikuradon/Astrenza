@@ -84,6 +84,8 @@ public actor Sync {
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
   var stopped = false
+  /// Tests: awaited after a session open, before the pool is asked whether it kept the session.
+  var beforeSessionCheck: (@Sendable () async -> Void)?
 
   /// Adjusts the sync machine's configuration beyond the settings (tests: smaller pages and window).
   let adjustConfig: @Sendable (inout SyncConfig) -> Void
@@ -356,12 +358,15 @@ extension Sync {
     guard !stopped else { return false }
     if sessions[relay] != nil, await pool.hasSession(key(relay)) { return true }
     let key = await pool.openSession(relay: relay, account: account, role: role)
+    if let beforeSessionCheck { await beforeSessionCheck() }
+    let accepted = await pool.hasSession(key)
+    // No await from this check until the session is recorded below.
     if stopped {
-      // `stop()` came while the open was in flight and could not see this session: close it again.
+      // `stop()` came while the open or the check was in flight and could not see this session: close it again.
       await pool.closeSession(key)
       return false
     }
-    guard await pool.hasSession(key) else {
+    guard accepted else {
       updateRelay(relay) { $0.sessionRefused = true }
       return false
     }
@@ -371,6 +376,10 @@ extension Sync {
       $0.sessionRefused = false
     }
     return true
+  }
+
+  func holdSessionChecks(with hook: @escaping @Sendable () async -> Void) {
+    beforeSessionCheck = hook
   }
 
   func closeSession(_ relay: RelayURL) async {

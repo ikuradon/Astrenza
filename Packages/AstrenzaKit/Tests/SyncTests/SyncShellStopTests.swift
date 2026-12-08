@@ -149,6 +149,49 @@ struct SyncShellStopTests {
     #expect(await sync.pool.sessionKeys.isEmpty)
     #expect(await sync.sessions.isEmpty)
   }
+
+  @Test func stopDuringTheSessionCheckLeavesNoSession() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 5)
+    await bed.sync.discover()
+    await bed.settle()
+    #expect(await bed.sync.discoveryResult != nil)
+    let gate = Gate()
+    await bed.sync.holdSessionChecks { await gate.pass() }
+    let opened = bed.transport.actions.count
+    let starting = Task { await bed.sync.startHome() }
+    while await gate.holding == 0 { await Task.yield() }
+    await bed.sync.stop()
+    await gate.release()
+    await starting.value
+    await bed.sync.pool.drain()
+    #expect(await bed.sync.pool.sessionKeys.isEmpty)
+    #expect(await bed.sync.sessions.isEmpty)
+    // The session opened during `startHome()` was closed again.
+    let actions = bed.transport.actions.dropFirst(opened)
+    let sockets = actions.compactMap { if case .open(let socket, _) = $0 { socket } else { nil } }
+    #expect(!sockets.isEmpty)
+    for socket in sockets {
+      #expect(actions.contains { if case .close(socket, _) = $0 { true } else { false } })
+    }
+  }
+}
+
+/// Holds whoever passes it until released; later passes go through.
+actor Gate {
+  private var open = false
+  private var held: [CheckedContinuation<Void, Never>] = []
+
+  var holding: Int { held.count }
+
+  func pass() async {
+    if !open { await withCheckedContinuation { held.append($0) } }
+  }
+
+  func release() {
+    open = true
+    for continuation in held { continuation.resume() }
+    held = []
+  }
 }
 
 /// A NIP-05 resolver whose lookups hang until cancelled; it counts the lookups asked.
