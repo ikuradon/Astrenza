@@ -208,6 +208,24 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only.
 - Gate tooling, before the M2b-6b gate (adopted: owner approval 2026-12-08; done in the gate tooling change): a late UIKit pan begin becomes a capped inconclusive interaction, at most one per `gate-local` run. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run if more than one occurs. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed. Implemented as the judge's `latePanBegin` inconclusive (`LatePanBegin`), repeated like other inconclusive interactions. The conditions show that nothing in the app changed and that frames were on time between touch-down and pan begin; they do not show that UIKit was the cause. As implemented (gatepan-r1 fixes): no store batch at all, content-only resolves included, from the commit before the touch-down through the pan's sample; that commit is the frame right before the first sample, on time; the pan began at most 15 frames (250 ms at 60 Hz) after the finger passed the pan hysteresis, and longer stays a failure (leader decision); the content follows in at least 3 finger-down samples after the pan's sample; the phase has no other failure and no other inconclusive reason. The strict checker re-derives these from the dumps of every attempt of the candidate run and of every attempt the probe tests' reports state as a late pan begin (a stated one that cannot be re-derived fails the run), and fails a late pan begin that does not qualify; the gate summary prints "Late pan begins (inconclusive, max 1): N" with the seed, step, attempt and pan delay in frames of each.
 
+### Outside design note (checked 2026-12-08)
+
+The owner shared an outside design note on relay transport and sync. Its points were checked against this decision. None of them changes a decided item.
+
+- Already covered:
+  - Backoff with jitter (Transport: 1 s to 30 s, ±20 %, reset only after a healthy connection). The note's 60 s cap is not adopted; 30 s stays.
+  - Drop detection. The note pings after about 30 s of silence and drops the socket when no frame arrives within about 10 s. This decision keeps a 120 s ping with a timeout, the dead-socket probe after resume and on a path change, and the EOSE idle timeout on relay progress. The shorter ping is not adopted: it costs battery and radio wake-ups, and the probes already cover the moments when a socket is most likely dead.
+  - Network path change. The note drops every socket and reconnects at once. This decision retries a waiting connection at once and probes an open socket instead of dropping it, so a socket that survived the change is kept. Coming back to the foreground with a network connects at once; it does not wait out a backoff from before the background.
+  - Watermark with a `since` margin. Coverage per relay, author and filter shape, with a 60 s overlap for the live `since`, is the same idea per author.
+  - A long absence fetches only the newest page and leaves the rest as a gap row (S2). Reaching the page limit is a gap, not an automatic deep fetch.
+- Not adopted:
+  - A background grace period (10-20 s) before closing sockets. "Everything closes on background" is decided. A grace period would need a background task. Proposed for the owner with a device measurement, together with the lifecycle device check (M2b-5c).
+  - Resolving profiles, reactions and zaps for visible rows only, after scrolling stops. Resolves for rows within a few screens are prefetched, and every height change waits during momentum (Hold, TL-1). Waiting for scrolling to stop would resolve rows while they are on screen, which means more visible growth. M2b fetches no reaction or zap counts; when they come, they use the same resolver rules and reserved slots.
+- Later milestones (notes for their briefs, not decided here):
+  - NIP-77 in M2c: collect the needed ids from all relays first, then fetch each body once in batches; detect support from NIP-11 and NEG-ERR, cache "unsupported" with a TTL, and fall back to REQ for that sync.
+  - Posting in M3: a persistent outbox queue per event and relay, with state, retries and expiry, and a "sending" mark.
+- A shared core in another language is not adopted: the core stays pure Swift (R1, R2).
+
 ### Not adopted
 
 - Holding a row until its parent, quote or repost target resolves: the fixed placeholder and resolver prefetch reach the same goal (owner decision 2026-12-07, repost placeholder).
