@@ -53,8 +53,8 @@ struct PersistenceTests {
 
   @Test(
     arguments: [
-      "https://relay.example.com", "relay.example.com", "wss://", "wss://user@relay.example.com",
-      "wss://relay.example.com/?x=1", "wss://relay.example.com/#a", "wss://relay example.com",
+      "https://relay.example.com", "relay.example.com", "wss://", "wss://relay.example.com@relay.example.net",
+      "wss://relay.example.com/?x=1", "wss://relay.example.com/#a", "wss://relay.example.com/a b",
     ])
   func otherAddressesAreRefused(_ text: String) {
     #expect(RelayURL(normalizing: text) == nil)
