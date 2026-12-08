@@ -1,0 +1,180 @@
+import AstrenzaCore
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import StoreCore
+import Testing
+
+@testable import SyncCore
+
+private let followA = TestSigner(label: "discovery-follow-a")
+private let followB = TestSigner(label: "discovery-follow-b")
+private let followC = TestSigner(label: "discovery-follow-c")
+private let followD = TestSigner(label: "discovery-follow-d")
+private let account = TestSigner(label: "discovery-account")
+
+struct DiscoveryRun {
+  let result: DiscoveryResult?
+  let submitted: [(RelayURL, RequestSpec)]
+  let lookups: [PublicKey]
+}
+
+/// Coverage per author, gaps, and the discovery plan's phases (synthetic data, R12).
+struct CoverageAndDiscoveryTests {
+  typealias Fix = SyncFixtures
+
+  static func interval(_ relay: RelayURL, _ authors: [Int], kinds: [Int]? = [1, 6], _ range: ClosedRange<Int64>)
+    -> CoverageInterval
+  {
+    CoverageInterval(
+      relay: relay, shape: Filter(authors: authors.map { Fix.authors[$0].publicKey }, kinds: kinds).shape,
+      since: range.lowerBound, until: range.upperBound)
+  }
+
+  @Test func coverageIsKeptPerAuthorForShapesThatCoverTheHomeKinds() {
+    var snapshot = CoverageSnapshot(kinds: [6, 1])
+    snapshot.record(Self.interval(Fix.relayA, [0, 1], 100...200))
+    snapshot.record(Self.interval(Fix.relayA, [0], kinds: nil, 201...300))
+    snapshot.record(Self.interval(Fix.relayA, [1], kinds: [1], 201...300))
+    snapshot.record(
+      CoverageInterval(
+        relay: Fix.relayA,
+        shape: Filter(authors: [Fix.authors[1].publicKey], kinds: [1, 6], tagValues: ["t": ["x"]]).shape,
+        since: 201, until: 300))
+    #expect(snapshot.covered(Fix.authors[0].publicKey, on: Fix.relayA) == [100...300])
+    #expect(snapshot.covered(Fix.authors[1].publicKey, on: Fix.relayA) == [100...200])
+    #expect(snapshot.upper(of: [Fix.authors[0].publicKey, Fix.authors[1].publicKey], on: Fix.relayA) == 200)
+    #expect(snapshot.upper(of: [Fix.authors[2].publicKey], on: Fix.relayA) == nil)
+  }
+
+  @Test func coverageLoadsFromTheStoreProtocols() throws {
+    var store = InMemoryStore()
+    let interval = Self.interval(Fix.relayB, [2], 50...80)
+    store.recordFilterShape(interval.shape, relay: Fix.relayB, account: Fix.account)
+    store.recordCompleted(interval, account: Fix.account)
+    store.recordCompleted(Self.interval(Fix.relayB, [2], 10...20), account: TestSigner(label: "sync-other").publicKey)
+    let snapshot = try CoverageSnapshot.load(from: store, account: Fix.account, relays: [Fix.relayB], kinds: [1, 6])
+    #expect(snapshot.covered(Fix.authors[2].publicKey, on: Fix.relayB) == [50...80])
+  }
+
+  @Test func gapsShowUncoveredRangesAndListAuthorsNoRouteCanServe() {
+    let routes = Fix.routes([0: [Fix.relayA, Fix.relayB], 1: [Fix.relayC], 2: [Fix.relayA]])
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: [0, 1, 2].map { Fix.authors[$0].publicKey }, routes: routes, cannotServe: [Fix.relayC], budget: 5))
+    var snapshot = CoverageSnapshot(kinds: [1, 6])
+    snapshot.record(Self.interval(Fix.relayB, [0], 100...150))
+    snapshot.record(Self.interval(Fix.relayA, [0], 140...200))
+    snapshot.record(Self.interval(Fix.relayA, [2], 100...120))
+    let report = GapReport.compute(plan: plan, routes: routes, coverage: snapshot, window: 100...200)
+    #expect(report.missing[Fix.authors[0].publicKey] == nil, "two relays together cover the window")
+    #expect(report.missing[Fix.authors[2].publicKey] == [121...200])
+    #expect(report.listed == [Fix.authors[1].publicKey: .cannotServe])
+    #expect(report.rows == [121...200])
+  }
+
+  @Test func subtractingRanges() {
+    #expect(GapReport.subtract([], from: 1...10) == [1...10])
+    #expect(GapReport.subtract([3...4, 6...20], from: 1...10) == [1...2, 5...5])
+    #expect(GapReport.subtract([0...10], from: 1...10) == [])
+    #expect(GapReport.subtract([12...20], from: 1...10) == [1...10])
+  }
+
+  // MARK: - Discovery
+
+  /// Runs discovery against fixed events per relay; `nip05` answers lookups.
+  static func discover(
+    _ events: [RelayURL: [Event]], nip05: [PublicKey: [String]]
+  ) -> DiscoveryRun {
+    var machine = DiscoveryMachine(account: account.publicKey)
+    var queue = machine.handle(.start, now: .zero)
+    var submitted: [(RelayURL, RequestSpec)] = []
+    var lookups: [PublicKey] = []
+    while !queue.isEmpty {
+      let command = queue.removeFirst()
+      switch command {
+      case .submit(let relay, let spec):
+        submitted.append((relay, spec))
+        let answer = spec.filters.flatMap { filter in (events[relay] ?? []).filter(filter.matches) }
+        queue += machine.handle(.events(spec.id, answer), now: .zero)
+        queue += machine.handle(.finished(spec.id), now: .zero)
+      case .lookupNIP05(let authors):
+        lookups = authors
+        for author in authors { queue += machine.handle(.nip05(author, relays: nip05[author]), now: .zero) }
+      case .finished(let result): return DiscoveryRun(result: result, submitted: submitted, lookups: lookups)
+      default: continue
+      }
+    }
+    return DiscoveryRun(result: nil, submitted: submitted, lookups: lookups)
+  }
+
+  @Test func discoveryWalksAllFourStepsAndDoesNotFetchWhatItHas() throws {
+    let follows = [followA, followB, followC, followD].map(\.publicKey)
+    let contacts = account.sign(
+      createdAt: 100, kind: 3, tags: follows.map { ["p", $0.hex] }, content: "")
+    let ownList = account.sign(
+      createdAt: 100, kind: 10_002,
+      tags: [["r", "wss://own-read.example", "read"], ["r", "wss://own-write.example", "write"]],
+      content: "")
+    let listA = followA.sign(createdAt: 50, kind: 10_002, tags: [["r", "wss://a-out.example"]], content: "")
+    let legacyB = followB.sign(createdAt: 60, kind: 3, tags: [], content: #"{"wss://b-legacy.example":{"write":true}}"#)
+    let profileC = followC.sign(createdAt: 70, kind: 0, tags: [], content: #"{"nip05":"c@example.com"}"#)
+    let index = BootstrapRelays.index
+    let damus = RelayURL("wss://relay.damus.io")
+    let events: [RelayURL: [Event]] = [
+      damus: [contacts, ownList, profileC], index: [listA, legacyB],
+    ]
+    let run = Self.discover(events, nip05: [followC.publicKey: ["wss://c-nip05.example"]])
+    let result = try #require(run.result)
+    #expect(result.follows == follows)
+    #expect(result.ownReadRelays == ["wss://own-read.example"])
+    #expect(result.routes[followA.publicKey]?.source == .relayList)
+    #expect(result.routes[followB.publicKey]?.source == .contactList)
+    #expect(
+      result.routes[followC.publicKey]
+        == AuthorRoute(author: followC.publicKey, relays: ["wss://c-nip05.example"], source: .nip05))
+    #expect(result.routes[followD.publicKey]?.source == .bootstrap)
+    #expect(result.routes[followD.publicKey]?.relays.contains(index) == false)
+    #expect(Set(run.lookups) == [followC.publicKey, followD.publicKey])
+    // Phases: the account's three kinds, every follow's 10002, then kind 3 for B, C, D only, then kind 0 for C, D only.
+    let kinds = run.submitted.map { $0.1.filters.compactMap(\.kinds).flatMap { $0 } }
+    #expect(run.submitted.count == 4 * BootstrapRelays.defaults.count)
+    func authors(ofKind kind: Int) -> Set<Set<PublicKey>> {
+      Set(
+        run.submitted.filter { $0.1.filters.count == 1 && $0.1.filters[0].kinds == [kind] }.map {
+          Set($0.1.filters[0].authors ?? [])
+        })
+    }
+    #expect(authors(ofKind: 10_002) == [Set(follows)])
+    #expect(authors(ofKind: 3) == [Set([followB, followC, followD].map(\.publicKey))])
+    #expect(authors(ofKind: 0) == [Set([followC, followD].map(\.publicKey))])
+    #expect(kinds.allSatisfy { !$0.isEmpty })
+    #expect(
+      Set(run.submitted.map(\.0)) == Set(BootstrapRelays.defaults), "the discovery plan uses only bootstrap relays")
+  }
+
+  @Test func discoveryEndsAtTheNIP05Deadline() {
+    var machine = DiscoveryMachine(account: account.publicKey, bootstrap: [RelayURL("wss://yabu.me")])
+    var commands = machine.handle(.start, now: .zero)
+    let contacts = account.sign(createdAt: 100, kind: 3, tags: [["p", followD.publicKey.hex]], content: "")
+    var deadline: Instant?
+    while let command = commands.first {
+      commands.removeFirst()
+      switch command {
+      case .submit(_, let spec):
+        let answer = spec.filters.contains { $0.kinds == [3] && $0.authors == [account.publicKey] } ? [contacts] : []
+        commands += machine.handle(.events(spec.id, answer), now: .zero)
+        commands += machine.handle(.finished(spec.id), now: .zero)
+      case .scheduleTimer(let at): deadline = at
+      default: continue
+      }
+    }
+    #expect(machine.phase == .nip05 && deadline == .zero + .seconds(10))
+    let done = machine.handle(.timer, now: .zero + .seconds(10))
+    guard case .finished(let result) = done.first else {
+      Issue.record("no result")
+      return
+    }
+    #expect(result.routes[followD.publicKey]?.source == .bootstrap)
+  }
+}

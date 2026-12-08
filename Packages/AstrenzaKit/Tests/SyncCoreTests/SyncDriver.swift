@@ -1,0 +1,140 @@
+import AstrenzaCore
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import StoreCore
+
+@testable import SyncCore
+
+/// Drives a `SyncMachine` by hand: answers its fetches from fixed events per relay (newest first, `limit` per filter,
+/// EOSE), or keeps them pending for a test to answer, and keeps every command (R1: no sessions, no clock).
+struct SyncDriver {
+  var machine: SyncMachine
+  var now = Instant.zero
+  var unix: Int64 = SyncFixtures.now
+  var commands: [SyncCommand] = []
+  var relayEvents: [RelayURL: [Event]] = [:]
+  /// Events the "store" fails to write.
+  var unstored: Set<EventID> = []
+  var autoAnswer = true
+  /// Fetches submitted and not answered (when `autoAnswer` is off) or not yet cancelled.
+  var pending: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
+  var live: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
+
+  init(config: SyncConfig = SyncFixtures.config) {
+    machine = SyncMachine(config: config)
+  }
+
+  @discardableResult
+  mutating func send(_ input: SyncInput) -> [SyncCommand] {
+    var produced = machine.handle(input, now: now, unixTime: unix)
+    commands += produced
+    var index = 0
+    while index < produced.count {
+      let command = produced[index]
+      index += 1
+      switch command {
+      case .submit(let relay, let spec) where spec.mode == .fetch:
+        pending[spec.id] = (relay, spec)
+        if autoAnswer {
+          let more = answer(spec.id)
+          produced += more
+        }
+      case .submit(let relay, let spec): live[spec.id] = (relay, spec)
+      case .cancel(_, let id):
+        pending[id] = nil
+        live[id] = nil
+      case .recordCompleted(let interval):
+        let more = machine.handle(.coverageRecorded(interval), now: now, unixTime: unix)
+        commands += more
+        produced += more
+      default: continue
+      }
+    }
+    return produced
+  }
+
+  /// Answers a pending fetch from the relay's events.
+  @discardableResult
+  mutating func answer(_ id: RequestID, ends: [ChunkEnd]? = nil) -> [SyncCommand] {
+    guard let (relay, spec) = pending.removeValue(forKey: id) else { return [] }
+    var events: [Event] = []
+    for filter in spec.filters {
+      let matching = (relayEvents[relay] ?? []).filter(filter.matches).sorted(by: Event.listedBefore)
+      events += matching.prefix(filter.limit ?? .max)
+    }
+    let failed = events.map(\.id).filter(unstored.contains)
+    var produced = machine.handle(.events(relay, id, events, unstored: failed), now: now, unixTime: unix)
+    commands += produced
+    let outcome = RequestOutcome(ends: ends ?? spec.filters.map { _ in .eose(hints: nil) })
+    produced += send(.finished(relay, id, outcome))
+    return produced
+  }
+
+  var reports: [SyncReport] {
+    commands.compactMap { if case .report(let report) = $0 { report } else { nil } }
+  }
+
+  var recorded: [CoverageInterval] {
+    commands.compactMap { if case .recordCompleted(let interval) = $0 { interval } else { nil } }
+  }
+
+  var cancelled: [RequestID] {
+    commands.compactMap { if case .cancel(_, let id) = $0 { id } else { nil } }
+  }
+
+  func submitted(_ mode: RequestMode) -> [(RelayURL, RequestSpec)] {
+    commands.compactMap { command in
+      if case .submit(let relay, let spec) = command, spec.mode == mode { (relay, spec) } else { nil }
+    }
+  }
+
+  static func status(
+    _ link: RelayStatus.Link = .open, authQuestionOpen: Bool = false, information: RelayInformation = RelayInformation()
+  ) -> RelayStatus {
+    RelayStatus(
+      link: link, authQuestionOpen: authQuestionOpen,
+      limits: EffectiveLimits(information: information, learned: LearnedLimits()), learned: LearnedLimits())
+  }
+}
+
+/// Synthetic authors, relays and notes (R12).
+enum SyncFixtures {
+  static let now: Int64 = 1_700_100_000
+  static let account = TestSigner(label: "sync-account").publicKey
+  static let authors = (0..<6).map { TestSigner(label: "sync-author-\($0)") }
+  static let relayA = RelayURL("wss://sync-a.example")
+  static let relayB = RelayURL("wss://sync-b.example")
+  static let relayC = RelayURL("wss://sync-c.example")
+
+  static var config: SyncConfig {
+    var config = SyncConfig()
+    config.pageLimit = 5
+    config.initialWindow = 3600
+    return config
+  }
+
+  static func routes(_ table: [Int: [RelayURL]]) -> [PublicKey: AuthorRoute] {
+    var routes: [PublicKey: AuthorRoute] = [:]
+    for (index, relays) in table {
+      routes[authors[index].publicKey] = AuthorRoute(
+        author: authors[index].publicKey, relays: relays, source: .relayList)
+    }
+    return routes
+  }
+
+  static func setup(
+    _ table: [Int: [RelayURL]], coverage: CoverageSnapshot = CoverageSnapshot(kinds: [1, 6])
+  ) -> SyncSetup {
+    SyncSetup(
+      account: account, follows: table.keys.sorted().map { authors[$0].publicKey }, routes: routes(table),
+      coverage: coverage)
+  }
+
+  /// `count` notes by the author, one every `step` seconds back from `newest`.
+  static func notes(_ author: Int, count: Int, newest: Int64 = now - 10, step: Int64 = 30) -> [Event] {
+    (0..<count).map { index in
+      authors[author].sign(createdAt: newest - Int64(index) * step, kind: 1, content: "sync note \(author)-\(index)")
+    }
+  }
+}

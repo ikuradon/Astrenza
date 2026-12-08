@@ -1,0 +1,111 @@
+import NostrKit
+import RelayCore
+import StoreCore
+
+/// Completed ranges per relay and author for the home kinds (decision 0002, "Coverage per author"): an author is covered
+/// on a relay for a range if a completed interval of that relay has a shape that names the author and every home kind
+/// (or no kinds), and nothing else (no ids, no tag conditions). Built from the store (`load`) and kept current by the
+/// sync machine as the shell confirms each interval it recorded.
+public struct CoverageSnapshot: Hashable, Sendable {
+  public let kinds: [Int]
+  public private(set) var ranges: [RelayURL: [PublicKey: [ClosedRange<Int64>]]] = [:]
+
+  public init(kinds: [Int]) {
+    self.kinds = Array(Set(kinds)).sorted()
+  }
+
+  /// True when a completed interval of this shape covers its authors for the home kinds.
+  public func covers(_ shape: FilterShape) -> Bool {
+    guard shape.ids == nil, shape.tagValues.isEmpty, shape.authors != nil else { return false }
+    guard let shapeKinds = shape.kinds else { return true }
+    return Set(kinds).isSubset(of: shapeKinds)
+  }
+
+  /// Adds a completed interval (overlapping and adjacent ranges merge). Intervals of other shapes are ignored.
+  public mutating func record(_ interval: CoverageInterval) {
+    guard interval.since <= interval.until, covers(interval.shape) else { return }
+    for author in interval.shape.authors ?? [] {
+      let merged = ClosedRange.merged((ranges[interval.relay]?[author] ?? []) + [interval.since...interval.until])
+      ranges[interval.relay, default: [:]][author] = merged
+    }
+  }
+
+  /// The ranges of the author completed on the relay, merged and sorted.
+  public func covered(_ author: PublicKey, on relay: RelayURL) -> [ClosedRange<Int64>] {
+    ranges[relay]?[author] ?? []
+  }
+
+  /// The upper end of the newest range every one of the authors has on the relay (the lowest such end), or nil when
+  /// one of them has none: where a resume of these authors on this relay starts.
+  public func upper(of authors: [PublicKey], on relay: RelayURL) -> Int64? {
+    var lowest: Int64?
+    for author in authors {
+      guard let upper = covered(author, on: relay).last?.upperBound else { return nil }
+      lowest = min(lowest ?? upper, upper)
+    }
+    return lowest
+  }
+
+  /// Reads the coverage of the relays from the store: every recorded filter shape of each relay that covers the home
+  /// kinds, and its completed intervals.
+  public static func load(
+    from store: some CoverageStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
+  ) throws -> CoverageSnapshot {
+    var snapshot = CoverageSnapshot(kinds: kinds)
+    for relay in Set(relays).sorted() {
+      for shape in try store.filterShapes(relay: relay, account: account).sorted() where snapshot.covers(shape) {
+        for range in try store.completedIntervals(relay: relay, shape: shape, account: account) {
+          snapshot.record(
+            CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+        }
+      }
+    }
+    return snapshot
+  }
+}
+
+/// Gaps of the home timeline in a window (decision 0002, "Gaps"; plan 5.3): for each followed author the ranges no relay
+/// routed for that author completed. An author whose every route cannot serve the account, or who is outside the budget
+/// or the mode, has no gaps: it is listed for relay diagnostics instead. A relay that is only unreachable for now keeps
+/// its authors' gaps.
+public struct GapReport: Hashable, Sendable {
+  /// Authors with missing ranges in the window, merged and sorted.
+  public var missing: [PublicKey: [ClosedRange<Int64>]] = [:]
+  /// Authors listed in relay diagnostics instead of shown as gaps, with the reason.
+  public var listed: [PublicKey: UnroutedReason] = [:]
+
+  public init() {}
+
+  /// The gap rows of the timeline: the union of every author's missing ranges.
+  public var rows: [ClosedRange<Int64>] { ClosedRange.merged(missing.values.flatMap { $0 }) }
+
+  public static func compute(
+    plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>
+  ) -> GapReport {
+    var report = GapReport()
+    for author in plan.follows {
+      if let reason = plan.unrouted[author] {
+        report.listed[author] = reason
+        continue
+      }
+      let relays = Set(routes[author]?.relays ?? []).union(plan.relaysByAuthor[author] ?? [])
+      let covered = ClosedRange.merged(relays.flatMap { coverage.covered(author, on: $0) })
+      let missing = subtract(covered, from: window)
+      if !missing.isEmpty { report.missing[author] = missing }
+    }
+    return report
+  }
+
+  /// The parts of `window` outside the sorted, merged `ranges`.
+  public static func subtract(_ ranges: [ClosedRange<Int64>], from window: ClosedRange<Int64>) -> [ClosedRange<Int64>] {
+    var result: [ClosedRange<Int64>] = []
+    var start = window.lowerBound
+    for range in ranges where range.upperBound >= start && range.lowerBound <= window.upperBound {
+      if range.lowerBound > start { result.append(start...(range.lowerBound - 1)) }
+      guard range.upperBound < window.upperBound else { return result }
+      start = max(start, range.upperBound + 1)
+    }
+    if start <= window.upperBound { result.append(start...window.upperBound) }
+    return result
+  }
+}
