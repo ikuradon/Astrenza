@@ -11,8 +11,9 @@ import Foundation
 ///   position, taken while touching, and the touch-down position is recorded;
 /// - frames were on time: contiguous frame identities, no frame without a sample, and no interval up to the
 ///   pan's sample longer than `FlingJudge.lateFactor` x the phase's median interval (the hitch threshold);
-/// - no batch applied and no row moved or resized: no mutation window (tagged batch, a batch tagged before the
-///   phase, an observed height change) from the first sample through the pan's sample, no applied request or
+/// - no batch applied and no row moved or resized: no store batch at all (content-only resolves included,
+///   `ProbeSample.batchApplied`) from the commit before the touch-down through the pan's sample, no mutation
+///   window (tagged batch, a batch tagged before the phase, an observed height change), no applied request or
 ///   scripted scroll there, and every sample before the pan shows the same rows at the same positions and
 ///   heights as the commit right before the touch-down;
 /// - the content follows once the pan begins: the judge found no other failure (the existing follow check
@@ -45,7 +46,8 @@ public enum LatePanBegin {
     // No batch and no row movement from the touch-down to the pan begin.
     guard !windows.beforeStartAffected, !windows.any(in: 0...pan),
       samples[...pan].allSatisfy({ $0.appliedRequests.isEmpty && !$0.isTaggedChange && $0.intendedScrollDelta == 0 }),
-      let reference = phase.preTouchSample, before.allSatisfy({ sameRows($0, reference) })
+      let reference = phase.preTouchSample, before.allSatisfy({ sameRows($0, reference) }),
+      noBatch(from: reference, through: samples[...pan], lastBefore: phase.lastBatchFrameBeforeStart)
     else { return nil }
     // The content follows once the pan begins.
     guard let start = samples[0].topAnchor, let startY = start.minY,
@@ -60,6 +62,14 @@ public enum LatePanBegin {
       }), passed.frame < panFrame
     else { return nil }
     return panFrame - passed.frame
+  }
+
+  /// No store batch at all, content-only ones included (`ProbeSample.batchApplied`; unlogged decodes as applied), in
+  /// the commit before the touch-down and the samples through the pan's, and the last batch before the phase
+  /// (`lastBefore`) was presented before that commit.
+  static func noBatch(from reference: ProbeSample, through samples: ArraySlice<ProbeSample>, lastBefore: Int?) -> Bool {
+    !reference.batchApplied && samples.allSatisfy { !$0.batchApplied }
+      && lastBefore.map { $0 < reference.frame } ?? true
   }
 
   /// The sample shows exactly the reference's rows, each at the same position and height.

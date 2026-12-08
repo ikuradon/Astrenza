@@ -17,6 +17,7 @@ public struct ProbeJudgeInput: Hashable, Sendable, Codable {
   public var liftIndex: Int?
   public var commitsSinceChangeBeforeStart: Int?
   public var preTouchSample: ProbeSample?
+  public var lastBatchFrameBeforeStart: Int?
 
   public init(_ record: ProbePhaseRecord) {
     checksSecondaryAnchor = record.checksSecondaryAnchor
@@ -31,6 +32,7 @@ public struct ProbeJudgeInput: Hashable, Sendable, Codable {
     liftIndex = record.liftIndex
     commitsSinceChangeBeforeStart = record.commitsSinceChangeBeforeStart
     preTouchSample = record.preTouchSample
+    lastBatchFrameBeforeStart = record.lastBatchFrameBeforeStart
   }
 
   /// The record the phase was judged from.
@@ -42,6 +44,7 @@ public struct ProbeJudgeInput: Hashable, Sendable, Codable {
       liftIndex: liftIndex, commitsSinceChangeBeforeStart: commitsSinceChangeBeforeStart,
       preTouchSample: preTouchSample)
     record.savedAnchorOffset = savedAnchorOffset
+    record.lastBatchFrameBeforeStart = lastBatchFrameBeforeStart
     return record
   }
 }

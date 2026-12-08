@@ -56,7 +56,8 @@ counts: the content stayed still while the finger travelled 40 pt because the li
 re-derived here from the attempt's dump (`late_pan`), independently of the judge: it qualifies only when the
 touches were delivered (finger positions while touching up to the pan), frames were on time (contiguous, no
 interval above 1.5x the attempt's median up to the pan's sample), no batch applied and no row moved or resized
-between the touch-down and the pan begin (no tagged or logged batch, no scripted scroll, no batch just before the
+between the touch-down and the pan begin (no store batch at all, content-only ones included, from the commit before
+the touch-down through the pan's sample, no tagged or logged batch, no scripted scroll, no batch just before the
 touch-down, the rows of the commit before the touch-down unchanged), and the content follows once the pan began
 (it moves, and the Swift re-judge of the attempt has no failure and reports the same delay). A late pan begin that
 does not qualify fails the run, a qualifying one is counted (`late_pan_events`), and more than one fails the run.
@@ -745,6 +746,15 @@ def late_pan(attempt, applied_log):
     if logged:
         reasons.append(f"the workload log applied batches {logged} between the touch-down and the pan")
     reference = judge.get("preTouchSample")
+    # Any store batch, content-only resolves included (`batchApplied`, logged on every sample).
+    if not isinstance(reference, dict) or any(entry.get("batchApplied") is not False for entry in [reference] + window):
+        reasons.append("a store batch was presented (or not logged) from the commit before the touch-down through "
+                       "the pan's sample")
+    last_batch = judge.get("lastBatchFrameBeforeStart")
+    if last_batch is not None and not (isinstance(last_batch, int) and isinstance(reference, dict)
+                                       and isinstance(reference.get("frame"), int) and last_batch < reference["frame"]):
+        reasons.append(f"the last batch before the phase was presented in update {last_batch}, not before the commit "
+                       f"before the touch-down")
     if not isinstance(reference, dict) or not all(same_rows(entry, reference) for entry in before):
         reasons.append("a row moved or resized between the touch-down and the pan (against the commit before it)")
     if observed_height_change(window if not isinstance(reference, dict) else [reference] + window,

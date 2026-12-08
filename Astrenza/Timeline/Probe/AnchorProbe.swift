@@ -71,6 +71,8 @@ final class AnchorProbe {
   /// tagged on.
   private(set) var commitCount = 0
   private var lastChangeCommit: Int?
+  /// UI update of the latest commit that presented a store batch (any batch).
+  private(set) var lastBatchFrame: Int?
   /// Rows observed at idle commits while `capturesIdleRows` (the reference of the first touched sample).
   var capturesIdleRows = false
   private var lastIdle: (commit: Int, sample: ProbeSample)?
@@ -169,8 +171,10 @@ final class AnchorProbe {
     pending.rows.append(contentsOf: rows)
   }
 
-  /// Tagged mutation requests applied in this frame (`TimelineApplyBatch.requestIDs`).
-  func noteAppliedRequests(_ ids: [Int]) {
+  /// A store batch, any batch (content-only resolves included), was applied in this frame, with its tagged
+  /// mutation requests (`TimelineApplyBatch.requestIDs`). Called once for every applied batch.
+  func noteBatchApplied(requests ids: [Int]) {
+    pending.batchApplied = true
     pending.requests.append(contentsOf: ids)
   }
 
@@ -239,6 +243,7 @@ final class AnchorProbe {
       liftIndex: liftIndex, commitsSinceChangeBeforeStart: phase.commitsSinceChangeBeforeStart,
       preTouchSample: phase.preTouchSample)
     record.savedAnchorOffset = savedAnchorOffset
+    record.lastBatchFrameBeforeStart = phase.lastBatchFrameBeforeStart
     if phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
       // Required but not found: recorded as missing, so the phase cannot pass.
       phase.diagnostics.secondaryUnavailable = true
@@ -320,7 +325,7 @@ final class AnchorProbe {
       ProbeSample(
         timestamp: updateTimestamp, topAnchor: nil, frame: updateIndex, outOfCycle: outOfCycle,
         rows: ProbeGeometry.rowObservations(in: window, viewport: viewport, order: rowOrder),
-        changedRows: changes.rows)
+        changedRows: changes.rows, batchApplied: changes.batchApplied)
     )
   }
 
@@ -332,6 +337,7 @@ final class AnchorProbe {
     let changes = pending
     pending = PendingChanges()
     if changes.layoutChanged { lastChangeCommit = commitCount }
+    if changes.batchApplied { lastBatchFrame = updateIndex }
     return changes
   }
 }

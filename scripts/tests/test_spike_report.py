@@ -1040,6 +1040,32 @@ class LatePanBeginTests(unittest.TestCase):
             attempt["judgeInput"]["commitsSinceChangeBeforeStart"] = 2
         self.assert_not_qualifying(just_before, "a batch tagged 2 commits before the touch-down")
 
+    def test_any_batch_before_the_pan_fails(self):
+        """Finding 1 (gatepan-r1): content-only batches count, from the commit before the touch-down on."""
+        def content_only(attempt, _):
+            attempt["samples"][pan_index(attempt) - 2]["batchApplied"] = True
+        self.assert_not_qualifying(content_only, "a store batch was presented")
+        def at_pan(attempt, _):
+            attempt["samples"][pan_index(attempt)]["batchApplied"] = True
+        self.assert_not_qualifying(at_pan, "a store batch was presented")
+        def pre_touch(attempt, _):
+            attempt["judgeInput"]["preTouchSample"]["batchApplied"] = True
+        self.assert_not_qualifying(pre_touch, "a store batch was presented")
+        def unlogged(attempt, _):
+            attempt["samples"][pan_index(attempt) - 2].pop("batchApplied")
+        self.assert_not_qualifying(unlogged, "a store batch was presented")
+        def last_before(attempt, _):
+            attempt["judgeInput"]["lastBatchFrameBeforeStart"] = attempt["judgeInput"]["preTouchSample"]["frame"]
+        self.assert_not_qualifying(last_before, "the last batch before the phase")
+        def earlier(attempt, _):
+            attempt["judgeInput"]["lastBatchFrameBeforeStart"] = attempt["judgeInput"]["preTouchSample"]["frame"] - 1
+        reports = with_late_pan(green(), change=earlier)
+        self.assertEqual(details(reports), ([], [{"seed": 1, "step": 6, "kind": "drag", "attempt": 1, "attempts": 2,
+                                                  "delay": LATE_PAN_DELAY}]))
+        def after(attempt, _):
+            attempt["samples"][pan_index(attempt) + 1]["batchApplied"] = True
+        self.assertEqual(details(with_late_pan(green(), change=after))[0], [])
+
     def test_row_moved_or_resized_before_the_pan_fails(self):
         def moved(attempt, _):
             attempt["samples"][pan_index(attempt) - 2]["rows"][-1]["minY"] += 5

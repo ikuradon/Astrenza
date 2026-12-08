@@ -12,13 +12,22 @@ struct LatePanBeginTests {
 
   static func drag(
     _ change: (inout [ProbeSample]) -> Void = { _ in }, gesture adjust: (inout GestureRecord) -> Void = { _ in },
-    preTouch: Bool = true
+    preTouch: Bool = true, record edit: (inout ProbePhaseRecord) -> Void = { _ in }
   ) -> ProbePhaseResult {
+    TestList.evaluate(record(change, gesture: adjust, preTouch: preTouch, record: edit))
+  }
+
+  static func record(
+    _ change: (inout [ProbeSample]) -> Void = { _ in }, gesture adjust: (inout GestureRecord) -> Void = { _ in },
+    preTouch: Bool = true, record edit: (inout ProbePhaseRecord) -> Void = { _ in }
+  ) -> ProbePhaseRecord {
     var built = TestGesture(lift: false, panDelayFrames: delay).build()
     var samples = TestList.samples(built.frames, scroll: true)
     change(&samples)  // never sample 0, whose rows the commit before the touch-down repeats
     adjust(&built.gesture)
-    return TestList.evaluate(TestList.record(.drag, samples, gesture: built.gesture, preTouch: preTouch))
+    var record = TestList.record(.drag, samples, gesture: built.gesture, preTouch: preTouch)
+    edit(&record)
+    return record
   }
 
   /// Index of the sample the pan began in.
@@ -68,6 +77,31 @@ struct LatePanBeginTests {
         samples[pan].changedRows = [TestList.id(100)]
         samples[pan].heightChangeApplied = true
       }, "tagged batch")
+  }
+
+  /// Finding 1 (gatepan-r1): any store batch, content-only ones included, from the commit before the
+  /// touch-down through the pan's sample.
+  @Test func contentOnlyBatchBeforeThePanFails() {
+    let pan = Self.panIndex
+    Self.expectFailure(Self.drag { samples in samples[pan - 2].batchApplied = true }, "content-only batch")
+    Self.expectFailure(Self.drag { samples in samples[pan].batchApplied = true }, "batch in the pan's sample")
+    Self.expectFailure(
+      Self.drag(record: { $0.preTouchSample?.batchApplied = true }), "batch in the commit before the touch-down")
+    Self.expectFailure(
+      Self.drag(record: { $0.lastBatchFrameBeforeStart = $0.preTouchSample?.frame }), "batch frame before start")
+    // A batch one update before the commit before the touch-down is outside the window.
+    let earlier = Self.drag(record: { $0.lastBatchFrameBeforeStart = ($0.preTouchSample?.frame ?? 0) - 1 })
+    #expect(earlier.inconclusiveReasons == [.latePanBegin(delayFrames: Self.delay)], "\(earlier.failures)")
+    // A batch after the pan's sample does not matter.
+    let after = Self.drag { samples in samples[pan + 1].batchApplied = true }
+    #expect(after.inconclusiveReasons == [.latePanBegin(delayFrames: Self.delay)], "\(after.failures)")
+  }
+
+  /// A report from before batches were logged on every sample: unknown is never "no batch".
+  @Test func unloggedBatchDecodesAsApplied() throws {
+    let sample = try JSONDecoder().decode(ProbeSample.self, from: Data(#"{"timestamp": 1}"#.utf8))
+    #expect(sample.batchApplied)
+    #expect(!ProbeSample(timestamp: 1, topAnchor: nil).batchApplied)
   }
 
   @Test func rowMovedOrResizedBeforeThePanFails() {
