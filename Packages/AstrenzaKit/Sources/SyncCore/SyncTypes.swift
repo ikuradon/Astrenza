@@ -128,9 +128,6 @@ public enum SyncInput: Hashable, Sendable {
   /// planned again, and become gaps again until it completes (decision 0002).
   case routeUsable(RelayURL)
   case networkPath(available: Bool)
-  /// The pool's outage state (decision 0002, "Transport": most relays failing at once means our network is the cause).
-  /// While it holds no relay is degraded.
-  case poolOutage(Bool)
   case background
   case foreground
   /// The app resumed (S2): every route fetches its newest page.

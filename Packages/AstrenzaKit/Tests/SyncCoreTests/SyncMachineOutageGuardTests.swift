@@ -89,4 +89,19 @@ struct SyncMachineOutageGuardTests {
     }
     #expect(driver.machine.degraded.isEmpty)
   }
+
+  /// Every relay of the plan fails at once, then all but one come back (review r2 R2-2: the pool's outage state would
+  /// stay on here): the one still dead is the relay's fault and is degraded.
+  @Test func aRelayStillDeadAfterAnOutageEndsIsDegraded() {
+    var driver = Self.driver([0: [Fix.relayA, Fix.relayC], 1: [Fix.relayB, Self.relayD], 2: [Self.relayE]])
+    for failures in 1...6 {
+      for relay in [Fix.relayA, Fix.relayB, Self.relayE] { driver.send(.relayStatus(relay, Self.failing(failures))) }
+    }
+    #expect(driver.machine.degraded.isEmpty, "our network")
+    for relay in [Fix.relayB, Self.relayE] { driver.send(.relayStatus(relay, SyncDriver.status(.open))) }
+    driver.send(.relayStatus(Fix.relayA, Self.failing(7)))
+    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA])
+    driver.send(.timer(.replan))
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayB, Fix.relayC, Self.relayE])
+  }
 }

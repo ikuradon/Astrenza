@@ -105,16 +105,6 @@ struct SyncMachinePlannerInputTests {
     #expect(Set(driver.machine.plan.relays) == [Fix.relayA, Fix.relayB, Self.relayE])
   }
 
-  @Test func noRelayIsDegradedWhileThePoolReportsAnOutage() {
-    var driver = Self.degradeDriver()
-    driver.send(.poolOutage(true))
-    for failures in 1...6 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
-    #expect(driver.machine.degraded.isEmpty)
-    driver.send(.poolOutage(false))
-    driver.send(.relayStatus(Fix.relayA, Self.failing(7)))
-    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA], "a failure after the outage counts")
-  }
-
   @Test func noRelayIsDegradedWhileMostReportedRelaysFail() {
     var driver = Self.degradeDriver()
     // E fails too: no relay of the plan is open and all three are failing, so the cause is our network.

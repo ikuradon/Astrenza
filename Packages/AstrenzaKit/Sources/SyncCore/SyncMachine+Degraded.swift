@@ -31,12 +31,12 @@ extension SyncMachine {
     scheduleReplan(&output)
   }
 
-  /// The failures look like our own network, not the relays (decision 0002, "Transport"): the pool says so, or no relay
-  /// of the plan is open and more than half of the current relays (in the plan or degraded) whose status the shell
-  /// reported, at least two, are failing. Relays the plan no longer uses do not count: their sessions are closed, so
-  /// their last status says nothing about now. A plan whose every relay is really dead is therefore never degraded.
+  /// The failures look like our own network, not the relays (decision 0002, "Transport"): no relay of the plan is open,
+  /// and more than half of the current relays (in the plan or degraded) whose status the shell reported, at least two,
+  /// are failing. Relays the plan no longer uses do not count: their sessions are closed, so their last status says
+  /// nothing about now. A plan whose every relay is really dead is therefore never degraded. The pool's own outage
+  /// state is not an input: it ends only when no relay fails, so one dead relay would hold it for good.
   var ownNetworkFailing: Bool {
-    if poolOutage { return true }
     if plan.relays.contains(where: { statuses[$0]?.link == .open }) { return false }
     let reported = Set(plan.relays).union(degraded.keys).compactMap { statuses[$0] }
     let failing = reported.filter { $0.failures > 0 && $0.link != .open }.count
