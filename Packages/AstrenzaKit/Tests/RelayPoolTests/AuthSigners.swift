@@ -10,17 +10,24 @@ struct TestAuthSigner: AuthEventSigning {
   let signer: TestSigner
   /// Signs with this key instead while claiming `signer`'s public key (a confused signer).
   var signingKey: TestSigner?
+  /// Returns `signer`'s event (its pubkey and id) with a signature over that id by this key (a lying signer).
+  var signatureKey: TestSigner?
 
-  init(_ signer: TestSigner, signingKey: TestSigner? = nil) {
+  init(_ signer: TestSigner, signingKey: TestSigner? = nil, signatureKey: TestSigner? = nil) {
     self.signer = signer
     self.signingKey = signingKey
+    self.signatureKey = signatureKey
   }
 
   var publicKey: PublicKey { signer.publicKey }
 
   func signAuth(_ template: AuthTemplate) async throws -> Event {
-    (signingKey ?? signer).sign(
+    let event = (signingKey ?? signer).sign(
       createdAt: template.createdAt, kind: template.kind, tags: template.tags, content: template.content)
+    guard let signatureKey else { return event }
+    return Event(
+      id: event.id, pubkey: event.pubkey, createdAt: event.createdAt, kind: event.kind, tags: event.tags,
+      content: event.content, sig: signatureKey.signature(of: event.id))
   }
 }
 

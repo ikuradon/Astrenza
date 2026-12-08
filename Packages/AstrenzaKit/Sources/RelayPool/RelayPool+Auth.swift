@@ -1,3 +1,4 @@
+import NostrCrypto
 import NostrKit
 import RelayCore
 
@@ -81,10 +82,22 @@ extension RelayPool {
       return
     }
     switch result {
-    case .signed(let event) where event.pubkey == key.account:
+    case .signed(let event):
+      // Verified in full under the session's account before the session sees it (M2b-3 gate, G2): a signer that
+      // claims the account but signs with another key, or returns an id that does not match its fields, fails here
+      // and nothing is sent.
+      guard event.pubkey == key.account else {
+        feed(.authSigningFailed(request.attempt, "signed by another key"), to: key, incarnation: incarnation)
+        return
+      }
+      let verification = EventVerifier.verify(event)
+      guard verification.isValid else {
+        feed(
+          .authSigningFailed(request.attempt, "the signed event does not verify (\(verification))"), to: key,
+          incarnation: incarnation)
+        return
+      }
       feed(.authSigned(request.attempt, event), to: key, incarnation: incarnation)
-    case .signed:
-      feed(.authSigningFailed(request.attempt, "signed by another key"), to: key, incarnation: incarnation)
     case .failed(let reason):
       feed(.authSigningFailed(request.attempt, reason), to: key, incarnation: incarnation)
     }

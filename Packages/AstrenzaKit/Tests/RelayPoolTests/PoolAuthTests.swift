@@ -210,6 +210,19 @@ struct PoolAuthTests {
     #expect(await bed.finished("home") == RequestOutcome(ends: [.refused("signing failed: signed by another key")]))
   }
 
+  /// The M2b-3 gate's G2: the right template under the session account's pubkey and id, but a signature by another
+  /// key. The shell verifies the event before the session sees it: a signing failure, and no AUTH is sent.
+  @Test func anEventClaimingTheAccountWithAnotherKeysSignatureIsASigningFailure() async {
+    let bed = PoolTestBed()
+    let other = TestSigner(label: "pool-other-account")
+    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account, signatureKey: other))
+    _ = await Self.refused(bed, Fixtures.relayA, role: .own)
+    #expect(Self.authEvents(bed).isEmpty)
+    #expect(
+      await bed.finished("home")
+        == RequestOutcome(ends: [.refused("signing failed: the signed event does not verify (invalidSignature)")]))
+  }
+
   @Test func detachingTheSignerWithdrawsTheOpenQuestion() async throws {
     let bed = PoolTestBed()
     await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
