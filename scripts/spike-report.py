@@ -54,8 +54,8 @@ Earlier attempts of a repeated drag or fling are judged again too: none may fail
 (decision 0002, gate tooling; `LatePanBegin` in the Swift judge) is the one inconclusive interaction the run
 counts: the content stayed still while the finger travelled 40 pt because the list's pan began late. Each one is
 re-derived here from the attempt's dump (`late_pan`), independently of the judge: it qualifies only when the
-touches were delivered (finger positions while touching up to the pan), frames were on time (contiguous, no
-interval above 1.5x the attempt's median up to the pan's sample), no batch applied and no row moved or resized
+touches were delivered (finger positions while touching up to the pan), frames were on time (contiguous from the commit before the
+touch-down, no interval above 1.5x the attempt's median up to the pan's sample), no batch applied and no row moved or resized
 between the touch-down and the pan begin (no store batch at all, content-only ones included, from the commit before
 the touch-down through the pan's sample, no tagged or logged batch, no scripted scroll, no batch just before the
 touch-down, the rows of the commit before the touch-down unchanged), and the content follows once the pan began
@@ -719,18 +719,25 @@ def late_pan(attempt, applied_log):
     if not number(touch) or not all(number(entry.get("fingerY")) and entry.get("touching") is True
                                     for entry in before):
         reasons.append("touches not delivered (a sample before the pan has no finger position while touching)")
-    # Frames on time up to the pan's sample.
+    # Frames on time from the commit before the touch-down through the pan's sample.
     times = [entry.get("timestamp") for entry in samples]
-    if not all(number(time) for time in times):
+    usable = all(number(time) for time in times)
+    intervals = sorted(b - a for a, b in zip(times, times[1:])) if usable else []
+    median = intervals[len(intervals) // 2] if intervals else 0
+    if median <= 0:
         reasons.append("no usable timestamps")
-    else:
-        intervals = sorted(b - a for a, b in zip(times, times[1:]))
-        median = intervals[len(intervals) // 2] if intervals else 0
-        if (median <= 0 or judge.get("framesWithoutSample") or any(
-                not isinstance(frames[index], int) or not isinstance(frames[index - 1], int)
-                or frames[index] != frames[index - 1] + 1 or times[index] - times[index - 1] > LATE_FACTOR * median
-                for index in range(1, pan + 1))):
-            reasons.append("a late or missing frame between the touch-down and the pan")
+    elif any(times[index] - times[index - 1] > LATE_FACTOR * median for index in range(1, pan + 1)):
+        reasons.append("a late frame between the touch-down and the pan")
+    if any(not isinstance(frames[index], int) or not isinstance(frames[index - 1], int)
+           or frames[index] != frames[index - 1] + 1 for index in range(1, pan + 1)):
+        reasons.append("frame identities are not contiguous between the touch-down and the pan")
+    if judge.get("framesWithoutSample"):
+        reasons.append("a display frame without a sampled commit")
+    reference = judge.get("preTouchSample")
+    if not (isinstance(reference, dict) and isinstance(reference.get("frame"), int) and isinstance(frames[0], int)
+            and frames[0] == reference["frame"] + 1 and number(reference.get("timestamp")) and median > 0
+            and times[0] - reference["timestamp"] <= LATE_FACTOR * median):
+        reasons.append("the commit before the touch-down is not the frame before sample 0, on time")
     # No batch and no row movement between the touch-down and the pan begin.
     window = samples[:pan + 1]
     if any(entry.get("appliedRequests") or entry.get("changedRows") or entry.get("heightChangeApplied")
@@ -745,7 +752,6 @@ def late_pan(attempt, applied_log):
               and isinstance(batch.get("frame"), int) and isinstance(first, int) and first <= batch["frame"] <= last]
     if logged:
         reasons.append(f"the workload log applied batches {logged} between the touch-down and the pan")
-    reference = judge.get("preTouchSample")
     # Any store batch, content-only resolves included (`batchApplied`, logged on every sample).
     if not isinstance(reference, dict) or any(entry.get("batchApplied") is not False for entry in [reference] + window):
         reasons.append("a store batch was presented (or not logged) from the commit before the touch-down through "

@@ -1079,7 +1079,16 @@ class LatePanBeginTests(unittest.TestCase):
         def late(attempt, _):
             for entry in attempt["samples"][pan_index(attempt) - 3:]:
                 entry["timestamp"] += 0.05
-        self.assert_not_qualifying(late, "a late or missing frame between the touch-down and the pan")
+        self.assert_not_qualifying(late, "a late frame between the touch-down and the pan")
+
+    def test_late_or_skipped_frame_before_the_first_sample_fails(self):
+        """Finding 3 (gatepan-r1): the commit before the touch-down to sample 0 is one frame, on time."""
+        def skipped(attempt, _):
+            attempt["judgeInput"]["preTouchSample"]["frame"] -= 4
+        self.assert_not_qualifying(skipped, "the commit before the touch-down is not the frame before sample 0")
+        def late(attempt, _):
+            attempt["judgeInput"]["preTouchSample"]["timestamp"] -= 0.15
+        self.assert_not_qualifying(late, "the commit before the touch-down is not the frame before sample 0")
 
     def test_touches_not_delivered_fails(self):
         def lifted(attempt, _):

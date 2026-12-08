@@ -9,8 +9,9 @@ import Foundation
 /// interaction) only when everything between the touch-down and the pan begin rules out an app cause:
 /// - the touches reached the app: every sample before the pan has the passive window recognizer's finger
 ///   position, taken while touching, and the touch-down position is recorded;
-/// - frames were on time: contiguous frame identities, no frame without a sample, and no interval up to the
-///   pan's sample longer than `FlingJudge.lateFactor` x the phase's median interval (the hitch threshold);
+/// - frames were on time: contiguous frame identities from the commit before the touch-down (the update right
+///   before sample 0) through the pan's sample, no frame without a sample, and no interval in that range longer
+///   than `FlingJudge.lateFactor` x the phase's median interval (the hitch threshold);
 /// - no batch applied and no row moved or resized: no store batch at all (content-only resolves included,
 ///   `ProbeSample.batchApplied`) from the commit before the touch-down through the pan's sample, no mutation
 ///   window (tagged batch, a batch tagged before the phase, an observed height change), no applied request or
@@ -47,6 +48,9 @@ public enum LatePanBegin {
     guard !windows.beforeStartAffected, !windows.any(in: 0...pan),
       samples[...pan].allSatisfy({ $0.appliedRequests.isEmpty && !$0.isTaggedChange && $0.intendedScrollDelta == 0 }),
       let reference = phase.preTouchSample, before.allSatisfy({ sameRows($0, reference) }),
+      // The commit before the touch-down is the update right before sample 0, on time.
+      samples[0].frame == reference.frame + 1,
+      samples[0].timestamp - reference.timestamp <= FlingJudge.lateFactor * median,
       noBatch(from: reference, through: samples[...pan], lastBefore: phase.lastBatchFrameBeforeStart)
     else { return nil }
     // The content follows once the pan begins.

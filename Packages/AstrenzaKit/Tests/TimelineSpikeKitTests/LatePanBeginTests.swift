@@ -149,6 +149,12 @@ struct LatePanBeginTests {
         }, gesture: { $0.panBeganFrame? += 1 }), "skipped frame")
   }
 
+  /// Finding 3 (gatepan-r1): the commit before the touch-down is one frame and on time before sample 0.
+  @Test func lateOrSkippedFrameBeforeTheFirstSampleFails() {
+    Self.expectFailure(Self.drag(record: { $0.preTouchSample?.frame -= 4 }), "frames skipped before sample 0")
+    Self.expectFailure(Self.drag(record: { $0.preTouchSample?.timestamp -= 0.15 }), "150 ms before sample 0")
+  }
+
   @Test func touchesNotDeliveredFails() {
     let pan = Self.panIndex
     Self.expectFailure(Self.drag { samples in samples[pan - 2].touching = false }, "not touching")
