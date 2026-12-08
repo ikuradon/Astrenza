@@ -70,6 +70,7 @@ Packages/AstrenzaKit/       Local Swift package with all non-UI logic
     RelayPool/              Actor shell: WebSocket transport, NIP-11, ping, app lifecycle and network path inputs
     Signer/                 Signer protocol, LocalKeySigner (Keychain), RemoteSigner (NIP-46)
     Store/                  Event store, indexes, filter shapes and coverage (SQLite via GRDB)
+    StoreCore/              Store protocols, an in-memory store and the conformance suite both stores run (pure)
     SyncCore/               Pure sync decisions: timelines, outbox routes, live/backfill plans, coverage and gaps
     Sync/                   Shell that runs SyncCore against RelayPool and Store
     Resolvers/              Profiles, NIP-05, images and avatars, custom emoji, link previews (write to the Store)

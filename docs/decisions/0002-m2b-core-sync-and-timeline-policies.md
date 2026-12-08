@@ -49,12 +49,13 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 | --- | --- |
 | R13 | The account's own NIP-65 relays (and its DM relays later) authenticate automatically. Any other relay asks the user first and remembers the answer per relay and account. |
 | S3 | AUTH is answered only after a relay refuses a request with `auth-required`, never just because it sent a challenge. Messages are held while AUTH runs and replayed once after it (an explicit buffering state). After a refusal, a relay already allowed (an own relay, or a remembered yes) is authenticated silently; a relay with no remembered answer asks the user then. A challenge alone never answers or prompts. |
+| S3a | **Asking again** (owner 2026-12-08): the user is asked at most once per relay and account while a question is open. A later connection may ask again only after an unanswered question was withdrawn (for example because the signer went away). An answered question is remembered and never asked again. |
 
 Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state machine is built in M2b and tested with a test signer; the prompt and live AUTH arrive with the signer in M3. Relays that require AUTH for reading are routes that cannot serve a read-only account: they are skipped and listed in relay diagnostics.
 
 ### Sync, coverage and gaps (SyncCore, Store)
 
-- **Completeness.** Fewer events than `limit` does not prove a range complete. A range of one relay is complete only on a NIP-67 `finish` hint, or when paging with `until` = the oldest received (inclusive, deduplicated) returns nothing new **and** a follow-up request with `until` = oldest − 1 s returns nothing. NIP-67 `more` and `auth` hints never mean complete. A second holding more events than the relay's cap stays partial and is reported in diagnostics. A completed interval is recorded per relay and filter shape and merged into coverage only after EOSE (never after CLOSED or a timeout).
+- **Completeness.** Fewer events than `limit` does not prove a range complete. A range of one relay is complete only on a NIP-67 `finish` hint, or when paging with `until` = the oldest received (inclusive, deduplicated) returns nothing new **and** a follow-up request with `until` = oldest − 1 s returns nothing. NIP-67 `more` and `auth` hints never mean complete. A second holding more events than the relay's cap stays partial and is reported in diagnostics. A completed interval is recorded per relay and filter shape and merged into coverage only after EOSE (never after CLOSED or a timeout). Known limit: a silent relay cap that has never been observed, when the cut second is the oldest history the relay holds that matches the filter (for example one author's first second), cannot be proven by REQ paging; the range may be marked complete. Pagers start from a page cap a relay was shown to cut at and from its advertised `max_limit`, which narrows this case. One proof can be wrong (an event reaching the relay between two pages looks like a cut page), so a cap seeds pagers only after two pagers proved the same cap; it is kept in memory per relay, expires like learned limits, and is dropped as soon as one answer holds more events than the cap (which also raises a pager's own estimate). Negentropy (M2c) can detect it on relays that support it.
 - **Coverage per author.** Each REQ actually sent records its filter shape (the filter without `since`/`until`/`limit`: authors and kinds). Coverage is judged per author: an author is covered on a relay for a range if a complete coverage row of that relay has a filter shape that covers the author and kinds. A new follow or a changed kind 10002 fetches only the delta; other authors' ranges stay. The ids at a boundary second are kept so same-second events are neither lost nor fetched forever.
 - **Paging per relay.** Each relay pages on its own and reports "done" or "stalled" (auth, unreachable, silent). The safe `until` across relays is the newest of each relay's own oldest event, so a relay that returned fewer than `limit` is never skipped by another relay's older event; in the newer direction no cursor moves past a relay that filled `limit`.
 - **Gaps.** An author is covered for a range if any relay routed for that author completed it. A gap row is shown for a range where a followed author is not covered, unless every route for that author cannot serve this account (AUTH without a signer, paid, outside the relay budget, or dead for a long period). Temporary unreachability (offline, suppression, transient errors) keeps the gap row. Authors whose routes cannot serve the account are listed in relay diagnostics instead, and become gaps again when a route becomes usable.
@@ -105,6 +106,27 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 
 - Writes (M3): yabu.me accepts most kinds only from Japanese IP addresses (kinds 0, 3, 5, 7 and ephemeral events from anywhere), 100 events per minute per pubkey, and rejects events more than 15 minutes in the future; `OK false` messages are shown to the user.
 - M3 UX proposal: whether height changes and inserts should also wait while a long-press preview or a swipe action is open (UX-1, UX-7).
+- M3 (AUTH and publishes, from the M2b-2 review):
+  - Hold publishes until AUTH completes on a relay that drops the connection after fewer messages than are queued; otherwise the queue is resent and dropped forever (publish livelock).
+  - A user retry clears the per-connection "AUTH failed" latch.
+- **M3 entry blockers for signing** (owner 2026-12-08, from the second Codex AUTH gate on M2b-2). Signing may not be enabled, and no signer may be wired to a session, until these are fixed and a Codex gate on the AUTH machine passes:
+  - Every sign command and every send of a signed AUTH event rechecks the current permission. A late "deny", even one answering a withdrawn question, ends a round already running for that relay.
+  - An answer updates the stored answer only after its prompt identity matches this relay and account.
+  - Challenges are compared byte for byte (UTF-8), not with Swift string equality, both for detecting a new challenge and for matching the signed event's tag.
+  - A signed AUTH event is accepted only if its pubkey is the session account's.
+  - The questioning rule follows S3a. A prompt identity is unique per question (for example with a counter), so an answer to a withdrawn question can never be taken as the answer to a later one on the same connection.
+  - The M2b-3 shell sends signer results back to the session that asked, and relay frames back to the socket generation they came from. It answers with the exact originating prompt, and signs with the session's account.
+- Done in M2b-2 (AUTH gate): AUTH re-signs are bounded per connection (one signing deadline that a rotating challenge does not move, and at most three signing attempts), and removing the signer while signing or while the question is open ends the round as cannot-serve.
+- M2b-3 (shell):
+  - The timer driver drops a fired timer that was moved or cancelled meanwhile (for example a stale AUTH timeout).
+  - Persisted `learnedAt` times are stored as wall-clock times and converted to the monotonic clock on restore.
+  - The shell passes the wall time with every session input (`unixTime`): the AUTH event's `created_at` comes from it, and a signed event must match it exactly.
+  - The shell shows one AUTH question per prompt identity and removes it on `withdrawAuthPrompt`.
+- M2b-5 (SyncCore):
+  - When a range stalls, cancel its outstanding page requests, including those held for AUTH.
+  - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
+  - A pager started while an AUTH question is open checks `session.auth.phase` and stalls for AUTH at once.
+  - A live request sent again after a reconnect gets a new `since`.
 - M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
 - M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed).

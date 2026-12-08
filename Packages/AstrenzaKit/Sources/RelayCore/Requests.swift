@@ -1,0 +1,159 @@
+import AstrenzaCore
+import NostrKit
+
+/// Live (`stream`) requests stay open after EOSE; one-shot (`fetch`) requests are closed at EOSE. They never share a
+/// REQ (decision 0002, "Transport").
+public enum RequestMode: String, Hashable, Sendable {
+  case stream
+  case fetch
+}
+
+/// A request a caller submits to one relay.
+public struct RequestSpec: Hashable, Sendable {
+  public var id: RequestID
+  public var mode: RequestMode
+  public var operation: RequestOperation
+  public var filters: [Filter]
+  /// Split home filters into kind classes (`RequestPlanner.homeKindClasses`).
+  public var splitKindClasses: Bool
+
+  public init(
+    id: RequestID, mode: RequestMode, operation: RequestOperation = .req, filters: [Filter],
+    splitKindClasses: Bool = false
+  ) {
+    self.id = id
+    self.mode = mode
+    self.operation = operation
+    self.filters = filters
+    self.splitKindClasses = splitKindClasses
+  }
+}
+
+/// How one REQ (one chunk of a request) ended.
+public enum ChunkEnd: Hashable, Sendable {
+  case eose(hints: [EOSEHint]?)
+  case counted(CountResult)
+  /// No relay progress within the EOSE idle timeout: what arrived is partial.
+  case timedOut
+  case closed(RelayReason)
+  /// The connection went away before the end.
+  case interrupted
+  /// Refused before or without a CLOSED: at planning, by a NOTICE naming it, or because AUTH could not complete.
+  case refused(String)
+  case cancelled
+
+  public var isEOSE: Bool {
+    if case .eose = self { return true }
+    return false
+  }
+}
+
+/// How a whole request ended: one end per chunk, in chunk order.
+public struct RequestOutcome: Hashable, Sendable {
+  public var ends: [ChunkEnd]
+
+  public init(ends: [ChunkEnd]) {
+    self.ends = ends
+  }
+
+  /// Every chunk ended with EOSE (the answer is whole as far as the relay's EOSE goes; not proof of completeness).
+  public var allEOSE: Bool { !ends.isEmpty && ends.allSatisfy(\.isEOSE) }
+
+  /// Every chunk ended with EOSE carrying the NIP-67 `finish` hint.
+  public var allFinish: Bool {
+    allEOSE
+      && ends.allSatisfy { end in
+        if case .eose(let hints) = end { return hints?.contains(.finish) ?? false }
+        return false
+      }
+  }
+
+  /// Hints of all chunks.
+  public var hints: Set<EOSEHint> {
+    ends.reduce(into: []) { result, end in
+      if case .eose(let hints) = end { result.formUnion(hints ?? []) }
+    }
+  }
+}
+
+/// Something worth showing in relay diagnostics.
+public enum RelayDiagnostic: Hashable, Sendable {
+  case notice(String)
+  case closed(subscriptionID: String, RelayReason)
+  /// A NOTICE that named a request we sent; the request ended as refused.
+  case requestRefusedByNotice(RequestID, String)
+  case planningRefused(RequestID, PlanningError)
+  case eventOutsideFilter(subscriptionID: String, EventID)
+  case concurrencyCapLearned(Int)
+  case rateLimited(operation: String, retryAfter: Interval)
+  case relayClassLearned(RelayClass)
+  case filterShapeRefused(FilterShape, count: Int)
+  case publishRejected(EventID, RelayReason)
+  case authUnavailable(String)
+}
+
+public enum RequestTimer: Hashable, Sendable {
+  /// EOSE idle timeout of one subscription.
+  case eoseIdle(subscriptionID: String)
+  /// The earliest queued item that waits for a rate-limit delay.
+  case retry
+}
+
+public enum RequestInput: Hashable, Sendable {
+  case submit(RequestSpec)
+  case cancel(RequestID)
+  case publish(Event)
+  case connected
+  case disconnected
+  /// A connection attempt failed: one-shot requests that were waiting for it end as interrupted.
+  case connectAttemptFailed
+  /// The relay closed with code 4000: every request ends, and later ones end at once.
+  case closedForGood
+  case received(RelayMessage)
+  case timer(RequestTimer)
+  case information(RelayInformation)
+  case restoreLearned(LearnedLimits)
+  /// Send the dead-socket probe if a subscription slot is free.
+  case probe
+  /// AUTH succeeded: replay the messages refused with `auth-required`, once.
+  case replayAfterAuth
+  /// AUTH cannot complete: end the refused messages.
+  case failAwaitingAuth(reason: String)
+}
+
+public enum RequestCommand: Hashable, Sendable {
+  case send(ClientMessage)
+  case schedule(RequestTimer, at: Instant)
+  case cancel(RequestTimer)
+  case event(RequestID, Event)
+  /// A stream reached EOSE (`.eose`) or its idle timeout (`.timedOut`, partial); it stays open.
+  case caughtUp(RequestID, ChunkEnd)
+  /// A request ended for good: a fetch or count after all its chunks, a stream when closed, refused or cancelled.
+  case finished(RequestID, RequestOutcome)
+  case published(EventID, accepted: Bool, reason: RelayReason)
+  /// A message was refused with `auth-required` and is held for the AUTH machine.
+  case authRequired
+  case diagnostic(RelayDiagnostic)
+  case persistLearned(LearnedLimits)
+  /// Whether anything needs the connection.
+  case demand(Bool)
+  case probeAnswered
+  /// No slot is free for the probe REQ; the session pings instead.
+  case probeUnavailable
+}
+
+public struct RequestConfig: Hashable, Sendable {
+  /// EOSE idle timeout: only relay progress (an EVENT for the subscription) restarts it.
+  public var eoseIdleTimeout: Interval = .seconds(12)
+  /// First step of the rate ladder when the relay gives no delay.
+  public var rateBase: Interval = .seconds(1)
+  public var rateCap: Interval = .seconds(60)
+  /// Concurrency refusals ("too many subscriptions") one subscription may get before it ends: each one lowers the cap
+  /// and waits longer (rate base, doubling, up to the rate cap), so a relay that refuses even one subscription is not
+  /// asked forever. Five sends cover a busy relay freeing a slot within about 15 s.
+  public var concurrencyRefusalLimit = 5
+  /// Prefix of the subscription ids this machine generates.
+  public var subscriptionPrefix = "rc-"
+
+  public init() {}
+}
