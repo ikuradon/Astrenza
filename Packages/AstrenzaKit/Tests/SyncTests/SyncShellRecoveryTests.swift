@@ -186,6 +186,20 @@ struct SyncShellRecoveryTests {
     #expect(state.discovery.phase == .finished)
     #expect(state.relays[Fix.bootB]?.sessionRefused == true)
   }
+
+  /// At the relay budget, a replan that drops a relay (it asks for AUTH on reads) and picks a replacement closes the
+  /// dropped relay's session first, so the pool admits the replacement's.
+  @Test func aReplanAtTheBudgetClosesTheDroppedRelayBeforeOpeningItsReplacement() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 2, authOnA: true, notes: Fix.notes(Fix.authors[0], count: 2))
+    await bed.discoverAndStart()
+    let state = await bed.state
+    #expect(state.plan?.relays == [Fix.own, Fix.relayB])
+    let relays = await bed.sync.pool.sessionKeys.map(\.relay)
+    #expect(Set(relays) == [Fix.own, Fix.relayB], "the dropped relay's session closed, the replacement's opened")
+    #expect(state.relays[Fix.relayB]?.sessionRefused == false)
+    #expect(state.relays[Fix.relayB]?.liveSince != nil)
+    #expect(state.relays[Fix.relayB]?.resumeResults == [.complete])
+  }
 }
 
 /// A lifecycle source that records the order of its calls and delivers changes posted by the test.

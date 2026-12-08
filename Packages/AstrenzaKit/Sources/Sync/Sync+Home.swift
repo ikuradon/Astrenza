@@ -53,16 +53,13 @@ extension Sync {
       updateRelay(relay) { $0.resumeResults = [] }
     }
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
-    var dropped: [RelayURL] = []
     for command in commands {
       if case .report(.planned(let plan)) = command {
-        dropped += await planned(plan, machine: machine)
+        await planned(plan, machine: machine)
       } else {
         await executeSync(command, resumingBefore: resumingBefore)
       }
     }
-    // Sessions of relays the plan dropped close after their requests were cancelled.
-    for relay in dropped where !(self.machine?.plan.relays.contains(relay) ?? false) { await closeSession(relay) }
   }
 
   private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {
@@ -70,18 +67,22 @@ extension Sync {
   }
 
   /// A new plan: its diagnostics, and a session for each of its relays (the account's own read relays keep theirs
-  /// open, outbox ones connect on demand); returns the relays whose sessions it no longer needs.
-  private func planned(_ plan: OutboxPlan, machine: SyncMachine) async -> [RelayURL] {
+  /// open, outbox ones connect on demand). The sessions of relays it dropped close first: they still count toward the
+  /// pool's relay budget, which would refuse a replacement relay at the budget. Their requests' later `cancel`
+  /// commands find no session and do nothing.
+  private func planned(_ plan: OutboxPlan, machine: SyncMachine) async {
     state.plan = PlanSummary(plan, routes: machine.routes)
+    let dropped = sessions.keys.filter { relay in
+      sessions[relay] != .discovery && !plan.relays.contains(relay)
+    }
+    for relay in dropped.sorted() {
+      updateRelay(relay) { $0.authors = 0 }
+      await closeSession(relay)
+    }
     for relay in plan.relays {
       updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count ?? 0 }
       _ = await ensureSession(relay, role: sessions[relay] ?? role(of: relay))
     }
-    let dropped = sessions.keys.filter { relay in
-      sessions[relay] != .discovery && !plan.relays.contains(relay)
-    }
-    for relay in dropped { updateRelay(relay) { $0.authors = 0 } }
-    return dropped.sorted()
   }
 
   private func role(of relay: RelayURL) -> RelayRole {

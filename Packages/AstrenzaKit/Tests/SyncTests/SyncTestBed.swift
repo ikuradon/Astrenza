@@ -303,4 +303,26 @@ enum SyncWorld {
     return try SyncTestBed(
       account: Fix.account.publicKey, settings: settings, relays: relays, nip05: [bob: resolution])
   }
+
+  /// One follow (author 0) who writes to relays A and B, with both budgets set to `budget`: the plan is the account's own
+  /// relay plus relays A and B, as far as the budget allows. Relay A may ask for AUTH on reads; both may never answer.
+  static func twoRelays(
+    budget: Int, authOnA: Bool = false, notes: [Event] = [], neverAnswer: Bool = false
+  ) throws -> SyncTestBed {
+    var settings = Fix.settings
+    settings.outboxBudget = budget
+    settings.mobileDataBudget = budget
+    let author = Fix.authors[0]
+    let discovery =
+      Fix.accountEvents(follows: [author]) + [Fix.relayList(author, write: [Fix.relayA, Fix.relayB])]
+    let relays = [
+      Fix.relay(Fix.bootA, discovery), Fix.relay(Fix.bootB), Fix.relay(Fix.own),
+      Fix.relay(Fix.relayA, notes) {
+        $0.authRequiredForReads = authOnA
+        $0.neverAnswer = neverAnswer
+      },
+      Fix.relay(Fix.relayB, notes) { $0.neverAnswer = neverAnswer },
+    ]
+    return try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays)
+  }
 }
