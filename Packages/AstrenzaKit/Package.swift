@@ -21,6 +21,12 @@ var products: [Product] = [
   .library(name: "StoreCore", targets: ["StoreCore"]),
 ]
 
+var dependencies: [Package.Dependency] = [
+  // Version policy and what the vectors verify: docs/decisions/0003-crypto-dependencies.md.
+  .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.25.1")),
+  .package(url: "https://github.com/apple/swift-crypto.git", .upToNextMajor(from: "5.2.0")),
+]
+
 var targets: [Target] = [
   .target(name: "AstrenzaCore"),
   .testTarget(name: "AstrenzaCoreTests", dependencies: ["AstrenzaCore"]),
@@ -74,6 +80,32 @@ var targets: [Target] = [
   ]
 #endif
 
+// The GRDB store is not a pure target (decision 0002, R2): it and GRDB stay out of the Linux build, and no pure target
+// depends on it. Tested on macOS with in-memory databases.
+#if !os(Linux)
+  dependencies += [
+    // Version policy: docs/decisions/0004-grdb.md.
+    .package(url: "https://github.com/groue/GRDB.swift.git", .upToNextMajor(from: "7.12.1"))
+  ]
+  products += [
+    // Events, filter shapes, coverage, read markers and the anchor in SQLite, implementing the store protocols.
+    .library(name: "Store", targets: ["Store"])
+  ]
+  targets += [
+    .target(
+      name: "Store",
+      dependencies: [
+        "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
+        .product(name: "GRDB", package: "GRDB.swift"),
+      ]),
+    .testTarget(
+      name: "StoreTests",
+      dependencies: [
+        "Store", "StoreCore", "StoreConformance", "AstrenzaCore", "NostrKit", "RelayCore", "NostrTestSupport",
+      ]),
+  ]
+#endif
+
 let package = Package(
   name: "AstrenzaKit",
   platforms: [
@@ -81,10 +113,6 @@ let package = Package(
     .macOS(.v26),
   ],
   products: products,
-  dependencies: [
-    // Version policy and what the vectors verify: docs/decisions/0003-crypto-dependencies.md.
-    .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.25.1")),
-    .package(url: "https://github.com/apple/swift-crypto.git", .upToNextMajor(from: "5.2.0")),
-  ],
+  dependencies: dependencies,
   targets: targets
 )
