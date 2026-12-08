@@ -182,6 +182,11 @@ public struct SyncMachine: Hashable, Sendable {
       cancelLive(relay, &output)
       relays[relay]?.liveWanted = true
     }
+    if status.link == .waiting, relays[relay]?.live == nil, pathAvailable, foreground {
+      // An outbox relay is lazy: its session reconnects only while something is queued there. A stream queued while
+      // it waits keeps that demand; the resume when it opens replaces it with a new `since`.
+      submitLive(relay, &output)
+    }
     let questionClosed = (old?.authQuestionOpen ?? false) && !status.authQuestionOpen
     // Open again, or an AUTH question that stalled its ranges was answered: the relay resumes.
     if isOpen, !wasOpen || questionClosed { reconnected(relay, &output) }

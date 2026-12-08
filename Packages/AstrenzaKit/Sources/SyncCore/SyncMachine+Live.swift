@@ -38,10 +38,11 @@ extension SyncMachine {
     relays[relay]?.liveWanted = true
   }
 
-  /// After the relay's last range ended: the live stream that waited for it goes out, if the relay is open.
+  /// After the relay's last range ended: the live stream that waited for it goes out, also while the relay is down (the
+  /// queued stream is what makes a lazy session reconnect), unless the relay is closed for good.
   mutating func liveAfterRanges(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], state.liveWanted, state.live == nil, pathAvailable, foreground,
-      statuses[relay].map({ $0.link == .open }) ?? true, !ranges.values.contains(where: { $0.relay == relay })
+      statuses[relay]?.link != .closedForGood, !ranges.values.contains(where: { $0.relay == relay })
     else { return }
     submitLive(relay, &output)
   }

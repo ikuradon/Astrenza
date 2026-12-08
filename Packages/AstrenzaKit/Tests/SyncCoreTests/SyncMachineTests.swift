@@ -112,10 +112,14 @@ struct SyncMachineTests {
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.waiting)))
     let liveID = try #require(firstLive)
     #expect(driver.cancelled.contains(liveID), "the stream the session requeued is cancelled")
-    #expect(driver.machine.relays[Fix.relayA]?.live == nil)
+    // A stream is queued again while the relay waits: it keeps the lazy session's demand for the connection.
+    let waiting = try #require(driver.machine.relays[Fix.relayA]?.live)
+    #expect(waiting != liveID)
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    #expect(driver.cancelled.contains(waiting), "the resume replaces the stream queued while waiting")
     let streams = driver.submitted(.stream)
-    #expect(streams.count == 2)
+    #expect(streams.count == 3)
+    #expect(driver.machine.relays[Fix.relayA]?.live == streams.last?.1.id)
     // The resume at start completed up to `now`; the new stream starts there minus the overlap.
     #expect(streams.last?.1.filters.first?.since == Fix.now - 60)
     #expect(driver.reports.filter { if case .resumed = $0 { true } else { false } }.count == 2)
