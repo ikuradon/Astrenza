@@ -339,7 +339,8 @@ enum TraceOutput {
     case .connection(_, let note): "connection \(note)"
     case .information(_, let document): document == nil ? "information none" : "information"
     case .outage(let value): "outage \(value)"
-    case .storeFailed(_, let reason): "store_failed \(reason)"
+    case .storeFailed(_, _, let reason): "store_failed \(reason)"
+    case .status: "status"
     case .sessionClosed: "session_closed"
     default: nil
     }

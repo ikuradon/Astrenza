@@ -62,6 +62,47 @@ public enum ConnectionNote: Hashable, Sendable {
   case undecodableFrame(NostrDecodingError)
 }
 
+/// A session's state as a sync shell sees it (decision 0002, M2b-5b): the connection phase, whether an AUTH question is
+/// open there, and the limits the session plans with. The pool reports it whenever it changes, in order with the
+/// session's other output.
+public struct SessionStatus: Hashable, Sendable {
+  public let phase: ConnectionMachine.Phase
+  /// The AUTH machine asks the user (S3a): nothing there can complete meanwhile.
+  public let authQuestionOpen: Bool
+  public let limits: EffectiveLimits
+  public let learned: LearnedLimits
+
+  public init(phase: ConnectionMachine.Phase, authQuestionOpen: Bool, limits: EffectiveLimits, learned: LearnedLimits) {
+    self.phase = phase
+    self.authQuestionOpen = authQuestionOpen
+    self.limits = limits
+    self.learned = learned
+  }
+
+  public init(_ session: RelaySession) {
+    self.init(
+      phase: session.connection.phase, authQuestionOpen: session.auth.phase == .askingUser,
+      limits: session.requests.limits, learned: session.requests.learned)
+  }
+}
+
+/// How many sessions the pool may hold at once (plan 5.2; decision 0002, M2b-5 shell line: the socket cap together with
+/// the relay budget). A session holds at most one socket, so capping sessions caps sockets. Nil means no cap.
+public struct SessionLimits: Hashable, Sendable {
+  /// Sessions of any role.
+  public var socketCap: Int?
+  /// Sessions of the account's own relays and outbox relays: the relays the outbox budget counts (discovery sessions
+  /// count only toward the socket cap).
+  public var relayBudget: Int?
+
+  public init(socketCap: Int? = nil, relayBudget: Int? = nil) {
+    self.socketCap = socketCap
+    self.relayBudget = relayBudget
+  }
+
+  public static let unlimited = SessionLimits()
+}
+
 /// Something the shell dropped on purpose, so tests and diagnostics can see the routing rules at work.
 public enum PoolDrop: Hashable, Sendable {
   /// An answer for a question that is no longer open (withdrawn, already answered, or never asked).
@@ -70,6 +111,8 @@ public enum PoolDrop: Hashable, Sendable {
   case signerResultWithoutSession(SessionKey)
   /// A signer result from a signer that was detached or replaced while it signed.
   case signerResultFromReplacedSigner(SessionKey)
+  /// A session the session limits did not allow: it was not opened.
+  case sessionLimitReached(SessionKey)
 }
 
 /// The pool's output, in order. Events reach the store (when one is attached) before they are reported, and every
@@ -96,7 +139,11 @@ public enum PoolEvent: Hashable, Sendable {
   case routeCannotServe(SessionKey, reason: String)
   /// Most relays fail at once (our network), or that ended.
   case outage(Bool)
-  case storeFailed(RelayURL, String)
+  /// A store write failed: none of these events (one write batch from the relay) were stored. They are still reported
+  /// with their request, so a sync shell must record no coverage over them (decision 0002, M2b-5 shell line).
+  case storeFailed(RelayURL, [EventID], String)
+  /// The session's status changed (also its first status).
+  case status(SessionKey, SessionStatus)
   case sessionClosed(SessionKey)
   case dropped(PoolDrop)
 }
@@ -137,6 +184,8 @@ public struct RelayPoolConfiguration: Sendable {
   /// Verified ids remembered with their signature only (`id -> sig` as hex strings, about 450 bytes each whatever the
   /// event's size: about 23 MB at 50k), so the same event from another relay is not Schnorr-checked again.
   public var verifiedCacheCapacity = 50_000
+  /// Sessions the pool may hold at once; changed later with `RelayPool.setSessionLimits`.
+  public var sessionLimits = SessionLimits.unlimited
   /// Seeds the backoff jitter of every session.
   public var seed: UInt64
 

@@ -25,6 +25,8 @@ public actor RelayPool {
     /// Grows on every open and close; frames of an older socket are dropped.
     var generation = 0
     var connection: (any WebSocketConnection)?
+    /// The status last reported.
+    var status: SessionStatus?
   }
 
   struct TimerKey: Hashable, Sendable {
@@ -40,6 +42,7 @@ public actor RelayPool {
   }
 
   let configuration: RelayPoolConfiguration
+  var sessionLimits: SessionLimits
   let environment: RelayPoolEnvironment
   let pipeline: IngestPipeline
   var slots: [SessionKey: Slot] = [:]
@@ -72,6 +75,7 @@ public actor RelayPool {
   public init(configuration: RelayPoolConfiguration, environment: RelayPoolEnvironment) {
     self.configuration = configuration
     self.environment = environment
+    sessionLimits = configuration.sessionLimits
     random = SeededRandom(seed: configuration.seed)
     pipeline = IngestPipeline(
       output: environment.output, store: environment.eventStore, persistence: environment.learnedLimits,
@@ -85,7 +89,9 @@ public actor RelayPool {
 
   // MARK: - Sessions
 
-  /// Opens the session of `account` on `relay` (or returns the open one). Learned limits are restored first, the
+  /// Opens the session of `account` on `relay` (or returns the open one). The session limits are checked when the
+  /// session would be created: past them nothing opens, `dropped(.sessionLimitReached)` is reported and the returned
+  /// key has no session (`hasSession` is false). Learned limits are restored first, the
   /// relay's NIP-11 document is fetched once per relay, and the session starts in the pool's lifecycle and path state.
   /// For a read-only account the session has no signer: AUTH cannot complete and such relays are reported as routes
   /// that cannot serve it. A `closeSession` while the limits load cancels the opens that started before it (they
@@ -101,6 +107,10 @@ public actor RelayPool {
     let persisted = await environment.learnedLimits?.load(relay: relay)
     // Closed while the limits loaded: cancelled. Opened by a concurrent call meanwhile: that session is the one.
     guard closes[key, default: 0] == closesBefore, slots[key] == nil else { return key }
+    guard admits(role) else {
+      emit(.dropped(.sessionLimitReached(key)))
+      return key
+    }
     incarnations += 1
     let context = AuthContext(
       isOwnRelay: role.isOwnRelay, rememberedAnswer: rememberedAuthAnswer, hasSigner: signers[account] != nil)
@@ -145,6 +155,21 @@ public actor RelayPool {
   }
 
   public var sessionKeys: [SessionKey] { slots.keys.sorted() }
+
+  public func hasSession(_ key: SessionKey) -> Bool { slots[key] != nil }
+
+  /// Changes the session limits (for example when mobile data mode changes the relay budget). Sessions already open
+  /// stay; the limits apply to the next opens.
+  public func setSessionLimits(_ limits: SessionLimits) {
+    sessionLimits = limits
+  }
+
+  /// Whether one more session of the role fits the session limits.
+  func admits(_ role: RelayRole) -> Bool {
+    if let cap = sessionLimits.socketCap, slots.count >= cap { return false }
+    guard role != .discovery, let budget = sessionLimits.relayBudget else { return true }
+    return slots.values.count { $0.role != .discovery } < budget
+  }
 
   /// Submits a request; false when the session is not open.
   @discardableResult
@@ -216,7 +241,17 @@ public actor RelayPool {
       let unixTime = environment.wallClock.unixSeconds
       guard let commands = slots[next.key]?.session.handle(next.input, now: now, unixTime: unixTime) else { continue }
       for command in commands { execute(command, key: next.key, incarnation: next.incarnation) }
+      reportStatus(next.key, incarnation: next.incarnation)
     }
+  }
+
+  /// Reports the session's status when it changed since the last report.
+  private func reportStatus(_ key: SessionKey, incarnation: Int) {
+    guard let slot = slots[key], slot.incarnation == incarnation else { return }
+    let status = SessionStatus(slot.session)
+    guard status != slot.status else { return }
+    slots[key]?.status = status
+    emit(.status(key, status))
   }
 
   func emit(_ event: PoolEvent) {
