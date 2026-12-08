@@ -24,4 +24,34 @@ struct SyncMachineReviewTests {
     driver.send(.fillGap((Fix.now + 10)...(Fix.now + 3600)))
     #expect(driver.submitted(.fetch).count == fetches, "a window wholly in the future is ignored")
   }
+
+  // MARK: - F9
+
+  @Test func aNewStartForgetsRelaysThatCouldNotServe() {
+    var driver = SyncDriver()
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    driver.send(.routeCannotServe(Fix.relayA, reason: "auth-required"))
+    #expect(driver.machine.plan.unrouted[Fix.authors[0].publicKey] == .cannotServe)
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    #expect(driver.machine.cannotServe.isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+  }
+
+  @Test func aRouteThatBecomesUsableIsPlannedAgainAndItsAuthorsBecomeGapsAgain() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    driver.send(.routeCannotServe(Fix.relayA, reason: "auth-required"))
+    let window = (Fix.now - 3600)...Fix.now
+    #expect(driver.machine.gaps(in: window).listed == [Fix.authors[0].publicKey: .cannotServe])
+    let fetches = driver.submitted(.fetch).count
+    driver.send(.routeUsable(Fix.relayA))
+    #expect(driver.machine.cannotServe.isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    #expect(driver.machine.gaps(in: window).missing[Fix.authors[0].publicKey] == [window])
+    #expect(driver.submitted(.fetch).count == fetches + 1, "the relay resumes")
+    // A relay that was never refused changes nothing.
+    let commands = driver.send(.routeUsable(Fix.relayB))
+    #expect(commands.isEmpty)
+  }
 }

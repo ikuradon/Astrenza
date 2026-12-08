@@ -103,6 +103,9 @@ public enum SyncInput: Hashable, Sendable {
   case finished(RelayURL, RequestID, RequestOutcome)
   /// The session found that the relay cannot serve this account (AUTH without a signer, paid).
   case routeCannotServe(RelayURL, reason: String)
+  /// A relay that could not serve this account can again (a signer was added, the user allowed AUTH): its authors are
+  /// planned again, and become gaps again until it completes (decision 0002).
+  case routeUsable(RelayURL)
   case networkPath(available: Bool)
   case background
   case foreground

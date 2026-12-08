@@ -75,6 +75,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .events(_, let id, let events, let unstored): received(id, events, unstored: unstored)
     case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
     case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
+    case .routeUsable(let relay): routeUsable(relay, &output)
     default: app(input, &output)
     }
     return output
@@ -104,6 +105,7 @@ public struct SyncMachine: Hashable, Sendable {
     ownReadRelays = setup.ownReadRelays
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
+    cannotServe = [:]
     windowStart = max(0, unixNow - config.initialWindow)
     apply(replan(), &output)
   }
@@ -144,6 +146,12 @@ public struct SyncMachine: Hashable, Sendable {
     cannotServe[relay] = reason
     output.append(.report(.routeCannotServe(relay, reason: reason)))
     stopRelay(relay, .cannotServe, &output)
+    apply(replan(), &output)
+  }
+
+  /// The relay can serve the account again: replanned with it, so its authors are read there (and are gaps until then).
+  private mutating func routeUsable(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+    guard cannotServe.removeValue(forKey: relay) != nil else { return }
     apply(replan(), &output)
   }
 
