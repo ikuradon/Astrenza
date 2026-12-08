@@ -4,12 +4,12 @@ import Foundation
 import NostrKit
 import NostrTestSupport
 import RelayCore
-import RelayPool
 import RelayPoolTestSupport
 import StoreCore
 import Synchronization
 import Testing
 
+@testable import RelayPool
 @testable import Store
 @testable import Sync
 @testable import SyncCore
@@ -60,5 +60,34 @@ struct SyncShellDegradedTests {
     #expect(machine.degraded.isEmpty)
     state = await bed.state
     #expect(state.relays[Fix.relayA]?.degradedUntil == nil)
+  }
+}
+
+/// Mobile data mode through the shell (R7): the pool's relay budget and the plan follow it.
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct SyncShellMobileDataTests {
+  typealias Fix = SyncFixtures
+
+  @Test func mobileDataModeLowersTheBudgetOfThePoolAndThePlan() async throws {
+    var settings = Fix.settings
+    settings.mobileDataBudget = 2
+    let bed = try SyncWorld.make(settings: settings)
+    await bed.discoverAndStart()
+    let normal = try #require(await bed.state.plan?.relays)
+    #expect(normal.count > 2)
+    await bed.sync.setMobileData(true)
+    await bed.settle()
+    var state = await bed.state
+    #expect(state.mobileData)
+    #expect(state.plan?.relays.count == 2, "\(String(describing: state.plan?.relays))")
+    #expect(await bed.sync.pool.sessionLimits.relayBudget == 2)
+    let sessions = await bed.sync.pool.sessionKeys.count
+    #expect(sessions <= 2)
+    await bed.sync.setMobileData(false)
+    await bed.settle()
+    state = await bed.state
+    #expect(!state.mobileData)
+    #expect(state.plan?.relays == normal)
+    #expect(await bed.sync.pool.sessionLimits.relayBudget == settings.outboxBudget)
   }
 }

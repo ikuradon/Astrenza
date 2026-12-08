@@ -61,6 +61,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var windowStart: Int64 = 0
   public internal(set) var ranges: [Int: SyncRange] = [:]
   public internal(set) var pageCaps = ObservedPageCaps()
+  /// Mobile data mode now (from `config.mobileData` at start; `SyncInput.mobileData` changes it).
+  public internal(set) var mobileData: Bool
   public internal(set) var pathAvailable = true
   public internal(set) var foreground = true
   var retention = RetentionPhase.idle
@@ -75,6 +77,7 @@ public struct SyncMachine: Hashable, Sendable {
 
   public init(config: SyncConfig = SyncConfig()) {
     self.config = config
+    mobileData = config.mobileData
     coverage = CoverageSnapshot(kinds: config.kinds)
   }
 
@@ -99,9 +102,17 @@ public struct SyncMachine: Hashable, Sendable {
     case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
     case .timer(let timer): fired(timer, &output)
+    case .mobileData(let on): mobileDataChanged(on, &output)
     default: app(input, &output)
     }
     return output
+  }
+
+  /// Mobile data mode turned on or off: one replan under the other budget.
+  private mutating func mobileDataChanged(_ on: Bool, _ output: inout [SyncCommand]) {
+    guard on != mobileData else { return }
+    mobileData = on
+    if account != nil { apply(replan(), &output) }
   }
 
   private mutating func fired(_ timer: SyncTimer, _ output: inout [SyncCommand]) {
@@ -148,7 +159,7 @@ public struct SyncMachine: Hashable, Sendable {
     OutboxPlanner.plan(
       OutboxRequest(
         follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
-        budget: config.budget, mobileData: config.mobileData, reservedSockets: reservedSockets, mode: config.mode,
+        budget: config.budget, mobileData: mobileData, reservedSockets: reservedSockets, mode: config.mode,
         open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys)))
   }
 

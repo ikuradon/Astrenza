@@ -11,6 +11,7 @@ extension Sync {
   func beginHome() async {
     guard let result = discoveryResult, machine == nil else { return }
     var config = settings.syncConfig
+    config.mobileData = state.mobileData
     adjustConfig(&config)
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
     let reserved = Set(sessions.filter { $0.value == .discovery }.keys)
@@ -35,6 +36,16 @@ extension Sync {
     for (relay, until) in machine.degraded {
       updateRelay(relay) { $0.degradedUntil = unixNow + (until - now).milliseconds / 1000 }
     }
+  }
+
+  /// Mobile data mode on or off (R7; the app decides from the setting and the network path): the pool's relay budget
+  /// and the plan follow the mobile data budget, or the normal one again. The pool's limit changes first: a lower one
+  /// refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
+  public func setMobileData(_ on: Bool) async {
+    guard !stopped, on != state.mobileData else { return }
+    state.mobileData = on
+    await pool.setSessionLimits(Self.sessionLimits(settings, mobileData: on))
+    await enqueue(.sync(.mobileData(on)))
   }
 
   /// Keeps the lifecycle and path values the shell handled, for the next sync machine.

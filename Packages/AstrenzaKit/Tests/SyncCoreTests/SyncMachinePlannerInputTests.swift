@@ -212,3 +212,28 @@ struct SyncMachinePlannerInputTests {
     #expect(Self.planned(commands).isEmpty)
   }
 }
+
+/// Mobile data mode switched while the sync runs (R7): the plan follows the mobile data budget, and the normal one again.
+struct SyncMachineMobileDataTests {
+  typealias Fix = SyncFixtures
+
+  @Test func thePlanFollowsMobileDataMode() {
+    var config = Fix.config
+    config.budget.relays = 3
+    config.budget.mobileData = 1
+    config.budget.redundancy = 1
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayB], 2: [Fix.relayC]])))
+    #expect(driver.machine.plan.relays.count == 3)
+    var commands = driver.send(.mobileData(true))
+    #expect(driver.machine.mobileData)
+    #expect(SyncMachinePlannerInputTests.planned(commands).count == 1)
+    #expect(driver.machine.plan.relays.count == 1)
+    #expect(driver.machine.plan.unrouted.count == 2)
+    commands = driver.send(.mobileData(true))
+    #expect(commands.isEmpty, "no change, no replan")
+    driver.send(.mobileData(false))
+    #expect(driver.machine.plan.relays.count == 3)
+  }
+}

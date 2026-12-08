@@ -22,6 +22,8 @@ public struct SyncState: Hashable, Sendable {
   public var paused: PauseReason?
   /// Most relays fail at once: the cause is probably our network.
   public var outage = false
+  /// Mobile data mode is on (R7): the plan uses the mobile data budget.
+  public var mobileData = false
 
   public init() {}
 
