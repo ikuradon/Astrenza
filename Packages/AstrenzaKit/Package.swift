@@ -75,11 +75,29 @@ var targets: [Target] = [
 // verdicts recorded on macOS, which a different libm could move. Add them here only with a green Linux run.
 #if !os(Linux)
   products += [
+    // The actor shell around the RelayCore machines: URLSession WebSockets, NIP-11, timers, lifecycle and network
+    // path inputs, verification batches (decision 0002, R1). Apple-only (URLSession WebSockets, Network), so it stays
+    // out of the Linux job (R2).
+    .library(name: "RelayPool", targets: ["RelayPool"]),
+    // The local live relay probe (`make probe-relays`; local tier only, never in CI).
+    .executable(name: "relay-probe", targets: ["RelayProbe"]),
     .library(name: "TimelineSpikeKit", targets: ["TimelineSpikeKit"]),
     // Judges the drags and flings of a probe report again (the strict candidate checker runs it).
     .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
   ]
   targets += [
+    .target(name: "RelayPool", dependencies: ["AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore"]),
+    .executableTarget(name: "RelayProbe", dependencies: ["NostrKit", "RelayCore", "RelayPool"]),
+    // Fake transport, manual clocks and timer host for the shell's tests. In no product.
+    .target(name: "RelayPoolTestSupport", dependencies: ["RelayPool", "AstrenzaCore"]),
+    .testTarget(
+      name: "RelayPoolTests",
+      dependencies: [
+        "RelayPool", "RelayPoolTestSupport", "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
+        "NostrTestSupport",
+      ],
+      // Hand-written relay traces, read from the source tree by the replay test.
+      exclude: ["Traces"]),
     // Synthetic data, scenarios and pure checks for the timeline row-stability spike (plan 4.5 d).
     .target(name: "TimelineSpikeKit"),
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),

@@ -1,0 +1,33 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "notices",
+  "summary": "NOTICE texts as relays send them: a free-form notice is only a diagnostic, a notice naming a subscription ends that request as refused, and an undecodable frame is noted without its content while the stream goes on.",
+  "relay": "wss://chatty-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic chatty relay"},
+  "events": {
+    "n1": {"label": "trace-author", "created_at": 1700000500, "kind": 1, "content": "synthetic note between notices"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"relay": ["NOTICE", "Welcome! This relay keeps notes for 30 days."]},
+    {"expect_output": "diagnostic notice(Welcome! This relay keeps notes for 30 days.)"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [{"authors": ["$pubkey:trace-author"], "kinds": [1]}]}},
+    {"submit": {"id": "search", "mode": "fetch", "filters": [{"kinds": [1], "#t": ["synthetic"], "limit": 5}]}},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-f2", {"kinds": [1], "#t": ["synthetic"], "limit": 5}]},
+    {"relay": ["NOTICE", "ERROR: bad req: rc-f2: unrecognised filter item"]},
+    {"expect_output": "diagnostic refused_by_notice(search, ERROR: bad req: rc-f2: unrecognised filter item)"},
+    {"expect_output": "finished search refused(ERROR: bad req: rc-f2: unrecognised filter item)"},
+    {"expect_client": ["CLOSE", "rc-f2"]},
+    {"relay_raw": "[\"EVENT\",\"rc-s1\",{\"id\":"},
+    {"expect_output": "connection undecodable"},
+    {"relay": ["EVENT", "rc-s1", "$n1"]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"expect_output": "events home [\"n1\"]"},
+    {"expect_output": "caught_up home eose"},
+    {"expect_never": "finished home*"},
+    {"expect_quiet": true}
+  ]
+}

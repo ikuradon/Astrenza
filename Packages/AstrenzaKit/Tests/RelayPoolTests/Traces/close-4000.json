@@ -1,0 +1,25 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "close-4000",
+  "summary": "A relay drops the socket once (1006) and the client reconnects after its backoff and sends the stream again; then the relay closes with 4000 and the client never reconnects, however long it waits.",
+  "relay": "wss://closing-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic closing relay"},
+  "events": {},
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [{"kinds": [1], "limit": 10}]}},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "limit": 10}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"at": 1000, "transport": {"closed": 1006}},
+    {"expect_output": "connection closedByRelay(code: Optional(1006))"},
+    {"at": 4000},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "limit": 10}]},
+    {"at": 5000, "transport": {"closed": 4000}},
+    {"expect_output": "health closedForGood"},
+    {"at": 3600000, "expect_quiet": true}
+  ]
+}

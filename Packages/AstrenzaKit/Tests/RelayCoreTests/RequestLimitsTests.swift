@@ -73,6 +73,7 @@ struct RequestLimitsTests {
   @Test(arguments: [
     "invalid: too many filters", "error: too many requests, slow down", "blocked: too many REQ messages",
     "invalid: too many filters in subscription", "error: too many tags, subscription refused",
+    "invalid: too many filters in subscriptions", "error: too many tags for reqs",
   ])
   func tooManyOfSomethingElseIsNotAConcurrencyRefusal(_ text: String) {
     #expect(!RefusalText.isTooManySubscriptions(text))
@@ -90,6 +91,8 @@ struct RequestLimitsTests {
   @Test(arguments: [
     "error: too many subscriptions", "error: too many concurrent REQs", "ERROR: max_subscriptions reached",
     "error: too many open subscriptions", "rate-limited: Too Many Subscriptions",
+    "error: too many active subscriptions", "blocked: too many active subscriptions", "too many active REQs",
+    "error: too many open concurrent subscriptions",
   ])
   func concurrencyWordingIsRecognised(_ text: String) {
     #expect(RefusalText.isTooManySubscriptions(text))
@@ -137,7 +140,7 @@ struct RequestLimitsTests {
     for round in 1...3 {
       harness.send(RequestMachineTests.fetch("r\(round)"))
       let closed = harness.receive(
-        .closed(subscriptionID: "rc-f\(round)", reason: RelayReason("blocked: filter too broad")))
+        .closed(subscriptionID: "rc-f\(round)", reason: RelayReason("unsupported: filter too broad")))
       #expect(RequestHarness.sent(closed).isEmpty)
       #expect(RequestHarness.finished(closed)[RequestID("r\(round)")]?.ends.first?.isEOSE == false)
     }
@@ -171,15 +174,39 @@ struct RequestLimitsTests {
     #expect(RequestHarness.reqIDs(harness.send(RequestMachineTests.fetch("next"))).count == 1)
   }
 
+  /// L6: `blocked:` refuses us (an IP, a pubkey, a paid relay), not the filter.
+  @Test func blockedClosesDoNotCountAgainstAShape() {
+    var harness = RequestHarness()
+    for round in 1...4 { Self.refuse(&harness, "b\(round)", "blocked: filter too broad") }
+    #expect(harness.machine.learned.refusedShapes.isEmpty)
+    #expect(RequestHarness.reqIDs(harness.send(RequestMachineTests.fetch("next"))).count == 1)
+  }
+
+  /// L6: "blocked: too many active subscriptions" is a concurrency refusal: the stream is sent again under a lower cap
+  /// instead of ending, and the shape is not counted.
+  @Test func tooManyActiveSubscriptionsKeepsTheStream() {
+    var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 3))
+    harness.send(.submit(RequestSpec(id: RequestID("a"), mode: .stream, filters: [RequestMachineTests.notes])))
+    harness.send(.submit(RequestSpec(id: RequestID("b"), mode: .stream, filters: [Filter(kinds: [7])])))
+    let closed = harness.receive(
+      .closed(subscriptionID: "rc-s2", reason: RelayReason("blocked: too many active subscriptions")))
+    #expect(RequestHarness.finished(closed).isEmpty)
+    #expect(harness.machine.learned.concurrencyCap == 1)
+    #expect(harness.machine.learned.refusedShapes.isEmpty)
+    harness.receive(.eose(subscriptionID: "rc-s1", hints: nil))
+    harness.send(.cancel(RequestID("a")))
+    #expect(RequestHarness.reqIDs(harness.advance(to: .seconds(1))) == ["rc-s2"])
+  }
+
   @Test func anEOSEForTheShapeResetsItsRefusals() {
     var harness = RequestHarness()
-    Self.refuse(&harness, "r1", "blocked: busy")
-    Self.refuse(&harness, "r2", "blocked: busy")
+    Self.refuse(&harness, "r1", "unsupported: tag queries are busy")
+    Self.refuse(&harness, "r2", "unsupported: tag queries are busy")
     harness.send(RequestMachineTests.fetch("ok"))
     harness.receive(.eose(subscriptionID: RequestHarness.reqIDs(harness.commands).last ?? "", hints: nil))
     #expect(harness.machine.learned.refusedShapes.isEmpty)
-    Self.refuse(&harness, "r3", "blocked: busy")
-    Self.refuse(&harness, "r4", "blocked: busy")
+    Self.refuse(&harness, "r3", "unsupported: tag queries are busy")
+    Self.refuse(&harness, "r4", "unsupported: tag queries are busy")
     #expect(RequestHarness.reqIDs(harness.send(RequestMachineTests.fetch("still"))).count == 1)
   }
 
@@ -197,7 +224,7 @@ struct RequestLimitsTests {
 
   @Test func learnedEntriesExpire() {
     var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 4))
-    for round in 1...3 { Self.refuse(&harness, "r\(round)", "blocked: filter too broad") }
+    for round in 1...3 { Self.refuse(&harness, "r\(round)", "unsupported: filter too broad") }
     for name in ["a", "b", "c"] {
       harness.send(.submit(RequestSpec(id: RequestID(name), mode: .stream, filters: [Filter(kinds: [7])])))
     }

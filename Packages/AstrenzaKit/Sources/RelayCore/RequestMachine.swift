@@ -27,6 +27,9 @@ public struct RequestMachine: Hashable, Sendable {
     var answered = false
     var authReplayed = false
     var concurrencyRefusals = 0
+    /// When the relay sent EOSE for the current send; a concurrency refusal after the stream stayed open from here for
+    /// `RequestConfig.concurrencyRefusalsForgivenAfter` starts the count over.
+    var servedAt: Instant?
   }
 
   struct Request: Hashable, Sendable {

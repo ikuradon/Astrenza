@@ -65,12 +65,13 @@ extension RequestMachine {
   }
 
   /// A refusal that is not AUTH, rate or concurrency: remember the filter shapes (a shape closed often is not sent
-  /// again; `error:` is the relay's own trouble and does not count) and a relay class if the text names one (read
-  /// requests then leave this relay).
+  /// again; `error:` is the relay's own trouble and `blocked:` refuses us, not the filter, so neither counts) and a
+  /// relay class if the text names one (read requests then leave this relay).
   mutating func learnRefusal(
     of subscription: Subscription, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
   ) {
-    for shape in Set(subscription.filters.map(\.shape)).sorted() where reason.prefix != .error {
+    let countsAgainstShape = reason.prefix != .error && reason.prefix != .blocked
+    for shape in Set(subscription.filters.map(\.shape)).sorted() where countsAgainstShape {
       let count = learned.refusedShapes[shape, default: 0] + 1
       learned.refusedShapes[shape] = count
       learned.learnedAt[.shape(shape)] = now

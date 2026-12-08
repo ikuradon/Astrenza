@@ -2,8 +2,9 @@ import NostrCrypto
 import NostrKit
 import RelayCore
 
-/// An event whose id and signature verified. The only way to get one is to verify, so the store protocols cannot be
-/// handed an unverified event.
+/// An event whose id and signature verified. There are two ways to get one, and both need a verification: verify it
+/// (`init?(verifying:)`), or show the `VerifiedSignature` proof that a verified event handed out for its id
+/// (`init?(_:proof:)`). So the store protocols cannot be handed an unverified event.
 public struct VerifiedEvent: Hashable, Sendable {
   public let event: Event
 
@@ -12,7 +13,40 @@ public struct VerifiedEvent: Hashable, Sendable {
     self.event = event
   }
 
+  /// A copy of an event whose signature was verified before, accepted without a second Schnorr check (decision 0002,
+  /// "Transport": verify once). The proof can only come from a `VerifiedEvent` (`signatureProof`), so no code can
+  /// reach this initializer for a signature that was not verified.
+  ///
+  /// Why this is sound: the copy must carry the proof's id and signature, and its fields must hash to its id, under
+  /// strict NIP-01 or the `JSON.stringify` form (decision 0003, "Event ids"), as full verification requires. Both
+  /// serializations are injective and never produce each other's bytes (strict output has no `\u00XX` escape), so a
+  /// copy whose fields recompute to the same id has the same pubkey, created_at, kind, tags and content as the event
+  /// that was verified, short of a SHA-256 collision. The signature was verified over that id for that pubkey, so it
+  /// verifies for the copy too. The copy itself is used, never a remembered event, and a copy with other fields under
+  /// the same id fails the recomputation and is verified in full (and rejected).
+  package init?(_ event: Event, proof: VerifiedSignature) {
+    guard event.id == proof.id, event.sig == proof.signature,
+      EventVerifier.computedID(of: event) == event.id || EventVerifier.jsonStringifyID(of: event) == event.id
+    else { return nil }
+    self.event = event
+  }
+
   public var id: EventID { event.id }
+
+  /// The proof that this event's signature verified for its id, for `init?(_:proof:)` on a later copy.
+  public var signatureProof: VerifiedSignature { VerifiedSignature(id: event.id, signature: event.sig) }
+}
+
+/// Proof that a signature verified for an event id. Opaque: its initializer is private to this file and only
+/// `VerifiedEvent.signatureProof` calls it, so a proof exists only for a signature that was verified.
+public struct VerifiedSignature: Hashable, Sendable {
+  public let id: EventID
+  public let signature: Signature
+
+  fileprivate init(id: EventID, signature: Signature) {
+    self.id = id
+    self.signature = signature
+  }
 }
 
 /// What an insert did with each event.

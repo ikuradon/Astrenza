@@ -1,0 +1,39 @@
+import Testing
+
+@testable import NostrKit
+
+struct RelayInformationDocumentTests {
+  static func read(_ text: String) throws -> RelayInformationDocument {
+    try RelayInformationDocument(json: Array(text.utf8))
+  }
+
+  @Test func readsTheLimitationAndSupportedNIPs() throws {
+    let document = try Self.read(
+      """
+      {"name":"example","supported_nips":[1,11,42,"x"],"limitation":{"max_subscriptions":20,"max_filters":10,
+      "max_limit":500,"max_message_length":131072,"auth_required":false,"payment_required":true,
+      "restricted_writes":true,"max_event_tags":2000}}
+      """)
+    #expect(
+      document
+        == RelayInformationDocument(
+          maxSubscriptions: 20, maxFilters: 10, maxLimit: 500, maxMessageLength: 131_072, authRequired: false,
+          paymentRequired: true, restrictedWrites: true, supportedNIPs: [1, 11, 42]))
+  }
+
+  @Test func oddFieldsReadAsAbsent() throws {
+    let document = try Self.read(
+      #"{"limitation":{"max_subscriptions":"20","max_filters":2.5,"max_limit":-1,"auth_required":"yes"},"supported_nips":7}"#
+    )
+    #expect(document == RelayInformationDocument())
+  }
+
+  @Test func aDocumentWithoutLimitationIsEmpty() throws {
+    #expect(try Self.read(#"{"name":"example"}"#) == RelayInformationDocument())
+  }
+
+  @Test(arguments: ["[]", "\"text\"", "<html>", ""])
+  func somethingOtherThanAnObjectFails(_ text: String) {
+    #expect(throws: NostrDecodingError.self) { try Self.read(text) }
+  }
+}

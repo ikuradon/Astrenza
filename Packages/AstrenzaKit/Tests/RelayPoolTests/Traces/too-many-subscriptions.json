@@ -1,0 +1,32 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "too-many-subscriptions",
+  "summary": "A relay without a NIP-11 document refuses the third concurrent REQ (request numbers are shared by streams and fetches) with a too-many-subscriptions CLOSED: the cap is learned, the refused request waits, and it goes out once its retry delay has passed and an earlier fetch has ended.",
+  "relay": "wss://capped-relay.example.com",
+  "role": "own",
+  "information": null,
+  "events": {},
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "live", "mode": "stream", "filters": [{"kinds": [1], "#t": ["synthetic"]}]}},
+    {"submit": {"id": "older", "mode": "fetch", "filters": [{"kinds": [1], "#t": ["synthetic"], "until": 1690000000, "limit": 50}]}},
+    {"submit": {"id": "reactions", "mode": "fetch", "filters": [{"kinds": [7], "#t": ["synthetic"], "limit": 50}]}},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "#t": ["synthetic"]}]},
+    {"expect_client": ["REQ", "rc-f2", {"kinds": [1], "#t": ["synthetic"], "until": 1690000000, "limit": 50}]},
+    {"expect_client": ["REQ", "rc-f3", {"kinds": [7], "#t": ["synthetic"], "limit": 50}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"at": 100, "relay": ["CLOSED", "rc-f3", "error: too many concurrent REQs"]},
+    {"expect_output": "diagnostic concurrency_cap(2)"},
+    {"at": 1100, "expect_quiet": true, "note": "the retry delay has passed, but both slots are taken"},
+    {"at": 1500, "relay": ["EOSE", "rc-f2"]},
+    {"expect_output": "finished older eose"},
+    {"expect_client": ["CLOSE", "rc-f2"]},
+    {"expect_client": ["REQ", "rc-f3", {"kinds": [7], "#t": ["synthetic"], "limit": 50}]},
+    {"relay": ["EOSE", "rc-f3"]},
+    {"expect_output": "finished reactions eose"},
+    {"expect_client": ["CLOSE", "rc-f3"]},
+    {"expect_never": "finished reactions refused*"},
+    {"expect_quiet": true}
+  ]
+}

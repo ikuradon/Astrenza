@@ -1,0 +1,30 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "ping-and-dead-socket",
+  "summary": "A quiet open socket is pinged after 120 s; a pong keeps it. The next ping gets no pong: after the ping timeout the client closes the dead socket itself, reconnects and sends the stream again.",
+  "relay": "wss://quiet-relay.example.com",
+  "role": "own",
+  "information": null,
+  "events": {},
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [{"kinds": [1], "limit": 10}]}},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "limit": 10}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"at": 119000, "expect_quiet": true},
+    {"at": 120000, "expect_client": "ping"},
+    {"at": 121000, "transport": "pong"},
+    {"at": 240000, "expect_quiet": true},
+    {"at": 241000, "expect_client": "ping"},
+    {"at": 255999, "expect_quiet": true},
+    {"at": 256000},
+    {"expect_client": {"close": 1000}},
+    {"expect_output": "connection closedByClient*"},
+    {"at": 262000},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "limit": 10}]},
+    {"expect_quiet": true}
+  ]
+}
