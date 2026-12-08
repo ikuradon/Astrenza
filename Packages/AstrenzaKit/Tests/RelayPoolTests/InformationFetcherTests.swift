@@ -19,13 +19,12 @@ struct InformationFetcherTests {
     #expect(document.maxLimit == 5)
   }
 
-  /// An endless body without a length is cut at the cap; the old buffered read ran until the timeout.
+  /// An endless body without a length is cut at the cap; the old buffered read ran until the timeout, which throws
+  /// another error, so `tooLarge` proves the cut.
   @Test func anEndlessBodyStopsAtTheCap() async {
-    let start = ContinuousClock.now
     await #expect(throws: URLSessionInformationFetcher.FetchError.tooLarge) {
       _ = try await Self.fetcher().fetch(RelayURL("wss://endless.example.com"))
     }
-    #expect(ContinuousClock.now - start < .seconds(10), "stopped at the cap, not at the timeout")
   }
 
   @Test func aDeclaredLengthOverTheCapIsRefusedAtOnce() async {

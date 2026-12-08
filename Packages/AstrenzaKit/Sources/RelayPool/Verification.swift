@@ -5,11 +5,12 @@ import StoreCore
 /// Verifies events once even when several relays send them (decision 0002, "Transport"), in parallel across cores.
 ///
 /// - The cache remembers only the signature proof (`VerifiedSignature`, id and sig) of verified events, bounded by count
-///   (about 100 bytes of key and value an entry, whatever the event's size). A proof comes only from a verified event.
-///   A copy whose id is remembered is accepted without a Schnorr check only when it carries the proof's signature and
-///   its own fields recompute to its id (`VerifiedEvent(_:proof:)`);
-///   the copy itself is used, never a remembered event, so a request only ever sees fields its filter was checked
-///   against. Any other copy is verified in full.
+///   whatever the events' size. Id and signature are hex strings (192 characters, the key and the proof share the id's
+///   storage); with the table and the order list that is about 450 bytes an entry, about 23 MB at the default 50k
+///   (measured with malloc statistics). A proof comes only from a verified event. A copy whose id is remembered is
+///   accepted without a Schnorr check only when it carries the proof's signature and its own fields recompute to its
+///   id (`VerifiedEvent(_:proof:)`); the copy itself is used, never a remembered event, so a request only ever sees
+///   fields its filter was checked against. Any other copy is verified in full.
 /// - Within a batch, copies of one id are deduplicated only after verification (M2b-4 review): the first copy is
 ///   verified; if it fails, the next copy is, and so on, so a forged copy that arrives first cannot hide the genuine
 ///   one.
