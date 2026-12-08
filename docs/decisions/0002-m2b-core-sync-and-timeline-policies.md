@@ -125,6 +125,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M2b-6c: "N new" falls as the user reads up, built together with the UX-2 unread badge from one count source; until then it resets only on the pill tap (leader decision 2026-12-08, M2b-6a review).
 - M2b-6c: when the gap row itself is the R6 anchor, the partly visible post above the gap must stay; loads come from the newer side and go above the gap row. Today the post below is held and the post above is pushed off screen (leader decision 2026-12-08, M2b-6a review).
 - M2b-6b: `TimelineSource` carries real author identities (pubkeys) for the pill avatars and a diagnostics id that is not the synthetic seed; `refresh()` gets a "still refreshing" signal so a real fetch keeps the control spinning; the R11 and hold owner is extracted from the `TimelineStore` extensions so a real source reuses it instead of copying it (leader decision 2026-12-08, M2b-6a review).
+- M2b-6b: a deletion of a post that is still inside a waiting late insert removes it from that insert's payload instead of being dropped (with real identities, a kind 5 can follow its kind 1 from a slower relay).
+- M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only.
+- Before the M2b-6b gate (tooling): a late pan begin becomes a capped inconclusive interaction. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run above one. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed.
 
 ### Not adopted
 
