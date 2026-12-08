@@ -41,6 +41,22 @@ struct SyncShellTests {
     #expect(await bed.sync.pool.sessionKeys.isEmpty, "discovery sessions close when it finishes")
   }
 
+  /// Discovery checks a NIP-05 address against the author whose profile names it: a document that maps the name to
+  /// another key gives that author no route.
+  @Test func aNIP05AddressThatNamesAnotherKeyGivesNoRoute() async throws {
+    let bed = try SyncWorld.make()
+    let bob = try SyncWorld.bobAddress()
+    bed.nip05.answers.withLock {
+      $0[bob] = NIP05Resolution(address: bob, publicKey: Fix.authors[3].publicKey, relays: [Fix.relayC.string])
+    }
+    await bed.sync.discover()
+    await bed.settle()
+    #expect(bed.nip05.asked.withLock { $0 } == [bob])
+    let result = try #require(await bed.sync.discoveryResult)
+    #expect(result.routes[Fix.authors[2].publicKey]?.relays.contains(Fix.relayC) != true)
+    #expect(await bed.state.discovery.account?.routeSources[.nip05] == nil)
+  }
+
   @Test func theHomeSyncPlansResumesAndStreamsEveryRelay() async throws {
     let notes = [0: Fix.notes(Fix.authors[0], count: 2), 3: Fix.notes(Fix.authors[3], count: 2)]
     let bed = try SyncWorld.make(notes: notes)

@@ -96,6 +96,19 @@ struct SyncShellRecoveryTests {
     #expect(await bed.sync.unstored.isEmpty)
   }
 
+  /// The notes are a bounded list: past the limit the oldest go.
+  @Test func theNotesKeepOnlyTheNewest() async throws {
+    let bed = try SyncWorld.make()
+    let total = SyncState.noteLimit + 10
+    for count in 1...total {
+      await bed.sync.enqueue(.pool([.storeFailed(Fix.relayA, [], "failure \(count)")]))
+    }
+    let notes = await bed.state.notes
+    #expect(notes.count == SyncState.noteLimit)
+    #expect(notes.first == .storeFailed(Fix.relayA, events: 0, error: "failure 11"))
+    #expect(notes.last == .storeFailed(Fix.relayA, events: 0, error: "failure \(total)"))
+  }
+
   /// A completed range is taken into the machine's coverage only once the store wrote it: when the write fails, it is
   /// noted and nothing counts as covered.
   @Test func aCoverageWriteThatFailsCoversNothing() async throws {
@@ -178,12 +191,11 @@ struct SyncShellRecoveryTests {
   @Test func theSocketCapAndBudgetComeFromTheSettingsAndDiscoveryFinishesPastThem() async throws {
     var settings = Fix.settings
     settings.socketCap = 1
-    settings.outboxBudget = 1
-    settings.mobileDataBudget = 1
-    #expect(Sync.sessionLimits(settings) == SessionLimits(socketCap: 1, relayBudget: 1))
+    settings.outboxBudget = 3
+    settings.mobileDataBudget = 2
+    #expect(Sync.sessionLimits(settings) == SessionLimits(socketCap: 1, relayBudget: 3))
     settings.mobileData = true
-    settings.mobileDataBudget = 1
-    #expect(Sync.sessionLimits(settings).relayBudget == 1)
+    #expect(Sync.sessionLimits(settings) == SessionLimits(socketCap: 1, relayBudget: 2))
     settings.mobileData = false
     let bed = try SyncWorld.make(settings: settings)
     await bed.sync.discover()

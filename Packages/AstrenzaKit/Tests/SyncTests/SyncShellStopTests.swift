@@ -14,40 +14,70 @@ import Testing
 
 @testable import Sync
 
-/// `Sync.stop()` and the shell's sessions over a stop and a reopen (decision 0002, M2b-5b shell rules).
+/// `Sync.stop()`, stale timer wake-ups and the shell's sessions over a close and a reopen (decision 0002, M2b-5b shell
+/// rules).
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct SyncShellStopTests {
   typealias Fix = SyncFixtures
 
-  /// Stop ends the work: no NIP-05 lookup starts after it (the queued ones are dropped), no session stays open or
-  /// opens, and no input is handled, also from the relays' late answers.
-  @Test func stopEndsTheLookupsTheSessionsAndTheInputs() async throws {
-    let followed = (0..<12).map { TestSigner(label: "shell-named-\($0)") }
-    let profiles = followed.enumerated().map { index, signer in
-      signer.sign(createdAt: Fix.now - 100, kind: 0, content: #"{"nip05":"n\#(index)@names.example.com"}"#)
-    }
-    let clock = ManualMonotonicClock()
+  /// Discovery waiting for NIP-05 lookups that hang until cancelled, on fake relays and manual time.
+  struct HangingLookups {
     let network = RelayNetwork()
-    network.add(Fix.relay(Fix.bootA, Fix.accountEvents(follows: followed) + profiles))
-    network.add(Fix.relay(Fix.bootB))
     let transport = FakeTransport()
     let resolver = SlowNIP05Resolver()
-    let environment = SyncEnvironment(
-      transport: transport, informationFetcher: FakeInformationFetcher(), timerHost: ManualTimerHost(clock: clock),
-      monotonicClock: clock, wallClock: ManualWallClock(following: clock, unixMillisecondsAtZero: Fix.now * 1000),
-      store: try GRDBStore(), nip05: resolver)
-    let sync = Sync(account: Fix.account.publicKey, settings: Fix.settings, environment: environment)
+    let sync: Sync
+
+    init() throws {
+      let followed = (0..<12).map { TestSigner(label: "shell-named-\($0)") }
+      let profiles = followed.enumerated().map { index, signer in
+        signer.sign(createdAt: Fix.now - 100, kind: 0, content: #"{"nip05":"n\#(index)@names.example.com"}"#)
+      }
+      let clock = ManualMonotonicClock()
+      network.add(Fix.relay(Fix.bootA, Fix.accountEvents(follows: followed) + profiles))
+      network.add(Fix.relay(Fix.bootB))
+      let environment = SyncEnvironment(
+        transport: transport, informationFetcher: FakeInformationFetcher(), timerHost: ManualTimerHost(clock: clock),
+        monotonicClock: clock, wallClock: ManualWallClock(following: clock, unixMillisecondsAtZero: Fix.now * 1000),
+        store: try GRDBStore(), nip05: resolver)
+      sync = Sync(account: Fix.account.publicKey, settings: Fix.settings, environment: environment)
+    }
+
     func deliver() async {
       let deliveries = network.handleNewActions(transport.actions)
       let sockets = transport.connections
       for case .event(let socket, let event) in deliveries { await sockets[socket].deliver(event) }
     }
-    await sync.discover()
-    // Discovery reaches its NIP-05 step: lookups run (at most four at once) and hang until cancelled.
-    for _ in 0..<500 where resolver.asked < 4 {
-      await deliver()
-      try await Task.sleep(for: .milliseconds(5))
+
+    /// Discovery reaches its NIP-05 step: lookups run (at most four at once) and hang.
+    func discoverUntilLookupsRun() async throws {
+      await sync.discover()
+      for _ in 0..<500 where resolver.asked < 4 {
+        await deliver()
+        try await Task.sleep(for: .milliseconds(5))
+      }
     }
+  }
+
+  /// A wake-up of a timer that was moved or cancelled meanwhile is dropped by the shell (here: discovery's NIP-05
+  /// deadline, which would end the step early).
+  @Test func aStaleTimerWakeUpIsDropped() async throws {
+    let world = try HangingLookups()
+    try await world.discoverUntilLookupsRun()
+    #expect(await world.sync.discovery?.phase == .nip05)
+    let current = try #require(await world.sync.timers.pendingKeys.first)
+    await world.sync.enqueue(.timer(current, TimerToken(.max)))
+    #expect(await world.sync.discovery?.phase == .nip05, "the stale wake-up did not end the NIP-05 step")
+    #expect(await world.sync.timers.pendingKeys == [current])
+    await world.sync.stop()
+  }
+
+  /// Stop ends the work: no NIP-05 lookup starts after it (the queued ones are dropped), no session stays open or
+  /// opens, and no input is handled, also from the relays' late answers.
+  @Test func stopEndsTheLookupsTheSessionsAndTheInputs() async throws {
+    let world = try HangingLookups()
+    let sync = world.sync
+    let resolver = world.resolver
+    try await world.discoverUntilLookupsRun()
     let asked = resolver.asked
     #expect(asked == 4)
     await sync.stop()
@@ -62,7 +92,7 @@ struct SyncShellStopTests {
     await sync.discover()
     await sync.startHome()
     await sync.resume()
-    await deliver()
+    await world.deliver()
     await sync.drain()
     #expect(await sync.performed == performed, "no input is handled after stop")
     #expect(await sync.inbox.isEmpty)
