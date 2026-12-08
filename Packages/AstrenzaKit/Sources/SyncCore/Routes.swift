@@ -132,9 +132,10 @@ public enum RouteDiscovery {
   /// A relay URL a route may name: `RelayURL(normalizing:)` (ws or wss, lower-cased scheme and host, no user info,
   /// query or fragment, no trailing slash), at most 256 bytes, and a public host name (a relay list must not point the
   /// app at the local network). Refused: IPv6 literals; a host whose last label is all digits or starts with `0x`
-  /// (every IPv4 spelling a resolver accepts, hex and short forms included, ends in such a label); single-label hosts;
-  /// `localhost` and the local-use names `.localhost`, `.local`, `.localdomain`, `.lan`, `.home.arpa`, `.internal` and
-  /// `.onion`.
+  /// (every IPv4 spelling a resolver accepts, hex and short forms included, ends in such a label); a host with a
+  /// character outside ASCII; single-label hosts;
+  /// `localhost` and the local-use names `.localhost`, `.local`, `.localdomain`, `.lan`, `.home.arpa` (and `home.arpa`
+  /// itself), `.internal` and `.onion`.
   public static func usableRelay(_ text: String) -> RelayURL? {
     guard text.utf8.count <= 256, let relay = RelayURL(normalizing: text) else { return nil }
     let afterScheme = relay.string.split(separator: "/", maxSplits: 3, omittingEmptySubsequences: false)
@@ -143,9 +144,11 @@ public enum RouteDiscovery {
     if authority.hasPrefix("[") { return nil }
     let host = String(authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)[0])
     let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-    guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }), let last = labels.last,
+    // An ASCII host only: Foundation maps full-width and other compatibility spellings to ASCII (`127.0.0.０ｘ１` connects
+    // to 127.0.0.1), so an internationalised host must arrive in its `xn--` form.
+    guard host.allSatisfy(\.isASCII), labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }), let last = labels.last,
       !last.allSatisfy(\.isNumber), !last.hasPrefix("0x"), host != "localhost",
-      !localSuffixes.contains(where: { host.hasSuffix($0) })
+      !localSuffixes.contains(where: { host.hasSuffix($0) || host == $0.dropFirst() })
     else { return nil }
     return relay
   }

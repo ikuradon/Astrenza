@@ -165,14 +165,18 @@ struct RouteDiscoveryTests {
     refused("0x7f.0.0.1"), refused("0x7f.1"), refused("127.0.0.0x1"), refused("0xc0.0xa8.0x01.0x01"),
     refused("127.1"), refused("0177.0.0.1"), refused("2130706433.example.0"), refused("relay.0x10"),
     refused("router.lan"), refused("nas.home.arpa"), refused("db.internal"), refused("printer.localdomain"),
-    refused("ROUTER.LAN"), refused("printer.local:7777"),
+    refused("ROUTER.LAN"), refused("printer.local:7777"), refused("127.0.0.０ｘ１"), refused("router.ｌａｎ"),
+    refused("home.arpa"), refused("ｒｅｌａｙ.example"),
     "wss://[::1]", "wss://[::ffff:127.0.0.1]", "wss://[fd00::1]:7777", "wss://[2001:db8::1]",
   ])
   func localNetworkHostsAreRefused(_ text: String) {
     #expect(RouteDiscovery.usableRelay(text) == nil)
   }
 
-  @Test(arguments: ["wss://relay1.example", "wss://0x.example", "wss://lan.example", "wss://internal.example"])
+  @Test(arguments: [
+    "wss://relay1.example", "wss://0x.example", "wss://lan.example", "wss://internal.example",
+    "wss://xn--rlay-6ra.example",
+  ])
   func publicHostsThatLookAlikeStayUsable(_ text: String) {
     #expect(RouteDiscovery.usableRelay(text) == RelayURL(text))
   }
