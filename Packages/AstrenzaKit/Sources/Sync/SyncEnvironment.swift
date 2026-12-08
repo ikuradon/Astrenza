@@ -18,6 +18,7 @@ public struct SyncEnvironment: Sendable {
   public var wallClock: any WallClock
   public var store: GRDBStore
   public var nip05: any NIP05Resolving
+  /// Where the pool keeps learned relay limits; nil keeps them in `store` (`StoredLearnedLimits`).
   public var learnedLimits: (any LearnedLimitsPersistence)?
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4

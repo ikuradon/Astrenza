@@ -113,7 +113,7 @@ public actor Sync {
         transport: environment.transport, informationFetcher: environment.informationFetcher,
         timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
         wallClock: environment.wallClock, output: output, eventStore: writer,
-        learnedLimits: environment.learnedLimits))
+        learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store)))
     let forwarder = WakeForwarder<TimerKey>()
     timers = HostedTimerDriver(host: environment.timerHost, clock: environment.monotonicClock) {
       await forwarder.wake($0, $1)
