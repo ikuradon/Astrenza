@@ -60,7 +60,8 @@ extension Sync {
       updateRelay(relay) { $0.resumeResults = [] }
     }
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
-    for command in commands {
+    // A command list still running when `stop()` came is dropped there.
+    for command in commands where !stopped {
       if case .report(.planned(let plan)) = command {
         await planned(plan, machine: machine)
       } else {

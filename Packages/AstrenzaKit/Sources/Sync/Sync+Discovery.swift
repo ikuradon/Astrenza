@@ -24,7 +24,8 @@ extension Sync {
     let commands = machine.handle(input, now: now)
     discovery = machine
     state.discovery.phase = machine.phase == .done ? .finished : .running(machine.phase)
-    for command in commands { await executeDiscovery(command) }
+    // A command list still running when `stop()` came is dropped there.
+    for command in commands where !stopped { await executeDiscovery(command) }
   }
 
   private func executeDiscovery(_ command: DiscoveryMachine.Command) async {
@@ -60,7 +61,7 @@ extension Sync {
   /// Starts queued lookups up to the concurrency limit. Each reads the author's NIP-05 address from the newest kind 0
   /// in the store (discovery fetched it) and answers with the verified relays, or nil.
   func startLookups() {
-    while nip05Running < max(1, environment.nip05Concurrency), !nip05Queue.isEmpty {
+    while !stopped, nip05Running < max(1, environment.nip05Concurrency), !nip05Queue.isEmpty {
       let author = nip05Queue.removeFirst()
       guard let address = nip05Address(of: author) else {
         inbox.append(.discovery(.nip05(author, relays: nil)))

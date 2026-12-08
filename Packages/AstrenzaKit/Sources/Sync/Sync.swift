@@ -77,6 +77,8 @@ public actor Sync {
   var taskNumber = 0
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
+  /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
+  var stopped = false
 
   /// Adjusts the sync machine's configuration beyond the settings (tests: smaller pages and window).
   let adjustConfig: @Sendable (inout SyncConfig) -> Void
@@ -165,13 +167,20 @@ public actor Sync {
     await enqueue(.sync(.routeUsable(relay)))
   }
 
-  /// Closes every session and stops the machines.
+  /// Stops for good: drops the queued inputs and NIP-05 lookups, cancels the timers and running lookups, closes every
+  /// session and ends the machines. Inputs, commands still running and the pool's late output are ignored after it.
   public func stop() async {
+    guard !stopped else { return }
+    stopped = true
+    inbox = []
+    nip05Queue = []
+    for key in timers.pendingKeys { timers.cancel(key) }
     for task in tasks.values { task.cancel() }
-    for relay in sessions.keys.sorted() { await pool.closeSession(SessionKey(relay: relay, account: account)) }
-    sessions = [:]
     machine = nil
     discovery = nil
+    let open = sessions.keys.sorted()
+    sessions = [:]
+    for relay in open { await pool.closeSession(key(relay)) }
   }
 
   // MARK: - Observing
@@ -263,14 +272,16 @@ public actor Sync {
   /// Queues work and, unless a pump runs, handles everything queued in order. A caller that started the pump returns
   /// when the queue is empty; others return at once.
   func enqueue(_ work: Work) async {
+    guard !stopped else { return }
     inbox.append(work)
     guard !pumping else { return }
     pumping = true
-    while !inbox.isEmpty {
+    while !stopped, !inbox.isEmpty {
       let next = inbox.removeFirst()
       performed += 1
       await perform(next)
     }
+    if stopped { inbox = [] }
     pumping = false
     publish()
     let waiters = idleWaiters
@@ -325,12 +336,14 @@ public actor Sync {
   func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
     change(&state.relays[relay, default: RelayDiagnostics()])
   }
+}
 
-  // MARK: - Sessions
-
+// The sessions the shell opened.
+extension Sync {
   /// The session of the relay, opened with the role when there is none. False when the pool's session limits refused
-  /// it.
+  /// it, and after `stop()`.
   func ensureSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
+    guard !stopped else { return false }
     if sessions[relay] != nil, await pool.hasSession(key(relay)) { return true }
     let key = await pool.openSession(relay: relay, account: account, role: role)
     guard await pool.hasSession(key) else {
