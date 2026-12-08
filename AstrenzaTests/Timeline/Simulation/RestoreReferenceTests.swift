@@ -83,7 +83,9 @@ struct RestoreReferenceTests {
     case "resize above": first.store.enqueue(.growth(first.store.rows[index - 1].id, points: 30))
     case "resize far below": first.store.enqueue(.growth(first.store.rows[index + 40].id, points: 30))
     case "top insert": first.store.enqueue(.insertAtTop(count: 2))
-    default: first.store.enqueue(.muteAuthor(authorID: first.store.rows[index + 1].event.author.id))
+    default:
+      let author = try #require(first.store.event(first.store.rows[index + 1].id)?.author.id)
+      first.store.enqueue(.muteAuthor(authorID: author))
     }
     first.idle(10)
     let persisted = try #require(first.store.readingAnchor)

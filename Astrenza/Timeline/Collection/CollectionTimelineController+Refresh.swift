@@ -1,0 +1,58 @@
+import UIKit
+
+/// Pull-to-refresh with the standard iOS refresh control (decision 0002, owner's M2b-0u look). Pulling the list
+/// down past the control's threshold refreshes the source, which shows what waits under rule R11 (a real source
+/// also fetches the newest page); the control stops refreshing once nothing waits. While it refreshes, UIKit adds
+/// the control's height to the content inset; the ruler does not include that inset (`rulerY` reads
+/// `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like any
+/// batch: the post being read does not move.
+///
+/// Also the pill's scroll direction: it hides while the user scrolls the list down (towards older posts).
+extension CollectionTimelineController {
+  func installRefreshControl() {
+    guard let collectionView else { return }
+    let control = UIRefreshControl()
+    control.accessibilityIdentifier = "timeline.refreshControl"
+    control.addTarget(self, action: #selector(refreshControlDidTrigger), for: .valueChanged)
+    collectionView.refreshControl = control
+  }
+
+  /// The control's `valueChanged` (the pull passed its threshold).
+  @objc func refreshControlDidTrigger() {
+    log("refresh", detail: "waiting \(source.waitingLateCount)")
+    refreshPending = true
+    source.refresh()
+    endRefreshingWhenShown()
+  }
+
+  /// Ends the refresh once the source shows nothing waiting (when it starts, and after every batch).
+  func endRefreshingWhenShown() {
+    guard refreshPending, source.waitingLateCount == 0 else { return }
+    refreshPending = false
+    collectionView?.refreshControl?.endRefreshing()
+  }
+
+  // MARK: Scroll direction
+
+  /// User motion only (a finger or a momentum; a compensation never gets here): content moving up is the user
+  /// scrolling down.
+  func trackScrollDirection(_ scrollView: UIScrollView) {
+    guard let scrollDirection, let motion = scrollMotion, motion.tracking || motion.decelerating else { return }
+    let delta = scrollView.contentOffset.y - lastScrollOffsetY
+    guard abs(delta) > 0.5 else { return }
+    let down = delta > 0
+    if scrollDirection.isScrollingDown != down { scrollDirection.isScrollingDown = down }
+  }
+
+  /// The list stopped: the pill shows again.
+  func scrollDidStop() {
+    if scrollDirection?.isScrollingDown == true { scrollDirection?.isScrollingDown = false }
+  }
+}
+
+/// Whether the user scrolls the list down now (the pill hides meanwhile).
+@MainActor
+@Observable
+final class TimelineScrollDirection {
+  var isScrollingDown = false
+}

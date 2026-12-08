@@ -29,6 +29,7 @@ struct ContainerSimulationTests {
     #expect(exercise.holds.first?.hasPrefix("stopped") == true && exercise.holds.last?.hasPrefix("touch") == true)
     #expect(exercise.heldInsertRows > 0, "the fling's insert exercise was not held and released at the stop")
     #expect(exercise.farGrowth == 1, "no growth far above the screen before the drag back")
+    #expect(exercise.lateApplied == 2 && exercise.lateWaiting == 2, "the late exercise did not run in full")
     #expect(exercise.restoreError != nil, "no restore measured")
   }
 
@@ -39,6 +40,7 @@ struct ContainerSimulationTests {
     (.uncompensated, .anchorMoved),
     (.perFrameHold, .heightChangedWhileDecelerating),
     (.insertsNotHeld, .structureChangedWhileDecelerating),
+    (.r11Ignored, .lateChangeOnScreen),
   ])
   func mutantIsCaught(_ mutant: CollectionTimelineMutant, by kind: SimulationViolation.Kind) {
     for seed in ContainerSimulationTests.mutantSeeds {

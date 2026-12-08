@@ -10,10 +10,13 @@ extension CollectionTimelineController {
     var offset: CGFloat
   }
 
-  /// The ruler in content coordinates.
+  /// The ruler in content coordinates: the top of the list's own frame (`barInsets`, set by
+  /// `extendUnderBars()`). Not the content inset: the refresh control adds its height to it while it refreshes,
+  /// and that inset change must not move the ruler, and so the anchor or the reported reading position
+  /// (decision 0002).
   var rulerY: CGFloat {
     guard let collectionView else { return 0 }
-    return collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+    return collectionView.contentOffset.y + barInsets.top
   }
 
   /// The top anchor from the layout, picked by the shared picker (`AnchorPicker.topAnchor`, rule R6 of
@@ -27,7 +30,7 @@ extension CollectionTimelineController {
   func currentReference() -> Reference? {
     guard !ids.isEmpty, layout.count == ids.count, let collectionView else { return nil }
     let ruler = rulerY
-    let inset = collectionView.adjustedContentInset
+    let inset = barInsets
     let bottom = ruler + collectionView.bounds.height - inset.top - inset.bottom
     let tolerance = CGFloat(ProbeViewport.visibilityTolerance)
     // From the row before the one ending below the ruler (a row ending within the tolerance of it) to the
@@ -71,7 +74,7 @@ extension CollectionTimelineController {
     change()
     var delta: CGFloat = 0
     if let reference, let index = indexByID[reference.id], let collectionView {
-      let target = layout.top(of: index) - reference.offset - collectionView.adjustedContentInset.top
+      let target = layout.top(of: index) - reference.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
     }
     let mutant = mutable ? mutant?.compensationMutant : nil
@@ -103,7 +106,7 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick:
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -131,7 +134,8 @@ extension CollectionTimelineController {
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
-    preservingAnchor(reference: referenceSurviving(batch.removedIDs), mutable: true) {
+    let reference = referenceSurviving(batch.removedIDs)
+    preservingAnchor(reference: reference, mutable: true) {
       let changes = updatedHeights(batch, heightCache)
       for id in batch.removedIDs { heightCache.forget(id) }
       if structural {
@@ -141,8 +145,13 @@ extension CollectionTimelineController {
       }
     }
     applyScrollRequests(batch)
-    ensureMeasured()
+    // Rows this batch inserted near the screen are measured now, against the post the batch held: after a gap
+    // load (or any insert or removal) a fresh R6 pick can be one of the new, still estimated rows, and
+    // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
+    // scroll request moved the content on purpose, so the pick is fresh then.
+    ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
     reportReadingAnchor()
+    endRefreshingWhenShown()
   }
 
   /// New heights of the batch's updated rows that were measured before, by layout index.
@@ -158,7 +167,7 @@ extension CollectionTimelineController {
         changes[index] = heightCache.assume(id, height: old + CGFloat(points))
       case .some(.none):
         // Growth of unknown size (user-started expand): measured now.
-        guard let row = store.row(id) else { continue }
+        guard let row = source.row(id) else { continue }
         let new = heightCache.measure(row)
         if new != old { changes[index] = new }
       case .none:
@@ -183,7 +192,7 @@ extension CollectionTimelineController {
     guard !batch.scrollRequests.isEmpty else { return }
     restoredReferenceEnded("scrollRequest")
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
-    for request in batch.scrollRequests { store.didApplyScroll(request.id) }
+    for request in batch.scrollRequests { source.didApplyScroll(request.id) }
   }
 
   /// Inserts and removals without animation; heights for the new order.
@@ -220,8 +229,9 @@ extension CollectionTimelineController {
 
   /// Measures every unmeasured row within `prefetchScreens` viewport heights of the visible area, so
   /// rows never enter the screen with an estimated height. Estimate-to-measured changes above the
-  /// anchor are compensated like any other height change.
-  func ensureMeasured() {
+  /// anchor are compensated like any other height change. `holding`: the row to compensate against (the post a
+  /// structural batch just held) instead of the compensation reference picked afresh.
+  func ensureMeasured(holding held: TimelineRowID? = nil) {
     guard let collectionView, let heightCache, collectionView.bounds.height > 0, layout.count == ids.count else {
       return
     }
@@ -233,15 +243,21 @@ extension CollectionTimelineController {
       let missing = range.filter { !heightCache.isMeasured(ids[$0]) }
       guard !missing.isEmpty else { return }
       log("measureNear", rows: missing.map { ids[$0] })
-      preservingAnchor {
+      let reference = held.flatMap(heldReference)
+      preservingAnchor(reference: reference) {
         var changes: [Int: CGFloat] = [:]
         for index in missing {
-          guard let row = store.row(ids[index]) else { continue }
+          guard let row = source.row(ids[index]) else { continue }
           changes[index] = heightCache.measure(row)
         }
         layout.updateHeights(changes)
       }
     }
+  }
+
+  /// `id` at its current offset from the ruler, as a compensation reference.
+  private func heldReference(_ id: TimelineRowID) -> Reference? {
+    indexByID[id].map { Reference(id: id, offset: layout.top(of: $0) - rulerY) }
   }
 
   /// Measures the rows around the current reference (used after a size or width change).
@@ -251,16 +267,16 @@ extension CollectionTimelineController {
     else { return }
     let rowsPerScreen = Int(collectionView.bounds.height / 40) + 1
     for nearby in max(0, index - rowsPerScreen)..<min(ids.count, index + 2 * rowsPerScreen) {
-      if let row = store.row(ids[nearby]) { heightCache.measure(row) }
+      if let row = source.row(ids[nearby]) { heightCache.measure(row) }
     }
   }
 
   // MARK: Restore and reading position
 
-  /// Re-arms itself on every change of `store.pendingRestore`.
+  /// Re-arms itself on every change of `source.pendingRestore`.
   func observeRestoreRequests() {
     withObservationTracking {
-      _ = store.pendingRestore
+      _ = source.pendingRestore
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.observeRestoreRequests()
@@ -272,23 +288,23 @@ extension CollectionTimelineController {
   /// Places the requested row at the requested offset (measured first, so it lands exactly), measures
   /// the rows around it, and reports the restore done. Runs before the collection view lays out.
   func applyPendingRestore() {
-    guard let anchor = store.pendingRestore, let collectionView, let heightCache,
-      collectionView.bounds.height > 0, let index = indexByID[anchor.rowID], let row = store.row(anchor.rowID)
+    guard let anchor = source.pendingRestore, let collectionView, let heightCache,
+      collectionView.bounds.height > 0, let index = indexByID[anchor.rowID], let row = source.row(anchor.rowID)
     else { return }
     let height = heightCache.measure(row)
     layout.updateHeights([index: height])
     layout.commitHeightChanges(offsetAdjustment: 0)
     // A relaunch restore: from here on the restored row is the compensation reference (measuring around it
     // included). A jump (setup, or a future "jump to post") holds nothing: rule R6 picks the reference.
-    restoredReference = store.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
+    restoredReference = source.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
     let place = {
-      self.setOffsetY(self.layout.top(of: index) - anchor.offset - collectionView.adjustedContentInset.top)
+      self.setOffsetY(self.layout.top(of: index) - anchor.offset - self.barInsets.top)
     }
     place()
     ensureMeasured()
     place()
-    store.didRestore()
-    store.readingAnchor = anchor
+    source.didRestore()
+    source.readingAnchor = anchor
   }
 
   /// Reports the compensation reference as the reading position: the restored row at its saved offset while
@@ -297,17 +313,27 @@ extension CollectionTimelineController {
   func reportReadingAnchor() {
     guard let reference = compensationReference() else { return }
     let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
-    if store.readingAnchor != anchor { store.readingAnchor = anchor }
+    if source.readingAnchor != anchor { source.readingAnchor = anchor }
   }
 
 }
 
 extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    defer { lastScrollOffsetY = scrollView.contentOffset.y }
     guard !isAdjusting else { return }
     log("scroll")
     restoredReferenceEnded("scroll")
     ensureMeasured()
     reportReadingAnchor()
+    trackScrollDirection(scrollView)
+  }
+
+  func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+    if !decelerate { scrollDidStop() }
+  }
+
+  func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+    scrollDidStop()
   }
 }

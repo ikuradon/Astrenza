@@ -71,11 +71,11 @@ struct TimelineStoreTests {
 
   @Test func muteDimsRowsOfTheAuthorOnly() {
     let store = makeStore(resolves: false)
-    let author = store.rows[0].event.author.id
+    let author = store.event(store.rows[0].id)?.author.id ?? -1
     store.enqueue(.muteAuthor(authorID: author))
     store.tick(now: store.currentTime + 0.016)
     for row in store.rows {
-      #expect(row.state.isDimmedByMute == (row.event.author.id == author))
+      #expect(row.state.isDimmedByMute == (store.event(row.id)?.author.id == author))
     }
   }
 

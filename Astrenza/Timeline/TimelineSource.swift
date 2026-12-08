@@ -1,0 +1,83 @@
+import Foundation
+import Observation
+import TimelineSpikeKit
+
+/// What a timeline row shows. The container never reads it: it measures and draws `TimelineRowView`, which renders
+/// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`) today; the
+/// materializer on real data (M2b-6b) adds its own case.
+enum TimelineRowContent: Sendable {
+  /// A range not loaded yet, loaded on demand (a fixed-height row).
+  case gap
+  /// A post of the spike's synthetic generator.
+  case synthetic(SyntheticEvent)
+}
+
+/// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
+/// updates only the row that changed; the row order (`TimelineSource.rowIDs`) changes only on inserts and
+/// removals.
+@MainActor @Observable
+final class TimelineRowModel: Identifiable {
+  nonisolated let id: TimelineRowID
+  let content: TimelineRowContent
+  private(set) var state: RowResolveState
+
+  init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
+    self.id = id
+    self.content = content
+    self.state = state
+  }
+
+  /// Changes the state in place; assigns only when something changed, so unchanged rows do not re-render.
+  func update(_ change: (inout RowResolveState) -> Void) {
+    var next = state
+    change(&next)
+    if next != state { state = next }
+  }
+}
+
+/// What the timeline container (`CollectionTimelineController`) reads and drives, whatever produces the rows: the
+/// row order and the rows, one batch per display frame (`TimelineApplyBatch`, delivered to apply observers before
+/// the frame is committed), the list's momentum hold, restore requests and the reading position. The spike's
+/// synthetic generator (`TimelineStore`) is one source; the materializer on real data (M2b-6b) is the next.
+@MainActor
+protocol TimelineSource: AnyObject {
+  /// Row ids in display order, newest first.
+  var rowIDs: [TimelineRowID] { get }
+  func row(_ id: TimelineRowID) -> TimelineRowModel?
+  /// Timestamp of the latest batch tick (diagnostics).
+  var currentTime: Double { get }
+  /// The number the container's diagnostics log is named after (the synthetic source's seed).
+  var diagnosticsID: UInt64 { get }
+
+  /// Registers a handler called synchronously inside every batch, after the rows changed and before the frame is
+  /// committed; returns a token for `removeApplyObserver(_:)`.
+  @discardableResult
+  func addApplyObserver(_ handler: @escaping @MainActor (TimelineApplyBatch) -> Void) -> Int
+  func removeApplyObserver(_ token: Int)
+
+  /// Set by the list: its momentum hold (`TimelineGrowthHold`), asked once per tick. Weak in the source.
+  var growthHold: (any TimelineGrowthHold)? { get set }
+
+  /// Anchor to restore before the first frame (observable: the container re-arms on every change).
+  var pendingRestore: TimelineAnchor? { get }
+  /// The pending restore is a relaunch restore: the restored row stays put until the user acts.
+  var pendingRestoreHolds: Bool { get }
+  func didRestore()
+  /// Current reading position, reported by the list.
+  var readingAnchor: TimelineAnchor? { get set }
+  /// The list applied the scroll request `id` (same UI update as its batch).
+  func didApplyScroll(_ id: Int)
+
+  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new").
+  var newPostsCount: Int { get }
+  /// Authors of the new posts counted by `newPostsCount` that are shown, newest first, each once (the pill's
+  /// avatars).
+  var newPostAuthors: [Int] { get }
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
+  var waitingLateCount: Int { get }
+  func acknowledgeNewPosts()
+  /// The user asks to see what waits (the pill's tap): every waiting late change applies in the next batch.
+  func showWaitingChanges()
+  /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
+  func refresh()
+}

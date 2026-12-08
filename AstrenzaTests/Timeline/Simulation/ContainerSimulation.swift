@@ -33,6 +33,12 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     case restoreMissed
     /// The simulation could not set up a scripted workload (no target row): the run proves nothing.
     case workloadMissing
+    /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
+    /// action (a tap on the pill or pull-to-refresh).
+    case lateChangeOnScreen
+    /// A late change of the scenario's late exercise did not end as rule R11 requires: one off screen did not
+    /// apply in the frame it arrived, or one on screen did not wait to the end of its phase.
+    case lateChangeMisjudged
   }
 
   let frame: Int
@@ -86,19 +92,20 @@ final class ContainerSimulation {
   private var checking = false
 
   /// A fresh store for `seed` and a controller in a new window, laid out once.
-  /// `restoring`: given to the store before the controller exists (relaunch restore).
+  /// `restoring`: given to the store before the controller exists (relaunch restore). `eventCount`: a shorter
+  /// timeline for cases that need many fresh lists (the gap row stays in the middle).
   init(
     seed: UInt64, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
-    prepare: (TimelineStore) -> Void = { _ in }
+    eventCount: Int = SyntheticTimeline.defaultEventCount, prepare: (TimelineStore) -> Void = { _ in }
   ) {
     self.seed = seed
     time = Self.startTime
-    store = TimelineStore(seed: seed, timeScale: 1, persistenceScope: "simulation")
+    store = TimelineStore(seed: seed, eventCount: eventCount, timeScale: 1, persistenceScope: "simulation")
     store.tick(now: time)
     prepare(store)
     if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
-      store: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
+      source: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum
     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
       preconditionFailure("the simulation needs the test host's window scene")
@@ -150,8 +157,10 @@ final class ContainerSimulation {
   // MARK: Frames
 
   /// One display frame. `scroll`: the user's (finger or deceleration) content motion this frame, in points
-  /// (positive = content moves up). `before`: work done at the start of the frame (queued mutations).
-  func step(scroll: CGFloat = 0, before: () -> Void = {}) {
+  /// (positive = content moves up). `userAction`: the user asked to see what waits (the pill's tap,
+  /// pull-to-refresh), so a late change may apply on screen in this frame. `before`: work done at the start of the
+  /// frame (queued mutations).
+  func step(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
     frame += 1
     time += Self.frameDuration
     let coasting = momentum.isCoasting
@@ -162,6 +171,7 @@ final class ContainerSimulation {
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
       collectionView.contentOffset.y += scroll
     }
+    let geometry = LayoutSnapshot(controller: controller)
     store.tick(now: time)
     controller.measureAhead()
     window.layoutIfNeeded()
@@ -173,6 +183,7 @@ final class ContainerSimulation {
       checkHeldHeights(heights)
       checkNoStructureChange()
     }
+    if !userAction { checkLateChangesOffScreen(geometry) }
   }
 
   /// `count` frames without user motion.
@@ -190,9 +201,10 @@ final class ContainerSimulation {
 
   // MARK: Geometry
 
-  /// The visible region in window coordinates; its top is the ruler.
+  /// The visible region in window coordinates (the list's own frame, as the app's probe sees it); its top is the
+  /// ruler. Not inset by the refresh control's inset (added to the content inset while it refreshes).
   var viewport: CGRect {
-    collectionView.convert(collectionView.bounds.inset(by: collectionView.adjustedContentInset), to: window)
+    collectionView.convert(collectionView.bounds.inset(by: controller.barInsets), to: window)
   }
 
   /// Laid-out cells in window coordinates.

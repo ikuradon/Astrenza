@@ -14,7 +14,8 @@ extension TimelineSpikeHarness {
     store.persistReadingAnchor()
     let saved = SpikeCheckpoint(
       implementation: configuration.implementation.rawValue, seed: seed, rowID: top.rowID, offset: top.offset,
-      viewport: [Double(viewport.rulerY), Double(viewport.minY), Double(viewport.maxY)], mutations: mutationLog,
+      viewport: [Double(viewport.rulerY), Double(viewport.minY), Double(viewport.maxY)],
+      mutations: mutationLog + appliedLateRecords(store),
       readingAnchorReported: store.readingAnchor != nil)
     saved.save()
     updateSeed {
@@ -70,8 +71,13 @@ extension TimelineSpikeHarness {
       switch mutation.kind {
       case .insertAtTop: store.enqueue(.insertAtTop(count: mutation.count))
       case .loadGap: if let gapID = store.gapID { store.enqueue(.loadGap(gapID, count: mutation.count)) }
+      case .insertLate:
+        if let row = mutation.rowID { store.enqueue(.insertLate(after: TimelineRowID(row), count: mutation.count)) }
+      case .removeLate: if let row = mutation.rowID { store.enqueue(.removeLate(TimelineRowID(row))) }
       }
     }
+    // Twice: a replayed late change whose row the replayed structure creates waits for that batch.
+    store.tick(now: CACurrentMediaTime())
     store.tick(now: CACurrentMediaTime())
     store.acknowledgeNewPosts()
     store.growthGate = { _ in false }
@@ -180,8 +186,15 @@ extension TimelineSpikeHarness {
 /// (momentum hold, decision 0002), and the soak requires the gap load to apply while the list scrolls. The store
 /// ticks on its own display link, so the drag's first frame leaves it the whole drag (a fast swipe lasts a few
 /// frames; before the pan begins, a touch is not yet a scroll).
+///
+/// The timed growth mostly lands while the list decelerates, and the hold then applies it at the stop, which is
+/// not scrolling: a run could apply none of it while scrolling. So the first frame of every drag also enqueues
+/// one growth on a visible row (from its own generator, so the timed draws stay the same), which applies while
+/// the finger drags the list, and the soak's "growth applied while scrolling" requirement rests on it.
 private struct SoakDriver {
   private var generator: SeededGenerator
+  /// Draws of the per-drag growth.
+  private var dragGenerator: SeededGenerator
   private var nextInsert: Double
   private var nextGrowth: Double
   private let gapAt: Double
@@ -190,6 +203,7 @@ private struct SoakDriver {
 
   init(seed: UInt64, start: Double) {
     generator = SeededGenerator(seed: seed).fork(0x50A4)
+    dragGenerator = SeededGenerator(seed: seed).fork(0x50A5)
     nextInsert = start + generator.double(in: 0.3...1.2)
     nextGrowth = start + generator.double(in: 0.2...0.8)
     gapAt = start + 3
@@ -202,19 +216,29 @@ private struct SoakDriver {
       nextInsert = now + generator.double(in: 0.3...1.2)
     }
     if now >= nextGrowth {
-      // Visible rows only, in a stable order (position, then id), so the seed picks the same kind of row.
-      let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
-        .sorted { ($0.minY, $0.rowID.rawValue) < ($1.minY, $1.rowID.rawValue) }
-      if !rows.isEmpty {
-        let row = rows[generator.int(in: 0...(rows.count - 1))]
-        store.enqueue(.growth(row.rowID, points: Double(generator.int(in: ResolveScheduleBuilder.growthRange))))
-      }
+      Self.enqueueGrowth(store: store, window: window, viewport: viewport, using: &generator)
       nextGrowth = now + generator.double(in: 0.2...0.8)
+    }
+    if dragged && !wasDragged {
+      Self.enqueueGrowth(store: store, window: window, viewport: viewport, using: &dragGenerator)
     }
     if !gapLoaded && dragged && !wasDragged && now >= gapAt, let gapID = store.gapID {
       store.enqueue(.loadGap(gapID, count: 40))
       gapLoaded = true
     }
     wasDragged = dragged
+  }
+
+  /// Unclamped growth on a visible row. Visible rows only, in a stable order (position, then id), so the seed picks
+  /// the same kind of row.
+  @MainActor
+  private static func enqueueGrowth(
+    store: TimelineStore, window: UIWindow, viewport: TimelineViewport, using generator: inout SeededGenerator
+  ) {
+    let rows = ProbeGeometry.rowFrames(in: window, viewport: viewport)
+      .sorted { ($0.minY, $0.rowID.rawValue) < ($1.minY, $1.rowID.rawValue) }
+    guard !rows.isEmpty else { return }
+    let row = rows[generator.int(in: 0...(rows.count - 1))]
+    store.enqueue(.growth(row.rowID, points: Double(generator.int(in: ResolveScheduleBuilder.growthRange))))
   }
 }

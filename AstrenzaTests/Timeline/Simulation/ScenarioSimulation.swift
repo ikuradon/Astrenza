@@ -25,6 +25,9 @@ struct SimulationExercise: Equatable, Sendable {
   var heldInsertRows = 0
   /// Growth of a row more than two viewport heights above the screen before the drag back over it.
   var farGrowth = 0
+  /// Late changes (rule R11) applied at once off screen, and those still waiting on screen at the phase end.
+  var lateApplied = 0
+  var lateWaiting = 0
   /// Restored row's offset error in the first laid-out frame (points), `nil` when not restored.
   var restoreError: Double?
 
@@ -35,7 +38,7 @@ struct SimulationExercise: Equatable, Sendable {
       + "expand \(ContainerSimulation.format(expandGrowth)), dynamicType \(dynamicTypeChanges), muted \(mutedRows), "
       + "scripted \(ContainerSimulation.format(scripted)), drag \(ContainerSimulation.format(dragged)), "
       + "holds [\(holds.joined(separator: ", "))], held inserts \(heldInsertRows), far growth \(farGrowth), "
-      + "restore error \(restore)"
+      + "late applied \(lateApplied) waiting \(lateWaiting), restore error \(restore)"
   }
 }
 
@@ -244,6 +247,8 @@ final class ScenarioSimulation {
           store.enqueue(mutation)
         }
       }
+      // Twice: a replayed late change whose row the replayed structure creates waits for that batch.
+      store.tick(now: ContainerSimulation.startTime)
       store.tick(now: ContainerSimulation.startTime)
       store.acknowledgeNewPosts()
     }
