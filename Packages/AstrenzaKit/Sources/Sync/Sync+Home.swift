@@ -55,8 +55,10 @@ extension Sync {
     let resumingBefore = resumingRelays(machine)
     let commands = machine.handle(input, now: now, unixTime: unixNow)
     self.machine = machine
-    // A relay that starts a resume round starts a new list of group results.
-    for relay in resumingRelays(machine).subtracting(resumingBefore) {
+    // A relay that starts a resume round starts a new list of group results, once per input: every group of a round
+    // may end inside this one input.
+    var roundsStarted = resumingRelays(machine).subtracting(resumingBefore)
+    for relay in roundsStarted {
       updateRelay(relay) { $0.resumeResults = [] }
     }
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
@@ -65,7 +67,7 @@ extension Sync {
       if case .report(.planned(let plan)) = command {
         await planned(plan, machine: machine)
       } else {
-        await executeSync(command, resumingBefore: resumingBefore)
+        await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
   }
@@ -97,7 +99,9 @@ extension Sync {
     (machine?.ownReadRelays.contains(relay) ?? false) ? .own : .outbox
   }
 
-  private func executeSync(_ command: SyncCommand, resumingBefore: Set<RelayURL>) async {
+  private func executeSync(
+    _ command: SyncCommand, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>
+  ) async {
     switch command {
     case .submit(let relay, let spec):
       guard await ensureSession(relay, role: sessions[relay] ?? role(of: relay)),
@@ -119,7 +123,7 @@ extension Sync {
     case .runRetention: await runRetention()
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
-    case .report(let report): reported(report, resumingBefore: resumingBefore)
+    case .report(let report): reported(report, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
     }
   }
 
@@ -134,18 +138,18 @@ extension Sync {
     }
   }
 
-  private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>) {
+  private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
     case .planned: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):
-      // A resume that had nothing to page reports once, outside any round.
-      let newRound = !resumingBefore.contains(relay) && !(machine.map(resumingRelays)?.contains(relay) ?? false)
-      updateRelay(relay) { diagnostics in
-        if newRound { diagnostics.resumeResults = [] }
-        diagnostics.resumeResults.append(result)
+      // A round that started and ended inside this input (nothing to page, or every group stalled at once) starts its
+      // list at its first result.
+      if !resumingBefore.contains(relay), roundsStarted.insert(relay).inserted {
+        updateRelay(relay) { $0.resumeResults = [] }
       }
+      updateRelay(relay) { $0.resumeResults.append(result) }
     case .rangeStopped(let relay, let range, let stop):
       updateRelay(relay) { diagnostics in
         diagnostics.rangeStops.append(RangeStopNote(range: range, stop: stop))

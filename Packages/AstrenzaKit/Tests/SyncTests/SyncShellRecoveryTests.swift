@@ -186,6 +186,31 @@ struct SyncShellRecoveryTests {
     #expect(results.contains { if case .gap = $0 { true } else { false } })
   }
 
+  /// When every group of a relay's resume ends inside one input (an AUTH question is open there, so each stalls at
+  /// once), every group's result is kept, not only the last.
+  @Test func resumeResultsAreKeptPerGroupWhenEveryGroupEndsAtOnce() async throws {
+    let bed = try SyncWorld.make()
+    // Author 3 also routes through relay A.
+    let extra = Fix.relayList(Fix.authors[3], write: [Fix.relayA])
+    bed.network.state.withLock { $0.relays[Fix.bootA]?.store([extra]) }
+    await bed.discoverAndStart()
+    #expect(await bed.state.relays[Fix.relayA]?.resumeResults == [.complete])
+    // Author 3 is covered 50 s further than author 0 on relay A: the next resume has two groups.
+    let resumedAt = bed.unixNow
+    await bed.advance(by: .seconds(100))
+    let shape = Filter(authors: [Fix.authors[3].publicKey], kinds: [1, 6]).shape
+    await bed.sync.enqueue(
+      .sync(
+        .coverageRecorded(CoverageInterval(relay: Fix.relayA, shape: shape, since: resumedAt, until: resumedAt + 50))))
+    let status = try #require(await bed.sync.machine?.statuses[Fix.relayA])
+    var asking = status
+    asking.authQuestionOpen = true
+    await bed.sync.enqueue(.sync(.relayStatus(Fix.relayA, asking)))
+    await bed.sync.resume()
+    let results = try #require(await bed.state.relays[Fix.relayA]?.resumeResults)
+    #expect(results == [.incomplete(.stalled(.auth)), .incomplete(.stalled(.auth))], "\(results)")
+  }
+
   // MARK: - Session limits
 
   @Test func theSocketCapAndBudgetComeFromTheSettingsAndDiscoveryFinishesPastThem() async throws {
