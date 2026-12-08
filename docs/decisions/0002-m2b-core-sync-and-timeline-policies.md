@@ -69,18 +69,23 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   Coverage is written only on the sync machine's `recordCompleted` command, and the machine takes it
   (`coverageRecorded`) only after the write succeeded. The published gaps treat the time since a relay's last resume as
   covered while that relay's live stream runs on an open connection; once the connection drops, the tail is a gap again.
+  The shell feeds a new sync machine the last lifecycle and network path it handled before the machine starts, so a
+  home sync started in the background or without a path does not page. `stop()` is final: queued inputs and NIP-05
+  lookups are dropped, timers and running lookups cancelled, every session closed, and nothing is handled after it.
   The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;
   the S1 measurement on a follow list chosen with the owner uses it.
-- **Settings (M2b-5b).** Sync settings are per account and stored as JSON in a new `account_settings` table (store
-  migration v2: a new table only, no existing table changes), outside the event tables, so they are kept and deleted
-  with the account and need no migration of their own when a field is added (a missing field takes its default).
+- **Settings (M2b-5b).** Sync settings are per account, in the account's store: JSON in a new `account_settings` table
+  (store migration v2: a new table only, no existing table changes), outside the event tables. They need no migration
+  of their own when a field is added (a missing field takes its default).
   Defaults: outbox budget 20, mobile data budget 8 (to be checked by the S1 measurement), redundancy 2, resume budget 4,
   socket cap 24, 4 resume groups, resume time limit 30 s and gap fill time limit 120 s, mobile data off, outbox mode,
   and the seven bootstrap relays. Saving refuses budgets out of order, an empty or oversized bootstrap list, unusable or
   duplicate relays, and a list without a non-Japanese relay.
 - **NIP-05 lookup (M2b-5b).** HTTPS to a public host only, redirects refused by the session delegate, at most 64 KiB, a
-  10 s timeout, no cookies or cache, a strict JSON document, and the name must map to the expected public key.
+  10 s timeout, no cookies or cache, a strict JSON document, and the name must map to the expected public key. A
+  transport failure is `network` or `timedOut` and carries no text, since a transport error's text names the URL and
+  so the address.
 
 ### Outbox, relays and modes
 
@@ -157,9 +162,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - Shell (leader decisions, M2b-3 review):
   - M2b-5: the pool caps the total number of sockets (plan 5.2), together with the relay budget. Done in M2b-5b: the
     pool's `SessionLimits` refuses a new session past the socket cap (every role) or past the relay budget (own and
-    outbox sessions), and `Sync` sets both from the account's settings.
+    outbox sessions), and `Sync` sets both from the account's settings. A new plan closes the sessions of the relays
+    it dropped before it opens its own, so a replacement relay fits the budget.
   - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch). Done in M2b-5b for the shell: `Sync.follow(lifecycle:)` subscribes, then reads the snapshot, then applies only the changes after it. The device check stays open for M2b-5c, where the app wires it.
-  - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay. Done in M2b-5b: `PoolEvent.storeFailed` names the ids of the batch that failed; the shell passes the ones it delivers to the sync machine as unstored, and no coverage is recorded over them.
+  - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay. Done in M2b-5b: `PoolEvent.storeFailed` names the ids of the batch that failed, and the pool reports it in the same output as the events of that batch. The shell passes a failed id as unstored with every request of that output that brought it (two relays, or two ranges, may bring the same event), and no coverage is recorded over it.
   - M2b-6b: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
   - Optional: a cancellation handler in the test signer (`GatedAuthSigner`), so a hang fails fast instead of at the CI job timeout.
 - M2b-5 (SyncCore):
@@ -174,8 +180,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     has not shown its oldest event claims nothing).
 - M2b-5b diagnostics: `.resumed` and `.rangeStopped` come once per resume group (up to four per relay), without the
   authors named, so diagnostics must not read one as the relay's single result. Done in M2b-5b:
-  `RelayDiagnostics.resumeResults` keeps one entry per group of the relay's latest resume round, and `rangeStops` one
-  per stop.
+  `RelayDiagnostics.resumeResults` keeps one entry per group of the relay's latest resume round (also when every group
+  ends inside one input), and `rangeStops` one per stop.
 - Store (leader decisions, M2b-4 review):
   - M2b-5: `event_seen` is a hint, not proof that a relay holds the event (a forged copy of a stored id is recorded,
     since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as
@@ -184,7 +190,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - M2b-5: the shell serializes retention with paging and ingest. Otherwise a pager that recorded its interval after an
     evict claims an evicted range, and an ingest racing an evict reports a duplicate that is not stored. Done in M2b-5b:
     retention runs only in the sync machine's retention slot (no page is in flight), and eviction, the sweep and the
-    coverage read back run in one call of the store writer actor that also writes every event batch.
+    coverage read back run in one call of the store writer actor that also writes every event batch. Once eviction
+    committed, the machine gets the coverage read back relay by relay (a relay that cannot be read gets none), also
+    when the sweep failed; it falls back to the coverage it held only when eviction itself failed, which changes
+    nothing.
   - M2b-5/M2b-6b: `event_seen` rows of superseded replaceable events are never reclaimed; add a compaction sweep before
     the store grows in real use. Done in M2b-5b: `GRDBStore.compactSeenRecords()` deletes the relay records of events
     not stored, run in the retention slot.
@@ -193,8 +202,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - M2b-5/M2b-6b: `FilterShape` (M2b-5) and `EventCoordinate` (M2b-6b) still compare strings by canonical
     equivalence; compare bytes like `Filter.matches` and the addressable key.
   - M2b-5: a stored coverage shape the store cannot decode is reported by `evict`; surface it in relay diagnostics. Done
-    in M2b-5b: it is listed as `SyncNote.undecodableCoverageShape` in the sync state; a relay whose stored coverage
-    cannot be read at start starts with none and is noted.
+    in M2b-5b: it is listed as `SyncNote.undecodableCoverageShape` in the sync state, also when the sweep or the read
+    back after eviction failed; a relay whose stored coverage cannot be read, at start or in that read back, gets none
+    and is noted.
 - M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
 - M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed). Done in M2b-6a: rows by a muted author are dimmed when they are inserted (`MomentumInsertHoldTests.muteWhileAnInsertIsHeldDimsTheHeldRows`).
