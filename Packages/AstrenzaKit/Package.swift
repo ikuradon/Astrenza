@@ -142,7 +142,9 @@ var targets: [Target] = [
   products += [
     // The sync shell (decision 0002, R1; plan 3): SyncCore and discovery over RelayPool and the GRDB store, NIP-05
     // lookups, per-account sync settings, and an observable state for the app.
-    .library(name: "Sync", targets: ["Sync"])
+    .library(name: "Sync", targets: ["Sync"]),
+    // The local live sync probe (`make probe-sync`; local tier only, never in CI).
+    .executable(name: "sync-probe", targets: ["SyncProbe"]),
   ]
   targets += [
     .target(
@@ -150,6 +152,7 @@ var targets: [Target] = [
       dependencies: [
         "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool", "StoreCore", "Store", "SyncCore",
       ]),
+    .executableTarget(name: "SyncProbe", dependencies: ["NostrKit", "RelayCore", "Store", "Sync", "SyncCore"]),
     .testTarget(
       name: "SyncTests",
       dependencies: [
