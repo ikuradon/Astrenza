@@ -94,12 +94,23 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - A relaunch shows everything that was held; only the anchor (event id and offset) is restored.
 - Held late inserts and removals have one owner on the source side, which asks the list for positions (like the growth hold).
 - Pull-to-refresh is new in the container (M2b-6a); its inset change must not move the anchor.
-- The entry screen (M2b-5), pull-to-refresh and the indicator (M2b-6a) use a placeholder look until the owner answers the M2b-0u proposals.
+- The looks of the entry screen (M2b-5), pull-to-refresh and the indicator (M2b-6a): see "UX decisions (owner 2026-12-08, M2b-0u)" below.
 - Profile post lists and threads use the same container and the same rules; in a thread, the focused post stays put while parents load above it.
 - M2b fetches no reaction or zap counts and no mute lists (mutes are M4); their slots stay reserved.
 - The relay budget counts outbox relays and the account's own read relays; discovery lookups use a separate short-lived pool.
 - Relay traces in tests are written by hand in the shape of observed messages rather than captured and scrubbed; a captured trace would carry other people's keys, content and URLs (R12).
 - The seven default relays are public relays, named here on purpose.
+
+### UX decisions (owner 2026-12-08, M2b-0u)
+
+- Gap row (UX-3): one fixed-height row showing the missing time range, e.g. "Load posts from 12:10 to 13:40". Tapping it switches to a loading state at the same height. It loads from the newer side, the top of the gap. Loaded posts go above the gap row, and the gap row stays below if more remain. Rows below the gap may move down because the user tapped, but the post being read above the gap does not move. (M2b-6c)
+- Reading position (UX-2): an unread-count badge at the top right (e.g. "↑ 23"). Tapping it jumps to the newest. The count drops as the user reads upward. (M2b-6c)
+- New and waiting posts: one pill at the top centre, "N new", plus "· N waiting" when R11 items wait. It shows up to 3 avatars of new-post authors and hides while scrolling down. Tapping it applies everything and the post being read does not move. (M2b-6a)
+- Pull-to-refresh: the standard iOS refresh control. It applies waiting posts and fetches the newest, keeping the reading position. (M2b-6a)
+- Entry screen: one field ("npub or NIP-05 (name@example.com)") and a paste button. Once found, it shows name, avatar and follow count, and "Start read-only with this account" confirms. No QR code for now. (M2b-5)
+- Profile: a 3:1 header image, avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
+- Thread: the opened post is highlighted and placed near the centre, parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
+- Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7)
 
 ### Recorded for later milestones
 
@@ -108,7 +119,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
 - M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed). Done in M2b-6a: rows by a muted author are dimmed when they are inserted (`MomentumInsertHoldTests.muteWhileAnInsertIsHeldDimsTheHeldRows`).
-- M2b-6a: a gap load must keep the post below the gap within 1 pt for every on-screen gap position. Today the newly filled rows are measured against a different reference than the one the batch holds (up to 424 pt in the spike; already on main before M2b-1a). Fix with a simulation sweep over gap positions, ahead of gap load-more on real data in M2b-6c. Done in M2b-6a: the rows a batch inserts are measured against the post it holds; `GapLoadSweepTests` sweeps the post below the gap from -60 to 700 pt over seeds 1-5 at rest, during a drag and at a momentum release.
+- M2b-6a: a gap load must keep the anchored post within 1 pt for every on-screen gap position. When the post below the gap is the anchor, it stays; when the R6 anchor is above the gap, it stays and the rows below may move down, as the gap row decision below allows. Today the newly filled rows are measured against a different reference than the one the batch holds (up to 424 pt in the spike; already on main before M2b-1a). Fix with a simulation sweep over gap positions, ahead of gap load-more on real data in M2b-6c. Done in M2b-6a: the rows a batch inserts are measured against the post it holds; `GapLoadSweepTests` sweeps the post below the gap from -60 to 700 pt over seeds 1-5 at rest, during a drag and at a momentum release.
 - M2b-6a: the `gate-local` probe step gets a `wrongPick` negative control, so a harness jump that holds the restored reference cannot blind the static phases again. Done in M2b-6a: `TimelineProbeUITests.testWrongPickFailsStaticPhases`.
 - M2b-6a: the soak can fail falsely when the momentum hold defers every height change of a run; make its "growth applied while scrolling" requirement robust to that. Done in M2b-6a: the first frame of every drag also enqueues one growth of a visible row, which applies under the finger.
 
