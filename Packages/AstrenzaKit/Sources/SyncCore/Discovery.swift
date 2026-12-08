@@ -81,6 +81,9 @@ public struct DiscoveryMachine: Hashable, Sendable {
   public let nip05Timeout: Interval
   /// Authors per filter.
   public let chunkSize: Int
+  /// Filters per request: the `since` groups of a refetch can make one filter per author, and a relay may refuse a REQ
+  /// with more filters than it allows without advertising it (review r1 F7). The rest go out as further requests.
+  public let maxFilters: Int
   public private(set) var phase = Phase.idle
   /// The relays of each step of phases 2-4: each index relay of the list alone, in `BootstrapRelays.indexes` order,
   /// then the other relays.
@@ -108,7 +111,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// `known`: the stored kind 0, 3 and 10002 events (any authors; other kinds are ignored), for the cheap refetch.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
-    chunkSize: Int = 100, known: [Event] = []
+    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = []
   ) {
     self.account = account
     relays = RouteDiscovery.unique(bootstrap)
@@ -117,6 +120,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     steps = BootstrapRelays.indexes.filter(relays.contains).map { [$0] } + (others.isEmpty ? [] : [others])
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
+    self.maxFilters = max(1, maxFilters)
     keep(known)
     for event in known where [0, RelayLists.contactListKind, RelayLists.relayListKind].contains(event.kind) {
       knownAuthors[event.kind, default: []].insert(event.pubkey)
@@ -211,18 +215,23 @@ public struct DiscoveryMachine: Hashable, Sendable {
       || (knownAuthors[kind, default: []].contains(author) && answeredInPhase.contains(author))
   }
 
-  /// One fetch per relay and chunk of authors, one filter per kind (limit: one event per author and kind).
+  /// Fetches per relay and chunk of authors, one filter per kind and `since` group (limit: one event per author and
+  /// kind), at most `maxFilters` filters per fetch.
   private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
     let sorted = authors.sorted()
     var commands: [Command] = []
     for relay in relays {
       for start in stride(from: 0, to: sorted.count, by: chunkSize) {
         let chunk = Array(sorted[start..<min(sorted.count, start + chunkSize)])
-        requestNumber += 1
-        let id = RequestID("discovery-\(requestNumber)")
-        pending.insert(id)
-        requestAuthors[id] = chunk
-        commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters(chunk, kinds: kinds))))
+        let all = filters(chunk, kinds: kinds)
+        for first in stride(from: 0, to: all.count, by: maxFilters) {
+          let part = Array(all[first..<min(all.count, first + maxFilters)])
+          requestNumber += 1
+          let id = RequestID("discovery-\(requestNumber)")
+          pending.insert(id)
+          requestAuthors[id] = OutboxPlanner.uniqueKeys(part.flatMap { $0.authors ?? [] })
+          commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: part)))
+        }
       }
     }
     return commands
