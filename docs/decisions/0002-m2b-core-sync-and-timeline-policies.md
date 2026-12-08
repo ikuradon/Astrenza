@@ -49,6 +49,7 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 | --- | --- |
 | R13 | The account's own NIP-65 relays (and its DM relays later) authenticate automatically. Any other relay asks the user first and remembers the answer per relay and account. |
 | S3 | AUTH is answered only after a relay refuses a request with `auth-required`, never just because it sent a challenge. Messages are held while AUTH runs and replayed once after it (an explicit buffering state). After a refusal, a relay already allowed (an own relay, or a remembered yes) is authenticated silently; a relay with no remembered answer asks the user then. A challenge alone never answers or prompts. |
+| S3a | **Asking again** (owner 2026-12-08): the user is asked at most once per relay and account while a question is open. A later connection may ask again only after an unanswered question was withdrawn (for example because the signer went away). An answered question is remembered and never asked again. |
 
 Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state machine is built in M2b and tested with a test signer; the prompt and live AUTH arrive with the signer in M3. Relays that require AUTH for reading are routes that cannot serve a read-only account: they are skipped and listed in relay diagnostics.
 
@@ -108,6 +109,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M3 (AUTH and publishes, from the M2b-2 review):
   - Hold publishes until AUTH completes on a relay that drops the connection after fewer messages than are queued; otherwise the queue is resent and dropped forever (publish livelock).
   - A user retry clears the per-connection "AUTH failed" latch.
+- **M3 entry blockers for signing** (owner 2026-12-08, from the second Codex AUTH gate on M2b-2). Signing may not be enabled, and no signer may be wired to a session, until these are fixed and a Codex gate on the AUTH machine passes:
+  - Every sign command and every send of a signed AUTH event rechecks the current permission. A late "deny", even one answering a withdrawn question, ends a round already running for that relay.
+  - An answer updates the stored answer only after its prompt identity matches this relay and account.
+  - Challenges are compared byte for byte (UTF-8), not with Swift string equality, both for detecting a new challenge and for matching the signed event's tag.
+  - A signed AUTH event is accepted only if its pubkey is the session account's.
+  - The questioning rule follows S3a. A prompt identity is unique per question (for example with a counter), so an answer to a withdrawn question can never be taken as the answer to a later one on the same connection.
+  - The M2b-3 shell sends signer results back to the session that asked, and relay frames back to the socket generation they came from. It answers with the exact originating prompt, and signs with the session's account.
 - Done in M2b-2 (AUTH gate): AUTH re-signs are bounded per connection (one signing deadline that a rotating challenge does not move, and at most three signing attempts), and removing the signer while signing or while the question is open ends the round as cannot-serve.
 - M2b-3 (shell):
   - The timer driver drops a fired timer that was moved or cancelled meanwhile (for example a stale AUTH timeout).
