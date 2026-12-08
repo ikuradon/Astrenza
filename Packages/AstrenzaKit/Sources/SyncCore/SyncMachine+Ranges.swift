@@ -56,11 +56,14 @@ extension SyncMachine {
   // MARK: - Gap fill
 
   /// Pages the range on every relay of the plan for the authors it has not completed there (UX-3: loaded on demand).
-  mutating func fillGap(_ window: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
+  /// The window ends at now at the latest: nothing after now can have been fetched.
+  mutating func fillGap(_ requested: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
     guard pathAvailable, foreground else {
       output.append(.report(.paused(pathAvailable ? .background : .networkPathDown)))
       return
     }
+    guard requested.lowerBound <= unixNow else { return }
+    let window = requested.lowerBound...min(requested.upperBound, unixNow)
     for relay in plan.relays {
       let authors = (relays[relay]?.authors ?? []).filter { author in
         !GapReport.subtract(coverage.covered(author, on: relay), from: window).isEmpty
