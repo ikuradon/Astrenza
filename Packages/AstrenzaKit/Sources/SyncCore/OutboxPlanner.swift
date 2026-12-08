@@ -54,7 +54,8 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
 public struct OutboxRequest: Hashable, Sendable {
   public var follows: [PublicKey]
   public var routes: [PublicKey: AuthorRoute]
-  /// The account's own kind 10002 read relays (marked `read` or unmarked). They count toward the budget.
+  /// The account's own kind 10002 read relays (marked `read` or unmarked). They count toward the budget; in outbox mode
+  /// at most half of it is theirs.
   public var ownReadRelays: [RelayURL]
   /// Relays known not to serve this account (`routeCannotServe`, paid, dead for a long period).
   public var cannotServe: Set<RelayURL>
@@ -122,7 +123,9 @@ public struct OutboxPlan: Hashable, Sendable {
 /// from `redundancy` relays where possible. Deterministic: the same request gives the same plan, whatever the order of
 /// follows or route relays, and every tie is broken by the relay URL.
 ///
-/// - The account's own read relays come first, by URL, and count toward the budget (the pool keeps them open anyway).
+/// - The account's own read relays come first and count toward the budget, but take at most half of it
+///   (`ownRelayShare`, floor(budget / 2): 4 of 8, 10 of 20): the ones that cover the most follows first, ties by URL
+///   (owner decision 2026-12-08, variant A, measured in S1). Own relays beyond that share are left out.
 /// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
 ///   chosen, then the one that brings the most authors any relay they still need, then the lower URL.
 /// - Each author is read from its first `redundancy` chosen route relays, in choice order.
@@ -136,19 +139,38 @@ public enum OutboxPlanner {
     plan.mode = request.mode
     plan.follows = uniqueKeys(request.follows)
     var chooser = Chooser(request: request)
-    for relay in Set(request.ownReadRelays).sorted() where !request.cannotServe.contains(relay) {
-      _ = chooser.choose(relay)
-    }
     switch request.mode {
     case .outbox:
+      for relay in ownRelaysForOutbox(request, follows: plan.follows) { _ = chooser.choose(relay) }
       outbox(request, plan: &plan, chooser: &chooser)
     case .ownRelays:
+      for relay in Set(request.ownReadRelays).sorted() where !request.cannotServe.contains(relay) {
+        _ = chooser.choose(relay)
+      }
       ownRelays(request, plan: &plan, chooser: chooser)
     }
     plan.relays = chooser.chosen
     for relay in plan.relays where plan.authorsByRelay[relay] == nil { plan.authorsByRelay[relay] = [] }
     for relay in plan.relays { plan.authorsByRelay[relay]?.sort() }
     return plan
+  }
+
+  /// The share of the budget the own read relays may take in outbox mode: floor(budget / 2).
+  public static func ownRelayShare(budget: Int) -> Int { max(0, budget) / 2 }
+
+  /// Variant A (S1): the usable own read relays by the number of follows whose usable route names them, most first,
+  /// ties by URL, at most `ownRelayShare` of them.
+  static func ownRelaysForOutbox(_ request: OutboxRequest, follows: [PublicKey]) -> [RelayURL] {
+    let usable = usableRelays(request)
+    let own = Set(request.ownReadRelays).filter { !request.cannotServe.contains($0) }
+    var cover: [RelayURL: Int] = [:]
+    for author in follows {
+      for relay in usable[author] ?? [] where own.contains(relay) { cover[relay, default: 0] += 1 }
+    }
+    let ranked = own.sorted { lhs, rhs in
+      cover[lhs, default: 0] != cover[rhs, default: 0] ? cover[lhs, default: 0] > cover[rhs, default: 0] : lhs < rhs
+    }
+    return Array(ranked.prefix(ownRelayShare(budget: request.budget)))
   }
 
   static func uniqueKeys(_ keys: [PublicKey]) -> [PublicKey] {

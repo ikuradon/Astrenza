@@ -63,11 +63,71 @@ struct OutboxPlannerTests {
       OutboxRequest(
         follows: Array(Self.authors[0..<3]), routes: Self.routes(table), ownReadRelays: [Self.relay(9), Self.relay(8)],
         budget: 3))
-    // The own relays come first (by URL); the last slot brings author 1 its first relay, not author 0 a second one.
-    #expect(plan.relays == [Self.relay(8), Self.relay(9), Self.relay(1)])
-    #expect(plan.authorsByRelay[Self.relay(8)] == [])
+    // Half of 3 is 1: the own relay that covers a follow (9) is taken, the other (8) is left out; the outbox cover gets
+    // the other two slots and brings authors 1 and 2 their first relay, not author 0 a second one.
+    #expect(plan.relays == [Self.relay(9), Self.relay(1), Self.relay(2)])
+    #expect(plan.authorsByRelay[Self.relay(8)] == nil)
     #expect(plan.relaysByAuthor[Self.authors[0]] == [Self.relay(9)])
-    #expect(plan.unrouted == [Self.authors[2]: .outsideBudget])
+    #expect(plan.unrouted.isEmpty)
+  }
+
+  /// Variant A (owner decision 2026-12-08, S1): own read relays take at most floor(budget / 2) slots.
+  @Test(arguments: [(8, 6, 4), (20, 12, 10), (20, 30, 10), (7, 5, 3), (1, 3, 0)])
+  func ownReadRelaysAreCappedAtHalfTheBudget(budget: Int, own: Int, expected: Int) {
+    let ownRelays = (0..<own).map { Self.relay(200 + $0) }
+    let table = Dictionary(uniqueKeysWithValues: (0..<30).map { ($0, [$0]) })
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<30]), routes: Self.routes(table), ownReadRelays: ownRelays, budget: budget,
+        socketCap: 40))
+    #expect(plan.relays.filter(ownRelays.contains).count == expected)
+    #expect(Array(plan.relays.prefix(expected)) == Array(ownRelays.sorted().prefix(expected)), "no cover: by URL")
+    #expect(plan.relays.count == budget, "the outbox cover gets the rest")
+  }
+
+  @Test func theOwnReadRelaysThatCoverTheMostFollowsComeFirst() {
+    // Relay 13 covers three follows, 11 and 12 two each (a tie, by URL), 10 one, 14 none.
+    let table = [0: [13, 11, 12], 1: [13, 11], 2: [13, 12], 3: [10], 4: [5]]
+    let own = [10, 11, 12, 13, 14].map(Self.relay)
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(follows: Array(Self.authors[0..<5]), routes: Self.routes(table), ownReadRelays: own, budget: 6))
+    #expect(Array(plan.relays.prefix(3)) == [Self.relay(13), Self.relay(11), Self.relay(12)])
+    // The outbox cover then brings authors 3 and 4 their first relay (10 is chosen as an outbox relay, not as own).
+    #expect(Set(plan.relays.dropFirst(3)) == [Self.relay(10), Self.relay(5)])
+    #expect(!plan.relays.contains(Self.relay(14)))
+    #expect(plan.unrouted.isEmpty)
+  }
+
+  @Test func fewerOwnReadRelaysThanHalfLeaveTheRestToTheOutboxCover() {
+    let table = Dictionary(uniqueKeysWithValues: (0..<12).map { ($0, [$0]) })
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<12]), routes: Self.routes(table), ownReadRelays: [Self.relay(99)], budget: 8))
+    #expect(plan.relays.first == Self.relay(99))
+    #expect(plan.relays.count == 8)
+    #expect(plan.covered == 7, "seven outbox relays, one author each")
+  }
+
+  @Test func ownRelaysModeIsNotCappedAtHalf() {
+    let own = (0..<6).map { Self.relay(300 + $0) }
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<3]), routes: Self.routes([0: [1], 1: [2], 2: [300]]), ownReadRelays: own,
+        budget: 8, mode: .ownRelays))
+    #expect(plan.relays == own)
+    #expect(plan.relaysByAuthor[Self.authors[0]] == own)
+  }
+
+  @Test func ownReadRelaysRespectTheSocketCap() {
+    let own = (0..<6).map { Self.relay(400 + $0) }
+    let reserved: Set<RelayURL> = [Self.relay(500), Self.relay(501)]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<4]), routes: Self.routes([0: [0], 1: [1], 2: [2], 3: [3]]),
+        ownReadRelays: own, budget: 20, socketCap: 5, reservedSockets: reserved))
+    // Three new sockets fit beside the two held: all three go to own relays (half of 20 is 10).
+    #expect(plan.relays == Array(own.prefix(3)))
+    #expect(Set(plan.relays).union(reserved).count == 5)
   }
 
   @Test func theSocketCapCountsSocketsHeldForDiscovery() {
@@ -152,6 +212,19 @@ struct OutboxPlannerTests {
       }
     }
     #expect(plan.covered == request.follows.count - plan.unrouted.count)
+    // Variant A: the own read relays chosen as own take at most half the budget; any other own relay in the plan was
+    // chosen by the cover and reads at least one author.
+    let share = OutboxPlanner.ownRelayShare(budget: request.budget)
+    let ownPicked = OutboxPlanner.ownRelaysForOutbox(request, follows: request.follows)
+    #expect(ownPicked.count <= share, "seed \(seed)")
+    let ownOnly = plan.relays.filter { (plan.authorsByRelay[$0] ?? []).isEmpty }
+    #expect(ownOnly.count <= share, "seed \(seed): \(ownOnly.count) own relays without authors")
+    let taken = ownPicked.filter(plan.relays.contains)
+    #expect(taken == Array(ownPicked.prefix(taken.count)), "seed \(seed)")
+    #expect(Array(plan.relays.prefix(taken.count)) == taken, "seed \(seed): the own relays come first")
+    for relay in plan.relays where request.ownReadRelays.contains(relay) && !ownPicked.contains(relay) {
+      #expect(!(plan.authorsByRelay[relay] ?? []).isEmpty, "seed \(seed): own relay \(relay) beyond the share")
+    }
   }
 
   @Test func burstOrderReachesTheMostAuthorsFirst() {
