@@ -148,6 +148,25 @@ struct SyncSettingsTests {
   }
 
   /// A setting added in a later version is absent from what an older version saved: it reads as its default.
+  /// R7: automatic by default, on while the path is constrained or expensive; on and off by hand ignore the path.
+  @Test func mobileDataModeFollowsThePathOnlyWhenAutomatic() throws {
+    var settings = SyncSettings()
+    #expect(settings.mobileDataMode == .automatic && !settings.mobileData)
+    #expect(!settings.mobileData(constrained: false, expensive: false))
+    #expect(settings.mobileData(constrained: true, expensive: false))
+    #expect(settings.mobileData(constrained: false, expensive: true))
+    settings.mobileDataMode = .off
+    #expect(!settings.mobileData(constrained: true, expensive: true))
+    settings.mobileDataMode = .on
+    #expect(settings.mobileData(constrained: false, expensive: false) && settings.syncConfig.mobileData)
+    let store = try GRDBStore()
+    try store.save(settings, account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
+    // The earlier flag form still reads.
+    try store.saveAccountSettings(Data(#"{"mobileData":true}"#.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
+  }
+
   @Test func aMissingFieldReadsAsItsDefault() throws {
     let store = try GRDBStore()
     try store.saveAccountSettings(Data(#"{"outboxBudget":10}"#.utf8), name: "sync", account: Self.account)
