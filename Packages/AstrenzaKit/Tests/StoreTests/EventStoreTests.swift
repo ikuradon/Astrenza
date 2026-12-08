@@ -154,17 +154,17 @@ struct EventStoreTests {
     #expect(try store.events(matching: Filter(tagValues: ["p": ["x"]])).isEmpty)
   }
 
-  /// The indexes the timeline's queries need are used (author and kind, tag, time order).
+  /// The indexes the timeline's queries need are used by the SQL `events(matching:)` runs (author and kind, kind, tag,
+  /// time order).
   @Test func queriesUseTheIndexes() throws {
     let store = try GRDBStore()
     func plan(_ filter: Filter) throws -> String {
-      let condition = try FilterSQL(filter)
-      let sql =
-        "EXPLAIN QUERY PLAN SELECT raw_json FROM event WHERE \(condition.whereClause)"
-        + " ORDER BY created_at DESC, id ASC LIMIT 20"
+      var limited = filter
+      limited.limit = 20
+      let query = try GRDBStore.query(limited)
       return try store.database.read { db in
-        try Row.fetchAll(db, sql: sql, arguments: condition.arguments).map { $0["detail"] as String }
-          .joined(separator: "\n")
+        try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + query.sql, arguments: query.arguments)
+          .map { $0["detail"] as String }.joined(separator: "\n")
       }
     }
     let author = Synthetic.authors[0].publicKey
@@ -172,5 +172,8 @@ struct EventStoreTests {
     #expect(try plan(Filter(kinds: [7])).contains("event_by_kind"))
     #expect(try plan(Filter(tagValues: ["e": ["x"]])).contains("event_tag_by_value"))
     #expect(try plan(Filter(since: 10)).contains("event_by_time"))
+    // event_by_time is in the order events(matching:) lists (created_at DESC, id ASC): no sort step for a time range.
+    #expect(try !plan(Filter(since: 10)).contains("TEMP B-TREE"))
+    #expect(try !plan(Filter()).contains("TEMP B-TREE"))
   }
 }

@@ -11,6 +11,19 @@ extension GRDBStore: EventStore {
   }
 
   public func events(matching filter: Filter) throws -> [Event] {
+    let query = try Self.query(filter)
+    return try database.read { db in
+      try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
+    }
+  }
+
+  /// The SQL `events(matching:)` runs for a filter (the index test reads its plan).
+  struct EventQuery {
+    let sql: String
+    let arguments: StatementArguments
+  }
+
+  static func query(_ filter: Filter) throws -> EventQuery {
     let condition = try FilterSQL(filter)
     var sql = "SELECT raw_json FROM event WHERE \(condition.whereClause) ORDER BY created_at DESC, id ASC"
     var arguments = condition.arguments
@@ -18,9 +31,7 @@ extension GRDBStore: EventStore {
       sql += " LIMIT ?"
       arguments += [limit]
     }
-    return try database.read { db in
-      try Data.fetchAll(db, sql: sql, arguments: arguments).map(Self.decode)
-    }
+    return EventQuery(sql: sql, arguments: arguments)
   }
 
   public func event(id: EventID) throws -> Event? {
