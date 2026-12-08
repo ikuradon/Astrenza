@@ -113,6 +113,42 @@ struct SyncShellStopTests {
     await bed.sync.stop()
     #expect(await bed.sync.pool.sessionKeys.isEmpty)
   }
+
+  /// `stop()` comes while a session open is in flight (the pool awaits the relay's persisted limits): the open that
+  /// completes after it is closed again, and no session stays.
+  @Test func stopDuringASessionOpenLeavesNoSession() async throws {
+    let clock = ManualMonotonicClock()
+    let network = RelayNetwork()
+    let discovery = Fix.accountEvents(follows: [Fix.authors[0]]) + [Fix.relayList(Fix.authors[0], write: [Fix.relayA])]
+    for relay in [Fix.relay(Fix.bootA, discovery), Fix.relay(Fix.bootB), Fix.relay(Fix.own), Fix.relay(Fix.relayA)] {
+      network.add(relay)
+    }
+    let transport = FakeTransport()
+    let gate = GatedLimits()
+    let environment = SyncEnvironment(
+      transport: transport, informationFetcher: FakeInformationFetcher(), timerHost: ManualTimerHost(clock: clock),
+      monotonicClock: clock, wallClock: ManualWallClock(following: clock, unixMillisecondsAtZero: Fix.now * 1000),
+      store: try GRDBStore(), nip05: FakeNIP05Resolver(), learnedLimits: gate)
+    let sync = Sync(account: Fix.account.publicKey, settings: Fix.settings, environment: environment)
+    await sync.discover()
+    for _ in 0..<100 {
+      await sync.drain()
+      let deliveries = network.handleNewActions(transport.actions)
+      if deliveries.isEmpty { break }
+      let sockets = transport.connections
+      for case .event(let socket, let event) in deliveries { await sockets[socket].deliver(event) }
+    }
+    #expect(await sync.discoveryResult != nil)
+    await gate.arm()
+    let starting = Task { await sync.startHome() }
+    while await gate.holding == 0 { await Task.yield() }
+    await sync.stop()
+    await gate.release()
+    await starting.value
+    await sync.pool.drain()
+    #expect(await sync.pool.sessionKeys.isEmpty)
+    #expect(await sync.sessions.isEmpty)
+  }
 }
 
 /// A NIP-05 resolver whose lookups hang until cancelled; it counts the lookups asked.
@@ -126,4 +162,27 @@ final class SlowNIP05Resolver: NIP05Resolving {
     try? await Task.sleep(for: .seconds(30))
     throw .nameNotFound
   }
+}
+
+/// Learned limits whose `load` is held while armed, so a test can call `stop()` while a session open is in flight.
+actor GatedLimits: LearnedLimitsPersistence {
+  private var armed = false
+  private var held: [CheckedContinuation<Void, Never>] = []
+
+  var holding: Int { held.count }
+
+  func arm() { armed = true }
+
+  func release() {
+    armed = false
+    for continuation in held { continuation.resume() }
+    held = []
+  }
+
+  func load(relay: RelayURL) async -> PersistedLearnedLimits? {
+    if armed { await withCheckedContinuation { held.append($0) } }
+    return nil
+  }
+
+  func save(_ limits: PersistedLearnedLimits, relay: RelayURL) async {}
 }

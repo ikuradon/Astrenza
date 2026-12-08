@@ -346,6 +346,11 @@ extension Sync {
     guard !stopped else { return false }
     if sessions[relay] != nil, await pool.hasSession(key(relay)) { return true }
     let key = await pool.openSession(relay: relay, account: account, role: role)
+    if stopped {
+      // `stop()` came while the open was in flight and could not see this session: close it again.
+      await pool.closeSession(key)
+      return false
+    }
     guard await pool.hasSession(key) else {
       updateRelay(relay) { $0.sessionRefused = true }
       return false
