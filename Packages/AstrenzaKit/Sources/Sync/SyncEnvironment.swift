@@ -76,22 +76,64 @@ actor StoreWriter: PoolEventStore {
     _ = try store.insert(events, from: relay)
   }
 
-  /// What one retention slot did.
+  /// What one retention slot did. Eviction committed; the sweep and the read back may have failed in part.
   struct RetentionOutcome: Sendable {
     let report: RetentionReport
-    let swept: Int
+    /// Relay records swept, or why the sweep failed.
+    let swept: Result<Int, StoreFailure>
+    /// The coverage as eviction left it, read back relay by relay: a relay that could not be read has none.
     let coverage: CoverageSnapshot
+    /// The relays whose coverage could not be read back, and why.
+    let unreadable: [RelayURL: String]
+  }
+
+  struct StoreFailure: Error, Hashable {
+    let description: String
   }
 
   /// One retention slot: eviction (coverage shrinks with it), the `event_seen` compaction sweep, and the coverage read
-  /// back as retention left it, with no write in between.
+  /// back as retention left it, with no write in between. Throws only when eviction failed, which is one transaction:
+  /// then nothing changed. Once eviction committed, a failing sweep or an unreadable relay is part of the outcome and
+  /// never makes the caller fall back to the coverage from before the eviction.
   func runRetention(
     _ policy: RetentionPolicy, account: PublicKey, relays: [RelayURL], kinds: [Int]
   ) throws -> RetentionOutcome {
     let report = try store.evict(policy)
-    let swept = try store.compactSeenRecords()
-    let coverage = try CoverageSnapshot.load(from: store, account: account, relays: relays, kinds: kinds)
-    return RetentionOutcome(report: report, swept: swept, coverage: coverage)
+    let swept: Result<Int, StoreFailure>
+    do {
+      swept = .success(try store.compactSeenRecords())
+    } catch {
+      swept = .failure(StoreFailure(description: "\(error)"))
+    }
+    let (coverage, unreadable) = CoverageSnapshot.loadEachRelay(
+      from: store, account: account, relays: relays, kinds: kinds)
+    return RetentionOutcome(report: report, swept: swept, coverage: coverage, unreadable: unreadable)
+  }
+}
+
+extension CoverageSnapshot {
+  /// The stored coverage of the relays, read relay by relay: a relay whose coverage cannot be read (a stored shape that
+  /// does not decode) gets none, which only fetches more, and is returned with the reason.
+  static func loadEachRelay(
+    from store: GRDBStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
+  ) -> (CoverageSnapshot, unreadable: [RelayURL: String]) {
+    var snapshot = CoverageSnapshot(kinds: kinds)
+    var unreadable: [RelayURL: String] = [:]
+    for relay in Set(relays).sorted() {
+      do {
+        let loaded = try CoverageSnapshot.load(from: store, account: account, relays: [relay], kinds: kinds)
+        for (author, ranges) in loaded.ranges[relay] ?? [:] {
+          let shape = Filter(authors: [author], kinds: kinds).shape
+          for range in ranges {
+            snapshot.record(
+              CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+          }
+        }
+      } catch {
+        unreadable[relay] = "\(error)"
+      }
+    }
+    return (snapshot, unreadable)
   }
 }
 

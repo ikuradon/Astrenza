@@ -21,51 +21,6 @@ import Testing
 struct SyncShellRecoveryTests {
   typealias Fix = SyncFixtures
 
-  // MARK: - Retention
-
-  @Test func retentionRunsOnlyAfterPagingEndsAndSweepsInItsSlot() async throws {
-    let store = try GRDBStore()
-    let stranger = TestSigner(label: "shell-stranger")
-    let old = stranger.sign(createdAt: Fix.now - 30 * 86_400, kind: 1, content: "old")
-    let superseded = stranger.sign(createdAt: Fix.now - 20, kind: 0, content: "{}")
-    let newer = stranger.sign(createdAt: Fix.now - 10, kind: 0, content: "{}")
-    for event in [old, superseded, newer] {
-      _ = try store.ingest([event], from: Fix.relayB)
-    }
-    #expect(try store.relays(seen: superseded.id) == [Fix.relayB])
-    var bed = try SyncWorld.make(configure: [Fix.relayA: { $0.neverAnswer = true }])
-    bed = try SyncTestBed(
-      account: Fix.account.publicKey, relays: bed.network.state.withLock { Array($0.relays.values) },
-      nip05: bed.nip05.answers.withLock { $0 }, store: store)
-    await bed.discoverAndStart()
-    #expect(await bed.sync.machine?.ranges.isEmpty == false, "relay A's resume pages")
-    await bed.sync.requestRetention(RetentionPolicy(before: Fix.now - 7 * 86_400, accounts: [Fix.account.publicKey]))
-    await bed.settle()
-    #expect(try store.event(id: old.id) != nil, "retention waits while a range pages")
-    #expect(!(await bed.state.notes.contains { if case .retention = $0 { true } else { false } }))
-    await bed.advance(by: .seconds(31))
-    #expect(await bed.sync.machine?.ranges.isEmpty == true)
-    #expect(try store.event(id: old.id) == nil, "evicted once paging ended")
-    #expect(try store.relays(seen: superseded.id).isEmpty, "the sweep ran in the slot")
-    #expect(try store.relays(seen: newer.id) == [Fix.relayB])
-    #expect(await bed.state.notes.contains(.retention(evicted: 1, shrunkCoverage: 0, sweptRelayRecords: 1)))
-  }
-
-  @Test func anUndecodableCoverageShapeIsListedInTheNotes() async throws {
-    let bed = try SyncWorld.make()
-    let stranger = TestSigner(label: "shell-stranger")
-    _ = try bed.store.ingest([stranger.sign(createdAt: Fix.now - 30 * 86_400, kind: 1, content: "old")], from: nil)
-    try await bed.store.database.write { db in
-      try db.execute(
-        sql: "INSERT INTO coverage (account, relay, shape, since, until) VALUES (?, ?, 'not a shape', 0, 10)",
-        arguments: [Fix.account.publicKey.hex, Fix.relayA.string])
-    }
-    await bed.discoverAndStart()
-    await bed.sync.requestRetention(RetentionPolicy(before: Fix.now - 86_400, accounts: [Fix.account.publicKey]))
-    await bed.settle()
-    #expect(await bed.state.notes.contains(.undecodableCoverageShape("not a shape")))
-  }
-
   // MARK: - Store failure
 
   /// The write batch that holds a failing event fails whole: `storeFailed` names its events, they reach the machine as

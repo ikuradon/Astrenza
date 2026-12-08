@@ -25,22 +25,16 @@ extension Sync {
   /// The stored coverage of the relays, relay by relay: a relay whose coverage cannot be read (a stored shape that does
   /// not decode) starts with none, which only fetches more, and is noted.
   func loadCoverage(_ relays: [RelayURL], kinds: [Int]) -> CoverageSnapshot {
-    var snapshot = CoverageSnapshot(kinds: kinds)
-    for relay in relays {
-      do {
-        let loaded = try CoverageSnapshot.load(from: store, account: account, relays: [relay], kinds: kinds)
-        for (author, ranges) in loaded.ranges[relay] ?? [:] {
-          let shape = Filter(authors: [author], kinds: kinds).shape
-          for range in ranges {
-            snapshot.record(
-              CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
-          }
-        }
-      } catch {
-        note(.coverageStoreFailed("\(relay): \(error)"))
-      }
-    }
+    let (snapshot, unreadable) = CoverageSnapshot.loadEachRelay(
+      from: store, account: account, relays: relays, kinds: kinds)
+    noteUnreadable(unreadable)
     return snapshot
+  }
+
+  private func noteUnreadable(_ unreadable: [RelayURL: String]) {
+    for (relay, error) in unreadable.sorted(by: { $0.key < $1.key }) {
+      note(.coverageStoreFailed("\(relay): \(error)"))
+    }
   }
 
   func feedSync(_ input: SyncInput) async {
@@ -153,25 +147,35 @@ extension Sync {
   // MARK: - Retention
 
   /// The retention slot: eviction under the requested policy, the `event_seen` sweep and the coverage read back, in one
-  /// call of the store writer (no event batch is written meanwhile), then `retentionFinished`.
+  /// call of the store writer (no event batch is written meanwhile), then `retentionFinished`. Once eviction committed,
+  /// the machine always gets the coverage read back (a relay that could not be read gets none) and the eviction's
+  /// undecodable shapes, also when the sweep failed.
   private func runRetention() async {
     guard let machine else { return }
     let policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [account])
     let relays = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays).union(machine.plan.relays)
+    let outcome: StoreWriter.RetentionOutcome
     do {
-      let outcome = try await writer.runRetention(
+      outcome = try await writer.runRetention(
         policy, account: account, relays: relays.sorted(), kinds: machine.config.kinds)
-      note(
-        .retention(
-          evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage,
-          sweptRelayRecords: outcome.swept))
-      inbox.append(
-        .sync(.retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage)))
     } catch {
       note(.retentionFailed("\(error)"))
-      // Nothing changed for certain; the machine goes on with the coverage it holds.
+      // Eviction is one transaction and it failed: nothing changed, and the machine keeps the coverage it holds.
       inbox.append(.sync(.retentionFinished(undecodableShapes: [], coverage: machine.coverage)))
+      return
     }
+    var swept = 0
+    switch outcome.swept {
+    case .success(let count): swept = count
+    case .failure(let failure): note(.retentionFailed("event_seen sweep: \(failure.description)"))
+    }
+    note(
+      .retention(
+        evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage,
+        sweptRelayRecords: swept))
+    noteUnreadable(outcome.unreadable)
+    inbox.append(
+      .sync(.retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage)))
   }
 
   // MARK: - Pool output
