@@ -105,31 +105,61 @@ public protocol ApplicationLifecycleSource: Sendable {
   func foregroundChanges() -> AsyncStream<Bool>
 }
 
+/// Foreground and background changes from two notifications, in the order they were posted (M2b-3 review R4): both
+/// observers run on the main queue and yield synchronously into one stream, so a background followed by a foreground
+/// is never reordered, and nothing posted after `foregroundChanges()` returns is lost (the stream buffers it). The
+/// observers are removed when the stream ends.
+public struct NotificationLifecycleSource: ApplicationLifecycleSource {
+  let center: NotificationCenter
+  let background: Notification.Name
+  let foreground: Notification.Name
+
+  public init(center: NotificationCenter = .default, background: Notification.Name, foreground: Notification.Name) {
+    self.center = center
+    self.background = background
+    self.foreground = foreground
+  }
+
+  public func foregroundChanges() -> AsyncStream<Bool> {
+    AsyncStream { continuation in
+      let observers = Observers(
+        center: center,
+        tokens: [
+          center.addObserver(forName: background, object: nil, queue: .main) { _ in continuation.yield(false) },
+          center.addObserver(forName: foreground, object: nil, queue: .main) { _ in continuation.yield(true) },
+        ])
+      continuation.onTermination = { _ in observers.remove() }
+    }
+  }
+
+  /// The observer tokens, removed once when the stream ends.
+  private final class Observers: @unchecked Sendable {
+    let center: NotificationCenter
+    let tokens: [any NSObjectProtocol]
+
+    init(center: NotificationCenter, tokens: [any NSObjectProtocol]) {
+      self.center = center
+      self.tokens = tokens
+    }
+
+    func remove() {
+      for token in tokens { center.removeObserver(token) }
+    }
+  }
+}
+
 #if canImport(UIKit)
   import UIKit
 
-  /// `UIApplication` background and foreground notifications.
+  /// `UIApplication` background and foreground notifications, in posting order.
   public struct SystemApplicationLifecycleSource: ApplicationLifecycleSource {
     public init() {}
 
     public func foregroundChanges() -> AsyncStream<Bool> {
-      AsyncStream { continuation in
-        let center = NotificationCenter.default
-        let background = Task {
-          for await _ in center.notifications(named: UIApplication.didEnterBackgroundNotification) {
-            continuation.yield(false)
-          }
-        }
-        let foreground = Task {
-          for await _ in center.notifications(named: UIApplication.willEnterForegroundNotification) {
-            continuation.yield(true)
-          }
-        }
-        continuation.onTermination = { _ in
-          background.cancel()
-          foreground.cancel()
-        }
-      }
+      NotificationLifecycleSource(
+        background: UIApplication.didEnterBackgroundNotification,
+        foreground: UIApplication.willEnterForegroundNotification
+      ).foregroundChanges()
     }
   }
 #endif
