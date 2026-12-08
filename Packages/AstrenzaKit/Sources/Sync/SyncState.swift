@@ -1,0 +1,152 @@
+import NostrKit
+import RelayCore
+import RelayPool
+import SyncCore
+
+/// What the sync shows the app (M2b-5c builds the entry, settings and relay diagnostics screens on it): discovery
+/// progress and result, the plan, per-relay status, diagnostics and gaps. A value: the shell publishes a new one after
+/// each batch of work (`Sync.states()`, `SyncObserver`).
+public struct SyncState: Hashable, Sendable {
+  public var discovery = DiscoveryState()
+  /// The outbox plan, once the home sync started.
+  public var plan: PlanSummary?
+  public var relays: [RelayURL: RelayDiagnostics] = [:]
+  /// The gap rows of the home timeline (UX-3) from where the timeline starts to now, merged. The time since a relay's
+  /// last resume counts as covered while its live stream runs on an open connection (`Sync.gaps`).
+  public var gaps: [ClosedRange<Int64>] = []
+  /// Followed authors with at least one gap.
+  public var authorsWithGaps = 0
+  /// Notes for relay diagnostics that belong to no one relay (newest last, bounded).
+  public var notes: [SyncNote] = []
+  /// Why paging is held, while it is.
+  public var paused: PauseReason?
+  /// Most relays fail at once: the cause is probably our network.
+  public var outage = false
+
+  public init() {}
+
+  /// Notes kept at most.
+  public static let noteLimit = 50
+}
+
+/// Discovery of the read-only account (the entry screen).
+public struct DiscoveryState: Hashable, Sendable {
+  public enum Phase: Hashable, Sendable {
+    case idle
+    case running(DiscoveryMachine.Phase)
+    case finished
+  }
+
+  public var phase = Phase.idle
+  /// Set when discovery finished.
+  public var account: AccountSummary?
+
+  public init() {}
+}
+
+/// What the entry screen shows once the account is found: name, avatar and follow count (decision 0002, UX decisions).
+public struct AccountSummary: Hashable, Sendable {
+  public let publicKey: PublicKey
+  /// The display name, else the name, of the newest kind 0.
+  public let name: String?
+  /// The avatar URL as the profile writes it (not fetched here).
+  public let pictureURL: String?
+  public let nip05: String?
+  public let followCount: Int
+  public let ownReadRelays: [RelayURL]
+  /// How many follows got their route from each source.
+  public let routeSources: [RouteSource: Int]
+
+  public init(_ result: DiscoveryResult) {
+    publicKey = result.account
+    let metadata = result.profile.flatMap(ProfileMetadata.init(event:))
+    name = metadata?.shownName
+    pictureURL = metadata?.picture
+    nip05 = metadata?.nip05
+    followCount = result.follows.count
+    ownReadRelays = result.ownReadRelays
+    routeSources = Dictionary(grouping: result.routes.values, by: \.source).mapValues(\.count)
+  }
+}
+
+/// The outbox plan for relay diagnostics (S1: the share of follows covered; R8/R9: authors left out, with why).
+public struct PlanSummary: Hashable, Sendable {
+  public let relays: [RelayURL]
+  public let follows: Int
+  public let covered: Int
+  public let coveredShare: Double
+  /// Followed authors without a relay in the plan, by reason (listed, not shown as gaps).
+  public let unrouted: [UnroutedReason: [PublicKey]]
+  /// How many follows got their route from each source.
+  public let routeSources: [RouteSource: Int]
+  public let mode: ReadMode
+
+  public init(_ plan: OutboxPlan, routes: [PublicKey: AuthorRoute]) {
+    relays = plan.relays
+    follows = plan.follows.count
+    covered = plan.covered
+    coveredShare = plan.coveredShare
+    unrouted = Dictionary(grouping: plan.unrouted.keys.sorted(), by: { plan.unrouted[$0] ?? .noRoute })
+    routeSources = Dictionary(grouping: plan.follows.compactMap { routes[$0] }, by: \.source).mapValues(\.count)
+    mode = plan.mode
+  }
+}
+
+/// One relay as relay diagnostics shows it.
+public struct RelayDiagnostics: Hashable, Sendable {
+  /// Why the account holds a session there (nil when it holds none).
+  public var role: RelayRole?
+  public var link: RelayStatus.Link?
+  public var authQuestionOpen = false
+  /// Authors the plan reads from this relay.
+  public var authors = 0
+  public var liveSince: Int64?
+  /// The results of the relay's latest resume, one per resume group (decision 0002, M2b-5b diagnostics line: a resume
+  /// reports once per group, up to `resumeGroups` per relay, without the authors named; no one entry is the relay's
+  /// result).
+  public var resumeResults: [ResumeResult] = []
+  /// Ranges that stopped before they completed, newest last (bounded; also per group).
+  public var rangeStops: [RangeStopNote] = []
+  /// Why the relay cannot serve this account (AUTH without a signer, paid), while it cannot.
+  public var cannotServe: String?
+  /// Events received from it, and those the store did not write.
+  public var events = 0
+  public var unstored = 0
+  /// NOTICEs, CLOSED reasons and other relay diagnostics, newest last (bounded).
+  public var notices: [String] = []
+  public var health: ConnectionHealth?
+  /// The session limits refused a session here.
+  public var sessionRefused = false
+  /// Its NIP-11 document.
+  public var information = InformationState.notAsked
+
+  public init() {}
+
+  public static let listLimit = 16
+
+  public enum InformationState: Hashable, Sendable {
+    case notAsked
+    case read
+    case unreadable
+  }
+}
+
+/// A range that stopped, and the time range it covered.
+public struct RangeStopNote: Hashable, Sendable {
+  public let range: ClosedRange<Int64>
+  public let stop: RangeStop
+}
+
+/// A diagnostics note that belongs to no one relay.
+public enum SyncNote: Hashable, Sendable {
+  /// A stored coverage shape the store could not decode (decision 0002, M2b-4 review): its coverage was cut as if it
+  /// matched every evicted event.
+  case undecodableCoverageShape(String)
+  /// A store write failed: these events were not stored, and no coverage is recorded over them.
+  case storeFailed(RelayURL, events: Int, error: String)
+  /// Coverage could not be written or read.
+  case coverageStoreFailed(String)
+  /// Retention ran: events evicted, coverage entries shrunk, relay records swept.
+  case retention(evicted: Int, shrunkCoverage: Int, sweptRelayRecords: Int)
+  case retentionFailed(String)
+}

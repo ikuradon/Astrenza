@@ -1,0 +1,280 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import RelayPool
+import Store
+import StoreCore
+import SyncCore
+
+// The home sync: the sync machine's inputs from the pool, the app and the store, and its commands.
+extension Sync {
+  func beginHome() async {
+    guard let result = discoveryResult, machine == nil else { return }
+    var config = settings.syncConfig
+    adjustConfig(&config)
+    let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
+    let reserved = Set(sessions.filter { $0.value == .discovery }.keys)
+    let setup = SyncSetup(
+      account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
+      coverage: loadCoverage(relays.sorted(), kinds: config.kinds), reservedSockets: reserved)
+    machine = SyncMachine(config: config)
+    // The machine plans with every session's status it knows of.
+    await feedSync(.start(setup))
+  }
+
+  /// The stored coverage of the relays, relay by relay: a relay whose coverage cannot be read (a stored shape that does
+  /// not decode) starts with none, which only fetches more, and is noted.
+  func loadCoverage(_ relays: [RelayURL], kinds: [Int]) -> CoverageSnapshot {
+    var snapshot = CoverageSnapshot(kinds: kinds)
+    for relay in relays {
+      do {
+        let loaded = try CoverageSnapshot.load(from: store, account: account, relays: [relay], kinds: kinds)
+        for (author, ranges) in loaded.ranges[relay] ?? [:] {
+          let shape = Filter(authors: [author], kinds: kinds).shape
+          for range in ranges {
+            snapshot.record(
+              CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+          }
+        }
+      } catch {
+        note(.coverageStoreFailed("\(relay): \(error)"))
+      }
+    }
+    return snapshot
+  }
+
+  func feedSync(_ input: SyncInput) async {
+    guard var machine else { return }
+    let resumingBefore = resumingRelays(machine)
+    let commands = machine.handle(input, now: now, unixTime: unixNow)
+    self.machine = machine
+    // A relay that starts a resume round starts a new list of group results.
+    for relay in resumingRelays(machine).subtracting(resumingBefore) {
+      updateRelay(relay) { $0.resumeResults = [] }
+    }
+    state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
+    var dropped: [RelayURL] = []
+    for command in commands {
+      if case .report(.planned(let plan)) = command {
+        dropped += await planned(plan, machine: machine)
+      } else {
+        await executeSync(command, resumingBefore: resumingBefore)
+      }
+    }
+    // Sessions of relays the plan dropped close after their requests were cancelled.
+    for relay in dropped where !(self.machine?.plan.relays.contains(relay) ?? false) { await closeSession(relay) }
+  }
+
+  private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {
+    Set(machine.ranges.values.filter { $0.purpose == .resume }.map(\.relay))
+  }
+
+  /// A new plan: its diagnostics, and a session for each of its relays (the account's own read relays keep theirs
+  /// open, outbox ones connect on demand); returns the relays whose sessions it no longer needs.
+  private func planned(_ plan: OutboxPlan, machine: SyncMachine) async -> [RelayURL] {
+    state.plan = PlanSummary(plan, routes: machine.routes)
+    for relay in plan.relays {
+      updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count ?? 0 }
+      _ = await ensureSession(relay, role: sessions[relay] ?? role(of: relay))
+    }
+    let dropped = sessions.keys.filter { relay in
+      sessions[relay] != .discovery && !plan.relays.contains(relay)
+    }
+    for relay in dropped { updateRelay(relay) { $0.authors = 0 } }
+    return dropped.sorted()
+  }
+
+  private func role(of relay: RelayURL) -> RelayRole {
+    (machine?.ownReadRelays.contains(relay) ?? false) ? .own : .outbox
+  }
+
+  private func executeSync(_ command: SyncCommand, resumingBefore: Set<RelayURL>) async {
+    switch command {
+    case .submit(let relay, let spec):
+      guard await ensureSession(relay, role: sessions[relay] ?? role(of: relay)),
+        await pool.submit(spec, to: key(relay))
+      else {
+        // No session there (the session limits refused it): the request ends at once as refused.
+        let outcome = RequestOutcome(ends: spec.filters.map { _ in .refused("no session: session limit") })
+        inbox.append(.sync(.finished(relay, spec.id, outcome)))
+        return
+      }
+    case .cancel(let relay, let id): await pool.cancel(id, on: key(relay))
+    case .recordFilterShape(let relay, let shape):
+      recordCoverage { try store.recordFilterShape(shape, relay: relay, account: account) }
+    case .recordCompleted(let interval):
+      // Confirmed: the machine's coverage takes it only once written.
+      if recordCoverage({ try store.recordCompleted(interval, account: account) }) {
+        inbox.append(.sync(.coverageRecorded(interval)))
+      }
+    case .runRetention: await runRetention()
+    case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
+    case .cancelTimer(let timer): timers.cancel(.sync(timer))
+    case .report(let report): reported(report, resumingBefore: resumingBefore)
+    }
+  }
+
+  /// A coverage write; a failure is noted, and whether it succeeded returned.
+  @discardableResult private func recordCoverage(_ write: () throws -> Void) -> Bool {
+    do {
+      try write()
+      return true
+    } catch {
+      note(.coverageStoreFailed("\(error)"))
+      return false
+    }
+  }
+
+  private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>) {
+    switch report {
+    case .planned: break
+    case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
+    case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
+    case .resumed(let relay, let result):
+      // A resume that had nothing to page reports once, outside any round.
+      let newRound = !resumingBefore.contains(relay) && !(machine.map(resumingRelays)?.contains(relay) ?? false)
+      updateRelay(relay) { diagnostics in
+        if newRound { diagnostics.resumeResults = [] }
+        diagnostics.resumeResults.append(result)
+      }
+    case .rangeStopped(let relay, let range, let stop):
+      updateRelay(relay) { diagnostics in
+        diagnostics.rangeStops.append(RangeStopNote(range: range, stop: stop))
+        diagnostics.rangeStops = Array(diagnostics.rangeStops.suffix(RelayDiagnostics.listLimit))
+      }
+    case .coverageCut, .liveUnstored: break
+    case .paused: break  // `state.paused` follows the machine's path and lifecycle.
+    case .routeCannotServe(let relay, let reason): updateRelay(relay) { $0.cannotServe = reason }
+    case .undecodableCoverageShape(let shape): note(.undecodableCoverageShape(shape))
+    }
+  }
+
+  // MARK: - Retention
+
+  /// The retention slot: eviction under the requested policy, the `event_seen` sweep and the coverage read back, in one
+  /// call of the store writer (no event batch is written meanwhile), then `retentionFinished`.
+  private func runRetention() async {
+    guard let machine else { return }
+    let policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [account])
+    let relays = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays).union(machine.plan.relays)
+    do {
+      let outcome = try await writer.runRetention(
+        policy, account: account, relays: relays.sorted(), kinds: machine.config.kinds)
+      note(
+        .retention(
+          evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage,
+          sweptRelayRecords: outcome.swept))
+      inbox.append(
+        .sync(.retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage)))
+    } catch {
+      note(.retentionFailed("\(error)"))
+      // Nothing changed for certain; the machine goes on with the coverage it holds.
+      inbox.append(.sync(.retentionFinished(undecodableShapes: [], coverage: machine.coverage)))
+    }
+  }
+
+  // MARK: - Pool output
+
+  func poolEvent(_ event: PoolEvent) async {
+    if let relay = event.relay(of: account) { record(event, relay: relay) }
+    switch event {
+    case .status(let key, let status) where key.account == account:
+      await feedSync(.relayStatus(key.relay, RelayStatus(status)))
+    case .events(let key, let id, let verified) where key.account == account:
+      await received(verified.map(\.event), id: id, relay: key.relay)
+    case .finished(let key, let id, let outcome) where key.account == account:
+      await finished(id, relay: key.relay, outcome: outcome)
+    case .routeCannotServe(let key, let reason) where key.account == account:
+      await feedSync(.routeCannotServe(key.relay, reason: reason))
+    case .authenticated(let key) where key.account == account,
+      .authAnswerRemembered(let key, .allow) where key.account == account:
+      await usable(key.relay)
+    case .storeFailed(let relay, let ids, let error):
+      unstored.formUnion(ids)
+      note(.storeFailed(relay, events: ids.count, error: error))
+    case .sessionClosed(let key) where key.account == account:
+      sessions[key.relay] = nil
+    case .outage(let value): state.outage = value
+    default: break
+    }
+  }
+
+  private func finished(_ id: RequestID, relay: RelayURL, outcome: RequestOutcome) async {
+    if id.isDiscovery {
+      await feedDiscovery(.finished(id))
+    } else {
+      await feedSync(.finished(relay, id, outcome))
+    }
+  }
+
+  /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
+  private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
+    guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
+    let failed = events.map(\.id).filter { unstored.remove($0) != nil }
+    updateRelay(relay) {
+      $0.events += events.count
+      $0.unstored += failed.count
+    }
+    await feedSync(.events(relay, id, events, unstored: failed))
+  }
+
+  /// A relay that could not serve the account authenticated, or the user allowed AUTH there: it is planned again.
+  private func usable(_ relay: RelayURL) async {
+    guard machine?.cannotServe[relay] != nil else { return }
+    updateRelay(relay) { $0.cannotServe = nil }
+    await feedSync(.routeUsable(relay))
+  }
+
+  /// Relay diagnostics from the pool's output.
+  private func record(_ event: PoolEvent, relay: RelayURL) {
+    switch event {
+    case .status(_, let status):
+      updateRelay(relay) {
+        $0.link = RelayStatus(status).link
+        $0.authQuestionOpen = status.authQuestionOpen
+      }
+    case .diagnostic(_, let diagnostic):
+      updateRelay(relay) { diagnostics in
+        diagnostics.notices.append("\(diagnostic)")
+        diagnostics.notices = Array(diagnostics.notices.suffix(RelayDiagnostics.listLimit))
+      }
+    case .health(_, let health): updateRelay(relay) { $0.health = health }
+    case .information(_, let document): updateRelay(relay) { $0.information = document == nil ? .unreadable : .read }
+    default: break
+    }
+  }
+}
+
+extension RelayStatus {
+  /// The sync machine's view of a pool session's status.
+  init(_ status: SessionStatus) {
+    let link: Link =
+      switch status.phase {
+      case .idle: .idle
+      case .connecting: .connecting
+      case .open: .open
+      case .waiting: .waiting
+      case .offline: .offline
+      case .background: .background
+      case .closedForGood: .closedForGood
+      }
+    self.init(link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned)
+  }
+}
+
+extension PoolEvent {
+  /// The relay this output is about, for the account's sessions (and NIP-11, which is per relay).
+  func relay(of account: PublicKey) -> RelayURL? {
+    switch self {
+    case .status(let key, _), .diagnostic(let key, _), .health(let key, _):
+      key.account == account ? key.relay : nil
+    case .information(let relay, _): relay
+    default: nil
+    }
+  }
+}
+
+extension RequestID {
+  /// The discovery machine numbers its requests `discovery-n`; the sync machine's never start so.
+  var isDiscovery: Bool { raw.hasPrefix("discovery-") }
+}
