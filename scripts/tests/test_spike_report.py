@@ -922,5 +922,158 @@ class StrictCandidateTests(unittest.TestCase):
                 self.assertEqual(report_module.main(arguments + paths), 1)
 
 
+
+# Late UIKit pan begin (decision 0002, gate tooling): the fixture's drag with its pan begun 7 frames late
+# (`lateDrag`, written by ReportRejudgeFixtureTests) as an earlier attempt of step 6.
+LATE_PAN_DELAY = 7
+
+
+def late_attempt():
+    """The late drag as the harness reports an inconclusive earlier attempt."""
+    dumped = copy.deepcopy(INTERACTIONS["lateDrag"])
+    samples = dumped["samples"]
+    return {"stepIndex": 6, "kind": "drag", "status": "inconclusive", "maxDeviation": 0, "sampleCount": len(samples),
+            "coveredFrames": len(samples), "expectedFrames": len(samples),
+            "travel": report_module.anchor_travel(samples), "failures": [],
+            "inconclusive": [f"seed 1 step 6 [drag] top anchor sample 6: latePanBegin(delayFrames: {LATE_PAN_DELAY}) "
+                             f"(inconclusive)"],
+            "delivered": True, "requirements": [], "attempts": [], "samples": samples,
+            "gesture": dumped["gesture"], "judgeInput": dumped["judgeInput"]}
+
+
+def pan_index(attempt):
+    frame = attempt["judgeInput"]["gesture"]["panBeganFrame"]
+    return next(index for index, entry in enumerate(attempt["samples"]) if entry["frame"] >= frame)
+
+
+def with_late_pan(reports, seed=0, change=None):
+    """`reports` with the late drag as an earlier attempt of seed `seed`'s step 6, changed by `change`."""
+    attempt = late_attempt()
+    if change:
+        change(attempt, reports[0]["seeds"][seed])
+    reports[0]["seeds"][seed]["phases"][6]["attempts"] = [attempt]
+    return reports
+
+
+def details(reports):
+    return report_module.strict_candidate_details(IMPL, SEEDS, reports, report_module.swift_rejudge(rejudge_path()))
+
+
+def cli(reports):
+    """The strict CLI on `reports`: (exit code, output)."""
+    output = io.StringIO()
+    with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(output):
+        paths = []
+        for index, report in enumerate(reports):
+            paths.append(os.path.join(directory, f"report{index}.json"))
+            with open(paths[-1], "w") as handle:
+                json.dump(report, handle)
+        code = report_module.main(strict_arguments() + paths)
+    return code, output.getvalue()
+
+
+class LatePanBeginTests(unittest.TestCase):
+    def assert_not_qualifying(self, change, text):
+        reports = with_late_pan(green(), change=change)
+        found, events = details(reports)
+        self.assertEqual(events, [], text)
+        self.assertTrue(any("late pan begin (7 frames) does not qualify" in problem and text in problem
+                            for problem in found), found)
+        self.assertEqual(cli(reports)[0], 1)
+
+    def test_fixture_is_a_late_pan_begin(self):
+        attempt = late_attempt()
+        self.assertGreater(pan_index(attempt), 3)
+        self.assertEqual(report_module.late_pan(attempt, []), (LATE_PAN_DELAY, []))
+
+    def test_correct_pan_is_unchanged(self):
+        found, events = details(green())
+        self.assertEqual((found, events), ([], []))
+        for kind in ("drag", "fling"):
+            self.assertIsNone(report_module.late_pan(INTERACTIONS[kind], []))
+
+    def test_one_qualifying_late_pan_is_counted_and_the_run_passes(self):
+        reports = with_late_pan(green())
+        found, events = details(reports)
+        self.assertEqual(found, [])
+        self.assertEqual(events, [{"seed": 1, "step": 6, "kind": "drag", "attempt": 1, "attempts": 2,
+                                   "delay": LATE_PAN_DELAY}])
+        code, output = cli(reports)
+        self.assertEqual(code, 0)
+        self.assertIn("late pan begins (inconclusive, max 1): 1", output)
+        self.assertIn("seed 1 step 6 [drag] attempt 1/2: pan began 7 frames late", output)
+
+    def test_two_qualifying_late_pans_fail_the_run(self):
+        reports = with_late_pan(with_late_pan(green()), seed=1)
+        found, events = details(reports)
+        self.assertEqual(len(events), 2)
+        self.assertEqual([problem for problem in found if "late pan begins in the run" in problem],
+                         ["2 late pan begins in the run, at most 1: seed 1 step 6 [drag] attempt 1/2: pan began 7 "
+                          "frames late, seed 2 step 6 [drag] attempt 1/2: pan began 7 frames late"])
+        self.assertEqual(cli(reports)[0], 1)
+
+    def test_late_pan_in_the_final_attempt_fails(self):
+        reports = green()
+        phase = reports[0]["seeds"][0]["phases"][6]
+        attempt = late_attempt()
+        for key in ("samples", "judgeInput", "gesture", "sampleCount", "coveredFrames", "expectedFrames", "travel"):
+            phase[key] = attempt[key]
+        found, events = details(reports)
+        self.assertEqual(len(events), 1)
+        self.assertTrue(any(problem.startswith("seed 1 step 6 [drag] judged again from its samples: inconclusive")
+                            for problem in found), found)
+
+    def test_batch_before_the_pan_fails(self):
+        def applied(attempt, _):
+            attempt["samples"][pan_index(attempt) - 2]["appliedRequests"] = [41]
+        self.assert_not_qualifying(applied, "a batch applied between the touch-down and the pan")
+        # The Swift re-judge agrees: the attempt is a failure, which is never repeated.
+        reports = with_late_pan(green(), change=applied)
+        self.assertTrue(any("attempt 1 judged again from its samples: failed" in problem
+                            for problem in details(reports)[0]))
+        def logged(attempt, seed):
+            seed["appliedMutations"].append({"batch": 7, "frame": attempt["samples"][2]["frame"], "step": 6,
+                                             "sample": 2, "inserted": [], "removed": [],
+                                             "heightChanges": {"e00099": 4}, "scroll": 0, "requests": []})
+        self.assert_not_qualifying(logged, "the workload log applied batches [7]")
+        def just_before(attempt, _):
+            attempt["judgeInput"]["commitsSinceChangeBeforeStart"] = 2
+        self.assert_not_qualifying(just_before, "a batch tagged 2 commits before the touch-down")
+
+    def test_row_moved_or_resized_before_the_pan_fails(self):
+        def moved(attempt, _):
+            attempt["samples"][pan_index(attempt) - 2]["rows"][-1]["minY"] += 5
+        self.assert_not_qualifying(moved, "a row moved or resized between the touch-down and the pan")
+        def resized(attempt, _):
+            for entry in attempt["samples"][pan_index(attempt):]:
+                entry["rows"][-1]["height"] += 4
+        self.assert_not_qualifying(resized, "a row height changed up to the pan's sample")
+
+    def test_late_frame_before_the_pan_fails(self):
+        def late(attempt, _):
+            for entry in attempt["samples"][pan_index(attempt) - 3:]:
+                entry["timestamp"] += 0.05
+        self.assert_not_qualifying(late, "a late or missing frame between the touch-down and the pan")
+
+    def test_touches_not_delivered_fails(self):
+        def lifted(attempt, _):
+            attempt["samples"][pan_index(attempt) - 2]["touching"] = False
+        self.assert_not_qualifying(lifted, "touches not delivered")
+
+    def test_content_not_following_fails(self):
+        def still(attempt, _):
+            first = attempt["samples"][0]
+            for entry in attempt["samples"]:
+                entry["topAnchor"] = copy.deepcopy(first["topAnchor"])
+                entry["rows"] = copy.deepcopy(first["rows"])
+        self.assert_not_qualifying(still, "the content never followed after the pan began")
+
+    def test_reported_late_pans(self):
+        report = with_late_pan(green())[0]
+        self.assertEqual(report_module.reported_late_pans(report),
+                         [{"seed": 1, "step": 6, "kind": "drag", "attempt": 1, "attempts": 2,
+                           "delay": LATE_PAN_DELAY}])
+
+
 if __name__ == "__main__":
     unittest.main()

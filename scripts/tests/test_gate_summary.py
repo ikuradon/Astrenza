@@ -1,6 +1,8 @@
 """The local gate's pull request summary (gate-summary.py) on the strict checker's fixture runs (run with
 `make test-scripts`)."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import tempfile
@@ -30,12 +32,20 @@ def write_run(directory, reports):
             json.dump(report, handle)
 
 
-def render(reports, steps=(("candidate", 0), ("strict", 0)), logs=None):
-    with tempfile.TemporaryDirectory() as directory:
+def render(reports, steps=(("candidate", 0), ("strict", 0)), logs=None, others=()):
+    """The summary of a run with the candidate `reports` and `others`, reports of another step (probe)."""
+    return render_with_late_pans(reports, steps, logs, others)[0]
+
+
+def render_with_late_pans(reports, steps=(("candidate", 0), ("strict", 0)), logs=None, others=()):
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as other:
         write_run(directory, reports)
-        return summary_module.summary(fixtures.IMPL, "1-2", directory, "abc123", "iPhone, iOS 27.3 simulator",
-                                      list(steps), log_directory=logs,
-                                      rejudge=fixtures.report_module.swift_rejudge(fixtures.rejudge_path()))
+        for index, report in enumerate(others):
+            with open(os.path.join(other, f"uitest-static-{index}.json"), "w") as handle:
+                json.dump(report, handle)
+        return summary_module.summary_and_late_pans(
+            fixtures.IMPL, "1-2", directory, "abc123", "iPhone, iOS 27.3 simulator", list(steps), [other],
+            log_directory=logs, rejudge=fixtures.report_module.swift_rejudge(fixtures.rejudge_path()))
 
 
 class GateSummaryTests(unittest.TestCase):
@@ -48,7 +58,39 @@ class GateSummaryTests(unittest.TestCase):
         self.assertIn("| 13 | relaunchRestore | n/a | 0 | 0 | 0 | 2 |", text)
         self.assertIn("| 13 | relaunchRestore (cold) | 0.200 | 2 | 0 | 0 | 0 |", text)
         self.assertIn("| candidate | pass |", text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 0", text)
         self.assertTrue(text.rstrip().endswith("None."))
+
+    def test_one_late_pan_begin_is_listed(self):
+        text, count = render_with_late_pans(fixtures.with_late_pan(fixtures.green()))
+        self.assertEqual(count, 1)
+        self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 1\n"
+                      "- candidate: seed 1 step 6 [drag] attempt 1/2: pan began 7 frames late\n", text)
+        self.assertNotIn("more than 1 late pan begin", text)
+
+    def test_a_second_late_pan_begin_in_another_step_fails_the_run(self):
+        """One in the candidate run (strict passes) and one the probe test's report states."""
+        probe_test = fixtures.with_late_pan(fixtures.green())[0]
+        text, count = render_with_late_pans(fixtures.with_late_pan(fixtures.green()), others=[probe_test])
+        self.assertEqual(count, 2)
+        self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 2", text)
+        self.assertIn("- uitest-static-0.json: seed 1 step 6 [drag] attempt 1/2: pan began 7 frames late", text)
+        self.assertIn("- **FAIL**: more than 1 late pan begin in the run", text)
+
+    def test_main_exits_non_zero_above_the_cap(self):
+        with tempfile.TemporaryDirectory() as candidate, tempfile.TemporaryDirectory() as other:
+            write_run(candidate, fixtures.with_late_pan(fixtures.green()))
+            arguments = ["--seeds", "1-2", "--candidate", candidate, "--rejudge", fixtures.rejudge_path()]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(summary_module.main(arguments + ["--reports", other]), 0)
+            with open(os.path.join(other, "uitest-static.json"), "w") as handle:
+                json.dump(fixtures.with_late_pan(fixtures.green())[0], handle)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(summary_module.main(arguments + ["--reports", other]), 1)
+            self.assertIn("Late pan begins (inconclusive, max 1): 2", output.getvalue())
 
     def test_failed_seed_and_missing_restore(self):
         reports = fixtures.green()

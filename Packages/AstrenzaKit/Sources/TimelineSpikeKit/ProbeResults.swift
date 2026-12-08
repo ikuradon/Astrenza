@@ -58,12 +58,17 @@ public enum ProbeFailureReason: Hashable, Sendable, Codable {
   /// Restore: a sample showed the timeline before the list reported its ruler, so the saved offset has
   /// no contemporaneous reference.
   case restoreRulerUnknown
+  /// Drag or fling: the content did not follow the finger only because the list's pan gesture recognizer
+  /// began `delayFrames` frames after the finger passed the pan hysteresis, with touches delivered, frames on
+  /// time, no batch and no row movement before it, and the content following from then on (`LatePanBegin`).
+  /// Otherwise that is `contentDidNotFollowFinger`. Capped at one per gate run by the strict checker.
+  case latePanBegin(delayFrames: Int)
 
   /// The phase could not be judged; it never passes and may be repeated.
   public var isInconclusive: Bool {
     switch self {
     case .handoffWithoutBridge, .unevaluableHitchWindow, .mutationOverlaps, .ambiguousStop, .unattributedHeightChange,
-      .unresolvedOnset, .touchGapBeforeLift, .gestureNotDelivered, .restoreRulerUnknown:
+      .unresolvedOnset, .touchGapBeforeLift, .gestureNotDelivered, .restoreRulerUnknown, .latePanBegin:
       true
     default: false
     }

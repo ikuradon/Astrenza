@@ -7,7 +7,8 @@
 #   probe      TimelineProbeUITests: negative control, static scenario, fault matrix, restore control
 #   soak       TimelineSmoothnessUITests: the smoothness soak smoke check
 # An inconclusive drag or fling is repeated up to 3 times and a failure never (the probe driver's rule); no
-# extra hitch-window retries. Reports, logs, result bundles and the collection list's diagnostics go to
+# extra hitch-window retries. A late UIKit pan begin is inconclusive only when its conditions hold, and more than
+# one in the run fails it (decision 0002; the summary exits 1). Reports, logs, result bundles and the collection list's diagnostics go to
 # $GATE_DIR; the markdown summary for the pull request body is printed at the end and kept in
 # $GATE_DIR/summary.md. Exits non-zero when a step failed.
 #
@@ -78,7 +79,7 @@ git diff --quiet HEAD -- || commit="$commit (uncommitted changes)"
 xcrun simctl list devices -j >"$out/devices.json" 2>/dev/null || true
 python3 scripts/gate-summary.py --implementation "$implementation" --seeds "$seeds" --candidate "$out/candidate" \
   --reports "$out/probe" --reports "$out/soak" --logs "$out/logs" --steps "$out/steps.tsv" --commit "$commit" \
-  --destination "$destination" --devices "$out/devices.json" >"$out/summary.md"
+  --destination "$destination" --devices "$out/devices.json" >"$out/summary.md" || failed=1
 echo
 cat "$out/summary.md"
 exit "$failed"
