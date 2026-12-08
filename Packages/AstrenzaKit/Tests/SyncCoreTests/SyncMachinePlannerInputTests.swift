@@ -59,7 +59,70 @@ struct SyncMachinePlannerInputTests {
     driver.autoAnswer = false
     driver.send(.start(Fix.setup([0: [Fix.relayA, Fix.relayC], 1: [Fix.relayB, relayD]])))
     #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB])
+    // Healthy idle sessions beside them: two failing relays of four are the relays' fault, not our network's.
+    for relay in [Fix.relayC, relayD] { driver.send(.relayStatus(relay, SyncDriver.status(.idle))) }
     return driver
+  }
+
+  /// Degrades A and B (four failures each) and runs the batched replan.
+  static func degradeBoth(_ driver: inout SyncDriver) {
+    for relay in [Fix.relayA, Fix.relayB] {
+      for failures in 1...4 { driver.send(.relayStatus(relay, failing(failures))) }
+    }
+    driver.send(.timer(.replan))
+    #expect(Set(driver.machine.degraded.keys) == [Fix.relayA, Fix.relayB])
+    #expect(driver.machine.plan.relays == [Fix.relayC, relayD])
+  }
+
+  // MARK: - Review r1 F1: short trouble on our side must not empty the plan
+
+  @Test func aRelayThatOpensIsNoLongerDegraded() {
+    var driver = Self.degradeDriver()
+    Self.degradeBoth(&driver)
+    let commands = driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayB])
+    #expect(commands.contains(.cancelTimer(.degraded(Fix.relayA))))
+    #expect(Self.scheduled(commands, .replan).count == 1)
+    driver.send(.timer(.replan))
+    #expect(driver.machine.plan.relays.contains(Fix.relayA))
+  }
+
+  @Test(arguments: [SyncInput.networkPath(available: true), .foreground, .resume])
+  func recoveryLiftsEveryDegradationInOneReplan(_ recovery: SyncInput) {
+    var driver = Self.degradeDriver()
+    Self.degradeBoth(&driver)
+    switch recovery {
+    case .networkPath: driver.send(.networkPath(available: false))
+    case .foreground: driver.send(.background)
+    default: break
+    }
+    let commands = driver.send(recovery)
+    #expect(driver.machine.degraded.isEmpty, "\(recovery)")
+    #expect(
+      commands.contains(.cancelTimer(.degraded(Fix.relayA))) && commands.contains(.cancelTimer(.degraded(Fix.relayB))))
+    #expect(Self.planned(commands).count == 1, "\(recovery): one replan")
+    #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB])
+  }
+
+  @Test func noRelayIsDegradedWhileThePoolReportsAnOutage() {
+    var driver = Self.degradeDriver()
+    driver.send(.poolOutage(true))
+    for failures in 1...6 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    driver.send(.poolOutage(false))
+    driver.send(.relayStatus(Fix.relayA, Self.failing(7)))
+    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA], "a failure after the outage counts")
+  }
+
+  @Test func noRelayIsDegradedWhileMostReportedRelaysFail() {
+    var driver = Self.degradeDriver()
+    // C and D fail too: four of four reported relays are failing, so the cause is our network.
+    for relay in [Fix.relayC, Self.relayD] { driver.send(.relayStatus(relay, Self.failing(1))) }
+    for failures in 1...6 {
+      for relay in [Fix.relayA, Fix.relayB] { driver.send(.relayStatus(relay, Self.failing(failures))) }
+    }
+    #expect(driver.machine.degraded.isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB])
   }
 
   @Test func relaysThatKeepFailingAreDegradedAndReplannedInOneBatch() {

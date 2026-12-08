@@ -10,7 +10,10 @@ import RelayCore
 /// - Plan: the outbox planner over the follows' routes, re-run when a relay turns out not to serve the account. Ties go
 ///   to relays open now. A relay whose status shows `degradeAfterFailures` consecutive connection failures is degraded
 ///   for `degradedCooldown`: left out of the plan, its authors replanned to other relays. Degraded relays and ended
-///   cooldowns are replanned in one batch per `replanTick`, not one replan per relay.
+///   cooldowns are replanned in one batch per `replanTick`, not one replan per relay. No relay is degraded while the
+///   failures look like our own network (the pool reports an outage, or more than half of the reported relays are
+///   failing); a relay whose connection opens is no longer degraded, and the path coming back, the app coming to the
+///   foreground and a resume lift every degradation at once.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
 ///   to now), cancelled when the connection goes away and sent again with a new `since` when it returns, and held back
 ///   while ranges page there if it would take every subscription slot; and paged
@@ -40,6 +43,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var degraded: [RelayURL: Instant] = [:]
   /// A batched replan is scheduled (`SyncTimer.replan`).
   var replanScheduled = false
+  /// The pool reports an outage (`SyncInput.poolOutage`).
+  public internal(set) var poolOutage = false
   public internal(set) var relays: [RelayURL: RelaySync] = [:]
   /// The latest status of every relay session the shell reported, in the plan or not.
   public internal(set) var statuses: [RelayURL: RelayStatus] = [:]
@@ -103,9 +108,12 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func app(_ input: SyncInput, _ output: inout [SyncCommand]) {
     switch input {
     case .networkPath(let available): networkPath(available: available, &output)
+    case .poolOutage(let outage): poolOutage = outage
     case .background: lifecycle(foreground: false, &output)
     case .foreground: lifecycle(foreground: true, &output)
-    case .resume: resumeAll(&output)
+    case .resume:
+      liftDegradations(&output)
+      resumeAll(&output)
     case .fillGap(let range): fillGap(range, &output)
     case .coverageRecorded(let interval): coverage.record(interval)
     case .requestRetention: requestRetention(&output)
@@ -174,43 +182,6 @@ public struct SyncMachine: Hashable, Sendable {
     apply(replan(), &output)
   }
 
-  // MARK: - Degraded relays
-
-  /// The relay failed once more: at `degradeAfterFailures` consecutive failures it is degraded for the cooldown, and a
-  /// batched replan moves its authors. A relay that fails again after its cooldown is degraded again at once.
-  private mutating func noteFailures(
-    _ relay: RelayURL, old: RelayStatus?, new: RelayStatus, _ output: inout [SyncCommand]
-  ) {
-    guard new.failures > (old?.failures ?? 0), new.failures >= max(1, config.degradeAfterFailures),
-      degraded[relay] == nil
-    else { return }
-    let until = now + config.degradedCooldown
-    degraded[relay] = until
-    output.append(.scheduleTimer(.degraded(relay), at: until))
-    scheduleReplan(&output)
-  }
-
-  private mutating func cooldownEnded(_ relay: RelayURL, _ output: inout [SyncCommand]) {
-    guard degraded.removeValue(forKey: relay) != nil else { return }
-    scheduleReplan(&output)
-  }
-
-  /// One replan for every relay degraded or restored within the tick.
-  private mutating func scheduleReplan(_ output: inout [SyncCommand]) {
-    guard !replanScheduled else { return }
-    replanScheduled = true
-    output.append(.scheduleTimer(.replan, at: now + config.replanTick))
-  }
-
-  private mutating func batchedReplan(_ output: inout [SyncCommand]) {
-    guard replanScheduled else { return }
-    replanScheduled = false
-    guard account != nil else { return }
-    let newPlan = replan()
-    // Another replan (a relay that cannot serve, or became usable) may have taken the change already.
-    if newPlan != plan { apply(newPlan, &output) }
-  }
-
   /// Cancels the relay's live stream and stops its ranges.
   mutating func stopRelay(_ relay: RelayURL, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     cancelLive(relay, &output)
@@ -270,6 +241,7 @@ public struct SyncMachine: Hashable, Sendable {
     guard available != pathAvailable else { return }
     pathAvailable = available
     if available {
+      liftDegradations(&output)
       if foreground { resumeAll(&output) }
     } else {
       pauseAll(.networkPathDown, &output)
@@ -280,6 +252,7 @@ public struct SyncMachine: Hashable, Sendable {
     guard foreground != self.foreground else { return }
     self.foreground = foreground
     if foreground {
+      liftDegradations(&output)
       if pathAvailable { resumeAll(&output) }
     } else {
       pauseAll(.background, &output)

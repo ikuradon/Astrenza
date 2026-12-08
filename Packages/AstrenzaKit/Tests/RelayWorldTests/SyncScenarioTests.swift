@@ -170,7 +170,9 @@ struct SyncScenarioTests {
       world.run(for: .seconds(20))
       during = try world.storedGaps(world.syncWindow)
       world.setUnreachable(false, relay: unreachable)
-      // Past the 5 min cooldown of a relay degraded by its failures (owner decision 2026-12-08): it is planned again.
+      // Past the 5 min cooldown: the relay is one of two and fails alone (not our network), so its four failures in
+      // the 20 s degrade it (owner decision 2026-12-08); dropped from the plan, it has no demand to reconnect and is
+      // planned again when the cooldown ends.
       world.run(for: .minutes(6))
       return world
     }
