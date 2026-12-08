@@ -105,3 +105,38 @@ struct SyncMachineOutageGuardTests {
     #expect(Set(driver.machine.plan.relays) == [Fix.relayB, Fix.relayC, Self.relayE])
   }
 }
+
+/// A plan of one relay: the outage guard needs two current relays to compare, so it cannot tell a short
+/// outage from a dead relay; degrading the relay would empty the plan for the whole cooldown. It is never degraded.
+struct SyncMachineLoneRelayTests {
+  typealias Fix = SyncFixtures
+  typealias Inputs = SyncMachinePlannerInputTests
+
+  @Test func theRelayOfAOneRelayPlanIsNeverDegraded() {
+    var driver = SyncDriver(config: Inputs.degradeConfig)
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayA]])))
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    var commands: [SyncCommand] = []
+    for failures in 1...8 { commands += driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    #expect(Inputs.scheduled(commands, .replan).isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    #expect(driver.machine.plan.unrouted.isEmpty)
+  }
+
+  /// Own-relays mode with a single read relay: the same.
+  @Test func theOnlyOwnReadRelayIsNeverDegraded() {
+    var config = Inputs.degradeConfig
+    config.mode = .ownRelays
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    var setup = Fix.setup([0: [Fix.relayA, Fix.relayB], 1: [Fix.relayB]])
+    setup.ownReadRelays = [Fix.relayA]
+    driver.send(.start(setup))
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    for failures in 1...8 { driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+  }
+}

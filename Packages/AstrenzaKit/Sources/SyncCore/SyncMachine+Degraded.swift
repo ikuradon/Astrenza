@@ -23,7 +23,7 @@ extension SyncMachine {
       return
     }
     guard new.failures > (old?.failures ?? 0), new.failures >= max(1, config.degradeAfterFailures),
-      degraded[relay] == nil, !ownNetworkFailing
+      degraded[relay] == nil, !ownNetworkFailing, !wouldEmptyThePlan(degrading: relay)
     else { return }
     let until = now + config.degradedCooldown
     degraded[relay] = until
@@ -31,10 +31,18 @@ extension SyncMachine {
     scheduleReplan(&output)
   }
 
+  /// Degrading the relay would leave the plan without a relay: a plan of one relay, such as own-relays
+  /// mode with a single read relay, where the outage guard cannot compare relays. Its authors have nowhere else to go,
+  /// so the relay stays planned and keeps its reason to reconnect.
+  func wouldEmptyThePlan(degrading relay: RelayURL) -> Bool {
+    replan(unavailable: Set(degraded.keys).union([relay])).relays.isEmpty
+  }
+
   /// The failures look like our own network, not the relays (decision 0002, "Transport"): no relay of the plan is open,
   /// and more than half of the current relays (in the plan or degraded) whose status the shell reported, at least two,
   /// are failing. Relays the plan no longer uses do not count: their sessions are closed, so their last status says
-  /// nothing about now. A plan whose every relay is really dead is therefore never degraded. The pool's own outage
+  /// nothing about now. A plan of two or more relays that are all really dead is therefore never degraded (and a plan
+  /// of one relay never is, `wouldEmptyThePlan`). The pool's own outage
   /// state is not an input: it ends only when no relay fails, so one dead relay would hold it for good.
   var ownNetworkFailing: Bool {
     if plan.relays.contains(where: { statuses[$0]?.link == .open }) { return false }

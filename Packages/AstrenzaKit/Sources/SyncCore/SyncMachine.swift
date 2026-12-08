@@ -12,9 +12,9 @@ import RelayCore
 ///   for `degradedCooldown`: left out of the plan, its authors replanned to other relays. Degraded relays and ended
 ///   cooldowns are replanned in one batch per `replanTick`, not one replan per relay. No relay is degraded while the
 ///   failures look like our own network (no relay of the plan is open and more than half of the relays in the plan or
-///   degraded are failing), and once they do, every degradation is lifted at once. A relay whose connection opens is
-///   no longer degraded, and the path coming back, the app coming to the foreground and a resume lift every
-///   degradation at once.
+///   degraded are failing), and once they do, every degradation is lifted at once. No relay is degraded when that
+///   would leave the plan without a relay (a plan of one relay). A relay whose connection opens is no longer
+///   degraded, and the path coming back, the app coming to the foreground and a resume lift every degradation at once.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
 ///   to now), cancelled when the connection goes away; while the relay waits to reconnect (and the path is up and the
 ///   app in the foreground) a stream is queued again, so the lazy session keeps a reason to reconnect, and the resume
@@ -138,12 +138,13 @@ public struct SyncMachine: Hashable, Sendable {
     apply(replan(), &output)
   }
 
-  func replan() -> OutboxPlan {
+  /// The plan for the current inputs, with `unavailable` (default: the degraded relays) left out.
+  func replan(unavailable: Set<RelayURL>? = nil) -> OutboxPlan {
     OutboxPlanner.plan(
       OutboxRequest(
         follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
         budget: config.budget, mobileData: config.mobileData, reservedSockets: reservedSockets, mode: config.mode,
-        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: Set(degraded.keys)))
+        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys)))
   }
 
   /// Moves to a new plan: relays it drops stop, relays it adds or whose authors changed resume.
