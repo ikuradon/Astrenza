@@ -43,13 +43,30 @@ struct VerificationTests {
     #expect(outcomes == [.rejected(.idMismatch(computed: EventVerifier.computedID(of: impostor)))])
   }
 
-  /// `VerifiedEvent(_:knownSignature:)` takes a copy only with the same signature and fields that recompute to its id,
-  /// under strict NIP-01 or the `JSON.stringify` form (decision 0003).
-  @Test func aKnownSignatureAcceptsOnlyACopyWhoseFieldsRecomputeToItsID() throws {
+  /// `VerifiedEvent(_:proof:)` takes a copy only with the proof's id and signature and fields that recompute to its
+  /// id, under strict NIP-01 or the `JSON.stringify` form (decision 0003). The proof comes only from a verified event:
+  /// `VerifiedSignature` has no initializer outside StoreProtocols.swift, so the shortcut cannot be reached without
+  /// one (a compile-time guarantee).
+  @Test func aProofAcceptsOnlyACopyWhoseFieldsRecomputeToItsID() throws {
     let note = Fixtures.note1
-    #expect(VerifiedEvent(note, knownSignature: note.sig)?.event == note)
-    #expect(VerifiedEvent(note, knownSignature: Fixtures.note2.sig) == nil, "another signature")
-    #expect(VerifiedEvent(Fixtures.impostor(of: note, author: Fixtures.account), knownSignature: note.sig) == nil)
+    let proof = try #require(VerifiedEvent(verifying: note)).signatureProof
+    #expect(proof.id == note.id && proof.signature == note.sig)
+    #expect(VerifiedEvent(note, proof: proof)?.event == note)
+    #expect(VerifiedEvent(Fixtures.note2, proof: proof) == nil, "another event")
+    #expect(VerifiedEvent(Fixtures.forged(note), proof: proof) == nil, "another signature under the id")
+    #expect(VerifiedEvent(Fixtures.impostor(of: note, author: Fixtures.account), proof: proof) == nil)
+    // A copy that changes one field and keeps the id and signature.
+    let copies: [(String, Event)] = [
+      ("pubkey", note.with(pubkey: Fixtures.account.publicKey)),
+      ("created_at", note.with(createdAt: note.createdAt + 1)),
+      ("kind", note.with(kind: note.kind + 1)),
+      ("tags", note.with(tags: [NostrKit.Tag(["t", "x"])])),
+      ("content", note.with(content: note.content + " ")),
+    ]
+    for (field, copy) in copies {
+      #expect(copy.id == note.id && copy.sig == note.sig)
+      #expect(VerifiedEvent(copy, proof: proof) == nil, "\(field) changed")
+    }
     // An event whose id is its JSON.stringify id (a control character in the content).
     let author = Fixtures.author
     let draft = author.sign(createdAt: 1_700_000_300, kind: 1, content: "a\u{01}b")
@@ -57,12 +74,10 @@ struct VerificationTests {
     let stringified = Event(
       id: id, pubkey: author.publicKey, createdAt: draft.createdAt, kind: 1, tags: [], content: draft.content,
       sig: author.signature(of: id))
-    #expect(stringified.verify() == .valid)
-    #expect(VerifiedEvent(stringified, knownSignature: stringified.sig)?.event == stringified)
-    let altered = Event(
-      id: id, pubkey: author.publicKey, createdAt: draft.createdAt, kind: 1, tags: [], content: "a\u{02}b",
-      sig: stringified.sig)
-    #expect(VerifiedEvent(altered, knownSignature: stringified.sig) == nil)
+    let stringifiedProof = try #require(VerifiedEvent(verifying: stringified)).signatureProof
+    #expect(VerifiedEvent(stringified, proof: stringifiedProof)?.event == stringified)
+    #expect(VerifiedEvent(stringified.with(content: "a\u{02}b"), proof: stringifiedProof) == nil)
+    #expect(VerifiedEvent(note, proof: stringifiedProof) == nil, "a proof for another id")
   }
 
   /// Only `id -> sig` is remembered, at most `capacity` of them, whatever the events' size.
@@ -106,5 +121,17 @@ struct VerificationTests {
     #expect(cache.verifications == 4, "the first id was forgotten and verified again")
     _ = await cache.verify([third])
     #expect(cache.verifications == 4)
+  }
+}
+
+extension Event {
+  /// This event with one field replaced and the same id and signature.
+  fileprivate func with(
+    pubkey: PublicKey? = nil, createdAt: Int64? = nil, kind: Int? = nil, tags: [NostrKit.Tag]? = nil,
+    content: String? = nil
+  ) -> Event {
+    Event(
+      id: id, pubkey: pubkey ?? self.pubkey, createdAt: createdAt ?? self.createdAt, kind: kind ?? self.kind,
+      tags: tags ?? self.tags, content: content ?? self.content, sig: sig)
   }
 }

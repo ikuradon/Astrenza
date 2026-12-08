@@ -38,8 +38,9 @@ extension GRDBStore {
   /// verified, so a forged copy ahead of the genuine event is rejected and cannot hide it. Synchronous and
   /// deterministic: same input and database, same report.
   ///
-  /// - Parameter verify: how to verify one event; only `VerifiedEvent(verifying:)` can make a `VerifiedEvent`, so a
-  ///   caller can count or observe verification but not skip it.
+  /// - Parameter verify: how to verify one event. A `VerifiedEvent` comes only from `VerifiedEvent(verifying:)` or
+  ///   from the proof of an event verified before (`VerifiedEvent(_:proof:)`), so a caller can count or observe
+  ///   verification but not skip it.
   /// - Throws: when the duplicate lookup fails (nothing was written then). A failing batch write does not throw; it is
   ///   reported in `failedBatches`.
   public func ingest(

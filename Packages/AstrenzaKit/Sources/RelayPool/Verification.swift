@@ -4,9 +4,10 @@ import StoreCore
 
 /// Verifies events once even when several relays send them (decision 0002, "Transport"), in parallel across cores.
 ///
-/// - The cache remembers only `id -> sig` of verified events, bounded by count (about 100 bytes of key and value an
-///   entry, whatever the event's size). A copy whose id is remembered is accepted without a Schnorr check only when it
-///   carries the remembered signature and its own fields recompute to its id (`VerifiedEvent(_:knownSignature:)`);
+/// - The cache remembers only the signature proof (`VerifiedSignature`, id and sig) of verified events, bounded by count
+///   (about 100 bytes of key and value an entry, whatever the event's size). A proof comes only from a verified event.
+///   A copy whose id is remembered is accepted without a Schnorr check only when it carries the proof's signature and
+///   its own fields recompute to its id (`VerifiedEvent(_:proof:)`);
 ///   the copy itself is used, never a remembered event, so a request only ever sees fields its filter was checked
 ///   against. Any other copy is verified in full.
 /// - Within a batch, copies of one id are deduplicated only after verification (M2b-4 review): the first copy is
@@ -24,7 +25,7 @@ struct VerificationCache {
   }
 
   let capacity: Int
-  private var known: [EventID: Signature] = [:]
+  private var known: [EventID: VerifiedSignature] = [:]
   /// Insertion order, for forgetting the oldest when full.
   private var order: [EventID] = []
   private var head = 0
@@ -53,7 +54,7 @@ struct VerificationCache {
       for id in ids {
         while let index = copies[id]?.first {
           copies[id] = copies[id]?.dropFirst()
-          if let signature = known[id], let copy = VerifiedEvent(events[index], knownSignature: signature) {
+          if let proof = known[id], let copy = VerifiedEvent(events[index], proof: proof) {
             outcomes[index] = .duplicate(copy)
           } else {
             candidates.append(index)
@@ -78,7 +79,7 @@ struct VerificationCache {
 
   private mutating func remember(_ event: VerifiedEvent) {
     guard known[event.id] == nil else { return }
-    known[event.id] = event.event.sig
+    known[event.id] = event.signatureProof
     order.append(event.id)
     while known.count > capacity, head < order.count {
       known[order[head]] = nil
