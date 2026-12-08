@@ -9,7 +9,7 @@ import Testing
 
 /// Seeded multi-relay scenarios in the world loop (decision 0002, M2b-2 exit), each over seeds 1-20.
 struct ScenarioTests {
-  static func mixedWorld(seed: UInt64) -> World {
+  static func mixedWorld(seed: UInt64, store: any SyncStore = InMemoryStore()) -> World {
     var random = SeededRandom(seed: seed)
     let setups = (0..<3).map { index -> WorldRelaySetup in
       var config = FakeRelayConfig(url: Pool.url(index))
@@ -18,14 +18,14 @@ struct ScenarioTests {
       return WorldRelaySetup(
         config: config, events: Pool.subset(&random), policy: index == 2 ? .lazy : .keep)
     }
-    var world = World(seed: seed, relays: setups)
+    var world = World(seed: seed, relays: setups, store: store)
     world.broadcast(.foreground)
     return world
   }
 
-  @Test(arguments: Pool.seeds)
-  func maxSubscriptionsIsNeverExceeded(seed: UInt64) {
-    var world = Self.mixedWorld(seed: seed)
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func maxSubscriptionsIsNeverExceeded(store: WorldStore, seed: UInt64) throws {
+    var world = Self.mixedWorld(seed: seed, store: try store.make())
     Workload().run(&world, seed: seed)
     for relay in world.relays {
       let fake = world.fakes[relay]
@@ -52,8 +52,8 @@ struct ScenarioTests {
     #expect(world.records.violations.isEmpty, "seed \(seed): \(world.records.violations)")
   }
 
-  @Test(arguments: Pool.seeds)
-  func noRangeIsCompleteWhileTheRelayHoldsUnfetchedEvents(seed: UInt64) {
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func noRangeIsCompleteWhileTheRelayHoldsUnfetchedEvents(store: WorldStore, seed: UInt64) throws {
     var random = SeededRandom(seed: seed)
     var setups: [WorldRelaySetup] = []
     for index in 0..<3 {
@@ -65,7 +65,7 @@ struct ScenarioTests {
       config.maxSubscriptions = Int(random.int64(in: 1...3))
       setups.append(WorldRelaySetup(config: config, events: index == 0 ? Pool.notes : Pool.subset(&random)))
     }
-    var world = World(seed: seed, relays: setups)
+    var world = World(seed: seed, relays: setups, store: try store.make())
     world.broadcast(.foreground)
     for relay in world.relays {
       world.startPager(
@@ -78,7 +78,7 @@ struct ScenarioTests {
     for interval in world.records.completed {
       // Seen from this relay, not just stored from any relay.
       let held = world.relayHolds(interval).map(\.id)
-      let unfetched = held.filter { !world.store.relays(seen: $0).contains(interval.relay) }
+      let unfetched = try held.filter { !(try world.store.relays(seen: $0).contains(interval.relay)) }
       #expect(unfetched.isEmpty, "seed \(seed): \(interval) complete but \(unfetched.count) unfetched")
     }
     let capped = Pool.url(0)
@@ -253,10 +253,10 @@ struct ScenarioTests {
     }
   }
 
-  @Test(arguments: Pool.seeds)
-  func theSameSeedGivesTheSameMessageLog(seed: UInt64) {
-    func run(_ seed: UInt64) -> String {
-      var world = Self.mixedWorld(seed: seed)
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func theSameSeedGivesTheSameMessageLog(store: WorldStore, seed: UInt64) throws {
+    func run(_ seed: UInt64) throws -> String {
+      var world = Self.mixedWorld(seed: seed, store: try store.make())
       Workload(counts: true).run(&world, seed: seed)
       for relay in world.relays {
         world.startPager(relay: relay, filter: Pool.notesFilter, until: Pool.newest + 10, pageLimit: 5)
@@ -264,9 +264,9 @@ struct ScenarioTests {
       world.run(for: .minutes(10))
       return world.records.logText
     }
-    let first = run(seed)
-    #expect(first == run(seed), "seed \(seed): logs differ")
-    #expect(first != run(seed + 100), "seed \(seed): a different seed gives a different run")
+    let first = try run(seed)
+    #expect(try first == run(seed), "seed \(seed): logs differ")
+    #expect(try first != run(seed + 100), "seed \(seed): a different seed gives a different run")
     #expect(first.split(separator: "\n").count > 50)
   }
 }

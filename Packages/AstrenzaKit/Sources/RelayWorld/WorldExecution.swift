@@ -249,7 +249,7 @@ extension World {
   }
 
   /// A store write; a failure is a violation of the run.
-  mutating func storing(_ write: (inout InMemoryStore) throws -> Void) {
+  mutating func storing(_ write: (inout any SyncStore) throws -> Void) {
     do {
       try write(&store)
     } catch {

@@ -22,13 +22,13 @@ struct PagingScenarioTests {
   static let filter = Filter(authors: [busy.publicKey, sparse.publicKey], kinds: [1])
 
   /// Every event the relay holds that matches the filter reached the store from that relay.
-  static func unfetched(_ world: World, relay: RelayURL, filter: Filter) -> Int {
+  static func unfetched(_ world: World, relay: RelayURL, filter: Filter) throws -> Int {
     let held = world.fakes[relay]?.events.filter(filter.matches) ?? []
-    return held.filter { !world.store.relays(seen: $0.id).contains(relay) }.count
+    return try held.filter { !(try world.store.relays(seen: $0.id).contains(relay)) }.count
   }
 
-  @Test(arguments: Pool.seeds)
-  func aPageSplitIntoSeveralREQsCompletesOnlyWithEveryEvent(seed: UInt64) {
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func aPageSplitIntoSeveralREQsCompletesOnlyWithEveryEvent(store: WorldStore, seed: UInt64) throws {
     var random = SeededRandom(seed: seed)
     var config = FakeRelayConfig(url: Pool.url(0))
     // Room for one author per REQ, not two: every page is split.
@@ -37,7 +37,7 @@ struct PagingScenarioTests {
     let busyCount = Int(random.int64(in: 12...30))
     let sparseCount = Int(random.int64(in: 1...3))
     let events = Array(Self.busyNotes.prefix(busyCount)) + Array(Self.sparseNotes.prefix(sparseCount))
-    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)])
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)], store: try store.make())
     world.broadcast(.foreground)
     let relay = config.url
     world.startPager(
@@ -47,7 +47,7 @@ struct PagingScenarioTests {
     #expect(reqs.allSatisfy { $0.utf8.count <= 220 }, "seed \(seed): a REQ over max_message_length")
     #expect(world.pagers.first?.status == .done, "seed \(seed): \(String(describing: world.pagers.first?.status))")
     #expect(world.records.completed.count == 1, "seed \(seed): one completed range")
-    #expect(Self.unfetched(world, relay: relay, filter: Self.filter) == 0, "seed \(seed): events missing")
+    #expect(try Self.unfetched(world, relay: relay, filter: Self.filter) == 0, "seed \(seed): events missing")
     #expect(world.records.violations.isEmpty, "seed \(seed): \(world.records.violations)")
   }
 
@@ -176,8 +176,8 @@ struct PagingScenarioTests {
     #expect(unseeded.pagers.last?.status == .done, "seed \(seed)")
   }
 
-  @Test(arguments: Pool.seeds)
-  func relayLimitsLearnedAfterAPagerStartsNeverCompleteItEarly(seed: UInt64) {
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func relayLimitsLearnedAfterAPagerStartsNeverCompleteItEarly(store: WorldStore, seed: UInt64) throws {
     var random = SeededRandom(seed: seed)
     let events = Array(Self.busyNotes.prefix(Int(random.int64(in: 12...30)))) + Array(Self.sparseNotes.prefix(1))
     let late: RelayInformation =
@@ -185,7 +185,7 @@ struct PagingScenarioTests {
     var config = FakeRelayConfig(url: Pool.url(0))
     config.maxMessageLength = late.maxMessageLength
     config.maxLimit = late.maxLimit
-    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)])
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: events)], store: try store.make())
     // The session starts without the relay's NIP-11 limits; they arrive just after the pager is planned.
     world.input(.information(RelayInformation()), to: config.url)
     world.broadcast(.foreground)
@@ -193,7 +193,8 @@ struct PagingScenarioTests {
     world.input(.information(late), to: config.url)
     world.run(for: .minutes(10))
     for interval in world.records.completed {
-      #expect(Self.unfetched(world, relay: config.url, filter: Self.filter) == 0, "seed \(seed): \(interval) early")
+      #expect(
+        try Self.unfetched(world, relay: config.url, filter: Self.filter) == 0, "seed \(seed): \(interval) early")
     }
     #expect(Self.status(world) != .done, "seed \(seed): planned with other limits, yet done")
   }

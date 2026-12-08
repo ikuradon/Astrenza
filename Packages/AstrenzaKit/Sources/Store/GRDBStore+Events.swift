@@ -1,0 +1,135 @@
+import Foundation
+import GRDB
+import NostrKit
+import RelayCore
+import StoreCore
+
+extension GRDBStore: EventStore {
+  /// Inserts the events in one transaction: all of them or, when a write fails, none (the error is thrown).
+  public func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult {
+    try database.write { try Self.insert(events, from: relay, in: $0) }
+  }
+
+  public func events(matching filter: Filter) throws -> [Event] {
+    let query = try Self.query(filter)
+    return try database.read { db in
+      try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
+    }
+  }
+
+  /// The SQL `events(matching:)` runs for a filter (the index test reads its plan).
+  struct EventQuery {
+    let sql: String
+    let arguments: StatementArguments
+  }
+
+  static func query(_ filter: Filter) throws -> EventQuery {
+    let condition = try FilterSQL(filter)
+    var sql = "SELECT raw_json FROM event WHERE \(condition.whereClause) ORDER BY created_at DESC, id ASC"
+    var arguments = condition.arguments
+    if let limit = filter.limit {
+      sql += " LIMIT ?"
+      arguments += [limit]
+    }
+    return EventQuery(sql: sql, arguments: arguments)
+  }
+
+  public func event(id: EventID) throws -> Event? {
+    try database.read { db in
+      try Data.fetchOne(db, sql: "SELECT raw_json FROM event WHERE id = ?", arguments: [id.hex]).map(Self.decode)
+    }
+  }
+
+  public func relays(seen id: EventID) throws -> Set<RelayURL> {
+    try database.read { db in
+      Set(
+        try String.fetchAll(db, sql: "SELECT relay FROM event_seen WHERE event_id = ?", arguments: [id.hex]).map(
+          RelayURL.init))
+    }
+  }
+
+  /// The insert inside a write transaction the caller holds. Same rules as `InMemoryStore`: the relay is recorded for
+  /// every event (also duplicates and superseded ones), a stored id is a duplicate, and a replaceable or addressable
+  /// event replaces the stored one of its key only when `ReplaceableKey.replaces` says so.
+  static func insert(_ events: [VerifiedEvent], from relay: RelayURL?, in db: Database) throws -> InsertResult {
+    var result = InsertResult()
+    for verified in events {
+      let event = verified.event
+      if let relay {
+        try db.cachedStatement(sql: "INSERT OR IGNORE INTO event_seen (event_id, relay) VALUES (?, ?)")
+          .execute(arguments: [event.id.hex, relay.string])
+      }
+      if try Bool.fetchOne(db, sql: "SELECT 1 FROM event WHERE id = ?", arguments: [event.id.hex]) == true {
+        result.duplicates.append(event.id)
+        continue
+      }
+      let replaceKey = ReplaceableKey(event).map(\.replaceKey)
+      if let replaceKey {
+        let row = try Row.fetchOne(
+          db, sql: "SELECT seq, raw_json FROM event WHERE pubkey = ? AND kind = ? AND replace_key = ?",
+          arguments: [event.pubkey.hex, event.kind, replaceKey])
+        if let row {
+          let stored = try decode(row["raw_json"] as Data)
+          guard ReplaceableKey.replaces(event, stored) else {
+            result.superseded.append(event.id)
+            continue
+          }
+          try db.execute(sql: "DELETE FROM event WHERE seq = ?", arguments: [row["seq"] as Int64])
+          result.superseded.append(stored.id)
+        }
+      }
+      try store(event, replaceKey: replaceKey, in: db)
+      result.inserted.append(event.id)
+    }
+    return result
+  }
+
+  private static func store(_ event: Event, replaceKey: String?, in db: Database) throws {
+    try db.cachedStatement(
+      sql: "INSERT INTO event (id, pubkey, kind, created_at, replace_key, raw_json) VALUES (?, ?, ?, ?, ?, ?)"
+    ).execute(arguments: [event.id.hex, event.pubkey.hex, event.kind, event.createdAt, replaceKey, Data(event.rawJSON)])
+    let seq = db.lastInsertedRowID
+    let tagStatement = try db.cachedStatement(sql: "INSERT INTO event_tag (event_seq, name, value) VALUES (?, ?, ?)")
+    for tag in event.tags {
+      guard let name = tag.name, FilterSQL.isIndexedTagName(name), let value = tag.value else { continue }
+      try tagStatement.execute(arguments: [seq, name, value])
+    }
+    if event.kind == 5 { try storeDeletionTargets(event, seq: seq, in: db) }
+  }
+
+  /// The targets of a deletion request (NIP-09): `e` tags with a valid event id, `a` tags with a valid coordinate.
+  private static func storeDeletionTargets(_ event: Event, seq: Int64, in db: Database) throws {
+    let statement = try db.cachedStatement(
+      sql: "INSERT INTO deletion_target (event_seq, target_id, target_coordinate) VALUES (?, ?, ?)")
+    for tag in event.tags {
+      guard let value = tag.value else { continue }
+      switch tag.name {
+      case "e":
+        if let id = EventID(hex: value) { try statement.execute(arguments: [seq, id.hex, nil as String?]) }
+      case "a":
+        if let coordinate = EventCoordinate(value) {
+          try statement.execute(arguments: [seq, nil as String?, coordinate.description])
+        }
+      default: continue
+      }
+    }
+  }
+
+  static func decode(_ rawJSON: Data) throws -> Event {
+    do {
+      return try Event(json: rawJSON)
+    } catch {
+      throw GRDBStoreError.undecodable("event: \(error)")
+    }
+  }
+}
+
+extension ReplaceableKey {
+  /// The `replace_key` column: empty for replaceable kinds, the `d` tag for addressable kinds.
+  var replaceKey: String {
+    switch self {
+    case .replaceable: ""
+    case .addressable(_, _, let identifier): identifier
+    }
+  }
+}
