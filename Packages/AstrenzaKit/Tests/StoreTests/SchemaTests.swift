@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import NostrTestSupport
+import RelayCore
 import Testing
 
 @testable import Store
@@ -78,6 +79,38 @@ struct SchemaTests {
     #expect(v2Schema.count == v1Schema.count + 1 && v2Schema.contains { $0.contains("account_settings") })
     #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event") } == 1)
     #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 1)
+  }
+
+  /// The in-place rollback of decision 0004: an older build whose migrator knows only v1 opens a store a v2 build
+  /// migrated, and leaves the settings table and the v2 marker in place; a later v2 build reads the settings again.
+  @Test func anOlderBuildOpensAV2StoreAndALaterV2BuildReadsItsSettings() throws {
+    let name = "store-rollback-\(UUID().uuidString).sqlite"
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(name).path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let account = TestSigner(label: "rollback-account")
+    let event = account.sign(createdAt: 10, kind: 1, content: "rollback")
+    do {
+      let store = try GRDBStore(path: path)
+      _ = try store.ingest([event], from: RelayURL("wss://rollback.example.com"))
+      try store.saveAccountSettings(Data("settings".utf8), name: "sync", account: account.publicKey)
+    }
+    do {
+      var older = DatabaseMigrator()
+      older.registerMigration("v1", migrate: Schema.v1)
+      let database = try DatabaseQueue(path: path)
+      try older.migrate(database)
+      let applied = try database.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
+      #expect(applied == ["v1", "v2"], "the v2 marker stays")
+      let tables = try database.read {
+        try String.fetchAll(
+          $0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account_settings'")
+      }
+      #expect(tables == ["account_settings"], "the settings table stays")
+      #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event") } == 1)
+    }
+    let reopened = try GRDBStore(path: path)
+    #expect(try reopened.accountSettings(name: "sync", account: account.publicKey) == Data("settings".utf8))
+    #expect(try reopened.event(id: event.id) != nil)
   }
 
   @Test func accountSettingsArePerAccountAndName() throws {

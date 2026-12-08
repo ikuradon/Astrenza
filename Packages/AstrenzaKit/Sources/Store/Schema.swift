@@ -16,7 +16,8 @@ enum Schema {
     "timeline_anchor", "learned_limit", "account_settings",
   ]
 
-  private static func v1(_ db: Database) throws {
+  /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
+  static func v1(_ db: Database) throws {
     try db.execute(sql: events)
     try db.execute(sql: perAccount)
     try db.execute(sql: perRelay)
