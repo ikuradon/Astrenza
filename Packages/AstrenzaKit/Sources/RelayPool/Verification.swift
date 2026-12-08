@@ -4,74 +4,81 @@ import StoreCore
 
 /// Verifies events once even when several relays send them (decision 0002, "Transport"), in parallel across cores.
 ///
-/// - An id verified before (in this batch or an earlier one, while remembered) is a duplicate and is not verified
-///   again; the remembered verified event stands for it.
+/// - The cache remembers only `id -> sig` of verified events, bounded by count (about 100 bytes of key and value an
+///   entry, whatever the event's size). A copy whose id is remembered is accepted without a Schnorr check only when it
+///   carries the remembered signature and its own fields recompute to its id (`VerifiedEvent(_:knownSignature:)`);
+///   the copy itself is used, never a remembered event, so a request only ever sees fields its filter was checked
+///   against. Any other copy is verified in full.
 /// - Within a batch, copies of one id are deduplicated only after verification (M2b-4 review): the first copy is
 ///   verified; if it fails, the next copy is, and so on, so a forged copy that arrives first cannot hide the genuine
-///   one. Copies after the one that verified are duplicates.
-/// - Every event is verified; there is no sampling.
+///   one.
+/// - Every event is verified, in full or by its known signature; there is no sampling.
 struct VerificationCache {
   enum Outcome: Hashable, Sendable {
     /// Verified now.
     case verified(VerifiedEvent)
-    /// The same id verified before (now or earlier); not verified again.
+    /// This copy carries a signature verified before (now or earlier) and its fields recompute to its id: accepted
+    /// without a second Schnorr check.
     case duplicate(VerifiedEvent)
     case rejected(EventVerificationResult)
   }
 
   let capacity: Int
-  private var known: [EventID: VerifiedEvent] = [:]
+  private var known: [EventID: Signature] = [:]
   /// Insertion order, for forgetting the oldest when full.
   private var order: [EventID] = []
   private var head = 0
-  /// Signature checks run so far (for tests: each event once).
+  /// Schnorr checks run so far (for tests: each event once).
   private(set) var verifications = 0
 
   init(capacity: Int) {
     self.capacity = max(1, capacity)
   }
 
+  /// Ids remembered now (never more than `capacity`).
+  var rememberedCount: Int { known.count }
+
   mutating func verify(_ events: [Event]) async -> [Outcome] {
     var outcomes = [Outcome?](repeating: nil, count: events.count)
-    // Copies of each id not known before, in order.
-    var copies: [EventID: [Int]] = [:]
+    // Copies of each id still to decide, in order.
+    var copies: [EventID: ArraySlice<Int>] = [:]
     var ids: [EventID] = []
     for (index, event) in events.enumerated() {
-      if let verified = known[event.id] {
-        outcomes[index] = .duplicate(verified)
-      } else {
-        if copies[event.id] == nil { ids.append(event.id) }
-        copies[event.id, default: []].append(index)
-      }
+      if copies[event.id] == nil { ids.append(event.id) }
+      copies[event.id, default: []].append(index)
     }
-    var round = 0
-    var unresolved = ids
-    while !unresolved.isEmpty {
-      let candidates = unresolved.compactMap { id in copies[id].flatMap { round < $0.count ? $0[round] : nil } }
+    while true {
+      // Copies with a known signature are decided now; the first other copy of each id is verified in full.
+      var candidates: [Int] = []
+      for id in ids {
+        while let index = copies[id]?.first {
+          copies[id] = copies[id]?.dropFirst()
+          if let signature = known[id], let copy = VerifiedEvent(events[index], knownSignature: signature) {
+            outcomes[index] = .duplicate(copy)
+          } else {
+            candidates.append(index)
+            break
+          }
+        }
+      }
+      guard !candidates.isEmpty else { break }
       let results = await Self.check(candidates.map { events[$0] })
       verifications += candidates.count
-      var next: [EventID] = []
       for (index, result) in zip(candidates, results) {
-        let id = events[index].id
         if let verified = result.verified {
           outcomes[index] = .verified(verified)
           remember(verified)
-          // Later copies are duplicates; earlier ones already failed.
-          for later in (copies[id] ?? []).dropFirst(round + 1) { outcomes[later] = .duplicate(verified) }
         } else {
           outcomes[index] = .rejected(result.failure)
-          next.append(id)
         }
       }
-      unresolved = next.filter { (copies[$0]?.count ?? 0) > round + 1 }
-      round += 1
     }
     return outcomes.map { $0 ?? .rejected(.invalidSignature) }
   }
 
   private mutating func remember(_ event: VerifiedEvent) {
     guard known[event.id] == nil else { return }
-    known[event.id] = event
+    known[event.id] = event.event.sig
     order.append(event.id)
     while known.count > capacity, head < order.count {
       known[order[head]] = nil

@@ -31,6 +31,13 @@ enum PoolFixtures {
     RequestSpec(id: RequestID(name), mode: .fetch, filters: [filter])
   }
 
+  /// Other fields (author, time, content) under `event`'s id and signature (the M2b-3 review's R1).
+  static func impostor(of event: Event, author: TestSigner) -> Event {
+    Event(
+      id: event.id, pubkey: author.publicKey, createdAt: 1_700_000_500, kind: event.kind, tags: [],
+      content: "synthetic impostor", sig: event.sig)
+  }
+
   /// A copy of `event` with a signature over another id: the id matches, the signature does not.
   static func forged(_ event: Event) -> Event {
     let other = author.sign(createdAt: event.createdAt + 1, kind: event.kind, content: "other")

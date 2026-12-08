@@ -134,7 +134,8 @@ public struct RelayPoolConfiguration: Sendable {
   public var auth = AuthConfig()
   /// Events verified together at most (a batch is split across cores).
   public var verificationBatchLimit = 512
-  /// Ids remembered as verified, so the same event from another relay is not verified again.
+  /// Verified ids remembered with their signature only (`id -> sig`, about 100 bytes each whatever the event's size),
+  /// so the same event from another relay is not Schnorr-checked again.
   public var verifiedCacheCapacity = 50_000
   /// Seeds the backoff jitter of every session.
   public var seed: UInt64

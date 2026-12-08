@@ -12,6 +12,24 @@ public struct VerifiedEvent: Hashable, Sendable {
     self.event = event
   }
 
+  /// A copy of an event whose signature was verified before, accepted without a second Schnorr check. Package-visible
+  /// only: the caller must pass a signature it verified (`VerifiedEvent(verifying:)`) for this id, and only the
+  /// pool's verify-once cache does (decision 0002, "Transport": verify once).
+  ///
+  /// Why this is sound: the copy must carry exactly that signature, and its fields must hash to its id, under strict
+  /// NIP-01 or the `JSON.stringify` form (decision 0003, "Event ids"), as full verification requires. Both
+  /// serializations are injective and never produce each other's bytes (strict output has no `\u00XX` escape), so a
+  /// copy whose fields recompute to the same id has the same pubkey, created_at, kind, tags and content as the event
+  /// that was verified, short of a SHA-256 collision. The signature was verified over that id for that pubkey, so it
+  /// verifies for the copy too. The copy itself is used, never a remembered event, and a copy with other fields under
+  /// the same id fails the recomputation and is verified in full (and rejected).
+  package init?(_ event: Event, knownSignature: Signature) {
+    guard event.sig == knownSignature,
+      EventVerifier.computedID(of: event) == event.id || EventVerifier.jsonStringifyID(of: event) == event.id
+    else { return nil }
+    self.event = event
+  }
+
   public var id: EventID { event.id }
 }
 

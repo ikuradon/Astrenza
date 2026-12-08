@@ -84,6 +84,30 @@ struct PoolTests {
     #expect(writes.map(\.relay) == [Fixtures.relayA, Fixtures.relayB])
   }
 
+  /// The M2b-3 review's R1: relay A sends a note; relay B, asked for another author, sends that note's id and
+  /// signature with fields that pass B's filter. B's request must not get the note, nor the store record it from B.
+  @Test func aKnownIdWithOtherFieldsNeverReachesAnotherFilter() async {
+    let bed = PoolTestBed()
+    let keyA = await bed.open(Fixtures.relayA)
+    let keyB = await bed.open(Fixtures.relayB)
+    await bed.pool.submit(Fixtures.stream("a"), to: keyA)
+    let other = Filter(authors: [Fixtures.account.publicKey], kinds: [1], limit: 10)
+    await bed.pool.submit(Fixtures.stream("b", other), to: keyB)
+    await bed.pool.drain()
+    let connections = bed.transport.connections
+    await connections[0].deliver(text: Fixtures.frame(.event(subscriptionID: "rc-s1", event: Fixtures.note1)))
+    await bed.pool.drain()
+    let impostor = Fixtures.impostor(of: Fixtures.note1, author: Fixtures.account)
+    #expect(other.matches(impostor), "the impostor passes B's filter")
+    await connections[1].deliver(text: Fixtures.frame(.event(subscriptionID: "rc-s1", event: impostor)))
+    await bed.pool.drain()
+    #expect(await bed.reportedEvents("b", key: keyB).isEmpty)
+    let rejected = await bed.events.filter { if case .rejected(keyB, _, _, _) = $0 { true } else { false } }
+    #expect(rejected.count == 1)
+    let writes = await bed.store.writes
+    #expect(writes.map(\.relay) == [Fixtures.relayA])
+  }
+
   @Test func aForgedCopyIsRejectedAndTheGenuineEventStillVerifies() async {
     let bed = PoolTestBed()
     let key = await bed.open(Fixtures.relayA)
