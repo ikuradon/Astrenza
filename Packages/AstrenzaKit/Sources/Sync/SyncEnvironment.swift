@@ -1,0 +1,167 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import RelayPool
+import Store
+import StoreCore
+import SyncCore
+import Synchronization
+
+/// Everything the sync shell does I/O or reads time through. Production: `live`; tests: the fake transport, manual
+/// clocks and timers, an in-memory GRDB store and a fake NIP-05 resolver.
+public struct SyncEnvironment: Sendable {
+  public var transport: any WebSocketTransport
+  public var informationFetcher: any RelayInformationFetcher
+  /// One host for the pool's timers and the shell's (the sync machine's range limits, discovery's NIP-05 deadline).
+  public var timerHost: any TimerHost
+  public var monotonicClock: any MonotonicClock
+  public var wallClock: any WallClock
+  public var store: GRDBStore
+  public var nip05: any NIP05Resolving
+  public var learnedLimits: (any LearnedLimitsPersistence)?
+  /// NIP-05 lookups run at once at most.
+  public var nip05Concurrency = 4
+
+  public init(
+    transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,
+    monotonicClock: any MonotonicClock, wallClock: any WallClock, store: GRDBStore, nip05: any NIP05Resolving,
+    learnedLimits: (any LearnedLimitsPersistence)? = nil
+  ) {
+    self.transport = transport
+    self.informationFetcher = informationFetcher
+    self.timerHost = timerHost
+    self.monotonicClock = monotonicClock
+    self.wallClock = wallClock
+    self.store = store
+    self.nip05 = nip05
+    self.learnedLimits = learnedLimits
+  }
+
+  /// URLSession WebSockets, NIP-11 and NIP-05, the system clocks and real timers.
+  public static func live(store: GRDBStore, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent)
+    -> SyncEnvironment
+  {
+    let clock = SystemMonotonicClock()
+    return SyncEnvironment(
+      transport: URLSessionTransport(), informationFetcher: URLSessionInformationFetcher(userAgent: userAgent),
+      timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(), store: store,
+      nip05: URLSessionNIP05Resolver(userAgent: userAgent))
+  }
+}
+
+/// The store side of the shell: the pool's event writes and retention go through this one actor, so retention never
+/// runs while a batch of events is being written, and no batch is written while retention runs (decision 0002, M2b-4
+/// review: retention is serialized with ingest; the sync machine serializes it with paging).
+actor StoreWriter: PoolEventStore {
+  let store: GRDBStore
+  /// Batches written, for tests.
+  private(set) var batches = 0
+
+  init(store: GRDBStore) {
+    self.store = store
+  }
+
+  /// The most relay records one retention slot's sweep removes; the next slot goes on.
+  var sweepLimit = GRDBStore.compactionLimit
+
+  func setSweepLimit(_ limit: Int) {
+    sweepLimit = limit
+  }
+
+  /// Tests: awaited before each sweep, to hold it.
+  private var beforeSweep: (@Sendable () async -> Void)?
+
+  func holdSweeps(with hook: @escaping @Sendable () async -> Void) {
+    beforeSweep = hook
+  }
+
+  /// Events whose writes fail (tests: a full disk, a broken batch).
+  private var failing: Set<EventID> = []
+
+  struct WriteFailed: Error {}
+
+  func failWrites(of ids: Set<EventID>) {
+    failing = ids
+  }
+
+  func store(_ events: [VerifiedEvent], from relay: RelayURL) throws {
+    batches += 1
+    if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
+    _ = try store.insert(events, from: relay)
+  }
+
+  /// What an eviction did, and the coverage it left.
+  struct EvictionOutcome: Sendable {
+    let report: RetentionReport
+    /// The coverage as eviction left it, read back relay by relay in the eviction's transaction: a relay that could not
+    /// be read has none.
+    let coverage: CoverageSnapshot
+    /// The relays whose coverage could not be read back, and why.
+    let unreadable: [RelayURL: String]
+  }
+
+  struct StoreFailure: Error, Hashable {
+    let description: String
+  }
+
+  /// Eviction (coverage shrinks with it) and the coverage read back, in one transaction: the read sees exactly what the
+  /// eviction left, and no write comes in between. Throws only when that transaction failed, and then nothing changed.
+  func evict(
+    _ policy: RetentionPolicy, account: PublicKey, relays: [RelayURL], kinds: [Int]
+  ) throws -> EvictionOutcome {
+    let (report, readBack) = try store.evict(policy) { coverage in
+      CoverageSnapshot.loadEachRelay(from: coverage, account: account, relays: relays, kinds: kinds)
+    }
+    return EvictionOutcome(report: report, coverage: readBack.0, unreadable: readBack.unreadable)
+  }
+
+  /// The `event_seen` compaction sweep, at most `sweepLimit` rows in its own short transaction.
+  func sweep() async -> Result<Int, StoreFailure> {
+    if let beforeSweep { await beforeSweep() }
+    do {
+      return .success(try store.compactSeenRecords(limit: sweepLimit))
+    } catch {
+      return .failure(StoreFailure(description: "\(error)"))
+    }
+  }
+}
+
+extension CoverageSnapshot {
+  /// The stored coverage of the relays, read relay by relay: a relay whose coverage cannot be read (a stored shape that
+  /// does not decode) gets none, which only fetches more, and is returned with the reason.
+  static func loadEachRelay(
+    from store: some CoverageStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
+  ) -> (CoverageSnapshot, unreadable: [RelayURL: String]) {
+    var snapshot = CoverageSnapshot(kinds: kinds)
+    var unreadable: [RelayURL: String] = [:]
+    for relay in Set(relays).sorted() {
+      do {
+        let loaded = try CoverageSnapshot.load(from: store, account: account, relays: [relay], kinds: kinds)
+        for (author, ranges) in loaded.ranges[relay] ?? [:] {
+          let shape = Filter(authors: [author], kinds: kinds).shape
+          for range in ranges {
+            snapshot.record(
+              CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+          }
+        }
+      } catch {
+        unreadable[relay] = "\(error)"
+      }
+    }
+    return (snapshot, unreadable)
+  }
+}
+
+/// Forwards the pool's output to the shell, which is created after the pool it owns.
+final class PoolOutputForwarder: RelayPoolOutput {
+  private let target = Mutex<(@Sendable ([PoolEvent]) async -> Void)?>(nil)
+
+  func connect(_ receive: @escaping @Sendable ([PoolEvent]) async -> Void) {
+    target.withLock { $0 = receive }
+  }
+
+  func receive(_ events: [PoolEvent]) async {
+    let receive = target.withLock { $0 }
+    await receive?(events)
+  }
+}

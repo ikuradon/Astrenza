@@ -6,16 +6,18 @@ enum Schema {
   static var migrator: DatabaseMigrator {
     var migrator = DatabaseMigrator()
     migrator.registerMigration("v1", migrate: v1)
+    migrator.registerMigration("v2", migrate: v2)
     return migrator
   }
 
   /// Table names, for the migration test.
   static let tables = [
     "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
-    "timeline_anchor", "learned_limit",
+    "timeline_anchor", "learned_limit", "account_settings",
   ]
 
-  private static func v1(_ db: Database) throws {
+  /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
+  static func v1(_ db: Database) throws {
     try db.execute(sql: events)
     try db.execute(sql: perAccount)
     try db.execute(sql: perRelay)
@@ -105,6 +107,21 @@ enum Schema {
       PRIMARY KEY (account, timeline)
     ) WITHOUT ROWID;
     """
+
+  /// v2 (M2b-5b) adds one table and touches nothing that exists (decision 0004: not a data migration). Settings per
+  /// account and settings group (`name`, for example "sync"), outside the event tables: `value` is the group's JSON,
+  /// which its owner decodes with defaults for missing fields, so a new setting needs no schema change.
+  private static func v2(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        CREATE TABLE account_settings (
+          account TEXT NOT NULL,
+          name TEXT NOT NULL,
+          value BLOB NOT NULL,
+          PRIMARY KEY (account, name)
+        ) WITHOUT ROWID;
+        """)
+  }
 
   /// Limits learned from a relay's refusals (`LearnedLimits`), one row per entry. `learned_at` is wall-clock Unix
   /// seconds (decision 0002, M2b-3 note): the monotonic clock does not survive a relaunch.

@@ -40,7 +40,7 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays
+.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -95,6 +95,16 @@ RELAYS ?=
 
 probe-relays:
 	cd $(PACKAGE_DIR) && swift run relay-probe $(RELAYS)
+
+# The live sync probe (decision 0002, R10; local tier only, never a CI check). Runs the Sync shell for one read-only
+# account on the bootstrap relays without purplepag.es and an in-memory store: discovery, then the home sync until every
+# planned relay reported its resume (or 90 s). No key, no AUTH, no write, no file. Prints aggregates only: route
+# sources, plan size, covered share, events per relay (relays other than the bootstrap ones numbered), gaps, timings.
+# The account comes from the environment and is never printed or committed:
+#   PROBE_ACCOUNT='<npub or name@domain>' make probe-sync
+probe-sync:
+	@test -n "$$PROBE_ACCOUNT" || { echo "set PROBE_ACCOUNT to an npub, nprofile or NIP-05 address"; exit 1; }
+	cd $(PACKAGE_DIR) && swift run sync-probe
 
 # The strict candidate checker against its fixtures (a complete run passes, weaker reports fail), and the R12 scrub
 # check of committed test data (scripts/scrub_fixtures.py; a sample of non-synthetic data must fail).

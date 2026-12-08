@@ -130,8 +130,8 @@ public enum RouteDiscovery {
   }
 
   /// A relay URL a route may name: `RelayURL(normalizing:)` (ws or wss, lower-cased scheme and host, no user info,
-  /// query or fragment, no trailing slash), at most 256 bytes, and a public host name (a relay list must not point the
-  /// app at the local network). Refused: IPv6 literals; a host whose last label is all digits or starts with `0x`
+  /// query or fragment, no trailing slash), at most 256 bytes, a port (when given) from 1 to 65535 in ASCII digits,
+  /// and a public host name (a relay list must not point the app at the local network). Refused: IPv6 literals; a host whose last label is all digits or starts with `0x`
   /// (every IPv4 spelling a resolver accepts, hex and short forms included, ends in such a label); a host with a
   /// character outside ASCII; single-label hosts;
   /// `localhost` and the local-use names `.localhost`, `.local`, `.localdomain`, `.lan`, `.home.arpa` (and `home.arpa`
@@ -142,7 +142,15 @@ public enum RouteDiscovery {
     guard afterScheme.count >= 3 else { return nil }
     let authority = afterScheme[2]
     if authority.hasPrefix("[") { return nil }
-    let host = String(authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)[0])
+    let hostAndPort = authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+    let host = String(hostAndPort[0])
+    if hostAndPort.count == 2 {
+      // A port is 1-65535 in ASCII digits.
+      let port = hostAndPort[1]
+      guard (1...5).contains(port.count), port.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(port),
+        (1...65_535).contains(number)
+      else { return nil }
+    }
     let labels = host.split(separator: ".", omittingEmptySubsequences: false)
     // An ASCII host only: Foundation maps full-width and other compatibility spellings to ASCII (`127.0.0.０ｘ１` connects
     // to 127.0.0.1), so an internationalised host must arrive in its `xn--` form.
