@@ -55,7 +55,9 @@ public actor Sync {
   public internal(set) var discoveryResult: DiscoveryResult?
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
-  /// Ids of events whose store write failed, until their request reports them.
+  /// Ids of events whose store write failed in the pool output batch being handled. The pool reports a batch's
+  /// `storeFailed` and the `events` of the requests that brought those events in one output call (all failures first),
+  /// so the set is cleared after each batch.
   var unstored: Set<EventID> = []
   var retentionPolicy: RetentionPolicy?
 
@@ -274,7 +276,9 @@ public actor Sync {
 
   private func perform(_ work: Work) async {
     switch work {
-    case .pool(let events): for event in events { await poolEvent(event) }
+    case .pool(let events):
+      for event in events { await poolEvent(event) }
+      unstored = []
     case .sync(let input): await feedSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token):

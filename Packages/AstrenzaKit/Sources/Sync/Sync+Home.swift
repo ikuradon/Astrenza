@@ -211,7 +211,9 @@ extension Sync {
   /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
   private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
-    let failed = events.map(\.id).filter { unstored.remove($0) != nil }
+    // Every request that delivers a failed id learns it: two relays, or two ranges on one relay, may bring the same
+    // event in one batch.
+    let failed = events.map(\.id).filter { unstored.contains($0) }
     updateRelay(relay) {
       $0.events += events.count
       $0.unstored += failed.count

@@ -8,12 +8,12 @@ import RelayCore
 import RelayPool
 import RelayPoolTestSupport
 import StoreCore
-import SyncCore
 import Synchronization
 import Testing
 
 @testable import Store
 @testable import Sync
+@testable import SyncCore
 
 /// The sync shell's store, retention, route and session-limit rules on fake relays and an in-memory GRDB store
 /// (decision 0002, M2b-5b shell rules).
@@ -88,6 +88,57 @@ struct SyncShellRecoveryTests {
       #expect(!covered.contains { $0.contains(event.createdAt) }, "\(covered)")
       #expect(state.gaps.contains { $0.contains(event.createdAt) }, "an unstored second stays a gap")
     }
+  }
+
+  /// Relays A and B send the same note in one verification batch and both writes fail. The pool reports, in one batch,
+  /// every `storeFailed` before every `events` (the order `IngestWorker` emits): both ranges learn that the note was
+  /// not stored, and neither records coverage over it.
+  @Test func everyRangeThatGotAnUnstoredEventLearnsIt() async throws {
+    let note = Fix.authors[0].sign(createdAt: Fix.now - 100, kind: 1, content: "shell duplicate")
+    let bed = try SyncWorld.twoRelays(budget: 5, neverAnswer: true)
+    await bed.discoverAndStart()
+    let machine = try #require(await bed.sync.machine)
+    let rangeA = try #require(machine.ranges.values.first { $0.relay == Fix.relayA })
+    let rangeB = try #require(machine.ranges.values.first { $0.relay == Fix.relayB })
+    let pageA = try #require(rangeA.outstanding.keys.first)
+    let pageB = try #require(rangeB.outstanding.keys.first)
+    let keyA = SessionKey(relay: Fix.relayA, account: Fix.account.publicKey)
+    let keyB = SessionKey(relay: Fix.relayB, account: Fix.account.publicKey)
+    let verified = try #require(VerifiedEvent(verifying: note))
+    await bed.sync.enqueue(
+      .pool([
+        .storeFailed(Fix.relayA, [note.id], "full"), .storeFailed(Fix.relayB, [note.id], "full"),
+        .events(keyA, pageA, [verified]), .events(keyB, pageB, [verified]),
+      ]))
+    let after = try #require(await bed.sync.machine)
+    #expect(after.ranges[rangeA.id]?.unstoredNewest == note.createdAt)
+    #expect(after.ranges[rangeB.id]?.unstoredNewest == note.createdAt)
+    // Every page ends with EOSE (the confirming pages empty): each range completes, cut above the note.
+    let eose = RequestOutcome(ends: [.eose(hints: nil)])
+    for _ in 0..<10 {
+      guard let ranges = await bed.sync.machine?.ranges.values, !ranges.isEmpty else { break }
+      let ends = ranges.flatMap { range in
+        range.outstanding.keys.map { PoolEvent.finished(range.relay == Fix.relayA ? keyA : keyB, $0, eose) }
+      }
+      await bed.sync.enqueue(.pool(ends))
+    }
+    #expect(await bed.sync.machine?.ranges.isEmpty == true)
+    let stored = try CoverageSnapshot.load(
+      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA, Fix.relayB], kinds: [1, 6])
+    for relay in [Fix.relayA, Fix.relayB] {
+      let covered = stored.covered(Fix.authors[0].publicKey, on: relay)
+      #expect(!covered.isEmpty, "\(relay) recorded the part above the note")
+      #expect(!covered.contains { $0.contains(note.createdAt) }, "\(relay): \(covered)")
+    }
+    #expect(await bed.sync.unstored.isEmpty, "the batch's failed ids are cleared after it")
+  }
+
+  /// The failed ids of a discovery batch are dropped with the batch: they never pile up.
+  @Test func theFailedIdsOfADiscoveryBatchDoNotPileUp() async throws {
+    let bed = try SyncWorld.make()
+    let note = Fix.authors[0].sign(createdAt: Fix.now - 100, kind: 1, content: "shell discovery")
+    await bed.sync.enqueue(.pool([.storeFailed(Fix.bootA, [note.id], "full")]))
+    #expect(await bed.sync.unstored.isEmpty)
   }
 
   /// A completed range is taken into the machine's coverage only once the store wrote it: when the write fails, it is
