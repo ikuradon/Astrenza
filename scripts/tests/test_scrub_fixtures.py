@@ -136,7 +136,8 @@ class ScrubFixturesTests(unittest.TestCase):
             self.assertTrue(any("not the hash of its fields" in message for _, message in scrub.scan([path])))
 
     def test_bootstrap_relays_and_example_domains_are_allowed(self):
-        for host in ["yabu.me", "relay.damus.io", "purplepag.es", "relay.example.com", "example.org", "a.b.example"]:
+        for host in ["yabu.me", "relay.damus.io", "purplepag.es", "directory.yabu.me", "relay.example.com", "example.org",
+                     "a.b.example"]:
             self.assertTrue(scrub.host_allowed(host), host)
         for host in ["relay.example.com.evil.net", "nostr.wine", "relay.snort.social", "examplecom"]:
             self.assertFalse(scrub.host_allowed(host), host)

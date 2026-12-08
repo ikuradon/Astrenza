@@ -71,12 +71,12 @@ struct SyncScenarioTests {
     let follows = SyncPool.keys[0..<4].map { ["p", $0.hex] as NostrKit.Tag }
     var held: [RelayURL: [Event]] = [:]
     held[pick(), default: []].append(accountSigner.sign(createdAt: 500, kind: 3, tags: follows, content: ""))
-    held[BootstrapRelays.index, default: []].append(
+    held[BootstrapRelays.indexes[0], default: []].append(
       accountSigner.sign(createdAt: 500, kind: 3, tags: follows, content: ""))
     held[pick(), default: []].append(
       accountSigner.sign(createdAt: 500, kind: 10_002, tags: [["r", "wss://outbox-f.example", "read"]], content: ""))
     // A: an older kind 10002 (only on the index) wins over a newer kind 3 map.
-    held[BootstrapRelays.index, default: []] += [
+    held[BootstrapRelays.indexes[0], default: []] += [
       followA.sign(createdAt: 100, kind: 10_002, tags: [["r", "wss://outbox-a.example"]], content: ""),
       followA.sign(createdAt: 900, kind: 3, tags: [], content: #"{"wss://outbox-e.example":{}}"#),
     ]
@@ -90,7 +90,7 @@ struct SyncScenarioTests {
       followC.sign(createdAt: 300, kind: 3, tags: [], content: "not a relay map"),
       followC.sign(createdAt: 300, kind: 0, tags: [], content: #"{"nip05":"c@example.com"}"#),
     ]
-    // D posts on every bootstrap relay but the index.
+    // D posts on every bootstrap relay but the index relays.
     for relay in fallback { held[relay, default: []] += SyncPool.notes[3] }
     var setups = bootstrap.map { relay in
       WorldRelaySetup(
@@ -135,13 +135,14 @@ struct SyncScenarioTests {
         == AuthorRoute(
           author: keys[3], relays: BootstrapRelays.fallback(BootstrapRelays.defaults), source: .bootstrap))
     #expect(Set(world.syncRecords.nip05Lookups) == [keys[2], keys[3]])
-    // Discovery asked only the bootstrap relays; the sync never reads the index or a relay no route names.
+    // Discovery asked only the bootstrap relays; the sync never reads an index relay or a relay no route names.
     for (subscription, owners) in world.records.subscriptionOwners
     where owners.contains(where: { $0.raw.hasPrefix("discovery-") }) {
       #expect(BootstrapRelays.defaults.contains { subscription.hasPrefix($0.string + " ") }, "seed \(seed)")
     }
     let read = Set(world.syncRecords.submitted.values)
-    #expect(!read.contains(BootstrapRelays.index) && !read.contains(SyncPool.relays[4]), "seed \(seed): \(read)")
+    #expect(
+      !read.contains(where: BootstrapRelays.isIndex) && !read.contains(SyncPool.relays[4]), "seed \(seed): \(read)")
     let problems = try world.syncViolations()
     #expect(problems.isEmpty, "seed \(seed): \(problems)")
     let gaps = try world.storedGaps(world.syncWindow)

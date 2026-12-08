@@ -3,19 +3,22 @@ import RelayCore
 import StoreCore
 
 /// The default bootstrap relays (decision 0002, R10): used for discovery only, and as the last route for authors with no
-/// relay list of their own (without the purplepag.es index, which serves relay lists, not notes).
+/// relay list of their own (without the index relays, which serve relay lists, not notes).
 public enum BootstrapRelays {
   public static let defaults: [RelayURL] = [
     "wss://yabu.me", "wss://relay-jp.nostr.wirednet.jp", "wss://r.kojira.io", "wss://relay.damus.io", "wss://nos.lol",
-    "wss://relay.primal.net", "wss://purplepag.es",
+    "wss://relay.primal.net", "wss://purplepag.es", "wss://directory.yabu.me",
   ].map(RelayURL.init)
 
-  /// The relay-list index: asked for kind 10002 (and kind 3), never read as a route.
-  public static let index = RelayURL("wss://purplepag.es")
+  /// The index relays, in the order discovery asks them: purplepag.es, then directory.yabu.me for its misses (owner
+  /// decision 2026-12-08, from the S1 measurement). They are asked for kind 10002, 3 and 0 and never read as a route.
+  public static let indexes: [RelayURL] = ["wss://purplepag.es", "wss://directory.yabu.me"].map(RelayURL.init)
 
-  /// The bootstrap relays an author without a relay list is read from: the list without the index.
+  public static func isIndex(_ relay: RelayURL) -> Bool { indexes.contains(relay) }
+
+  /// The bootstrap relays an author without a relay list is read from: the list without the index relays.
   public static func fallback(_ bootstrap: [RelayURL]) -> [RelayURL] {
-    RouteDiscovery.unique(bootstrap.filter { $0 != index })
+    RouteDiscovery.unique(bootstrap.filter { !isIndex($0) })
   }
 }
 
@@ -27,7 +30,7 @@ public enum RouteSource: Int, Hashable, Comparable, Sendable, CustomStringConver
   case contactList
   /// The `relays` of the author's verified NIP-05 document.
   case nip05
-  /// The bootstrap relays (without the purplepag.es index).
+  /// The bootstrap relays (without the index relays).
   case bootstrap
 
   public static func < (lhs: RouteSource, rhs: RouteSource) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -66,7 +69,7 @@ public struct RouteInputs: Hashable, Sendable {
   public var contactLists: [Event]
   /// The relays of each key's verified NIP-05 document. A key whose lookup failed or did not verify has no entry.
   public var nip05Relays: [PublicKey: [String]]
-  /// The bootstrap relays as configured (the index is dropped for routes).
+  /// The bootstrap relays as configured (the index relays are dropped for routes).
   public var bootstrap: [RelayURL]
 
   public init(
@@ -87,7 +90,7 @@ public struct RouteInputs: Hashable, Sendable {
 /// 2. else the legacy relay map in the author's newest kind 3 content: entries with `write` true (a missing flag means
 ///    read and write); malformed content is ignored;
 /// 3. else the relays of the author's verified NIP-05 document;
-/// 4. else the bootstrap relays, without purplepag.es.
+/// 4. else the bootstrap relays, without the index relays (purplepag.es, directory.yabu.me).
 ///
 /// Every URL is normalised and validated (`usableRelay`). A list whose entries are all unusable counts as absent, so the
 /// next step is tried. Pure and deterministic: the same inputs give the same routes, whatever their order.

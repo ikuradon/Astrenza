@@ -16,7 +16,7 @@ struct RouteDiscoveryTests {
   static let author = TestSigner(label: "route-author")
   static let other = TestSigner(label: "route-other")
   static let bootstrap = BootstrapRelays.defaults
-  static let fallback = BootstrapRelays.defaults.filter { $0 != BootstrapRelays.index }
+  static let fallback = BootstrapRelays.defaults.filter { !BootstrapRelays.isIndex($0) }
 
   static func relayList(_ tags: [NostrKit.Tag], at second: Int64 = 1000, by signer: TestSigner = author) -> Event {
     signer.sign(createdAt: second, kind: 10_002, tags: tags, content: "")
@@ -110,11 +110,16 @@ struct RouteDiscoveryTests {
     #expect(unusable?.source == .bootstrap)
   }
 
-  @Test func bootstrapFallbackLeavesOutTheIndex() {
+  @Test func bootstrapFallbackLeavesOutTheIndexRelays() {
     let route = Self.route(RouteInputs())
     #expect(route == AuthorRoute(author: Self.author.publicKey, relays: Self.fallback, source: .bootstrap))
-    #expect(route?.relays.contains(BootstrapRelays.index) == false)
+    #expect(BootstrapRelays.indexes == ["wss://purplepag.es", "wss://directory.yabu.me"])
+    #expect(BootstrapRelays.indexes.allSatisfy(BootstrapRelays.defaults.contains))
+    #expect(route?.relays.contains(where: BootstrapRelays.isIndex) == false)
     #expect(Self.fallback.count == 6)
+    // Also from a list that names them elsewhere, and in any order.
+    let edited: [RelayURL] = ["wss://directory.yabu.me", "wss://nos.lol", "wss://purplepag.es", "wss://yabu.me"]
+    #expect(Self.route(RouteInputs(bootstrap: edited))?.relays == ["wss://nos.lol", "wss://yabu.me"])
   }
 
   @Test func eachAuthorGetsItsOwnStepAndTheResultIgnoresInputOrder() {
@@ -136,7 +141,7 @@ struct RouteDiscoveryTests {
   }
 
   @Test func anEmptyBootstrapListLeavesAnAuthorWithoutRelays() {
-    let route = Self.route(RouteInputs(bootstrap: [BootstrapRelays.index]))
+    let route = Self.route(RouteInputs(bootstrap: BootstrapRelays.indexes))
     #expect(route == AuthorRoute(author: Self.author.publicKey, relays: [], source: .bootstrap))
   }
 
