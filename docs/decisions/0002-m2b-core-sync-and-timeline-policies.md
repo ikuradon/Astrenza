@@ -137,6 +137,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - The shell shows one AUTH question per prompt identity and removes it on `withdrawAuthPrompt`.
 - Shell (leader decisions, M2b-3 review):
   - M2b-5: the pool caps the total number of sockets (plan 5.2), together with the relay budget.
+  - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch).
   - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay.
   - M2b-6b: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
   - Optional: a cancellation handler in the test signer (`GatedAuthSigner`), so a hang fails fast instead of at the CI job timeout.
