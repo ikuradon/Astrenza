@@ -65,6 +65,21 @@ struct SyncSettingsTests {
     #expect(settings.problems.isEmpty, "a relay that cannot be placed counts as non-Japanese")
   }
 
+  /// Index relays are never a fallback route, so they count for neither rule.
+  @Test func indexRelaysDoNotCountAsFallbackRoutes() {
+    var settings = SyncSettings()
+    settings.bootstrapRelays = ["wss://purplepag.es", "wss://directory.yabu.me"]
+    #expect(settings.problems == [.onlyIndexRelays])
+    settings.bootstrapRelays = ["wss://purplepag.es"]
+    #expect(settings.problems == [.onlyIndexRelays])
+    settings.bootstrapRelays = ["wss://yabu.me", "wss://purplepag.es"]
+    #expect(settings.problems == [.noNonJapaneseRelay], "the only fallback route is Japanese")
+    settings.bootstrapRelays = ["wss://yabu.me", "wss://PurplePag.es:443/", "wss://nos.lol"]
+    #expect(settings.problems.isEmpty)
+    settings.bootstrapRelays = ["wss://nos.lol"]
+    #expect(settings.problems.isEmpty, "discovery works without an index relay")
+  }
+
   @Test func theBootstrapListIsValidated() {
     var settings = SyncSettings()
     settings.bootstrapRelays = []
