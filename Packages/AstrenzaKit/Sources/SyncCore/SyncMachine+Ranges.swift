@@ -43,13 +43,17 @@ extension SyncMachine {
     }
   }
 
-  /// The relay's newest page down to its previous coverage (or the initial window), and its live stream.
+  /// The relay's newest page down to just above its previous coverage (or the initial window), and its live stream.
   private mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
     submitLive(relay, &output)
     let until = unixNow
-    let previous = coverage.upper(of: state.authors, on: relay).map { min($0, until) }
-    let since = min(previous ?? windowStart, until)
+    let since = coverage.upper(of: state.authors, on: relay).map { $0 + 1 } ?? windowStart
+    guard since <= until else {
+      // Covered up to now already.
+      output.append(.report(.resumed(relay, .complete)))
+      return
+    }
     startRange(RangePlan(relay: relay, purpose: .resume, authors: state.authors, since: since, until: until), &output)
   }
 
@@ -65,13 +69,17 @@ extension SyncMachine {
     guard requested.lowerBound <= unixNow else { return }
     let window = requested.lowerBound...min(requested.upperBound, unixNow)
     for relay in plan.relays {
-      let authors = (relays[relay]?.authors ?? []).filter { author in
-        !GapReport.subtract(coverage.covered(author, on: relay), from: window).isEmpty
+      var authors: [PublicKey] = []
+      var top = window.lowerBound
+      for author in relays[relay]?.authors ?? [] {
+        guard let missing = GapReport.subtract(coverage.covered(author, on: relay), from: window).last else { continue }
+        authors.append(author)
+        top = max(top, missing.upperBound)
       }
       guard !authors.isEmpty else { continue }
+      // From the newest second still missing: what earlier fills recorded is not fetched again.
       startRange(
-        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: window.upperBound),
-        &output)
+        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: top), &output)
     }
   }
 
@@ -158,6 +166,7 @@ extension SyncMachine {
         RangePlan(
           relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until),
         restarts: range.restarts + 1, &output)
+    case .stalled(.pageBudget): partial(range, .stalled(.pageBudget), &output)
     case .stalled(let reason): stopped(range, .stalled(reason), &output)
     case .stopped(let stop): stopped(range, stop, &output)
     }
@@ -167,6 +176,19 @@ extension SyncMachine {
 
   /// Records the completed interval, cut above the newest event that was not stored.
   private mutating func completed(_ range: SyncRange, _ interval: CoverageInterval, _ output: inout [SyncCommand]) {
+    let kept = record(interval, of: range, &output)
+    guard range.purpose == .resume else { return }
+    if let kept, kept.since == interval.since {
+      output.append(.report(.resumed(range.relay, .complete)))
+    } else {
+      output.append(.report(.resumed(range.relay, .gap(interval.since...((kept?.since ?? interval.until + 1) - 1)))))
+    }
+  }
+
+  /// Records an interval of the range, cut above the newest event of it that was not stored; returns what was recorded.
+  private mutating func record(
+    _ interval: CoverageInterval, of range: SyncRange, _ output: inout [SyncCommand]
+  ) -> CoverageInterval? {
     var kept: CoverageInterval? = interval
     if let newest = range.unstoredNewest, newest >= interval.since {
       kept =
@@ -175,26 +197,45 @@ extension SyncMachine {
       output.append(.report(.coverageCut(interval, kept: kept, unstored: range.unstored)))
     }
     if let kept { output.append(.recordCompleted(kept)) }
+    return kept
+  }
+
+  /// A range that stopped with part of it fetched (out of pages, or out of time): the top it fetched is recorded, and
+  /// the rest below is a gap (S2, UX-3).
+  private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
+    output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
+    let kept = Self.fetchedTop(of: range).flatMap { record($0, of: range, &output) }
     guard range.purpose == .resume else { return }
-    if let kept, kept.since == interval.since {
-      output.append(.report(.resumed(range.relay, .complete)))
-    } else {
-      output.append(
-        .report(.resumed(range.relay, .gap(interval.since...(kept.map { $0.since - 1 } ?? interval.until)))))
+    let lower = kept?.since ?? range.until + 1
+    output.append(
+      .report(.resumed(range.relay, lower > range.since ? .gap(range.since...(lower - 1)) : .complete)))
+  }
+
+  /// The top of the range every piece fetched, down to the newest of the pieces' oldest events (that second may be cut)
+  /// and above any saturated second. A finished piece fetched all of it. Nil when a piece has not answered a page with
+  /// EOSE yet: nothing is known about its part of the range.
+  static func fetchedTop(of range: SyncRange) -> CoverageInterval? {
+    var lower = range.since
+    for piece in range.pager.pieces {
+      var bound: Int64
+      if piece.status == .done {
+        bound = range.since
+      } else if let oldest = piece.oldest {
+        bound = oldest + 1
+      } else {
+        return nil
+      }
+      if let saturated = piece.saturatedSeconds.max() { bound = max(bound, saturated + 1) }
+      lower = max(lower, bound)
     }
+    guard lower <= range.until, !range.pager.pieces.isEmpty else { return nil }
+    return CoverageInterval(relay: range.relay, shape: range.pager.filter.shape, since: lower, until: range.until)
   }
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
     guard range.purpose == .resume else { return }
-    if stop == .stalled(.pageBudget) {
-      // More than the newest page: the rest down to the previous coverage is a gap. The safe boundary is the newest of
-      // the pieces' oldest events, so no piece's unfetched events are left above it.
-      let oldest = range.pager.pieces.compactMap(\.oldest).max() ?? range.until
-      output.append(.report(.resumed(range.relay, .gap(range.since...max(range.since, oldest)))))
-    } else {
-      output.append(.report(.resumed(range.relay, .incomplete(stop))))
-    }
+    output.append(.report(.resumed(range.relay, .incomplete(stop))))
   }
 
   // MARK: - Arrivals

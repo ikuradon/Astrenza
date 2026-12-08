@@ -42,9 +42,10 @@ struct SyncStallScenarioTests {
       world.input(.information(information), to: late)
       world.run(for: .minutes(2))
       fillAt = world.syncRecords.submitted.count
-      // Two gap fills over the window: each pager that stops proves the silent cap once.
-      for _ in 0..<ObservedPageCaps.proofsNeeded {
-        world.syncInput(.fillGap(world.syncWindow))
+      // The resume ran out of pages on the capped relay (one proof of its cap); a fill of the older history pages it
+      // further with more capped pages (the second proof), and a second fill finds nothing left to page.
+      for _ in 0..<2 {
+        world.syncInput(.fillGap((World.epoch - 6 * 3600)...World.epoch))
         world.run(for: .minutes(3))
       }
       return world

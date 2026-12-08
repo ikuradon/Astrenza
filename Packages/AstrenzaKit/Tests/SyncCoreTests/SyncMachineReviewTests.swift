@@ -77,6 +77,7 @@ struct SyncMachineReviewTests {
     Self.answerAll(&driver, on: Fix.relayB)
     #expect(driver.commands.last == .runRetention)
     let fetchesOnA = driver.submitted(.fetch).filter { $0.0 == Fix.relayA }.count
+    driver.unix += 60
     driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
     #expect(driver.machine.relays[Fix.relayA]?.live != nil, "the stream goes out again after retention")
     #expect(driver.submitted(.fetch).filter { $0.0 == Fix.relayA }.count == fetchesOnA + 1, "and the relay resumes")
@@ -169,5 +170,77 @@ struct SyncMachineReviewTests {
     other.send(.events(Fix.relayA, stream, [newer], unstored: [newer.id]))
     while let id = other.pending.keys.first { other.answer(id) }
     #expect(other.recorded.map { $0.since...$0.until } == [(Fix.now - 3600)...Fix.now])
+  }
+
+  // MARK: - F1
+
+  static let previous = (Fix.now - 2000)...(Fix.now - 1000)
+
+  /// A resume with forty notes over the gap since the previous coverage: two pages of five, then the page budget.
+  static func busyResume(_ config: SyncConfig = Fix.config) -> SyncDriver {
+    var driver = SyncDriver(config: config)
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 40, step: 20)
+    driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: SyncMachineTests.coverage(Fix.relayA, [0], previous))))
+    return driver
+  }
+
+  static func gapReports(_ driver: SyncDriver) -> [ClosedRange<Int64>] {
+    driver.reports.compactMap { if case .resumed(_, .gap(let range)) = $0 { range } else { nil } }
+  }
+
+  @Test func aResumeOutOfPagesRecordsWhatItFetchedAndReportsTheGapTheCoverageShows() {
+    let driver = Self.busyResume()
+    // Pages of five from now - 10, the second from its oldest second down: the oldest fetched is now - 170.
+    let oldest = Fix.now - 170
+    #expect(driver.recorded.map { $0.since...$0.until } == [(oldest + 1)...Fix.now])
+    #expect(Self.gapReports(driver) == [(Self.previous.upperBound + 1)...oldest])
+    #expect(driver.machine.gaps(in: Self.previous.lowerBound...Fix.now).rows == Self.gapReports(driver))
+  }
+
+  @Test func theNextResumeAndTheLiveStreamStartAboveWhatWasFetched() {
+    var driver = Self.busyResume()
+    driver.autoAnswer = false
+    driver.unix += 600
+    driver.send(.background)
+    driver.send(.foreground)
+    let page = driver.submitted(.fetch).last?.1.filters.first
+    #expect(page?.since == Fix.now + 1, "the resume starts above the recorded top")
+    #expect(driver.submitted(.stream).last?.1.filters.first?.since == Fix.now - 60)
+  }
+
+  @Test func eachGapFillShrinksTheGap() {
+    var config = Fix.config
+    config.gapPages = 1
+    var driver = Self.busyResume(config)
+    let window = Self.previous.lowerBound...Fix.now
+    var rows = driver.machine.gaps(in: window).rows
+    for _ in 0..<3 {
+      driver.send(.fillGap(window))
+      let after = driver.machine.gaps(in: window).rows
+      #expect(after.count == 1 && after.first?.lowerBound == rows.first?.lowerBound)
+      #expect((after.first?.upperBound ?? .max) < (rows.first?.upperBound ?? .min), "\(rows) -> \(after)")
+      rows = after
+    }
+  }
+
+  @Test func aPieceThatNeverAnsweredClaimsNothing() throws {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    let authors = [0, 1, 2, 3]
+    for author in authors { driver.relayEvents[Fix.relayA, default: []] += Fix.notes(author, count: 20, step: 20) }
+    driver.send(
+      .relayStatus(Fix.relayA, SyncDriver.status(.open, information: RelayInformation(maxMessageLength: 260))))
+    var table: [Int: [RelayURL]] = [:]
+    for author in authors { table[author] = [Fix.relayA] }
+    driver.send(.start(Fix.setup(table)))
+    let range = try #require(driver.machine.ranges.values.first)
+    #expect(range.pager.pieces.count >= 2)
+    // Only piece 0 is answered, until it runs out of pages; the others never answer.
+    while let id = driver.pending.keys.first(where: { driver.machine.owners[$0] == .page(range: range.id, piece: 0) }) {
+      driver.answer(id)
+    }
+    #expect(driver.machine.ranges.isEmpty)
+    #expect(driver.recorded.isEmpty, "\(driver.recorded)")
+    #expect(Self.gapReports(driver) == [(Fix.now - 3600)...Fix.now])
   }
 }

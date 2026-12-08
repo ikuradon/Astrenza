@@ -222,7 +222,8 @@ struct SyncScenarioTests {
     #expect(world.resumeResults[quiet] == [.complete, .complete], "seed \(seed): \(world.resumeResults)")
     // Two pages of five: the second brought new events, so paging stops at its oldest and the rest is a gap.
     let fetched = manyNotes.map(\.createdAt).sorted(by: >)[8]
-    #expect(world.resumeResults[busy] == [.complete, .gap(World.epoch...fetched)], "seed \(seed)")
+    let gap = (World.epoch + 1)...fetched
+    #expect(world.resumeResults[busy] == [.complete, .gap(gap)], "seed \(seed)")
     let busyFetches = world.syncRecords.submitted.filter {
       $0.value == busy && !before.contains($0.key) && world.syncRecords.specs[$0.key]?.mode == .fetch
     }
@@ -231,7 +232,8 @@ struct SyncScenarioTests {
     let window = world.syncWindow.lowerBound...(World.epoch + 660)
     let gaps = try world.storedGaps(window)
     #expect(gaps.missing[SyncPool.keys[0]] == nil, "seed \(seed): no gap without more than a page")
-    #expect(gaps.missing[SyncPool.keys[1]]?.first?.lowerBound == World.epoch + 1, "seed \(seed): \(gaps.missing)")
+    // The store shows the gap the resume reported, and the fetched top above it is covered.
+    #expect(gaps.missing[SyncPool.keys[1]] == [gap], "seed \(seed): \(gaps.missing)")
     let problems = try world.syncViolations()
     #expect(problems.isEmpty, "seed \(seed): \(problems)")
   }

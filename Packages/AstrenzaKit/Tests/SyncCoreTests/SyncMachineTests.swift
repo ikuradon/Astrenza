@@ -63,7 +63,7 @@ struct SyncMachineTests {
     driver.send(
       .start(Fix.setup([0: [Fix.relayA]], coverage: Self.coverage(Fix.relayA, [0], (Fix.now - 900)...(Fix.now - 300)))))
     #expect(driver.reports.contains(.resumed(Fix.relayA, .complete)))
-    #expect(driver.recorded.map { $0.since...$0.until } == [(Fix.now - 300)...Fix.now])
+    #expect(driver.recorded.map { $0.since...$0.until } == [(Fix.now - 299)...Fix.now])
     #expect(driver.machine.gaps(in: (Fix.now - 900)...Fix.now).rows.isEmpty)
   }
 
@@ -75,10 +75,12 @@ struct SyncMachineTests {
     let gap = driver.reports.compactMap { report -> ClosedRange<Int64>? in
       if case .resumed(_, .gap(let range)) = report { range } else { nil }
     }
-    // Two pages of five (newest page and one more with new events) stop paging; the rest is a gap.
-    #expect(gap == [(Fix.now - 600)...(Fix.now - 10 - 8 * 20)])
-    #expect(driver.recorded.isEmpty)
-    #expect(driver.machine.gaps(in: (Fix.now - 900)...Fix.now).rows == [(Fix.now - 599)...Fix.now])
+    // Two pages of five (newest page and one more with new events) stop paging: what they fetched is recorded, the
+    // rest down to the previous coverage is a gap, as the coverage shows it.
+    let oldest = Fix.now - 10 - 8 * 20
+    #expect(gap == [(Fix.now - 599)...oldest])
+    #expect(driver.recorded.map { $0.since...$0.until } == [(oldest + 1)...Fix.now])
+    #expect(driver.machine.gaps(in: (Fix.now - 900)...Fix.now).rows == gap)
   }
 
   @Test func noCoverageIsRecordedOverAnEventThatWasNotStored() {
@@ -91,7 +93,7 @@ struct SyncMachineTests {
     #expect(driver.recorded.map { $0.since...$0.until } == [(notes[1].createdAt + 1)...Fix.now])
     #expect(
       driver.reports.contains { if case .coverageCut(_, _, let ids) = $0 { ids == [notes[1].id] } else { false } })
-    #expect(driver.reports.contains(.resumed(Fix.relayA, .gap((Fix.now - 600)...notes[1].createdAt))))
+    #expect(driver.reports.contains(.resumed(Fix.relayA, .gap((Fix.now - 599)...notes[1].createdAt))))
   }
 
   @Test func reconnectCancelsTheRequeuedStreamAndSendsANewSince() throws {
