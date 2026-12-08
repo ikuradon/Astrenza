@@ -245,7 +245,9 @@ extension Sync {
 
   private func finished(_ id: RequestID, relay: RelayURL, outcome: RequestOutcome) async {
     if id.isDiscovery {
-      await feedDiscovery(.finished(id))
+      // Only an answer (EOSE on every filter) says what the relay holds; any other end leaves its authors to the next
+      // step (decision 0002, cheap refetch).
+      await feedDiscovery(outcome.allEOSE ? .finished(id) : .failed(id))
     } else {
       await feedSync(.finished(relay, id, outcome))
     }

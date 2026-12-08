@@ -52,4 +52,37 @@ struct SyncShellDiscoveryTests {
     #expect(result.routes[Fix.authors[0].publicKey]?.relays == [Fix.relayA])
     #expect(await bed.state.discovery.account?.name == "shell", "the stored profile is used")
   }
+
+  /// The first index relay is down on the second discovery. Its fetch for author 0's relay list ends without an answer,
+  /// so the next step asks for it (still from the stored version on), finds a newer list there and routes by it.
+  @Test func aFetchWithoutAnAnswerLeavesItsAuthorsToTheNextStep() async throws {
+    let index = RelayURL("wss://purplepag.es")
+    let author = Fix.authors[0]
+    let older = Fix.relayList(author, write: [Fix.relayA])
+    let newer = author.sign(
+      createdAt: Fix.now - 1000, kind: 10_002, tags: [["r", Fix.relayB.string, "write"]], content: "")
+    var settings = Fix.settings
+    settings.bootstrapRelays = [index.string, Fix.bootA.string]
+    let relays = [
+      Fix.relay(index, [older]), Fix.relay(Fix.bootA, Fix.accountEvents(follows: [author]) + [older]),
+      Fix.relay(Fix.own), Fix.relay(Fix.relayA), Fix.relay(Fix.relayB),
+    ]
+    let bed = try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays)
+    await bed.sync.discover()
+    await bed.settle()
+    #expect(await bed.sync.discoveryResult?.routes[author.publicKey]?.relays == [Fix.relayA])
+    // Before the second discovery: the index relay goes down, and a newer list reaches the other bootstrap relay.
+    bed.network.setReachable(index, false)
+    await bed.deliver(bed.network.publish(newer, on: Fix.bootA))
+    let before = bed.transport.actions.count
+    await bed.sync.discover()
+    await bed.settle()
+    // The fetch on the unreachable relay ends without an answer once the pool gives up on it.
+    await bed.advance(by: .seconds(60))
+    #expect(await bed.state.discovery.phase == .finished)
+    let asked = Self.sentFilters(bed, from: before).filter { $0.kinds == [10_002] && $0.authors == [author.publicKey] }
+    #expect(asked.allSatisfy { $0.since == older.createdAt + 1 }, "\(asked)")
+    let result = try #require(await bed.sync.discoveryResult)
+    #expect(result.routes[author.publicKey]?.relays == [Fix.relayB], "the newer list from the next step")
+  }
 }

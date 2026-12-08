@@ -33,8 +33,8 @@ extension Sync {
     case .submit(let relay, let spec):
       let role = sessions[relay] ?? .discovery
       guard await ensureSession(relay, role: role), await pool.submit(spec, to: key(relay)) else {
-        // No session there: the fetch ends at once, as an unreachable relay's would.
-        inbox.append(.discovery(.finished(spec.id)))
+        // No session there: the fetch ends at once without an answer, as an unreachable relay's would.
+        inbox.append(.discovery(.failed(spec.id)))
         return
       }
     case .lookupNIP05(let authors):
