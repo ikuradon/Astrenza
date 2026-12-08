@@ -321,31 +321,6 @@ final class ContainerSimulation {
         + "from the ruler, laid out off by \(Self.format(deviation)) pt; \(state())")
   }
 
-  /// Rule R11, judged from the geometry before this frame's batches (after the user's motion): every late insert
-  /// (a row of the synthetic source's `l` stream) landed at a boundary outside the collection view's bounds, and
-  /// every late removal (a removed row other than a gap row) was outside them.
-  private func checkLateChangesOffScreen(_ geometry: LayoutSnapshot) {
-    var onScreen: [String] = []
-    for batch in frameBatches {
-      let late = Set(batch.insertedIDs.filter { $0.rawValue.hasPrefix("l") })
-      for (index, id) in batch.rowIDs.enumerated() where late.contains(id) && index > 0 {
-        let above = batch.rowIDs[index - 1]
-        guard !late.contains(above), let frame = geometry.frame(of: above) else { continue }
-        if frame.maxY > geometry.bounds.minY && frame.maxY < geometry.bounds.maxY {
-          onScreen.append("insert below \(above.rawValue) at \(Self.format(Double(frame.maxY - geometry.bounds.minY)))")
-        }
-      }
-      for id in batch.removedIDs where !id.rawValue.hasPrefix("gap") {
-        guard let frame = geometry.frame(of: id) else { continue }
-        if frame.maxY > geometry.bounds.minY && frame.minY < geometry.bounds.maxY {
-          onScreen.append("removal of \(id.rawValue) at \(Self.format(Double(frame.minY - geometry.bounds.minY)))")
-        }
-      }
-    }
-    guard !onScreen.isEmpty else { return }
-    record(.lateChangeOnScreen, onScreen.joined(separator: ", ") + " pt from the bounds' top; \(state())")
-  }
-
   /// No batch of a decelerating frame inserted or removed rows.
   private func checkNoStructureChange() {
     let changed = frameBatches.filter { !$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty }

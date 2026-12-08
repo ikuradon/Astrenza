@@ -53,6 +53,21 @@ extension TimelineStore {
     return released
   }
 
+  /// Due resolves the harness gate lets through; growth the list holds moves to the held list.
+  func dueResolves(now: Double) -> [ScheduledResolve] {
+    let gate = growthGate
+    var due: [ScheduledResolve] = []
+    let offered = coalescer.tick(now: now) { !$0.effect.isGrowth || (gate?($0.rowID) ?? true) }?.items ?? []
+    for resolve in offered {
+      if resolve.effect.isGrowth, let hold = growthHold, hold.holds(resolve.rowID) {
+        holdGrowth(.resolve(resolve))
+      } else {
+        due.append(resolve)
+      }
+    }
+    return due
+  }
+
   /// Moves `work` to the held list under the current hold; returns its item number.
   func holdGrowth(_ work: HeldGrowth.Work) {
     let item = holdLog.recordHeld(work, time: currentTime)

@@ -74,6 +74,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
   func pollMomentum() -> GrowthHoldRelease? {
     guard let motion = scrollMotion else { return nil }
     if motion.tracking { restoredReferenceEnded("touch") }
+    // A late change dropped without a batch ends a pending refresh here (its next tick).
+    endRefreshingWhenShown()
     let release = momentum.poll(decelerating: motion.decelerating, tracking: motion.tracking)
     if let release { log("holdRelease", detail: release.rawValue) }
     // A rebuild held during the momentum applies once the list no longer coasts, before the store's batch.
@@ -105,13 +107,17 @@ extension CollectionTimelineController: TimelineGrowthHold {
   /// Rule R11: a late insert's boundary, or a late removal's row, lies inside the collection view's bounds, which
   /// reach under the translucent bars. The `r11Ignored` mutant reports every position off screen.
   func isOnScreen(_ position: TimelineLatePosition) -> Bool {
-    guard mutant != .r11Ignored, let collectionView, layout.count == ids.count,
-      let index = indexByID[position.rowID]
-    else { return false }
+    guard mutant != .r11Ignored, let collectionView, layout.count == ids.count else { return false }
     let bounds = collectionView.bounds
+    guard let row = position.rowID else {
+      // The top of the content (above the first row).
+      let top = ids.isEmpty ? 0 : layout.top(of: 0)
+      return top > bounds.minY && top < bounds.maxY
+    }
+    guard let index = indexByID[row] else { return false }
     let frame = layout.frame(of: index)
     switch position {
-    case .below: return frame.maxY > bounds.minY && frame.maxY < bounds.maxY
+    case .below, .top: return frame.maxY > bounds.minY && frame.maxY < bounds.maxY
     case .row: return frame.maxY > bounds.minY && frame.minY < bounds.maxY
     }
   }

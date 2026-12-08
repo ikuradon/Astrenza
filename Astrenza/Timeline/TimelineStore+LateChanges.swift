@@ -45,7 +45,7 @@ extension TimelineStore {
     var released: [(mutation: TimelineMutation, request: Int?)] = []
     var waiting: [WaitingLateChange] = []
     for change in waitingLate {
-      guard index(of: change.position.rowID) != nil else {
+      guard change.position.rowID.map({ index(of: $0) != nil }) ?? true else {
         lateLog.ended(request: change.request, reason: .dropped, time: now)
         continue
       }
@@ -62,6 +62,31 @@ extension TimelineStore {
     waitingLate = waiting
     updateWaitingLateCount()
     return released
+  }
+
+  /// Row `removed` leaves the list (a late removal, a gap load): late inserts below it, waiting or released in
+  /// this tick and not applied yet, move below the nearest surviving row above it (`replacement`), or above the
+  /// first row when there is none, so they still apply when shown instead of being lost.
+  func retargetLateInserts(below removed: TimelineRowID, to replacement: TimelineRowID?) {
+    lateRetargets[removed] = .some(replacement)
+    waitingLate = waitingLate.map { change in
+      guard case .insertLate(let after, let count) = change.mutation, after == removed else { return change }
+      let mutation = TimelineMutation.insertLate(after: replacement, count: count)
+      return WaitingLateChange(mutation: mutation, request: change.request, position: mutation.latePosition ?? .top)
+    }
+  }
+
+  /// Where an insert below `id` goes in this tick: `id`, or where its row's removal retargeted it.
+  func resolvedLateTarget(_ id: TimelineRowID?) -> TimelineRowID? {
+    var current = id
+    while let row = current, let next = lateRetargets[row] { current = next }
+    return current
+  }
+
+  /// A late change whose row is gone when it would apply: logged as dropped.
+  func lateDropped(_ request: Int?) -> Bool {
+    lateLog.ended(request: request, reason: .dropped, time: currentTime)
+    return false
   }
 
   private func updateWaitingLateCount() {

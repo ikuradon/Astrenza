@@ -20,8 +20,10 @@ enum TimelineMutation: Hashable, Sendable {
   /// Scenario-injected unclamped growth.
   case growth(TimelineRowID, points: Double)
   /// A late insert (decision 0002, R11): `count` posts arriving right below `after` (a multi-relay merge, a
-  /// backfill overlapping the list). Waits while that position is on screen (`TimelineStore+LateChanges`).
-  case insertLate(after: TimelineRowID, count: Int)
+  /// backfill overlapping the list), or above the first row when `after` is `nil` (a late insert whose row was
+  /// removed while it waited, with no row above). Waits while that position is on screen
+  /// (`TimelineStore+LateChanges`).
+  case insertLate(after: TimelineRowID?, count: Int)
   /// A late removal (R11): a deletion or a late mute verdict on a post in the list. Waits while the row is on
   /// screen.
   case removeLate(TimelineRowID)
@@ -29,7 +31,7 @@ enum TimelineMutation: Hashable, Sendable {
   /// Where a late insert or removal lands (`nil` for every other mutation).
   var latePosition: TimelineLatePosition? {
     switch self {
-    case .insertLate(let after, _): .below(after)
+    case .insertLate(let after, _): after.map { .below($0) } ?? .top
     case .removeLate(let id): .row(id)
     case .insertAtTop, .loadGap, .expand, .muteAuthor, .growth: nil
     }
@@ -42,10 +44,14 @@ enum TimelineLatePosition: Hashable, Sendable {
   case below(TimelineRowID)
   /// A row (a late removal).
   case row(TimelineRowID)
+  /// The boundary above the first row (a late insert retargeted there).
+  case top
 
-  var rowID: TimelineRowID {
+  /// The row the position depends on (`nil` for the top, which always exists).
+  var rowID: TimelineRowID? {
     switch self {
     case .below(let id), .row(let id): id
+    case .top: nil
     }
   }
 }
