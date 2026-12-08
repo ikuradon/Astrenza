@@ -49,6 +49,7 @@ extension RequestMachine {
       }
       // Refusals counted on the old connection say nothing about the next one.
       subscriptions[subscription.id]?.concurrencyRefusals = 0
+      subscriptions[subscription.id]?.servedAt = nil
     }
     for (id, publish) in publishes where publish.phase != .queued(notBefore: nil) {
       publishes[id]?.phase = .queued(notBefore: nil)

@@ -1,0 +1,29 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "eose-hints-and-verification",
+  "summary": "A fetch on an own relay whose NIP-11 document caps limit: the REQ is clamped, a forged copy is rejected while the genuine event is stored, and EOSE with the NIP-67 finish hint ends the fetch with a CLOSE.",
+  "relay": "wss://relay-trace.example.com",
+  "role": "own",
+  "information": {"name": "synthetic relay", "supported_nips": [1, 11, 67], "limitation": {"max_limit": 5, "max_subscriptions": 20}},
+  "events": {
+    "n1": {"label": "trace-author", "created_at": 1700000100, "kind": 1, "content": "synthetic note one"},
+    "n2": {"label": "trace-author", "created_at": 1700000090, "kind": 1, "content": "synthetic note two"},
+    "forged": {"forge": "n1"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "recent", "mode": "fetch", "filters": [{"authors": ["$pubkey:trace-author"], "kinds": [1], "limit": 10}]}},
+    {"expect_client": ["REQ", "rc-f1", {"authors": ["$pubkey:trace-author"], "kinds": [1], "limit": 5}]},
+    {"relay": ["EVENT", "rc-f1", "$forged"]},
+    {"relay": ["EVENT", "rc-f1", "$n1"]},
+    {"relay": ["EVENT", "rc-f1", "$n2"]},
+    {"relay": ["EOSE", "rc-f1", ["finish"]]},
+    {"expect_output": "rejected recent n1 invalidSignature"},
+    {"expect_output": "events recent [\"n1\"]"},
+    {"expect_output": "events recent [\"n2\"]"},
+    {"expect_output": "finished recent eose(finish)"},
+    {"expect_client": ["CLOSE", "rc-f1"]},
+    {"expect_quiet": true}
+  ]
+}

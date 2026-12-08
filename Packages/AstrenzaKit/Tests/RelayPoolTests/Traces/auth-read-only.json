@@ -1,0 +1,24 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "auth-read-only",
+  "summary": "A read-only account (no signer) on an outbox relay that wants AUTH before serving: the socket opens only for the request, the challenge and the auth-required CLOSED end the request as refused, the route reports it cannot serve, and nothing is signed or asked.",
+  "relay": "wss://outbox-relay.example.com",
+  "role": "outbox",
+  "signer": false,
+  "information": null,
+  "events": {},
+  "steps": [
+    {"expect_output": "information none"},
+    {"expect_quiet": true},
+    {"submit": {"id": "profile", "mode": "fetch", "filters": [{"authors": ["$pubkey:trace-author"], "kinds": [0], "limit": 1}]}},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"expect_client": ["REQ", "rc-f1", {"authors": ["$pubkey:trace-author"], "kinds": [0], "limit": 1}]},
+    {"relay": ["AUTH", "synthetic-challenge-0c11"]},
+    {"relay": ["CLOSED", "rc-f1", "auth-required: this relay only serves its members"]},
+    {"expect_output": "route_cannot_serve AUTH required without a signer"},
+    {"expect_output": "finished profile refused(AUTH needs a signer)"},
+    {"expect_never": "auth_question"},
+    {"expect_quiet": true}
+  ]
+}

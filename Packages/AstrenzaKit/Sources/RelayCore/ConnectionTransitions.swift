@@ -82,10 +82,13 @@ extension ConnectionMachine {
       suppressedUntil = now + duration
       commands.append(.suppressed(until: now + duration))
     }
-    guard wanted, foreground, pathAvailable else {
-      phase = foreground ? (pathAvailable ? .idle : .offline) : .background
+    guard foreground, pathAvailable else {
+      phase = foreground ? .offline : .background
       return
     }
+    // The backoff runs even when nothing wants the connection now (a lazy relay whose requests were cancelled while it
+    // was connecting): new demand waits for it, and when it ends with no demand the relay stays idle. Otherwise every
+    // submit-cancel-fail cycle would open at once.
     let until = now + backoffDelay(step: step)
     phase = .waiting(until: until)
     schedule(.reconnect, at: until, &commands)

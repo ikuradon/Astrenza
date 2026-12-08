@@ -214,11 +214,30 @@ struct ConnectionTests {
     #expect(closing.contains(.close(code: 1000)))
     #expect(closing.contains(.down))
     #expect(harness.machine.phase == .idle)
-    // A lazy relay without demand does not reconnect after a failure.
+    // A lazy relay without demand does not reconnect after a failure: it waits out the backoff and stays idle.
     harness.send(.demand(true))
     harness.send(.demand(false))
     harness.send(.closed(code: nil))
+    #expect(harness.reconnectDelay != nil)
+    #expect(harness.advance(by: .seconds(60)).contains(.open) == false)
     #expect(harness.machine.phase == .idle)
+  }
+
+  /// L7: requests cancelled while the lazy relay connects leave it without demand; the failed attempt still backs off,
+  /// so a submit-cancel cycle cannot open the relay again at once.
+  @Test func aLazyAttemptThatFailsAfterItsDemandWentAwayStillBacksOff() {
+    var harness = ConnectionHarness(policy: .lazy)
+    #expect(harness.send(.demand(true)) == [.open])
+    for round in 1...4 {
+      // The requests are cancelled while connecting, then the attempt fails.
+      harness.send(.demand(false))
+      harness.send(.closed(code: nil))
+      #expect(harness.reconnectDelay != nil, "round \(round): the failed attempt backs off")
+      // New demand waits for the backoff instead of opening at once.
+      #expect(harness.send(.demand(true)).contains(.open) == false, "round \(round): opened at once")
+      #expect(harness.advance(by: .seconds(60)).contains(.open), "round \(round): never reopened")
+    }
+    #expect(harness.machine.failures == 4)
   }
 
   @Test func backgroundClosesAndForegroundReconnects() {
