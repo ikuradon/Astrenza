@@ -28,6 +28,11 @@ struct ReportRejudgeFixtureTests {
     var fling: DumpedInteraction
     /// The drag with a late UIKit pan begin (7 frames, `LatePanBegin`): inconclusive.
     var lateDrag: DumpedInteraction
+    /// The drag with its pan begun 120 frames (2 s) late: above `LatePanBegin.maximumDelayFrames`, a failure.
+    var lateDragLong: DumpedInteraction
+    /// A fling whose pan begins 18 frames into 20 moving frames (one more finger-down sample, then the lift):
+    /// a failure.
+    var lateFlingShort: DumpedInteraction
   }
 
   static let fixtureURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -50,6 +55,8 @@ struct ReportRejudgeFixtureTests {
     }
     fling.frames[fling.frames.count - 1].changed = [grown]
     let late = TestGesture(lift: false, heights: heights, panDelayFrames: 7).build()
+    let long = TestGesture(movingFrames: 140, lift: false, heights: heights, panDelayFrames: 120).build()
+    let short = TestGesture(movingFrames: 20, heights: heights, panDelayFrames: 18).build()
     return Fixture(
       drag: dumped(TestList.record(.drag, TestList.samples(drag.frames, scroll: true), gesture: drag.gesture), step: 6),
       fling: dumped(
@@ -57,7 +64,13 @@ struct ReportRejudgeFixtureTests {
           .fling, TestList.samples(fling.frames, scroll: true), gesture: fling.gesture, liftIndex: fling.liftIndex),
         step: 7),
       lateDrag: dumped(
-        TestList.record(.drag, TestList.samples(late.frames, scroll: true), gesture: late.gesture), step: 6))
+        TestList.record(.drag, TestList.samples(late.frames, scroll: true), gesture: late.gesture), step: 6),
+      lateDragLong: dumped(
+        TestList.record(.drag, TestList.samples(long.frames, scroll: true), gesture: long.gesture), step: 6),
+      lateFlingShort: dumped(
+        TestList.record(
+          .fling, TestList.samples(short.frames, scroll: true), gesture: short.gesture, liftIndex: short.liftIndex),
+        step: 7))
   }
 
   static func dumped(_ record: ProbePhaseRecord, step: Int) -> DumpedInteraction {

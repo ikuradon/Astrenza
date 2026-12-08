@@ -18,10 +18,19 @@ import Foundation
 ///   scripted scroll there, and every sample before the pan shows the same rows at the same positions and
 ///   heights as the commit right before the touch-down;
 /// - the content follows once the pan begins: the judge found no other failure (the existing follow check
-///   from the pan's frame on), and the anchor moved from the pan's sample on.
+///   from the pan's frame on), and the anchor moved in at least `minimumFollowSamples` finger-down samples
+///   after the pan's sample;
+/// - the pan began at most `maximumDelayFrames` (15 frames, 250 ms at 60 Hz) after the finger passed the
+///   hysteresis.
 /// Otherwise it stays a failure. The strict candidate checker (`scripts/spike-report.py`) re-derives these
 /// conditions from the dumped samples and caps qualifying late pan begins at one per gate run.
 public enum LatePanBegin {
+  /// The longest pan delay that qualifies: 15 frames (250 ms at 60 Hz). The observed simulator events were 7
+  /// and 10 frames; a longer delay is the shape of an app gesture gate (long press, require-to-fail).
+  public static let maximumDelayFrames = 15
+  /// Finger-down samples after the pan's sample in which the content must follow (moved from where it was at
+  /// the touch-down), so "the content follows" never rests on one sample.
+  public static let minimumFollowSamples = 3
   /// Position and height difference that counts as a row move (pixel-aligned geometry).
   static let geometryTolerance = MutationWindows.heightTolerance
 
@@ -53,17 +62,17 @@ public enum LatePanBegin {
       samples[0].timestamp - reference.timestamp <= FlingJudge.lateFactor * median,
       noBatch(from: reference, through: samples[...pan], lastBefore: phase.lastBatchFrameBeforeStart)
     else { return nil }
-    // The content follows once the pan begins.
+    // The content follows once the pan begins, finger down, in at least `minimumFollowSamples` samples.
     guard let start = samples[0].topAnchor, let startY = start.minY,
-      samples[pan...].contains(where: { sample in
-        guard let anchor = sample.topAnchor, let y = anchor.minY else { return false }
+      samples[(pan + 1)...].filter({ sample in
+        guard sample.touching, let anchor = sample.topAnchor, let y = anchor.minY else { return false }
         return anchor.rowID != start.rowID || abs(y - startY) > FingerLock.stillTolerance
-      })
+      }).count >= minimumFollowSamples
     else { return nil }
     guard
       let passed = samples.first(where: { sample in
         sample.fingerY.map { abs($0 - touchDown) > FingerLock.panHysteresis } ?? false
-      }), passed.frame < panFrame
+      }), passed.frame < panFrame, panFrame - passed.frame <= maximumDelayFrames
     else { return nil }
     return panFrame - passed.frame
   }

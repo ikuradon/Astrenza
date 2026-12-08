@@ -52,15 +52,18 @@ and dumped sample timestamps must strictly increase (one presentation per sample
 
 Earlier attempts of a repeated drag or fling are judged again too: none may fail. A late UIKit pan begin
 (decision 0002, gate tooling; `LatePanBegin` in the Swift judge) is the one inconclusive interaction the run
-counts: the content stayed still while the finger travelled 40 pt because the list's pan began late. Each one is
-re-derived here from the attempt's dump (`late_pan`), independently of the judge: it qualifies only when the
-touches were delivered (finger positions while touching up to the pan), frames were on time (contiguous from the commit before the
-touch-down, no interval above 1.5x the attempt's median up to the pan's sample), no batch applied and no row moved or resized
-between the touch-down and the pan begin (no store batch at all, content-only ones included, from the commit before
-the touch-down through the pan's sample, no tagged or logged batch, no scripted scroll, no batch just before the
-touch-down, the rows of the commit before the touch-down unchanged), and the content follows once the pan began
-(it moves, and the Swift re-judge of the attempt has no failure and reports the same delay). A late pan begin that
-does not qualify fails the run, a qualifying one is counted (`late_pan_events`), and more than one fails the run.
+counts: the content stayed still while the finger travelled 40 pt because the list's pan began late. Each one
+is re-derived here from the attempt's dump (`late_pan`), independently of the judge: it qualifies only when
+the touches were delivered (finger positions while touching up to the pan), frames were on time (contiguous
+from the commit before the touch-down, no interval above 1.5x the attempt's median up to the pan's sample), no
+batch applied and no row moved or resized between the touch-down and the pan begin (no store batch at all,
+content-only ones included, from the commit before the touch-down through the pan's sample, no tagged or
+logged batch, no scripted scroll, no batch just before the touch-down, the rows of the commit before the
+touch-down unchanged), the pan began at most 15 frames (250 ms at 60 Hz) after the finger passed the pan
+hysteresis, and the content follows once the pan began (it moves in at least 3 finger-down samples after the
+pan's, and the Swift re-judge of the attempt has no failure and reports the same delay). A late pan begin that
+does not qualify fails the run, a qualifying one is counted (`late_pan_events`), and more than one fails the
+run.
 """
 import argparse
 import json
@@ -659,6 +662,10 @@ STILL_TOLERANCE = 0.01  # FingerLock.stillTolerance
 LATE_FACTOR = 1.5  # FlingJudge.lateFactor: the hitch threshold
 TRAILING_SAMPLES = 3  # MutationWindows.trailingSamples
 ROW_TOLERANCE = 0.01  # MutationWindows.heightTolerance
+# The longest pan delay that qualifies (`LatePanBegin.maximumDelayFrames`): 15 frames, 250 ms at 60 Hz.
+MAXIMUM_PAN_DELAY_FRAMES = 15
+# Finger-down samples after the pan's sample in which the content must follow (`LatePanBegin.minimumFollowSamples`).
+MINIMUM_FOLLOW_SAMPLES = 3
 # Qualifying late pan begins allowed per gate run (decision 0002); one more fails the run.
 LATE_PAN_CAP = 1
 LATE_PAN_PATTERN = re.compile(r"latePanBegin\(delayFrames: (\d+)\)")
@@ -766,9 +773,15 @@ def late_pan(attempt, applied_log):
     if observed_height_change(window if not isinstance(reference, dict) else [reference] + window,
                               minimum=ROW_TOLERANCE):
         reasons.append("a row height changed up to the pan's sample")
-    # The content follows once the pan began.
+    # The content follows once the pan began, finger down, in at least MINIMUM_FOLLOW_SAMPLES samples.
     if all(still(entry) for entry in samples[pan:]):
         reasons.append("the content never followed after the pan began")
+    following = sum(1 for entry in samples[pan + 1:] if entry.get("touching") is True and not still(entry))
+    if following < MINIMUM_FOLLOW_SAMPLES:
+        reasons.append(f"the content follows in {following} finger-down samples after the pan's, fewer than "
+                       f"{MINIMUM_FOLLOW_SAMPLES}")
+    if delay is not None and delay > MAXIMUM_PAN_DELAY_FRAMES:
+        reasons.append(f"pan delay {delay} frames is above {MAXIMUM_PAN_DELAY_FRAMES} (250 ms at 60 Hz)")
     return delay, reasons
 
 

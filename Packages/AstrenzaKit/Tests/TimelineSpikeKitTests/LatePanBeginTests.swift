@@ -155,6 +155,35 @@ struct LatePanBeginTests {
     Self.expectFailure(Self.drag(record: { $0.preTouchSample?.timestamp -= 0.15 }), "150 ms before sample 0")
   }
 
+  /// Finding 4 (gatepan-r1): the delay is at most `LatePanBegin.maximumDelayFrames` (15 frames, 250 ms at
+  /// 60 Hz), and the content follows in at least `minimumFollowSamples` (3) finger-down samples after the pan's.
+  @Test func delayCeilingAndFollowSamples() {
+    let evaluate = { (gesture: TestGesture, kind: ProbePhaseKind) -> ProbePhaseResult in
+      let built = gesture.build()
+      return TestList.evaluate(
+        TestList.record(
+          kind, TestList.samples(built.frames, scroll: true), gesture: built.gesture, liftIndex: built.liftIndex))
+    }
+    // 120 frames (2 s): failure.
+    Self.expectFailure(
+      evaluate(TestGesture(movingFrames: 140, lift: false, panDelayFrames: 120), .drag), "120-frame delay")
+    // The ceiling is inclusive.
+    #expect(
+      evaluate(TestGesture(movingFrames: 30, lift: false, panDelayFrames: 15), .drag).inconclusiveReasons == [
+        .latePanBegin(delayFrames: 15)
+      ])
+    Self.expectFailure(evaluate(TestGesture(movingFrames: 30, lift: false, panDelayFrames: 16), .drag), "16 frames")
+    // A fling whose pan begins 18 frames into 20 moving frames (one more finger-down sample, then the lift).
+    Self.expectFailure(evaluate(TestGesture(movingFrames: 20, panDelayFrames: 18), .fling), "18 into 20 frames")
+    // The pan 10 frames late, then 2 or 3 finger-down samples after the pan's sample.
+    Self.expectFailure(
+      evaluate(TestGesture(movingFrames: 13, lift: false, panDelayFrames: 10), .drag), "2 samples after the pan")
+    #expect(
+      evaluate(TestGesture(movingFrames: 14, lift: false, panDelayFrames: 10), .drag).inconclusiveReasons == [
+        .latePanBegin(delayFrames: 10)
+      ])
+  }
+
   @Test func touchesNotDeliveredFails() {
     let pan = Self.panIndex
     Self.expectFailure(Self.drag { samples in samples[pan - 2].touching = false }, "not touching")

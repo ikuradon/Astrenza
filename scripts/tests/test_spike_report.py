@@ -928,17 +928,21 @@ class StrictCandidateTests(unittest.TestCase):
 LATE_PAN_DELAY = 7
 
 
-def late_attempt():
-    """The late drag as the harness reports an inconclusive earlier attempt."""
-    dumped = copy.deepcopy(INTERACTIONS["lateDrag"])
+def late_attempt(name="lateDrag"):
+    """A late interaction of the fixture (`lateDrag`, `lateDragLong`, `lateFlingShort`) as the harness reports an
+    inconclusive earlier attempt."""
+    dumped = copy.deepcopy(INTERACTIONS[name])
     samples = dumped["samples"]
-    return {"stepIndex": 6, "kind": "drag", "status": "inconclusive", "maxDeviation": 0, "sampleCount": len(samples),
+    attempt = {"stepIndex": dumped["stepIndex"], "kind": dumped["kind"], "status": "inconclusive", "maxDeviation": 0, "sampleCount": len(samples),
             "coveredFrames": len(samples), "expectedFrames": len(samples),
             "travel": report_module.anchor_travel(samples), "failures": [],
             "inconclusive": [f"seed 1 step 6 [drag] top anchor sample 6: latePanBegin(delayFrames: {LATE_PAN_DELAY}) "
                              f"(inconclusive)"],
             "delivered": True, "requirements": [], "attempts": [], "samples": samples,
             "gesture": dumped["gesture"], "judgeInput": dumped["judgeInput"]}
+    if "liftIndex" in dumped:
+        attempt["liftIndex"] = dumped["liftIndex"]
+    return attempt
 
 
 def pan_index(attempt):
@@ -946,12 +950,13 @@ def pan_index(attempt):
     return next(index for index, entry in enumerate(attempt["samples"]) if entry["frame"] >= frame)
 
 
-def with_late_pan(reports, seed=0, change=None):
-    """`reports` with the late drag as an earlier attempt of seed `seed`'s step 6, changed by `change`."""
-    attempt = late_attempt()
+def with_late_pan(reports, seed=0, change=None, name="lateDrag"):
+    """`reports` with a late interaction of the fixture as an earlier attempt of seed `seed`'s step (6 for a drag,
+    7 for a fling), changed by `change`."""
+    attempt = late_attempt(name)
     if change:
         change(attempt, reports[0]["seeds"][seed])
-    reports[0]["seeds"][seed]["phases"][6]["attempts"] = [attempt]
+    reports[0]["seeds"][seed]["phases"][attempt["stepIndex"]]["attempts"] = [attempt]
     return reports
 
 
@@ -973,11 +978,11 @@ def cli(reports):
 
 
 class LatePanBeginTests(unittest.TestCase):
-    def assert_not_qualifying(self, change, text):
-        reports = with_late_pan(green(), change=change)
+    def assert_not_qualifying(self, change, text, name="lateDrag", delay=LATE_PAN_DELAY):
+        reports = with_late_pan(green(), change=change, name=name)
         found, events = details(reports)
         self.assertEqual(events, [], text)
-        self.assertTrue(any("late pan begin (7 frames) does not qualify" in problem and text in problem
+        self.assertTrue(any(f"late pan begin ({delay} frames) does not qualify" in problem and text in problem
                             for problem in found), found)
         self.assertEqual(cli(reports)[0], 1)
 
@@ -1089,6 +1094,19 @@ class LatePanBeginTests(unittest.TestCase):
         def late(attempt, _):
             attempt["judgeInput"]["preTouchSample"]["timestamp"] -= 0.15
         self.assert_not_qualifying(late, "the commit before the touch-down is not the frame before sample 0")
+
+    def test_delay_ceiling_and_follow_samples(self):
+        """Finding 4 (gatepan-r1): at most 15 frames (250 ms at 60 Hz); the content follows in at least 3
+        finger-down samples after the pan's."""
+        self.assert_not_qualifying(None, "pan delay 120 frames is above 15 (250 ms at 60 Hz)", name="lateDragLong",
+                                   delay=120)
+        self.assert_not_qualifying(None, "pan delay 18 frames is above 15", name="lateFlingShort", delay=18)
+        self.assert_not_qualifying(None, "the content follows in 1 finger-down samples after the pan's, fewer than 3",
+                                   name="lateFlingShort", delay=18)
+        def lifted(attempt, _):
+            for entry in attempt["samples"][pan_index(attempt) + 3:]:
+                entry["touching"] = False
+        self.assert_not_qualifying(lifted, "the content follows in 2 finger-down samples after the pan's, fewer than 3")
 
     def test_touches_not_delivered_fails(self):
         def lifted(attempt, _):
