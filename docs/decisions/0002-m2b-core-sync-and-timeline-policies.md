@@ -189,10 +189,12 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     3 relay maps, verified NIP-05 relays and the bootstrap relays.
   - M2b-5: the shell serializes retention with paging and ingest. Otherwise a pager that recorded its interval after an
     evict claims an evicted range, and an ingest racing an evict reports a duplicate that is not stored. Done in M2b-5b:
-    retention runs only in the sync machine's retention slot (no page is in flight), and eviction, the sweep and the
-    coverage read back run in one call of the store writer actor that also writes every event batch. Once eviction
-    committed, the machine gets the coverage read back relay by relay (a relay that cannot be read gets none), also
-    when the sweep failed; it falls back to the coverage it held only when eviction itself failed, which changes
+    retention runs only in the sync machine's retention slot (no page is in flight), through the store writer actor
+    that also writes every event batch. Eviction reads the coverage back in its own transaction, relay by relay (a
+    relay that cannot be read gets none), and the shell feeds that read back to the machine as soon as the call
+    returns, before any other input, so the machine never holds coverage over an evicted event; coverage writes still
+    queued are taken before the eviction. The `event_seen` sweep then runs as its own writer call, and its failure is
+    only noted. The machine keeps the coverage it held only when the eviction transaction failed, which changes
     nothing.
   - M2b-5/M2b-6b: `event_seen` rows of superseded replaceable events are never reclaimed; add a compaction sweep before
     the store grows in real use. Done in M2b-5b: `GRDBStore.compactSeenRecords()` deletes the relay records of events

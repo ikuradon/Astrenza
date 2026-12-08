@@ -86,37 +86,50 @@ extension GRDBStore {
   /// that a timeline reads first. Their relay records go with the events; deletion requests stay, also when their
   /// targets go.
   public func evict(_ policy: RetentionPolicy) throws -> RetentionReport {
+    try database.write { try Self.evict(policy, in: $0) }
+  }
+
+  /// `evict(_:)`, then `readBack` in the same transaction: it reads the coverage as the eviction left it, before any
+  /// other write, and the eviction commits only with it (an error it throws rolls the eviction back).
+  public func evict<Value>(
+    _ policy: RetentionPolicy, readingBack readBack: (TransactionCoverage) throws -> Value
+  ) throws -> (RetentionReport, Value) {
     try database.write { db in
-      try db.execute(sql: "DROP TABLE IF EXISTS temp.evicting")
-      try db.execute(
-        sql: """
-          CREATE TEMP TABLE evicting AS SELECT seq, id, created_at FROM event
-          WHERE created_at < ? AND kind != 5
-            AND pubkey NOT IN (SELECT value FROM json_each(?))
-            AND kind NOT IN (SELECT value FROM json_each(?))
-            AND id NOT IN (SELECT value FROM json_each(?))
-          """,
-        arguments: [
-          policy.before, Self.json(policy.accounts.union(policy.keptAuthors).map(\.hex)),
-          "[" + policy.keptKinds.map(String.init).joined(separator: ",") + "]", Self.json(policy.keptEvents.map(\.hex)),
-        ])
-      var report = RetentionReport()
-      report.evicted = try String.fetchAll(db, sql: "SELECT id FROM temp.evicting ORDER BY created_at DESC, id ASC")
-        .map(Self.eventID)
-      if !report.evicted.isEmpty {
-        try shrinkCoverage(&report, in: db)
-        try db.execute(sql: "DELETE FROM event_seen WHERE event_id IN (SELECT id FROM temp.evicting)")
-        try db.execute(sql: "DELETE FROM event WHERE seq IN (SELECT seq FROM temp.evicting)")
-      }
-      try db.execute(sql: "DROP TABLE temp.evicting")
-      return report
+      let report = try Self.evict(policy, in: db)
+      return (report, try readBack(TransactionCoverage(db: db)))
     }
+  }
+
+  private static func evict(_ policy: RetentionPolicy, in db: Database) throws -> RetentionReport {
+    try db.execute(sql: "DROP TABLE IF EXISTS temp.evicting")
+    try db.execute(
+      sql: """
+        CREATE TEMP TABLE evicting AS SELECT seq, id, created_at FROM event
+        WHERE created_at < ? AND kind != 5
+          AND pubkey NOT IN (SELECT value FROM json_each(?))
+          AND kind NOT IN (SELECT value FROM json_each(?))
+          AND id NOT IN (SELECT value FROM json_each(?))
+        """,
+      arguments: [
+        policy.before, Self.json(policy.accounts.union(policy.keptAuthors).map(\.hex)),
+        "[" + policy.keptKinds.map(String.init).joined(separator: ",") + "]", Self.json(policy.keptEvents.map(\.hex)),
+      ])
+    var report = RetentionReport()
+    report.evicted = try String.fetchAll(db, sql: "SELECT id FROM temp.evicting ORDER BY created_at DESC, id ASC")
+      .map(Self.eventID)
+    if !report.evicted.isEmpty {
+      try shrinkCoverage(&report, in: db)
+      try db.execute(sql: "DELETE FROM event_seen WHERE event_id IN (SELECT id FROM temp.evicting)")
+      try db.execute(sql: "DELETE FROM event WHERE seq IN (SELECT seq FROM temp.evicting)")
+    }
+    try db.execute(sql: "DROP TABLE temp.evicting")
+    return report
   }
 
   /// Cuts the coverage of every shape that matches an event in `temp.evicting`, counting the entries that changed. A
   /// stored shape that does not decode is reported and cut as if it matched every evicted event: the pass cannot tell,
   /// and coverage must never claim an evicted event.
-  private func shrinkCoverage(_ report: inout RetentionReport, in db: Database) throws {
+  private static func shrinkCoverage(_ report: inout RetentionReport, in db: Database) throws {
     var newestEvicted: [String: Int64?] = [:]
     let keys = try Row.fetchAll(db, sql: "SELECT DISTINCT account, relay, shape FROM coverage").map { row in
       CoverageKey(account: row["account"], relay: row["relay"], shape: row["shape"])

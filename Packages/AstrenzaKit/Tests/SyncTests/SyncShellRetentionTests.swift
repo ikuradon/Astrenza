@@ -167,4 +167,78 @@ struct SyncShellRetentionTests {
     }
     #expect(swept == [2, 1, 0])
   }
+
+  /// Retention waits for paging; the last range's end records its coverage and opens the slot in one input. The
+  /// coverage writes still queued then are taken before the eviction, so they never land over the read back and claim
+  /// the evicted note.
+  @Test func coverageRecordedJustBeforeTheSlotDoesNotOutliveTheEviction() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 5, neverAnswer: true)
+    let old = try Self.coveredOldNote(bed)
+    await bed.discoverAndStart()
+    #expect(await bed.sync.machine?.ranges.count == 2)
+    await bed.sync.requestRetention(RetentionPolicy(before: Fix.now - 1000, accounts: [Fix.account.publicKey]))
+    #expect(try bed.store.event(id: old.id) != nil, "retention waits while ranges page")
+    let eose = RequestOutcome(ends: [.eose(hints: nil)])
+    for _ in 0..<10 {
+      guard let ranges = await bed.sync.machine?.ranges.values, !ranges.isEmpty else { break }
+      let ends = ranges.flatMap { range in
+        range.outstanding.keys.map {
+          PoolEvent.finished(SessionKey(relay: range.relay, account: Fix.account.publicKey), $0, eose)
+        }
+      }
+      await bed.sync.enqueue(.pool(ends))
+    }
+    #expect(try bed.store.event(id: old.id) == nil, "evicted once paging ended")
+    let coverage = try #require(await bed.sync.machine?.coverage)
+    let author = Fix.authors[0].publicKey
+    for relay in [Fix.relayA, Fix.relayB] {
+      #expect(!coverage.covered(author, on: relay).isEmpty)
+      #expect(!coverage.covered(author, on: relay).contains { $0.contains(old.createdAt) }, "\(relay)")
+    }
+  }
+
+  /// The gate's checkpoint: once eviction committed, the machine holds the coverage eviction left, already while the
+  /// sweep runs (held here), not the coverage from before.
+  @Test func theMachineHasThePostEvictionCoverageWhileTheSweepRuns() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 5)
+    let old = try Self.coveredOldNote(bed)
+    await bed.discoverAndStart()
+    let author = Fix.authors[0].publicKey
+    #expect(
+      await bed.sync.machine?.coverage.covered(author, on: Fix.relayA).contains { $0.contains(old.createdAt) } == true)
+    let gate = SweepGate()
+    await bed.sync.writer.holdSweeps { await gate.hold() }
+    let policy = RetentionPolicy(before: Fix.now - 1000, accounts: [Fix.account.publicKey])
+    let retention = Task { await bed.sync.requestRetention(policy) }
+    while await gate.holding == 0 { await Task.yield() }
+    #expect(try bed.store.event(id: old.id) == nil, "eviction committed")
+    let during = try #require(await bed.sync.machine?.coverage)
+    let stored = try CoverageSnapshot.load(
+      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: [1, 6])
+    #expect(!during.covered(author, on: Fix.relayA).contains { $0.contains(old.createdAt) })
+    #expect(during.covered(author, on: Fix.relayA) == stored.covered(author, on: Fix.relayA))
+    await gate.release()
+    await retention.value
+    await bed.settle()
+    #expect(await bed.state.notes.contains { if case .retention = $0 { true } else { false } })
+  }
+}
+
+/// Holds every sweep until released.
+actor SweepGate {
+  private var held: [CheckedContinuation<Void, Never>] = []
+  private var open = false
+
+  var holding: Int { held.count }
+
+  func hold() async {
+    guard !open else { return }
+    await withCheckedContinuation { held.append($0) }
+  }
+
+  func release() {
+    open = true
+    for continuation in held { continuation.resume() }
+    held = []
+  }
 }

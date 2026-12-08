@@ -16,8 +16,9 @@ import SyncCore
 /// - One input at a time: inputs queue, and the commands of one input run in order before the next input is fed, also
 ///   across the awaits of pool calls.
 /// - Retention is serialized with paging (the sync machine answers `runRetention` only when no range pages, and starts
-///   none until `retentionFinished`) and with ingest (eviction, the `event_seen` sweep and the coverage read back run
-///   in one call of the store writer, which also writes the pool's events).
+///   none until `retentionFinished`) and with ingest (eviction with the coverage read back in its transaction, then
+///   the bounded `event_seen` sweep, are calls of the store writer, which also writes the pool's events). The read back
+///   reaches the machine as soon as the eviction call returns, before any other input.
 /// - Coverage is recorded only by the machine's `recordCompleted`. Events the store did not write (`storeFailed`, which
 ///   names the batch) are passed as `unstored` with their request, so no coverage covers them.
 /// - The socket cap and the relay budget are the pool's session limits, set from the same settings the planner uses.
@@ -35,6 +36,8 @@ public actor Sync {
     case timer(TimerKey, TimerToken)
     case startDiscovery
     case startHome
+    /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
+    case sweep(evicted: Int, shrunkCoverage: Int)
   }
 
   enum TimerKey: Hashable, Sendable {
@@ -60,6 +63,8 @@ public actor Sync {
   /// so the set is cleared after each batch.
   var unstored: Set<EventID> = []
   var retentionPolicy: RetentionPolicy?
+  /// The machine asked for retention in the input being handled: it runs once that input's commands ran.
+  var retentionDue = false
   /// The app's lifecycle and network path as last handled. A new sync machine assumes the foreground and a path, so
   /// the shell feeds it these before it starts (the app follows both from before discovery ends).
   var foreground = true
@@ -298,14 +303,10 @@ public actor Sync {
       remember(input)
       await feedSync(input)
     case .discovery(let input): await feedDiscovery(input)
-    case .timer(let key, let token):
-      guard timers.fire(key, token: token) else { return }
-      switch key {
-      case .sync(let timer): await feedSync(.timer(timer))
-      case .discovery: await feedDiscovery(.timer)
-      }
+    case .timer(let key, let token): await fired(key, token: token)
     case .startDiscovery: await beginDiscovery()
     case .startHome: await beginHome()
+    case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     }
   }
 
@@ -338,8 +339,17 @@ public actor Sync {
   }
 }
 
-// The sessions the shell opened.
+// Timers, and the sessions the shell opened.
 extension Sync {
+  /// A timer's wake-up, fed only when it is still the pending timer of its key (a stale one is dropped).
+  func fired(_ key: TimerKey, token: TimerToken) async {
+    guard timers.fire(key, token: token) else { return }
+    switch key {
+    case .sync(let timer): await feedSync(.timer(timer))
+    case .discovery: await feedDiscovery(.timer)
+    }
+  }
+
   /// The session of the relay, opened with the role when there is none. False when the pool's session limits refused
   /// it, and after `stop()`.
   func ensureSession(_ relay: RelayURL, role: RelayRole) async -> Bool {

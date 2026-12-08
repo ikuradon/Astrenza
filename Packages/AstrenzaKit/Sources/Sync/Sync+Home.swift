@@ -70,6 +70,10 @@ extension Sync {
         await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
+    if retentionDue, !stopped {
+      retentionDue = false
+      await runRetention()
+    }
   }
 
   private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {
@@ -120,7 +124,7 @@ extension Sync {
       if recordCoverage({ try store.recordCompleted(interval, account: account) }) {
         inbox.append(.sync(.coverageRecorded(interval)))
       }
-    case .runRetention: await runRetention()
+    case .runRetention: retentionDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
     case .report(let report): reported(report, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
@@ -164,36 +168,41 @@ extension Sync {
 
   // MARK: - Retention
 
-  /// The retention slot: eviction under the requested policy, the `event_seen` sweep and the coverage read back, in one
-  /// call of the store writer (no event batch is written meanwhile), then `retentionFinished`. Once eviction committed,
-  /// the machine always gets the coverage read back (a relay that could not be read gets none) and the eviction's
-  /// undecodable shapes, also when the sweep failed.
+  /// The retention slot, after the commands of the input that opened it: eviction under the requested policy with the
+  /// coverage read back in its transaction, fed to the machine (`retentionFinished`) as soon as that call returns and
+  /// before any other input, so the machine never holds coverage over evicted events. The `event_seen` sweep follows
+  /// as its own store call. Coverage writes still queued are taken first: the read back already holds them.
   private func runRetention() async {
+    let queued = inbox.filter(\.isCoverageRecorded)
+    inbox.removeAll(where: \.isCoverageRecorded)
+    for case .sync(let input) in queued { await feedSync(input) }
     guard let machine else { return }
     let policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [account])
     let relays = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays).union(machine.plan.relays)
-    let outcome: StoreWriter.RetentionOutcome
+    let outcome: StoreWriter.EvictionOutcome
     do {
-      outcome = try await writer.runRetention(
-        policy, account: account, relays: relays.sorted(), kinds: machine.config.kinds)
+      outcome = try await writer.evict(policy, account: account, relays: relays.sorted(), kinds: machine.config.kinds)
     } catch {
       note(.retentionFailed("\(error)"))
-      // Eviction is one transaction and it failed: nothing changed, and the machine keeps the coverage it holds.
-      inbox.append(.sync(.retentionFinished(undecodableShapes: [], coverage: machine.coverage)))
+      // The eviction's transaction failed: nothing changed, and the machine keeps the coverage it holds.
+      await feedSync(.retentionFinished(undecodableShapes: [], coverage: self.machine?.coverage ?? machine.coverage))
       return
     }
+    guard !stopped else { return }
+    noteUnreadable(outcome.unreadable)
+    await feedSync(
+      .retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage))
+    inbox.append(.sweep(evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage))
+  }
+
+  /// The slot's `event_seen` sweep (bounded; the next slot goes on), then the slot's note.
+  func sweep(evicted: Int, shrunkCoverage: Int) async {
     var swept = 0
-    switch outcome.swept {
+    switch await writer.sweep() {
     case .success(let count): swept = count
     case .failure(let failure): note(.retentionFailed("event_seen sweep: \(failure.description)"))
     }
-    note(
-      .retention(
-        evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage,
-        sweptRelayRecords: swept))
-    noteUnreadable(outcome.unreadable)
-    inbox.append(
-      .sync(.retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage)))
+    note(.retention(evicted: evicted, shrunkCoverage: shrunkCoverage, sweptRelayRecords: swept))
   }
 
   // MARK: - Pool output
@@ -302,4 +311,10 @@ extension PoolEvent {
 extension RequestID {
   /// The discovery machine numbers its requests `discovery-n`; the sync machine's never start so.
   var isDiscovery: Bool { raw.hasPrefix("discovery-") }
+}
+
+extension Sync.Work {
+  var isCoverageRecorded: Bool {
+    if case .sync(.coverageRecorded) = self { true } else { false }
+  }
 }

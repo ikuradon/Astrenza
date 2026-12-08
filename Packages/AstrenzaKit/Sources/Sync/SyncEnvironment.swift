@@ -68,6 +68,13 @@ actor StoreWriter: PoolEventStore {
     sweepLimit = limit
   }
 
+  /// Tests: awaited before each sweep, to hold it.
+  private var beforeSweep: (@Sendable () async -> Void)?
+
+  func holdSweeps(with hook: @escaping @Sendable () async -> Void) {
+    beforeSweep = hook
+  }
+
   /// Events whose writes fail (tests: a full disk, a broken batch).
   private var failing: Set<EventID> = []
 
@@ -83,12 +90,11 @@ actor StoreWriter: PoolEventStore {
     _ = try store.insert(events, from: relay)
   }
 
-  /// What one retention slot did. Eviction committed; the sweep and the read back may have failed in part.
-  struct RetentionOutcome: Sendable {
+  /// What an eviction did, and the coverage it left.
+  struct EvictionOutcome: Sendable {
     let report: RetentionReport
-    /// Relay records swept, or why the sweep failed.
-    let swept: Result<Int, StoreFailure>
-    /// The coverage as eviction left it, read back relay by relay: a relay that could not be read has none.
+    /// The coverage as eviction left it, read back relay by relay in the eviction's transaction: a relay that could not
+    /// be read has none.
     let coverage: CoverageSnapshot
     /// The relays whose coverage could not be read back, and why.
     let unreadable: [RelayURL: String]
@@ -98,23 +104,25 @@ actor StoreWriter: PoolEventStore {
     let description: String
   }
 
-  /// One retention slot: eviction (coverage shrinks with it), the `event_seen` compaction sweep, and the coverage read
-  /// back as retention left it, with no write in between. Throws only when eviction failed, which is one transaction:
-  /// then nothing changed. Once eviction committed, a failing sweep or an unreadable relay is part of the outcome and
-  /// never makes the caller fall back to the coverage from before the eviction.
-  func runRetention(
+  /// Eviction (coverage shrinks with it) and the coverage read back, in one transaction: the read sees exactly what the
+  /// eviction left, and no write comes in between. Throws only when that transaction failed, and then nothing changed.
+  func evict(
     _ policy: RetentionPolicy, account: PublicKey, relays: [RelayURL], kinds: [Int]
-  ) throws -> RetentionOutcome {
-    let report = try store.evict(policy)
-    let swept: Result<Int, StoreFailure>
-    do {
-      swept = .success(try store.compactSeenRecords(limit: sweepLimit))
-    } catch {
-      swept = .failure(StoreFailure(description: "\(error)"))
+  ) throws -> EvictionOutcome {
+    let (report, readBack) = try store.evict(policy) { coverage in
+      CoverageSnapshot.loadEachRelay(from: coverage, account: account, relays: relays, kinds: kinds)
     }
-    let (coverage, unreadable) = CoverageSnapshot.loadEachRelay(
-      from: store, account: account, relays: relays, kinds: kinds)
-    return RetentionOutcome(report: report, swept: swept, coverage: coverage, unreadable: unreadable)
+    return EvictionOutcome(report: report, coverage: readBack.0, unreadable: readBack.unreadable)
+  }
+
+  /// The `event_seen` compaction sweep, at most `sweepLimit` rows in its own short transaction.
+  func sweep() async -> Result<Int, StoreFailure> {
+    if let beforeSweep { await beforeSweep() }
+    do {
+      return .success(try store.compactSeenRecords(limit: sweepLimit))
+    } catch {
+      return .failure(StoreFailure(description: "\(error)"))
+    }
   }
 }
 
@@ -122,7 +130,7 @@ extension CoverageSnapshot {
   /// The stored coverage of the relays, read relay by relay: a relay whose coverage cannot be read (a stored shape that
   /// does not decode) gets none, which only fetches more, and is returned with the reason.
   static func loadEachRelay(
-    from store: GRDBStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
+    from store: some CoverageStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
   ) -> (CoverageSnapshot, unreadable: [RelayURL: String]) {
     var snapshot = CoverageSnapshot(kinds: kinds)
     var unreadable: [RelayURL: String] = [:]
