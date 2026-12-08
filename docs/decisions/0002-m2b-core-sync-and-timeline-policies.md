@@ -146,6 +146,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
   - A pager started while an AUTH question is open checks `session.auth.phase` and stalls for AUTH at once.
   - A live request sent again after a reconnect gets a new `since`.
+- SyncCore partial coverage (M2b-5a review r2), conservative for now; revisit in M2b-5b/M2b-6c:
+  - A silent, unreachable or background stop in the middle of a range (a gap fill above all) discards the pages that
+    already ended with EOSE: only the page budget, the time limit and a saturated second record the fetched top.
+  - A quiet filter piece whose empty EOSE page is not confirmed yet makes a partial range record nothing (a piece that
+    has not shown its oldest event claims nothing).
+- M2b-5b diagnostics: `.resumed` and `.rangeStopped` come once per resume group (up to four per relay), without the
+  authors named, so diagnostics must not read one as the relay's single result.
 - Store (leader decisions, M2b-4 review):
   - M2b-5: `event_seen` is a hint, not proof that a relay holds the event (a forged copy of a stored id is recorded,
     since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as
