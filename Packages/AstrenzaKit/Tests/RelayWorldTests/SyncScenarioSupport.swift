@@ -139,3 +139,30 @@ extension World {
     }
   }
 }
+
+/// Runs a scenario twice: the same seed must give the same log (decision 0002, harness rules).
+func repeatable(seed: UInt64, _ make: () throws -> World) throws -> World {
+  let first = try make()
+  let second = try make()
+  #expect(first.records.logText == second.records.logText, "seed \(seed): the same seed gave another log")
+  return first
+}
+
+extension World {
+  /// The gaps of the home timeline from the coverage the store holds.
+  func storedGaps(_ window: ClosedRange<Int64>) throws -> GapReport {
+    guard let sync else { return GapReport() }
+    return GapReport.compute(plan: sync.plan, routes: sync.routes, coverage: try storedCoverage(), window: window)
+  }
+
+  /// The window from the sync's start back to its window start.
+  var syncWindow: ClosedRange<Int64> { (sync?.windowStart ?? World.epoch)...World.epoch }
+
+  /// Sync requests submitted so far.
+  var syncRequestIDs: Set<RequestID> { Set(syncRecords.submitted.keys) }
+
+  /// REQs sent to a relay after a log position.
+  func reqs(to relay: RelayURL, after position: Int) -> Int {
+    records.log.dropFirst(position).filter { $0.contains(" \(relay.string) > [\"REQ\"") }.count
+  }
+}

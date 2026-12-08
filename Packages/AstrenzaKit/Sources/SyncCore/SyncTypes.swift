@@ -9,7 +9,8 @@ public struct SyncConfig: Hashable, Sendable {
   public var pageLimit = 50
   /// Live streams start this long before the synced upper end (decision 0002: 60 s).
   public var liveOverlap: Int64 = 60
-  /// A relay with no coverage for its authors resumes down to this far back.
+  /// The home timeline starts this long before the sync started: a relay with no coverage for its authors resumes down
+  /// to there.
   public var initialWindow: Int64 = 6 * 3600
   /// Requests of a resume page: the newest page and one more, so the completeness confirmations belong to that page
   /// (S2); a second page with new events stops paging and leaves a gap.

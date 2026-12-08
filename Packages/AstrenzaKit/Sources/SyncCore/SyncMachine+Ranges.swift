@@ -49,7 +49,7 @@ extension SyncMachine {
     submitLive(relay, &output)
     let until = unixNow
     let previous = coverage.upper(of: state.authors, on: relay).map { min($0, until) }
-    let since = previous ?? max(0, until - config.initialWindow)
+    let since = min(previous ?? windowStart, until)
     startRange(RangePlan(relay: relay, purpose: .resume, authors: state.authors, since: since, until: until), &output)
   }
 

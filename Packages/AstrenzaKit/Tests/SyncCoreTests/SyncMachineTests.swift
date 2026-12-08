@@ -97,10 +97,14 @@ struct SyncMachineTests {
   @Test func reconnectCancelsTheRequeuedStreamAndSendsANewSince() throws {
     var driver = SyncDriver()
     driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 2)
+    driver.autoAnswer = false
     driver.send(
       .start(Fix.setup([0: [Fix.relayA]], coverage: Self.coverage(Fix.relayA, [0], (Fix.now - 900)...(Fix.now - 300)))))
+    // The first connection opens while the resume waits for it: no second resume.
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.autoAnswer = true
+    while let id = driver.pending.keys.first { driver.answer(id) }
     let firstLive = driver.submitted(.stream).first?.1.id
     driver.unix += 120
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.waiting)))

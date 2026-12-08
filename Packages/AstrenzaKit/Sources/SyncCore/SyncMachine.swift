@@ -34,8 +34,9 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var relays: [RelayURL: RelaySync] = [:]
   /// The latest status of every relay session the shell reported, in the plan or not.
   public internal(set) var statuses: [RelayURL: RelayStatus] = [:]
-  /// Relays whose connection was open at least once: opening again is a reconnect.
-  var opened: Set<RelayURL> = []
+  /// Where the home timeline starts: a relay with no coverage for its authors resumes down to here (set at start,
+  /// `initialWindow` before it).
+  public internal(set) var windowStart: Int64 = 0
   public internal(set) var ranges: [Int: SyncRange] = [:]
   public internal(set) var pageCaps = ObservedPageCaps()
   public internal(set) var pathAvailable = true
@@ -103,6 +104,7 @@ public struct SyncMachine: Hashable, Sendable {
     ownReadRelays = setup.ownReadRelays
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
+    windowStart = max(0, unixNow - config.initialWindow)
     apply(replan(), &output)
   }
 
@@ -161,15 +163,13 @@ public struct SyncMachine: Hashable, Sendable {
     statuses[relay] = status
     let wasOpen = old?.link == .open
     let isOpen = status.link == .open
-    let reconnect = !wasOpen && isOpen && opened.contains(relay)
-    if isOpen { opened.insert(relay) }
     guard let state = relays[relay] else { return }
     if wasOpen, !isOpen, state.live != nil {
       // The session would send the stream again on reconnect with its old `since`: cancel it, send a new one then.
       cancelLive(relay, &output)
       relays[relay]?.liveWanted = true
     }
-    if reconnect { reconnected(relay, &output) }
+    if !wasOpen, isOpen { reconnected(relay, &output) }
     if status.authQuestionOpen, !(old?.authQuestionOpen ?? false) {
       for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
         run(id, feeding: .authPending, &output)
@@ -177,8 +177,9 @@ public struct SyncMachine: Hashable, Sendable {
     }
   }
 
-  /// The connection came back: the relay resumes (S2) unless it is resuming already; its stream goes out again with
-  /// a new `since`.
+  /// The connection opened: the relay resumes (S2) unless a resume of it is paging or queued (the first connection
+  /// of a resume, which waited for it); a stream cancelled when the connection went away goes out again with a new
+  /// `since`. A relay that could not be reached when its resume ran resumes here.
   private mutating func reconnected(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], canPage else { return }
     let resuming = ranges.values.contains { $0.relay == relay && $0.purpose == .resume }
