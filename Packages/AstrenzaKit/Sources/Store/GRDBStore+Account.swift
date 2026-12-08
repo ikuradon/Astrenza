@@ -1,0 +1,140 @@
+import AstrenzaCore
+import GRDB
+import NostrKit
+import RelayCore
+
+/// How far an account has read a timeline.
+public struct ReadMarker: Hashable, Sendable {
+  public var eventID: EventID
+  public var createdAt: Int64
+
+  public init(eventID: EventID, createdAt: Int64) {
+    self.eventID = eventID
+    self.createdAt = createdAt
+  }
+}
+
+/// The reading position restored on relaunch (decision 0002: only the anchor, event id and offset, is restored).
+public struct TimelineAnchor: Hashable, Sendable {
+  public var eventID: EventID
+  /// The anchor row's offset from the ruler, in points.
+  public var offset: Double
+
+  public init(eventID: EventID, offset: Double) {
+    self.eventID = eventID
+    self.offset = offset
+  }
+}
+
+// Read markers and anchors per account and timeline (`timeline` names the timeline, for example "home").
+extension GRDBStore {
+  public func saveReadMarker(_ marker: ReadMarker, account: PublicKey, timeline: String) throws {
+    try database.write { db in
+      try db.execute(
+        sql: "INSERT OR REPLACE INTO read_marker (account, timeline, event_id, created_at) VALUES (?, ?, ?, ?)",
+        arguments: [account.hex, timeline, marker.eventID.hex, marker.createdAt])
+    }
+  }
+
+  public func readMarker(account: PublicKey, timeline: String) throws -> ReadMarker? {
+    let row = try database.read { db in
+      try Row.fetchOne(
+        db, sql: "SELECT event_id, created_at FROM read_marker WHERE account = ? AND timeline = ?",
+        arguments: [account.hex, timeline])
+    }
+    guard let row else { return nil }
+    return ReadMarker(eventID: try Self.eventID(row["event_id"]), createdAt: row["created_at"])
+  }
+
+  public func saveAnchor(_ anchor: TimelineAnchor, account: PublicKey, timeline: String) throws {
+    try database.write { db in
+      try db.execute(
+        sql: "INSERT OR REPLACE INTO timeline_anchor (account, timeline, event_id, offset_points) VALUES (?, ?, ?, ?)",
+        arguments: [account.hex, timeline, anchor.eventID.hex, anchor.offset])
+    }
+  }
+
+  public func anchor(account: PublicKey, timeline: String) throws -> TimelineAnchor? {
+    let row = try database.read { db in
+      try Row.fetchOne(
+        db, sql: "SELECT event_id, offset_points FROM timeline_anchor WHERE account = ? AND timeline = ?",
+        arguments: [account.hex, timeline])
+    }
+    guard let row else { return nil }
+    return TimelineAnchor(eventID: try Self.eventID(row["event_id"]), offset: row["offset_points"])
+  }
+
+  static func eventID(_ hex: String) throws -> EventID {
+    guard let id = EventID(hex: hex) else { throw GRDBStoreError.undecodable("event id \(hex)") }
+    return id
+  }
+}
+
+// Learned relay limits (`LearnedLimits`, persisted per relay by the shell). Times are stored as wall-clock Unix seconds
+// and converted by the caller, which knows both clocks (decision 0002, M2b-3 note).
+extension GRDBStore {
+  /// Replaces the stored limits of the relay. `wallClock` converts a monotonic instant to Unix seconds.
+  public func saveLearnedLimits(_ learned: LearnedLimits, relay: RelayURL, wallClock: (Instant) -> Int64) throws {
+    var rows: [LearnedRow] = []
+    func time(_ entry: LearnedLimits.Entry) -> Int64? { learned.learnedAt[entry].map(wallClock) }
+    if let cap = learned.concurrencyCap {
+      rows.append(LearnedRow(entry: "concurrency-cap", value: cap, learnedAt: time(.concurrencyCap)))
+    }
+    for (type, level) in learned.rateLevel {
+      rows.append(LearnedRow(entry: "rate:" + type, value: level, learnedAt: nil))
+    }
+    for (shape, count) in learned.refusedShapes {
+      rows.append(
+        LearnedRow(entry: "shape:" + (try Self.text(of: shape)), value: count, learnedAt: time(.shape(shape))))
+    }
+    for relayClass in learned.classes {
+      rows.append(LearnedRow(entry: "class:" + relayClass.rawValue, value: 0, learnedAt: time(.relayClass(relayClass))))
+    }
+    try database.write { db in
+      try db.execute(sql: "DELETE FROM learned_limit WHERE relay = ?", arguments: [relay.string])
+      let statement = try db.cachedStatement(
+        sql: "INSERT INTO learned_limit (relay, entry, value, learned_at) VALUES (?, ?, ?, ?)")
+      for row in rows { try statement.execute(arguments: [relay.string, row.entry, row.value, row.learnedAt]) }
+    }
+  }
+
+  /// One `learned_limit` row.
+  private struct LearnedRow {
+    let entry: String
+    let value: Int
+    let learnedAt: Int64?
+  }
+
+  /// The stored limits of the relay, or nil when none are stored. `monotonic` converts Unix seconds back to an instant
+  /// of the current monotonic clock. Entries this version does not know are skipped.
+  public func learnedLimits(relay: RelayURL, monotonic: (Int64) -> Instant) throws -> LearnedLimits? {
+    let rows = try database.read { db in
+      try Row.fetchAll(
+        db, sql: "SELECT entry, value, learned_at FROM learned_limit WHERE relay = ? ORDER BY entry",
+        arguments: [relay.string])
+    }
+    guard !rows.isEmpty else { return nil }
+    var learned = LearnedLimits()
+    for row in rows {
+      let entry: String = row["entry"]
+      let value: Int = row["value"]
+      let learnedAt = (row["learned_at"] as Int64?).map(monotonic)
+      var dated: LearnedLimits.Entry?
+      if entry == "concurrency-cap" {
+        learned.concurrencyCap = value
+        dated = .concurrencyCap
+      } else if entry.hasPrefix("rate:") {
+        learned.rateLevel[String(entry.dropFirst("rate:".count))] = value
+      } else if entry.hasPrefix("shape:") {
+        let shape = try Self.shape(String(entry.dropFirst("shape:".count)))
+        learned.refusedShapes[shape] = value
+        dated = .shape(shape)
+      } else if entry.hasPrefix("class:"), let relayClass = RelayClass(rawValue: String(entry.dropFirst(6))) {
+        learned.classes.insert(relayClass)
+        dated = .relayClass(relayClass)
+      }
+      if let dated, let learnedAt { learned.learnedAt[dated] = learnedAt }
+    }
+    return learned
+  }
+}
