@@ -201,6 +201,9 @@ extension SyncMachine {
         restarts: range.restarts + 1, &output)
     case .stalled(.pageBudget): partial(range, .stalled(.pageBudget), &output)
     case .stopped(.timeLimit): partial(range, .timeLimit, &output)
+    case .stalled(.saturatedSecond(let second)):
+      // A second holding more than a page stays a gap; what was fetched above it is recorded.
+      partial(range, .stalled(.saturatedSecond(second)), &output)
     case .stalled(let reason): stopped(range, .stalled(reason), &output)
     case .stopped(let stop): stopped(range, stop, &output)
     }
@@ -232,8 +235,8 @@ extension SyncMachine {
     return kept
   }
 
-  /// A range that stopped with part of it fetched (out of pages, or out of time): the top it fetched is recorded, and
-  /// the rest below is a gap (S2, UX-3).
+  /// A range that stopped with part of it fetched (out of pages, out of time, or at a second too busy to page): the top
+  /// it fetched is recorded, and the rest below is a gap (S2, UX-3).
   private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
     let kept = Self.fetchedTop(of: range).flatMap { record($0, of: range, &output) }

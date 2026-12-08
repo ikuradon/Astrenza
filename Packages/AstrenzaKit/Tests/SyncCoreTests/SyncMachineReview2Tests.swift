@@ -74,4 +74,38 @@ struct SyncMachineReview2Tests {
     // The oldest fetched is now - 50, but now - 30 may hold events the relay did not send: the top starts above it.
     #expect(driver.recorded.map { $0.since...$0.until } == [(notes[2].createdAt + 1)...Fix.now])
   }
+
+  // MARK: - R5
+
+  @Test func gapFillsShrinkDownToASecondTooBusyToPage() {
+    var driver = SyncDriver()
+    let author = Fix.authors[0]
+    let busy = Fix.now - 1000
+    driver.relayEvents[Fix.relayA] =
+      (0..<4).map { author.sign(createdAt: Fix.now - 600 - Int64($0) * 100, kind: 1, content: "above \($0)") }
+      + (0..<7).map { author.sign(createdAt: busy, kind: 1, content: "busy second \($0)") }
+      + (0..<3).map { author.sign(createdAt: Fix.now - 1500 - Int64($0) * 100, kind: 1, content: "below \($0)") }
+    // Covered except for (now - 2000)...(now - 500).
+    var coverage = SyncMachineTests.coverage(Fix.relayA, [0], (Fix.now - 3600)...(Fix.now - 2001))
+    coverage.record(
+      CoverageInterval(
+        relay: Fix.relayA, shape: Filter(authors: [author.publicKey], kinds: [1, 6]).shape, since: Fix.now - 499,
+        until: Fix.now))
+    driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))
+    let window = (Fix.now - 3600)...Fix.now
+    #expect(driver.machine.gaps(in: window).rows == [(Fix.now - 2000)...(Fix.now - 500)])
+    // The reviewer's probe: three fills. The first records down to just above the busy second; the busy second, a full
+    // page of one second, stays in the gap.
+    var rows: [[ClosedRange<Int64>]] = []
+    for _ in 0..<3 {
+      driver.send(.fillGap(window))
+      rows.append(driver.machine.gaps(in: window).rows)
+    }
+    #expect(
+      driver.reports.contains {
+        if case .rangeStopped(_, _, .stalled(.saturatedSecond(busy))) = $0 { true } else { false }
+      })
+    #expect(rows == Array(repeating: [(Fix.now - 2000)...busy], count: 3), "\(rows)")
+    #expect(driver.recorded.allSatisfy { !($0.since...$0.until).contains(busy) })
+  }
 }
