@@ -4,6 +4,7 @@ import NostrKit
 import NostrTestSupport
 import RelayCore
 import StoreCore
+import SyncCore
 
 /// One relay of a world: its fake relay and how the client treats it.
 public struct WorldRelaySetup: Sendable {
@@ -28,9 +29,10 @@ public struct WorldRelaySetup: Sendable {
   }
 }
 
-public struct WorldTimer: Hashable, Sendable {
-  public let relay: RelayURL
-  public let timer: SessionTimer
+/// A timer of the world: a relay session's, or the hosted sync machine's.
+public enum WorldTimer: Hashable, Sendable {
+  case session(RelayURL, SessionTimer)
+  case sync(SyncTimer)
 }
 
 /// Something in flight between the client and a relay, or back to the client from outside RelayCore.
@@ -86,6 +88,14 @@ public struct World {
   let signer: TestSigner?
   /// The account the world syncs for (coverage is kept per account).
   public static let account = TestSigner(label: "world-account").publicKey
+  /// The home sync and the discovery plan the world hosts (SyncCore), and what they did.
+  public internal(set) var sync: SyncMachine?
+  public internal(set) var discovery: DiscoveryMachine?
+  public internal(set) var syncRecords = SyncRecords()
+  /// What the simulated NIP-05 lookups answer (the verified document's relays); a key without an entry fails.
+  public var nip05Answers: [PublicKey: [String]] = [:]
+  /// The status last passed to the sync machine per relay.
+  var syncStatus: [RelayURL: RelayStatus] = [:]
   /// A cap on processed steps, so a loop that never settles fails instead of hanging.
   public var stepLimit = 200_000
   var steps = 0
@@ -121,6 +131,7 @@ public struct World {
     checkBackoff(relay, before: before, after: session.connection.failures, input: input, commands: commands)
     depth += 1
     for command in commands { execute(command, relay: relay) }
+    noteStatus(relay)
     depth -= 1
     if depth == 0 { runDeferred() }
   }
@@ -137,6 +148,7 @@ public struct World {
   }
 
   public mutating func submit(_ spec: RequestSpec, to relay: RelayURL) {
+    if sessions[relay] == nil { records.violations.append("\(spec.id) submitted to \(relay), which has no session") }
     records.submitted[spec.id] = spec.mode
     for filter in spec.filters {
       storing { try $0.recordFilterShape(filter.shape, relay: relay, account: Self.account) }
@@ -204,8 +216,11 @@ public struct World {
   }
 
   private mutating func fireNextTimer() {
-    guard let key = clock.popNext(notAfter: .init(milliseconds: .max)) else { return }
-    input(.timer(key.timer), to: key.relay)
+    switch clock.popNext(notAfter: .init(milliseconds: .max)) {
+    case .session(let relay, let timer): input(.timer(timer), to: relay)
+    case .sync(let timer): syncInput(.timer(timer))
+    case nil: return
+    }
   }
 
   // MARK: - Configuration during a run

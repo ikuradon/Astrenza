@@ -89,7 +89,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 
 - Not held during momentum (accepted by the owner 2026-12-08): an older page appended below the last row (holding it would end a downward fling at a false end of the list; it moves no shown row), the "N new" count (no layout), and a row measured for the first time just before it scrolls into view (it must have its height before it shows, so its estimate-to-measured change is compensated at once; measuring ahead keeps this rare).
 - Posts newer than the newest shown post are top inserts, not R11 late inserts: they are inserted above the anchor with compensation (waiting only during momentum), also when the user is at the very top, and the "N new" indicator counts them.
-- Authors without kind 10002 are read from the bootstrap relays (the purplepag.es index excluded), which join the set cover as candidates like any other relay and count against the budget only when chosen.
+- Route discovery order per author (owner decision 2026-12-08; it replaces the assumption that authors without kind 10002 are read from the bootstrap relays): (1) the write relays of the author's kind 10002, whenever one exists, even if it is older than the kind 3; (2) else the entries with `write` true of the legacy relay map in the kind 3 content (missing flags mean read and write; URLs normalised and validated; malformed content ignored); (3) else the `relays` of the author's verified NIP-05 document; (4) else the bootstrap relays, without the purplepag.es index. A step whose relays are all unusable counts as absent. The relays of any step join the set cover as candidates like any other relay and count against the budget only when chosen; the source of each route is kept for relay diagnostics.
 
 - "On screen" for R11 means inside the collection view's bounds, including the parts under translucent bars.
 - A relaunch shows everything that was held; only the anchor (event id and offset) is restored.
@@ -146,6 +146,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
   - A pager started while an AUTH question is open checks `session.auth.phase` and stalls for AUTH at once.
   - A live request sent again after a reconnect gets a new `since`.
+- SyncCore partial coverage (M2b-5a review r2), conservative for now; revisit in M2b-5b/M2b-6c:
+  - A silent, unreachable or background stop in the middle of a range (a gap fill above all) discards the pages that
+    already ended with EOSE: only the page budget, the time limit and a saturated second record the fetched top.
+  - A quiet filter piece whose empty EOSE page is not confirmed yet makes a partial range record nothing (a piece that
+    has not shown its oldest event claims nothing).
+- M2b-5b diagnostics: `.resumed` and `.rangeStopped` come once per resume group (up to four per relay), without the
+  authors named, so diagnostics must not read one as the relay's single result.
 - Store (leader decisions, M2b-4 review):
   - M2b-5: `event_seen` is a hint, not proof that a relay holds the event (a forged copy of a stored id is recorded,
     since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as

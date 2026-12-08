@@ -1,0 +1,258 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+
+/// The sync settings. Every number is an input (settings with defaults, decision 0002).
+public struct SyncConfig: Hashable, Sendable {
+  /// The home kinds: notes and reposts. Filters always name their kinds.
+  public var kinds = [1, 6]
+  public var pageLimit = 50
+  /// Live streams start this long before the synced upper end (decision 0002: 60 s).
+  public var liveOverlap: Int64 = 60
+  /// The home timeline starts this long before the sync started: a relay with no coverage for its authors resumes down
+  /// to there.
+  public var initialWindow: Int64 = 6 * 3600
+  /// Requests of a resume page: the newest page and one more, so the completeness confirmations belong to that page
+  /// (S2); a second page with new events stops paging and leaves a gap.
+  public var resumePages = 2
+  /// Requests a gap fill may send per relay piece.
+  public var gapPages = 50
+  /// Ranges a relay's resume may page at once: its authors are grouped by where their coverage ends, so a new author
+  /// does not make the relay fetch the others again (decision 0002: a resume fetches only the delta). Above this many
+  /// groups the oldest merge, down to the oldest bound among them.
+  public var resumeGroups = 4
+  /// How long a resume range may page before it stops with what it fetched (S2: a resume has a time budget).
+  public var resumeTimeLimit = Interval.seconds(30)
+  /// How long a gap fill range may page.
+  public var gapTimeLimit = Interval.seconds(120)
+  /// New pagers a range may get after the relay's limits changed under it.
+  public var limitsRestarts = 3
+  public var budget = OutboxBudget()
+  public var mobileData = false
+  public var mode = ReadMode.outbox
+
+  public init() {}
+}
+
+/// What the sync starts from: the read-only account's follows and routes (from discovery), its own read relays, the
+/// coverage the store holds, and sockets held for something else (the discovery plan, for the socket cap).
+public struct SyncSetup: Hashable, Sendable {
+  public var account: PublicKey
+  public var follows: [PublicKey]
+  public var routes: [PublicKey: AuthorRoute]
+  public var ownReadRelays: [RelayURL]
+  public var coverage: CoverageSnapshot
+  public var reservedSockets: Set<RelayURL>
+
+  public init(
+    account: PublicKey, follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
+    coverage: CoverageSnapshot, reservedSockets: Set<RelayURL> = []
+  ) {
+    self.account = account
+    self.follows = follows
+    self.routes = routes
+    self.ownReadRelays = ownReadRelays
+    self.coverage = coverage
+    self.reservedSockets = reservedSockets
+  }
+}
+
+/// A relay session as the sync machine sees it; the shell passes it whenever it changes.
+public struct RelayStatus: Hashable, Sendable {
+  public enum Link: Hashable, Sendable {
+    case idle
+    case connecting
+    case open
+    case waiting
+    case offline
+    case background
+    case closedForGood
+  }
+
+  public var link: Link
+  /// An AUTH question is open for this relay (S3a): nothing there can complete meanwhile.
+  public var authQuestionOpen: Bool
+  public var limits: EffectiveLimits
+  public var learned: LearnedLimits
+
+  public init(link: Link, authQuestionOpen: Bool = false, limits: EffectiveLimits, learned: LearnedLimits) {
+    self.link = link
+    self.authQuestionOpen = authQuestionOpen
+    self.limits = limits
+    self.learned = learned
+  }
+
+  /// The status of a RelayCore session.
+  public init(_ session: RelaySession) {
+    let link: Link =
+      switch session.connection.phase {
+      case .idle: .idle
+      case .connecting: .connecting
+      case .open: .open
+      case .waiting: .waiting
+      case .offline: .offline
+      case .background: .background
+      case .closedForGood: .closedForGood
+      }
+    self.init(
+      link: link, authQuestionOpen: session.auth.phase == .askingUser, limits: session.requests.limits,
+      learned: session.requests.learned)
+  }
+}
+
+public enum SyncInput: Hashable, Sendable {
+  /// Plans and starts the home sync (a resume of every relay).
+  case start(SyncSetup)
+  /// A relay session changed.
+  case relayStatus(RelayURL, RelayStatus)
+  /// Events a request received, in order, after the shell wrote them: `unstored` names those the store did not store
+  /// (a failed write, or a rejected event). No coverage is recorded over them.
+  case events(RelayURL, RequestID, [Event], unstored: [EventID])
+  case finished(RelayURL, RequestID, RequestOutcome)
+  /// The session found that the relay cannot serve this account (AUTH without a signer, paid).
+  case routeCannotServe(RelayURL, reason: String)
+  /// A relay that could not serve this account can again (a signer was added, the user allowed AUTH): its authors are
+  /// planned again, and become gaps again until it completes (decision 0002).
+  case routeUsable(RelayURL)
+  case networkPath(available: Bool)
+  case background
+  case foreground
+  /// The app resumed (S2): every route fetches its newest page.
+  case resume
+  /// The user asked for the posts of a gap (UX-3).
+  case fillGap(ClosedRange<Int64>)
+  /// The shell wrote an interval the machine asked it to record.
+  case coverageRecorded(CoverageInterval)
+  /// The shell wants to run retention; the machine answers `runRetention` once no range is paging.
+  case requestRetention
+  /// Retention ran: shapes the store could not decode, and the coverage after it shrank.
+  case retentionFinished(undecodableShapes: [String], coverage: CoverageSnapshot)
+  /// A timer the machine scheduled fired.
+  case timer(SyncTimer)
+}
+
+/// Timers of the sync machine, scheduled and cancelled through commands (R1: the machine has no clock).
+public enum SyncTimer: Hashable, Sendable {
+  /// A range's time limit.
+  case range(Int)
+}
+
+public enum SyncCommand: Hashable, Sendable {
+  case submit(RelayURL, RequestSpec)
+  case cancel(RelayURL, RequestID)
+  /// The shape of a range, recorded before its first page (coverage is looked up through the recorded shapes).
+  case recordFilterShape(RelayURL, FilterShape)
+  /// A completed interval, after EOSE, never over an event that was not stored.
+  case recordCompleted(CoverageInterval)
+  /// Run retention now. The shell writes every event it received before this command first, and writes none after it
+  /// until it sends `retentionFinished`: retention is serialized with paging and ingest (decision 0002, M2b-4 review).
+  case runRetention
+  case scheduleTimer(SyncTimer, at: Instant)
+  case cancelTimer(SyncTimer)
+  case report(SyncReport)
+}
+
+/// Why paging is held.
+public enum PauseReason: Hashable, Sendable {
+  case networkPathDown
+  case background
+}
+
+/// Why a range stopped before it completed. Everything it fetched stays partial.
+public enum RangeStop: Hashable, Sendable {
+  case stalled(PagerStall)
+  /// Reported instead of leaving its pagers paging.
+  case paused(PauseReason)
+  case cannotServe
+  /// The plan no longer reads these authors from this relay.
+  case replanned
+  /// The range ran out of time: what it fetched is recorded, the rest is a gap.
+  case timeLimit
+}
+
+/// What a relay's resume page showed (S2).
+public enum ResumeResult: Hashable, Sendable {
+  /// Complete down to the previous coverage: no gap.
+  case complete
+  /// More than one page: the range from the previous coverage to the oldest event fetched is a gap, loaded on demand.
+  case gap(ClosedRange<Int64>)
+  case incomplete(RangeStop)
+}
+
+/// For relay diagnostics and the timeline.
+public enum SyncReport: Hashable, Sendable {
+  case planned(OutboxPlan)
+  case live(RelayURL, since: Int64)
+  case liveEnded(RelayURL, RequestOutcome)
+  case resumed(RelayURL, ResumeResult)
+  case rangeStopped(RelayURL, ClosedRange<Int64>, RangeStop)
+  /// A completed interval cut because events in it were not stored (`kept` is what was recorded).
+  case coverageCut(CoverageInterval, kept: CoverageInterval?, unstored: [EventID])
+  /// Live events the store did not write: the relay's open ranges record no coverage over them.
+  case liveUnstored(RelayURL, [EventID])
+  case paused(PauseReason)
+  case routeCannotServe(RelayURL, reason: String)
+  /// A stored coverage shape the store could not decode (reported by retention).
+  case undecodableCoverageShape(String)
+}
+
+/// One relay of the plan.
+public struct RelaySync: Hashable, Sendable {
+  public internal(set) var authors: [PublicKey]
+  public internal(set) var live: RequestID?
+  public internal(set) var liveSince: Int64?
+  /// The REQs the live stream went out as (its filter chunked by the relay's limits).
+  var liveREQs = 0
+  /// The live stream was cancelled when the connection went away: it is sent again, with a new `since`, when it
+  /// returns.
+  var liveWanted = false
+
+  init(authors: [PublicKey]) {
+    self.authors = authors
+  }
+}
+
+/// One paged range of one relay.
+public struct SyncRange: Hashable, Sendable {
+  public enum Purpose: Hashable, Sendable {
+    case resume
+    case gap
+  }
+
+  public let id: Int
+  public let relay: RelayURL
+  public let purpose: Purpose
+  public let authors: [PublicKey]
+  public let since: Int64
+  public let until: Int64
+  public internal(set) var pager: RangePager
+  /// Page requests in flight, with the pager piece each one serves.
+  var outstanding: [RequestID: Int] = [:]
+  /// Events of this range the store did not store, and the newest second among them.
+  var unstored: [EventID] = []
+  var unstoredNewest: Int64?
+  var restarts = 0
+  /// The range was started and its time limit scheduled.
+  var timed = false
+}
+
+enum RequestOwner: Hashable, Sendable {
+  case live(RelayURL)
+  case page(range: Int, piece: Int)
+}
+
+enum RetentionPhase: Hashable, Sendable {
+  case idle
+  /// Asked for; waits until no range is paging.
+  case pending
+  case running
+}
+
+/// A range to page: the authors on one relay from `since` to `until`.
+struct RangePlan: Hashable, Sendable {
+  let relay: RelayURL
+  let purpose: SyncRange.Purpose
+  let authors: [PublicKey]
+  let since: Int64
+  let until: Int64
+}

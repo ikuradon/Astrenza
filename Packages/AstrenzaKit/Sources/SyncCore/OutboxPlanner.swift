@@ -1,0 +1,267 @@
+import NostrKit
+import RelayCore
+
+/// How the home timeline reads (decision 0002, R8/R9).
+public enum ReadMode: Hashable, Sendable {
+  /// Each followed author from the author's own relays (the outbox model).
+  case outbox
+  /// Everything only from the account's own kind 10002 read relays ("own relays", the owner's "10003 mode").
+  case ownRelays
+}
+
+/// The relay budget (decision 0002, S1; plan 5.2). Every number is a setting.
+public struct OutboxBudget: Hashable, Sendable {
+  /// Outbox relays plus the account's own read relays.
+  public var relays = 20
+  /// The relay budget in mobile data mode (R7).
+  public var mobileData = 8
+  /// Relays a resume burst pages at once.
+  public var resume = 4
+  /// Relays each author is read from, where possible.
+  public var redundancy = 2
+  /// Sockets the pool may hold in all (plan 5.2): the plan's relays and any others the pool holds (discovery).
+  public var socketCap = 24
+
+  public init() {}
+
+  public func relays(mobileData: Bool) -> Int { mobileData ? self.mobileData : relays }
+}
+
+/// Why a followed author has no relay in the plan. Such authors are listed in relay diagnostics, not shown as gaps
+/// (decision 0002, "Gaps", R8/R9).
+public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
+  /// The author has no route at all.
+  case noRoute
+  /// Every relay of the author's route cannot serve this account (AUTH without a signer, paid, dead).
+  case cannotServe
+  /// The author's usable relays were left out by the budget or the socket cap.
+  case outsideBudget
+  /// Own-relays mode: none of the author's route relays is one of the account's read relays. The author is still asked
+  /// for there, but may never publish there.
+  case outsideMode
+
+  public var description: String {
+    switch self {
+    case .noRoute: "no route"
+    case .cannotServe: "cannot serve"
+    case .outsideBudget: "outside the budget"
+    case .outsideMode: "outside the mode"
+    }
+  }
+}
+
+/// What the planner is asked to cover.
+public struct OutboxRequest: Hashable, Sendable {
+  public var follows: [PublicKey]
+  public var routes: [PublicKey: AuthorRoute]
+  /// The account's own kind 10002 read relays (marked `read` or unmarked). They count toward the budget.
+  public var ownReadRelays: [RelayURL]
+  /// Relays known not to serve this account (`routeCannotServe`, paid, dead for a long period).
+  public var cannotServe: Set<RelayURL>
+  public var budget: Int
+  public var redundancy: Int
+  public var socketCap: Int
+  /// Sockets the pool holds for something else at the same time (the discovery plan): they count against the socket
+  /// cap, and choosing one of them costs no new socket.
+  public var reservedSockets: Set<RelayURL>
+  public var mode: ReadMode
+
+  public init(
+    follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
+    cannotServe: Set<RelayURL> = [], budget: Int, redundancy: Int = 2, socketCap: Int = 24,
+    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox
+  ) {
+    self.follows = follows
+    self.routes = routes
+    self.ownReadRelays = ownReadRelays
+    self.cannotServe = cannotServe
+    self.budget = budget
+    self.redundancy = redundancy
+    self.socketCap = socketCap
+    self.reservedSockets = reservedSockets
+    self.mode = mode
+  }
+
+  public init(
+    follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
+    cannotServe: Set<RelayURL> = [], budget: OutboxBudget, mobileData: Bool = false,
+    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox
+  ) {
+    self.init(
+      follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: cannotServe,
+      budget: budget.relays(mobileData: mobileData), redundancy: budget.redundancy, socketCap: budget.socketCap,
+      reservedSockets: reservedSockets, mode: mode)
+  }
+}
+
+/// Which relays the home timeline reads and which authors each one is asked for.
+public struct OutboxPlan: Hashable, Sendable {
+  /// The chosen relays, in the order they were chosen.
+  public var relays: [RelayURL] = []
+  /// The authors each chosen relay is asked for, sorted. A relay chosen for no author (an own read relay no author
+  /// routes through) has an empty list.
+  public var authorsByRelay: [RelayURL: [PublicKey]] = [:]
+  /// The chosen relays each author is read from, in choice order (at most the redundancy in outbox mode).
+  public var relaysByAuthor: [PublicKey: [RelayURL]] = [:]
+  /// Followed authors without a relay in the plan (or, in own-relays mode, outside it), with the reason.
+  public var unrouted: [PublicKey: UnroutedReason] = [:]
+  /// Followed authors (each once).
+  public var follows: [PublicKey] = []
+  public var mode: ReadMode = .outbox
+
+  public init() {}
+
+  /// Followed authors read from at least one relay of their route.
+  public var covered: Int { follows.count - unrouted.count }
+
+  /// The share of follows covered (decision 0002, S1: shown in relay diagnostics); 1 with no follows.
+  public var coveredShare: Double { follows.isEmpty ? 1 : Double(covered) / Double(follows.count) }
+}
+
+/// The relay selection step of plan 5.2 (decision 0002, S1): a greedy set cover under the budget, each author read
+/// from `redundancy` relays where possible. Deterministic: the same request gives the same plan, whatever the order of
+/// follows or route relays, and every tie is broken by the relay URL.
+///
+/// - The account's own read relays come first, by URL, and count toward the budget (the pool keeps them open anyway).
+/// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
+///   chosen, then the one that brings the most authors any relay they still need, then the lower URL.
+/// - Each author is read from its first `redundancy` chosen route relays, in choice order.
+/// - Own-relays mode reads every follow from the own read relays only (R8/R9).
+///
+/// Scoring uses routes only: `event_seen` is a hint, not proof that a relay holds an author's events (decision 0002,
+/// M2b-4 review), so it never feeds this step.
+public enum OutboxPlanner {
+  public static func plan(_ request: OutboxRequest) -> OutboxPlan {
+    var plan = OutboxPlan()
+    plan.mode = request.mode
+    plan.follows = uniqueKeys(request.follows)
+    var chooser = Chooser(request: request)
+    for relay in Set(request.ownReadRelays).sorted() where !request.cannotServe.contains(relay) {
+      _ = chooser.choose(relay)
+    }
+    switch request.mode {
+    case .outbox:
+      outbox(request, plan: &plan, chooser: &chooser)
+    case .ownRelays:
+      ownRelays(request, plan: &plan, chooser: chooser)
+    }
+    plan.relays = chooser.chosen
+    for relay in plan.relays where plan.authorsByRelay[relay] == nil { plan.authorsByRelay[relay] = [] }
+    for relay in plan.relays { plan.authorsByRelay[relay]?.sort() }
+    return plan
+  }
+
+  static func uniqueKeys(_ keys: [PublicKey]) -> [PublicKey] {
+    var seen: Set<PublicKey> = []
+    return keys.filter { seen.insert($0).inserted }
+  }
+
+  private static func outbox(_ request: OutboxRequest, plan: inout OutboxPlan, chooser: inout Chooser) {
+    let redundancy = max(1, request.redundancy)
+    let usable = usableRelays(request)
+    var need: [PublicKey: Int] = [:]
+    for author in plan.follows { need[author] = min(redundancy, usable[author]?.count ?? 0) }
+    func assigned(_ author: PublicKey) -> Int { usable[author]?.filter(chooser.contains).count ?? 0 }
+    while chooser.hasRoom {
+      var gains: [RelayURL: (first: Int, any: Int)] = [:]
+      for author in plan.follows {
+        let have = assigned(author)
+        guard have < need[author, default: 0] else { continue }
+        for relay in usable[author] ?? [] where !chooser.contains(relay) && chooser.canChoose(relay) {
+          gains[relay, default: (0, 0)].any += 1
+          if have == 0 { gains[relay, default: (0, 0)].first += 1 }
+        }
+      }
+      let best = gains.min { lhs, rhs in
+        (lhs.value.first, lhs.value.any) != (rhs.value.first, rhs.value.any)
+          ? (lhs.value.first, lhs.value.any) > (rhs.value.first, rhs.value.any) : lhs.key < rhs.key
+      }
+      guard let best else { break }
+      _ = chooser.choose(best.key)
+    }
+    for author in plan.follows {
+      let relays = (usable[author] ?? []).filter(chooser.contains).sorted { chooser.rank($0) < chooser.rank($1) }
+      let picked = Array(relays.prefix(redundancy))
+      if picked.isEmpty {
+        let routed = !(request.routes[author]?.relays.isEmpty ?? true)
+        plan.unrouted[author] = !routed ? .noRoute : usable[author, default: []].isEmpty ? .cannotServe : .outsideBudget
+        continue
+      }
+      plan.relaysByAuthor[author] = picked
+      for relay in picked { plan.authorsByRelay[relay, default: []].append(author) }
+    }
+  }
+
+  private static func ownRelays(_ request: OutboxRequest, plan: inout OutboxPlan, chooser: Chooser) {
+    let usable = usableRelays(request)
+    for author in plan.follows {
+      guard !chooser.chosen.isEmpty else {
+        plan.unrouted[author] = .outsideMode
+        continue
+      }
+      plan.relaysByAuthor[author] = chooser.chosen
+      for relay in chooser.chosen { plan.authorsByRelay[relay, default: []].append(author) }
+      if !(usable[author] ?? []).contains(where: chooser.contains) { plan.unrouted[author] = .outsideMode }
+    }
+  }
+
+  /// Each author's route relays that can serve the account, each once.
+  private static func usableRelays(_ request: OutboxRequest) -> [PublicKey: [RelayURL]] {
+    request.routes.mapValues { route in
+      RouteDiscovery.unique(route.relays.filter { !request.cannotServe.contains($0) })
+    }
+  }
+
+  /// The resume order (decision 0002, S1: a smaller budget for resume bursts): first the relays a greedy cover with one
+  /// relay per author picks among the plan's relays, at most `budget` of them, then the rest of the plan in plan order.
+  /// A resume pages at most `budget` relays at once in this order, so the first wave reaches as many authors as it can.
+  public static func burstOrder(_ plan: OutboxPlan, budget: Int) -> [RelayURL] {
+    var first: [RelayURL] = []
+    var reached: Set<PublicKey> = []
+    while first.count < max(0, budget) {
+      let candidates = plan.relays.filter { !first.contains($0) }
+      let best = candidates.map { relay in
+        (relay, (plan.authorsByRelay[relay] ?? []).filter { !reached.contains($0) }.count)
+      }.min { lhs, rhs in lhs.1 != rhs.1 ? lhs.1 > rhs.1 : lhs.0 < rhs.0 }
+      guard let best, best.1 > 0 else { break }
+      first.append(best.0)
+      reached.formUnion(plan.authorsByRelay[best.0] ?? [])
+    }
+    return first + plan.relays.filter { !first.contains($0) }
+  }
+}
+
+/// The chosen relays under the budget and the socket cap.
+private struct Chooser {
+  let budget: Int
+  let socketCap: Int
+  let reserved: Set<RelayURL>
+  private(set) var chosen: [RelayURL] = []
+  private var ranks: [RelayURL: Int] = [:]
+
+  init(request: OutboxRequest) {
+    budget = max(0, request.budget)
+    socketCap = max(0, request.socketCap)
+    reserved = request.reservedSockets
+  }
+
+  var hasRoom: Bool { chosen.count < budget }
+
+  func contains(_ relay: RelayURL) -> Bool { ranks[relay] != nil }
+
+  func rank(_ relay: RelayURL) -> Int { ranks[relay] ?? .max }
+
+  /// Choosing the relay keeps the plan within the budget and the sockets within the cap.
+  func canChoose(_ relay: RelayURL) -> Bool {
+    guard hasRoom, !contains(relay) else { return false }
+    if reserved.contains(relay) { return true }
+    return reserved.union(chosen).count < socketCap
+  }
+
+  mutating func choose(_ relay: RelayURL) -> Bool {
+    guard canChoose(relay) else { return false }
+    ranks[relay] = chosen.count
+    chosen.append(relay)
+    return true
+  }
+}

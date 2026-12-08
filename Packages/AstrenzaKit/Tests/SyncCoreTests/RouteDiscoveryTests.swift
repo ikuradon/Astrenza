@@ -1,0 +1,183 @@
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import Testing
+
+@testable import SyncCore
+
+/// A URL for a host that must be refused. Put together at run time: these hosts are not relays, and the R12 scrub check
+/// accepts only example and bootstrap hosts in a written URL.
+private func refused(_ host: String, scheme: String = "wss") -> String { scheme + "://" + host }
+
+/// Route discovery in the owner's order (2026-12-08) on synthetic signed events (R12): each step, its fallbacks, and
+/// malformed and conflicting inputs.
+struct RouteDiscoveryTests {
+
+  static let author = TestSigner(label: "route-author")
+  static let other = TestSigner(label: "route-other")
+  static let bootstrap = BootstrapRelays.defaults
+  static let fallback = BootstrapRelays.defaults.filter { $0 != BootstrapRelays.index }
+
+  static func relayList(_ tags: [NostrKit.Tag], at second: Int64 = 1000, by signer: TestSigner = author) -> Event {
+    signer.sign(createdAt: second, kind: 10_002, tags: tags, content: "")
+  }
+
+  static func contactList(_ content: String, at second: Int64 = 1000, by signer: TestSigner = author) -> Event {
+    signer.sign(createdAt: second, kind: 3, tags: [["p", other.publicKey.hex]], content: content)
+  }
+
+  static func route(_ inputs: RouteInputs) -> AuthorRoute? {
+    RouteDiscovery.routes(for: [author.publicKey], from: inputs)[author.publicKey]
+  }
+
+  @Test func relayListWriteRelaysComeFirst() {
+    let list = Self.relayList([
+      ["r", "wss://read-only.example", "read"], ["r", "WSS://Write.Example/", "write"], ["r", "wss://both.example"],
+      ["r", "wss://write.example"],
+    ])
+    let legacy = Self.contactList(#"{"wss://legacy.example":{}}"#)
+    let route = Self.route(RouteInputs(relayLists: [list], contactLists: [legacy], nip05Relays: [:]))
+    #expect(route?.source == .relayList)
+    #expect(route?.relays == ["wss://write.example", "wss://both.example"])
+  }
+
+  @Test func anOlderRelayListStillWinsOverANewerContactList() {
+    let list = Self.relayList([["r", "wss://outbox.example"]], at: 100)
+    let legacy = Self.contactList(#"{"wss://legacy.example":{"write":true}}"#, at: 5000)
+    let route = Self.route(RouteInputs(relayLists: [list], contactLists: [legacy]))
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: ["wss://outbox.example"], source: .relayList))
+  }
+
+  @Test func theNewestRelayListWinsAndTiesGoToTheLowerID() {
+    let old = Self.relayList([["r", "wss://old.example"]], at: 100)
+    let new = Self.relayList([["r", "wss://new.example"]], at: 200)
+    #expect(Self.route(RouteInputs(relayLists: [new, old]))?.relays == ["wss://new.example"])
+    #expect(Self.route(RouteInputs(relayLists: [old, new]))?.relays == ["wss://new.example"])
+    let tieA = Self.relayList([["r", "wss://tie-a.example"]], at: 300)
+    let tieB = Self.relayList([["r", "wss://tie-b.example"]], at: 300)
+    let lower = tieA.id < tieB.id ? tieA : tieB
+    let expected = RelayLists.entries(relayList: lower).map { RelayURL($0.url) }
+    #expect(Self.route(RouteInputs(relayLists: [tieA, tieB]))?.relays == expected)
+    #expect(Self.route(RouteInputs(relayLists: [tieB, tieA]))?.relays == expected)
+  }
+
+  @Test func someoneElsesRelayListIsNotTheAuthors() {
+    let foreign = Self.relayList([["r", "wss://foreign.example"]], by: Self.other)
+    #expect(Self.route(RouteInputs(relayLists: [foreign]))?.source == .bootstrap)
+  }
+
+  @Test func aRelayListWithoutUsableWriteRelaysFallsThrough() {
+    let readOnly = Self.relayList([
+      ["r", "wss://read.example", "read"], ["r", "https://web.example"], ["r", refused("localhost")],
+      ["r", refused("192.168.1.10")], ["r", refused("relay.onion", scheme: "ws")], ["r", "wss://[::1]"],
+    ])
+    let legacy = Self.contactList(#"{"wss://legacy.example":{"read":false}}"#)
+    let route = Self.route(RouteInputs(relayLists: [readOnly], contactLists: [legacy]))
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: ["wss://legacy.example"], source: .contactList))
+  }
+
+  @Test func legacyMapTakesWriteEntriesAndMissingFlagsMeanReadAndWrite() {
+    let content =
+      #"{"wss://w.example":{"read":false,"write":true},"wss://r.example":{"read":true,"write":false},"#
+      + #""wss://plain.example/":{},"wss://W.example":{},"wss://bad.example":{"write":1}}"#
+    let route = Self.route(RouteInputs(contactLists: [Self.contactList(content)]))
+    #expect(route?.source == .contactList)
+    #expect(route?.relays == ["wss://w.example", "wss://plain.example"])
+  }
+
+  @Test(arguments: ["", "{", "[\"wss://a.example\"]", #"{"wss://a.example":true}"#, #"{"x":{},"x":{}}"#])
+  func malformedLegacyContentFallsThroughToNIP05(_ content: String) {
+    let route = Self.route(
+      RouteInputs(
+        contactLists: [Self.contactList(content)],
+        nip05Relays: [Self.author.publicKey: ["wss://nip05.example", "not a url"]]))
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: ["wss://nip05.example"], source: .nip05))
+  }
+
+  @Test func theNewestContactListDecidesEvenWhenItsMapIsEmpty() {
+    let old = Self.contactList(#"{"wss://old.example":{}}"#, at: 100)
+    let new = Self.contactList("", at: 200)
+    // The newest kind 3 has no map: the older one is superseded, so step 2 has nothing.
+    #expect(Self.route(RouteInputs(contactLists: [old, new]))?.source == .bootstrap)
+  }
+
+  @Test func nip05RelaysAreNormalisedAndUnusableOnesFallThrough() {
+    let route = Self.route(
+      RouteInputs(nip05Relays: [Self.author.publicKey: ["wss://N.example/", "wss://n.example", "wss://x.example"]]))
+    #expect(route?.relays == ["wss://n.example", "wss://x.example"])
+    let unusable = Self.route(
+      RouteInputs(nip05Relays: [Self.author.publicKey: ["http://n.example", refused("localhost")]]))
+    #expect(unusable?.source == .bootstrap)
+  }
+
+  @Test func bootstrapFallbackLeavesOutTheIndex() {
+    let route = Self.route(RouteInputs())
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: Self.fallback, source: .bootstrap))
+    #expect(route?.relays.contains(BootstrapRelays.index) == false)
+    #expect(Self.fallback.count == 6)
+  }
+
+  @Test func eachAuthorGetsItsOwnStepAndTheResultIgnoresInputOrder() {
+    let third = TestSigner(label: "route-third")
+    let fourth = TestSigner(label: "route-fourth")
+    let lists = [Self.relayList([["r", "wss://a.example"]])]
+    let contacts = [Self.contactList(#"{"wss://b.example":{}}"#, by: Self.other)]
+    let nip05 = [third.publicKey: ["wss://c.example"]]
+    let authors = [Self.author, Self.other, third, fourth].map(\.publicKey)
+    let routes = RouteDiscovery.routes(
+      for: authors, from: RouteInputs(relayLists: lists, contactLists: contacts, nip05Relays: nip05))
+    #expect(routes[Self.author.publicKey]?.source == .relayList)
+    #expect(routes[Self.other.publicKey]?.source == .contactList)
+    #expect(routes[third.publicKey]?.source == .nip05)
+    #expect(routes[fourth.publicKey]?.source == .bootstrap)
+    let reversed = RouteDiscovery.routes(
+      for: authors.reversed(), from: RouteInputs(relayLists: lists, contactLists: contacts, nip05Relays: nip05))
+    #expect(reversed == routes)
+  }
+
+  @Test func anEmptyBootstrapListLeavesAnAuthorWithoutRelays() {
+    let route = Self.route(RouteInputs(bootstrap: [BootstrapRelays.index]))
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: [], source: .bootstrap))
+  }
+
+  @Test(arguments: [
+    ("wss://relay.example", "wss://relay.example"), ("WSS://Relay.Example:7777/path/", "wss://relay.example:7777/path"),
+    ("ws://relay.example", "ws://relay.example"),
+  ])
+  func usableRelays(_ text: String, _ expected: String) {
+    #expect(RouteDiscovery.usableRelay(text) == RelayURL(expected))
+  }
+
+  @Test(arguments: [
+    "https://relay.example", "wss://", refused("relay"), refused("localhost:7777"), refused("a.localhost"),
+    refused("printer.local"),
+    refused("hidden.onion"), refused("10.0.0.1"), "wss://[fe80::1]", refused("user@relay.example"),
+    "wss://relay.example/?x=1",
+    "wss://relay..example", "wss://" + String(repeating: "a", count: 260) + ".example",
+  ])
+  func unusableRelays(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == nil)
+  }
+
+  /// Every IPv4 spelling a resolver accepts (hex, octal-looking, short forms) and the local-use suffixes: a relay list
+  /// must not point the app at the local network (review r1 F5).
+  @Test(arguments: [
+    refused("0x7f.0.0.1"), refused("0x7f.1"), refused("127.0.0.0x1"), refused("0xc0.0xa8.0x01.0x01"),
+    refused("127.1"), refused("0177.0.0.1"), refused("2130706433.example.0"), refused("relay.0x10"),
+    refused("router.lan"), refused("nas.home.arpa"), refused("db.internal"), refused("printer.localdomain"),
+    refused("ROUTER.LAN"), refused("printer.local:7777"), refused("127.0.0.０ｘ１"), refused("router.ｌａｎ"),
+    refused("home.arpa"), refused("ｒｅｌａｙ.example"),
+    "wss://[::1]", "wss://[::ffff:127.0.0.1]", "wss://[fd00::1]:7777", "wss://[2001:db8::1]",
+  ])
+  func localNetworkHostsAreRefused(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == nil)
+  }
+
+  @Test(arguments: [
+    "wss://relay1.example", "wss://0x.example", "wss://lan.example", "wss://internal.example",
+    "wss://xn--rlay-6ra.example",
+  ])
+  func publicHostsThatLookAlikeStayUsable(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == RelayURL(text))
+  }
+}

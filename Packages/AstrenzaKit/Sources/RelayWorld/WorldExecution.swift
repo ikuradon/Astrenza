@@ -3,6 +3,7 @@ import FakeRelay
 import NostrKit
 import RelayCore
 import StoreCore
+import SyncCore
 
 // Carrying out session commands and delivering queued messages.
 extension World {
@@ -15,11 +16,11 @@ extension World {
     switch command {
     case .open, .close, .sendPing: transport(command, relay: relay)
     case .send(let message): send(message, relay: relay)
-    case .schedule(let timer, let at): clock.schedule(WorldTimer(relay: relay, timer: timer), at: at)
-    case .cancel(let timer): clock.cancel(WorldTimer(relay: relay, timer: timer))
+    case .schedule(let timer, let at): clock.schedule(.session(relay, timer), at: at)
+    case .cancel(let timer): clock.cancel(.session(relay, timer))
     case .event(let id, let event): received(event, for: id, relay: relay)
     case .caughtUp(let id, let end): records.requestTrail[id, default: []].append("caught-up \(end)")
-    case .finished(let id, let outcome): finished(id, outcome)
+    case .finished(let id, let outcome): finished(id, outcome, relay: relay)
     default: record(command, relay: relay)
     }
   }
@@ -82,7 +83,9 @@ extension World {
       } else {
         enqueue(.input(.authSigningFailed(request.attempt, "no signer")), relay: relay, direction: "signer")
       }
-    case .routeCannotServe: records.cannotServe.append(relay)
+    case .routeCannotServe(_, let reason):
+      records.cannotServe.append(relay)
+      if sync != nil { deferred.append(.sync(.routeCannotServe(relay, reason: reason))) }
     case .authenticated: records.authenticated.append(relay)
     default: break
     }
@@ -112,15 +115,26 @@ extension World {
     records.requestTrail[id, default: []].append("event \(event.id.hex.prefix(8))")
     guard let verified = VerifiedEvent(verifying: event) else {
       records.violations.append("unverifiable event \(event.id) from \(relay)")
+      if Self.isSync(id) { deferred.append(.sync(.events(relay, id, [event], unstored: [event.id]))) }
+      return
+    }
+    if Self.isSync(id) {
+      // A store write that fails is what the sync machine must see: no coverage over that event.
+      let stored = (try? store.insert([verified], from: relay)) != nil
+      if !stored { syncRecords.unstored.append(event.id) }
+      deferred.append(.sync(.events(relay, id, [event], unstored: stored ? [] : [event.id])))
       return
     }
     storing { _ = try $0.insert([verified], from: relay) }
+    if Self.isDiscovery(id) { deferred.append(.discovery(.events(id, [event]))) }
     if pagerOfRequest[id] != nil { pageEvents[id, default: []].append(event) }
   }
 
-  private mutating func finished(_ id: RequestID, _ outcome: RequestOutcome) {
+  private mutating func finished(_ id: RequestID, _ outcome: RequestOutcome, relay: RelayURL) {
     records.requestTrail[id, default: []].append("finished")
     records.outcomes[id] = outcome
+    if Self.isSync(id) { deferred.append(.sync(.finished(relay, id, outcome))) }
+    if Self.isDiscovery(id) { deferred.append(.discovery(.finished(id))) }
     guard let index = pagerOfRequest.removeValue(forKey: id) else { return }
     let events = pageEvents.removeValue(forKey: id) ?? []
     deferred.append(.page(index, events, outcome))
@@ -157,6 +171,8 @@ extension World {
   enum Deferred: Hashable, Sendable {
     case page(PagerPiece, [Event], RequestOutcome)
     case authPending(Int)
+    case sync(SyncInput)
+    case discovery(DiscoveryMachine.Input)
   }
 
   mutating func runDeferred() {
@@ -171,6 +187,8 @@ extension World {
         runPager(target.pager, pagers[target.pager].handle(.page(piece: target.piece, events, outcome)))
       case .authPending(let index):
         runPager(index, pagers[index].handle(.authPending))
+      case .sync(let input): runSync(input)
+      case .discovery(let input): runDiscovery(input)
       }
     }
   }
