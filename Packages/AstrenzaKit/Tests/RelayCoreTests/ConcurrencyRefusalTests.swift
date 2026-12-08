@@ -32,6 +32,44 @@ struct ConcurrencyRefusalTests {
     #expect(harness.machine.subscriptions.values.contains { $0.request == RequestID("home") })
   }
 
+  /// L5: a relay that answers EOSE and closes the same stream for concurrency at once, every time, does not get a REQ
+  /// every second forever: an EOSE starts the count over only after the stream stayed open for a while.
+  @Test func anEOSEFollowedAtOnceByARefusalStillEndsTheStream() {
+    var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
+    harness.send(RequestMachineTests.stream("home"))
+    var sends = 1
+    var ended = false
+    for _ in 0..<50 where !ended {
+      let id = RequestHarness.reqIDs(harness.commands).last ?? ""
+      harness.receive(.eose(subscriptionID: id, hints: nil))
+      let output = harness.receive(
+        .closed(subscriptionID: id, reason: RelayReason("error: too many subscriptions")))
+      ended = RequestHarness.finished(output)[RequestID("home")] != nil
+      if let next = harness.clock.nextDeadline {
+        sends += RequestHarness.reqIDs(harness.advance(to: next)).count
+      }
+    }
+    #expect(ended)
+    #expect(sends == RequestConfig().concurrencyRefusalLimit)
+  }
+
+  /// The other side of L5: open for the forgiving interval after its EOSE, the stream's earlier refusals no longer
+  /// count, also when the refusal comes just at that interval.
+  @Test func aStreamOpenForAMinuteAfterItsEOSEStartsItsRefusalsOver() {
+    var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
+    harness.send(RequestMachineTests.stream("home"))
+    let forgiven = RequestConfig().concurrencyRefusalsForgivenAfter
+    for round in 1...(RequestConfig().concurrencyRefusalLimit * 2) {
+      let id = RequestHarness.reqIDs(harness.commands).last ?? ""
+      harness.receive(.eose(subscriptionID: id, hints: nil))
+      harness.advance(to: harness.clock.now + forgiven)
+      let output = harness.receive(
+        .closed(subscriptionID: id, reason: RelayReason("error: too many subscriptions")))
+      #expect(RequestHarness.finished(output)[RequestID("home")] == nil, "round \(round): the stream ended")
+      if let next = harness.clock.nextDeadline { harness.advance(to: next) }
+    }
+  }
+
   @Test func aRequeuedStreamStartsItsRefusalsOver() {
     var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
     harness.send(RequestMachineTests.stream("home"))

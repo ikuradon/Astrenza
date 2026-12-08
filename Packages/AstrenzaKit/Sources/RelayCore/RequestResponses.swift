@@ -6,7 +6,7 @@ extension RequestMachine {
   mutating func received(_ message: RelayMessage, now: Instant, _ commands: inout [RequestCommand]) {
     switch message {
     case .event(let id, let event): receivedEvent(id, event, now: now, &commands)
-    case .eose(let id, let hints): receivedEOSE(id, hints: hints, &commands)
+    case .eose(let id, let hints): receivedEOSE(id, hints: hints, now: now, &commands)
     case .closed(let id, let reason): receivedClosed(id, reason: reason, now: now, &commands)
     case .count(let id, let result):
       guard let subscription = subscriptions[id], subscription.phase == .active, subscription.operation == .count
@@ -36,7 +36,9 @@ extension RequestMachine {
     commands.append(.event(subscription.request, event))
   }
 
-  private mutating func receivedEOSE(_ id: String, hints: [EOSEHint]?, _ commands: inout [RequestCommand]) {
+  private mutating func receivedEOSE(
+    _ id: String, hints: [EOSEHint]?, now: Instant, _ commands: inout [RequestCommand]
+  ) {
     if id == probeID {
       probeID = nil
       commands.append(.send(.close(subscriptionID: id)))
@@ -48,8 +50,8 @@ extension RequestMachine {
     }
     subscriptions[id]?.answered = true
     subscriptions[id]?.eoseReceived = true
-    // The relay served it: earlier concurrency refusals no longer count towards ending it.
-    subscriptions[id]?.concurrencyRefusals = 0
+    // The relay served it. Earlier concurrency refusals stop counting only once the stream stays open a while (L5).
+    subscriptions[id]?.servedAt = now
     commands.append(.cancel(.eoseIdle(subscriptionID: id)))
     resetRateLevel(subscription.operation.rawValue, &commands)
     shapesServed(subscription, &commands)
@@ -76,6 +78,11 @@ extension RequestMachine {
     subscriptions[id]?.phase = .queued(notBefore: nil)
     subscriptions[id]?.eoseReceived = false
     subscriptions[id]?.idleTimedOut = false
+    subscriptions[id]?.servedAt = nil
+    if let servedAt = subscription.servedAt, now - servedAt >= config.concurrencyRefusalsForgivenAfter {
+      // Served and left open for a while: refusals before that were another episode.
+      subscriptions[id]?.concurrencyRefusals = 0
+    }
     switch reason.prefix {
     case .authRequired:
       if subscription.authReplayed {
@@ -163,10 +170,16 @@ enum RefusalText {
   /// (a rate) and a bare "REQ" are other refusals.
   static func isTooManySubscriptions(_ text: String) -> Bool {
     let text = text.lowercased()
-    return [
-      "too many subscriptions", "too many concurrent", "too many open subscriptions", "max_subscriptions",
-      "maximum subscriptions", "subscription limit",
-    ].contains { text.contains($0) }
+    let phrases = ["too many concurrent", "max_subscriptions", "maximum subscriptions", "subscription limit"]
+    if phrases.contains(where: text.contains) { return true }
+    // "too many subscriptions", also with up to two words between ("too many open subscriptions", "too many active
+    // subscriptions", "too many active reqs"). The plural matters: "too many filters (in subscription)" is not one.
+    let words = text.split { !$0.isLetter && $0 != "_" }.map(String.init)
+    for index in words.indices.dropLast() where words[index] == "too" && words[index + 1] == "many" {
+      let following = words[(index + 2)..<min(words.count, index + 5)]
+      if following.contains(where: { $0 == "subscriptions" || $0 == "reqs" }) { return true }
+    }
+    return false
   }
 
   static func isUnknownMessage(_ text: String) -> Bool {

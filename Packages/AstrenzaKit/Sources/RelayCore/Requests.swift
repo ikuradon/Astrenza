@@ -152,6 +152,12 @@ public struct RequestConfig: Hashable, Sendable {
   /// and waits longer (rate base, doubling, up to the rate cap), so a relay that refuses even one subscription is not
   /// asked forever. Five sends cover a busy relay freeing a slot within about 15 s.
   public var concurrencyRefusalLimit = 5
+  /// A stream that stayed open this long after its EOSE was served: a concurrency refusal after that starts its count
+  /// over. A relay that answers EOSE and then closes the stream for concurrency at once (every time) still reaches
+  /// `concurrencyRefusalLimit` and the stream ends, instead of a REQ every second forever. A minute is longer than the
+  /// whole refusal ladder (1 + 2 + 4 + 8 s), so the ladder alone can never reset it; a relay that keeps a stream open
+  /// for a minute each time gets at most one REQ a minute.
+  public var concurrencyRefusalsForgivenAfter: Interval = .seconds(60)
   /// Prefix of the subscription ids this machine generates.
   public var subscriptionPrefix = "rc-"
 
