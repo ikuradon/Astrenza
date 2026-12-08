@@ -67,6 +67,37 @@ struct IngestTests {
     #expect(try store.event(id: event.id) == event)
   }
 
+  /// A forged copy ahead of the genuine event in one call does not hide it: the copy is rejected, the genuine event is
+  /// verified and stored, and its relay is recorded.
+  @Test func aForgedCopyAheadOfTheGenuineEventIsRejected() throws {
+    let store = try GRDBStore()
+    let event = Self.notes(1)[0]
+    var verified = 0
+    let report = try store.ingest([Self.forged(event), event], from: Self.relay) {
+      verified += 1
+      return VerifiedEvent(verifying: $0)
+    }
+    #expect(report.rejected == [event.id] && report.inserted == [event.id] && report.duplicates.isEmpty)
+    #expect(verified == 2)
+    #expect(try store.event(id: event.id) == event)
+    #expect(try store.relays(seen: event.id) == [Self.relay])
+  }
+
+  /// Once an id verified in this call, a later copy with that id is a duplicate without being verified (a forged copy
+  /// included): the stored event is the verified one.
+  @Test func aCopyAfterTheGenuineEventIsADuplicateWithoutVerifying() throws {
+    let store = try GRDBStore()
+    let event = Self.notes(1)[0]
+    var verified = 0
+    let report = try store.ingest([event, Self.forged(event), event], from: Self.relay) {
+      verified += 1
+      return VerifiedEvent(verifying: $0)
+    }
+    #expect(report.inserted == [event.id] && report.duplicates == [event.id, event.id] && report.rejected.isEmpty)
+    #expect(verified == 1, "a valid event is verified once")
+    #expect(try store.event(id: event.id) == event)
+  }
+
   @Test func replaceableEventsReportSuperseded() throws {
     let store = try GRDBStore()
     let old = Self.author.sign(createdAt: 100, kind: 0, content: "{}")

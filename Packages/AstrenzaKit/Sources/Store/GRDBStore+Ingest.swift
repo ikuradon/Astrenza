@@ -6,11 +6,13 @@ import StoreCore
 /// What an ingest did with each event.
 public struct IngestReport: Hashable, Sendable {
   public var inserted: [EventID] = []
-  /// Already stored before this ingest (not verified again; only the relay was recorded), or repeated in the input.
+  /// Already stored before this ingest (not verified again; only the relay was recorded), or an id that already
+  /// verified earlier in the input.
   public var duplicates: [EventID] = []
   /// Replaceable events that lost to a newer one of their key: stored ones replaced, or new ones not stored.
   public var superseded: [EventID] = []
-  /// Events whose id or signature did not verify: not stored, and their relay not recorded.
+  /// Events whose id or signature did not verify: not stored, and their relay not recorded. A forged copy of an id that
+  /// verified earlier in the input is a duplicate instead (it is not verified).
   public var rejected: [EventID] = []
   /// Batches whose transaction failed and was rolled back: none of their events (and none of their relay records) were
   /// stored. Other batches are not affected.
@@ -30,8 +32,10 @@ extension GRDBStore {
   /// Events per write transaction when the caller does not say.
   public static let defaultBatchSize = 500
 
-  /// Takes events as received from a relay: drops the ones already stored (and repeats within the input) before
-  /// verifying, verifies the rest, and inserts the verified ones `batchSize` per transaction. Synchronous and
+  /// Takes events as received from a relay and inserts the ones that verify, `batchSize` per transaction. An id
+  /// already stored is a duplicate before any verification (its relay is recorded once); an id already verified in
+  /// this call is a duplicate without being verified again (a valid event is verified once). Any other event is
+  /// verified, so a forged copy ahead of the genuine event is rejected and cannot hide it. Synchronous and
   /// deterministic: same input and database, same report.
   ///
   /// - Parameter verify: how to verify one event; only `VerifiedEvent(verifying:)` can make a `VerifiedEvent`, so a
@@ -43,25 +47,33 @@ extension GRDBStore {
     verify: (Event) -> VerifiedEvent? = { VerifiedEvent(verifying: $0) }
   ) throws -> IngestReport {
     var report = IngestReport()
-    var unique: [Event] = []
-    var seenInInput: Set<EventID> = []
+    let stored = try storedIDs(Array(Set(events.map(\.id))))
+    var known: [EventID] = []
+    var knownSet: Set<EventID> = []
+    var knownOccurrences: [EventID] = []
+    var verifiedIDs: Set<EventID> = []
+    var verified: [VerifiedEvent] = []
     for event in events {
-      if seenInInput.insert(event.id).inserted { unique.append(event) } else { report.duplicates.append(event.id) }
+      if stored.contains(event.id) {
+        if knownSet.insert(event.id).inserted { known.append(event.id) }
+        knownOccurrences.append(event.id)
+      } else if verifiedIDs.contains(event.id) {
+        report.duplicates.append(event.id)
+      } else if let checked = verify(event) {
+        verifiedIDs.insert(event.id)
+        verified.append(checked)
+      } else {
+        report.rejected.append(event.id)
+      }
     }
-    let stored = try storedIDs(unique.map(\.id))
-    let known = unique.filter { stored.contains($0.id) }
     if !known.isEmpty {
       // Recording the relay of a known event is its own small transaction.
       do {
-        try database.write { db in try Self.recordSeen(known.map(\.id), relay: relay, in: db) }
-        report.duplicates += known.map(\.id)
+        try database.write { db in try Self.recordSeen(known, relay: relay, in: db) }
+        report.duplicates += knownOccurrences
       } catch {
-        report.failedBatches.append(IngestFailure(ids: known.map(\.id), error: "\(error)"))
+        report.failedBatches.append(IngestFailure(ids: known, error: "\(error)"))
       }
-    }
-    var verified: [VerifiedEvent] = []
-    for event in unique where !stored.contains(event.id) {
-      if let checked = verify(event) { verified.append(checked) } else { report.rejected.append(event.id) }
     }
     let size = max(1, batchSize)
     for start in stride(from: 0, to: verified.count, by: size) {
