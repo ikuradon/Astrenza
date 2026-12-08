@@ -245,10 +245,12 @@ extension SyncMachine {
 
   /// The top of the range every piece fetched, down to the newest of the pieces' oldest events (that second may be cut)
   /// and above any saturated second. A finished piece fetched all of it. Nil when a piece has not answered a page with
-  /// EOSE yet: nothing is known about its part of the range.
+  /// EOSE yet (nothing is known about its part of the range), or when a piece's relay hinted `auth` (NIP-67).
   static func fetchedTop(of range: SyncRange) -> CoverageInterval? {
     var lower = range.since
     for piece in range.pager.pieces {
+      // An `auth` hint: what the relay sent an unauthenticated reader may be filtered, so nothing is complete.
+      if piece.authHinted { return nil }
       var bound: Int64
       if piece.status == .done {
         bound = range.since
