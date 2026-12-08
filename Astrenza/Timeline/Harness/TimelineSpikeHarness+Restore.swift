@@ -76,6 +76,8 @@ extension TimelineSpikeHarness {
       case .removeLate: if let row = mutation.rowID { store.enqueue(.removeLate(TimelineRowID(row))) }
       }
     }
+    // Twice: a replayed late change whose row the replayed structure creates waits for that batch.
+    store.tick(now: CACurrentMediaTime())
     store.tick(now: CACurrentMediaTime())
     store.acknowledgeNewPosts()
     store.growthGate = { _ in false }

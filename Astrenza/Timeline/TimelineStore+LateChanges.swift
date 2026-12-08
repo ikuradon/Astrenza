@@ -32,8 +32,12 @@ extension TimelineStore {
   }
 
   /// The late changes that apply in this tick, in arrival order: during a momentum none; else every one whose
-  /// position is off screen, all of them when the user asked to see them, all of them without a list.
-  func releaseLateChanges(now: Double) -> [(mutation: TimelineMutation, request: Int?)] {
+  /// position is off screen, all of them when the user asked to see them, all of them without a list. One whose
+  /// row does not exist yet while a top insert or gap load is queued, held or applying in this tick
+  /// (`structurePending`) keeps waiting, unjudged: that batch may create its row (a removal of a post a held
+  /// insert brings). It is judged after that batch, and dropped only then if its row is still missing.
+  func releaseLateChanges(now: Double, structurePending: Bool = false) -> [(mutation: TimelineMutation, request: Int?)]
+  {
     guard !waitingLate.isEmpty else {
       showsWaitingRequested = false
       return []
@@ -46,7 +50,11 @@ extension TimelineStore {
     var waiting: [WaitingLateChange] = []
     for change in waitingLate {
       guard change.position.rowID.map({ index(of: $0) != nil }) ?? true else {
-        lateLog.ended(request: change.request, reason: .dropped, time: now)
+        if structurePending {
+          waiting.append(change)
+        } else {
+          lateLog.ended(request: change.request, reason: .dropped, time: now)
+        }
         continue
       }
       let onScreen = hold?.isOnScreen(change.position) ?? false

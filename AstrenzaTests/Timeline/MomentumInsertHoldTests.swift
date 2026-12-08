@@ -122,6 +122,42 @@ struct MomentumInsertHoldTests {
     #expect(allDimmed, "a row by the muted author is not dimmed")
   }
 
+  /// A removal of a post that a held top insert brings (a deletion arriving for a new post during a momentum, F2):
+  /// at the stop the insert applies, and the removal, judged only after that batch, removes the post (its
+  /// position off screen) or waits under R11 (on screen) until the user asks; it is never dropped and the post
+  /// never stays shown without a waiting change.
+  @Test(arguments: [false, true])
+  func removalOfAHeldNewPostIsJudgedAfterTheInsert(onScreen: Bool) throws {
+    let store = makeStore()
+    let hold = FakeHold()
+    hold.onScreen = onScreen
+    store.growthHold = hold
+    var batches: [TimelineApplyBatch] = []
+    store.addApplyObserver { batches.append($0) }
+    var upcoming = SyntheticTimeline(seed: 5, count: 200)
+    let post = try #require(upcoming.topInserts.makeEvents(count: 2).first?.id)
+    hold.decelerating = true
+    store.tick(now: store.currentTime + 0.016)
+    store.enqueue(.insertAtTop(count: 2), request: 1)
+    store.enqueue(.removeLate(post), request: 2)
+    for _ in 0..<5 { store.tick(now: store.currentTime + 0.016) }
+    #expect(batches.isEmpty && store.index(of: post) == nil)
+    hold.decelerating = false
+    store.tick(now: store.currentTime + 0.016)
+    store.tick(now: store.currentTime + 0.016)
+    #expect(store.lateLog.entry(2)?.reason != .dropped, "the removal was dropped")
+    if onScreen {
+      #expect(batches.map(\.requestIDs) == [[1]] && store.index(of: post) != nil && store.waitingLateCount == 1)
+      store.showWaitingChanges()
+      store.tick(now: store.currentTime + 0.016)
+      #expect(store.lateLog.entry(2)?.reason == .shownByUser)
+    } else {
+      #expect(batches.map(\.requestIDs) == [[1], [2]], "\(batches.map(\.requestIDs))")
+      #expect(store.lateLog.entry(2)?.reason == .offScreen)
+    }
+    #expect(store.index(of: post) == nil && store.waitingLateCount == 0, "the deleted post stays shown")
+  }
+
   /// Mute changes no layout: it applies at once during a momentum.
   @Test func muteIsNotHeld() {
     let store = makeStore()

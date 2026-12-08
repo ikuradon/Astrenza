@@ -59,7 +59,8 @@ final class TimelineStore: TimelineSource {
   /// The synthetic event behind each row (also a gap row's).
   @ObservationIgnored private var eventsByID: [TimelineRowID: SyntheticEvent] = [:]
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
-  @ObservationIgnored private var activated: Set<TimelineRowID> = []
+  /// Rows whose resolves are scheduled (`TimelineStore+Resolves`).
+  @ObservationIgnored var activated: Set<TimelineRowID> = []
   /// Authors muted so far: rows by them that arrive later (a top insert or gap fill, also one held while the mute
   /// applied) are dimmed when they are inserted.
   @ObservationIgnored private var mutedAuthors: Set<Int> = []
@@ -135,17 +136,6 @@ final class TimelineStore: TimelineSource {
 
   // MARK: Activation and mutations
 
-  /// Schedules the row's resolves relative to now. Called when a row first appears and for inserted
-  /// rows. Idempotent. The schedule depends only on the seed and the row id, not on activation order.
-  func activate(_ id: TimelineRowID) {
-    guard resolvesEnabled, !activated.contains(id), let event = eventsByID[id] else { return }
-    activated.insert(id)
-    var generator = SeededGenerator(seed: seed).fork(Self.stableHash(id.rawValue))
-    for resolve in ResolveScheduleBuilder.schedule(for: event, timeScale: timeScale, using: &generator) {
-      coalescer.schedule(resolve, dueAt: currentTime + resolve.delay)
-    }
-  }
-
   /// Queues `mutation` tagged with the caller's `request` id, reported in the batch that applies it
   /// (`TimelineApplyBatch.requestIDs`).
   func enqueue(_ mutation: TimelineMutation, request: Int?) {
@@ -194,8 +184,6 @@ final class TimelineStore: TimelineSource {
 
   func didRestore() { pendingRestore = nil }
 
-  var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
-
   // MARK: Display link
 
   /// Starts applying batches once per display frame.
@@ -230,7 +218,9 @@ final class TimelineStore: TimelineSource {
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
     // Released growth was due earlier than anything offered now: it applies first, in hold order.
     let due = releasedResolves + dueResolves(now: now)
-    let mutations = releasedMutations + dueMutations() + releaseLateChanges(now: now)
+    let structural = releasedMutations + dueMutations()
+    // A late change whose row a top insert or gap load still has to create waits for that batch (F2).
+    let mutations = structural + releaseLateChanges(now: now, structurePending: structurePending(structural))
     let scrolls = queuedScrolls
     queuedScrolls.removeAll()
     guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }

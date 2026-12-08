@@ -247,6 +247,8 @@ final class ScenarioSimulation {
           store.enqueue(mutation)
         }
       }
+      // Twice: a replayed late change whose row the replayed structure creates waits for that batch.
+      store.tick(now: ContainerSimulation.startTime)
       store.tick(now: ContainerSimulation.startTime)
       store.acknowledgeNewPosts()
     }
