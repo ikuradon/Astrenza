@@ -13,7 +13,7 @@ import Testing
 /// domain) is not one of the example domains the R12 scrub check accepts in a written URL.
 private func assembled(_ host: String) -> String { "wss" + "://" + host }
 
-/// Per-account sync settings: defaults, validation and persistence (hosts other than the seven defaults are examples).
+/// Per-account sync settings: defaults, validation and persistence (hosts other than the eight defaults are examples).
 struct SyncSettingsTests {
   static let account = TestSigner(label: "settings-account").publicKey
 
@@ -23,7 +23,14 @@ struct SyncSettingsTests {
     #expect(settings.resumeBudget == 4 && settings.socketCap == 24 && settings.resumeGroups == 4)
     #expect(settings.resumeTimeLimitSeconds == 30 && settings.gapTimeLimitSeconds == 120)
     #expect(!settings.mobileData && settings.mode == .outbox)
-    #expect(settings.bootstrap == BootstrapRelays.defaults && settings.bootstrapRelays.count == 7)
+    // The seven relays of R10 and directory.yabu.me, the second index relay (decision 0002, S1).
+    #expect(
+      settings.bootstrapRelays == [
+        "wss://yabu.me", "wss://relay-jp.nostr.wirednet.jp", "wss://r.kojira.io", "wss://relay.damus.io",
+        "wss://nos.lol", "wss://relay.primal.net", "wss://purplepag.es", "wss://directory.yabu.me",
+      ])
+    #expect(settings.bootstrap == BootstrapRelays.defaults)
+    #expect(BootstrapRelays.indexes.allSatisfy(settings.bootstrap.contains))
     #expect(settings.problems.isEmpty)
     let config = settings.syncConfig
     #expect(config.budget.relays == 20 && config.budget.mobileData == 8 && config.budget.redundancy == 2)
@@ -45,8 +52,15 @@ struct SyncSettingsTests {
     #expect(settings.problems == [.noNonJapaneseRelay])
     settings.bootstrapRelays = ["wss://yabu.me", assembled("relay.example.jp"), "wss://jp-relay.example.com"]
     #expect(settings.problems == [.noNonJapaneseRelay], "a .jp domain or a jp label counts as Japanese")
+    settings.bootstrapRelays = ["wss://yabu.me", "wss://directory.yabu.me"]
+    #expect(settings.problems == [.noNonJapaneseRelay], "directory.yabu.me is a Japanese relay too")
     settings.bootstrapRelays = ["wss://yabu.me", "wss://nos.lol"]
     #expect(settings.problems.isEmpty)
+    // The defaults without any one relay outside Japan still keep one.
+    for relay in BootstrapRelays.defaults where !SyncSettings.isJapanese(relay) {
+      settings.bootstrapRelays = BootstrapRelays.defaults.filter { $0 != relay }.map(\.string)
+      #expect(settings.problems.isEmpty, "\(relay)")
+    }
     settings.bootstrapRelays = ["wss://relay.example.com"]
     #expect(settings.problems.isEmpty, "a relay that cannot be placed counts as non-Japanese")
   }

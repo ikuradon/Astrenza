@@ -3,19 +3,40 @@ import RelayCore
 import StoreCore
 
 /// The default bootstrap relays (decision 0002, R10): used for discovery only, and as the last route for authors with no
-/// relay list of their own (without the purplepag.es index, which serves relay lists, not notes).
+/// relay list of their own (without the index relays, which serve relay lists, not notes).
 public enum BootstrapRelays {
   public static let defaults: [RelayURL] = [
     "wss://yabu.me", "wss://relay-jp.nostr.wirednet.jp", "wss://r.kojira.io", "wss://relay.damus.io", "wss://nos.lol",
-    "wss://relay.primal.net", "wss://purplepag.es",
+    "wss://relay.primal.net", "wss://purplepag.es", "wss://directory.yabu.me",
   ].map(RelayURL.init)
 
-  /// The relay-list index: asked for kind 10002 (and kind 3), never read as a route.
-  public static let index = RelayURL("wss://purplepag.es")
+  /// The index relays, in the order discovery asks them: purplepag.es, then directory.yabu.me for its misses (owner
+  /// decision 2026-12-08, from the S1 measurement). They are asked for kind 10002, 3 and 0 and never read as a route.
+  public static let indexes: [RelayURL] = ["wss://purplepag.es", "wss://directory.yabu.me"].map(RelayURL.init)
 
-  /// The bootstrap relays an author without a relay list is read from: the list without the index.
+  /// Any spelling of an index relay counts (review r2): compared by host, whatever the scheme, port or path.
+  public static func isIndex(_ relay: RelayURL) -> Bool { indexHosts.contains(host(relay)) }
+
+  /// The index relay among `relays` spelled for `index`, first one wins.
+  static func spelling(of index: RelayURL, in relays: [RelayURL]) -> RelayURL? {
+    relays.first { host($0) == host(index) }
+  }
+
+  private static let indexHosts = Set(indexes.map(host))
+
+  /// The host of a relay URL: lowercased, without scheme, port, path or a trailing dot.
+  static func host(_ relay: RelayURL) -> String {
+    let text = relay.string.lowercased()
+    let afterScheme = text.firstRange(of: "://").map { text[$0.upperBound...] } ?? text[...]
+    let authority = afterScheme.prefix { $0 != "/" }
+    var host = authority.hasPrefix("[") ? authority.prefix { $0 != "]" } : authority.prefix { $0 != ":" }
+    while host.hasSuffix(".") { host.removeLast() }
+    return String(host)
+  }
+
+  /// The bootstrap relays an author without a relay list is read from: the list without the index relays.
   public static func fallback(_ bootstrap: [RelayURL]) -> [RelayURL] {
-    RouteDiscovery.unique(bootstrap.filter { $0 != index })
+    RouteDiscovery.unique(bootstrap.filter { !isIndex($0) })
   }
 }
 
@@ -27,7 +48,7 @@ public enum RouteSource: Int, Hashable, Comparable, Sendable, CustomStringConver
   case contactList
   /// The `relays` of the author's verified NIP-05 document.
   case nip05
-  /// The bootstrap relays (without the purplepag.es index).
+  /// The bootstrap relays (without the index relays).
   case bootstrap
 
   public static func < (lhs: RouteSource, rhs: RouteSource) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -66,7 +87,7 @@ public struct RouteInputs: Hashable, Sendable {
   public var contactLists: [Event]
   /// The relays of each key's verified NIP-05 document. A key whose lookup failed or did not verify has no entry.
   public var nip05Relays: [PublicKey: [String]]
-  /// The bootstrap relays as configured (the index is dropped for routes).
+  /// The bootstrap relays as configured (the index relays are dropped for routes).
   public var bootstrap: [RelayURL]
 
   public init(
@@ -87,10 +108,11 @@ public struct RouteInputs: Hashable, Sendable {
 /// 2. else the legacy relay map in the author's newest kind 3 content: entries with `write` true (a missing flag means
 ///    read and write); malformed content is ignored;
 /// 3. else the relays of the author's verified NIP-05 document;
-/// 4. else the bootstrap relays, without purplepag.es.
+/// 4. else the bootstrap relays, without the index relays (purplepag.es, directory.yabu.me).
 ///
-/// Every URL is normalised and validated (`usableRelay`). A list whose entries are all unusable counts as absent, so the
-/// next step is tried. Pure and deterministic: the same inputs give the same routes, whatever their order.
+/// Every URL is normalised and validated (`usableRelay`), and the index relays are left out of every step: they hold
+/// relay lists, not notes, so they are never a read route (owner decision 2026-12-08). A list whose entries are all
+/// unusable counts as absent, so the next step is tried. Pure and deterministic: the same inputs give the same routes, whatever their order.
 public enum RouteDiscovery {
   public static func routes(for authors: [PublicKey], from inputs: RouteInputs) -> [PublicKey: AuthorRoute] {
     let relayLists = newest(inputs.relayLists, kind: RelayLists.relayListKind)
@@ -101,7 +123,10 @@ public enum RouteDiscovery {
       let candidates: [(RouteSource, [RelayURL])] = [
         (.relayList, writeRelays(relayLists[author].map(RelayLists.entries(relayList:)) ?? [])),
         (.contactList, writeRelays(contactLists[author].flatMap(RelayLists.legacyEntries(contactList:)) ?? [])),
-        (.nip05, unique((inputs.nip05Relays[author] ?? []).compactMap(usableRelay))),
+        (
+          .nip05,
+          unique((inputs.nip05Relays[author] ?? []).compactMap(usableRelay)).filter { !BootstrapRelays.isIndex($0) }
+        ),
         (.bootstrap, fallback),
       ]
       let (source, relays) = candidates.first { !$0.1.isEmpty } ?? (.bootstrap, [])
@@ -120,8 +145,9 @@ public enum RouteDiscovery {
     return newest
   }
 
+  /// The usable write relays of a list, without the index relays (they hold relay lists, not notes).
   static func writeRelays(_ entries: [RelayListEntry]) -> [RelayURL] {
-    unique(entries.filter(\.write).compactMap { usableRelay($0.url) })
+    unique(entries.filter(\.write).compactMap { usableRelay($0.url) }.filter { !BootstrapRelays.isIndex($0) })
   }
 
   static func unique(_ relays: [RelayURL]) -> [RelayURL] {

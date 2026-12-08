@@ -84,9 +84,10 @@ struct CoverageAndDiscoveryTests {
 
   /// Runs discovery against fixed events per relay; `nip05` answers lookups.
   static func discover(
-    _ events: [RelayURL: [Event]], nip05: [PublicKey: [String]]
+    _ events: [RelayURL: [Event]], nip05: [PublicKey: [String]], known: [Event] = [],
+    ignoresSince: Bool = false, down: Set<RelayURL> = []
   ) -> DiscoveryRun {
-    var machine = DiscoveryMachine(account: account.publicKey)
+    var machine = DiscoveryMachine(account: account.publicKey, known: known)
     var queue = machine.handle(.start, now: .zero)
     var submitted: [(RelayURL, RequestSpec)] = []
     var lookups: [PublicKey] = []
@@ -95,7 +96,15 @@ struct CoverageAndDiscoveryTests {
       switch command {
       case .submit(let relay, let spec):
         submitted.append((relay, spec))
-        let answer = spec.filters.flatMap { filter in (events[relay] ?? []).filter(filter.matches) }
+        if down.contains(relay) {
+          queue += machine.handle(.failed(spec.id), now: .zero)
+          continue
+        }
+        let answer = spec.filters.flatMap { filter in
+          var filter = filter
+          if ignoresSince { filter.since = nil }
+          return (events[relay] ?? []).filter(filter.matches)
+        }
         queue += machine.handle(.events(spec.id, answer), now: .zero)
         queue += machine.handle(.finished(spec.id), now: .zero)
       case .lookupNIP05(let authors):
@@ -119,7 +128,7 @@ struct CoverageAndDiscoveryTests {
     let listA = followA.sign(createdAt: 50, kind: 10_002, tags: [["r", "wss://a-out.example"]], content: "")
     let legacyB = followB.sign(createdAt: 60, kind: 3, tags: [], content: #"{"wss://b-legacy.example":{"write":true}}"#)
     let profileC = followC.sign(createdAt: 70, kind: 0, tags: [], content: #"{"nip05":"c@example.com"}"#)
-    let index = BootstrapRelays.index
+    let index = BootstrapRelays.indexes[0]
     let damus = RelayURL("wss://relay.damus.io")
     let events: [RelayURL: [Event]] = [
       damus: [contacts, ownList, profileC], index: [listA, legacyB],
@@ -134,9 +143,10 @@ struct CoverageAndDiscoveryTests {
       result.routes[followC.publicKey]
         == AuthorRoute(author: followC.publicKey, relays: ["wss://c-nip05.example"], source: .nip05))
     #expect(result.routes[followD.publicKey]?.source == .bootstrap)
-    #expect(result.routes[followD.publicKey]?.relays.contains(index) == false)
+    #expect(result.routes[followD.publicKey]?.relays.contains(where: BootstrapRelays.isIndex) == false)
     #expect(Set(run.lookups) == [followC.publicKey, followD.publicKey])
-    // Phases: the account's three kinds, every follow's 10002, then kind 3 for B, C, D only, then kind 0 for C, D only.
+    // Phases: the account's three kinds, every follow's 10002, then kind 3 for B, C, D only, then kind 0 for C, D only;
+    // each followee phase asks purplepag.es, then directory.yabu.me, then the other six relays, for the misses only.
     let kinds = run.submitted.map { $0.1.filters.compactMap(\.kinds).flatMap { $0 } }
     #expect(run.submitted.count == 4 * BootstrapRelays.defaults.count)
     func authors(ofKind kind: Int) -> Set<Set<PublicKey>> {
@@ -145,9 +155,11 @@ struct CoverageAndDiscoveryTests {
           Set($0.1.filters[0].authors ?? [])
         })
     }
-    #expect(authors(ofKind: 10_002) == [Set(follows)])
-    #expect(authors(ofKind: 3) == [Set([followB, followC, followD].map(\.publicKey))])
-    #expect(authors(ofKind: 0) == [Set([followC, followD].map(\.publicKey))])
+    let bcd = Set([followB, followC, followD].map(\.publicKey))
+    let cd = Set([followC, followD].map(\.publicKey))
+    #expect(authors(ofKind: 10_002) == [Set(follows), bcd], "A's relay list came from the first index")
+    #expect(authors(ofKind: 3) == [bcd, cd], "B's kind 3 came from the first index")
+    #expect(authors(ofKind: 0) == [cd])
     #expect(kinds.allSatisfy { !$0.isEmpty })
     #expect(
       Set(run.submitted.map(\.0)) == Set(BootstrapRelays.defaults), "the discovery plan uses only bootstrap relays")
@@ -176,5 +188,97 @@ struct CoverageAndDiscoveryTests {
       return
     }
     #expect(result.routes[followD.publicKey]?.source == .bootstrap)
+  }
+}
+
+/// The index relays (owner decision 2026-12-08): purplepag.es first, directory.yabu.me for its misses, then the other
+/// bootstrap relays; never a route.
+struct DiscoveryIndexOrderTests {
+  static let purple = BootstrapRelays.indexes[0]
+  static let directory = BootstrapRelays.indexes[1]
+  static let damus = RelayURL("wss://relay.damus.io")
+
+  static func list(_ signer: TestSigner, _ relay: String) -> Event {
+    signer.sign(createdAt: 50, kind: 10_002, tags: [["r", relay]], content: "")
+  }
+
+  /// The relays and authors of the kind 10002 fetches for the followees, in the order they went out.
+  static func relayListSteps(_ run: DiscoveryRun) -> [(RelayURL, Set<PublicKey>)] {
+    run.submitted.compactMap { relay, spec in
+      guard spec.filters.count == 1, spec.filters[0].kinds == [10_002], spec.filters[0].authors != [account.publicKey]
+      else { return nil }
+      return (relay, Set(spec.filters[0].authors ?? []))
+    }
+  }
+
+  /// Review r1 F6: index relays in the account's own list are not own read relays, and a followee's list naming them
+  /// never routes there.
+  @Test func indexRelaysAreNeitherOwnReadRelaysNorRoutes() throws {
+    let contacts = account.sign(createdAt: 100, kind: 3, tags: [["p", followA.publicKey.hex]], content: "")
+    let ownList = account.sign(
+      createdAt: 100, kind: 10_002,
+      tags: [["r", "wss://purplepag.es"], ["r", "wss://directory.yabu.me", "read"], ["r", "wss://own.example"]],
+      content: "")
+    let listA = followA.sign(
+      createdAt: 50, kind: 10_002, tags: [["r", "wss://directory.yabu.me"], ["r", "wss://a-out.example"]], content: "")
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [contacts, ownList], Self.purple: [listA]], nip05: [:])
+    let result = try #require(run.result)
+    #expect(result.ownReadRelays == ["wss://own.example"])
+    #expect(result.routes[followA.publicKey]?.relays == ["wss://a-out.example"])
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays, budget: 8))
+    #expect(!plan.relays.contains(where: BootstrapRelays.isIndex))
+  }
+
+  @Test func missesGoToTheNextIndexThenToTheOtherRelays() throws {
+    let follows = [followA, followB, followC, followD]
+    let contacts = account.sign(createdAt: 100, kind: 3, tags: follows.map { ["p", $0.publicKey.hex] }, content: "")
+    let events: [RelayURL: [Event]] = [
+      Self.damus: [contacts, Self.list(followC, "wss://c-out.example")],
+      Self.purple: [Self.list(followA, "wss://a-out.example")],
+      Self.directory: [Self.list(followB, "wss://b-out.example")],
+    ]
+    let run = CoverageAndDiscoveryTests.discover(events, nip05: [:])
+    let steps = Self.relayListSteps(run)
+    let others = BootstrapRelays.defaults.filter { !BootstrapRelays.isIndex($0) }
+    #expect(steps.count == 2 + others.count)
+    #expect(steps[0].0 == Self.purple && steps[0].1 == Set(follows.map(\.publicKey)))
+    #expect(steps[1].0 == Self.directory && steps[1].1 == Set([followB, followC, followD].map(\.publicKey)))
+    #expect(steps.dropFirst(2).map(\.0) == others)
+    #expect(steps.dropFirst(2).allSatisfy { $0.1 == Set([followC, followD].map(\.publicKey)) })
+    let result = try #require(run.result)
+    #expect(result.routes[followA.publicKey]?.relays == ["wss://a-out.example"])
+    #expect(result.routes[followB.publicKey]?.relays == ["wss://b-out.example"])
+    #expect(result.routes[followC.publicKey]?.relays == ["wss://c-out.example"])
+    for route in result.routes.values {
+      #expect(!route.relays.contains(where: BootstrapRelays.isIndex), "an index relay is never a route")
+    }
+  }
+
+  @Test func whenTheFirstIndexAnswersForEveryoneNothingElseIsAsked() {
+    let contacts = account.sign(createdAt: 100, kind: 3, tags: [["p", followA.publicKey.hex]], content: "")
+    let events: [RelayURL: [Event]] = [
+      Self.damus: [contacts], Self.purple: [Self.list(followA, "wss://a-out.example")],
+    ]
+    let run = CoverageAndDiscoveryTests.discover(events, nip05: [:])
+    #expect(Self.relayListSteps(run).map(\.0) == [Self.purple])
+    // A has a route: no kind 3 or kind 0 phase.
+    #expect(run.submitted.count == BootstrapRelays.defaults.count + 1)
+  }
+
+  @Test func aListWithoutIndexRelaysAsksEveryRelayAtOnce() {
+    let bootstrap: [RelayURL] = ["wss://yabu.me", "wss://nos.lol"]
+    let machine = DiscoveryMachine(account: account.publicKey, bootstrap: bootstrap)
+    #expect(machine.steps == [bootstrap])
+    let reordered = DiscoveryMachine(
+      account: account.publicKey, bootstrap: ["wss://nos.lol", Self.directory, "wss://yabu.me", Self.purple])
+    #expect(reordered.steps == [[Self.purple], [Self.directory], ["wss://nos.lol", "wss://yabu.me"]])
+    #expect(DiscoveryMachine(account: account.publicKey, bootstrap: [Self.directory]).steps == [[Self.directory]])
+    // Another spelling of an index relay is still asked alone, in its place.
+    let spelled = DiscoveryMachine(
+      account: account.publicKey, bootstrap: ["wss://nos.lol", "wss://directory.yabu.me:443", "ws://purplepag.es"])
+    #expect(spelled.steps == [["ws://purplepag.es"], ["wss://directory.yabu.me:443"], ["wss://nos.lol"]])
   }
 }

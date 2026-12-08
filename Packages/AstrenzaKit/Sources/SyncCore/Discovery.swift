@@ -8,7 +8,7 @@ public struct DiscoveryResult: Hashable, Sendable {
   public let account: PublicKey
   /// From the account's newest kind 3 (empty without one).
   public var follows: [PublicKey] = []
-  /// The account's kind 10002 read relays (marked `read` or unmarked), usable ones only.
+  /// The account's kind 10002 read relays (marked `read` or unmarked), usable ones only, without the index relays.
   public var ownReadRelays: [RelayURL] = []
   /// One route per followed author, with its source.
   public var routes: [PublicKey: AuthorRoute] = [:]
@@ -24,13 +24,24 @@ public struct DiscoveryResult: Hashable, Sendable {
 /// budget): one-shot fetches on the bootstrap relays, in phases.
 ///
 /// 1. The account's kinds 0, 3 and 10002 on every bootstrap relay.
-/// 2. The followees' kind 10002 through purplepag.es and the bootstrap relays.
-/// 3. For followees without usable kind 10002 write relays, their kind 3 (the legacy relay map) on the same relays.
+/// 2. The followees' kind 10002.
+/// 3. For followees without usable kind 10002 write relays, their kind 3 (the legacy relay map).
 /// 4. For followees still without a route, their kind 0 (the shell reads the NIP-05 address there), then
 ///    `lookupNIP05`: the shell answers each with `nip05` (the verified document's relays, or nil), until the deadline.
 ///
-/// A phase ends when all its fetches ended, however they ended; an unreachable relay ends its fetches as interrupted.
-/// Then `RouteDiscovery` gives the routes, with the bootstrap relays (without the index) as the last step.
+/// Phases 2-4 ask in steps (owner decision 2026-12-08): purplepag.es first, then directory.yabu.me for the authors the
+/// first index did not answer for (no event of the kind), then the other bootstrap relays for those still missing. An
+/// index missing from the configured list is skipped; a step with no missing author ends the phase.
+///
+/// Cheap refetch (owner decision 2026-12-08): the stored kind 0, 3 and 10002 versions are an input (`known`). An author
+/// whose version of a kind is known is asked for that kind with `since` = its `created_at` + 1, and an empty answer
+/// means "unchanged": the known version stays and counts as found, so later steps do not ask for it again. Only an
+/// answer counts: a fetch that `failed` (the relay was down, the request was refused or interrupted) leaves its
+/// authors missing, so the next step asks for them. A newer answer replaces the known version; an older or equal one (a
+/// relay that ignores `since`) does not.
+///
+/// A step ends when all its fetches ended, however they ended; an unreachable relay ends its fetches as interrupted.
+/// Then `RouteDiscovery` gives the routes, with the bootstrap relays (without the index relays) as the last step.
 public struct DiscoveryMachine: Hashable, Sendable {
   public enum Phase: Hashable, Sendable {
     case idle
@@ -46,7 +57,10 @@ public struct DiscoveryMachine: Hashable, Sendable {
     case start
     /// Events a fetch received (verified and stored by the shell).
     case events(RequestID, [Event])
+    /// The fetch ended with an answer (EOSE on every filter).
     case finished(RequestID)
+    /// The fetch ended without an answer (unreachable, interrupted, CLOSED or refused): its authors stay missing.
+    case failed(RequestID)
     /// The relays of the author's verified NIP-05 document, or nil when the lookup failed or did not verify.
     case nip05(PublicKey, relays: [String]?)
     /// The NIP-05 deadline passed.
@@ -67,8 +81,25 @@ public struct DiscoveryMachine: Hashable, Sendable {
   public let nip05Timeout: Interval
   /// Authors per filter.
   public let chunkSize: Int
+  /// Filters per request: the `since` groups of a refetch can make one filter per author, and a relay may refuse a REQ
+  /// with more filters than it allows without advertising it (review r1 F7). The rest go out as further requests.
+  public let maxFilters: Int
   public private(set) var phase = Phase.idle
+  /// The relays of each step of phases 2-4: each index relay of the list alone, in `BootstrapRelays.indexes` order,
+  /// then the other relays.
+  public let steps: [[RelayURL]]
+  private var step = 0
+  private var stepKind = 0
+  private var stepAuthors: [PublicKey] = []
   private var pending: Set<RequestID> = []
+  /// The authors each fetch asks for.
+  private var requestAuthors: [RequestID: [PublicKey]] = [:]
+  /// Authors with a known version, per kind (from `known`).
+  private var knownAuthors: [Int: Set<PublicKey>] = [:]
+  /// Authors an event of the kind arrived for from a relay, per kind.
+  private var received: [Int: Set<PublicKey>] = [:]
+  /// Authors of the current phase a fetch answered for (EOSE).
+  private var answeredInPhase: Set<PublicKey> = []
   private var relayLists: [PublicKey: Event] = [:]
   private var contactLists: [PublicKey: Event] = [:]
   private var profiles: [PublicKey: Event] = [:]
@@ -77,14 +108,24 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var follows: [PublicKey] = []
   private var requestNumber = 0
 
+  /// `known`: the stored kind 0, 3 and 10002 events (any authors; other kinds are ignored), for the cheap refetch.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
-    chunkSize: Int = 100
+    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = []
   ) {
     self.account = account
     relays = RouteDiscovery.unique(bootstrap)
+    let relays = relays
+    let others = relays.filter { !BootstrapRelays.isIndex($0) }
+    let indexes = BootstrapRelays.indexes.compactMap { BootstrapRelays.spelling(of: $0, in: relays) }
+    steps = indexes.map { [$0] } + (others.isEmpty ? [] : [others])
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
+    self.maxFilters = max(1, maxFilters)
+    keep(known)
+    for event in known where [0, RelayLists.contactListKind, RelayLists.relayListKind].contains(event.kind) {
+      knownAuthors[event.kind, default: []].insert(event.pubkey)
+    }
   }
 
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
@@ -92,16 +133,28 @@ public struct DiscoveryMachine: Hashable, Sendable {
     case .start:
       guard phase == .idle else { return [] }
       phase = .account
-      return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind])
+      return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
     case .events(let id, let events):
-      if pending.contains(id) { keep(events) }
+      guard pending.contains(id) else { return [] }
+      keep(events)
+      for event in events { received[event.kind, default: []].insert(event.pubkey) }
       return []
     case .finished(let id):
-      guard pending.remove(id) != nil, pending.isEmpty else { return [] }
-      return advance(now: now)
+      guard pending.contains(id) else { return [] }
+      answeredInPhase.formUnion(requestAuthors[id] ?? [])
+      return ended(id, now: now)
+    case .failed(let id): return ended(id, now: now)
     case .nip05(let author, let relays): return answered(author, relays: relays)
     case .timer: return phase == .nip05 ? finish() : []
     }
+  }
+
+  /// A fetch ended; once every fetch of the step ended, the next step or phase starts.
+  private mutating func ended(_ id: RequestID, now: Instant) -> [Command] {
+    guard pending.remove(id) != nil else { return [] }
+    requestAuthors[id] = nil
+    guard pending.isEmpty else { return [] }
+    return nextStep() ?? advance(now: now)
   }
 
   private mutating func answered(_ author: PublicKey, relays: [String]?) -> [Command] {
@@ -133,26 +186,81 @@ public struct DiscoveryMachine: Hashable, Sendable {
     }
   }
 
+  /// Starts the phase's first step, or the next phase when there is nothing to ask.
   private mutating func fetchOrAdvance(_ authors: [PublicKey], kind: Int, now: Instant) -> [Command] {
-    let commands = fetch(authors: authors, kinds: [kind])
+    step = 0
+    stepKind = kind
+    stepAuthors = authors
+    answeredInPhase = []
+    let commands = steps.isEmpty ? [] : fetch(authors: authors, kinds: [kind], on: steps[0])
     return commands.isEmpty ? advance(now: now) : commands
   }
 
-  /// One fetch per relay and chunk of authors, one filter per kind (limit: one event per author and kind).
-  private mutating func fetch(authors: [PublicKey], kinds: [Int]) -> [Command] {
+  /// The phase's next step for the authors no relay has answered for yet, or nil when the phase is done.
+  private mutating func nextStep() -> [Command]? {
+    guard [.relayLists, .contactLists, .profiles].contains(phase) else { return nil }
+    while step + 1 < steps.count {
+      step += 1
+      stepAuthors = stepAuthors.filter { !found($0, kind: stepKind) }
+      let commands = fetch(authors: stepAuthors, kinds: [stepKind], on: steps[step])
+      if !commands.isEmpty { return commands }
+    }
+    return nil
+  }
+
+  /// A version of the kind by the author is known or was received.
+  /// An event of the kind by the author arrived, or its known version was answered for (an empty answer to `since`
+  /// means unchanged).
+  private func found(_ author: PublicKey, kind: Int) -> Bool {
+    received[kind, default: []].contains(author)
+      || (knownAuthors[kind, default: []].contains(author) && answeredInPhase.contains(author))
+  }
+
+  /// Fetches per relay and chunk of authors, one filter per kind and `since` group (limit: one event per author and
+  /// kind), at most `maxFilters` filters per fetch.
+  private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
     let sorted = authors.sorted()
     var commands: [Command] = []
     for relay in relays {
       for start in stride(from: 0, to: sorted.count, by: chunkSize) {
         let chunk = Array(sorted[start..<min(sorted.count, start + chunkSize)])
-        requestNumber += 1
-        let id = RequestID("discovery-\(requestNumber)")
-        pending.insert(id)
-        let filters = kinds.map { Filter(authors: chunk, kinds: [$0], limit: chunk.count) }
-        commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters)))
+        let all = filters(chunk, kinds: kinds)
+        for first in stride(from: 0, to: all.count, by: maxFilters) {
+          let part = Array(all[first..<min(all.count, first + maxFilters)])
+          requestNumber += 1
+          let id = RequestID("discovery-\(requestNumber)")
+          pending.insert(id)
+          requestAuthors[id] = OutboxPlanner.uniqueKeys(part.flatMap { $0.authors ?? [] })
+          commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: part)))
+        }
       }
     }
     return commands
+  }
+
+  /// One filter per kind and `since`: authors without a known version of the kind in one filter without `since`, those
+  /// with one grouped by its `created_at` + 1 (limit: one event per author).
+  private func filters(_ authors: [PublicKey], kinds: [Int]) -> [Filter] {
+    kinds.flatMap { kind in
+      let bySince = Dictionary(grouping: authors) { version($0, kind: kind).map { Self.after($0.createdAt) } }
+      return bySince.keys.sorted { ($0 ?? .min) < ($1 ?? .min) }.map { since in
+        let group = bySince[since] ?? []
+        return Filter(authors: group, kinds: [kind], since: since, limit: group.count)
+      }
+    }
+  }
+
+  /// The second after a known version, saturating: a signed `created_at` can be any Int64, `Int64.max` included.
+  static func after(_ createdAt: Int64) -> Int64 { createdAt == .max ? .max : createdAt + 1 }
+
+  /// The newest version of the kind by the author, known or received.
+  private func version(_ author: PublicKey, kind: Int) -> Event? {
+    switch kind {
+    case 0: profiles[author]
+    case RelayLists.contactListKind: contactLists[author]
+    case RelayLists.relayListKind: relayLists[author]
+    default: nil
+    }
   }
 
   /// Keeps the newest kind 0, 3 and 10002 per author.
@@ -193,7 +301,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     result.ownReadRelays = RouteDiscovery.unique(
       (relayLists[account].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).compactMap {
         RouteDiscovery.usableRelay($0.url)
-      })
+      }
+    ).filter { !BootstrapRelays.isIndex($0) }
     result.profile = profiles[account]
     return [.finished(result)]
   }

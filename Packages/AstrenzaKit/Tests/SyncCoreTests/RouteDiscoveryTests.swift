@@ -16,7 +16,7 @@ struct RouteDiscoveryTests {
   static let author = TestSigner(label: "route-author")
   static let other = TestSigner(label: "route-other")
   static let bootstrap = BootstrapRelays.defaults
-  static let fallback = BootstrapRelays.defaults.filter { $0 != BootstrapRelays.index }
+  static let fallback = BootstrapRelays.defaults.filter { !BootstrapRelays.isIndex($0) }
 
   static func relayList(_ tags: [NostrKit.Tag], at second: Int64 = 1000, by signer: TestSigner = author) -> Event {
     signer.sign(createdAt: second, kind: 10_002, tags: tags, content: "")
@@ -110,11 +110,38 @@ struct RouteDiscoveryTests {
     #expect(unusable?.source == .bootstrap)
   }
 
-  @Test func bootstrapFallbackLeavesOutTheIndex() {
+  @Test func bootstrapFallbackLeavesOutTheIndexRelays() {
     let route = Self.route(RouteInputs())
     #expect(route == AuthorRoute(author: Self.author.publicKey, relays: Self.fallback, source: .bootstrap))
-    #expect(route?.relays.contains(BootstrapRelays.index) == false)
+    #expect(BootstrapRelays.indexes == ["wss://purplepag.es", "wss://directory.yabu.me"])
+    #expect(BootstrapRelays.indexes.allSatisfy(BootstrapRelays.defaults.contains))
+    #expect(route?.relays.contains(where: BootstrapRelays.isIndex) == false)
     #expect(Self.fallback.count == 6)
+    // Also from a list that names them elsewhere, and in any order.
+    let edited: [RelayURL] = ["wss://directory.yabu.me", "wss://nos.lol", "wss://purplepag.es", "wss://yabu.me"]
+    #expect(Self.route(RouteInputs(bootstrap: edited))?.relays == ["wss://nos.lol", "wss://yabu.me"])
+  }
+
+  /// Review r2: other spellings of the index relays are index relays too, compared by host.
+  @Test func indexRelaysAreKnownInAnySpelling() {
+    let spellings = [
+      "wss://purplepag.es:443", "wss://directory.yabu.me:443/", "ws://purplepag.es", "wss://PurplePag.es/",
+      "ws://directory.yabu.me:80",
+    ]
+    for text in spellings {
+      let relay = RouteDiscovery.usableRelay(text)
+      #expect(relay.map(BootstrapRelays.isIndex) == true, "\(text)")
+    }
+    #expect(BootstrapRelays.isIndex(RelayURL("wss://purplepag.es.")), "trailing dot")
+    for text in ["wss://yabu.me", "wss://purplepag.es.example", "wss://relay.example:443"] {
+      #expect(RouteDiscovery.usableRelay(text).map(BootstrapRelays.isIndex) == false, "\(text)")
+    }
+    let list = Self.author.sign(
+      createdAt: 10, kind: 10_002,
+      tags: spellings.map { ["r", $0] } + [["r", "wss://out.example"]], content: "")
+    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://out.example"])
+    let edited: [RelayURL] = ["wss://purplepag.es:443", "wss://nos.lol"]
+    #expect(Self.route(RouteInputs(bootstrap: edited))?.relays == ["wss://nos.lol"])
   }
 
   @Test func eachAuthorGetsItsOwnStepAndTheResultIgnoresInputOrder() {
@@ -135,8 +162,27 @@ struct RouteDiscoveryTests {
     #expect(reversed == routes)
   }
 
+  /// Review r1 F6: the index relays hold relay lists, not notes; an author's own list never makes them a route.
+  @Test func indexRelaysAreLeftOutOfEveryRouteStep() {
+    let list = Self.relayList([
+      ["r", "wss://directory.yabu.me"], ["r", "wss://purplepag.es"], ["r", "wss://outbox.example"],
+    ])
+    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://outbox.example"])
+    // A list naming only index relays counts as absent: the next step is tried.
+    let onlyIndexes = Self.relayList([["r", "wss://directory.yabu.me"], ["r", "wss://purplepag.es"]])
+    let legacy = Self.contactList(#"{"wss://purplepag.es":{},"wss://legacy.example":{}}"#)
+    let route = Self.route(
+      RouteInputs(relayLists: [onlyIndexes], contactLists: [legacy]))
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: ["wss://legacy.example"], source: .contactList))
+    let nip05 = Self.route(
+      RouteInputs(nip05Relays: [Self.author.publicKey: ["wss://directory.yabu.me", "wss://nip05.example"]]))
+    #expect(nip05?.relays == ["wss://nip05.example"])
+    let onlyIndexNIP05 = Self.route(RouteInputs(nip05Relays: [Self.author.publicKey: ["wss://purplepag.es"]]))
+    #expect(onlyIndexNIP05?.source == .bootstrap)
+  }
+
   @Test func anEmptyBootstrapListLeavesAnAuthorWithoutRelays() {
-    let route = Self.route(RouteInputs(bootstrap: [BootstrapRelays.index]))
+    let route = Self.route(RouteInputs(bootstrap: BootstrapRelays.indexes))
     #expect(route == AuthorRoute(author: Self.author.publicKey, relays: [], source: .bootstrap))
   }
 

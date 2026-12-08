@@ -68,7 +68,7 @@ SPEC_BECH32 = {
 SPEC_HOSTS = {"r.x.com", "djbas.sadkb.com"}
 BOOTSTRAP_RELAYS = {
     "yabu.me", "relay-jp.nostr.wirednet.jp", "r.kojira.io", "relay.damus.io", "nos.lol", "relay.primal.net",
-    "purplepag.es",
+    "purplepag.es", "directory.yabu.me",
 }
 EXAMPLE_DOMAINS = ("example.com", "example.net", "example.org", "example")
 

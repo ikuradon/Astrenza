@@ -39,6 +39,10 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
   /// Own-relays mode: none of the author's route relays is one of the account's read relays. The author is still asked
   /// for there, but may never publish there.
   case outsideMode
+  /// No relay reads the author and a relay of its route (in own-relays mode, an own read relay of its route) is degraded
+  /// for now (repeated connection failures), whatever else left its other relays out. Temporary: the author keeps its
+  /// gaps (decision 0002, "Gaps") and is planned again when the cooldown ends.
+  case unreachable
 
   public var description: String {
     switch self {
@@ -46,6 +50,7 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
     case .cannotServe: "cannot serve"
     case .outsideBudget: "outside the budget"
     case .outsideMode: "outside the mode"
+    case .unreachable: "unreachable for now"
     }
   }
 }
@@ -54,10 +59,14 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
 public struct OutboxRequest: Hashable, Sendable {
   public var follows: [PublicKey]
   public var routes: [PublicKey: AuthorRoute]
-  /// The account's own kind 10002 read relays (marked `read` or unmarked). They count toward the budget.
+  /// The account's own kind 10002 read relays (marked `read` or unmarked). They count toward the budget; in outbox mode
+  /// at most half of it is theirs.
   public var ownReadRelays: [RelayURL]
   /// Relays known not to serve this account (`routeCannotServe`, paid, dead for a long period).
   public var cannotServe: Set<RelayURL>
+  /// Relays degraded for now (repeated connection failures, owner decision 2026-12-08): neither outbox candidates nor
+  /// own read relays until their cooldown ends.
+  public var unavailable: Set<RelayURL>
   public var budget: Int
   public var redundancy: Int
   public var socketCap: Int
@@ -65,11 +74,15 @@ public struct OutboxRequest: Hashable, Sendable {
   /// cap, and choosing one of them costs no new socket.
   public var reservedSockets: Set<RelayURL>
   public var mode: ReadMode
+  /// Relays whose connection is open now: among candidates with the same coverage gain they come first (stickiness, so
+  /// a replan keeps the sockets it has). Never above a higher gain.
+  public var open: Set<RelayURL>
 
   public init(
     follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
     cannotServe: Set<RelayURL> = [], budget: Int, redundancy: Int = 2, socketCap: Int = 24,
-    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox
+    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox, open: Set<RelayURL> = [],
+    unavailable: Set<RelayURL> = []
   ) {
     self.follows = follows
     self.routes = routes
@@ -80,18 +93,26 @@ public struct OutboxRequest: Hashable, Sendable {
     self.socketCap = socketCap
     self.reservedSockets = reservedSockets
     self.mode = mode
+    self.open = open
+    self.unavailable = unavailable
   }
 
   public init(
     follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
     cannotServe: Set<RelayURL> = [], budget: OutboxBudget, mobileData: Bool = false,
-    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox
+    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox, open: Set<RelayURL> = [],
+    unavailable: Set<RelayURL> = []
   ) {
     self.init(
       follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: cannotServe,
       budget: budget.relays(mobileData: mobileData), redundancy: budget.redundancy, socketCap: budget.socketCap,
-      reservedSockets: reservedSockets, mode: mode)
+      reservedSockets: reservedSockets, mode: mode, open: open, unavailable: unavailable)
   }
+}
+
+extension OutboxRequest {
+  /// The relay may be chosen: it can serve the account and is not degraded.
+  func isCandidate(_ relay: RelayURL) -> Bool { !cannotServe.contains(relay) && !unavailable.contains(relay) }
 }
 
 /// Which relays the home timeline reads and which authors each one is asked for.
@@ -120,11 +141,15 @@ public struct OutboxPlan: Hashable, Sendable {
 
 /// The relay selection step of plan 5.2 (decision 0002, S1): a greedy set cover under the budget, each author read
 /// from `redundancy` relays where possible. Deterministic: the same request gives the same plan, whatever the order of
-/// follows or route relays, and every tie is broken by the relay URL.
+/// follows or route relays. Every tie on coverage goes to a relay that is open now (`open`), then to the lower URL.
 ///
-/// - The account's own read relays come first, by URL, and count toward the budget (the pool keeps them open anyway).
+/// - The account's own read relays come first and count toward the budget, but take at most half of it
+///   (`ownRelayShare`, floor(budget / 2): 4 of 8, 10 of 20): the ones that cover the most follows first; on a tie an
+///   open one first, then the lower URL (owner decision 2026-12-08, variant A, measured in S1). Own relays beyond that
+///   share are left out.
 /// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
-///   chosen, then the one that brings the most authors any relay they still need, then the lower URL.
+///   chosen, then the one that brings the most authors any relay they still need, then one that is open now, then the
+///   lower URL.
 /// - Each author is read from its first `redundancy` chosen route relays, in choice order.
 /// - Own-relays mode reads every follow from the own read relays only (R8/R9).
 ///
@@ -136,19 +161,45 @@ public enum OutboxPlanner {
     plan.mode = request.mode
     plan.follows = uniqueKeys(request.follows)
     var chooser = Chooser(request: request)
-    for relay in Set(request.ownReadRelays).sorted() where !request.cannotServe.contains(relay) {
-      _ = chooser.choose(relay)
-    }
     switch request.mode {
     case .outbox:
+      for relay in ownRelaysForOutbox(request, follows: plan.follows) { _ = chooser.choose(relay) }
       outbox(request, plan: &plan, chooser: &chooser)
     case .ownRelays:
+      for relay in Set(request.ownReadRelays).sorted() where request.isCandidate(relay) {
+        _ = chooser.choose(relay)
+      }
       ownRelays(request, plan: &plan, chooser: chooser)
     }
     plan.relays = chooser.chosen
     for relay in plan.relays where plan.authorsByRelay[relay] == nil { plan.authorsByRelay[relay] = [] }
     for relay in plan.relays { plan.authorsByRelay[relay]?.sort() }
     return plan
+  }
+
+  /// The share of the budget the own read relays may take in outbox mode: floor(budget / 2).
+  public static func ownRelayShare(budget: Int) -> Int { max(0, budget) / 2 }
+
+  /// Variant A (S1): the usable own read relays by the number of follows whose usable route names them, most first,
+  /// ties to an open relay and then by URL, at most `ownRelayShare` of them.
+  static func ownRelaysForOutbox(_ request: OutboxRequest, follows: [PublicKey]) -> [RelayURL] {
+    let usable = usableRelays(request)
+    let own = Set(request.ownReadRelays).filter(request.isCandidate)
+    var cover: [RelayURL: Int] = [:]
+    for author in follows {
+      for relay in usable[author] ?? [] where own.contains(relay) { cover[relay, default: 0] += 1 }
+    }
+    let ranked = own.sorted { lhs, rhs in
+      cover[lhs, default: 0] != cover[rhs, default: 0]
+        ? cover[lhs, default: 0] > cover[rhs, default: 0] : before(lhs, rhs, open: request.open)
+    }
+    return Array(ranked.prefix(ownRelayShare(budget: request.budget)))
+  }
+
+  /// The tie-break between relays of equal gain: an open relay first (stickiness), then the lower URL.
+  static func before(_ lhs: RelayURL, _ rhs: RelayURL, open: Set<RelayURL>) -> Bool {
+    let lhsOpen = open.contains(lhs)
+    return lhsOpen != open.contains(rhs) ? lhsOpen : lhs < rhs
   }
 
   static func uniqueKeys(_ keys: [PublicKey]) -> [PublicKey] {
@@ -174,7 +225,8 @@ public enum OutboxPlanner {
       }
       let best = gains.min { lhs, rhs in
         (lhs.value.first, lhs.value.any) != (rhs.value.first, rhs.value.any)
-          ? (lhs.value.first, lhs.value.any) > (rhs.value.first, rhs.value.any) : lhs.key < rhs.key
+          ? (lhs.value.first, lhs.value.any) > (rhs.value.first, rhs.value.any)
+          : before(lhs.key, rhs.key, open: request.open)
       }
       guard let best else { break }
       _ = chooser.choose(best.key)
@@ -184,7 +236,7 @@ public enum OutboxPlanner {
       let picked = Array(relays.prefix(redundancy))
       if picked.isEmpty {
         let routed = !(request.routes[author]?.relays.isEmpty ?? true)
-        plan.unrouted[author] = !routed ? .noRoute : usable[author, default: []].isEmpty ? .cannotServe : .outsideBudget
+        plan.unrouted[author] = !routed ? .noRoute : unusableReason(author, request) ?? .outsideBudget
         continue
       }
       plan.relaysByAuthor[author] = picked
@@ -192,24 +244,39 @@ public enum OutboxPlanner {
     }
   }
 
+  /// Own-relays mode: every follow is asked on every chosen own relay. An author none of whose route relays is chosen is
+  /// outside the mode, unless one of them is an own read relay that is only degraded: then it is unreachable for now and
+  /// keeps its gaps (review r1 F4).
   private static func ownRelays(_ request: OutboxRequest, plan: inout OutboxPlan, chooser: Chooser) {
     let usable = usableRelays(request)
+    let degradedOwn = Set(request.ownReadRelays).filter {
+      request.unavailable.contains($0) && !request.cannotServe.contains($0)
+    }
     for author in plan.follows {
-      guard !chooser.chosen.isEmpty else {
-        plan.unrouted[author] = .outsideMode
-        continue
+      if !chooser.chosen.isEmpty {
+        plan.relaysByAuthor[author] = chooser.chosen
+        for relay in chooser.chosen { plan.authorsByRelay[relay, default: []].append(author) }
       }
-      plan.relaysByAuthor[author] = chooser.chosen
-      for relay in chooser.chosen { plan.authorsByRelay[relay, default: []].append(author) }
-      if !(usable[author] ?? []).contains(where: chooser.contains) { plan.unrouted[author] = .outsideMode }
+      guard !(usable[author] ?? []).contains(where: chooser.contains) else { continue }
+      let waits = (request.routes[author]?.relays ?? []).contains(where: degradedOwn.contains)
+      plan.unrouted[author] = waits ? .unreachable : .outsideMode
     }
   }
 
-  /// Each author's route relays that can serve the account, each once.
+  /// Each author's route relays that can serve the account and are not degraded, each once.
   private static func usableRelays(_ request: OutboxRequest) -> [PublicKey: [RelayURL]] {
-    request.routes.mapValues { route in
-      RouteDiscovery.unique(route.relays.filter { !request.cannotServe.contains($0) })
+    request.routes.mapValues { route in RouteDiscovery.unique(route.relays.filter(request.isCandidate)) }
+  }
+
+  /// Why a routed author without a chosen relay has none, or nil when it was left out by the budget.
+  /// A degraded relay of the route makes the author unreachable for now (it keeps its gaps), also when the budget left
+  /// out its other relays (review r1 F4).
+  private static func unusableReason(_ author: PublicKey, _ request: OutboxRequest) -> UnroutedReason? {
+    let relays = request.routes[author]?.relays ?? []
+    if relays.contains(where: { request.unavailable.contains($0) && !request.cannotServe.contains($0) }) {
+      return .unreachable
     }
+    return relays.contains(where: request.isCandidate) ? nil : .cannotServe
   }
 
   /// The resume order (decision 0002, S1: a smaller budget for resume bursts): first the relays a greedy cover with one
