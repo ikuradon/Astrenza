@@ -130,6 +130,49 @@ struct OutboxPlannerTests {
     #expect(Set(plan.relays).union(reserved).count == 5)
   }
 
+  /// Stickiness (owner decision 2026-12-08): on a tie in coverage gain an open relay wins, then the URL.
+  @Test func aTieInGainGoesToAnOpenRelay() {
+    let table = [0: [0, 1], 1: [2, 3]]
+    let follows = Array(Self.authors[0..<2])
+    let closed = OutboxPlanner.plan(
+      OutboxRequest(follows: follows, routes: Self.routes(table), budget: 2, redundancy: 1))
+    #expect(closed.relays == [Self.relay(0), Self.relay(2)], "no open relay: by URL")
+    let sticky = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: follows, routes: Self.routes(table), budget: 2, redundancy: 1, open: [Self.relay(1), Self.relay(3)]))
+    #expect(sticky.relays == [Self.relay(1), Self.relay(3)])
+    #expect(sticky.relaysByAuthor[Self.authors[0]] == [Self.relay(1)])
+  }
+
+  @Test func aHigherGainStillBeatsAnOpenRelay() {
+    // Relay 5 brings two authors their first relay; relay 4 (open) only one.
+    let table = [0: [4, 5], 1: [5], 2: [6]]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<3]), routes: Self.routes(table), budget: 2, redundancy: 1,
+        open: [Self.relay(4)]))
+    #expect(plan.relays == [Self.relay(5), Self.relay(6)])
+    // On the second-relay count too: own relay 30 gives author 2 its first relay; relay 7 then brings author 0 a first
+    // and author 2 a second relay, open relay 8 only author 1 a first one.
+    let second = [0: [7], 1: [8], 2: [30, 7]]
+    let other = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<3]), routes: Self.routes(second), ownReadRelays: [Self.relay(30)], budget: 2,
+        open: [Self.relay(8)]))
+    #expect(other.relays == [Self.relay(30), Self.relay(7)])
+  }
+
+  @Test func ownReadRelaysOfEqualCoverPreferAnOpenOne() {
+    let table = [0: [20, 21], 1: [22]]
+    let own = [Self.relay(20), Self.relay(21), Self.relay(23)]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<2]), routes: Self.routes(table), ownReadRelays: own, budget: 2,
+        open: [Self.relay(21)]))
+    // Half of 2 is 1: relays 20 and 21 each cover one follow; the open one is taken.
+    #expect(plan.relays.first == Self.relay(21))
+  }
+
   @Test func theSocketCapCountsSocketsHeldForDiscovery() {
     let table = [0: [0], 1: [1], 2: [2], 3: [3]]
     let reserved: Set<RelayURL> = [Self.relay(3), Self.relay(7)]
@@ -248,9 +291,10 @@ struct OutboxPlannerTests {
     let cannotServe = Set((0..<relayCount).filter { _ in random.int64(in: 0...9) == 0 }.map(relay))
     let own = (0..<Int(random.int64(in: 0...3))).map { _ in relay(Int(random.int64(in: 0...Int64(relayCount - 1)))) }
     let reserved = Set((0..<Int(random.int64(in: 0...3))).map { relay(100 + $0) })
+    let open = Set((0..<relayCount).filter { _ in random.int64(in: 0...3) == 0 }.map(relay))
     return OutboxRequest(
       follows: authors, routes: routes, ownReadRelays: RouteDiscovery.unique(own), cannotServe: cannotServe,
       budget: Int(random.int64(in: 1...8)), redundancy: Int(random.int64(in: 1...3)),
-      socketCap: Int(random.int64(in: 3...12)), reservedSockets: reserved)
+      socketCap: Int(random.int64(in: 3...12)), reservedSockets: reserved, open: open)
   }
 }

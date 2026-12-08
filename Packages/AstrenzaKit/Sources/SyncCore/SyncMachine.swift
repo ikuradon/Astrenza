@@ -117,7 +117,8 @@ public struct SyncMachine: Hashable, Sendable {
     OutboxPlanner.plan(
       OutboxRequest(
         follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
-        budget: config.budget, mobileData: config.mobileData, reservedSockets: reservedSockets, mode: config.mode))
+        budget: config.budget, mobileData: config.mobileData, reservedSockets: reservedSockets, mode: config.mode,
+        open: Set(statuses.filter { $0.value.link == .open }.keys)))
   }
 
   /// Moves to a new plan: relays it drops stop, relays it adds or whose authors changed resume.

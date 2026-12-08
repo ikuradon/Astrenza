@@ -66,11 +66,14 @@ public struct OutboxRequest: Hashable, Sendable {
   /// cap, and choosing one of them costs no new socket.
   public var reservedSockets: Set<RelayURL>
   public var mode: ReadMode
+  /// Relays whose connection is open now: among candidates with the same coverage gain they come first (stickiness, so
+  /// a replan keeps the sockets it has). Never above a higher gain.
+  public var open: Set<RelayURL>
 
   public init(
     follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
     cannotServe: Set<RelayURL> = [], budget: Int, redundancy: Int = 2, socketCap: Int = 24,
-    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox
+    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox, open: Set<RelayURL> = []
   ) {
     self.follows = follows
     self.routes = routes
@@ -81,17 +84,18 @@ public struct OutboxRequest: Hashable, Sendable {
     self.socketCap = socketCap
     self.reservedSockets = reservedSockets
     self.mode = mode
+    self.open = open
   }
 
   public init(
     follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
     cannotServe: Set<RelayURL> = [], budget: OutboxBudget, mobileData: Bool = false,
-    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox
+    reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox, open: Set<RelayURL> = []
   ) {
     self.init(
       follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: cannotServe,
       budget: budget.relays(mobileData: mobileData), redundancy: budget.redundancy, socketCap: budget.socketCap,
-      reservedSockets: reservedSockets, mode: mode)
+      reservedSockets: reservedSockets, mode: mode, open: open)
   }
 }
 
@@ -121,13 +125,15 @@ public struct OutboxPlan: Hashable, Sendable {
 
 /// The relay selection step of plan 5.2 (decision 0002, S1): a greedy set cover under the budget, each author read
 /// from `redundancy` relays where possible. Deterministic: the same request gives the same plan, whatever the order of
-/// follows or route relays, and every tie is broken by the relay URL.
+/// follows or route relays. Every tie on coverage goes to a relay that is open now (`open`), then to the lower URL.
 ///
 /// - The account's own read relays come first and count toward the budget, but take at most half of it
 ///   (`ownRelayShare`, floor(budget / 2): 4 of 8, 10 of 20): the ones that cover the most follows first, ties by URL
-///   (owner decision 2026-12-08, variant A, measured in S1). Own relays beyond that share are left out.
+///   (owner decision 2026-12-08, variant A, measured in S1), then an open one, then by URL. Own relays beyond that
+///   share are left out.
 /// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
-///   chosen, then the one that brings the most authors any relay they still need, then the lower URL.
+///   chosen, then the one that brings the most authors any relay they still need, then one that is open now, then the
+///   lower URL.
 /// - Each author is read from its first `redundancy` chosen route relays, in choice order.
 /// - Own-relays mode reads every follow from the own read relays only (R8/R9).
 ///
@@ -168,9 +174,16 @@ public enum OutboxPlanner {
       for relay in usable[author] ?? [] where own.contains(relay) { cover[relay, default: 0] += 1 }
     }
     let ranked = own.sorted { lhs, rhs in
-      cover[lhs, default: 0] != cover[rhs, default: 0] ? cover[lhs, default: 0] > cover[rhs, default: 0] : lhs < rhs
+      cover[lhs, default: 0] != cover[rhs, default: 0]
+        ? cover[lhs, default: 0] > cover[rhs, default: 0] : before(lhs, rhs, open: request.open)
     }
     return Array(ranked.prefix(ownRelayShare(budget: request.budget)))
+  }
+
+  /// The tie-break between relays of equal gain: an open relay first (stickiness), then the lower URL.
+  static func before(_ lhs: RelayURL, _ rhs: RelayURL, open: Set<RelayURL>) -> Bool {
+    let lhsOpen = open.contains(lhs)
+    return lhsOpen != open.contains(rhs) ? lhsOpen : lhs < rhs
   }
 
   static func uniqueKeys(_ keys: [PublicKey]) -> [PublicKey] {
@@ -196,7 +209,8 @@ public enum OutboxPlanner {
       }
       let best = gains.min { lhs, rhs in
         (lhs.value.first, lhs.value.any) != (rhs.value.first, rhs.value.any)
-          ? (lhs.value.first, lhs.value.any) > (rhs.value.first, rhs.value.any) : lhs.key < rhs.key
+          ? (lhs.value.first, lhs.value.any) > (rhs.value.first, rhs.value.any)
+          : before(lhs.key, rhs.key, open: request.open)
       }
       guard let best else { break }
       _ = chooser.choose(best.key)
