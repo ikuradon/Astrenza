@@ -8,6 +8,7 @@ import Testing
 @testable import RelayPool
 
 /// Connections, lifecycle, path, ping, the dead-socket probe and learned limits through the shell.
+@Suite(.timeLimit(.minutes(1)))
 struct PoolLifecycleTests {
   typealias Fixtures = PoolFixtures
 

@@ -9,6 +9,7 @@ import Testing
 
 /// The pool shell on the fake transport: routing, wire order, verification and NIP-11. Every test drives time by hand
 /// and drains explicitly; nothing waits on wall time.
+@Suite(.timeLimit(.minutes(1)))
 struct PoolTests {
   typealias Fixtures = PoolFixtures
 

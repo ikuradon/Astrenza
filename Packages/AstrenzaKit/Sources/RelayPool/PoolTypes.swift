@@ -68,6 +68,8 @@ public enum PoolDrop: Hashable, Sendable {
   case answerWithoutQuestion(AuthQuestionID)
   /// A signer result for a session that was closed (or replaced) while it signed.
   case signerResultWithoutSession(SessionKey)
+  /// A signer result from a signer that was detached or replaced while it signed.
+  case signerResultFromReplacedSigner(SessionKey)
 }
 
 /// The pool's output, in order. Events reach the store (when one is attached) before they are reported, and every

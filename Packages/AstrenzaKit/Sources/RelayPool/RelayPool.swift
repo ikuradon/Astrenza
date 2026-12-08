@@ -52,7 +52,8 @@ public actor RelayPool {
   var path = NetworkPathStatus(available: true)
   /// Signers by account. Internal: no production signer exists in M2b, and none may be wired before the M3 AUTH gate
   /// (decision 0002, "M3 entry blockers for signing"). Only tests attach one, through `@testable import`.
-  var signers: [PublicKey: any AuthEventSigning] = [:]
+  var signers: [PublicKey: AttachedSigner] = [:]
+  var signerGenerations = 0
   var questions = AuthQuestionBook()
   var queue: [QueuedInput] = []
   var feeding = false
