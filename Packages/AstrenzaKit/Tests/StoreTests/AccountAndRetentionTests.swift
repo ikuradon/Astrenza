@@ -275,6 +275,55 @@ struct RetentionTests {
     #expect(try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 25)
   }
 
+  /// The bounded sweep looks at no more than its scan limit per call, goes on where it stopped, and over repeated calls
+  /// removes every record of an event not stored and none of a stored one.
+  @Test func aBoundedSweepScansAtMostItsLimitAndGoesOnWhereItStopped() throws {
+    let store = try GRDBStore()
+    var stored: Set<String> = []
+    for index in 0..<25 {
+      let author = TestSigner(label: "grdb-compaction-scan-\(index)")
+      _ = try store.ingest([author.sign(createdAt: 10, kind: 0, content: "{}")], from: Self.relay)
+      let newer = author.sign(createdAt: 20, kind: 0, content: "{}")
+      _ = try store.ingest([newer], from: Self.relay)
+      stored.insert(newer.id.hex)
+    }
+    func count() throws -> Int {
+      try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } ?? 0
+    }
+    #expect(try count() == 50)
+    var cursor: GRDBStore.SeenRecordKey?
+    var removed: [Int] = []
+    for _ in 0..<10 {
+      let sweep = try store.sweepSeenRecords(after: cursor, limit: 100, scanLimit: 10)
+      removed.append(sweep.removed)
+      cursor = sweep.next
+      if cursor == nil { break }
+    }
+    // Five full scans of 10, then one that finds the end of the table and starts the next pass from the start.
+    #expect(removed.count == 6 && removed.allSatisfy { $0 <= 10 } && removed.last == 0, "\(removed)")
+    #expect(removed.reduce(0, +) == 25)
+    let left = try store.database.read { try String.fetchAll($0, sql: "SELECT event_id FROM event_seen") }
+    #expect(Set(left) == stored)
+    #expect(try store.sweepSeenRecords(after: nil, scanLimit: 10).removed == 0, "a new pass finds nothing")
+  }
+
+  /// A sweep that reaches its removal limit stops there, and the next one starts at the record it did not remove.
+  @Test func aBoundedSweepAtItsRemovalLimitGoesOnAtTheNextOrphan() throws {
+    let store = try GRDBStore()
+    for index in 0..<5 {
+      let author = TestSigner(label: "grdb-compaction-stop-\(index)")
+      _ = try store.ingest([author.sign(createdAt: 10, kind: 0, content: "{}")], from: Self.relay)
+      _ = try store.ingest([author.sign(createdAt: 20, kind: 0, content: "{}")], from: Self.relay)
+    }
+    let first = try store.sweepSeenRecords(after: nil, limit: 2)
+    #expect(first.removed == 2 && first.next != nil)
+    let second = try store.sweepSeenRecords(after: first.next, limit: 2)
+    #expect(second.removed == 2 && second.next != nil)
+    let third = try store.sweepSeenRecords(after: second.next, limit: 2)
+    #expect(third.removed == 1 && third.next == nil)
+    #expect(try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 5)
+  }
+
   /// A kind 5 request whose target a newer replaceable event superseded: the sweep removes the target's relay record
   /// (decision 0002: it needs no protection), and the kind 5 event, its relay record and its `deletion_target` row,
   /// which stop the target coming back, all stay.

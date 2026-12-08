@@ -124,11 +124,23 @@ actor StoreWriter: PoolEventStore {
     return EvictionOutcome(report: report, coverage: readBack.0, unreadable: readBack.unreadable)
   }
 
-  /// The `event_seen` compaction sweep, at most `sweepLimit` rows in its own short transaction.
+  /// The most relay records one retention slot's sweep looks at; the next slot goes on after the last one.
+  var sweepScanLimit = GRDBStore.compactionScanLimit
+  /// Where the next sweep goes on (nil: from the start). In memory only: after a relaunch the sweep starts over.
+  private var sweepCursor: GRDBStore.SeenRecordKey?
+
+  func setSweepScanLimit(_ limit: Int) {
+    sweepScanLimit = limit
+  }
+
+  /// The `event_seen` compaction sweep in its own short transaction: it looks at no more than `sweepScanLimit` rows
+  /// from where the last one stopped and removes at most `sweepLimit`.
   func sweep() async -> Result<Int, StoreFailure> {
     if let beforeSweep { await beforeSweep() }
     do {
-      return .success(try store.compactSeenRecords(limit: sweepLimit))
+      let sweep = try store.sweepSeenRecords(after: sweepCursor, limit: sweepLimit, scanLimit: sweepScanLimit)
+      sweepCursor = sweep.next
+      return .success(sweep.removed)
     } catch {
       return .failure(StoreFailure(description: "\(error)"))
     }
