@@ -99,6 +99,25 @@ struct SyncSettingsTests {
     #expect(try store.syncSettings(account: Self.account) == SyncSettings())
   }
 
+  /// A bootstrap relay with a port outside 1-65535 or not a number is refused, and the failed save keeps the settings
+  /// saved before.
+  @Test func aBadPortIsRefusedAndAFailedSaveKeepsThePreviousSettings() throws {
+    let store = try GRDBStore()
+    var saved = SyncSettings()
+    saved.outboxBudget = 12
+    saved.bootstrapRelays = ["wss://nos.lol", "wss://relay.example.com:7777"]
+    try store.save(saved, account: Self.account)
+    for port in ["70000", "0", "abc"] {
+      var changed = saved
+      changed.outboxBudget = 15
+      changed.bootstrapRelays = ["wss://relay.example.com:\(port)"]
+      #expect(throws: InvalidSyncSettings(problems: [.unusableRelay("wss://relay.example.com:\(port)")])) {
+        try store.save(changed, account: Self.account)
+      }
+      #expect(try store.syncSettings(account: Self.account) == saved)
+    }
+  }
+
   /// A setting added in a later version is absent from what an older version saved: it reads as its default.
   @Test func aMissingFieldReadsAsItsDefault() throws {
     let store = try GRDBStore()
