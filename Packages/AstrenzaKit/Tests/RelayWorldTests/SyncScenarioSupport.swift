@@ -53,7 +53,7 @@ enum SyncPool {
     var random = SeededRandom(seed: seed &* 31)
     return (0..<relayCount).map { index in
       var config = FakeRelayConfig(url: relays[index])
-      config.maxSubscriptions = Int(random.int64(in: 3...10))
+      config.maxSubscriptions = Int(random.int64(in: 1...10))
       config.sendsHints = random.int64(in: 0...1) == 1
       configure(index, &config)
       let held = table.filter { $0.value.contains(index) }.keys.sorted().flatMap { author in

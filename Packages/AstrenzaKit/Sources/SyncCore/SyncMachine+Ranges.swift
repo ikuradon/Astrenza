@@ -47,18 +47,18 @@ extension SyncMachine {
   /// stream. Authors are paged in groups by where their coverage ends (`resumeGroups`): only the delta is fetched.
   private mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
-    submitLive(relay, &output)
     let until = unixNow
     let groups = resumeGroups(state.authors, on: relay).filter { $0.since <= until }
-    guard !groups.isEmpty else {
+    if groups.isEmpty {
       // Covered up to now already.
       output.append(.report(.resumed(relay, .complete)))
-      return
     }
+    // The pages go first: a stream that would take every slot waits for them (`submitLive`).
     for group in groups {
       startRange(
         RangePlan(relay: relay, purpose: .resume, authors: group.authors, since: group.since, until: until), &output)
     }
+    submitLive(relay, &output)
   }
 
   /// The relay's authors by the second their resume starts at (just above their coverage, or the window start), oldest
@@ -132,6 +132,10 @@ extension SyncMachine {
       end(range.id, .stalled(.auth), &output)
       return
     }
+    yieldSlotsToPages(relay, &output)
+    ranges[range.id]?.timed = true
+    let limit = plan.purpose == .resume ? config.resumeTimeLimit : config.gapTimeLimit
+    output.append(.scheduleTimer(.range(range.id), at: now + limit))
     run(range.id, feeding: .start, &output)
   }
 
@@ -169,6 +173,7 @@ extension SyncMachine {
   /// records or reports what it showed, and lets waiting work go on.
   mutating func end(_ id: Int, _ how: RangeEnd, _ output: inout [SyncCommand]) {
     guard let range = ranges.removeValue(forKey: id) else { return }
+    if range.timed { output.append(.cancelTimer(.range(id))) }
     for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
       owners[request] = nil
       pageEvents[request] = nil
@@ -178,6 +183,14 @@ extension SyncMachine {
       // A pager's proof counts once, when it stops (`ObservedPageCaps`).
       pageCaps.record(cap, relay: range.relay, at: now)
     }
+    settle(range, how, &output)
+    liveAfterRanges(range.relay, &output)
+    if range.purpose == .resume { pumpResume(&output) }
+    startRetentionIfIdle(&output)
+  }
+
+  /// What a range's end leaves: coverage, a restart with new limits, or a stop report.
+  private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) {
     switch how {
     case .completed(let interval): completed(range, interval, &output)
     case .stalled(.limitsChanged) where range.restarts < config.limitsRestarts:
@@ -187,11 +200,10 @@ extension SyncMachine {
           relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until),
         restarts: range.restarts + 1, &output)
     case .stalled(.pageBudget): partial(range, .stalled(.pageBudget), &output)
+    case .stopped(.timeLimit): partial(range, .timeLimit, &output)
     case .stalled(let reason): stopped(range, .stalled(reason), &output)
     case .stopped(let stop): stopped(range, stop, &output)
     }
-    if range.purpose == .resume { pumpResume(&output) }
-    startRetentionIfIdle(&output)
   }
 
   /// Records the completed interval, cut above the newest event that was not stored.

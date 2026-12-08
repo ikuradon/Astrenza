@@ -95,6 +95,8 @@ extension World {
       syncRecords.retentionRuns += 1
       let snapshot = (try? storedCoverage()) ?? CoverageSnapshot(kinds: sync?.config.kinds ?? [])
       deferred.append(.sync(.retentionFinished(undecodableShapes: [], coverage: snapshot)))
+    case .scheduleTimer(let timer, let at): clock.schedule(.sync(timer), at: at)
+    case .cancelTimer(let timer): clock.cancel(.sync(timer))
     case .report(let report):
       syncRecords.reports.append(report)
       records.log.append("t=\(clock.now.milliseconds) sync \(Self.describe(report))")

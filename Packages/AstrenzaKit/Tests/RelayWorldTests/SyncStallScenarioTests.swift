@@ -196,4 +196,61 @@ struct SyncStallScenarioTests {
     #expect(gaps.listed == [SyncPool.keys[2]: .cannotServe], "seed \(seed)")
     #expect(gaps.missing.isEmpty, "seed \(seed): \(gaps.missing.keys.count) authors with gaps")
   }
+
+  // MARK: - Subscription slots
+
+  /// Every relay of the plan resumed, nothing pages any more, every relay has its live stream, and retention ran.
+  static func everyRelaySynced(_ world: World, seed: UInt64) throws {
+    let problems = try world.syncViolations()
+    #expect(problems.isEmpty, "seed \(seed): \(problems)")
+    let sync = try #require(world.sync)
+    #expect(sync.ranges.isEmpty, "seed \(seed): ranges left paging")
+    for relay in sync.plan.relays {
+      #expect(world.resumeResults[relay]?.isEmpty == false, "seed \(seed): \(relay) never resumed")
+      #expect(sync.relays[relay]?.live != nil, "seed \(seed): \(relay) has no live stream")
+    }
+    #expect(world.syncRecords.retentionRuns == 1, "seed \(seed): retention never ran")
+    #expect(world.records.log.contains { $0.contains(" < [\"EVENT\"") }, "seed \(seed)")
+  }
+
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func oneSlotRelaysPageBeforeTheirLiveStreamAndRetentionRuns(store: WorldStore, seed: UInt64) throws {
+    // Four relays allow one subscription, the fifth ten.
+    let table = [0: [0], 1: [1], 2: [2], 3: [3], 4: [4], 5: [0, 4]]
+    let world = try repeatable(seed: seed) {
+      let setups = SyncPool.setups(table, relayCount: 5, seed: seed) { index, config in
+        config.maxSubscriptions = index < 4 ? 1 : 10
+      }
+      var world = World(seed: seed, relays: setups, signer: nil, store: try store.make())
+      world.broadcast(.foreground)
+      world.startSync(SyncPool.setup(table), config: SyncPool.config)
+      world.syncInput(.requestRetention)
+      world.run(for: .minutes(60))
+      return world
+    }
+    try Self.everyRelaySynced(world, seed: seed)
+    let gaps = try world.storedGaps(world.syncWindow)
+    #expect(gaps.missing.isEmpty, "seed \(seed): \(gaps.missing.keys.count) authors with gaps")
+  }
+
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func aLiveFilterChunkedIntoEverySlotWaitsForThePages(store: WorldStore, seed: UInt64) throws {
+    // Four authors on a relay with three slots and short messages: the live filter alone needs every slot.
+    let table = [0: [0], 1: [0], 2: [0], 3: [0], 4: [1]]
+    let world = try repeatable(seed: seed) {
+      let setups = SyncPool.setups(table, relayCount: 2, seed: seed) { index, config in
+        config.maxSubscriptions = 3
+        if index == 0 { config.maxMessageLength = 180 }
+      }
+      var world = World(seed: seed, relays: setups, signer: nil, store: try store.make())
+      world.broadcast(.foreground)
+      world.startSync(SyncPool.setup(table), config: SyncPool.config)
+      world.syncInput(.requestRetention)
+      world.run(for: .minutes(60))
+      return world
+    }
+    try Self.everyRelaySynced(world, seed: seed)
+    let gaps = try world.storedGaps(world.syncWindow)
+    #expect(gaps.missing.isEmpty, "seed \(seed): \(gaps.missing.keys.count) authors with gaps")
+  }
 }

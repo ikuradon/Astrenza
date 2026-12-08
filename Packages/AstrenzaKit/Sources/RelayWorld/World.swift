@@ -29,9 +29,10 @@ public struct WorldRelaySetup: Sendable {
   }
 }
 
-public struct WorldTimer: Hashable, Sendable {
-  public let relay: RelayURL
-  public let timer: SessionTimer
+/// A timer of the world: a relay session's, or the hosted sync machine's.
+public enum WorldTimer: Hashable, Sendable {
+  case session(RelayURL, SessionTimer)
+  case sync(SyncTimer)
 }
 
 /// Something in flight between the client and a relay, or back to the client from outside RelayCore.
@@ -215,8 +216,11 @@ public struct World {
   }
 
   private mutating func fireNextTimer() {
-    guard let key = clock.popNext(notAfter: .init(milliseconds: .max)) else { return }
-    input(.timer(key.timer), to: key.relay)
+    switch clock.popNext(notAfter: .init(milliseconds: .max)) {
+    case .session(let relay, let timer): input(.timer(timer), to: relay)
+    case .sync(let timer): syncInput(.timer(timer))
+    case nil: return
+    }
   }
 
   // MARK: - Configuration during a run

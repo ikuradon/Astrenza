@@ -16,8 +16,8 @@ extension World {
     switch command {
     case .open, .close, .sendPing: transport(command, relay: relay)
     case .send(let message): send(message, relay: relay)
-    case .schedule(let timer, let at): clock.schedule(WorldTimer(relay: relay, timer: timer), at: at)
-    case .cancel(let timer): clock.cancel(WorldTimer(relay: relay, timer: timer))
+    case .schedule(let timer, let at): clock.schedule(.session(relay, timer), at: at)
+    case .cancel(let timer): clock.cancel(.session(relay, timer))
     case .event(let id, let event): received(event, for: id, relay: relay)
     case .caughtUp(let id, let end): records.requestTrail[id, default: []].append("caught-up \(end)")
     case .finished(let id, let outcome): finished(id, outcome, relay: relay)

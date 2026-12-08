@@ -21,6 +21,10 @@ public struct SyncConfig: Hashable, Sendable {
   /// does not make the relay fetch the others again (decision 0002: a resume fetches only the delta). Above this many
   /// groups the oldest merge, down to the oldest bound among them.
   public var resumeGroups = 4
+  /// How long a resume range may page before it stops with what it fetched (S2: a resume has a time budget).
+  public var resumeTimeLimit = Interval.seconds(30)
+  /// How long a gap fill range may page.
+  public var gapTimeLimit = Interval.seconds(120)
   /// New pagers a range may get after the relay's limits changed under it.
   public var limitsRestarts = 3
   public var budget = OutboxBudget()
@@ -123,6 +127,14 @@ public enum SyncInput: Hashable, Sendable {
   case requestRetention
   /// Retention ran: shapes the store could not decode, and the coverage after it shrank.
   case retentionFinished(undecodableShapes: [String], coverage: CoverageSnapshot)
+  /// A timer the machine scheduled fired.
+  case timer(SyncTimer)
+}
+
+/// Timers of the sync machine, scheduled and cancelled through commands (R1: the machine has no clock).
+public enum SyncTimer: Hashable, Sendable {
+  /// A range's time limit.
+  case range(Int)
 }
 
 public enum SyncCommand: Hashable, Sendable {
@@ -135,6 +147,8 @@ public enum SyncCommand: Hashable, Sendable {
   /// Run retention now. The shell writes every event it received before this command first, and writes none after it
   /// until it sends `retentionFinished`: retention is serialized with paging and ingest (decision 0002, M2b-4 review).
   case runRetention
+  case scheduleTimer(SyncTimer, at: Instant)
+  case cancelTimer(SyncTimer)
   case report(SyncReport)
 }
 
@@ -152,6 +166,8 @@ public enum RangeStop: Hashable, Sendable {
   case cannotServe
   /// The plan no longer reads these authors from this relay.
   case replanned
+  /// The range ran out of time: what it fetched is recorded, the rest is a gap.
+  case timeLimit
 }
 
 /// What a relay's resume page showed (S2).
@@ -185,6 +201,8 @@ public struct RelaySync: Hashable, Sendable {
   public internal(set) var authors: [PublicKey]
   public internal(set) var live: RequestID?
   public internal(set) var liveSince: Int64?
+  /// The REQs the live stream went out as (its filter chunked by the relay's limits).
+  var liveREQs = 0
   /// The live stream was cancelled when the connection went away: it is sent again, with a new `since`, when it
   /// returns.
   var liveWanted = false
@@ -214,6 +232,8 @@ public struct SyncRange: Hashable, Sendable {
   var unstored: [EventID] = []
   var unstoredNewest: Int64?
   var restarts = 0
+  /// The range was started and its time limit scheduled.
+  var timed = false
 }
 
 enum RequestOwner: Hashable, Sendable {

@@ -9,13 +9,15 @@ import RelayCore
 ///
 /// - Plan: the outbox planner over the follows' routes, re-run when a relay turns out not to serve the account.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
-///   to now), cancelled when the connection goes away and sent again with a new `since` when it returns; and paged
+///   to now), cancelled when the connection goes away and sent again with a new `since` when it returns, and held back
+///   while ranges page there if it would take every subscription slot; and paged
 ///   ranges (`RangePager`), each honouring `limitsChanged` with a new pager and the observed page caps (a pager's proven
 ///   cap is recorded once when it stops; a larger page disproves it).
 /// - Resume (S2, on every resume): each route pages its newest page down to its previous coverage; the completeness
 ///   confirmations belong to that page. Complete means no gap; more events mean a gap row for the rest. Resumes run at
 ///   most `budget.resume` relays at once, in `OutboxPlanner.burstOrder`. The reading position is not this machine's.
-/// - Coverage is recorded only after EOSE (the pager's completion) and never over events that were not stored.
+/// - Coverage is recorded only after EOSE and never over events that were not stored: a completed range records all of
+///   it, a range out of pages or out of time (every range has a time limit) the top every piece fetched.
 /// - A stopped range cancels its outstanding page requests, including those held for AUTH. A range on a relay with an
 ///   open AUTH question stalls for AUTH at once. A network path going down or the app going to the background stops
 ///   every range and is reported, instead of leaving pagers paging.
@@ -76,6 +78,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
     case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
+    case .timer(.range(let id)): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
     default: app(input, &output)
     }
     return output
@@ -158,6 +161,7 @@ public struct SyncMachine: Hashable, Sendable {
   /// Cancels the relay's live stream and stops its ranges.
   mutating func stopRelay(_ relay: RelayURL, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     cancelLive(relay, &output)
+    relays[relay]?.liveWanted = false
     resumeQueue.removeAll { $0 == relay }
     dropHeld(stop, &output) { $0.relay == relay }
     for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
@@ -181,6 +185,7 @@ public struct SyncMachine: Hashable, Sendable {
     let questionClosed = (old?.authQuestionOpen ?? false) && !status.authQuestionOpen
     // Open again, or an AUTH question that stalled its ranges was answered: the relay resumes.
     if isOpen, !wasOpen || questionClosed { reconnected(relay, &output) }
+    yieldSlotsToPages(relay, &output)
     if status.authQuestionOpen, !(old?.authQuestionOpen ?? false) {
       for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
         run(id, feeding: .authPending, &output)
@@ -232,35 +237,6 @@ public struct SyncMachine: Hashable, Sendable {
       relays[relay]?.liveWanted = true
     }
     for id in ranges.keys.sorted() { end(id, .stopped(.paused(reason)), &output) }
-  }
-
-  // MARK: - Live
-
-  mutating func submitLive(_ relay: RelayURL, _ output: inout [SyncCommand]) {
-    guard let state = relays[relay], !state.authors.isEmpty else { return }
-    cancelLive(relay, &output)
-    let upper = min(coverage.upper(of: state.authors, on: relay) ?? unixNow, unixNow)
-    let since = max(0, upper - config.liveOverlap)
-    let id = newRequestID("live")
-    owners[id] = .live(relay)
-    relays[relay]?.live = id
-    relays[relay]?.liveSince = since
-    relays[relay]?.liveWanted = false
-    let filter = Filter(authors: state.authors, kinds: config.kinds, since: since, limit: config.pageLimit)
-    output.append(.submit(relay, RequestSpec(id: id, mode: .stream, filters: [filter], splitKindClasses: true)))
-    output.append(.report(.live(relay, since: since)))
-  }
-
-  mutating func cancelLive(_ relay: RelayURL, _ output: inout [SyncCommand]) {
-    guard let id = relays[relay]?.live else { return }
-    relays[relay]?.live = nil
-    owners[id] = nil
-    output.append(.cancel(relay, id))
-  }
-
-  mutating func newRequestID(_ kind: String) -> RequestID {
-    nextRequest += 1
-    return RequestID("sync-\(kind)-\(nextRequest)")
   }
 
   // MARK: - Retention
