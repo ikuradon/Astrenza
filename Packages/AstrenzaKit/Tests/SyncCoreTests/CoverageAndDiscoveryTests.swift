@@ -308,6 +308,22 @@ struct DiscoveryRefetchTests {
     #expect(try #require(run.result).routes[followA.publicKey]?.relays == ["wss://a-stored.example"])
   }
 
+  /// Review r1 F2: a stored version at the last second must not overflow `since`.
+  @Test func aKnownVersionAtTheLastSecondSaturatesSince() {
+    let far = followA.sign(createdAt: .max, kind: 10_002, tags: [["r", "wss://far.example"]], content: "")
+    let own = account.sign(createdAt: .max, kind: 0, tags: [], content: "{}")
+    var machine = DiscoveryMachine(account: account.publicKey, known: [far, own])
+    let commands = machine.handle(.start, now: .zero)
+    let sinces = commands.compactMap { command -> [Int64?]? in
+      if case .submit(_, let spec) = command { spec.filters.map(\.since) } else { nil }
+    }
+    #expect(sinces.first == [.max, nil, nil])
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [Self.contacts]], nip05: [:], known: [far, Self.contacts])
+    #expect(Self.filters(run, kind: 10_002).contains { $0.0 == .max && $0.1 == [followA.publicKey] })
+    #expect(run.result?.routes[followA.publicKey]?.relays == ["wss://far.example"])
+  }
+
   @Test func withoutKnownVersionsNoFilterHasSince() {
     let run = CoverageAndDiscoveryTests.discover([Self.damus: [Self.contacts]], nip05: [:])
     #expect(run.submitted.allSatisfy { $0.1.filters.allSatisfy { $0.since == nil } })

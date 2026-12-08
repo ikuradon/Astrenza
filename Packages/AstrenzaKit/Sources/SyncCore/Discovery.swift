@@ -197,13 +197,16 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// with one grouped by its `created_at` + 1 (limit: one event per author).
   private func filters(_ authors: [PublicKey], kinds: [Int]) -> [Filter] {
     kinds.flatMap { kind in
-      let bySince = Dictionary(grouping: authors) { version($0, kind: kind).map { $0.createdAt + 1 } }
+      let bySince = Dictionary(grouping: authors) { version($0, kind: kind).map { Self.after($0.createdAt) } }
       return bySince.keys.sorted { ($0 ?? .min) < ($1 ?? .min) }.map { since in
         let group = bySince[since] ?? []
         return Filter(authors: group, kinds: [kind], since: since, limit: group.count)
       }
     }
   }
+
+  /// The second after a known version, saturating: a signed `created_at` can be any Int64, `Int64.max` included.
+  static func after(_ createdAt: Int64) -> Int64 { createdAt == .max ? .max : createdAt + 1 }
 
   /// The newest version of the kind by the author, known or received.
   private func version(_ author: PublicKey, kind: Int) -> Event? {
