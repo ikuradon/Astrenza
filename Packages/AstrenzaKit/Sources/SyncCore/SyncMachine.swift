@@ -49,6 +49,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var degraded: [RelayURL: Instant] = [:]
   /// Each relay's failure count when degradations were last lifted: only failures after it count toward degrading.
   var failureBase: [RelayURL: Int] = [:]
+  /// Relays whose cooldown ended and that have not opened since: their next failure degrades them again.
+  var failedAfterCooldown: Set<RelayURL> = []
   /// A batched replan is scheduled (`SyncTimer.replan`).
   var replanScheduled = false
   public internal(set) var relays: [RelayURL: RelaySync] = [:]

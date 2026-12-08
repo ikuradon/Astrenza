@@ -169,6 +169,31 @@ struct SyncMachinePlannerInputTests {
     #expect(Self.scheduled(commands, .replan).count == 1)
   }
 
+  /// The shell closed the degraded relay's session when it left the plan, so after the cooldown it reports from a new
+  /// session whose count starts at zero: its first failure still degrades it again.
+  @Test func aNewSessionThatFailsAfterTheCooldownIsDegradedAtOnce() {
+    var driver = Self.degradeDriver()
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    driver.send(.timer(.degraded(Fix.relayA)))
+    driver.send(.timer(.replan))
+    #expect(driver.machine.plan.relays.contains(Fix.relayA))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
+    driver.send(.relayStatus(Fix.relayA, Self.failing(1)))
+    #expect(driver.machine.degraded[Fix.relayA] != nil)
+  }
+
+  @Test func aRelayThatOpenedAfterItsCooldownNeedsTheFullCountAgain() {
+    var driver = Self.degradeDriver()
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    driver.send(.timer(.degraded(Fix.relayA)))
+    driver.send(.timer(.replan))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    for failures in 1...3 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+  }
+
   @Test func aHealthyConnectionResetsTheCount() {
     var driver = Self.degradeDriver()
     for failures in 1...3 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }

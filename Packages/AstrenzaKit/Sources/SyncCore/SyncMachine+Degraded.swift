@@ -14,6 +14,7 @@ extension SyncMachine {
       // The count was reset (a healthy connection, or a new session): it starts from zero anyway.
       failureBase[relay] = nil
     }
+    if new.link == .open { failedAfterCooldown.remove(relay) }
     if new.link == .open, degraded[relay] != nil {
       // It connected: whatever failed before, it is a candidate again.
       output.append(.cancelTimer(.degraded(relay)))
@@ -27,10 +28,14 @@ extension SyncMachine {
       liftDegradations(&output)
       return
     }
+    // After a cooldown, a relay that has not opened since is degraded again at its first failure, also in a new
+    // session (the shell closed the old one when the relay left the plan, so the count started at zero).
     let counted = new.failures - (failureBase[relay] ?? 0)
-    guard new.failures > (old?.failures ?? 0), counted >= max(1, config.degradeAfterFailures),
+    guard new.failures > (old?.failures ?? 0),
+      counted >= max(1, config.degradeAfterFailures) || failedAfterCooldown.contains(relay),
       degraded[relay] == nil, !wouldEmptyThePlan(degrading: relay)
     else { return }
+    failedAfterCooldown.remove(relay)
     let until = now + config.degradedCooldown
     degraded[relay] = until
     output.append(.scheduleTimer(.degraded(relay), at: until))
@@ -62,6 +67,7 @@ extension SyncMachine {
   /// relay's count starts afresh: it is degraded only after `degradeAfterFailures` more.
   mutating func liftDegradations(_ output: inout [SyncCommand]) {
     for (relay, status) in statuses { failureBase[relay] = status.failures }
+    failedAfterCooldown = []
     guard !degraded.isEmpty else { return }
     for relay in degraded.keys.sorted() { output.append(.cancelTimer(.degraded(relay))) }
     degraded = [:]
@@ -72,6 +78,7 @@ extension SyncMachine {
 
   mutating func cooldownEnded(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard degraded.removeValue(forKey: relay) != nil else { return }
+    failedAfterCooldown.insert(relay)
     scheduleReplan(&output)
   }
 
