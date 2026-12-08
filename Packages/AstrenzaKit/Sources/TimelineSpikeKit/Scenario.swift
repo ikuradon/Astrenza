@@ -173,10 +173,15 @@ public struct ScenarioStep: Hashable, Sendable {
   /// `holdExercise`. (A gap load is not exercised in the fling: the scenario has one gap, which the later
   /// `gapLoad` step loads.)
   public let insertExercise: TopInsert?
+  /// The last resolves step only: late inserts and removals (rule R11), one of each far off screen, which apply
+  /// at once, and one of each at a visible row, which wait to the end of the phase. Drawn from its own derived
+  /// generator, like `holdExercise`.
+  public let lateExercise: [LateChange]
 
   public init(
     index: Int, action: ScenarioAction, phase: ProbePhaseKind, duration: Double, growthPlacement: GrowthPlacement,
-    injectedGrowth: [GrowthInjection] = [], holdExercise: GrowthInjection? = nil, insertExercise: TopInsert? = nil
+    injectedGrowth: [GrowthInjection] = [], holdExercise: GrowthInjection? = nil, insertExercise: TopInsert? = nil,
+    lateExercise: [LateChange] = []
   ) {
     self.index = index
     self.action = action
@@ -186,6 +191,7 @@ public struct ScenarioStep: Hashable, Sendable {
     self.injectedGrowth = injectedGrowth
     self.holdExercise = holdExercise
     self.insertExercise = insertExercise
+    self.lateExercise = lateExercise
   }
 
   /// Whether the probe also holds a secondary mid-viewport anchor in this step.
@@ -237,14 +243,17 @@ public struct SpikeScenario: Hashable, Sendable {
     self.startRowIndex = generator.int(in: max(1, eventCount / 8)...max(1, eventCount / 3))
     switch kind {
     case .full:
-      // Separate streams for the hold and insert exercises, so every other step draws exactly as before they
-      // existed, and the hold exercise as before the insert exercise.
+      // Separate streams for the hold, insert and late exercises, so every other step draws exactly as before
+      // they existed, and the hold exercise as before the insert exercise.
       var exerciseGenerator = SeededGenerator(seed: seed).fork(Self.holdExerciseSalt)
       var insertGenerator = SeededGenerator(seed: seed).fork(Self.insertExerciseSalt)
+      var lateGenerator = SeededGenerator(seed: seed).fork(Self.lateExerciseSalt)
       self.steps = Self.fullSteps(
         timeScale: timeScale, using: &generator,
-        holdExercise: Self.holdExercise(timeScale: timeScale, using: &exerciseGenerator),
-        insertExercise: Self.insertExercise(timeScale: timeScale, using: &insertGenerator))
+        exercises: Exercises(
+          hold: Self.holdExercise(timeScale: timeScale, using: &exerciseGenerator),
+          insert: Self.insertExercise(timeScale: timeScale, using: &insertGenerator),
+          late: Self.lateExercise(timeScale: timeScale, using: &lateGenerator)))
     case .staticOnly: self.steps = Self.staticSteps(timeScale: timeScale, using: &generator)
     }
   }
@@ -298,9 +307,15 @@ public struct SpikeScenario: Hashable, Sendable {
     TopInsert(offset: generator.double(in: 0.3...0.5) * timeScale, count: generator.int(in: 1...5))
   }
 
+  /// The exercises drawn from their own generators.
+  private struct Exercises {
+    let hold: GrowthInjection
+    let insert: TopInsert
+    let late: [LateChange]
+  }
+
   private static func fullSteps(
-    timeScale: Double, using generator: inout SeededGenerator, holdExercise: GrowthInjection,
-    insertExercise: TopInsert
+    timeScale: Double, using generator: inout SeededGenerator, exercises: Exercises
   ) -> [ScenarioStep] {
     var builder = StepBuilder(timeScale: timeScale)
     func growthAbove(_ count: Int, within seconds: Double, from start: Double = 0) -> [GrowthInjection] {
@@ -349,14 +364,16 @@ public struct SpikeScenario: Hashable, Sendable {
     // stopping range, where every presented sample can be judged against the trajectory.
     builder.add(
       .fling(distance: -generator.double(in: 300...500)), .fling, seconds: 1.5, growth: .aboveAnchors,
-      inject: growthAbove(4, within: 0.65, from: 0.3), holdExercise: holdExercise, insertExercise: insertExercise)
+      inject: growthAbove(4, within: 0.65, from: 0.3), holdExercise: exercises.hold,
+      insertExercise: exercises.insert)
 
     builder.add(.gapLoad(count: generator.int(in: 20...60)), .gapLoad, seconds: 1.5, growth: .aboveAnchors)
     builder.add(
       .dynamicType(generator.pick([.xLarge, .xxLarge, .xxxLarge])), .dynamicType, seconds: 1.5, growth: .none)
     builder.add(.dynamicType(.large), .dynamicType, seconds: 1.5, growth: .none)
     builder.add(.muteAuthor(.belowTopAnchor(rows: generator.int(in: 0...2))), .mute, seconds: 1, growth: .none)
-    builder.add(.hold, .resolves, seconds: 2, growth: .aboveAnchors, inject: growthAbove(2, within: 2))
+    builder.add(
+      .hold, .resolves, seconds: 2, growth: .aboveAnchors, inject: growthAbove(2, within: 2), late: exercises.late)
     builder.add(.relaunchCheckpoint, .relaunchRestore, seconds: 2, growth: .none)
     return builder.steps
   }
@@ -368,11 +385,12 @@ private struct StepBuilder {
 
   mutating func add(
     _ action: ScenarioAction, _ phase: ProbePhaseKind, seconds: Double, growth: GrowthPlacement,
-    inject: [GrowthInjection] = [], holdExercise: GrowthInjection? = nil, insertExercise: TopInsert? = nil
+    inject: [GrowthInjection] = [], holdExercise: GrowthInjection? = nil, insertExercise: TopInsert? = nil,
+    late: [LateChange] = []
   ) {
     steps.append(
       ScenarioStep(
         index: steps.count, action: action, phase: phase, duration: seconds * timeScale, growthPlacement: growth,
-        injectedGrowth: inject, holdExercise: holdExercise, insertExercise: insertExercise))
+        injectedGrowth: inject, holdExercise: holdExercise, insertExercise: insertExercise, lateExercise: late))
   }
 }

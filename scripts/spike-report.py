@@ -22,7 +22,11 @@ The workload evidence of each mandatory step is required independently of what t
 request id distinct, requested in that step (the seed's requestedMutations) and presented by one of the
 phase's dumped samples (the candidate gate always dumps samples), the loaded gap row and a Dynamic Type
 height change visible in those samples, the secondary anchor held where the step holds one, and the fling's
-met hold-exercise and insert-exercise requirements. Each fling's momentum hold evidence is re-derived by
+met hold-exercise and insert-exercise requirements, and the last resolves step's late exercise (rule R11,
+`check_late`): each far off-screen late insert and removal applied at once, its row in no dumped sample up to
+the one presenting it, and the seed's workload log shows the batch that inserted or removed it; each on-screen
+one waited to the phase end, presented by no sample and absent from the workload log, its position on screen
+in every dumped sample (the removed row, or the insert's row with a row below its bottom). Each fling's momentum hold evidence is re-derived by
 `check_hold.py` against the seed's workload log (`appliedMutations`) and requested mutations
 (`requestedMutations`), both required.
 
@@ -134,14 +138,28 @@ EVIDENCE_KINDS = {
     # The fling's insert exercise; check_hold ties it to its insertExercise request.
     "insertExercise": (r"^insert exercise: top insert held during the deceleration and released in the phase$",
                        None),
+    # The last resolves step's late exercise (rule R11); check_late re-derives each from the samples.
+    "lateInsertOffScreen": (r"^late insert below (?:\S+) off screen \(request (\d+)\) applied at once$", "lateInsert"),
+    "lateRemovalOffScreen": (r"^late removal of (?:\S+) off screen \(request (\d+)\) applied at once$", "lateRemove"),
+    "lateInsertOnScreen": (r"^late insert below (?:\S+) on screen \(request (\d+)\) waited to the phase end$",
+                           "lateInsert"),
+    "lateRemovalOnScreen": (r"^late removal of (?:\S+) on screen \(request (\d+)\) waited to the phase end$",
+                            "lateRemove"),
 }
+# Evidence kinds whose request must not apply in the phase (rule R11: on screen, it waits).
+WAITING_KINDS = {"lateInsertOnScreen", "lateRemovalOnScreen"}
+# Rule R11 "applied at once": an off-screen late change is presented within this many samples of the sample
+# count when it was queued (the store releases it in the tick that queues it; the list presents it next frame).
+LATE_APPLY_SAMPLES = 3
 # Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
 # counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
 # gated injections but must exercise at least one.
 STEP_EVIDENCE = {
     1: {"growth": 3}, 2: {"growth": 2}, 3: {"topInsert": 1, "allTopInserts": 1}, 4: {"expand": 1},
     5: {"growth": 3}, 6: {"growth": 1}, 7: {"growth": 1, "holdExercise": 1, "insertExercise": 1}, 8: {"gap": 1},
-    9: {"dynamicType": 1}, 10: {"dynamicType": 1}, 11: {"mute": 1}, 12: {"growth": 2},
+    9: {"dynamicType": 1}, 10: {"dynamicType": 1}, 11: {"mute": 1},
+    12: {"growth": 2, "lateInsertOffScreen": 1, "lateRemovalOffScreen": 1, "lateInsertOnScreen": 1,
+         "lateRemovalOnScreen": 1},
 }
 # Steps that hold a secondary anchor (`ScenarioStep.checksSecondaryAnchor`).
 SECONDARY_STEPS = {0, 1, 3, 8, 11, 12}
@@ -164,6 +182,56 @@ def observed_height_change(samples, minimum=0.5):
                for key in after.keys() & before.keys()):
             return True
     return False
+
+
+def check_late(seed, kind, request, samples, step, problems):
+    """Rule R11 re-derived for one late change from the dumped samples (their rows are the rows inside the list's
+    bounds) and the seed's workload log: off screen, its row is in no sample up to the one presenting it and a
+    logged batch with its request inserted its rows or removed its row; on screen, no logged batch applied it and
+    its position is on screen in every sample (the removed row; the insert's row with a row below its bottom).
+    Off screen, it is also presented within LATE_APPLY_SAMPLES samples of the phase's sample count when it was
+    queued (the requested mutation's `sample`)."""
+    requested = [item for item in seed.get("requestedMutations", []) if item.get("request") == request]
+    row = requested[0].get("rowID") if len(requested) == 1 else None
+    if row is None:
+        problems.append(f"{step} late: request {request} ({kind}) has no requested row")
+        return
+    insert = kind.startswith("lateInsert")
+    log = seed.get("appliedMutations")
+    # A missing or malformed log is reported by check_hold; here it has no batch.
+    batches = [batch for batch in (log if isinstance(log, list) else [])
+               if isinstance(batch, dict) and request in (batch.get("requests") or [])]
+    def present(sample):
+        return [entry for entry in sample.get("rows", []) if raw_id(entry.get("rowID")) == row]
+    if kind in WAITING_KINDS:
+        if batches:
+            problems.append(f"{step} late: on-screen request {request} applied (workload log)")
+        for index, sample in enumerate(samples):
+            shown = present(sample)
+            below = shown and any(entry.get("minY", 0) >= shown[0].get("minY", 0) + shown[0].get("height", 0) - 0.5
+                                  for entry in sample.get("rows", []))
+            if not shown or (insert and not below):
+                problems.append(f"{step} late: the position of on-screen request {request} ({row}) is not on screen "
+                                f"in sample {index}")
+                break
+        return
+    presenting = next((index for index, sample in enumerate(samples)
+                       if request in sample.get("appliedRequests", [])), None)
+    if presenting is None:
+        return  # reported by check_evidence
+    queued = requested[0].get("sample")
+    if not isinstance(queued, int):
+        problems.append(f"{step} late: off-screen request {request} has no queued sample")
+    elif not queued <= presenting <= queued + LATE_APPLY_SAMPLES:
+        problems.append(f"{step} late: off-screen request {request} queued at sample {queued} was presented in "
+                        f"sample {presenting}, not within {LATE_APPLY_SAMPLES} samples")
+    if any(present(sample) for sample in samples[:presenting + 1]):
+        problems.append(f"{step} late: off-screen request {request} ({row}) was on screen before it applied")
+    count = int(requested[0].get("points") or 0)
+    if not any((len(batch.get("inserted", [])) >= max(count, 1)) if insert else (row in batch.get("removed", []))
+               for batch in batches):
+        problems.append(f"{step} late: no logged batch of request {request} {'inserted' if insert else 'removed'} "
+                        f"its rows")
 
 
 def check_evidence(seed, phase, step, problems):
@@ -190,8 +258,13 @@ def check_evidence(seed, phase, step, problems):
             seen_ids.append(request)
             if (request, mutation) not in requested:
                 problems.append(f"{step} evidence: request {request} ({kind}) was not requested in this step")
-            if request not in applied:
+            if kind in WAITING_KINDS:
+                if request in applied:
+                    problems.append(f"{step} evidence: request {request} ({kind}) applied although on screen")
+            elif request not in applied:
                 problems.append(f"{step} evidence: request {request} ({kind}) is in no dumped sample")
+            if kind.startswith("late"):
+                check_late(seed, kind, request, samples, step, problems)
         if kind == "gap" and matches:
             gaps = {item.get("rowID") for item in seed.get("requestedMutations", [])
                     if item.get("step") == index and item.get("kind") == "loadGap"}

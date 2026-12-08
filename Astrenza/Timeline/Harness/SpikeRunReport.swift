@@ -116,6 +116,9 @@ struct SpikeRequestedMutation: Codable, Sendable {
   let points: Double?
   /// Id of the tagged request (`TimelineApplyBatch.requestIDs`); `nil` for Dynamic Type.
   var request: Int?
+  /// Late changes: the phase's sample count when the change was queued, the index of the first sample that can
+  /// present it (the strict checker bounds "applied at once" by it).
+  var sample: Int?
 }
 
 /// One applied batch that changed layout or scrolled (the workload actually run).
@@ -319,10 +322,16 @@ struct SpikeMutationRecord: Codable, Sendable, Equatable {
   enum Kind: String, Codable, Sendable {
     case insertAtTop
     case loadGap
+    /// A late insert of `count` rows below `rowID` (rule R11).
+    case insertLate
+    /// A late removal of `rowID` (rule R11).
+    case removeLate
   }
 
   let kind: Kind
   let count: Int
+  /// The row of a late insert or removal.
+  var rowID: String?
 }
 
 /// The part of a relaunch checkpoint a report carries: the saved row, its offset from the ruler, and the

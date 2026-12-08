@@ -10,26 +10,45 @@ import TimelineSpikeKit
 /// - Every store batch is applied synchronously in the store's apply observer (before the frame is
 ///   committed): heights of changed rows are re-measured, inserts and removals are applied without
 ///   animation, and `contentOffset` is shifted so the anchor row keeps its offset from the ruler.
+///
+/// The new and waiting posts pill (`TimelinePendingPill`) overlays the list (no layout change): its tap acknowledges
+/// the new posts and shows the late inserts and removals waiting under rule R11, compensated so the post being read
+/// does not move. It hides while the user scrolls the list down.
 struct CollectionTimelineList: View {
-  let store: TimelineStore
+  let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
+  @State private var scrollDirection = TimelineScrollDirection()
 
   var body: some View {
-    CollectionTimelineRepresentable(store: store, dynamicTypeSize: dynamicTypeSize, activation: activation)
-      .accessibilityIdentifier("timeline.list")
+    CollectionTimelineRepresentable(
+      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, scrollDirection: scrollDirection
+    )
+    .accessibilityIdentifier("timeline.list")
+    .overlay(alignment: .top) {
+      TimelinePendingPill(
+        newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
+        hidden: scrollDirection.isScrollingDown
+      ) {
+        source.acknowledgeNewPosts()
+        source.showWaitingChanges()
+      }
+    }
   }
 }
 
 private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
-  let store: TimelineStore
+  let source: any TimelineSource
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
+  let scrollDirection: TimelineScrollDirection
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
-    CollectionTimelineController(
-      store: store, dynamicTypeSize: dynamicTypeSize, activation: activation,
+    let controller = CollectionTimelineController(
+      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
+    controller.scrollDirection = scrollDirection
+    return controller
   }
 
   func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {
@@ -53,7 +72,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -75,12 +94,15 @@ enum CollectionTimelineMutant: String, Sendable {
   /// The container's top anchor pick (`currentReference()`) returns the row two below rule R6's: changes are
   /// compensated against the wrong row, so the R6 anchor moves by every change between the two.
   case wrongPick
+  /// Rule R11 ignored: the list reports every late insert or removal as off screen, so one on screen applies at
+  /// once (compensated against the anchor) and moves visible posts without a user action.
+  case r11Ignored
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick: nil
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored: nil
     }
   }
 

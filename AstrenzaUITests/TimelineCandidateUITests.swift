@@ -30,6 +30,10 @@ final class TimelineCandidateUITests: XCTestCase {
     "dynamicType": #"Dynamic Type \S+ changed an observed row height"#,
     "mute": #"mute of \S+'s author \(request (\d+)\) applied, presented and dimmed"#,
     "secondary": #"secondary anchor picked"#,
+    "lateInsertOffScreen": #"late insert below \S+ off screen \(request (\d+)\) applied at once"#,
+    "lateRemovalOffScreen": #"late removal of \S+ off screen \(request (\d+)\) applied at once"#,
+    "lateInsertOnScreen": #"late insert below \S+ on screen \(request (\d+)\) waited to the phase end"#,
+    "lateRemovalOnScreen": #"late removal of \S+ on screen \(request (\d+)\) waited to the phase end"#,
   ]
 
   /// Minimum met requirements per step of the full scenario, independent of what the report lists
@@ -38,7 +42,11 @@ final class TimelineCandidateUITests: XCTestCase {
     0: ["secondary": 1], 1: ["growth": 3, "secondary": 1], 2: ["growth": 2],
     3: ["topInsert": 1, "allTopInserts": 1, "secondary": 1], 4: ["expand": 1], 5: ["growth": 3], 6: ["growth": 1],
     7: ["growth": 1], 8: ["gap": 1, "secondary": 1], 9: ["dynamicType": 1], 10: ["dynamicType": 1],
-    11: ["mute": 1, "secondary": 1], 12: ["growth": 2, "secondary": 1],
+    11: ["mute": 1, "secondary": 1],
+    12: [
+      "growth": 2, "secondary": 1, "lateInsertOffScreen": 1, "lateRemovalOffScreen": 1, "lateInsertOnScreen": 1,
+      "lateRemovalOnScreen": 1,
+    ],
   ]
 
   override func setUp() {

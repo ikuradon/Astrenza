@@ -327,6 +327,9 @@ final class FakeHold: TimelineGrowthHold {
   func holdsStructure() -> Bool { holdsInserts && latch.holdsStructure }
   var releasesPerFrame: Bool { latch.perFrame }
   var scrollState: GrowthHoldScrollState { GrowthHoldScrollState(decelerating: decelerating, tracking: tracking) }
+  /// Rule R11: every late change's position is on screen (else off screen).
+  var onScreen = false
+  func isOnScreen(_ position: TimelineLatePosition) -> Bool { onScreen }
 }
 
 @MainActor

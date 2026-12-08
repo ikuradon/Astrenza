@@ -7,7 +7,7 @@ import UIKit
 final class TimelineStackLayout: UICollectionViewLayout {
   private(set) var heights: [CGFloat] = []
   /// `tops[i]` is the top of item `i`; `tops[count]` is the content height.
-  private var tops: [CGFloat] = [0]
+  private(set) var tops: [CGFloat] = [0]
   private var width: CGFloat = 0
   /// Lowest and highest item index handed to UIKit since the last full invalidation. UIKit keeps the
   /// attributes it was given and does not ask again when an item scrolls back into view, so a height change
