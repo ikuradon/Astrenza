@@ -15,10 +15,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     case ownRelays
   }
 
-  // swiftlint:disable:next todo
-  // TODO(S1): the read budgets (20, and 8 in mobile data mode) wait for the local coverage measurement on a real
-  // follow list chosen with the owner (decision 0002, S1); they may change.
-  /// Outbox relays plus the account's own read relays.
+  /// Outbox relays plus the account's own read relays (20 and 8 confirmed by the S1 measurement, decision 0002).
   public var outboxBudget = 20
   /// The relay budget in mobile data mode (R7).
   public var mobileDataBudget = 8
@@ -110,7 +107,9 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   }
 
   /// Japanese relays the defaults name.
-  static let knownJapaneseHosts: Set<String> = ["yabu.me", "relay-jp.nostr.wirednet.jp", "r.kojira.io"]
+  static let knownJapaneseHosts: Set<String> = [
+    "yabu.me", "relay-jp.nostr.wirednet.jp", "r.kojira.io", "directory.yabu.me",
+  ]
 
   /// Best effort, since the app cannot tell where a relay runs: the Japanese default relays, a `.jp` domain, or a host
   /// with a `jp` label (`jp`, `jp-…`, `…-jp`) count as Japanese; any other relay counts as non-Japanese.

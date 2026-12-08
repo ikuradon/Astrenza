@@ -78,11 +78,12 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 - **Settings (M2b-5b).** Sync settings are per account, in the account's store: JSON in a new `account_settings` table
   (store migration v2: a new table only, no existing table changes), outside the event tables. They need no migration
   of their own when a field is added (a missing field takes its default).
-  Defaults: outbox budget 20, mobile data budget 8 (to be checked by the S1 measurement), redundancy 2, resume budget 4,
-  socket cap 24, 4 resume groups, resume time limit 30 s and gap fill time limit 120 s, mobile data off, outbox mode,
-  and the seven bootstrap relays. Saving refuses budgets out of order, an empty or oversized bootstrap list, unusable or
-  duplicate relays (a port outside 1-65535 or not a number is unusable, as in every route), and a list without a
-  non-Japanese relay; a refused save keeps the settings saved before.
+  Defaults: outbox budget 20, mobile data budget 8 (both confirmed by the S1 measurement), redundancy 2, resume
+  budget 4, socket cap 24, 4 resume groups, resume time limit 30 s and gap fill time limit 120 s, mobile data off,
+  outbox mode, and the eight bootstrap relays of R10 (directory.yabu.me, the second index relay, included). Saving
+  refuses budgets out of order, an empty or oversized bootstrap list, unusable or duplicate relays (a port outside
+  1-65535 or not a number is unusable, as in every route), and a list without a non-Japanese relay (directory.yabu.me
+  counts as Japanese); a refused save keeps the settings saved before.
 - **NIP-05 lookup (M2b-5b).** HTTPS to a public host only, redirects refused by the session delegate, at most 64 KiB, a
   10 s timeout, no cookies or cache, a strict JSON document, and the name must map to the expected public key. A
   transport failure is `network` or `timedOut` and carries no text, since a transport error's text names the URL and
