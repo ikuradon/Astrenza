@@ -187,9 +187,10 @@ public struct SyncMachine: Hashable, Sendable {
 
   /// The connection opened: the relay resumes (S2) unless a resume of it is paging or queued (the first connection
   /// of a resume, which waited for it); a stream cancelled when the connection went away goes out again with a new
-  /// `since`. A relay that could not be reached when its resume ran resumes here.
+  /// `since`. A relay that could not be reached when its resume ran resumes here. While retention waits or runs, the
+  /// resume is queued and starts when retention finishes.
   private mutating func reconnected(_ relay: RelayURL, _ output: inout [SyncCommand]) {
-    guard let state = relays[relay], canPage else { return }
+    guard let state = relays[relay], pathAvailable, foreground else { return }
     let resuming = ranges.values.contains { $0.relay == relay && $0.purpose == .resume }
     if !resuming, !resumeQueue.contains(relay) {
       queueResume([relay], &output)

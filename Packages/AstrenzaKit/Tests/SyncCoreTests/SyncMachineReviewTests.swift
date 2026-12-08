@@ -54,4 +54,31 @@ struct SyncMachineReviewTests {
     let commands = driver.send(.routeUsable(Fix.relayB))
     #expect(commands.isEmpty)
   }
+
+  // MARK: - F3
+
+  /// Answers every pending page of the relay.
+  static func answerAll(_ driver: inout SyncDriver, on relay: RelayURL) {
+    while let id = driver.pending.first(where: { $0.value.relay == relay })?.key { driver.answer(id) }
+  }
+
+  @Test func aRelayThatReconnectsWhileRetentionWaitsGetsItsStreamAndResumeAfterIt() throws {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayB]])))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    Self.answerAll(&driver, on: Fix.relayA)
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil)
+    // Retention waits for relay B's page; meanwhile relay A drops and comes back.
+    driver.send(.requestRetention)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.waiting)))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    Self.answerAll(&driver, on: Fix.relayB)
+    #expect(driver.commands.last == .runRetention)
+    let fetchesOnA = driver.submitted(.fetch).filter { $0.0 == Fix.relayA }.count
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil, "the stream goes out again after retention")
+    #expect(driver.submitted(.fetch).filter { $0.0 == Fix.relayA }.count == fetchesOnA + 1, "and the relay resumes")
+  }
 }
