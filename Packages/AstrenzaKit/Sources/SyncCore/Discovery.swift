@@ -117,7 +117,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     relays = RouteDiscovery.unique(bootstrap)
     let relays = relays
     let others = relays.filter { !BootstrapRelays.isIndex($0) }
-    steps = BootstrapRelays.indexes.filter(relays.contains).map { [$0] } + (others.isEmpty ? [] : [others])
+    let indexes = BootstrapRelays.indexes.compactMap { BootstrapRelays.spelling(of: $0, in: relays) }
+    steps = indexes.map { [$0] } + (others.isEmpty ? [] : [others])
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
     self.maxFilters = max(1, maxFilters)

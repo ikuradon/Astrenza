@@ -122,6 +122,28 @@ struct RouteDiscoveryTests {
     #expect(Self.route(RouteInputs(bootstrap: edited))?.relays == ["wss://nos.lol", "wss://yabu.me"])
   }
 
+  /// Review r2: other spellings of the index relays are index relays too, compared by host.
+  @Test func indexRelaysAreKnownInAnySpelling() {
+    let spellings = [
+      "wss://purplepag.es:443", "wss://directory.yabu.me:443/", "ws://purplepag.es", "wss://PurplePag.es/",
+      "ws://directory.yabu.me:80",
+    ]
+    for text in spellings {
+      let relay = RouteDiscovery.usableRelay(text)
+      #expect(relay.map(BootstrapRelays.isIndex) == true, "\(text)")
+    }
+    #expect(BootstrapRelays.isIndex(RelayURL("wss://purplepag.es.")), "trailing dot")
+    for text in ["wss://yabu.me", "wss://purplepag.es.example", "wss://relay.example:443"] {
+      #expect(RouteDiscovery.usableRelay(text).map(BootstrapRelays.isIndex) == false, "\(text)")
+    }
+    let list = Self.author.sign(
+      createdAt: 10, kind: 10_002,
+      tags: spellings.map { ["r", $0] } + [["r", "wss://out.example"]], content: "")
+    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://out.example"])
+    let edited: [RelayURL] = ["wss://purplepag.es:443", "wss://nos.lol"]
+    #expect(Self.route(RouteInputs(bootstrap: edited))?.relays == ["wss://nos.lol"])
+  }
+
   @Test func eachAuthorGetsItsOwnStepAndTheResultIgnoresInputOrder() {
     let third = TestSigner(label: "route-third")
     let fourth = TestSigner(label: "route-fourth")

@@ -14,7 +14,25 @@ public enum BootstrapRelays {
   /// decision 2026-12-08, from the S1 measurement). They are asked for kind 10002, 3 and 0 and never read as a route.
   public static let indexes: [RelayURL] = ["wss://purplepag.es", "wss://directory.yabu.me"].map(RelayURL.init)
 
-  public static func isIndex(_ relay: RelayURL) -> Bool { indexes.contains(relay) }
+  /// Any spelling of an index relay counts (review r2): compared by host, whatever the scheme, port or path.
+  public static func isIndex(_ relay: RelayURL) -> Bool { indexHosts.contains(host(relay)) }
+
+  /// The index relay among `relays` spelled for `index`, first one wins.
+  static func spelling(of index: RelayURL, in relays: [RelayURL]) -> RelayURL? {
+    relays.first { host($0) == host(index) }
+  }
+
+  private static let indexHosts = Set(indexes.map(host))
+
+  /// The host of a relay URL: lowercased, without scheme, port, path or a trailing dot.
+  static func host(_ relay: RelayURL) -> String {
+    let text = relay.string.lowercased()
+    let afterScheme = text.firstRange(of: "://").map { text[$0.upperBound...] } ?? text[...]
+    let authority = afterScheme.prefix { $0 != "/" }
+    var host = authority.hasPrefix("[") ? authority.prefix { $0 != "]" } : authority.prefix { $0 != ":" }
+    while host.hasSuffix(".") { host.removeLast() }
+    return String(host)
+  }
 
   /// The bootstrap relays an author without a relay list is read from: the list without the index relays.
   public static func fallback(_ bootstrap: [RelayURL]) -> [RelayURL] {
