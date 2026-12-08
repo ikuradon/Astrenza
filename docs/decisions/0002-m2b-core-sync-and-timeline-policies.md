@@ -127,12 +127,19 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - A signed AUTH event is accepted only if its pubkey is the session account's.
   - The questioning rule follows S3a. A prompt identity is unique per question (for example with a counter), so an answer to a withdrawn question can never be taken as the answer to a later one on the same connection.
   - The M2b-3 shell sends signer results back to the session that asked, and relay frames back to the socket generation they came from. It answers with the exact originating prompt, and signs with the session's account.
+  - Late answers (leader decision, M2b-3 review R3). Once prompt identities are unique, the shell keeps the ids of withdrawn questions and forwards their late answers to the session incarnation that asked; for a closed session it still emits the answer to be remembered. In M2b, late answers to withdrawn questions are dropped (fail-closed).
+  - Replacing a signer while it signs ends the round at once; today the machine waits for the signing deadline (leader decision, M2b-3 review m4).
 - Done in M2b-2 (AUTH gate): AUTH re-signs are bounded per connection (one signing deadline that a rotating challenge does not move, and at most three signing attempts), and removing the signer while signing or while the question is open ends the round as cannot-serve.
 - M2b-3 (shell):
   - The timer driver drops a fired timer that was moved or cancelled meanwhile (for example a stale AUTH timeout).
   - Persisted `learnedAt` times are stored as wall-clock times and converted to the monotonic clock on restore.
   - The shell passes the wall time with every session input (`unixTime`): the AUTH event's `created_at` comes from it, and a signed event must match it exactly.
   - The shell shows one AUTH question per prompt identity and removes it on `withdrawAuthPrompt`.
+- Shell (leader decisions, M2b-3 review):
+  - M2b-5: the pool caps the total number of sockets (plan 5.2), together with the relay budget.
+  - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay.
+  - M2b-6b: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
+  - Optional: a cancellation handler in the test signer (`GatedAuthSigner`), so a hang fails fast instead of at the CI job timeout.
 - M2b-5 (SyncCore):
   - When a range stalls, cancel its outstanding page requests, including those held for AUTH.
   - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
