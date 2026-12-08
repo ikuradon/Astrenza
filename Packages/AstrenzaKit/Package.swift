@@ -137,6 +137,31 @@ var targets: [Target] = [
   ]
 #endif
 
+// The sync shell runs SyncCore over RelayPool and the GRDB store, so it is Apple-only like both (R2).
+#if !os(Linux)
+  products += [
+    // The sync shell (decision 0002, R1; plan 3): SyncCore and discovery over RelayPool and the GRDB store, NIP-05
+    // lookups, per-account sync settings, and an observable state for the app.
+    .library(name: "Sync", targets: ["Sync"]),
+    // The local live sync probe (`make probe-sync`; local tier only, never in CI).
+    .executable(name: "sync-probe", targets: ["SyncProbe"]),
+  ]
+  targets += [
+    .target(
+      name: "Sync",
+      dependencies: [
+        "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool", "StoreCore", "Store", "SyncCore",
+      ]),
+    .executableTarget(name: "SyncProbe", dependencies: ["NostrKit", "RelayCore", "Store", "Sync", "SyncCore"]),
+    .testTarget(
+      name: "SyncTests",
+      dependencies: [
+        "Sync", "AstrenzaCore", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore", "Store",
+        "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
+      ]),
+  ]
+#endif
+
 let package = Package(
   name: "AstrenzaKit",
   platforms: [

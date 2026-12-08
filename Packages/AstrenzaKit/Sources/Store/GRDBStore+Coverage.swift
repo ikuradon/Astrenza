@@ -5,39 +5,49 @@ import StoreCore
 
 extension GRDBStore: CoverageStore {
   public func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) throws {
-    let text = try Self.text(of: shape)
-    try database.write { db in
-      try db.execute(
-        sql: "INSERT OR IGNORE INTO filter_shape (account, relay, shape) VALUES (?, ?, ?)",
-        arguments: [account.hex, relay.string, text])
-    }
+    try database.write { try Self.recordFilterShape(shape, relay: relay, account: account, in: $0) }
   }
 
   public func filterShapes(relay: RelayURL, account: PublicKey) throws -> Set<FilterShape> {
-    let texts = try database.read { db in
-      try String.fetchAll(
-        db, sql: "SELECT shape FROM filter_shape WHERE account = ? AND relay = ?",
-        arguments: [account.hex, relay.string])
-    }
-    return Set(try texts.map(Self.shape))
+    try database.read { try Self.filterShapes(relay: relay, account: account, in: $0) }
   }
 
   /// Merges the interval with the stored ones of its account, relay and shape (overlapping and adjacent ones become
   /// one) in one transaction.
   public func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
-    guard interval.since <= interval.until else { return }
-    let key = CoverageKey(account: account.hex, relay: interval.relay.string, shape: try Self.text(of: interval.shape))
-    try database.write { db in
-      let ranges = try Self.ranges(key, in: db) + [interval.since...interval.until]
-      try Self.replaceRanges(key, with: ClosedRange.merged(ranges), in: db)
-    }
+    try database.write { try Self.recordCompleted(interval, account: account, in: $0) }
   }
 
   public func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) throws
     -> [ClosedRange<Int64>]
   {
-    let key = CoverageKey(account: account.hex, relay: relay.string, shape: try Self.text(of: shape))
-    return try database.read { try Self.ranges(key, in: $0) }
+    try database.read { try Self.completedIntervals(relay: relay, shape: shape, account: account, in: $0) }
+  }
+
+  static func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey, in db: Database) throws {
+    try db.execute(
+      sql: "INSERT OR IGNORE INTO filter_shape (account, relay, shape) VALUES (?, ?, ?)",
+      arguments: [account.hex, relay.string, try text(of: shape)])
+  }
+
+  static func filterShapes(relay: RelayURL, account: PublicKey, in db: Database) throws -> Set<FilterShape> {
+    let texts = try String.fetchAll(
+      db, sql: "SELECT shape FROM filter_shape WHERE account = ? AND relay = ?", arguments: [account.hex, relay.string])
+    return Set(try texts.map(shape))
+  }
+
+  static func recordCompleted(_ interval: CoverageInterval, account: PublicKey, in db: Database) throws {
+    guard interval.since <= interval.until else { return }
+    let key = CoverageKey(account: account.hex, relay: interval.relay.string, shape: try text(of: interval.shape))
+    let ranges = try ranges(key, in: db) + [interval.since...interval.until]
+    try replaceRanges(key, with: ClosedRange.merged(ranges), in: db)
+  }
+
+  static func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey, in db: Database) throws
+    -> [ClosedRange<Int64>]
+  {
+    let key = CoverageKey(account: account.hex, relay: relay.string, shape: try text(of: shape))
+    return try ranges(key, in: db)
   }
 
   /// One account, relay and shape (the shape as its filter JSON, as stored).
@@ -79,5 +89,29 @@ extension GRDBStore: CoverageStore {
     } catch {
       throw GRDBStoreError.undecodable("filter shape: \(error)")
     }
+  }
+}
+
+/// The coverage tables inside a transaction the store already holds (`GRDBStore.evict(_:readingBack:)`): reads see
+/// that transaction's writes, and no other write comes in between.
+public struct TransactionCoverage: CoverageStore {
+  let db: Database
+
+  public func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) throws {
+    try GRDBStore.recordFilterShape(shape, relay: relay, account: account, in: db)
+  }
+
+  public func filterShapes(relay: RelayURL, account: PublicKey) throws -> Set<FilterShape> {
+    try GRDBStore.filterShapes(relay: relay, account: account, in: db)
+  }
+
+  public func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
+    try GRDBStore.recordCompleted(interval, account: account, in: db)
+  }
+
+  public func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) throws
+    -> [ClosedRange<Int64>]
+  {
+    try GRDBStore.completedIntervals(relay: relay, shape: shape, account: account, in: db)
   }
 }

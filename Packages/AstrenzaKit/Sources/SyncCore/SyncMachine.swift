@@ -16,15 +16,19 @@ import RelayCore
 ///   no longer degraded, and the path coming back, the app coming to the foreground and a resume lift every
 ///   degradation at once.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
-///   to now), cancelled when the connection goes away and sent again with a new `since` when it returns, and held back
-///   while ranges page there if it would take every subscription slot; and paged
-///   ranges (`RangePager`), each honouring `limitsChanged` with a new pager and the observed page caps (a pager's proven
-///   cap is recorded once when it stops; a larger page disproves it).
+///   to now), cancelled when the connection goes away; while the relay waits to reconnect (and the path is up and the
+///   app in the foreground) a stream is queued again, so the lazy session keeps a reason to reconnect, and the resume
+///   when the relay opens replaces it with a new `since`. It is held back while ranges page there if it would take
+///   every subscription slot, and goes out when they end unless the relay is closed for good. Paged ranges
+///   (`RangePager`) each honour `limitsChanged` with a new pager and the observed page caps (a pager's proven cap is
+///   recorded once when it stops; a larger page disproves it).
 /// - Resume (S2, on every resume): each route pages its newest page down to its previous coverage; the completeness
 ///   confirmations belong to that page. Complete means no gap; more events mean a gap row for the rest. Resumes run at
 ///   most `budget.resume` relays at once, in `OutboxPlanner.burstOrder`. The reading position is not this machine's.
 /// - Coverage is recorded only after EOSE and never over events that were not stored: a completed range records all of
-///   it, a range out of pages or out of time (every range has a time limit) the top every piece fetched.
+///   it; a range out of pages, out of time (every range has a time limit) or stalled on a saturated second records the
+///   top every piece fetched, from just above the newest of the pieces' oldest events and any second the relay was
+///   shown to cut. Other stops record nothing.
 /// - A stopped range cancels its outstanding page requests, including those held for AUTH. A range on a relay with an
 ///   open AUTH question stalls for AUTH at once. A network path going down or the app going to the background stops
 ///   every range and is reported, instead of leaving pagers paging.

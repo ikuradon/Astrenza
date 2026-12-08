@@ -219,6 +219,22 @@ struct RouteDiscoveryTests {
     #expect(RouteDiscovery.usableRelay(text) == nil)
   }
 
+  /// A port is a number from 1 to 65535 in ASCII digits.
+  @Test(arguments: [
+    "wss://relay.example:0", "wss://relay.example:65536", "wss://relay.example:70000", "wss://relay.example:abc",
+    "wss://relay.example:", "wss://relay.example:443:1", "wss://relay.example:-1",
+    "wss://relay.example:\u{0664}\u{0664}\u{0663}",
+    "wss://relay.example:99999999999999999999",
+  ])
+  func portsOutsideTheRangeOrNotNumericAreRefused(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == nil)
+  }
+
+  @Test(arguments: ["wss://relay.example:1", "wss://relay.example:443", "wss://relay.example:65535/path"])
+  func portsInTheRangeStayUsable(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == RelayURL(text))
+  }
+
   @Test(arguments: [
     "wss://relay1.example", "wss://0x.example", "wss://lan.example", "wss://internal.example",
     "wss://xn--rlay-6ra.example",

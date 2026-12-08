@@ -119,8 +119,8 @@ public actor RecordingStore: PoolEventStore {
   }
 }
 
-/// A pool on fake I/O: manual clocks and timers, the fake transport and NIP-11 fetcher, recording output, store and
-/// learned-limit persistence. Every step ends with `drain()`, so a test sees settled state without waiting on wall
+/// A pool on fake I/O: manual clocks and timers, the fake transport and NIP-11 fetcher, recording output, store (or the
+/// one given) and learned-limit persistence. Every step ends with `drain()`, so a test sees settled state without waiting on wall
 /// time (decision 0002, harness rules).
 public struct PoolTestBed: Sendable {
   public let clock: ManualMonotonicClock
@@ -136,7 +136,8 @@ public struct PoolTestBed: Sendable {
   public init(
     configuration: RelayPoolConfiguration = RelayPoolConfiguration(seed: 1),
     documents: [RelayURL: RelayInformationDocument] = [:], learned: MemoryLearnedLimits = MemoryLearnedLimits(),
-    persistence: (any LearnedLimitsPersistence)? = nil, unixMillisecondsAtZero: Int64 = 1_700_000_000_000
+    persistence: (any LearnedLimitsPersistence)? = nil, unixMillisecondsAtZero: Int64 = 1_700_000_000_000,
+    eventStore: (any PoolEventStore)? = nil
   ) {
     clock = ManualMonotonicClock()
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: unixMillisecondsAtZero)
@@ -147,7 +148,7 @@ public struct PoolTestBed: Sendable {
       configuration: configuration,
       environment: RelayPoolEnvironment(
         transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
-        output: output, eventStore: store, learnedLimits: persistence ?? learned))
+        output: output, eventStore: eventStore ?? store, learnedLimits: persistence ?? learned))
   }
 
   /// Fires the timers due by `instant` (in order, each settled) and drains.

@@ -163,7 +163,7 @@ struct IngestWorker {
         do {
           try await store.store(events, from: relay)
         } catch {
-          failures.append(.storeFailed(relay, "\(error)"))
+          failures.append(.storeFailed(relay, events.map(\.id), "\(error)"))
         }
       }
     }

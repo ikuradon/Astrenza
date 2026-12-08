@@ -1,0 +1,210 @@
+import AstrenzaCore
+import Foundation
+import NostrKit
+import RelayCore
+import Store
+import SyncCore
+
+/// The sync settings of one account, with their defaults (decision 0002: S1, R7-R10; plan 5.2, 5.7). Persisted per
+/// account as JSON in the store's `account_settings` table (migration v2), outside the event tables: decoding fills a
+/// missing field with its default, so adding a setting later needs no schema change (decision 0004).
+public struct SyncSettings: Hashable, Sendable, Codable {
+  /// How the home timeline reads (R8/R9).
+  public enum Mode: String, Hashable, Sendable, Codable {
+    case outbox
+    case ownRelays
+  }
+
+  // swiftlint:disable:next todo
+  // TODO(S1): the read budgets (20, and 8 in mobile data mode) wait for the local coverage measurement on a real
+  // follow list chosen with the owner (decision 0002, S1); they may change.
+  /// Outbox relays plus the account's own read relays.
+  public var outboxBudget = 20
+  /// The relay budget in mobile data mode (R7).
+  public var mobileDataBudget = 8
+  /// Relays each author is read from, where possible.
+  public var redundancy = 2
+  /// Relays a resume burst pages at once.
+  public var resumeBudget = 4
+  /// Sockets the pool may hold in all (plan 5.2), the discovery plan's included.
+  public var socketCap = 24
+  /// Ranges a relay's resume may page at once.
+  public var resumeGroups = 4
+  /// Time limits of a resume range and of a gap fill range, in seconds.
+  public var resumeTimeLimitSeconds = 30
+  public var gapTimeLimitSeconds = 120
+  /// Mobile data mode, set by hand (R7; the automatic switch on a constrained or expensive path is M2c).
+  public var mobileData = false
+  public var mode = Mode.outbox
+  /// The bootstrap relays for discovery (R10), editable; at least one stays non-Japanese.
+  public var bootstrapRelays = BootstrapRelays.defaults.map(\.string)
+
+  public init() {}
+
+  /// The group name in the store.
+  public static let storeName = "sync"
+
+  /// Relays the bootstrap list may hold.
+  public static let maximumBootstrapRelays = 16
+
+  // MARK: - Validation
+
+  public enum Problem: Hashable, Sendable, CustomStringConvertible {
+    case notPositive(String)
+    /// The mobile data budget is larger than the normal one, or a budget is larger than the socket cap.
+    case budgetsOutOfOrder
+    case noBootstrapRelays
+    case tooManyBootstrapRelays
+    /// Not a usable relay URL (ws or wss, a public host name).
+    case unusableRelay(String)
+    case duplicateRelay(String)
+    /// Every bootstrap relay is Japanese (R10: at least one non-Japanese relay stays).
+    case noNonJapaneseRelay
+
+    public var description: String {
+      switch self {
+      case .notPositive(let name): "\(name) must be at least 1"
+      case .budgetsOutOfOrder: "the mobile data budget must not exceed the relay budget, nor either the socket cap"
+      case .noBootstrapRelays: "at least one bootstrap relay is needed"
+      case .tooManyBootstrapRelays: "at most \(SyncSettings.maximumBootstrapRelays) bootstrap relays"
+      case .unusableRelay(let text): "not a usable relay: \(text)"
+      case .duplicateRelay(let text): "listed twice: \(text)"
+      case .noNonJapaneseRelay: "keep at least one relay outside Japan"
+      }
+    }
+  }
+
+  /// What is wrong with these settings; empty when they can be used and saved.
+  public var problems: [Problem] {
+    var problems: [Problem] = []
+    let counts = [
+      ("outbox budget", outboxBudget), ("mobile data budget", mobileDataBudget), ("redundancy", redundancy),
+      ("resume budget", resumeBudget), ("socket cap", socketCap), ("resume groups", resumeGroups),
+      ("resume time limit", resumeTimeLimitSeconds), ("gap time limit", gapTimeLimitSeconds),
+    ]
+    problems += counts.filter { $0.1 < 1 }.map { .notPositive($0.0) }
+    if mobileDataBudget > outboxBudget || outboxBudget > socketCap { problems.append(.budgetsOutOfOrder) }
+    problems += bootstrapProblems
+    return problems
+  }
+
+  private var bootstrapProblems: [Problem] {
+    guard !bootstrapRelays.isEmpty else { return [.noBootstrapRelays] }
+    var problems: [Problem] = []
+    if bootstrapRelays.count > Self.maximumBootstrapRelays { problems.append(.tooManyBootstrapRelays) }
+    var seen: Set<RelayURL> = []
+    var relays: [RelayURL] = []
+    for text in bootstrapRelays {
+      guard let relay = RouteDiscovery.usableRelay(text) else {
+        problems.append(.unusableRelay(text))
+        continue
+      }
+      if seen.insert(relay).inserted {
+        relays.append(relay)
+      } else {
+        problems.append(.duplicateRelay(text))
+      }
+    }
+    if !relays.isEmpty, relays.allSatisfy(Self.isJapanese) { problems.append(.noNonJapaneseRelay) }
+    return problems
+  }
+
+  /// Japanese relays the defaults name.
+  static let knownJapaneseHosts: Set<String> = ["yabu.me", "relay-jp.nostr.wirednet.jp", "r.kojira.io"]
+
+  /// Best effort, since the app cannot tell where a relay runs: the Japanese default relays, a `.jp` domain, or a host
+  /// with a `jp` label (`jp`, `jp-…`, `…-jp`) count as Japanese; any other relay counts as non-Japanese.
+  public static func isJapanese(_ relay: RelayURL) -> Bool {
+    guard let host = URLComponents(string: relay.string)?.host?.lowercased() else { return false }
+    if knownJapaneseHosts.contains(host) || host.hasSuffix(".jp") { return true }
+    return host.split(separator: ".").contains { $0 == "jp" || $0.hasPrefix("jp-") || $0.hasSuffix("-jp") }
+  }
+
+  // MARK: - What the sync runs with
+
+  /// The bootstrap relays, normalised, each once (unusable entries left out).
+  public var bootstrap: [RelayURL] {
+    var seen: Set<RelayURL> = []
+    return bootstrapRelays.compactMap(RouteDiscovery.usableRelay).filter { seen.insert($0).inserted }
+  }
+
+  /// The sync machine's configuration under these settings.
+  public var syncConfig: SyncConfig {
+    var config = SyncConfig()
+    config.budget.relays = outboxBudget
+    config.budget.mobileData = mobileDataBudget
+    config.budget.redundancy = redundancy
+    config.budget.resume = resumeBudget
+    config.budget.socketCap = socketCap
+    config.resumeGroups = resumeGroups
+    config.resumeTimeLimit = .seconds(Int64(resumeTimeLimitSeconds))
+    config.gapTimeLimit = .seconds(Int64(gapTimeLimitSeconds))
+    config.mobileData = mobileData
+    config.mode = mode == .outbox ? .outbox : .ownRelays
+    return config
+  }
+
+  // MARK: - Coding
+
+  private enum Key: String, CodingKey {
+    case outboxBudget, mobileDataBudget, redundancy, resumeBudget, socketCap, resumeGroups, resumeTimeLimitSeconds
+    case gapTimeLimitSeconds, mobileData, mode, bootstrapRelays
+  }
+
+  /// A missing field takes its default.
+  public init(from decoder: any Decoder) throws {
+    self.init()
+    let container = try decoder.container(keyedBy: Key.self)
+    func read<T: Decodable>(_ key: Key, into value: inout T) throws {
+      if let decoded = try container.decodeIfPresent(T.self, forKey: key) { value = decoded }
+    }
+    try read(.outboxBudget, into: &outboxBudget)
+    try read(.mobileDataBudget, into: &mobileDataBudget)
+    try read(.redundancy, into: &redundancy)
+    try read(.resumeBudget, into: &resumeBudget)
+    try read(.socketCap, into: &socketCap)
+    try read(.resumeGroups, into: &resumeGroups)
+    try read(.resumeTimeLimitSeconds, into: &resumeTimeLimitSeconds)
+    try read(.gapTimeLimitSeconds, into: &gapTimeLimitSeconds)
+    try read(.mobileData, into: &mobileData)
+    try read(.mode, into: &mode)
+    try read(.bootstrapRelays, into: &bootstrapRelays)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: Key.self)
+    try container.encode(outboxBudget, forKey: .outboxBudget)
+    try container.encode(mobileDataBudget, forKey: .mobileDataBudget)
+    try container.encode(redundancy, forKey: .redundancy)
+    try container.encode(resumeBudget, forKey: .resumeBudget)
+    try container.encode(socketCap, forKey: .socketCap)
+    try container.encode(resumeGroups, forKey: .resumeGroups)
+    try container.encode(resumeTimeLimitSeconds, forKey: .resumeTimeLimitSeconds)
+    try container.encode(gapTimeLimitSeconds, forKey: .gapTimeLimitSeconds)
+    try container.encode(mobileData, forKey: .mobileData)
+    try container.encode(mode, forKey: .mode)
+    try container.encode(bootstrapRelays, forKey: .bootstrapRelays)
+  }
+}
+
+/// Settings that failed validation; nothing was saved.
+public struct InvalidSyncSettings: Error, Hashable, Sendable {
+  public let problems: [SyncSettings.Problem]
+}
+
+extension GRDBStore {
+  /// The account's sync settings: the saved ones, or the defaults when none were saved.
+  public func syncSettings(account: PublicKey) throws -> SyncSettings {
+    guard let data = try accountSettings(name: SyncSettings.storeName, account: account) else { return SyncSettings() }
+    return try JSONDecoder().decode(SyncSettings.self, from: data)
+  }
+
+  /// Saves the account's sync settings after validating them.
+  public func save(_ settings: SyncSettings, account: PublicKey) throws {
+    let problems = settings.problems
+    guard problems.isEmpty else { throw InvalidSyncSettings(problems: problems) }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    try saveAccountSettings(try encoder.encode(settings), name: SyncSettings.storeName, account: account)
+  }
+}
