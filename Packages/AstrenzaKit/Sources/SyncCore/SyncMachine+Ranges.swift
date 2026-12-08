@@ -82,7 +82,7 @@ extension SyncMachine {
       held.append(plan)
       return
     }
-    let status = relays[relay]?.status
+    let status = statuses[relay]
     let limits = status?.limits ?? EffectiveLimits(information: RelayInformation(), learned: LearnedLimits())
     let filter = Filter(authors: plan.authors, kinds: config.kinds, since: plan.since)
     let pager = RangePager(
@@ -208,7 +208,7 @@ extension SyncMachine {
     case .page(let rangeID, let piece):
       let events = pageEvents.removeValue(forKey: id) ?? []
       ranges[rangeID]?.outstanding[id] = nil
-      if let limits = relays[relay]?.status?.limits { run(rangeID, feeding: .limits(limits), &output) }
+      if let limits = statuses[relay]?.limits { run(rangeID, feeding: .limits(limits), &output) }
       run(rangeID, feeding: .page(piece: piece, events, outcome), &output)
     case nil: return
     }

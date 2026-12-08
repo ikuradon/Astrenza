@@ -71,6 +71,7 @@ public enum StoreConformance {
       Case(name: "filter shapes are recorded per relay", run: filterShapes),
       Case(name: "completed intervals merge per relay and shape", run: completedIntervals),
       Case(name: "coverage is kept per account", run: coveragePerAccount),
+      Case(name: "filter shapes compare tag values by their bytes", run: filterShapeBytes),
     ]
   }
 
@@ -189,5 +190,22 @@ public enum StoreConformance {
       try store.completedIntervals(relay: relayA, shape: shape, account: otherAccount).isEmpty, "coverage per account")
     try check(
       try store.completedIntervals(relay: relayA, shape: shape, account: account) == [100...200], "own coverage")
+  }
+
+  /// A shape's tag values compare by their bytes, as `Filter.matches` and relays compare them (decision 0002, M2b-4
+  /// review): "café" precomposed and decomposed make two shapes, each with its own coverage.
+  private static func filterShapeBytes(_ store: inout any SyncStore) throws {
+    let composed = Filter(authors: [author.publicKey], kinds: [1], tagValues: ["t": ["caf\u{E9}"]]).shape
+    let decomposed = Filter(authors: [author.publicKey], kinds: [1], tagValues: ["t": ["cafe\u{301}"]]).shape
+    try check(composed != decomposed, "two shapes")
+    try store.recordFilterShape(composed, relay: relayA, account: account)
+    try store.recordFilterShape(decomposed, relay: relayA, account: account)
+    try check(try store.filterShapes(relay: relayA, account: account) == [composed, decomposed], "both recorded")
+    try store.recordCompleted(
+      CoverageInterval(relay: relayA, shape: composed, since: 100, until: 200), account: account)
+    try check(
+      try store.completedIntervals(relay: relayA, shape: decomposed, account: account).isEmpty, "coverage per shape")
+    try check(
+      try store.completedIntervals(relay: relayA, shape: composed, account: account) == [100...200], "own coverage")
   }
 }

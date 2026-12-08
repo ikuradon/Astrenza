@@ -173,13 +173,11 @@ public enum SyncReport: Hashable, Sendable {
 /// One relay of the plan.
 public struct RelaySync: Hashable, Sendable {
   public internal(set) var authors: [PublicKey]
-  public internal(set) var status: RelayStatus?
   public internal(set) var live: RequestID?
   public internal(set) var liveSince: Int64?
   /// The live stream was cancelled when the connection went away: it is sent again, with a new `since`, when it
   /// returns.
   var liveWanted = false
-  var everOpen = false
 
   init(authors: [PublicKey]) {
     self.authors = authors
