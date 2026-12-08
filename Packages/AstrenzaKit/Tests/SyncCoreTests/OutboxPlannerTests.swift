@@ -1,0 +1,183 @@
+import AstrenzaCore
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import Testing
+
+@testable import SyncCore
+
+/// The outbox planner (decision 0002, S1, R8/R9): greedy set cover with redundancy under the budget and the socket cap,
+/// own read relays, own-relays mode, the resume order and the share covered. Synthetic keys and example hosts (R12).
+struct OutboxPlannerTests {
+  static let authors = (0..<40).map { TestSigner(label: "planner-author-\($0)").publicKey }
+  static func relay(_ index: Int) -> RelayURL { RelayURL("wss://planner.example/\(index)") }
+
+  static func routes(_ table: [Int: [Int]]) -> [PublicKey: AuthorRoute] {
+    var routes: [PublicKey: AuthorRoute] = [:]
+    for (author, relays) in table {
+      routes[authors[author]] = AuthorRoute(author: authors[author], relays: relays.map(relay), source: .relayList)
+    }
+    return routes
+  }
+
+  @Test func eachAuthorGetsTwoRelaysWhenTheBudgetAllows() {
+    let table = [0: [0, 1, 2], 1: [1, 2], 2: [2, 3], 3: [4]]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(follows: Array(Self.authors[0..<4]), routes: Self.routes(table), budget: 10))
+    for (author, relays) in table {
+      #expect(plan.relaysByAuthor[Self.authors[author]]?.count == min(2, relays.count), "author \(author)")
+    }
+    #expect(plan.unrouted.isEmpty)
+    #expect(plan.coveredShare == 1)
+    // Relay 2 brings three authors their first relay: it is chosen first.
+    #expect(plan.relays.first == Self.relay(2))
+    for (relay, authors) in plan.authorsByRelay {
+      #expect(authors.allSatisfy { plan.relaysByAuthor[$0]?.contains(relay) == true })
+    }
+  }
+
+  @Test func aTightBudgetLeavesAuthorsOutsideItAndCountsTheShare() {
+    let table = [0: [0], 1: [0], 2: [1], 3: [2], 4: [3, 4]]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(follows: Array(Self.authors[0..<5]), routes: Self.routes(table), budget: 2))
+    #expect(plan.relays == [Self.relay(0), Self.relay(1)])
+    #expect(plan.unrouted == [Self.authors[3]: .outsideBudget, Self.authors[4]: .outsideBudget])
+    #expect(plan.covered == 3)
+    #expect(plan.coveredShare == 0.6)
+  }
+
+  @Test func reasonsForAuthorsWithoutARelay() {
+    var routes = Self.routes([0: [0], 1: [1, 2]])
+    routes[Self.authors[2]] = AuthorRoute(author: Self.authors[2], relays: [], source: .bootstrap)
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<4]), routes: routes, cannotServe: [Self.relay(1), Self.relay(2)], budget: 5))
+    #expect(
+      plan.unrouted == [Self.authors[1]: .cannotServe, Self.authors[2]: .noRoute, Self.authors[3]: .noRoute])
+    #expect(plan.relays == [Self.relay(0)])
+  }
+
+  @Test func ownReadRelaysComeFirstAndCountTowardTheBudget() {
+    let table = [0: [0, 9], 1: [1], 2: [2]]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<3]), routes: Self.routes(table), ownReadRelays: [Self.relay(9), Self.relay(8)],
+        budget: 3))
+    // The own relays come first (by URL); the last slot brings author 1 its first relay, not author 0 a second one.
+    #expect(plan.relays == [Self.relay(8), Self.relay(9), Self.relay(1)])
+    #expect(plan.authorsByRelay[Self.relay(8)] == [])
+    #expect(plan.relaysByAuthor[Self.authors[0]] == [Self.relay(9)])
+    #expect(plan.unrouted == [Self.authors[2]: .outsideBudget])
+  }
+
+  @Test func theSocketCapCountsSocketsHeldForDiscovery() {
+    let table = [0: [0], 1: [1], 2: [2], 3: [3]]
+    let reserved: Set<RelayURL> = [Self.relay(3), Self.relay(7)]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Self.authors[0..<4]), routes: Self.routes(table), budget: 10, socketCap: 3,
+        reservedSockets: reserved))
+    // One new socket fits beside the two held; relay 3 is held already and costs none.
+    #expect(Set(plan.relays) == [Self.relay(0), Self.relay(3)])
+    #expect(Set(plan.relays).union(reserved).count <= 3)
+  }
+
+  @Test func ownRelaysModeReadsEveryFollowFromTheOwnReadRelays() {
+    let table = [0: [0, 9], 1: [1], 2: [8]]
+    let request = OutboxRequest(
+      follows: Array(Self.authors[0..<3]), routes: Self.routes(table), ownReadRelays: [Self.relay(9), Self.relay(8)],
+      budget: 20, mode: .ownRelays)
+    let plan = OutboxPlanner.plan(request)
+    #expect(plan.relays == [Self.relay(8), Self.relay(9)])
+    #expect(plan.authorsByRelay[Self.relay(9)] == Array(Self.authors[0..<3]).sorted())
+    #expect(plan.unrouted == [Self.authors[1]: .outsideMode])
+    var noOwn = request
+    noOwn.ownReadRelays = []
+    let empty = OutboxPlanner.plan(noOwn)
+    #expect(empty.relays.isEmpty && empty.unrouted.count == 3 && empty.coveredShare == 0)
+  }
+
+  @Test func mobileDataModeLowersTheBudget() {
+    let table = Dictionary(uniqueKeysWithValues: (0..<30).map { ($0, [$0]) })
+    let request = OutboxRequest(
+      follows: Array(Self.authors[0..<30]), routes: Self.routes(table), budget: OutboxBudget(), mobileData: true)
+    #expect(request.budget == 8)
+    #expect(OutboxPlanner.plan(request).relays.count == 8)
+    #expect(
+      OutboxPlanner.plan(
+        OutboxRequest(
+          follows: Array(Self.authors[0..<30]), routes: Self.routes(table), budget: OutboxBudget())
+      ).relays.count == 20)
+  }
+
+  @Test(arguments: Array(UInt64(1)...20))
+  func thePlanIgnoresInputOrder(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    let request = Self.randomRequest(&random)
+    var shuffled = request
+    shuffled.follows = request.follows.shuffled(using: &random)
+    shuffled.routes = request.routes.mapValues { route in
+      AuthorRoute(author: route.author, relays: route.relays.shuffled(using: &random), source: route.source)
+    }
+    shuffled.ownReadRelays = request.ownReadRelays.shuffled(using: &random)
+    let plan = OutboxPlanner.plan(request)
+    let other = OutboxPlanner.plan(shuffled)
+    #expect(OutboxPlanner.plan(request) == plan, "seed \(seed): not repeatable")
+    #expect(other.relaysByAuthor == plan.relaysByAuthor, "seed \(seed)")
+    #expect(other.unrouted == plan.unrouted, "seed \(seed)")
+    #expect(Set(other.relays) == Set(plan.relays), "seed \(seed)")
+  }
+
+  /// Property (seeds 1-20, tight budgets): no author is read from more relays than the redundancy, every assignment is
+  /// one of the author's usable route relays, the budget and the socket cap hold, and the reasons and share agree.
+  @Test(arguments: Array(UInt64(1)...20))
+  func noAuthorHasMoreThanTheRedundancyUnderATightBudget(seed: UInt64) {
+    var random = SeededRandom(seed: seed)
+    let request = Self.randomRequest(&random)
+    let plan = OutboxPlanner.plan(request)
+    #expect(plan.relays.count <= request.budget, "seed \(seed)")
+    #expect(
+      Set(plan.relays).union(request.reservedSockets).count <= max(request.socketCap, request.reservedSockets.count))
+    for author in request.follows {
+      let assigned = plan.relaysByAuthor[author] ?? []
+      #expect(assigned.count <= request.redundancy, "seed \(seed): \(assigned.count) relays")
+      let usable = (request.routes[author]?.relays ?? []).filter { !request.cannotServe.contains($0) }
+      #expect(assigned.allSatisfy(usable.contains), "seed \(seed): a relay outside the route")
+      #expect(assigned.isEmpty == (plan.unrouted[author] != nil), "seed \(seed)")
+      if assigned.count < min(request.redundancy, usable.count) {
+        // An author short of its redundancy has no usable relay left that the plan could still take.
+        #expect(
+          plan.relays.count == request.budget || !usable.contains { !plan.relays.contains($0) }
+            || Set(plan.relays).union(request.reservedSockets).count >= request.socketCap, "seed \(seed)")
+      }
+    }
+    #expect(plan.covered == request.follows.count - plan.unrouted.count)
+  }
+
+  @Test func burstOrderReachesTheMostAuthorsFirst() {
+    let table = [0: [0, 1], 1: [1, 2], 2: [2, 3], 3: [3], 4: [0]]
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(follows: Array(Self.authors[0..<5]), routes: Self.routes(table), budget: 10))
+    let order = OutboxPlanner.burstOrder(plan, budget: 2)
+    #expect(Set(order) == Set(plan.relays) && order.count == plan.relays.count)
+    let firstWave = Set(order.prefix(2).flatMap { plan.authorsByRelay[$0] ?? [] })
+    #expect(firstWave.count == 4)
+  }
+
+  static func randomRequest(_ random: inout SeededRandom) -> OutboxRequest {
+    let relayCount = Int(random.int64(in: 5...30))
+    var routes: [PublicKey: AuthorRoute] = [:]
+    for author in authors {
+      let count = Int(random.int64(in: 0...6))
+      let relays = (0..<count).map { _ in relay(Int(random.int64(in: 0...Int64(relayCount - 1)))) }
+      routes[author] = AuthorRoute(author: author, relays: RouteDiscovery.unique(relays), source: .relayList)
+    }
+    let cannotServe = Set((0..<relayCount).filter { _ in random.int64(in: 0...9) == 0 }.map(relay))
+    let own = (0..<Int(random.int64(in: 0...3))).map { _ in relay(Int(random.int64(in: 0...Int64(relayCount - 1)))) }
+    let reserved = Set((0..<Int(random.int64(in: 0...3))).map { relay(100 + $0) })
+    return OutboxRequest(
+      follows: authors, routes: routes, ownReadRelays: RouteDiscovery.unique(own), cannotServe: cannotServe,
+      budget: Int(random.int64(in: 1...8)), redundancy: Int(random.int64(in: 1...3)),
+      socketCap: Int(random.int64(in: 3...12)), reservedSockets: reserved)
+  }
+}
