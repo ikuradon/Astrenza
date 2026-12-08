@@ -148,6 +148,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     the store grows in real use.
   - M2b-6b: measure the home query (about 300 authors, kinds [1,6], LIMIT 100: the author index plus a temporary B-tree
     for the ORDER BY) before the first-frame work, and add an index if needed.
+  - M2b-5/M2b-6b: `FilterShape` (M2b-5) and `EventCoordinate` (M2b-6b) still compare strings by canonical
+    equivalence; compare bytes like `Filter.matches` and the addressable key.
+  - M2b-5: a stored coverage shape the store cannot decode is reported by `evict`; surface it in relay diagnostics.
 - M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
 - M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed). Done in M2b-6a: rows by a muted author are dimmed when they are inserted (`MomentumInsertHoldTests.muteWhileAnInsertIsHeldDimsTheHeldRows`).
@@ -159,7 +162,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M2b-6b: `TimelineSource` carries real author identities (pubkeys) for the pill avatars and a diagnostics id that is not the synthetic seed; `refresh()` gets a "still refreshing" signal so a real fetch keeps the control spinning; the R11 and hold owner is extracted from the `TimelineStore` extensions so a real source reuses it instead of copying it (leader decision 2026-12-08, M2b-6a review).
 - M2b-6b: a deletion of a post that is still inside a waiting late insert removes it from that insert's payload instead of being dropped (with real identities, a kind 5 can follow its kind 1 from a slower relay).
 - M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only.
-- Before the M2b-6b gate (tooling): a late pan begin becomes a capped inconclusive interaction. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run above one. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed.
+- Proposed for the gate tooling, not adopted until the owner approves it (until then a failed `gate-local` run stays a failure and needs a clean full re-run): a late pan begin becomes a capped inconclusive interaction. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run above one. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed.
 
 ### Not adopted
 
