@@ -48,6 +48,10 @@ def render_with_late_pans(reports, steps=(("candidate", 0), ("strict", 0)), logs
             log_directory=logs, rejudge=fixtures.report_module.swift_rejudge(fixtures.rejudge_path()))
 
 
+def pan_index_of(attempt):
+    return fixtures.pan_index(attempt)
+
+
 class GateSummaryTests(unittest.TestCase):
     def test_green_run(self):
         text = render(fixtures.green())
@@ -62,8 +66,8 @@ class GateSummaryTests(unittest.TestCase):
         self.assertTrue(text.rstrip().endswith("None."))
 
     def test_one_late_pan_begin_is_listed(self):
-        text, count = render_with_late_pans(fixtures.with_late_pan(fixtures.green()))
-        self.assertEqual(count, 1)
+        text, failed = render_with_late_pans(fixtures.with_late_pan(fixtures.green()))
+        self.assertFalse(failed)
         self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
         self.assertIn("Late pan begins (inconclusive, max 1): 1\n"
                       "- candidate: seed 1 step 6 [drag] attempt 1/2: pan began 7 frames late\n", text)
@@ -72,12 +76,39 @@ class GateSummaryTests(unittest.TestCase):
     def test_a_second_late_pan_begin_in_another_step_fails_the_run(self):
         """One in the candidate run (strict passes) and one the probe test's report states."""
         probe_test = fixtures.with_late_pan(fixtures.green())[0]
-        text, count = render_with_late_pans(fixtures.with_late_pan(fixtures.green()), others=[probe_test])
-        self.assertEqual(count, 2)
+        text, failed = render_with_late_pans(fixtures.with_late_pan(fixtures.green()), others=[probe_test])
+        self.assertTrue(failed)
         self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
         self.assertIn("Late pan begins (inconclusive, max 1): 2", text)
         self.assertIn("- uitest-static-0.json: seed 1 step 6 [drag] attempt 1/2: pan began 7 frames late", text)
         self.assertIn("- **FAIL**: more than 1 late pan begin in the run", text)
+
+    def test_probe_report_late_pans_are_re_derived(self):
+        """Finding 7 (gatepan-r1): the probe tests' late pans meet the same rules, or the run fails."""
+        def logged(attempt, seed):
+            seed["appliedMutations"].append({"batch": 7, "frame": attempt["samples"][2]["frame"], "step": 6,
+                                             "sample": 2, "inserted": [], "removed": [], "heightChanges": {},
+                                             "scroll": 0, "requests": []})
+        probe_test = fixtures.with_late_pan(fixtures.green(), change=logged)[0]
+        text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
+        self.assertTrue(failed)
+        self.assertIn("- **FAIL**: uitest-static-0.json: seed 1 step 6 [drag] attempt 1/2: late pan begin (7 frames) "
+                      "does not qualify: the workload log applied batches [7]", text)
+        def stripped(attempt, _):
+            attempt.pop("samples")
+        probe_test = fixtures.with_late_pan(fixtures.green(), change=stripped)[0]
+        text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
+        self.assertTrue(failed)
+        self.assertIn("- **FAIL**: uitest-static-0.json: seed 1 step 6 [drag] attempt 1/2: states a late pan begin, "
+                      "but its dump shows none", text)
+        # A fault-matrix failure shaped like a late pan that no one states is that test's failure, not a late pan.
+        def failure(attempt, _):
+            attempt["inconclusive"] = []
+            attempt["samples"][pan_index_of(attempt) - 2]["batchApplied"] = True
+        probe_test = fixtures.with_late_pan(fixtures.green(), change=failure)[0]
+        text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
+        self.assertFalse(failed, text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 0", text)
 
     def test_main_exits_non_zero_above_the_cap(self):
         with tempfile.TemporaryDirectory() as candidate, tempfile.TemporaryDirectory() as other:

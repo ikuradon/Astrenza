@@ -184,6 +184,22 @@ struct LatePanBeginTests {
       ])
   }
 
+  /// Finding 5 (gatepan-r1): another inconclusive reason (here a row height change after the pan outside every
+  /// mutation window) leaves part of the phase unjudged: the failure stays.
+  @Test func otherInconclusiveReasonFails() {
+    let pan = Self.panIndex
+    let result = Self.drag { samples in
+      for at in (pan + 5)..<samples.count {
+        let index = samples[at].rows.count - 2  // a row already on screen in the sample before
+        let row = samples[at].rows[index]
+        samples[at].rows[index] = RowObservation(
+          rowID: row.rowID, minY: row.minY, height: row.height + 4, order: row.order, visible: row.visible)
+      }
+    }
+    Self.expectFailure(result, "unattributed height change after the pan")
+    #expect(result.inconclusiveReasons.contains(.unattributedHeightChange), "\(result.failures) \(result.inconclusive)")
+  }
+
   @Test func touchesNotDeliveredFails() {
     let pan = Self.panIndex
     Self.expectFailure(Self.drag { samples in samples[pan - 2].touching = false }, "not touching")

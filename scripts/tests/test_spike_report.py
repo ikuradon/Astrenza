@@ -1121,11 +1121,40 @@ class LatePanBeginTests(unittest.TestCase):
                 entry["rows"] = copy.deepcopy(first["rows"])
         self.assert_not_qualifying(still, "the content never followed after the pan began")
 
-    def test_reported_late_pans(self):
+    def test_other_inconclusive_reason_fails(self):
+        """Finding 5 (gatepan-r1): a row height change after the pan, outside every mutation window."""
+        def resized_later(attempt, _):
+            for entry in attempt["samples"][pan_index(attempt) + 5:]:
+                entry["rows"][-1]["height"] += 4
+        self.assert_not_qualifying(resized_later, "judged again: failed")
+
+    def test_earlier_attempt_missing_or_unjudgeable_fails(self):
+        """Finding 6 (gatepan-r1): an earlier drag or fling attempt that cannot be judged again is a problem."""
+        def stripped(attempt, _):
+            attempt.pop("samples")
+        found, events = details(with_late_pan(green(), change=stripped))
+        self.assertEqual(events, [])
+        self.assertIn("seed 1 step 6 [drag] attempt 1 judged again from its samples: unjudgeable no dumped samples",
+                      found)
+        def no_input(attempt, _):
+            attempt.pop("judgeInput")
+        found, _ = details(with_late_pan(green(), change=no_input))
+        self.assertIn("seed 1 step 6 [drag] attempt 1 judged again from its samples: unjudgeable no judge input", found)
+        # A re-judge that leaves an earlier attempt out.
+        real = report_module.swift_rejudge(rejudge_path())
+        def dropping(report):
+            return [verdict for verdict in real(report) if verdict.get("attempt") is None]
+        found, _ = report_module.strict_candidate_details(IMPL, SEEDS, with_late_pan(green()), dropping)
+        self.assertIn("seed 1 step 6 [drag] attempt 1 was not judged again", found)
+
+    def test_probe_test_late_pans_are_re_derived(self):
         report = with_late_pan(green())[0]
-        self.assertEqual(report_module.reported_late_pans(report),
-                         [{"seed": 1, "step": 6, "kind": "drag", "attempt": 1, "attempts": 2,
-                           "delay": LATE_PAN_DELAY}])
+        events, found = report_module.probe_test_late_pans(report, report_module.swift_rejudge(rejudge_path()))
+        self.assertEqual((events, found), ([{"seed": 1, "step": 6, "kind": "drag", "attempt": 1, "attempts": 2,
+                                             "delay": LATE_PAN_DELAY}], []))
+        events, found = report_module.probe_test_late_pans(report, None)
+        self.assertEqual(events, [])
+        self.assertTrue(any("not judged again" in problem for problem in found), found)
 
 
 if __name__ == "__main__":

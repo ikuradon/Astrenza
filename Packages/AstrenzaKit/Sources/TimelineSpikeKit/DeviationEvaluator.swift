@@ -79,11 +79,13 @@ public struct DeviationEvaluator: Sendable {
   }
 
   /// Drag and fling, after the judgement: a fling keeps the earlier rule's failures; then a
-  /// content-did-not-follow failure that is the only failure of the phase, and whose late pan begin qualifies
-  /// (`LatePanBegin`), is inconclusive instead (`latePanBegin`).
+  /// content-did-not-follow failure that is the only failure of the phase, in a phase judged in full (no
+  /// inconclusive reason), whose late pan begin qualifies (`LatePanBegin`), is inconclusive instead
+  /// (`latePanBegin`).
   private func finishInteraction(_ context: inout PhaseContext, seed: UInt64) {
     if context.phase.kind == .fling && judgesPostChangeWindows { keepEarlierRuleFailures(&context, seed: seed) }
     guard context.failures.count == 1, context.failures[0].reason == .contentDidNotFollowFinger,
+      context.inconclusive.isEmpty,
       let delay = LatePanBegin.qualifyingDelay(context.phase, windows: context.windows)
     else { return }
     let failure = context.failures.removeFirst()

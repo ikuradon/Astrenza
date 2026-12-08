@@ -649,9 +649,14 @@ def check_rejudged(probe, rejudge, problems):
                                 f"{verdict.get('problem') or ''} {reasons[:2]}".rstrip())
             for index, _ in enumerate(phase.get("attempts") or []):
                 earlier = judged.get((seed.get("seed"), phase.get("stepIndex"), index))
-                if earlier is not None and earlier.get("verdict") == "failed":
+                if earlier is None:
+                    problems.append(f"{step} attempt {index + 1} was not judged again")
+                elif earlier.get("verdict") == "failed":
                     problems.append(f"{step} attempt {index + 1} judged again from its samples: failed "
                                     f"{(earlier.get('failures') or [])[:2]} (a failure is never repeated)")
+                elif earlier.get("verdict") not in ("passed", "inconclusive"):
+                    problems.append(f"{step} attempt {index + 1} judged again from its samples: "
+                                    f"{earlier.get('verdict')} {earlier.get('problem') or ''}".rstrip())
     return judged
 
 
@@ -785,11 +790,22 @@ def late_pan(attempt, applied_log):
     return delay, reasons
 
 
-def late_pan_events(probe, judged):
+def stated_late_pan(attempt):
+    """The pan delay an attempt's report states (`latePanBegin(delayFrames: N)` among its inconclusive reasons)."""
+    for reason in attempt.get("inconclusive") or []:
+        match = LATE_PAN_PATTERN.search(str(reason))
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def late_pan_events(probe, judged, stated_only=False):
     """The qualifying late pan begins of the probe report's drags and flings (every attempt), and the problems:
-    a late pan begin that does not qualify, one the re-judge (`judged`, from `check_rejudged`) and the dump
-    disagree on, and more than LATE_PAN_CAP in the run. Events are dicts: seed, step, kind, attempt (1-based),
-    attempts (of the step), delay (frames)."""
+    a late pan begin that does not qualify, one the re-judge (`judged`, from `check_rejudged`), the report and the
+    dump disagree on, and more than LATE_PAN_CAP in the report. Events are dicts: seed, step, kind, attempt
+    (1-based), attempts (of the step), delay (frames). `stated_only` (the probe tests' reports, whose failures
+    belong to those tests): only the attempts the report or the re-judge states as late pan begins are
+    re-derived."""
     events, problems = [], []
     for seed in probe.get("seeds", []):
         for phase in seed.get("phases", []):
@@ -802,10 +818,15 @@ def late_pan_events(probe, judged):
                          f"{number_}/{len(attempts)}")
                 verdict = (judged or {}).get((seed.get("seed"), phase.get("stepIndex"), index))
                 judged_delay = (verdict or {}).get("latePanBeginFrames")
+                stated = stated_late_pan(attempt)
                 found = late_pan(attempt, seed.get("appliedMutations"))
                 if found is None:
                     if judged_delay is not None:
                         problems.append(f"{label}: judged a late pan begin, but its dump shows none")
+                    if stated is not None:
+                        problems.append(f"{label}: states a late pan begin, but its dump shows none")
+                    continue
+                if stated_only and stated is None and judged_delay is None:
                     continue
                 delay, reasons = found
                 if verdict is None:
@@ -813,6 +834,11 @@ def late_pan_events(probe, judged):
                 elif verdict.get("failures") or judged_delay != delay:
                     reasons.append(f"judged again: {verdict.get('verdict')}, pan delay {judged_delay} "
                                    f"{(verdict.get('failures') or [])[:2]}")
+                elif any("latePanBegin" not in str(reason) for reason in verdict.get("inconclusive") or []):
+                    reasons.append(f"judged again with another inconclusive reason "
+                                   f"{[r for r in verdict['inconclusive'] if 'latePanBegin' not in str(r)][:2]}")
+                if stated is not None and stated != delay:
+                    reasons.append(f"the report states a pan delay of {stated} frames")
                 if reasons:
                     problems.append(f"{label}: late pan begin ({delay} frames) does not qualify: "
                                     f"{'; '.join(reasons)}")
@@ -830,22 +856,17 @@ def describe_late_pan(event):
             f"{event['attempts']}: pan began {event['delay']} frames late")
 
 
-def reported_late_pans(report):
-    """Late pan begins a report states (its phases' and attempts' inconclusive reasons), for reports the strict
-    checker does not re-derive (the probe tests' and the soak's): (seed, step, kind, attempt, delay)."""
-    found = []
-    for seed in report.get("seeds", []):
-        for phase in seed.get("phases", []):
-            attempts = list(phase.get("attempts") or []) + [phase]
-            for number_, attempt in enumerate(attempts, start=1):
-                for reason in attempt.get("inconclusive") or []:
-                    match = LATE_PAN_PATTERN.search(str(reason))
-                    if match:
-                        found.append({"seed": seed.get("seed"), "step": phase.get("stepIndex"),
-                                      "kind": phase.get("kind"), "attempt": number_, "attempts": len(attempts),
-                                      "delay": int(match.group(1))})
-                        break
-    return found
+def probe_test_late_pans(report, rejudge):
+    """The late pan begins of a report the strict candidate checker does not read (the probe tests'), re-derived
+    with the same rules (`late_pan_events`, `stated_only`): (events, problems). A late pan begin the report or the
+    re-judge states that cannot be re-derived, or that does not qualify, is a problem (one the re-judge could not
+    see is "not judged again")."""
+    if not any(phase.get("kind") in ("drag", "fling") for seed in report.get("seeds", [])
+               for phase in seed.get("phases", [])):
+        return [], []
+    # The probe tests judge their own verdicts; only the re-judge's verdicts are used here.
+    judged = check_rejudged(report, rejudge, []) if rejudge is not None else None
+    return late_pan_events(report, judged, stated_only=True)
 
 
 def check_restore(report, implementation, problems, saved=None):

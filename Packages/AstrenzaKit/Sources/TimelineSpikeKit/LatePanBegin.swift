@@ -6,7 +6,9 @@ import Foundation
 /// The simulator sometimes begins the list's pan gesture recognizer several frames after the finger passed the
 /// pan hysteresis, with the content still meanwhile; the judge then reports `contentDidNotFollowFinger`. Such
 /// an attempt is inconclusive instead (`ProbeFailureReason.latePanBegin`, repeated like any inconclusive
-/// interaction) only when everything between the touch-down and the pan begin rules out an app cause:
+/// interaction) only when the conditions below hold. They show that nothing in the app changed and that frames
+/// were on time between the touch-down and the pan begin; they cannot prove that UIKit caused the delay (an app
+/// gesture conflict looks the same), which is why the gate allows one per run:
 /// - the touches reached the app: every sample before the pan has the passive window recognizer's finger
 ///   position, taken while touching, and the touch-down position is recorded;
 /// - frames were on time: contiguous frame identities from the commit before the touch-down (the update right

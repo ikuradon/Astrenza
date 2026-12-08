@@ -6,8 +6,9 @@ late UIKit pan begins.
 
 The strict verdict is computed here with the strict checker itself (`spike-report.py --strict-candidate`)
 from the candidate gate's reports, so the summary cannot disagree with it. Late pan begins (decision 0002, gate
-tooling) are the candidate's qualifying ones as the strict checker re-derives them, plus those the other reports
-(probe tests, soak) state; more than one in the run fails it: the summary says so and exits 1."""
+tooling) are the candidate's qualifying ones as the strict checker re-derives them, plus those the probe tests'
+reports state, re-derived from their dumps with the same rules; more than one in the run, or one of the probe
+tests' that does not qualify, fails it: the summary says so and exits 1."""
 import argparse
 import glob
 import importlib.util
@@ -145,19 +146,25 @@ def read_steps(path):
     return steps
 
 
-def late_pan_rows(candidate_events, report_directories):
-    """The run's late pan begins: the candidate's (re-derived by the strict checker) and those the other reports
-    state. Returns (lines, count)."""
+def late_pan_rows(candidate_events, report_directories, rejudge):
+    """The run's late pan begins: the candidate's (re-derived by the strict checker) and the other reports' (the
+    probe tests'), re-derived with the same rules (`spike_report.probe_test_late_pans`). Returns (lines, failed):
+    failed when more than the cap occur or another report's late pan begin does not qualify or cannot be
+    re-derived."""
     events = [("candidate", event) for event in candidate_events]
+    problems = []
     for directory in report_directories:
         for name, report in load_reports(directory).items():
-            events += [(name, event) for event in spike_report.reported_late_pans(report)]
+            found, issues = spike_report.probe_test_late_pans(report, rejudge)
+            events += [(name, event) for event in found]
+            problems += [f"{name}: {issue}" for issue in issues]
     cap = spike_report.LATE_PAN_CAP
     lines = [f"Late pan begins (inconclusive, max {cap}): {len(events)}"]
     lines += [f"- {source}: {spike_report.describe_late_pan(event)}" for source, event in events]
+    lines += [f"- **FAIL**: {problem}" for problem in problems]
     if len(events) > cap:
         lines.append(f"- **FAIL**: more than {cap} late pan begin in the run")
-    return lines, len(events)
+    return lines, len(events) > cap or bool(problems)
 
 
 def summary(implementation, seeds_text, candidate_directory, commit, device, steps, report_directories=(),
@@ -169,7 +176,7 @@ def summary(implementation, seeds_text, candidate_directory, commit, device, ste
 
 def summary_and_late_pans(implementation, seeds_text, candidate_directory, commit, device, steps,
                           report_directories=(), log_directory=None, rejudge=None):
-    """The summary and the run's number of late pan begins (`late_pan_rows`)."""
+    """The summary and whether the run's late pan begins fail it (`late_pan_rows`)."""
     seeds = spike_report.seed_list(seeds_text)
     reports = load_reports(candidate_directory)
     probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
@@ -198,14 +205,14 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
         hitch = sum(interactions(seed)[1] for seed in probe.get("seeds", []))
         lines += ["", f"Repeated interaction attempts: {repeated} (hitch-window retries: {hitch}). "
                   f"{spike_report.describe_stalls(spike_report.post_change_stalls(probe)).capitalize()}."]
-    late_lines, late_count = late_pan_rows(late_pans, report_directories)
+    late_lines, late_failed = late_pan_rows(late_pans, report_directories, rejudge)
     lines += [""] + late_lines
     lines += ["", "### Seeds", ""] + seed_rows(probe, restores, seeds)
     lines += ["", "### Max deviation per phase (all seeds)", ""] + phase_rows(probe, restores)
     found = markers([candidate_directory, *report_directories], log_directory)
     lines += ["", "### Setup detours and repeated launches", ""]
     lines += [f"- {line}" for line in found] if found else ["None."]
-    return "\n".join(lines) + "\n", late_count
+    return "\n".join(lines) + "\n", late_failed
 
 
 def main(argv=None):
@@ -231,13 +238,14 @@ def main(argv=None):
     if options.devices and os.path.exists(options.devices):
         with open(options.devices) as handle:
             devices = json.load(handle)
-    text, late_pans = summary_and_late_pans(
+    text, late_failed = summary_and_late_pans(
         options.implementation, options.seeds, options.candidate, options.commit,
         describe_destination(options.destination, devices), read_steps(options.steps), options.reports, options.logs,
         rejudge)
     print(text, end="")
-    # More late pan begins than the cap fail the run (the candidate's alone already fail the strict step).
-    return 1 if late_pans > spike_report.LATE_PAN_CAP else 0
+    # More late pan begins than the cap, or a probe test's that does not qualify, fail the run (the candidate's
+    # alone already fail the strict step).
+    return 1 if late_failed else 0
 
 
 if __name__ == "__main__":
