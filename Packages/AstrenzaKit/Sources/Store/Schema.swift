@@ -1,0 +1,120 @@
+import GRDB
+
+/// The database schema as versioned GRDB migrations (decision 0002, "Store"; plan 5.3). A migration is never edited
+/// once released: a change is a new migration.
+enum Schema {
+  static var migrator: DatabaseMigrator {
+    var migrator = DatabaseMigrator()
+    migrator.registerMigration("v1", migrate: v1)
+    return migrator
+  }
+
+  /// Table names, for the migration test.
+  static let tables = [
+    "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
+    "timeline_anchor", "learned_limit",
+  ]
+
+  private static func v1(_ db: Database) throws {
+    try db.execute(sql: events)
+    try db.execute(sql: perAccount)
+    try db.execute(sql: perRelay)
+  }
+
+  /// Events, shared across accounts. `raw_json` holds the bytes exactly as received. `replace_key` is the empty string
+  /// for replaceable kinds (0, 3, 10000-19999), the `d` tag for addressable kinds (30000-39999) and NULL otherwise; the
+  /// unique index keeps one event per key (the newest, chosen on insert). `event_tag` indexes the first value of every
+  /// tag with a single-letter name, the tags NIP-01 filters can ask for (`#e`, `#p`, `#d`, `#a`, `#t`, ...).
+  private static let events = """
+    CREATE TABLE event (
+      seq INTEGER PRIMARY KEY,
+      id TEXT NOT NULL UNIQUE,
+      pubkey TEXT NOT NULL,
+      kind INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      replace_key TEXT,
+      raw_json BLOB NOT NULL
+    );
+    CREATE INDEX event_by_time ON event(created_at DESC, id);
+    CREATE INDEX event_by_author ON event(pubkey, kind, created_at DESC);
+    CREATE INDEX event_by_kind ON event(kind, created_at DESC);
+    CREATE UNIQUE INDEX event_by_replace_key ON event(pubkey, kind, replace_key) WHERE replace_key IS NOT NULL;
+
+    CREATE TABLE event_tag (
+      event_seq INTEGER NOT NULL REFERENCES event(seq) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      value TEXT NOT NULL
+    );
+    CREATE INDEX event_tag_by_value ON event_tag(name, value, event_seq);
+    CREATE INDEX event_tag_by_event ON event_tag(event_seq);
+
+    -- Which relay sent an event. Kept for events not stored (a superseded replaceable event) and removed with an
+    -- evicted one.
+    CREATE TABLE event_seen (
+      event_id TEXT NOT NULL,
+      relay TEXT NOT NULL,
+      PRIMARY KEY (event_id, relay)
+    ) WITHOUT ROWID;
+
+    -- The targets of deletion requests (kind 5, NIP-09): event ids from `e` tags and coordinates from `a` tags. The
+    -- request itself (author, time) is its event row; kind 5 events are never evicted.
+    CREATE TABLE deletion_target (
+      event_seq INTEGER NOT NULL REFERENCES event(seq) ON DELETE CASCADE,
+      target_id TEXT,
+      target_coordinate TEXT,
+      CHECK ((target_id IS NULL) != (target_coordinate IS NULL))
+    );
+    CREATE INDEX deletion_by_id ON deletion_target(target_id) WHERE target_id IS NOT NULL;
+    CREATE INDEX deletion_by_coordinate ON deletion_target(target_coordinate) WHERE target_coordinate IS NOT NULL;
+    CREATE INDEX deletion_by_event ON deletion_target(event_seq);
+    """
+
+  /// Per account (decision 0002, "Coverage per author"): filter shapes sent and completed intervals per relay and shape
+  /// (`shape` is the shape's filter JSON), the read marker and the anchor per timeline.
+  private static let perAccount = """
+    CREATE TABLE filter_shape (
+      account TEXT NOT NULL,
+      relay TEXT NOT NULL,
+      shape TEXT NOT NULL,
+      PRIMARY KEY (account, relay, shape)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE coverage (
+      account TEXT NOT NULL,
+      relay TEXT NOT NULL,
+      shape TEXT NOT NULL,
+      since INTEGER NOT NULL,
+      until INTEGER NOT NULL,
+      CHECK (since <= until),
+      PRIMARY KEY (account, relay, shape, since)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE read_marker (
+      account TEXT NOT NULL,
+      timeline TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (account, timeline)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE timeline_anchor (
+      account TEXT NOT NULL,
+      timeline TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      offset_points REAL NOT NULL,
+      PRIMARY KEY (account, timeline)
+    ) WITHOUT ROWID;
+    """
+
+  /// Limits learned from a relay's refusals (`LearnedLimits`), one row per entry. `learned_at` is wall-clock Unix
+  /// seconds (decision 0002, M2b-3 note): the monotonic clock does not survive a relaunch.
+  private static let perRelay = """
+    CREATE TABLE learned_limit (
+      relay TEXT NOT NULL,
+      entry TEXT NOT NULL,
+      value INTEGER NOT NULL,
+      learned_at INTEGER,
+      PRIMARY KEY (relay, entry)
+    ) WITHOUT ROWID;
+    """
+}
