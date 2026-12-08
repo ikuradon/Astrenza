@@ -55,7 +55,7 @@ struct MomentumResizeHoldTests {
     let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
     defer { sim.tearDown() }
     let row = TimelineRowID("e00112")
-    sim.store.requestRestore(TimelineAnchor(rowID: row, offset: 30))
+    sim.store.requestRestore(TimelineAnchor(rowID: row, offset: 30), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(5)
     var outcome = ExpandOutcome()
@@ -172,7 +172,7 @@ struct MomentumResizeHoldTests {
 
   /// Resolves off: row `index` restored 40 pt below the ruler, five idle frames.
   private static func settle(_ sim: ContainerSimulation, at index: Int) {
-    sim.store.requestRestore(TimelineAnchor(rowID: sim.store.rows[index].id, offset: 40))
+    sim.store.requestRestore(TimelineAnchor(rowID: sim.store.rows[index].id, offset: 40), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(5)
   }

@@ -45,7 +45,7 @@ struct StaleCorrectionOrderTests {
     let sim = ContainerSimulation(seed: 1)
     defer { sim.tearDown() }
     sim.store.resolvesEnabled = false
-    sim.store.requestRestore(TimelineAnchor(rowID: TimelineRowID("e00100"), offset: 0))
+    sim.store.requestRestore(TimelineAnchor(rowID: TimelineRowID("e00100"), offset: 0), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(5)
     let controller = sim.controller

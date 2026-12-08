@@ -135,34 +135,43 @@ def measured_phase(index, kind, ids=None, requested=None, applied=None):
         if "liftIndex" in dumped:
             phase["liftIndex"] = dumped["liftIndex"]
     if kind == "fling":
-        # The momentum hold (check_hold): the hold exercise, +40 pt on e00004, held during the deceleration and
-        # released with the list at rest in one batch, presented by a judged sample that five samples at rest
-        # follow.
+        # The momentum hold (check_hold): the hold exercise, +40 pt on e00004, and the insert exercise, two rows
+        # at the top, held during the deceleration and released with the list at rest in one batch, presented by
+        # a judged sample that five samples at rest follow.
         request = next(ids) if ids is not None else 900
+        insert = next(ids) if ids is not None else 901
+        inserted = ["i0001", "i0002"]
         if requested is not None:
             requested.append({"step": index, "offset": 0.4, "kind": "holdExercise", "rowID": "e00004",
                               "points": 40, "request": request})
+            requested.append({"step": index, "offset": 0.45, "kind": "insertExercise", "rowID": None,
+                              "points": 2, "request": insert})
         requirements.append({"name": "hold exercise: growth of a visible row held during the deceleration and "
                                      "released in the phase", "met": True})
+        requirements.append({"name": "insert exercise: top insert held during the deceleration and released in "
+                                     "the phase", "met": True})
         # The recorded interaction's samples stay as the judge input has them: the release is a sample that
         # five recorded samples at rest follow.
         release = len(samples) - 6
-        samples[release]["changedRows"].append({"rawValue": "e00004"})
-        samples[release]["appliedRequests"].append(request)
+        samples[release]["changedRows"] += [{"rawValue": row} for row in ["e00004"] + inserted]
+        samples[release]["appliedRequests"] += [request, insert]
         add_exercise_row(samples, release, 40)
         if applied is not None:
             applied.append({"batch": 1, "frame": samples[release]["frame"], "step": index, "sample": release,
-                            "inserted": [], "removed": [], "heightChanges": {"e00004": 40}, "scroll": 0,
-                            "requests": [request]})
+                            "inserted": list(inserted), "removed": [], "heightChanges": {"e00004": 40},
+                            "scroll": 0, "requests": [request, insert]})
         phase["hold"] = {
-            "held": 1, "released": 1, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
+            "held": 2, "released": 2, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
             "releaseSamples": [release], "releaseReasons": ["stopped"],
-            "items": [{"item": 1, "row": "e00004", "kind": "growth", "points": 40, "request": request}],
-            "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1],
-                          "rows": ["e00004"], "requests": [request], "sample": release,
+            "items": [{"item": 1, "row": "e00004", "kind": "growth", "points": 40, "request": request},
+                      {"item": 2, "row": "", "kind": "insert", "points": None, "count": 2, "request": insert}],
+            "releases": [{"reason": "stopped", "decelerating": False, "tracking": False, "items": [1, 2],
+                          "rows": ["e00004", ""], "requests": [request, insert], "sample": release,
                           "frame": samples[release]["frame"],
-                          "batch": {"sequence": 1, "rows": ["e00004"], "requests": [request]}}],
+                          "batch": {"sequence": 1, "rows": ["e00004"] + inserted, "requests": [request, insert]}}],
             "pending": [], "exercise": {"request": request, "row": "e00004", "points": 40, "item": 1, "release": 0},
+            "insertExercise": {"request": insert, "count": 2, "item": 2, "release": 0},
+            "structureWhileDecelerating": [],
             "waits": {"listStopped": True, "drained": True, "releaseSettled": True}}
     return phase
 

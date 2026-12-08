@@ -5,8 +5,7 @@ import UIKit
 /// Owns the collection view, the row order it shows, the height cache and the anchor compensation.
 ///
 /// Every change of geometry goes through `preservingAnchor(_:)`: it records the reference row (the
-/// top anchor: the first row whose top is at or below the ruler, else the row containing the ruler)
-/// and its offset from the ruler, performs the change, and moves `contentOffset` so that row is back
+/// top anchor by rule R6, `currentReference()`) and its offset from the ruler, performs the change, and moves `contentOffset` so that row is back
 /// at the same offset before the frame is committed.
 @MainActor
 final class CollectionTimelineController: UIViewController {
@@ -25,6 +24,11 @@ final class CollectionTimelineController: UIViewController {
   private var applyToken: Int?
   /// Set while the controller itself changes `contentOffset`, so `scrollViewDidScroll` does not re-enter.
   var isAdjusting = false
+  /// The restored row at its saved offset: the compensation reference after a relaunch restore (one that holds
+  /// its position, `TimelineStore.requestRestore(_:holdsPosition:)`) until the user first
+  /// touches the list or it scrolls (`restoredReferenceEnded`), so a later resolve of the restored row or of
+  /// rows above it does not move it (owner requirement TL-1 b).
+  var restoredReference: Reference?
   /// Rows measured before they scroll into view: this many viewport heights above and below.
   let prefetchScreens: CGFloat = 1
   var aheadLink: CADisplayLink?
@@ -129,10 +133,14 @@ final class CollectionTimelineController: UIViewController {
     }
     let frame = view.bounds.inset(by: UIEdgeInsets(top: -outset.top, left: 0, bottom: -outset.bottom, right: 0))
     guard collectionView.frame != frame || collectionView.contentInset != outset else { return }
-    let change = {
+    let change = { [self] in
+      // A frame change sets the content offset (UIKit); that is not a user scroll (`scrollViewDidScroll`
+      // would end a restored reference, and the compensation below keeps the anchor).
+      isAdjusting = true
       collectionView.frame = frame
       collectionView.contentInset = outset
       collectionView.verticalScrollIndicatorInsets = outset
+      isAdjusting = false
     }
     if heightCache == nil {
       change()

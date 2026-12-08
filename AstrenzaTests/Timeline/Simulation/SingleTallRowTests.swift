@@ -61,7 +61,7 @@ struct SingleTallRowTests {
     sim.store.resolvesEnabled = false
     sim.store.enqueue(.growth(tall, points: 1_600))
     sim.idle(2)
-    sim.store.requestRestore(TimelineAnchor(rowID: tall, offset: -100))
+    sim.store.requestRestore(TimelineAnchor(rowID: tall, offset: -100), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(10)
   }

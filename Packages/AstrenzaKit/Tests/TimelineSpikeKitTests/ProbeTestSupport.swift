@@ -134,7 +134,11 @@ struct TestGesture {
   var decay = 0.998
   var decelerationFrames = 150
   var heights = Array(repeating: 100.0, count: 120)
-  var startTop = -2_000.0
+  /// Row 0's top before the gesture. 50 pt into a 100 pt row, so the replays' changes (sample 43 and after)
+  /// land between two anchor handoffs under rule R6, which hands the anchor over at every row (the rule
+  /// before it skipped the row containing the ruler, every second row); motion and pixel alignment are
+  /// unchanged by the shift.
+  var startTop = -1_950.0
 
   struct Built {
     var frames: [TestList.Frame]

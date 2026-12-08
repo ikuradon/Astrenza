@@ -76,7 +76,7 @@ extension TimelineSpikeHarness {
     store.acknowledgeNewPosts()
     store.growthGate = { _ in false }
     if let persisted = store.loadPersistedAnchor() {
-      store.requestRestore(persisted)
+      store.requestRestore(persisted, holdsPosition: true)
     } else {
       updateSeed { $0.setupError = "the implementation persisted no reading anchor" }
     }
@@ -160,7 +160,9 @@ extension TimelineSpikeHarness {
       let scrollView = ProbeGeometry.listScrollView(in: window, viewport: viewport)
       let scrolling = scrollView.map { $0.isDragging || $0.isDecelerating } ?? false
       self.probe.hitch.active = scrolling
-      driver.tick(now: now, store: store, window: window, viewport: viewport, scrolling: scrolling)
+      driver.tick(
+        now: now, store: store, window: window, viewport: viewport,
+        dragged: scrollView.map { $0.isTracking && $0.isDragging } ?? false)
       if now >= nextPublish {
         nextPublish = now + 1
         self.report.hitchMillisecondsPerSecond = self.probe.hitch.millisecondsPerSecond
@@ -173,13 +175,18 @@ extension TimelineSpikeHarness {
 }
 
 /// Seeded soak load: top inserts every 0.3-1.2 s, unclamped growth on a visible row every 0.2-0.8 s,
-/// and one gap load after 3 s, applied while the list is scrolling.
+/// and one gap load after 3 s, enqueued in the first frame a finger drags the list (tracking and dragging), so
+/// it applies while the finger drags it: a gap load enqueued while the list decelerates waits for the stop
+/// (momentum hold, decision 0002), and the soak requires the gap load to apply while the list scrolls. The store
+/// ticks on its own display link, so the drag's first frame leaves it the whole drag (a fast swipe lasts a few
+/// frames; before the pan begins, a touch is not yet a scroll).
 private struct SoakDriver {
   private var generator: SeededGenerator
   private var nextInsert: Double
   private var nextGrowth: Double
   private let gapAt: Double
   private var gapLoaded = false
+  private var wasDragged = false
 
   init(seed: UInt64, start: Double) {
     generator = SeededGenerator(seed: seed).fork(0x50A4)
@@ -189,7 +196,7 @@ private struct SoakDriver {
   }
 
   @MainActor
-  mutating func tick(now: Double, store: TimelineStore, window: UIWindow, viewport: TimelineViewport, scrolling: Bool) {
+  mutating func tick(now: Double, store: TimelineStore, window: UIWindow, viewport: TimelineViewport, dragged: Bool) {
     if now >= nextInsert {
       store.enqueue(.insertAtTop(count: generator.int(in: 1...5)))
       nextInsert = now + generator.double(in: 0.3...1.2)
@@ -204,9 +211,10 @@ private struct SoakDriver {
       }
       nextGrowth = now + generator.double(in: 0.2...0.8)
     }
-    if !gapLoaded && scrolling && now >= gapAt, let gapID = store.gapID {
+    if !gapLoaded && dragged && !wasDragged && now >= gapAt, let gapID = store.gapID {
       store.enqueue(.loadGap(gapID, count: 40))
       gapLoaded = true
     }
+    wasDragged = dragged
   }
 }

@@ -47,7 +47,8 @@ extension TimelineSpikeHarness {
   func injectIncomingFault(_ fault: SpikeFault) {
     guard let window = probe.window, let viewport,
       let incoming = AnchorPicker.topAnchor(
-        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY)),
+        rows: ProbeGeometry.rowFrames(in: window, viewport: viewport), rulerY: Double(viewport.rulerY),
+        bottomY: Double(viewport.maxY)),
       incoming.frame.rowID != probe.pinnedTopID,
       let host = ProbeGeometry.onScreen(incoming.frame.rowID, in: window).first?.marker.superview
     else { return }

@@ -2,8 +2,9 @@ import Testing
 
 @testable import TimelineSpikeKit
 
-/// The fling's hold exercise (one growth of a visible row during the deceleration) is drawn from its own
-/// derived generator: every other draw of the scenario, and so the scenario a seed runs, is unchanged.
+/// The fling's hold exercise (one growth of a visible row during the deceleration) and its insert exercise (one
+/// top insert during the deceleration) are drawn from their own derived generators: every other draw of the
+/// scenario, and so the scenario a seed runs, is unchanged, and so is the hold exercise.
 struct ScenarioHoldExerciseTests {
   /// FNV-1a over a canonical description of everything the scenario drew before the hold exercise existed
   /// (start row, and per step its action, phase, duration, placement and injected growth).
@@ -74,6 +75,47 @@ struct ScenarioHoldExerciseTests {
       }
     }
     #expect(SpikeScenario(seed: 3, kind: .staticOnly).steps.allSatisfy { $0.holdExercise == nil })
+  }
+
+  /// The hold exercise of every seed is the one drawn before the insert exercise existed (seeds 1-20, time
+  /// scale 1): offset in microseconds, points.
+  static let recordedHoldExercises: [(offsetMicros: Int, points: Double)] = [
+    (347_607, 90), (419_645, 228), (403_241, 209), (387_464, 29), (420_332, 186), (372_203, 131), (402_982, 264),
+    (308_605, 88), (378_167, 239), (386_395, 230), (408_889, 194), (342_084, 139), (353_355, 20), (357_867, 113),
+    (368_972, 189), (401_448, 58), (306_179, 155), (415_331, 35), (331_119, 266), (437_341, 150),
+  ]
+
+  @Test func holdExerciseIsUnchangedByTheInsertExercise() {
+    for (offset, expected) in Self.recordedHoldExercises.enumerated() {
+      let seed = UInt64(offset + 1)
+      let exercise = SpikeScenario(seed: seed).steps.first { $0.phase == .fling }?.holdExercise
+      #expect(exercise.map { Int(($0.offset * 1e6).rounded()) } == expected.offsetMicros, "seed \(seed)")
+      #expect(exercise?.points == expected.points, "seed \(seed)")
+    }
+  }
+
+  @Test func everyFullFlingHasOneInsertExerciseDuringTheDeceleration() {
+    for seed in UInt64(1)...20 {
+      for timeScale in [1.0, 0.5] {
+        for step in SpikeScenario(seed: seed, timeScale: timeScale).steps {
+          guard step.phase == .fling else {
+            #expect(step.insertExercise == nil, "seed \(seed) step \(step.index)")
+            continue
+          }
+          guard let insert = step.insertExercise else {
+            Issue.record("seed \(seed): the fling has no insert exercise")
+            continue
+          }
+          #expect(insert.offset >= 0.3 * timeScale && insert.offset <= 0.5 * timeScale, "seed \(seed)")
+          #expect((1...5).contains(insert.count), "seed \(seed)")
+        }
+      }
+    }
+    #expect(SpikeScenario(seed: 3, kind: .staticOnly).steps.allSatisfy { $0.insertExercise == nil })
+    let counts = (UInt64(1)...20).compactMap {
+      SpikeScenario(seed: $0).steps.first { $0.phase == .fling }?.insertExercise
+    }
+    #expect(Set(counts.map(\.count)).count > 1, "the insert exercise does not depend on the seed")
   }
 
   @Test func holdExerciseDependsOnTheSeed() {

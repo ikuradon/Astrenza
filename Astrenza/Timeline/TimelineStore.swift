@@ -54,8 +54,9 @@ final class TimelineStore {
   private(set) var newPostsCount = 0
   /// Current reading position, reported by the list implementation.
   var readingAnchor: TimelineAnchor?
-  /// Anchor to restore before the first frame (relaunch). Cleared by `didRestore()`.
+  /// Anchor to restore before the first frame (relaunch, or a setup jump). Cleared by `didRestore()`.
   private(set) var pendingRestore: TimelineAnchor?
+  private(set) var pendingRestoreHolds = false  // A relaunch: the restored row stays put until the user acts.
   /// Visible region and ruler in window coordinates, measured by `TimelineListView`.
   var viewport = TimelineViewport.zero
 
@@ -63,9 +64,9 @@ final class TimelineStore {
   /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
   @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
   /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Every change that
-  /// resizes a row and that it holds (growth resolves, growth and expand mutations) waits in the store and
-  /// applies, as one batch, in the first tick after the hold releases it. Every hold and release is logged in
-  /// `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
+  /// resizes a row or inserts or removes rows and that it holds (growth resolves, growth and expand mutations,
+  /// top inserts and gap loads) waits in the store and applies, as one batch, in the first tick after the hold
+  /// releases it. Every hold and release is logged in `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
   @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
     didSet { holdGeneration += 1 }
   }
@@ -199,13 +200,12 @@ final class TimelineStore {
     newPostsCount = 0
   }
 
-  func requestRestore(_ anchor: TimelineAnchor) {
-    pendingRestore = anchor
+  /// `holdsPosition`: a relaunch restore (the saved row stays put until the user acts); false for a jump.
+  func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
+    (pendingRestore, pendingRestoreHolds) = (anchor, holdsPosition)
   }
 
-  func didRestore() {
-    pendingRestore = nil
-  }
+  func didRestore() { pendingRestore = nil }
 
   var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
 
@@ -235,7 +235,8 @@ final class TimelineStore {
   /// (`TimelineGrowthHold.pollMomentum()`); if so, everything it held applies in this batch. Growth the
   /// harness gate lets through (`growthGate`), and every other change that resizes a row (expand), that the
   /// list holds (`holds(_:)`) moves out of the resolve coalescer and the mutation queue into the held list,
-  /// where it is not offered to the gate again: the gate admitted it, the list only defers it.
+  /// where it is not offered to the gate again: the gate admitted it, the list only defers it. Held top inserts
+  /// and gap loads (`holdsStructure()`) apply in the release batch too, in hold order.
   func tick(now: Double) {
     currentTime = now
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
@@ -272,11 +273,12 @@ final class TimelineStore {
     return due
   }
 
-  /// Queued mutations; those that resize a row (growth, expand) and that the list holds move to the held list.
+  /// Queued mutations; held ones (`isHeld(by:)`) move to the held list. "N new" (not held) counts top inserts here.
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
     for queued in queuedMutations {
-      if let id = queued.mutation.resizedRow, let hold = growthHold, hold.holds(id) {
+      if case .insertAtTop(let count) = queued.mutation { newPostsCount += count }
+      if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
       } else {
         due.append(queued)
@@ -301,7 +303,6 @@ final class TimelineStore {
       let models = timeline.topInserts.makeEvents(count: count).map { TimelineRowModel(event: $0) }
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
-      newPostsCount += count
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
       let models = timeline.gapFill.makeEvents(count: count).map { TimelineRowModel(event: $0) }

@@ -191,7 +191,8 @@ struct DragTests {
     let panFinger = try #require(built.frames[began].finger)
     built.gesture.panBeganFingerY = panFinger
     for index in began..<built.frames.count {
-      built.frames[index].top = TestList.aligned(-2_000 + (built.frames[index].finger ?? 0) - panFinger)
+      built.frames[index].top = TestList.aligned(
+        TestGesture().startTop + (built.frames[index].finger ?? 0) - panFinger)
     }
     let result = TestList.evaluate(
       TestList.record(.drag, TestList.samples(built.frames, scroll: true), gesture: built.gesture))

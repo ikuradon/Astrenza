@@ -161,36 +161,38 @@ struct ReviewReplayTests {
   // MARK: N3 incoming row on a handoff
 
   /// N3: viewport from 100 pt; the old 100 pt row has left it and is observed at -5 pt; the next scripted
-  /// -10 pt step moves it to -15 pt and grows it 5 pt. The incoming row, visible before, should move from
-  /// 195 to 185 pt; it ends at 190 pt and its next step is normal.
-  private func incomingReplay(tagged: Bool, incomingEnd: Double = 190) -> ProbePhaseResult {
+  /// -10 pt step moves it to -15 pt and grows it 5 pt. The incoming row (the next row, which contains the
+  /// ruler and is more than half visible, so the R6 successor), visible before, should move from 95 to 85 pt;
+  /// it ends at 90 pt and its next step is normal.
+  private func incomingReplay(tagged: Bool, incomingEnd: Double = 90) -> ProbePhaseResult {
     let viewport = ProbeViewport(minY: 100, maxY: 800)
     let old = TimelineRowID("r001")
-    let middle = TimelineRowID("r002")
-    let incoming = TimelineRowID("r003")
+    let incoming = TimelineRowID("r002")
+    let below = TimelineRowID("r003")
     func row(_ id: TimelineRowID, _ y: Double, _ height: Double, _ order: Int) -> RowObservation {
       RowObservation(
         rowID: id, minY: y, height: height, order: order, visible: viewport.isVisible(minY: y, height: height))
     }
-    let orders = [RowOrder(rowID: old, order: 1), RowOrder(rowID: incoming, order: 3)]
-    let shift = incomingEnd - 185
+    let orders = [RowOrder(rowID: old, order: 1), RowOrder(rowID: incoming, order: 2)]
     let samples = [
       ProbeSample(
         timestamp: 0, topAnchor: AnchorObservation(rowID: old, minY: 5, height: 100), frame: 0,
-        rows: [row(old, 5, 100, 1), row(middle, 105, 100, 2), row(incoming, 205, 100, 3)], anchorOrders: orders),
+        rows: [row(old, 5, 100, 1), row(incoming, 105, 100, 2), row(below, 205, 100, 3)], anchorOrders: orders),
       ProbeSample(
         timestamp: 1.0 / 60, topAnchor: AnchorObservation(rowID: old, minY: -5, height: 100), intendedScrollDelta: 10,
-        frame: 1, rows: [row(old, -5, 100, 1), row(middle, 95, 100, 2), row(incoming, 195, 100, 3)],
+        frame: 1, rows: [row(old, -5, 100, 1), row(incoming, 95, 100, 2), row(below, 195, 100, 3)],
         anchorOrders: orders),
       ProbeSample(
         timestamp: 2.0 / 60, topAnchor: AnchorObservation(rowID: incoming, minY: incomingEnd, height: 100),
         intendedScrollDelta: 10, heightChangeApplied: tagged, frame: 2,
-        rows: [row(old, -15, 105, 1), row(middle, 90 + shift, 100, 2), row(incoming, incomingEnd, 100, 3)],
+        rows: [row(old, -15, 105, 1), row(incoming, incomingEnd, 100, 2), row(below, incomingEnd + 100, 100, 3)],
         changedRows: tagged ? [old] : [], changedOrders: tagged ? [1] : [], anchorOrders: orders),
       ProbeSample(
         timestamp: 3.0 / 60, topAnchor: AnchorObservation(rowID: incoming, minY: incomingEnd - 10, height: 100),
         intendedScrollDelta: 10, frame: 3,
-        rows: [row(old, -25, 105, 1), row(middle, 80 + shift, 100, 2), row(incoming, incomingEnd - 10, 100, 3)],
+        rows: [
+          row(old, -25, 105, 1), row(incoming, incomingEnd - 10, 100, 2), row(below, incomingEnd + 90, 100, 3),
+        ],
         anchorOrders: orders),
     ]
     let record = ProbePhaseRecord(
@@ -200,8 +202,8 @@ struct ReviewReplayTests {
   }
 
   @Test func reviewReplayIncomingRowJumpOnAHandoffNeverPasses() {
-    #expect(incomingReplay(tagged: false, incomingEnd: 185).passed, "the incoming row moved as scrolled")
-    for end in [190.0, 180] {
+    #expect(incomingReplay(tagged: false, incomingEnd: 85).passed, "the incoming row moved as scrolled")
+    for end in [90.0, 80] {
       let untagged = incomingReplay(tagged: false, incomingEnd: end)
       #expect(untagged.verdict == .failed, "incoming row at \(end) without a batch")
       #expect(untagged.failures.contains { $0.anchor == "incoming" })

@@ -119,6 +119,12 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
   - A pager started while an AUTH question is open checks `session.auth.phase` and stalls for AUTH at once.
   - A live request sent again after a reconnect gets a new `since`.
+- M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
+- M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
+- M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed).
+- M2b-6a: a gap load must keep the post below the gap within 1 pt for every on-screen gap position. Today the newly filled rows are measured against a different reference than the one the batch holds (up to 424 pt in the spike; already on main before M2b-1a). Fix with a simulation sweep over gap positions, ahead of gap load-more on real data in M2b-6c.
+- M2b-6a: the `gate-local` probe step gets a `wrongPick` negative control, so a harness jump that holds the restored reference cannot blind the static phases again.
+- M2b-6a: the soak can fail falsely when the momentum hold defers every height change of a run; make its "growth applied while scrolling" requirement robust to that.
 
 ### Not adopted
 
