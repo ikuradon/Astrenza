@@ -28,6 +28,14 @@ public struct SyncConfig: Hashable, Sendable {
   /// New pagers a range may get after the relay's limits changed under it.
   public var limitsRestarts = 3
   public var budget = OutboxBudget()
+  /// Consecutive failed connections (attempts or drops since the last healthy connection) after which a relay is
+  /// degraded: neither an outbox candidate nor an own read relay until `degradedCooldown` ends (owner decision
+  /// 2026-12-08).
+  public var degradeAfterFailures = 4
+  public var degradedCooldown = Interval.minutes(5)
+  /// Replans for degraded relays (and ended cooldowns) wait this long, so relays that fail together are replanned in
+  /// one batch.
+  public var replanTick = Interval.seconds(1)
   public var mobileData = false
   public var mode = ReadMode.outbox
 
@@ -74,12 +82,17 @@ public struct RelayStatus: Hashable, Sendable {
   public var authQuestionOpen: Bool
   public var limits: EffectiveLimits
   public var learned: LearnedLimits
+  /// Failed connection attempts and drops since the last healthy connection (RelayCore's `Connection.failures`).
+  public var failures: Int
 
-  public init(link: Link, authQuestionOpen: Bool = false, limits: EffectiveLimits, learned: LearnedLimits) {
+  public init(
+    link: Link, authQuestionOpen: Bool = false, limits: EffectiveLimits, learned: LearnedLimits, failures: Int = 0
+  ) {
     self.link = link
     self.authQuestionOpen = authQuestionOpen
     self.limits = limits
     self.learned = learned
+    self.failures = failures
   }
 
   /// The status of a RelayCore session.
@@ -96,7 +109,7 @@ public struct RelayStatus: Hashable, Sendable {
       }
     self.init(
       link: link, authQuestionOpen: session.auth.phase == .askingUser, limits: session.requests.limits,
-      learned: session.requests.learned)
+      learned: session.requests.learned, failures: session.connection.failures)
   }
 }
 
@@ -135,6 +148,10 @@ public enum SyncInput: Hashable, Sendable {
 public enum SyncTimer: Hashable, Sendable {
   /// A range's time limit.
   case range(Int)
+  /// The batched replan after relays were degraded or their cooldown ended.
+  case replan
+  /// The end of a degraded relay's cooldown.
+  case degraded(RelayURL)
 }
 
 public enum SyncCommand: Hashable, Sendable {

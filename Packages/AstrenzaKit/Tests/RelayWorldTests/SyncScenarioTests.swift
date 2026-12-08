@@ -169,7 +169,8 @@ struct SyncScenarioTests {
       world.run(for: .seconds(20))
       during = try world.storedGaps(world.syncWindow)
       world.setUnreachable(false, relay: unreachable)
-      world.run(for: .minutes(3))
+      // Past the 5 min cooldown of a relay degraded by its failures (owner decision 2026-12-08): it is planned again.
+      world.run(for: .minutes(6))
       return world
     }
     // While the relay is unreachable its author keeps the whole window as a gap; it is not listed as unserved.

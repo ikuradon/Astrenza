@@ -67,7 +67,7 @@ public struct CoverageSnapshot: Hashable, Sendable {
 /// Gaps of the home timeline in a window (decision 0002, "Gaps"; plan 5.3): for each followed author the ranges no relay
 /// routed for that author completed. An author whose every route cannot serve the account, or who is outside the budget
 /// or the mode, has no gaps: it is listed for relay diagnostics instead. A relay that is only unreachable for now keeps
-/// its authors' gaps.
+/// its authors' gaps, also when it is degraded and the author is unrouted as `unreachable`.
 public struct GapReport: Hashable, Sendable {
   /// Authors with missing ranges in the window, merged and sorted.
   public var missing: [PublicKey: [ClosedRange<Int64>]] = [:]
@@ -84,7 +84,7 @@ public struct GapReport: Hashable, Sendable {
   ) -> GapReport {
     var report = GapReport()
     for author in plan.follows {
-      if let reason = plan.unrouted[author] {
+      if let reason = plan.unrouted[author], reason != .unreachable {
         report.listed[author] = reason
         continue
       }
