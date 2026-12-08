@@ -154,6 +154,19 @@ extension GRDBStore {
     report.undecodableShapes.sort()
   }
 
+  /// The compaction sweep (decision 0002, M2b-5/M2b-6b store line): removes the relay records (`event_seen`) of events
+  /// the store does not hold, that is of replaceable events that lost to a newer one of their key (when they arrived,
+  /// or later when a newer one replaced them). An insert records the relay and stores the event in one transaction, and
+  /// eviction removes the records of what it evicts, so these are the only rows the sweep finds. Returns how many rows
+  /// it removed. The sync shell runs it in the retention slot, serialized with paging and ingest.
+  @discardableResult
+  public func compactSeenRecords() throws -> Int {
+    try database.write { db in
+      try db.execute(sql: "DELETE FROM event_seen WHERE event_id NOT IN (SELECT id FROM event)")
+      return db.changesCount
+    }
+  }
+
   static func json(_ hex: [String]) -> String {
     "[" + hex.sorted().map { "\"\($0)\"" }.joined(separator: ",") + "]"
   }

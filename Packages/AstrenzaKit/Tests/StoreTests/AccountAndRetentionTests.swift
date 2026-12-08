@@ -235,4 +235,27 @@ struct RetentionTests {
     #expect(
       try store.completedIntervals(relay: Self.relay, shape: Self.shape(nil), account: Self.account) == [0...1000])
   }
+
+  /// The compaction sweep removes the relay records of superseded replaceable events (those that lost on arrival and
+  /// those a newer version replaced), and nothing else.
+  @Test func theCompactionSweepRemovesOnlyTheRelayRecordsOfEventsNotStored() throws {
+    let store = try GRDBStore()
+    let author = TestSigner(label: "grdb-compaction")
+    let relayB = RelayURL("wss://compaction-b.example")
+    let first = author.sign(createdAt: 10, kind: 0, content: "{}")
+    let second = author.sign(createdAt: 20, kind: 0, content: "{}")
+    let older = author.sign(createdAt: 5, kind: 0, content: "{}")
+    let note = author.sign(createdAt: 15, kind: 1, content: "kept")
+    _ = try store.ingest([first, note], from: Self.relay)
+    _ = try store.ingest([second], from: relayB)
+    let late = try store.ingest([older], from: relayB)
+    #expect(late.superseded == [older.id], "lost on arrival")
+    #expect(try store.relays(seen: first.id) == [Self.relay], "the replaced version keeps its record until the sweep")
+    #expect(try store.relays(seen: older.id) == [relayB])
+    #expect(try store.compactSeenRecords() == 2)
+    #expect(try store.relays(seen: first.id).isEmpty && store.relays(seen: older.id).isEmpty)
+    #expect(try store.relays(seen: second.id) == [relayB])
+    #expect(try store.relays(seen: note.id) == [Self.relay])
+    #expect(try store.compactSeenRecords() == 0, "a second sweep finds nothing")
+  }
 }
