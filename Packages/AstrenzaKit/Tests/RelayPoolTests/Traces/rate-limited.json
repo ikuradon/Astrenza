@@ -1,0 +1,27 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "rate-limited",
+  "summary": "A relay refuses a REQ with a rate-limited CLOSED carrying a retry hint in milliseconds: the refusal is reported, nothing is sent before the hint has passed, and the request goes out again after it.",
+  "relay": "wss://busy-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic busy relay", "limitation": {"max_subscriptions": 10, "max_filters": 10}},
+  "events": {
+    "n1": {"label": "trace-author", "created_at": 1700000400, "kind": 1, "content": "synthetic note after the wait"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [{"authors": ["$pubkey:trace-author"], "kinds": [1]}]}},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author"], "kinds": [1]}]},
+    {"at": 200, "relay": ["CLOSED", "rc-s1", "rate-limited: slow down, you are sending too many requests", "5000"]},
+    {"expect_output": "diagnostic rate_limited(REQ, 5000ms)"},
+    {"at": 5000, "expect_quiet": true},
+    {"at": 5300},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author"], "kinds": [1]}]},
+    {"relay": ["EVENT", "rc-s1", "$n1"]},
+    {"relay": ["EOSE", "rc-s1", ["finish"]]},
+    {"expect_output": "events home [\"n1\"]"},
+    {"expect_output": "caught_up home eose(finish)"},
+    {"expect_quiet": true}
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "path-change-probe",
+  "summary": "The network interface changes under an open socket (Wi-Fi to cellular): the socket is probed with a REQ that matches nothing; the relay answers it with EOSE in time and the socket is kept. On the next change the relay stays silent, the socket is found dead after 10 s, closed by the client and opened again.",
+  "relay": "wss://mobile-relay.example.com",
+  "role": "own",
+  "information": null,
+  "events": {},
+  "steps": [
+    {"path": ["wifi"]},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [{"kinds": [1], "limit": 10}]}},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "limit": 10}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"at": 30000, "path": ["cellular"]},
+    {"expect_client": ["REQ", "rc-p2", {"ids": "*", "kinds": [0], "limit": 1}]},
+    {"at": 30400, "relay": ["EOSE", "rc-p2"]},
+    {"expect_client": ["CLOSE", "rc-p2"]},
+    {"at": 45000, "expect_quiet": true},
+    {"at": 60000, "path": ["wifi"]},
+    {"expect_client": ["REQ", "rc-p3", {"ids": "*", "kinds": [0], "limit": 1}]},
+    {"at": 69999, "expect_quiet": true},
+    {"at": 70000},
+    {"expect_client": {"close": 1000}},
+    {"expect_output": "connection closedByClient*"},
+    {"at": 75000},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"expect_client": ["REQ", "rc-s1", {"kinds": [1], "limit": 10}]},
+    {"expect_quiet": true}
+  ]
+}

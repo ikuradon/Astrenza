@@ -1,0 +1,31 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "auth-required-own-relay",
+  "summary": "An own relay sends its AUTH challenge at once and refuses a stream with auth-required: the test signer signs for the session's account without asking, the relay accepts, and the refused stream is sent again.",
+  "relay": "wss://auth-relay.example.com",
+  "role": "own",
+  "signer": true,
+  "account": "trace-account",
+  "information": {"name": "synthetic private relay", "supported_nips": [1, 11, 42], "limitation": {"auth_required": true}},
+  "events": {
+    "dm": {"label": "trace-friend", "created_at": 1700000050, "kind": 1, "tags": [["p", "$account"]], "content": "synthetic reply"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"relay": ["AUTH", "synthetic-challenge-7f3a"]},
+    {"submit": {"id": "mentions", "mode": "stream", "filters": [{"#p": ["$account"], "kinds": [1]}]}},
+    {"expect_client": ["REQ", "rc-s1", {"#p": ["$account"], "kinds": [1]}]},
+    {"at": 400, "relay": ["CLOSED", "rc-s1", "auth-required: we only serve authenticated users"]},
+    {"expect_client": ["AUTH", {"kind": 22242, "pubkey": "$account", "created_at": 1700000000, "content": "", "tags": [["relay", "wss://auth-relay.example.com"], ["challenge", "synthetic-challenge-7f3a"]], "...": true}]},
+    {"expect_never": "auth_question"},
+    {"relay": ["OK", "$auth.id", true, ""]},
+    {"expect_output": "authenticated"},
+    {"expect_client": ["REQ", "rc-s1", {"#p": ["$account"], "kinds": [1]}]},
+    {"relay": ["EVENT", "rc-s1", "$dm"]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"expect_output": "events mentions [\"dm\"]"},
+    {"expect_output": "caught_up mentions eose"},
+    {"expect_quiet": true}
+  ]
+}

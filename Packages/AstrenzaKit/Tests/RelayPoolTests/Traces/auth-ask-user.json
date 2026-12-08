@@ -1,0 +1,35 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "auth-ask-user",
+  "summary": "An outbox relay that is not the user's own asks for AUTH: one question goes on screen, nothing is signed before the answer, and after the user allows it the AUTH event goes out with the exact challenge, the answer is remembered and the request is replayed.",
+  "relay": "wss://outbox-auth.example.com",
+  "role": "outbox",
+  "signer": true,
+  "account": "trace-account",
+  "information": {"name": "synthetic paid relay", "limitation": {"payment_required": true, "restricted_writes": true}},
+  "events": {
+    "n1": {"label": "trace-author", "created_at": 1700000300, "kind": 1, "content": "synthetic outbox note"}
+  },
+  "steps": [
+    {"submit": {"id": "author-notes", "mode": "fetch", "filters": [{"authors": ["$pubkey:trace-author"], "kinds": [1], "limit": 20}]}},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"expect_client": ["REQ", "rc-f1", {"authors": ["$pubkey:trace-author"], "kinds": [1], "limit": 20}]},
+    {"relay": ["AUTH", "synthetic-challenge-91be"]},
+    {"relay": ["CLOSED", "rc-f1", "auth-required: please authenticate"]},
+    {"expect_output": "auth_question"},
+    {"expect_quiet": true},
+    {"at": 3000, "answer": "allow"},
+    {"expect_output": "auth_answer_remembered allow"},
+    {"expect_client": ["AUTH", {"kind": 22242, "pubkey": "$account", "created_at": 1700000003, "tags": [["relay", "wss://outbox-auth.example.com"], ["challenge", "synthetic-challenge-91be"]], "...": true}]},
+    {"relay": ["OK", "$auth.id", true, ""]},
+    {"expect_output": "authenticated"},
+    {"expect_client": ["REQ", "rc-f1", {"authors": ["$pubkey:trace-author"], "kinds": [1], "limit": 20}]},
+    {"relay": ["EVENT", "rc-f1", "$n1"]},
+    {"relay": ["EOSE", "rc-f1"]},
+    {"expect_output": "events author-notes [\"n1\"]"},
+    {"expect_output": "finished author-notes eose"},
+    {"expect_client": ["CLOSE", "rc-f1"]},
+    {"expect_quiet": true}
+  ]
+}

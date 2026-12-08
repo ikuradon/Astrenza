@@ -79,7 +79,9 @@ var targets: [Target] = [
       dependencies: [
         "RelayPool", "RelayPoolTestSupport", "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
         "NostrTestSupport",
-      ]),
+      ],
+      // Hand-written relay traces, read from the source tree by the replay test.
+      exclude: ["Traces"]),
     // Synthetic data, scenarios and pure checks for the timeline row-stability spike (plan 4.5 d).
     .target(name: "TimelineSpikeKit"),
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
