@@ -2,11 +2,13 @@ import XCTest
 
 /// Smoke and negative-control tests of the anchor probe (plan 4.5 d). They run on the naive list and
 /// prove the probe: it fails missing anchoring, passes real drags and flings without height changes,
-/// flags injected faults, and fails a restore that shows other content first. The candidate gate is
+/// flags injected faults, and fails a restore that shows other content first; and on the collection list with
+/// its anchor pick broken (`wrongPick`), which the static phases must fail. The candidate gate is
 /// `TimelineCandidateUITests`. Configuration comes from the environment (pass it to `xcodebuild test`
 /// with the `TEST_RUNNER_` prefix, or via `make test-ui`):
 /// - `TIMELINE_NEGATIVE_SEEDS` (default `1-2`), `TIMELINE_STATIC_SEEDS` (default `1-5`),
 ///   `TIMELINE_RESTORE_SEEDS` (default `1-3`), `TIMELINE_FAULT_SEEDS` (default `1-2`),
+///   `TIMELINE_WRONG_PICK_SEEDS` (default `1-2`),
 ///   `TIMELINE_FAULTS` (comma-separated subset of the fault matrix; default all), `TIMELINE_TIME_SCALE`
 /// - `PROBE_REPORT_DIR`: simulator only, a directory where the app also writes its full report files
 final class TimelineProbeUITests: XCTestCase {
@@ -78,6 +80,42 @@ final class TimelineProbeUITests: XCTestCase {
         XCTAssertTrue(
           phase.requirements.contains { $0.name == "secondary anchor picked" },
           "seed \(seed.seed) gap load did not hold a secondary anchor")
+      }
+    }
+  }
+
+  /// Negative control for the collection list's own anchor pick (decision 0002, M2b-6a): with the `wrongPick`
+  /// mutant (changes compensated against the row two below rule R6's), the static phases (resolves, expand,
+  /// Dynamic Type) must fail every seed, the Dynamic Type change by more than 1 pt. The harness places the list with
+  /// jumps that hold no restored reference; one that did would stand in for the pick and blind these phases (the
+  /// M2b-1a review), and this control would then pass the mutant.
+  @MainActor
+  func testWrongPickFailsStaticPhases() throws {
+    let seeds = SpikeEnvironment.value("TIMELINE_WRONG_PICK_SEEDS") ?? "1-2"
+    var base = ProbeRun.arguments(implementation: "collection", scenario: "full", seeds: seeds)
+    base += [
+      "-TimelinePhases", "resolves,expandBelowAnchor,dynamicType", "-TimelineCollectionMutant", "wrongPick",
+    ]
+    let driver = SpikeProbeDriver(arguments: base)
+    driver.launch(extraArguments: ["-TimelineReportName", "uitest-wrong-pick"])
+    defer { driver.attachStatus(to: self, name: "wrong-pick-status.json") }
+    let status = try driver.run(until: ["done"], timeout: ProbeRun.timeout(seeds: seeds, perSeed: 150))
+    print(ProbeRun.summary(status, label: "wrong pick"))
+    XCTAssertEqual(status.implementation, "collection")
+    XCTAssertEqual(status.seeds.map(\.seed), SpikeEnvironment.seedList(seeds))
+    for seed in status.seeds {
+      let label = "wrongPick seed \(seed.seed)"
+      XCTAssertNil(seed.setupError, label)
+      XCTAssertFalse(seed.passed, "\(label) passed")
+      XCTAssertEqual(
+        Set(seed.phases.map(\.kind)), ["resolves", "expandBelowAnchor", "dynamicType"], "\(label) phases")
+      let dynamicType = seed.phases.filter { $0.kind == "dynamicType" }
+      XCTAssertTrue(
+        dynamicType.contains { $0.status == "failed" && ($0.maxDeviation ?? 0) > 1 },
+        "\(label): the Dynamic Type change passed with the broken pick "
+          + "(\(dynamicType.map { "\($0.status) \($0.maxDeviation ?? 0) pt" }))")
+      for phase in seed.phases {
+        print("\(label) step \(phase.stepIndex) [\(phase.kind)]: \(phase.status), max \(phase.maxDeviation ?? 0) pt")
       }
     }
   }

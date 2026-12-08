@@ -54,7 +54,8 @@ public protocol CoverageStore {
 
 public typealias SyncStore = CoverageStore & EventStore
 
-/// Replaceable-event keys (NIP-01).
+/// Replaceable-event keys (NIP-01). The `d` identifier compares by its UTF-8 bytes, as relays and `Filter.matches`
+/// compare tag values, not by Swift's canonical string equivalence: "café" precomposed and decomposed are two keys.
 public enum ReplaceableKey: Hashable, Sendable {
   case replaceable(PublicKey, kind: Int)
   case addressable(PublicKey, kind: Int, identifier: String)
@@ -66,6 +67,33 @@ public enum ReplaceableKey: Hashable, Sendable {
       let identifier = event.tags.first { $0.name == "d" }?.value ?? ""
       self = .addressable(event.pubkey, kind: event.kind, identifier: identifier)
     default: return nil
+    }
+  }
+
+  public static func == (lhs: ReplaceableKey, rhs: ReplaceableKey) -> Bool {
+    switch (lhs, rhs) {
+    case (.replaceable(let lhsKey, let lhsKind), .replaceable(let rhsKey, let rhsKind)):
+      lhsKey == rhsKey && lhsKind == rhsKind
+    case (
+      .addressable(let lhsKey, let lhsKind, let lhsIdentifier), .addressable(let rhsKey, let rhsKind, let rhsIdentifier)
+    ):
+      lhsKey == rhsKey && lhsKind == rhsKind && lhsIdentifier.utf8.elementsEqual(rhsIdentifier.utf8)
+    default: false
+    }
+  }
+
+  public func hash(into hasher: inout Hasher) {
+    switch self {
+    case .replaceable(let key, let kind):
+      hasher.combine(0)
+      hasher.combine(key)
+      hasher.combine(kind)
+    case .addressable(let key, let kind, let identifier):
+      hasher.combine(1)
+      hasher.combine(key)
+      hasher.combine(kind)
+      hasher.combine(identifier.utf8.count)
+      for byte in identifier.utf8 { hasher.combine(byte) }
     }
   }
 

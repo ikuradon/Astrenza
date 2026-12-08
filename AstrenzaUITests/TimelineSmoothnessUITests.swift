@@ -1,8 +1,8 @@
 import XCTest
 
 /// Smoothness during scripted swipes while late resolves, top inserts and a gap load are active
-/// (plan 4.5 d; the gap load is enqueued while a finger is on the list, so the momentum hold does not defer it
-/// to the stop, and the test requires that it applies while the list scrolls). Reports the mutation breakdown
+/// (plan 4.5 d; the gap load, and one growth per drag, are enqueued while a finger is on the list, so the momentum
+/// hold does not defer them to the stop, and the test requires that they apply while the list scrolls). Reports the mutation breakdown
 /// (all, and while scrolling), and `XCTOSSignpostMetric.scrollingAndDecelerationMetric` and the app's
 /// display-link hitch estimate. The 5 ms/s limit is asserted only on a device; on the simulator this
 /// is a smoke check that reports the numbers.

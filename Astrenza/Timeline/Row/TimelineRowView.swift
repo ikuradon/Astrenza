@@ -39,15 +39,15 @@ struct TimelineRowView: View {
 
   @ViewBuilder
   private func content(_ state: RowResolveState) -> some View {
-    switch row.event.kind {
+    switch row.content {
     case .gap:
       GapRowContent()
-    case .note, .repost:
+    case .synthetic(let event):
       HStack(alignment: .top, spacing: 10) {
-        AvatarView(resolved: state.isResolved(.authorProfile), seed: row.event.author.id)
+        AvatarView(resolved: state.isResolved(.authorProfile), seed: event.author.id)
         VStack(alignment: .leading, spacing: 6) {
-          NameLine(author: row.event.author, state: state)
-          NoteContent(event: row.event, state: state)
+          NameLine(author: event.author, state: state)
+          NoteContent(event: event, state: state)
           ActionBar(counts: state.counts)
         }
       }
@@ -64,8 +64,15 @@ private struct AvatarView: View {
 
   var body: some View {
     Circle()
-      .fill(resolved ? Color(hue: Double(seed % 36) / 36, saturation: 0.5, brightness: 0.8) : Color.gray.opacity(0.25))
+      .fill(resolved ? TimelineAvatarPlaceholder.color(seed: seed) : Color.gray.opacity(0.25))
       .frame(width: size, height: size)
+  }
+}
+
+/// The synthetic source's avatar placeholder: a colour per author.
+enum TimelineAvatarPlaceholder {
+  static func color(seed: Int) -> Color {
+    Color(hue: Double(seed % 36) / 36, saturation: 0.5, brightness: 0.8)
   }
 }
 

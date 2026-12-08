@@ -9,12 +9,13 @@ import UIKit
 /// at the same offset before the frame is committed.
 @MainActor
 final class CollectionTimelineController: UIViewController {
-  let store: TimelineStore
+  /// Where the rows, batches and restore requests come from (the spike's synthetic `TimelineStore` today).
+  let source: any TimelineSource
   let mutant: CollectionTimelineMutant?
   private(set) var dynamicTypeSize: DynamicTypeSize
   private(set) var activation: TimelineRowActivation
 
-  /// Row order the collection view shows; follows `store.rows` batch by batch.
+  /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
   var indexByID: [TimelineRowID: Int] = [:]
   let layout = TimelineStackLayout()
@@ -43,12 +44,23 @@ final class CollectionTimelineController: UIViewController {
   /// for the end of the momentum like growth (`CollectionTimelineController+Hold`). Until then the cells keep
   /// the previous size and every row keeps its height.
   var heldRebuild: RowHeightCache.Key?
+  /// Pull-to-refresh started and the source still shows something waiting (`CollectionTimelineController+Refresh`).
+  var refreshPending = false
+  /// Whether the user scrolls the list down (towards older posts) now: the pill hides meanwhile. Shared with the
+  /// SwiftUI overlay.
+  var scrollDirection: TimelineScrollDirection?
+  /// The part of the content inset that keeps the visible region at this view's frame under the bars
+  /// (`extendUnderBars()`); the ruler is its top. The refresh control adds its own height to the content inset
+  /// while it refreshes; that part is not in here.
+  private(set) var barInsets = UIEdgeInsets.zero
+  /// Content offset at the last `scrollViewDidScroll`, compensations included.
+  var lastScrollOffsetY: CGFloat = 0
 
   init(
-    store: TimelineStore, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
+    source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
     mutant: CollectionTimelineMutant?
   ) {
-    self.store = store
+    self.source = source
     self.dynamicTypeSize = dynamicTypeSize
     self.activation = activation
     self.mutant = mutant
@@ -63,12 +75,12 @@ final class CollectionTimelineController: UIViewController {
   }
 
   isolated deinit {
-    if let applyToken { store.removeApplyObserver(applyToken) }
-    // `store.growthHold` is weak: it already reads nil if it was this controller, and a hold that another
-    // controller installed on the store since then is not this controller's to clear. What this controller
-    // held is released by the store's next tick (`detached`).
+    if let applyToken { source.removeApplyObserver(applyToken) }
+    // `source.growthHold` is weak: it already reads nil if it was this controller, and a hold that another
+    // controller installed on the source since then is not this controller's to clear. What this controller
+    // held is released by the source's next tick (`detached`).
     stopMeasuringAhead()
-    diagnostics?.write(seed: store.seed)
+    diagnostics?.write(seed: source.diagnosticsID)
   }
 
   // MARK: View
@@ -88,11 +100,12 @@ final class CollectionTimelineController: UIViewController {
     cellRegistration = UICollectionView.CellRegistration { [weak self] cell, _, id in
       self?.configure(cell, id: id)
     }
-    ids = store.rows.map(\.id)
+    ids = source.rowIDs
     rebuildIndex()
-    applyToken = store.addApplyObserver { [weak self] batch in self?.apply(batch) }
-    store.growthHold = self
+    applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
+    source.growthHold = self
     observeRestoreRequests()
+    installRefreshControl()
     startMeasuringAhead()
   }
 
@@ -132,13 +145,18 @@ final class CollectionTimelineController: UIViewController {
       outset.bottom = max(0, window.bounds.maxY - frame.maxY)
     }
     let frame = view.bounds.inset(by: UIEdgeInsets(top: -outset.top, left: 0, bottom: -outset.bottom, right: 0))
-    guard collectionView.frame != frame || collectionView.contentInset != outset else { return }
+    guard collectionView.frame != frame || barInsets != outset else { return }
     let change = { [self] in
       // A frame change sets the content offset (UIKit); that is not a user scroll (`scrollViewDidScroll`
       // would end a restored reference, and the compensation below keeps the anchor).
       isAdjusting = true
       collectionView.frame = frame
-      collectionView.contentInset = outset
+      // Keeps what the refresh control added to the content inset.
+      var inset = collectionView.contentInset
+      inset.top += outset.top - barInsets.top
+      inset.bottom += outset.bottom - barInsets.bottom
+      barInsets = outset
+      collectionView.contentInset = inset
       collectionView.verticalScrollIndicatorInsets = outset
       isAdjusting = false
     }
@@ -192,7 +210,7 @@ final class CollectionTimelineController: UIViewController {
   // MARK: Cells
 
   private func configure(_ cell: UICollectionViewCell, id: TimelineRowID) {
-    guard let row = store.row(id) else {
+    guard let row = source.row(id) else {
       cell.contentConfiguration = nil
       return
     }
@@ -221,7 +239,7 @@ final class CollectionTimelineController: UIViewController {
   /// Records a diagnostics event (only with `-TimelineCollectionDiagnostics YES`).
   func log(_ kind: String, delta: CGFloat? = nil, rows: [TimelineRowID]? = nil, detail: String? = nil) {
     diagnostics?.record(
-      kind, frame: store.currentTime, scrollView: collectionView, delta: delta.map(Double.init),
+      kind, frame: source.currentTime, scrollView: collectionView, delta: delta.map(Double.init),
       rows: rows?.map(\.rawValue), detail: detail)
   }
 

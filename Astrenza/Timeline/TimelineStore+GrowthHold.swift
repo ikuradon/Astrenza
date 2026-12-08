@@ -53,6 +53,21 @@ extension TimelineStore {
     return released
   }
 
+  /// Due resolves the harness gate lets through; growth the list holds moves to the held list.
+  func dueResolves(now: Double) -> [ScheduledResolve] {
+    let gate = growthGate
+    var due: [ScheduledResolve] = []
+    let offered = coalescer.tick(now: now) { !$0.effect.isGrowth || (gate?($0.rowID) ?? true) }?.items ?? []
+    for resolve in offered {
+      if resolve.effect.isGrowth, let hold = growthHold, hold.holds(resolve.rowID) {
+        holdGrowth(.resolve(resolve))
+      } else {
+        due.append(resolve)
+      }
+    }
+    return due
+  }
+
   /// Moves `work` to the held list under the current hold; returns its item number.
   func holdGrowth(_ work: HeldGrowth.Work) {
     let item = holdLog.recordHeld(work, time: currentTime)
@@ -67,16 +82,17 @@ extension TimelineMutation {
   var resizedRow: TimelineRowID? {
     switch self {
     case .growth(let id, _), .expand(let id): id
-    case .insertAtTop, .loadGap, .muteAuthor: nil
+    case .insertAtTop, .loadGap, .muteAuthor, .insertLate, .removeLate: nil
     }
   }
 
   /// Inserts or removes rows (a top insert, a gap load): held during a momentum like a resize (owner decision
-  /// 2026-12-07, decision 0002). Mute changes no layout and is never held.
+  /// 2026-12-07, decision 0002). Mute changes no layout and is never held. Late inserts and removals (R11) wait
+  /// in their own list (`TimelineStore+LateChanges`), never in this hold.
   var changesStructure: Bool {
     switch self {
     case .insertAtTop, .loadGap: true
-    case .growth, .expand, .muteAuthor: false
+    case .growth, .expand, .muteAuthor, .insertLate, .removeLate: false
     }
   }
 
@@ -90,8 +106,8 @@ extension TimelineMutation {
   /// Rows this mutation inserts (top insert, gap fill), `nil` for the others.
   var insertedCount: Int? {
     switch self {
-    case .insertAtTop(let count), .loadGap(_, let count): count
-    case .growth, .expand, .muteAuthor: nil
+    case .insertAtTop(let count), .loadGap(_, let count), .insertLate(_, let count): count
+    case .growth, .expand, .muteAuthor, .removeLate: nil
     }
   }
 }
@@ -114,9 +130,15 @@ protocol TimelineGrowthHold: AnyObject {
   var releasesPerFrame: Bool { get }
   /// The list's scroll state now (recorded with every release).
   var scrollState: GrowthHoldScrollState { get }
+  /// Rule R11 (decision 0002): whether the position of a late insert or removal is on screen now, inside the
+  /// list's bounds (including the parts under translucent bars). Such a change waits; one off screen applies.
+  func isOnScreen(_ position: TimelineLatePosition) -> Bool
 }
 
 extension TimelineGrowthHold {
+  /// A hold without a list geometry (test fakes): every position is off screen.
+  func isOnScreen(_ position: TimelineLatePosition) -> Bool { false }
+
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
   var isDecelerating: Bool { scrollState.isCoasting }
 

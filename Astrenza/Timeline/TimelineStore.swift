@@ -3,46 +3,11 @@ import Observation
 import QuartzCore
 import TimelineSpikeKit
 
-/// One row of the timeline. Rows are reference types so a resolve updates only the row that
-/// changed; the row order (`TimelineStore.rows`) changes only on inserts and removals.
+/// Timeline state for the spike, and the spike's synthetic `TimelineSource`. Resolves and mutations are applied
+/// together once per display frame in the display-link callback, producing exactly one `TimelineApplyBatch` per
+/// apply.
 @MainActor @Observable
-final class TimelineRowModel: Identifiable {
-  let event: SyntheticEvent
-  private(set) var state: RowResolveState
-
-  init(event: SyntheticEvent, state: RowResolveState = RowResolveState()) {
-    self.event = event
-    self.state = state
-  }
-
-  nonisolated var id: TimelineRowID { event.id }
-
-  /// Changes the state in place; assigns only when something changed, so unchanged rows do not re-render.
-  func update(_ change: (inout RowResolveState) -> Void) {
-    var next = state
-    change(&next)
-    if next != state { state = next }
-  }
-}
-
-/// A change the harness or the user requests. Queued and applied in the next coalesced batch.
-enum TimelineMutation: Hashable, Sendable {
-  /// Insert `count` new events at the top (at-top policy: keep the anchor, count them in the pill).
-  case insertAtTop(count: Int)
-  /// Replace the gap row with `count` events.
-  case loadGap(TimelineRowID, count: Int)
-  /// User-started "show more" or content-warning reveal.
-  case expand(TimelineRowID)
-  /// The user muted an author: their rows dim in place, heights unchanged.
-  case muteAuthor(authorID: Int)
-  /// Scenario-injected unclamped growth.
-  case growth(TimelineRowID, points: Double)
-}
-
-/// Timeline state for the spike. Resolves and mutations are applied together once per display frame
-/// in the display-link callback, producing exactly one `TimelineApplyBatch` per apply.
-@MainActor @Observable
-final class TimelineStore {
+final class TimelineStore: TimelineSource {
   let seed: UInt64
   let timeScale: Double
   /// Separates persisted reading positions, for example per list implementation.
@@ -52,6 +17,11 @@ final class TimelineStore {
   private(set) var rows: [TimelineRowModel]
   /// New posts inserted above the reading position and not acknowledged yet ("N new" pill).
   private(set) var newPostsCount = 0
+  /// Authors of the shown new posts (the pill's avatars). Written only by `TimelineStore+NewPosts`.
+  var newPostAuthors: [Int] = []
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting"). Written only
+  /// by `TimelineStore+LateChanges`.
+  var waitingLateCount = 0
   /// Current reading position, reported by the list implementation.
   var readingAnchor: TimelineAnchor?
   /// Anchor to restore before the first frame (relaunch, or a setup jump). Cleared by `didRestore()`.
@@ -83,11 +53,27 @@ final class TimelineStore {
   @ObservationIgnored var resolvesEnabled: Bool
 
   @ObservationIgnored private var timeline: SyntheticTimeline
-  @ObservationIgnored private var coalescer: ResolveCoalescer<ScheduledResolve>
+  /// Scheduled resolves (read by `dueResolves(now:)` in `TimelineStore+GrowthHold`).
+  @ObservationIgnored var coalescer: ResolveCoalescer<ScheduledResolve>
   @ObservationIgnored private var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
+  /// The synthetic event behind each row (also a gap row's).
+  @ObservationIgnored private var eventsByID: [TimelineRowID: SyntheticEvent] = [:]
   @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
-  @ObservationIgnored private var activated: Set<TimelineRowID> = []
+  /// Rows whose resolves are scheduled (`TimelineStore+Resolves`).
+  @ObservationIgnored var activated: Set<TimelineRowID> = []
+  /// Authors muted so far: rows by them that arrive later (a top insert or gap fill, also one held while the mute
+  /// applied) are dimmed when they are inserted.
+  @ObservationIgnored private var mutedAuthors: Set<Int> = []
   @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
+  /// Late inserts and removals (R11) waiting for their position to leave the screen, in arrival order, the user's
+  /// request to show them (indicator tap, pull-to-refresh), and their log (`TimelineStore+LateChanges`).
+  @ObservationIgnored var waitingLate: [WaitingLateChange] = []
+  @ObservationIgnored var showsWaitingRequested = false
+  @ObservationIgnored var lateLog = LateChangeLog()
+  /// Rows removed in this tick and where late inserts below them moved (`retargetLateInserts`).
+  @ObservationIgnored var lateRetargets: [TimelineRowID: TimelineRowID?] = [:]
+  /// Source of late inserts: a stream of its own (id prefix `l`), so other draws stay the same.
+  @ObservationIgnored private var lateInserts: SyntheticEventFactory
   /// Changes the list holds, in the order they were held (`TimelineStore+GrowthHold`).
   @ObservationIgnored var heldGrowth: [HeldGrowth] = []
   @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
@@ -113,8 +99,10 @@ final class TimelineStore {
     self.resolvesEnabled = resolvesEnabled
     self.timeline = SyntheticTimeline(seed: seed, count: eventCount)
     self.coalescer = ResolveCoalescer(mode: coalescing)
+    self.lateInserts = SyntheticEventFactory(seed: seed, idPrefix: "l", authors: timeline.authors)
     self.currentTime = CACurrentMediaTime()
-    self.rows = timeline.events.map { TimelineRowModel(event: $0) }
+    self.rows = []
+    self.rows = makeModels(timeline.events)
     rebuildIndex()
   }
 
@@ -122,11 +110,14 @@ final class TimelineStore {
 
   func row(_ id: TimelineRowID) -> TimelineRowModel? { modelsByID[id] }
 
-  func index(of id: TimelineRowID) -> Int? { indexByID[id] }
+  /// The synthetic event a row shows.
+  func event(_ id: TimelineRowID) -> SyntheticEvent? { eventsByID[id] }
 
-  var gapID: TimelineRowID? {
-    rows.first { $0.event.kind == .gap }?.id
-  }
+  var rowIDs: [TimelineRowID] { rows.map(\.id) }
+
+  var diagnosticsID: UInt64 { seed }
+
+  func index(of id: TimelineRowID) -> Int? { indexByID[id] }
 
   // MARK: Apply observers
 
@@ -144,21 +135,6 @@ final class TimelineStore {
   }
 
   // MARK: Activation and mutations
-
-  /// Schedules the row's resolves relative to now. Called when a row first appears and for inserted
-  /// rows. Idempotent. The schedule depends only on the seed and the row id, not on activation order.
-  func activate(_ id: TimelineRowID) {
-    guard resolvesEnabled, !activated.contains(id), let model = modelsByID[id] else { return }
-    activated.insert(id)
-    var generator = SeededGenerator(seed: seed).fork(Self.stableHash(id.rawValue))
-    for resolve in ResolveScheduleBuilder.schedule(for: model.event, timeScale: timeScale, using: &generator) {
-      coalescer.schedule(resolve, dueAt: currentTime + resolve.delay)
-    }
-  }
-
-  func enqueue(_ mutation: TimelineMutation) {
-    enqueue(mutation, request: nil)
-  }
 
   /// Queues `mutation` tagged with the caller's `request` id, reported in the batch that applies it
   /// (`TimelineApplyBatch.requestIDs`).
@@ -198,6 +174,7 @@ final class TimelineStore {
 
   func acknowledgeNewPosts() {
     newPostsCount = 0
+    newPostAuthors = []
   }
 
   /// `holdsPosition`: a relaunch restore (the saved row stays put until the user acts); false for a jump.
@@ -206,8 +183,6 @@ final class TimelineStore {
   }
 
   func didRestore() { pendingRestore = nil }
-
-  var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
 
   // MARK: Display link
 
@@ -239,44 +214,43 @@ final class TimelineStore {
   /// and gap loads (`holdsStructure()`) apply in the release batch too, in hold order.
   func tick(now: Double) {
     currentTime = now
+    lateRetargets.removeAll()
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
     // Released growth was due earlier than anything offered now: it applies first, in hold order.
     let due = releasedResolves + dueResolves(now: now)
-    let mutations = releasedMutations + dueMutations()
+    let structural = releasedMutations + dueMutations()
+    // A late change whose row a top insert or gap load still has to create waits for that batch (F2).
+    let mutations = structural + releaseLateChanges(now: now, structurePending: structurePending(structural))
     let scrolls = queuedScrolls
     queuedScrolls.removeAll()
     guard !due.isEmpty || !mutations.isEmpty || !scrolls.isEmpty else { return }
     var builder = BatchBuilder()
     for resolve in due { apply(resolve.effect, to: resolve.rowID, &builder) }
-    for (mutation, _) in mutations { apply(mutation, &builder) }
+    var dropped: Set<Int> = []
+    for (mutation, request) in mutations {
+      if mutation.latePosition != nil {
+        if !applyLate(mutation, request: request, &builder), let request { dropped.insert(request) }
+      } else {
+        apply(mutation, &builder)
+      }
+    }
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.scrollRequests = scrolls
-    batch.requestIDs = mutations.compactMap(\.request)
+    batch.requestIDs = mutations.compactMap(\.request).filter { !dropped.contains($0) }
     deliveredScrollIDs.append(contentsOf: scrolls.map(\.id))
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
-  }
-
-  /// Due resolves the harness gate lets through; growth the list holds moves to the held list.
-  private func dueResolves(now: Double) -> [ScheduledResolve] {
-    let gate = growthGate
-    var due: [ScheduledResolve] = []
-    let offered = coalescer.tick(now: now) { !$0.effect.isGrowth || (gate?($0.rowID) ?? true) }?.items ?? []
-    for resolve in offered {
-      if resolve.effect.isGrowth, let hold = growthHold, hold.holds(resolve.rowID) {
-        holdGrowth(.resolve(resolve))
-      } else {
-        due.append(resolve)
-      }
-    }
-    return due
   }
 
   /// Queued mutations; held ones (`isHeld(by:)`) move to the held list. "N new" (not held) counts top inserts here.
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
     for queued in queuedMutations {
+      if queued.mutation.latePosition != nil {
+        waitLate(queued.mutation, request: queued.request)
+        continue
+      }
       if case .insertAtTop(let count) = queued.mutation { newPostsCount += count }
       if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
@@ -300,14 +274,18 @@ final class TimelineStore {
   private func apply(_ mutation: TimelineMutation, _ builder: inout BatchBuilder) {
     switch mutation {
     case .insertAtTop(let count):
-      let models = timeline.topInserts.makeEvents(count: count).map { TimelineRowModel(event: $0) }
+      let events = timeline.topInserts.makeEvents(count: count)
+      let models = makeModels(events)
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
+      if newPostsCount > 0 { noteNewPostAuthors(events.map(\.author.id)) }
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
-      let models = timeline.gapFill.makeEvents(count: count).map { TimelineRowModel(event: $0) }
+      retargetLateInserts(below: gapID, to: index > 0 ? rows[index - 1].id : nil)
+      let models = makeModels(timeline.gapFill.makeEvents(count: count))
       rows.replaceSubrange(index...index, with: models)
       modelsByID[gapID] = nil
+      eventsByID[gapID] = nil
       builder.removed.append(gapID)
       register(models, &builder)
     case .expand(let id):
@@ -319,18 +297,57 @@ final class TimelineStore {
       builder.updated.insert(id)
       builder.heightChanges[id] = .some(nil)
     case .muteAuthor(let authorID):
-      for model in rows where model.event.author.id == authorID {
+      mutedAuthors.insert(authorID)
+      for model in rows where eventsByID[model.id]?.author.id == authorID {
         model.update { $0.isDimmedByMute = true }
         builder.updated.insert(model.id)
       }
     case .growth(let id, let points):
       apply(.unclampedGrowth(points: points), to: id, &builder)
+    case .insertLate, .removeLate:
+      _ = applyLate(mutation, request: nil, &builder)
+    }
+  }
+
+  /// A late insert below its row, or a late removal (rule R11 decided that it applies now).
+  /// An insert below a row retargeted in this tick follows it (`resolvedLateTarget`). Returns false, logging
+  /// the change as dropped, when its row is gone.
+  private func applyLate(_ mutation: TimelineMutation, request: Int?, _ builder: inout BatchBuilder) -> Bool {
+    switch mutation {
+    case .insertLate(let after, let count):
+      let target = resolvedLateTarget(after)
+      let index = target.map { indexByID[$0].map { $0 + 1 } } ?? 0
+      guard let index else { return lateDropped(request) }
+      let models = makeModels(lateInserts.makeEvents(count: count))
+      rows.insert(contentsOf: models, at: index)
+      register(models, &builder)
+    case .removeLate(let row):
+      guard let index = indexByID[row] else { return lateDropped(request) }
+      retargetLateInserts(below: row, to: index > 0 ? rows[index - 1].id : nil)
+      rows.remove(at: index)
+      (modelsByID[row], eventsByID[row]) = (nil, nil)
+      builder.removed.append(row)
+      rebuildIndex()
+    default:
+      return false
+    }
+    return true
+  }
+
+  /// Rows for new synthetic events (a gap event becomes a gap row); remembers each event.
+  private func makeModels(_ events: [SyntheticEvent]) -> [TimelineRowModel] {
+    events.map { event in
+      eventsByID[event.id] = event
+      return TimelineRowModel(synthetic: event)
     }
   }
 
   private func register(_ models: [TimelineRowModel], _ builder: inout BatchBuilder) {
     rebuildIndex()
     for model in models {
+      if let author = eventsByID[model.id]?.author.id, mutedAuthors.contains(author) {
+        model.update { $0.isDimmedByMute = true }
+      }
       builder.inserted.append(model.id)
       activate(model.id)
     }
@@ -343,30 +360,6 @@ final class TimelineStore {
       modelsByID[model.id] = model
       indexByID[model.id] = index
     }
-  }
-
-  // MARK: Persistence
-
-  private var anchorDefaultsKey: String { "timeline.readingAnchor.\(persistenceScope).\(seed)" }
-
-  func persistReadingAnchor(to defaults: UserDefaults = .standard) {
-    guard let readingAnchor, let data = try? JSONEncoder().encode(readingAnchor) else { return }
-    defaults.set(data, forKey: anchorDefaultsKey)
-  }
-
-  func loadPersistedAnchor(from defaults: UserDefaults = .standard) -> TimelineAnchor? {
-    guard let data = defaults.data(forKey: anchorDefaultsKey) else { return nil }
-    return try? JSONDecoder().decode(TimelineAnchor.self, from: data)
-  }
-
-  /// FNV-1a, stable across launches (unlike `Hasher`).
-  private static func stableHash(_ string: String) -> UInt64 {
-    var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-    for byte in string.utf8 {
-      hash ^= UInt64(byte)
-      hash = hash &* 0x0000_0100_0000_01B3
-    }
-    return hash
   }
 }
 
@@ -382,19 +375,5 @@ private struct BatchBuilder {
     case .some(.none): break
     case .none: heightChanges[id] = .some(points)
     }
-  }
-}
-
-/// `CADisplayLink` needs an Objective-C target; this one forwards to a closure.
-@MainActor
-private final class DisplayLinkTarget: NSObject {
-  private let handler: @MainActor (CADisplayLink) -> Void
-
-  init(handler: @escaping @MainActor (CADisplayLink) -> Void) {
-    self.handler = handler
-  }
-
-  @objc func step(_ link: CADisplayLink) {
-    handler(link)
   }
 }

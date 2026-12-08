@@ -85,6 +85,79 @@ struct MomentumInsertHoldTests {
     #expect(store.holdLog.held == 0)
   }
 
+  /// A mute that arrives while a top insert and a gap load are held (decision 0002, M2b-6a/M4): the rows they
+  /// insert at the release are dimmed when their author is the muted one, like the rows already shown.
+  @Test func muteWhileAnInsertIsHeldDimsTheHeldRows() throws {
+    let store = makeStore()
+    let hold = FakeHold()
+    store.growthHold = hold
+    var batches: [TimelineApplyBatch] = []
+    store.addApplyObserver { batches.append($0) }
+    let gap = try #require(store.gapID)
+    // The rows the insert and the gap fill will create (each id prefix has its own seeded stream).
+    var upcoming = SyntheticTimeline(seed: 5, count: 200)
+    let inserted = upcoming.topInserts.makeEvents(count: 20)
+    let filled = upcoming.gapFill.makeEvents(count: 20)
+    let author = try #require(inserted.first?.author.id)
+    hold.decelerating = true
+    store.tick(now: store.currentTime + 0.016)
+    store.enqueue(.insertAtTop(count: 20), request: 1)
+    store.enqueue(.loadGap(gap, count: 20), request: 2)
+    store.tick(now: store.currentTime + 0.016)
+    store.enqueue(.muteAuthor(authorID: author), request: 3)
+    store.tick(now: store.currentTime + 0.016)
+    #expect(batches.map(\.requestIDs) == [[3]] && store.heldGrowthCount == 2, "the mute waited or the insert did not")
+    hold.decelerating = false
+    store.tick(now: store.currentTime + 0.016)
+    #expect(batches.map(\.requestIDs) == [[3], [1, 2]])
+    let arrived = Set((inserted + filled).map(\.id))
+    let byAuthor = store.rows.filter { arrived.contains($0.id) && store.event($0.id)?.author.id == author }
+    let others = store.rows.filter { arrived.contains($0.id) && store.event($0.id)?.author.id != author }
+    let heldDimmed = byAuthor.allSatisfy { $0.state.isDimmedByMute }
+    let othersDimmed = others.contains { $0.state.isDimmedByMute }
+    let allDimmed = store.rows.filter { store.event($0.id)?.author.id == author }.allSatisfy { $0.state.isDimmedByMute }
+    #expect(!byAuthor.isEmpty, "no inserted row by the muted author")
+    #expect(heldDimmed, "a held row by the muted author is not dimmed")
+    #expect(!othersDimmed, "a row by another author is dimmed")
+    #expect(allDimmed, "a row by the muted author is not dimmed")
+  }
+
+  /// A removal of a post that a held top insert brings (a deletion arriving for a new post during a momentum, F2):
+  /// at the stop the insert applies, and the removal, judged only after that batch, removes the post (its
+  /// position off screen) or waits under R11 (on screen) until the user asks; it is never dropped and the post
+  /// never stays shown without a waiting change.
+  @Test(arguments: [false, true])
+  func removalOfAHeldNewPostIsJudgedAfterTheInsert(onScreen: Bool) throws {
+    let store = makeStore()
+    let hold = FakeHold()
+    hold.onScreen = onScreen
+    store.growthHold = hold
+    var batches: [TimelineApplyBatch] = []
+    store.addApplyObserver { batches.append($0) }
+    var upcoming = SyntheticTimeline(seed: 5, count: 200)
+    let post = try #require(upcoming.topInserts.makeEvents(count: 2).first?.id)
+    hold.decelerating = true
+    store.tick(now: store.currentTime + 0.016)
+    store.enqueue(.insertAtTop(count: 2), request: 1)
+    store.enqueue(.removeLate(post), request: 2)
+    for _ in 0..<5 { store.tick(now: store.currentTime + 0.016) }
+    #expect(batches.isEmpty && store.index(of: post) == nil)
+    hold.decelerating = false
+    store.tick(now: store.currentTime + 0.016)
+    store.tick(now: store.currentTime + 0.016)
+    #expect(store.lateLog.entry(2)?.reason != .dropped, "the removal was dropped")
+    if onScreen {
+      #expect(batches.map(\.requestIDs) == [[1]] && store.index(of: post) != nil && store.waitingLateCount == 1)
+      store.showWaitingChanges()
+      store.tick(now: store.currentTime + 0.016)
+      #expect(store.lateLog.entry(2)?.reason == .shownByUser)
+    } else {
+      #expect(batches.map(\.requestIDs) == [[1], [2]], "\(batches.map(\.requestIDs))")
+      #expect(store.lateLog.entry(2)?.reason == .offScreen)
+    }
+    #expect(store.index(of: post) == nil && store.waitingLateCount == 0, "the deleted post stays shown")
+  }
+
   /// Mute changes no layout: it applies at once during a momentum.
   @Test func muteIsNotHeld() {
     let store = makeStore()
@@ -94,7 +167,7 @@ struct MomentumInsertHoldTests {
     store.addApplyObserver { batches.append($0) }
     hold.decelerating = true
     store.tick(now: store.currentTime + 0.016)
-    store.enqueue(.muteAuthor(authorID: store.rows[4].event.author.id), request: 1)
+    store.enqueue(.muteAuthor(authorID: store.event(store.rows[4].id)?.author.id ?? 0), request: 1)
     store.tick(now: store.currentTime + 0.016)
     #expect(batches.map(\.requestIDs) == [[1]])
     #expect(store.holdLog.held == 0)

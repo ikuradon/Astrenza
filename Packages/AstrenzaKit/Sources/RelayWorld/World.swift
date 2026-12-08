@@ -44,9 +44,10 @@ enum WorldMessage: Hashable, Sendable {
 }
 
 /// The deterministic world loop (decision 0002, harness rules): single-threaded, virtual time, one message queue, N
-/// fake relays, the RelayCore sessions, pagers and the in-memory store. Every message crosses the wire as JSON through
-/// the NostrKit codec and is logged; events are verified before they reach the store. The same seed gives the same
-/// log, byte for byte.
+/// fake relays, the RelayCore sessions, pagers and a store written synchronously by the loop (the in-memory store, or
+/// on macOS the GRDB store with an in-memory database). Every message crosses the wire as JSON through the NostrKit
+/// codec and is logged; events are verified before they reach the store. The same seed gives the same log, byte for
+/// byte.
 public struct World {
   struct Queued {
     let deliverAt: Instant
@@ -59,7 +60,8 @@ public struct World {
   public internal(set) var clock = ManualClock<WorldTimer>()
   public internal(set) var sessions: [RelayURL: RelaySession] = [:]
   public internal(set) var fakes: [RelayURL: FakeRelay] = [:]
-  public internal(set) var store = InMemoryStore()
+  /// A store whose value shares its database (the GRDB store) is shared by copies of the world: run one copy.
+  public internal(set) var store: any SyncStore
   public internal(set) var records = WorldRecords()
   public var pagers: [RangePager] = []
   /// Page caps the relays were shown to cut at; seeds later pagers.
@@ -90,8 +92,12 @@ public struct World {
 
   public var relays: [RelayURL] { sessions.keys.sorted() }
 
-  public init(seed: UInt64, relays: [WorldRelaySetup], signer: TestSigner? = TestSigner(label: "world-account")) {
+  public init(
+    seed: UInt64, relays: [WorldRelaySetup], signer: TestSigner? = TestSigner(label: "world-account"),
+    store: any SyncStore = InMemoryStore()
+  ) {
     random = SeededRandom(seed: seed)
+    self.store = store
     self.signer = signer
     for (index, setup) in relays.enumerated() {
       let url = setup.config.url
