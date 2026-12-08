@@ -81,4 +81,52 @@ struct SyncMachineReviewTests {
     #expect(driver.machine.relays[Fix.relayA]?.live != nil, "the stream goes out again after retention")
     #expect(driver.submitted(.fetch).filter { $0.0 == Fix.relayA }.count == fetchesOnA + 1, "and the relay resumes")
   }
+
+  // MARK: - F4
+
+  static let older = (Fix.now - 7200)...(Fix.now - 3601)
+
+  /// Both relays resumed, retention running, a gap fill held for it.
+  static func heldFill() -> SyncDriver {
+    var driver = SyncDriver()
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 2)
+    driver.relayEvents[Fix.relayB] = Fix.notes(1, count: 2)
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayB]])))
+    driver.send(.requestRetention)
+    #expect(driver.commands.last == .runRetention)
+    driver.send(.fillGap(older))
+    return driver
+  }
+
+  @Test func goingToTheBackgroundDropsRangesHeldForRetention() {
+    var driver = Self.heldFill()
+    let fetches = driver.submitted(.fetch).count
+    driver.send(.background)
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(driver.submitted(.fetch).count == fetches, "nothing is paged in the background")
+    for relay in [Fix.relayA, Fix.relayB] {
+      #expect(driver.reports.contains(.rangeStopped(relay, Self.older, .paused(.background))), "\(relay)")
+    }
+  }
+
+  @Test func aRelayDroppedFromThePlanLosesItsHeldRanges() {
+    var driver = Self.heldFill()
+    // Author 1 moved to relay C: the plan no longer has relay B.
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayC]])))
+    #expect(driver.reports.contains(.rangeStopped(Fix.relayB, Self.older, .replanned)))
+    let fetches = driver.submitted(.fetch).count
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    let started = driver.submitted(.fetch).dropFirst(fetches)
+    #expect(Set(started.map(\.0)) == [Fix.relayA, Fix.relayC], "only relays in the plan page")
+  }
+
+  @Test func repeatedGapFillsDuringRetentionAreHeldOnce() {
+    var driver = Self.heldFill()
+    driver.send(.fillGap(Self.older))
+    driver.send(.fillGap(Self.older))
+    let fetches = driver.submitted(.fetch).count
+    driver.autoAnswer = false
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(driver.submitted(.fetch).count == fetches + 2, "one range per relay")
+  }
 }

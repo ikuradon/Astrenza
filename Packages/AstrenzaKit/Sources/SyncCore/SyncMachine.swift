@@ -159,6 +159,7 @@ public struct SyncMachine: Hashable, Sendable {
   mutating func stopRelay(_ relay: RelayURL, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     cancelLive(relay, &output)
     resumeQueue.removeAll { $0 == relay }
+    dropHeld(stop, &output) { $0.relay == relay }
     for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
       end(id, .stopped(stop), &output)
     }
@@ -223,6 +224,7 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func pauseAll(_ reason: PauseReason, _ output: inout [SyncCommand]) {
     output.append(.report(.paused(reason)))
     resumeQueue = []
+    dropHeld(.paused(reason), &output) { _ in true }
     for relay in relays.keys.sorted() where relays[relay]?.live != nil {
       cancelLive(relay, &output)
       relays[relay]?.liveWanted = true

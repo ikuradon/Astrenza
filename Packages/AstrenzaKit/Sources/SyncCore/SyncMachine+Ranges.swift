@@ -82,7 +82,7 @@ extension SyncMachine {
     let relay = plan.relay
     guard cannotServe[relay] == nil else { return }
     guard retention == .idle else {
-      held.append(plan)
+      if !held.contains(plan) { held.append(plan) }
       return
     }
     let status = statuses[relay]
@@ -105,6 +105,16 @@ extension SyncMachine {
       return
     }
     run(range.id, feeding: .start, &output)
+  }
+
+  /// Drops ranges held for retention that match, reporting each as stopped (a paused app or a dropped relay must not
+  /// page when retention finishes).
+  mutating func dropHeld(_ stop: RangeStop, _ output: inout [SyncCommand], where matches: (RangePlan) -> Bool) {
+    for plan in held where matches(plan) {
+      output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
+      if plan.purpose == .resume { output.append(.report(.resumed(plan.relay, .incomplete(stop)))) }
+    }
+    held.removeAll(where: matches)
   }
 
   /// Feeds the range's pager and carries out what it says.
