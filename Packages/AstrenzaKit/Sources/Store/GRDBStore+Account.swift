@@ -1,4 +1,5 @@
 import AstrenzaCore
+import Foundation
 import GRDB
 import NostrKit
 import RelayCore
@@ -136,5 +137,25 @@ extension GRDBStore {
       if let dated, let learnedAt { learned.learnedAt[dated] = learnedAt }
     }
     return learned
+  }
+}
+
+// Settings per account, as JSON per settings group (the `account_settings` table, migration v2). The store keeps the
+// bytes; their owner (the sync shell's `SyncSettings`) encodes, decodes and validates them.
+extension GRDBStore {
+  public func saveAccountSettings(_ value: Data, name: String, account: PublicKey) throws {
+    try database.write { db in
+      try db.execute(
+        sql: "INSERT OR REPLACE INTO account_settings (account, name, value) VALUES (?, ?, ?)",
+        arguments: [account.hex, name, value])
+    }
+  }
+
+  /// The stored settings group, or nil when none was saved.
+  public func accountSettings(name: String, account: PublicKey) throws -> Data? {
+    try database.read { db in
+      try Data.fetchOne(
+        db, sql: "SELECT value FROM account_settings WHERE account = ? AND name = ?", arguments: [account.hex, name])
+    }
   }
 }
