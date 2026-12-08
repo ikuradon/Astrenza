@@ -215,9 +215,9 @@ extension Sync {
     case .storeFailed(let relay, let ids, let error):
       unstored.formUnion(ids)
       note(.storeFailed(relay, events: ids.count, error: error))
-    case .sessionClosed(let key) where key.account == account:
-      sessions[key.relay] = nil
     case .outage(let value): state.outage = value
+    // `sessionClosed` only reports a close the shell made, through the pool's pipeline: it may come after the shell
+    // reopened the relay's session, so it never changes `sessions`.
     default: break
     }
   }

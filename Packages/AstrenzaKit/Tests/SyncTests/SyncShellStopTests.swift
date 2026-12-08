@@ -99,6 +99,20 @@ struct SyncShellStopTests {
     #expect(await sync.pool.sessionKeys.isEmpty)
     #expect(await sync.timers.pendingKeys.isEmpty)
   }
+
+  /// Discovery closed the bootstrap relays' sessions and the home plan reopened them. The pool's report of the first
+  /// close comes later through its pipeline: the shell keeps the reopened session, and `stop()` closes it.
+  @Test func aLateCloseReportDoesNotForgetTheReopenedSession() async throws {
+    let bed = try SyncWorld.make()
+    await bed.discoverAndStart()
+    #expect(await bed.state.plan?.relays.contains(Fix.bootA) == true)
+    #expect(await bed.sync.pool.sessionKeys.map(\.relay).contains(Fix.bootA))
+    let key = SessionKey(relay: Fix.bootA, account: Fix.account.publicKey)
+    await bed.sync.enqueue(.pool([.sessionClosed(key)]))
+    #expect(await bed.sync.sessions[Fix.bootA] == .outbox)
+    await bed.sync.stop()
+    #expect(await bed.sync.pool.sessionKeys.isEmpty)
+  }
 }
 
 /// A NIP-05 resolver whose lookups hang until cancelled; it counts the lookups asked.
