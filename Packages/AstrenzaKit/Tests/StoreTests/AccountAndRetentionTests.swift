@@ -259,6 +259,22 @@ struct RetentionTests {
     #expect(try store.compactSeenRecords() == 0, "a second sweep finds nothing")
   }
 
+  /// One sweep removes at most `limit` relay records; the next one goes on, until none is left.
+  @Test func eachSweepRemovesAtMostItsLimitAndRepeatedSweepsFinish() throws {
+    let store = try GRDBStore()
+    for index in 0..<25 {
+      let author = TestSigner(label: "grdb-compaction-bound-\(index)")
+      _ = try store.ingest([author.sign(createdAt: 10, kind: 0, content: "{}")], from: Self.relay)
+      _ = try store.ingest([author.sign(createdAt: 20, kind: 0, content: "{}")], from: Self.relay)
+    }
+    #expect(GRDBStore.compactionLimit == 10_000)
+    #expect(try store.compactSeenRecords(limit: 10) == 10)
+    #expect(try store.compactSeenRecords(limit: 10) == 10)
+    #expect(try store.compactSeenRecords(limit: 10) == 5)
+    #expect(try store.compactSeenRecords(limit: 10) == 0)
+    #expect(try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 25)
+  }
+
   /// A kind 5 request whose target a newer replaceable event superseded: the sweep removes the target's relay record
   /// (decision 0002: it needs no protection), and the kind 5 event, its relay record and its `deletion_target` row,
   /// which stop the target coming back, all stay.

@@ -146,4 +146,25 @@ struct SyncShellRetentionTests {
     #expect(notes.contains(.undecodableCoverageShape("not a coverage shape")))
     #expect(notes.contains { if case .retentionFailed = $0 { true } else { false } })
   }
+
+  /// The sweep of one retention slot is bounded; the next slot goes on where it stopped.
+  @Test func eachRetentionSlotSweepsAtMostItsLimit() async throws {
+    let bed = try SyncWorld.make()
+    for index in 0..<3 {
+      let stranger = TestSigner(label: "shell-sweep-\(index)")
+      _ = try bed.store.ingest([stranger.sign(createdAt: Fix.now - 20, kind: 0, content: "{}")], from: Fix.relayB)
+      _ = try bed.store.ingest([stranger.sign(createdAt: Fix.now - 10, kind: 0, content: "{}")], from: Fix.relayB)
+    }
+    await bed.sync.writer.setSweepLimit(2)
+    await bed.discoverAndStart()
+    let policy = RetentionPolicy(before: Fix.now - 30 * 86_400, accounts: [Fix.account.publicKey])
+    var swept: [Int] = []
+    for _ in 0..<3 {
+      await bed.sync.requestRetention(policy)
+      await bed.settle()
+      let last = await bed.state.notes.last { if case .retention = $0 { true } else { false } }
+      if case .retention(_, _, let count) = last { swept.append(count) }
+    }
+    #expect(swept == [2, 1, 0])
+  }
 }

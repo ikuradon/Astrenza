@@ -61,6 +61,13 @@ actor StoreWriter: PoolEventStore {
     self.store = store
   }
 
+  /// The most relay records one retention slot's sweep removes; the next slot goes on.
+  var sweepLimit = GRDBStore.compactionLimit
+
+  func setSweepLimit(_ limit: Int) {
+    sweepLimit = limit
+  }
+
   /// Events whose writes fail (tests: a full disk, a broken batch).
   private var failing: Set<EventID> = []
 
@@ -101,7 +108,7 @@ actor StoreWriter: PoolEventStore {
     let report = try store.evict(policy)
     let swept: Result<Int, StoreFailure>
     do {
-      swept = .success(try store.compactSeenRecords())
+      swept = .success(try store.compactSeenRecords(limit: sweepLimit))
     } catch {
       swept = .failure(StoreFailure(description: "\(error)"))
     }

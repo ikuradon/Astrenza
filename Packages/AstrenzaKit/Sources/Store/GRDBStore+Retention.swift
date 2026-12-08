@@ -159,13 +159,24 @@ extension GRDBStore {
   /// or later when a newer one replaced them). An insert records the relay and stores the event in one transaction, and
   /// eviction removes the records of what it evicts, so these are the only rows the sweep finds. Returns how many rows
   /// it removed. The sync shell runs it in the retention slot, serialized with paging and ingest.
+  ///
+  /// The work is bounded: one call removes at most `limit` rows in one short transaction, and the next call (the next
+  /// retention slot) goes on where it stopped.
   @discardableResult
-  public func compactSeenRecords() throws -> Int {
+  public func compactSeenRecords(limit: Int = compactionLimit) throws -> Int {
     try database.write { db in
-      try db.execute(sql: "DELETE FROM event_seen WHERE event_id NOT IN (SELECT id FROM event)")
+      try db.execute(
+        sql: """
+          DELETE FROM event_seen WHERE (event_id, relay) IN (
+            SELECT event_id, relay FROM event_seen WHERE event_id NOT IN (SELECT id FROM event) LIMIT ?)
+          """,
+        arguments: [max(0, limit)])
       return db.changesCount
     }
   }
+
+  /// The most relay records one compaction sweep removes.
+  public static let compactionLimit = 10_000
 
   static func json(_ hex: [String]) -> String {
     "[" + hex.sorted().map { "\"\($0)\"" }.joined(separator: ",") + "]"
