@@ -19,8 +19,14 @@ public struct URLSessionInformationFetcher: RelayInformationFetcher {
   private let session: URLSession
 
   public init(userAgent: String, timeout: TimeInterval = 10) {
+    self.init(userAgent: userAgent, timeout: timeout, protocolClasses: nil)
+  }
+
+  /// `protocolClasses` serve test responses.
+  init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?) {
     self.userAgent = userAgent
     let configuration = URLSessionConfiguration.ephemeral
+    if let protocolClasses { configuration.protocolClasses = protocolClasses }
     configuration.httpCookieAcceptPolicy = .never
     configuration.httpShouldSetCookies = false
     configuration.timeoutIntervalForRequest = timeout
@@ -44,11 +50,26 @@ public struct URLSessionInformationFetcher: RelayInformationFetcher {
     var request = URLRequest(url: url)
     request.setValue("application/nostr+json", forHTTPHeaderField: "Accept")
     request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-    let (data, response) = try await session.data(for: request)
+    // Streamed, and stopped at the cap: a relay cannot make the app buffer a large or endless body (M2b-3 review m2).
+    let (bytes, response) = try await session.bytes(for: request)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    guard status == 200 else { throw FetchError.status(status) }
-    guard data.count <= Self.maximumSize else { throw FetchError.tooLarge }
-    return try RelayInformationDocument(json: [UInt8](data))
+    guard status == 200 else {
+      bytes.task.cancel()
+      throw FetchError.status(status)
+    }
+    guard response.expectedContentLength <= Int64(Self.maximumSize) else {
+      bytes.task.cancel()
+      throw FetchError.tooLarge
+    }
+    var body: [UInt8] = []
+    for try await byte in bytes {
+      guard body.count < Self.maximumSize else {
+        bytes.task.cancel()
+        throw FetchError.tooLarge
+      }
+      body.append(byte)
+    }
+    return try RelayInformationDocument(json: body)
   }
 }
 

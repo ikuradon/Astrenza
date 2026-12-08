@@ -172,12 +172,14 @@ enum RefusalText {
     let text = text.lowercased()
     let phrases = ["too many concurrent", "max_subscriptions", "maximum subscriptions", "subscription limit"]
     if phrases.contains(where: text.contains) { return true }
-    // "too many subscriptions", also with up to two words between ("too many open subscriptions", "too many active
-    // subscriptions", "too many active reqs"). The plural matters: "too many filters (in subscription)" is not one.
+    // "too many subscriptions", also with words from a small set between ("too many open subscriptions", "too many
+    // active reqs"). Any other word in between makes it another refusal: "too many filters in subscriptions" is about
+    // filters (M2b-3 review m3).
+    let between: Set<String> = ["open", "active", "concurrent"]
     let words = text.split { !$0.isLetter && $0 != "_" }.map(String.init)
     for index in words.indices.dropLast() where words[index] == "too" && words[index + 1] == "many" {
-      let following = words[(index + 2)..<min(words.count, index + 5)]
-      if following.contains(where: { $0 == "subscriptions" || $0 == "reqs" }) { return true }
+      let rest = words[(index + 2)...].drop { between.contains($0) }
+      if let noun = rest.first, noun == "subscriptions" || noun == "reqs" { return true }
     }
     return false
   }

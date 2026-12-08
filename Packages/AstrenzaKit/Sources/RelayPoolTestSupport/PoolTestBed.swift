@@ -57,6 +57,44 @@ public actor MemoryLearnedLimits: LearnedLimitsPersistence {
   }
 }
 
+/// Learned-limit loads held until the test releases them, so a close can arrive while an open waits.
+public final class GatedLearnedLimits: LearnedLimitsPersistence, Sendable {
+  private let state = Mutex<(held: [CheckedContinuation<Void, Never>], watchers: [CheckedContinuation<Void, Never>])>(
+    ([], []))
+
+  public init() {}
+
+  public func load(relay: RelayURL) async -> PersistedLearnedLimits? {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      state.withLock { state in
+        state.held.append(continuation)
+        for watcher in state.watchers { watcher.resume() }
+        state.watchers = []
+      }
+    }
+    return nil
+  }
+
+  public func save(_ limits: PersistedLearnedLimits, relay: RelayURL) {}
+
+  /// Returns once a load is held (explicit quiescence, no wall-time wait).
+  public func waitForLoad() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      state.withLock { state in
+        if state.held.isEmpty { state.watchers.append(continuation) } else { continuation.resume() }
+      }
+    }
+  }
+
+  public func releaseAll() {
+    let held = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+      defer { state.held = [] }
+      return state.held
+    }
+    for continuation in held { continuation.resume() }
+  }
+}
+
 /// Records what reaches the store, per relay, in order.
 public actor RecordingStore: PoolEventStore {
   public private(set) var writes: [(relay: RelayURL, ids: [EventID])] = []
@@ -85,7 +123,7 @@ public struct PoolTestBed: Sendable {
   public init(
     configuration: RelayPoolConfiguration = RelayPoolConfiguration(seed: 1),
     documents: [RelayURL: RelayInformationDocument] = [:], learned: MemoryLearnedLimits = MemoryLearnedLimits(),
-    unixMillisecondsAtZero: Int64 = 1_700_000_000_000
+    persistence: (any LearnedLimitsPersistence)? = nil, unixMillisecondsAtZero: Int64 = 1_700_000_000_000
   ) {
     clock = ManualMonotonicClock()
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: unixMillisecondsAtZero)
@@ -96,7 +134,7 @@ public struct PoolTestBed: Sendable {
       configuration: configuration,
       environment: RelayPoolEnvironment(
         transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
-        output: output, eventStore: store, learnedLimits: learned))
+        output: output, eventStore: store, learnedLimits: persistence ?? learned))
   }
 
   /// Fires the timers due by `instant` (in order, each settled) and drains.

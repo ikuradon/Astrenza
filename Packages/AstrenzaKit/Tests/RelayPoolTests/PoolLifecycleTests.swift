@@ -167,4 +167,20 @@ struct PoolLifecycleTests {
     #expect(await relaunched.pool.slots[restoredKey]?.session.requests.limits.maxSubscriptions == 10)
     #expect(await relaunched.learned.saved[Fixtures.relayA]?.concurrencyCap == nil)
   }
+
+  /// The M2b-3 review's m1: a close while the open waits for its learned limits cancels the open.
+  @Test func aCloseWhileTheOpenLoadsCancelsIt() async {
+    let gate = GatedLearnedLimits()
+    let bed = PoolTestBed(persistence: gate)
+    let key = SessionKey(relay: Fixtures.relayA, account: Fixtures.account.publicKey)
+    let opening = Task { await bed.pool.openSession(relay: Fixtures.relayA, account: key.account, role: .own) }
+    await gate.waitForLoad()
+    await bed.pool.closeSession(key)
+    gate.releaseAll()
+    #expect(await opening.value == key)
+    await bed.pool.drain()
+    #expect(await bed.pool.sessionKeys.isEmpty)
+    #expect(bed.transport.connections.isEmpty)
+    #expect(bed.fetcher.fetches.isEmpty)
+  }
 }

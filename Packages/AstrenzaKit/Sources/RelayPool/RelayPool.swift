@@ -43,6 +43,9 @@ public actor RelayPool {
   let environment: RelayPoolEnvironment
   let pipeline: IngestPipeline
   var slots: [SessionKey: Slot] = [:]
+  /// Opens waiting for their learned limits, by the token of the latest call; `closeSession` cancels them.
+  var pendingOpens: [SessionKey: Int] = [:]
+  var openTokens = 0
   var timers: HostedTimerDriver<TimerKey>
   var outage = PoolOutageMachine()
   var failingAccounts: [RelayURL: Set<PublicKey>] = [:]
@@ -84,15 +87,21 @@ public actor RelayPool {
   /// Opens the session of `account` on `relay` (or returns the open one). Learned limits are restored first, the
   /// relay's NIP-11 document is fetched once per relay, and the session starts in the pool's lifecycle and path state.
   /// For a read-only account the session has no signer: AUTH cannot complete and such relays are reported as routes
-  /// that cannot serve it.
+  /// that cannot serve it. A `closeSession` while the limits load cancels the open (no session, no socket).
   @discardableResult
   public func openSession(
     relay: RelayURL, account: PublicKey, role: RelayRole, rememberedAuthAnswer: AuthAnswer? = nil
   ) async -> SessionKey {
     let key = SessionKey(relay: relay, account: account)
     guard slots[key] == nil else { return key }
+    openTokens += 1
+    let token = openTokens
+    pendingOpens[key] = token
     let persisted = await environment.learnedLimits?.load(relay: relay)
-    guard slots[key] == nil else { return key }  // Opened while the limits loaded.
+    // Closed while the limits loaded, or opened again by a later call (which then opens it).
+    guard pendingOpens[key] == token else { return key }
+    pendingOpens[key] = nil
+    guard slots[key] == nil else { return key }
     incarnations += 1
     let context = AuthContext(
       isOwnRelay: role.isOwnRelay, rememberedAnswer: rememberedAuthAnswer, hasSigner: signers[account] != nil)
@@ -122,6 +131,7 @@ public actor RelayPool {
   /// Closes a session: its socket closes, its timers stop, its questions are withdrawn, and anything still on the way
   /// to it (frames, timers, signer results, answers) is dropped.
   public func closeSession(_ key: SessionKey) {
+    pendingOpens[key] = nil
     guard let slot = slots.removeValue(forKey: key) else { return }
     slot.connection?.close(code: ConnectionMachine.normalCloseCode)
     for timer in timers.pendingKeys where timer.session == key { timers.cancel(timer) }
