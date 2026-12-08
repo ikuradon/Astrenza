@@ -118,7 +118,8 @@ LATE_STEP = 12
 def add_late_exercise(index, ids, requirements, requested, samples, applied):
     """The last resolves step's late exercise (rule R11): an insert below e00090 and a removal of e00095, far off
     screen (in no sample's rows), applied at once in one presented batch; an insert below e00003 (e00009 is on
-    screen below its bottom) and a removal of e00009, on screen in every sample, waiting to the phase end."""
+    screen below its bottom) and a removal of e00009, on screen in every sample, waiting to the phase end. Each is
+    queued at the sample count that the presenting sample then takes."""
     names = [("late insert below e00090 off screen (request {request}) applied at once", "lateInsert", "e00090", 2),
              ("late removal of e00095 off screen (request {request}) applied at once", "lateRemove", "e00095", None),
              ("late insert below e00003 on screen (request {request}) waited to the phase end", "lateInsert",
@@ -130,7 +131,7 @@ def add_late_exercise(index, ids, requirements, requested, samples, applied):
         request = next(ids)
         requirements.append({"name": name.format(request=request), "met": True})
         requested.append({"step": index, "offset": 0.4, "kind": mutation, "rowID": row_id, "points": count,
-                          "request": request})
+                          "request": request, "sample": len(samples)})
         if "off screen" in name:
             off.append(request)
     presenting = sample(applied=off)
@@ -309,6 +310,34 @@ class StrictCandidateTests(unittest.TestCase):
             phase, _, _ = self.late(reports)
             phase["samples"][-1]["appliedRequests"] = []
         self.fails_with(change, "is in no dumped sample")
+
+    def delay_late(self, reports, extra):
+        """Presents the off-screen late changes `extra` samples later: copies of the sample before the presenting
+        one are inserted before it (frames, counts and the logged batch follow)."""
+        phase, _, seed = self.late(reports)
+        samples = phase["samples"]
+        samples[-1:-1] = [copy.deepcopy(samples[-2]) for _ in range(extra)]
+        for frame, entry in enumerate(samples):
+            entry["frame"] = frame
+            entry["timestamp"] = frame / 60
+        phase.update(sampleCount=len(samples), coveredFrames=len(samples), expectedFrames=len(samples))
+        seed["appliedMutations"][-1].update(frame=len(samples) - 1, sample=len(samples) - 1)
+
+    def test_late_change_off_screen_presented_within_the_bound_passes(self):
+        reports = copy.deepcopy(green())
+        self.delay_late(reports, report_module.LATE_APPLY_SAMPLES)
+        self.assertEqual(problems(reports), [])
+
+    def test_late_change_off_screen_presented_late_fails(self):
+        # The review's fixture: 200 samples (about 3.3 s) between the request and the presenting sample.
+        self.fails_with(lambda reports: self.delay_late(reports, 200), "not within 3 samples")
+
+    def test_late_change_off_screen_without_queued_sample_fails(self):
+        def change(reports):
+            _, _, seed = self.late(reports)
+            for item in seed["requestedMutations"]:
+                item.pop("sample", None)
+        self.fails_with(change, "has no queued sample")
 
     def test_missing_late_requirement_fails(self):
         def change(reports):

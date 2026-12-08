@@ -116,6 +116,9 @@ struct SpikeRequestedMutation: Codable, Sendable {
   let points: Double?
   /// Id of the tagged request (`TimelineApplyBatch.requestIDs`); `nil` for Dynamic Type.
   var request: Int?
+  /// Late changes: the phase's sample count when the change was queued, the index of the first sample that can
+  /// present it (the strict checker bounds "applied at once" by it).
+  var sample: Int?
 }
 
 /// One applied batch that changed layout or scrolled (the workload actually run).

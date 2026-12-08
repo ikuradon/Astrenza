@@ -148,6 +148,9 @@ EVIDENCE_KINDS = {
 }
 # Evidence kinds whose request must not apply in the phase (rule R11: on screen, it waits).
 WAITING_KINDS = {"lateInsertOnScreen", "lateRemovalOnScreen"}
+# Rule R11 "applied at once": an off-screen late change is presented within this many samples of the sample
+# count when it was queued (the store releases it in the tick that queues it; the list presents it next frame).
+LATE_APPLY_SAMPLES = 3
 # Minimum met requirements per step of the full scenario (`SpikeScenario.fullSteps`). Exact injection
 # counts in timed phases (a timed action that did not fire is inconclusive); drags and flings may drop
 # gated injections but must exercise at least one.
@@ -185,7 +188,9 @@ def check_late(seed, kind, request, samples, step, problems):
     """Rule R11 re-derived for one late change from the dumped samples (their rows are the rows inside the list's
     bounds) and the seed's workload log: off screen, its row is in no sample up to the one presenting it and a
     logged batch with its request inserted its rows or removed its row; on screen, no logged batch applied it and
-    its position is on screen in every sample (the removed row; the insert's row with a row below its bottom)."""
+    its position is on screen in every sample (the removed row; the insert's row with a row below its bottom).
+    Off screen, it is also presented within LATE_APPLY_SAMPLES samples of the phase's sample count when it was
+    queued (the requested mutation's `sample`)."""
     requested = [item for item in seed.get("requestedMutations", []) if item.get("request") == request]
     row = requested[0].get("rowID") if len(requested) == 1 else None
     if row is None:
@@ -214,6 +219,12 @@ def check_late(seed, kind, request, samples, step, problems):
                        if request in sample.get("appliedRequests", [])), None)
     if presenting is None:
         return  # reported by check_evidence
+    queued = requested[0].get("sample")
+    if not isinstance(queued, int):
+        problems.append(f"{step} late: off-screen request {request} has no queued sample")
+    elif not queued <= presenting <= queued + LATE_APPLY_SAMPLES:
+        problems.append(f"{step} late: off-screen request {request} queued at sample {queued} was presented in "
+                        f"sample {presenting}, not within {LATE_APPLY_SAMPLES} samples")
     if any(present(sample) for sample in samples[:presenting + 1]):
         problems.append(f"{step} late: off-screen request {request} ({row}) was on screen before it applied")
     count = int(requested[0].get("points") or 0)

@@ -3,23 +3,30 @@ import UIKit
 
 /// The last resolves step's late exercise (rule R11, `ScenarioStep.lateExercise`): each change resolves against
 /// the pinned top anchor when it fires. Requirements, re-derived by `spike-report.py --strict-candidate` from the
-/// dumped samples: one far off screen applied at once (its row is in no sample before the one presenting it,
-/// and the batch inserted or removed it); one on screen waited to the phase end (no sample presents it, and its
-/// position is on screen in every sample: the removed row, or the row below the insert's position).
+/// dumped samples: one far off screen applied at once (presented within `lateApplySamples` samples of its queued
+/// sample, its row in no sample before the one presenting it, and the batch inserted or removed it); one on
+/// screen waited to the phase end (no sample presents it, and its position is on screen in every sample: the
+/// removed row, or the row below the insert's position).
 extension TimelineSpikeHarness {
+  /// "Applied at once": presented within this many samples of the sample count when it was queued (the store
+  /// releases it in the tick that queues it; the list presents it in the next update). Matches
+  /// `LATE_APPLY_SAMPLES` in `spike-report.py`.
+  static let lateApplySamples = 3
+
   func lateChange(_ change: LateChange, step: ScenarioStep, store: TimelineStore, workload: PhaseWorkload) {
     guard let (mutation, row) = lateMutation(change, store: store) else {
       workload.inconclusive.append("late change \(change.kind) at \(change.target): no eligible row")
       return
     }
     let request = makeRequestID()
+    let queuedSample = probe.activeSampleCount
     store.enqueue(mutation, request: request)
     let count: Int?
     if case .insertLate(_, let inserted) = mutation { count = inserted } else { count = nil }
     workload.request(
       SpikeRequestedMutation(
         step: step.index, offset: change.offset, kind: count == nil ? "lateRemove" : "lateInsert",
-        rowID: row.rawValue, points: count.map(Double.init), request: request))
+        rowID: row.rawValue, points: count.map(Double.init), request: request, sample: queuedSample))
     let label = count == nil ? "late removal of \(row.rawValue)" : "late insert below \(row.rawValue)"
     if change.isOnScreen {
       workload.require("\(label) on screen (request \(request)) waited to the phase end") { record in
@@ -31,7 +38,8 @@ extension TimelineSpikeHarness {
       workload.require("\(label) off screen (request \(request)) applied at once") { record in
         guard let entry = store.lateLog.entry(request), entry.reason == .offScreen, !entry.waitedOnScreen,
           entry.endedAt == entry.queuedAt,
-          let applied = record.samples.firstIndex(where: { $0.appliedRequests.contains(request) })
+          let applied = record.samples.firstIndex(where: { $0.appliedRequests.contains(request) }),
+          (queuedSample...(queuedSample + Self.lateApplySamples)).contains(applied)
         else { return false }
         let batch = workload.applied.contains { batch in
           batch.requests.contains(request)
