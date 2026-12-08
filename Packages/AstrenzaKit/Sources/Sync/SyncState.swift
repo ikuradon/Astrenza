@@ -115,6 +115,11 @@ public struct RelayDiagnostics: Hashable, Sendable {
   /// NOTICEs, CLOSED reasons and other relay diagnostics, newest last (bounded).
   public var notices: [String] = []
   public var health: ConnectionHealth?
+  /// Failed connection attempts and drops since the last healthy connection.
+  public var failures = 0
+  /// While the relay is degraded for failing again and again (decision 0002): the end of its cooldown, in Unix
+  /// seconds. Its authors are read elsewhere meanwhile, or listed as unreachable.
+  public var degradedUntil: Int64?
   /// The session limits refused a session here.
   public var sessionRefused = false
   /// Its NIP-11 document.

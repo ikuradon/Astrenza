@@ -25,6 +25,18 @@ extension Sync {
     await feedSync(.start(setup))
   }
 
+  /// The degraded relays with the end of their cooldown as a wall time, for relay diagnostics.
+  func showDegraded(_ machine: SyncMachine) {
+    for relay in state.relays.keys where state.relays[relay]?.degradedUntil != nil && machine.degraded[relay] == nil {
+      state.relays[relay]?.degradedUntil = nil
+    }
+    let now = self.now
+    let unixNow = self.unixNow
+    for (relay, until) in machine.degraded {
+      updateRelay(relay) { $0.degradedUntil = unixNow + (until - now).milliseconds / 1000 }
+    }
+  }
+
   /// Keeps the lifecycle and path values the shell handled, for the next sync machine.
   func remember(_ input: SyncInput) {
     switch input {
@@ -266,6 +278,7 @@ extension Sync {
       updateRelay(relay) {
         $0.link = RelayStatus(status).link
         $0.authQuestionOpen = status.authQuestionOpen
+        $0.failures = status.failures
       }
     case .diagnostic(_, let diagnostic):
       updateRelay(relay) { diagnostics in
@@ -292,7 +305,9 @@ extension RelayStatus {
       case .background: .background
       case .closedForGood: .closedForGood
       }
-    self.init(link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned)
+    self.init(
+      link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned,
+      failures: status.failures)
   }
 }
 

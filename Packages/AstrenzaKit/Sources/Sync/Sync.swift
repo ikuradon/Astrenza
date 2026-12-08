@@ -212,6 +212,7 @@ public actor Sync {
       let report = Self.gaps(machine, unixNow: unixNow)
       state.gaps = report.rows
       state.authorsWithGaps = report.missing.count
+      showDegraded(machine)
     }
     for continuation in subscribers.values { continuation.yield(state) }
   }

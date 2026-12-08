@@ -71,18 +71,25 @@ public struct SessionStatus: Hashable, Sendable {
   public let authQuestionOpen: Bool
   public let limits: EffectiveLimits
   public let learned: LearnedLimits
+  /// Failed connection attempts and drops since the last healthy connection (`Connection.failures`): the sync machine
+  /// degrades a relay that keeps failing (decision 0002).
+  public let failures: Int
 
-  public init(phase: ConnectionMachine.Phase, authQuestionOpen: Bool, limits: EffectiveLimits, learned: LearnedLimits) {
+  public init(
+    phase: ConnectionMachine.Phase, authQuestionOpen: Bool, limits: EffectiveLimits, learned: LearnedLimits,
+    failures: Int = 0
+  ) {
     self.phase = phase
     self.authQuestionOpen = authQuestionOpen
     self.limits = limits
     self.learned = learned
+    self.failures = failures
   }
 
   public init(_ session: RelaySession) {
     self.init(
       phase: session.connection.phase, authQuestionOpen: session.auth.phase == .askingUser,
-      limits: session.requests.limits, learned: session.requests.learned)
+      limits: session.requests.limits, learned: session.requests.learned, failures: session.connection.failures)
   }
 }
 
