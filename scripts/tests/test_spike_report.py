@@ -1147,6 +1147,98 @@ class LatePanBeginTests(unittest.TestCase):
         found, _ = report_module.strict_candidate_details(IMPL, SEEDS, with_late_pan(green()), dropping)
         self.assertIn("seed 1 step 6 [drag] attempt 1 was not judged again", found)
 
+    # Finding 2 (gatepan-r1): every protection has a fixture that fails without it.
+
+    @staticmethod
+    def stub(change):
+        """The real re-judge with its verdicts changed by `change(verdict)`."""
+        real = report_module.swift_rejudge(rejudge_path())
+        def rejudge(report):
+            verdicts = real(report)
+            for verdict in verdicts:
+                change(verdict)
+            return verdicts
+        return rejudge
+
+    def stubbed(self, reports, change):
+        return report_module.strict_candidate_details(IMPL, SEEDS, reports, self.stub(change))
+
+    def test_judge_says_late_pan_but_the_dump_shows_none(self):
+        def claim(verdict):
+            if (verdict["seed"], verdict["step"], verdict.get("attempt")) == (1, 6, None):
+                verdict["latePanBeginFrames"] = 7
+        found, events = self.stubbed(green(), claim)
+        self.assertIn("seed 1 step 6 [drag] attempt 1/1: judged a late pan begin, but its dump shows none", found)
+        self.assertEqual(events, [])
+
+    def test_report_states_late_pan_but_the_dump_shows_none(self):
+        reports = green()
+        reports[0]["seeds"][0]["phases"][6]["inconclusive"] = ["x: latePanBegin(delayFrames: 7) (inconclusive)"]
+        found, _ = details(reports)
+        self.assertIn("seed 1 step 6 [drag] attempt 1/1: states a late pan begin, but its dump shows none", found)
+
+    def test_judge_and_dump_disagree_on_the_delay(self):
+        def other(verdict):
+            if verdict.get("attempt") == 0:
+                verdict["latePanBeginFrames"] = 6
+        found, events = self.stubbed(with_late_pan(green()), other)
+        self.assertEqual(events, [])
+        self.assertTrue(any("late pan begin (7 frames) does not qualify: judged again: inconclusive, pan delay 6"
+                            in problem for problem in found), found)
+        reports = with_late_pan(green())
+        reports[0]["seeds"][0]["phases"][6]["attempts"][0]["inconclusive"] = [
+            "x: latePanBegin(delayFrames: 8) (inconclusive)"]
+        self.assertTrue(any("the report states a pan delay of 8 frames" in problem for problem in details(reports)[0]))
+
+    def test_rejudge_failures_on_a_late_attempt(self):
+        def failing(verdict):
+            if verdict.get("attempt") == 0:
+                verdict["failures"] = ["seed 1 step 6 [drag] top anchor: deviationExceeded(points: 3.0)"]
+        found, events = self.stubbed(with_late_pan(green()), failing)
+        self.assertEqual(events, [])
+        self.assertTrue(any("does not qualify: judged again: inconclusive, pan delay 7 ['seed 1 step 6 [drag] top "
+                            "anchor: deviationExceeded" in problem for problem in found), found)
+
+    def test_rejudge_other_inconclusive_on_a_late_attempt(self):
+        def other(verdict):
+            if verdict.get("attempt") == 0:
+                verdict["inconclusive"].append("x: unattributedHeightChange (inconclusive)")
+        found, _ = self.stubbed(with_late_pan(green()), other)
+        self.assertTrue(any("judged again with another inconclusive reason" in problem for problem in found), found)
+
+    def test_late_attempt_not_judged_again(self):
+        def drop(verdict):
+            if verdict.get("attempt") == 0:
+                verdict["attempt"] = 99
+        found, events = self.stubbed(with_late_pan(green()), drop)
+        self.assertEqual(events, [])
+        self.assertTrue(any("late pan begin (7 frames) does not qualify: not judged again" in problem
+                            for problem in found), found)
+
+    def test_non_contiguous_frames_before_the_pan(self):
+        def skipped(attempt, _):
+            for entry in attempt["samples"][pan_index(attempt) - 3:]:
+                entry["frame"] += 1
+            attempt["judgeInput"]["gesture"]["panBeganFrame"] += 1
+            attempt["gesture"]["panBeganFrame"] += 1
+        self.assert_not_qualifying(skipped, "frame identities are not contiguous between the touch-down and the pan",
+                                   delay=LATE_PAN_DELAY + 1)
+
+    def test_display_frame_without_a_sample(self):
+        def unsampled(attempt, _):
+            attempt["judgeInput"]["framesWithoutSample"] = 1
+        self.assert_not_qualifying(unsampled, "a display frame without a sampled commit")
+
+    def test_hysteresis_sample_without_a_frame(self):
+        def frameless(attempt, _):
+            touch = attempt["judgeInput"]["gesture"]["touchDownFingerY"]
+            first = next(entry for entry in attempt["samples"] if abs(entry["fingerY"] - touch) > 10)
+            first["frame"] = None
+        found, events = details(with_late_pan(green(), change=frameless))
+        self.assertEqual(events, [])
+        self.assertTrue(any("no sample with finger travel past the pan hysteresis has a frame before the pan's"
+                            in problem for problem in found), found)
+
     def test_probe_test_late_pans_are_re_derived(self):
         report = with_late_pan(green())[0]
         events, found = report_module.probe_test_late_pans(report, report_module.swift_rejudge(rejudge_path()))

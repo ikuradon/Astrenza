@@ -200,6 +200,37 @@ struct LatePanBeginTests {
     #expect(result.inconclusiveReasons.contains(.unattributedHeightChange), "\(result.failures) \(result.inconclusive)")
   }
 
+  /// Finding 2 (gatepan-r1): guards the judge's other checks make redundant in `evaluate`, tested directly.
+  @Test func guardsOfTheQualifyingDelay() {
+    let windows = { (record: ProbePhaseRecord) in MutationWindows(record: record, crossCheckGeometry: true) }
+    let base = Self.record()
+    #expect(LatePanBegin.qualifyingDelay(base, windows: windows(base)) == Self.delay)
+    var unsampled = base
+    unsampled.framesWithoutSample = 1
+    #expect(LatePanBegin.qualifyingDelay(unsampled, windows: windows(unsampled)) == nil, "frame without a sample")
+    // A layout batch tagged 4 commits before sample 0: its window ends before sample 0 but covers the commit
+    // before the touch-down.
+    var carried = base
+    carried.commitsSinceChangeBeforeStart = 4
+    #expect(windows(carried).beforeStartAffected && !windows(carried).any(in: 0...(base.samples.count - 1)))
+    #expect(LatePanBegin.qualifyingDelay(carried, windows: windows(carried)) == nil, "batch before the start")
+  }
+
+  /// Finding 2 (gatepan-r1): the finger stops when the pan begins and the content never moves; nothing deviates
+  /// from the pan-began reference, so only the follow condition catches it.
+  @Test func contentStillWithTheFingerHeldAfterThePanFails() {
+    var built = TestGesture(lift: false, panDelayFrames: Self.delay).build()
+    let pan = Self.panIndex
+    for index in pan..<built.frames.count {
+      built.frames[index].finger = built.frames[pan].finger
+      built.frames[index].top = built.frames[0].top
+    }
+    let result = TestList.evaluate(
+      TestList.record(.drag, TestList.samples(built.frames, scroll: true), gesture: built.gesture))
+    Self.expectFailure(result, "content still, finger held")
+    #expect(result.reasons == [.contentDidNotFollowFinger])
+  }
+
   @Test func touchesNotDeliveredFails() {
     let pan = Self.panIndex
     Self.expectFailure(Self.drag { samples in samples[pan - 2].touching = false }, "not touching")

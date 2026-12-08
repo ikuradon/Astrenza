@@ -722,7 +722,7 @@ def late_pan(attempt, applied_log):
     passed = next((entry.get("frame") for entry in samples if travel(entry) > PAN_HYSTERESIS), None)
     delay = pan_frame - passed if isinstance(passed, int) else None
     if delay is None or delay <= 0:
-        reasons.append("no finger travel past the pan hysteresis before the pan")
+        reasons.append("no sample with finger travel past the pan hysteresis has a frame before the pan's")
     pan = next((index for index, frame in enumerate(frames) if isinstance(frame, int) and frame >= pan_frame), None)
     if not pan:
         return delay, reasons + ["no sample from the pan's frame on after the touch-down"]
