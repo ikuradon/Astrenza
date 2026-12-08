@@ -27,6 +27,15 @@ var dependencies: [Package.Dependency] = [
   .package(url: "https://github.com/apple/swift-crypto.git", .upToNextMajor(from: "5.2.0")),
 ]
 
+// The world scenarios run against the in-memory store everywhere and, on macOS, also against the GRDB store (the Store
+// block below).
+var relayWorldTestDependencies: [Target.Dependency] = [
+  "RelayWorld", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "FakeRelay", "NostrTestSupport",
+]
+#if !os(Linux)
+  relayWorldTestDependencies.append("Store")
+#endif
+
 var targets: [Target] = [
   .target(name: "AstrenzaCore"),
   .testTarget(name: "AstrenzaCoreTests", dependencies: ["AstrenzaCore"]),
@@ -48,16 +57,14 @@ var targets: [Target] = [
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). In no product.
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),
-  // The deterministic world loop: virtual time, one queue, fake relays, sessions, pagers, the in-memory store. In no
+  // The deterministic world loop: virtual time, one queue, fake relays, sessions, pagers, a store written inline. In no
   // product.
   .target(
     name: "RelayWorld",
     dependencies: [
       "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore", "FakeRelay", "NostrTestSupport",
     ]),
-  .testTarget(
-    name: "RelayWorldTests",
-    dependencies: ["RelayWorld", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "FakeRelay", "NostrTestSupport"]),
+  .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]

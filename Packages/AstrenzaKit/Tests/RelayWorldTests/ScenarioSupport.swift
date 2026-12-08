@@ -5,6 +5,40 @@ import NostrTestSupport
 import RelayCore
 import RelayWorld
 import StoreCore
+import Testing
+
+#if canImport(Store)
+  import Store
+#endif
+
+/// The store a world writes (decision 0002, harness rules): the in-memory store on every platform, and on macOS also
+/// the GRDB store on an in-memory database. Scenarios that read the store run against each.
+enum WorldStore: String, Sendable, CustomTestStringConvertible {
+  case memory
+  #if canImport(Store)
+    case grdb
+  #endif
+
+  static var all: [WorldStore] {
+    #if canImport(Store)
+      [.memory, .grdb]
+    #else
+      [.memory]
+    #endif
+  }
+
+  /// A new, empty store.
+  func make() throws -> any SyncStore {
+    switch self {
+    case .memory: InMemoryStore()
+    #if canImport(Store)
+      case .grdb: try GRDBStore()
+    #endif
+    }
+  }
+
+  var testDescription: String { rawValue }
+}
 
 /// Synthetic, signed history shared by the scenarios (R12): four throwaway authors, notes spread over an hour with
 /// clusters of several notes in one second. Signed once; each seed picks from it.
