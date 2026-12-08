@@ -84,9 +84,10 @@ struct CoverageAndDiscoveryTests {
 
   /// Runs discovery against fixed events per relay; `nip05` answers lookups.
   static func discover(
-    _ events: [RelayURL: [Event]], nip05: [PublicKey: [String]]
+    _ events: [RelayURL: [Event]], nip05: [PublicKey: [String]], known: [Event] = [],
+    ignoresSince: Bool = false
   ) -> DiscoveryRun {
-    var machine = DiscoveryMachine(account: account.publicKey)
+    var machine = DiscoveryMachine(account: account.publicKey, known: known)
     var queue = machine.handle(.start, now: .zero)
     var submitted: [(RelayURL, RequestSpec)] = []
     var lookups: [PublicKey] = []
@@ -95,7 +96,11 @@ struct CoverageAndDiscoveryTests {
       switch command {
       case .submit(let relay, let spec):
         submitted.append((relay, spec))
-        let answer = spec.filters.flatMap { filter in (events[relay] ?? []).filter(filter.matches) }
+        let answer = spec.filters.flatMap { filter in
+          var filter = filter
+          if ignoresSince { filter.since = nil }
+          return (events[relay] ?? []).filter(filter.matches)
+        }
         queue += machine.handle(.events(spec.id, answer), now: .zero)
         queue += machine.handle(.finished(spec.id), now: .zero)
       case .lookupNIP05(let authors):
@@ -246,5 +251,65 @@ struct DiscoveryIndexOrderTests {
       account: account.publicKey, bootstrap: ["wss://nos.lol", Self.directory, "wss://yabu.me", Self.purple])
     #expect(reordered.steps == [[Self.purple], [Self.directory], ["wss://nos.lol", "wss://yabu.me"]])
     #expect(DiscoveryMachine(account: account.publicKey, bootstrap: [Self.directory]).steps == [[Self.directory]])
+  }
+}
+
+/// The cheap refetch (owner decision 2026-12-08): known versions are asked for with `since` = `created_at` + 1, and an
+/// empty answer keeps them.
+struct DiscoveryRefetchTests {
+  static let damus = RelayURL("wss://relay.damus.io")
+  static let purple = BootstrapRelays.indexes[0]
+
+  static let contacts = account.sign(
+    createdAt: 400, kind: 3, tags: [followA, followB].map { ["p", $0.publicKey.hex] }, content: "")
+  static let storedListA = followA.sign(
+    createdAt: 500, kind: 10_002, tags: [["r", "wss://a-stored.example"]], content: "")
+
+  /// The (since, authors) of the filters of a kind, in the order they went out, without the account's.
+  static func filters(_ run: DiscoveryRun, kind: Int, relay: RelayURL? = nil) -> [(Int64?, Set<PublicKey>)] {
+    run.submitted.filter { relay == nil || $0.0 == relay }.flatMap { _, spec in
+      spec.filters.filter { $0.kinds == [kind] && $0.authors != [account.publicKey] }.map {
+        ($0.since, Set($0.authors ?? []))
+      }
+    }
+  }
+
+  @Test func knownVersionsAreAskedWithSinceAndAnEmptyAnswerKeepsThem() throws {
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [Self.contacts]], nip05: [:], known: [Self.contacts, Self.storedListA])
+    // The account's kind 3 is known: asked from just after it; its kinds 0 and 10002 are not.
+    let accountFilters = run.submitted.first { $0.0 == Self.damus }?.1.filters ?? []
+    #expect(accountFilters.map(\.since) == [nil, 401, nil])
+    // A's relay list is known: one filter with since 501 on the first index; B has none and is asked without one.
+    let first = Self.filters(run, kind: 10_002, relay: Self.purple)
+    #expect(first.count == 2)
+    #expect(first.contains { $0.0 == nil && $0.1 == [followB.publicKey] })
+    #expect(first.contains { $0.0 == 501 && $0.1 == [followA.publicKey] })
+    // Unchanged: A is never asked again, only B goes on to the next steps.
+    #expect(Self.filters(run, kind: 10_002).filter { $0.1.contains(followA.publicKey) }.count == 1)
+    let result = try #require(run.result)
+    #expect(result.follows == [followA, followB].map(\.publicKey))
+    #expect(result.routes[followA.publicKey]?.relays == ["wss://a-stored.example"])
+    #expect(result.routes[followA.publicKey]?.source == .relayList)
+  }
+
+  @Test func aNewerVersionReplacesTheKnownOne() throws {
+    let newer = followA.sign(createdAt: 900, kind: 10_002, tags: [["r", "wss://a-new.example"]], content: "")
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [Self.contacts], Self.purple: [newer]], nip05: [:], known: [Self.storedListA])
+    #expect(try #require(run.result).routes[followA.publicKey]?.relays == ["wss://a-new.example"])
+  }
+
+  @Test func aRelayThatIgnoresSinceCannotTurnBackTheKnownVersion() throws {
+    let older = followA.sign(createdAt: 100, kind: 10_002, tags: [["r", "wss://a-old.example"]], content: "")
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [Self.contacts], Self.purple: [older, Self.storedListA]], nip05: [:],
+      known: [Self.storedListA], ignoresSince: true)
+    #expect(try #require(run.result).routes[followA.publicKey]?.relays == ["wss://a-stored.example"])
+  }
+
+  @Test func withoutKnownVersionsNoFilterHasSince() {
+    let run = CoverageAndDiscoveryTests.discover([Self.damus: [Self.contacts]], nip05: [:])
+    #expect(run.submitted.allSatisfy { $0.1.filters.allSatisfy { $0.since == nil } })
   }
 }

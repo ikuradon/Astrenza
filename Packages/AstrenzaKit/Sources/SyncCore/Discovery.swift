@@ -33,6 +33,11 @@ public struct DiscoveryResult: Hashable, Sendable {
 /// first index did not answer for (no event of the kind), then the other bootstrap relays for those still missing. An
 /// index missing from the configured list is skipped; a step with no missing author ends the phase.
 ///
+/// Cheap refetch (owner decision 2026-12-08): the stored kind 0, 3 and 10002 versions are an input (`known`). An author
+/// whose version of a kind is known is asked for that kind with `since` = its `created_at` + 1, and an empty answer
+/// means "unchanged": the known version stays and counts as found, so later steps do not ask for it again. A newer
+/// answer replaces it; an older or equal one (a relay that ignores `since`) does not.
+///
 /// A step ends when all its fetches ended, however they ended; an unreachable relay ends its fetches as interrupted.
 /// Then `RouteDiscovery` gives the routes, with the bootstrap relays (without the index relays) as the last step.
 public struct DiscoveryMachine: Hashable, Sendable {
@@ -87,9 +92,10 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var follows: [PublicKey] = []
   private var requestNumber = 0
 
+  /// `known`: the stored kind 0, 3 and 10002 events (any authors; other kinds are ignored), for the cheap refetch.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
-    chunkSize: Int = 100
+    chunkSize: Int = 100, known: [Event] = []
   ) {
     self.account = account
     relays = RouteDiscovery.unique(bootstrap)
@@ -98,6 +104,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     steps = BootstrapRelays.indexes.filter(relays.contains).map { [$0] } + (others.isEmpty ? [] : [others])
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
+    keep(known)
   }
 
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
@@ -167,14 +174,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     return nil
   }
 
-  /// An event of the kind by the author was received.
-  private func found(_ author: PublicKey, kind: Int) -> Bool {
-    switch kind {
-    case 0: profiles[author] != nil
-    case RelayLists.contactListKind: contactLists[author] != nil
-    default: relayLists[author] != nil
-    }
-  }
+  /// A version of the kind by the author is known or was received.
+  private func found(_ author: PublicKey, kind: Int) -> Bool { version(author, kind: kind) != nil }
 
   /// One fetch per relay and chunk of authors, one filter per kind (limit: one event per author and kind).
   private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
@@ -186,11 +187,32 @@ public struct DiscoveryMachine: Hashable, Sendable {
         requestNumber += 1
         let id = RequestID("discovery-\(requestNumber)")
         pending.insert(id)
-        let filters = kinds.map { Filter(authors: chunk, kinds: [$0], limit: chunk.count) }
-        commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters)))
+        commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters(chunk, kinds: kinds))))
       }
     }
     return commands
+  }
+
+  /// One filter per kind and `since`: authors without a known version of the kind in one filter without `since`, those
+  /// with one grouped by its `created_at` + 1 (limit: one event per author).
+  private func filters(_ authors: [PublicKey], kinds: [Int]) -> [Filter] {
+    kinds.flatMap { kind in
+      let bySince = Dictionary(grouping: authors) { version($0, kind: kind).map { $0.createdAt + 1 } }
+      return bySince.keys.sorted { ($0 ?? .min) < ($1 ?? .min) }.map { since in
+        let group = bySince[since] ?? []
+        return Filter(authors: group, kinds: [kind], since: since, limit: group.count)
+      }
+    }
+  }
+
+  /// The newest version of the kind by the author, known or received.
+  private func version(_ author: PublicKey, kind: Int) -> Event? {
+    switch kind {
+    case 0: profiles[author]
+    case RelayLists.contactListKind: contactLists[author]
+    case RelayLists.relayListKind: relayLists[author]
+    default: nil
+    }
   }
 
   /// Keeps the newest kind 0, 3 and 10002 per author.
