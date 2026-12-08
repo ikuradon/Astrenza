@@ -60,6 +60,10 @@ public actor Sync {
   /// so the set is cleared after each batch.
   var unstored: Set<EventID> = []
   var retentionPolicy: RetentionPolicy?
+  /// The app's lifecycle and network path as last handled. A new sync machine assumes the foreground and a path, so
+  /// the shell feeds it these before it starts (the app follows both from before discovery ends).
+  var foreground = true
+  var pathAvailable = true
 
   public internal(set) var state = SyncState()
   var subscribers: [Int: AsyncStream<SyncState>.Continuation] = [:]
@@ -279,7 +283,9 @@ public actor Sync {
     case .pool(let events):
       for event in events { await poolEvent(event) }
       unstored = []
-    case .sync(let input): await feedSync(input)
+    case .sync(let input):
+      remember(input)
+      await feedSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token):
       guard timers.fire(key, token: token) else { return }

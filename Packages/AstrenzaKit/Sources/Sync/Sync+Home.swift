@@ -18,8 +18,21 @@ extension Sync {
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: config.kinds), reservedSockets: reserved)
     machine = SyncMachine(config: config)
+    // The lifecycle and path set before the home sync, so the machine starts paused when it should.
+    if !pathAvailable { await feedSync(.networkPath(available: false)) }
+    if !foreground { await feedSync(.background) }
     // The machine plans with every session's status it knows of.
     await feedSync(.start(setup))
+  }
+
+  /// Keeps the lifecycle and path values the shell handled, for the next sync machine.
+  func remember(_ input: SyncInput) {
+    switch input {
+    case .foreground: foreground = true
+    case .background: foreground = false
+    case .networkPath(let available): pathAvailable = available
+    default: break
+    }
   }
 
   /// The stored coverage of the relays, relay by relay: a relay whose coverage cannot be read (a stored shape that does

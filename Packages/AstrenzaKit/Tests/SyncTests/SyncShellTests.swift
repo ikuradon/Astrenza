@@ -161,6 +161,30 @@ struct SyncShellTests {
     #expect(state.relays[Fix.relayA]?.liveSince != nil)
   }
 
+  /// The app follows its lifecycle and network path from the start, before discovery ends: a path down and the
+  /// background set before `startHome` reach the new sync machine before it starts, so nothing pages; the path back and
+  /// the foreground then resume every relay.
+  @Test func aPathDownAndTheBackgroundBeforeTheHomeSyncAreKept() async throws {
+    let bed = try SyncWorld.make()
+    await bed.sync.discover()
+    await bed.settle()
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: false))
+    await bed.sync.setForeground(false)
+    await bed.sync.startHome()
+    await bed.settle()
+    let machine = try #require(await bed.sync.machine)
+    #expect(!machine.pathAvailable && !machine.foreground)
+    #expect(machine.ranges.isEmpty, "nothing pages")
+    #expect(await bed.state.paused == .networkPathDown)
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: true))
+    await bed.sync.setForeground(true)
+    await bed.settle()
+    let state = await bed.state
+    #expect(state.paused == nil)
+    #expect(state.relays[Fix.relayA]?.resumeResults == [.complete])
+    #expect(state.relays[Fix.relayA]?.liveSince != nil)
+  }
+
   /// The production caller subscribes before it reads the snapshot, applies the snapshot, and drops buffered changes
   /// the snapshot already reflects.
   @Test func theLifecycleSourceIsSubscribedBeforeTheSnapshotIsRead() async throws {
