@@ -144,4 +144,30 @@ struct SyncMachineReviewTests {
     #expect(driver.submitted(.fetch).count == fetches + 1, "the relay resumes once the question is answered")
     #expect(driver.machine.ranges.count == 1)
   }
+
+  // MARK: - F7
+
+  @Test func aLiveEventTheStoreDidNotWriteCutsTheRelaysOpenRanges() throws {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 2)
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    let live = try #require(driver.machine.relays[Fix.relayA]?.live)
+    // The page was served before this note reached the relay; the live stream brings it and the write fails.
+    let late = Fix.authors[0].sign(createdAt: Fix.now - 100, kind: 1, content: "late note")
+    driver.send(.events(Fix.relayA, live, [late], unstored: [late.id]))
+    while let id = driver.pending.keys.first { driver.answer(id) }
+    #expect(driver.reports.contains(.liveUnstored(Fix.relayA, [late.id])))
+    #expect(driver.recorded.allSatisfy { $0.since > late.createdAt }, "\(driver.recorded)")
+    #expect(!driver.recorded.isEmpty)
+    // A failed live event newer than every open range cuts nothing.
+    var other = SyncDriver()
+    other.autoAnswer = false
+    other.send(.start(Fix.setup([0: [Fix.relayA]])))
+    let stream = try #require(other.machine.relays[Fix.relayA]?.live)
+    let newer = Fix.authors[0].sign(createdAt: Fix.now + 5, kind: 1, content: "newer note")
+    other.send(.events(Fix.relayA, stream, [newer], unstored: [newer.id]))
+    while let id = other.pending.keys.first { other.answer(id) }
+    #expect(other.recorded.map { $0.since...$0.until } == [(Fix.now - 3600)...Fix.now])
+  }
 }

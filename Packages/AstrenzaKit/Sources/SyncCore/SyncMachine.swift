@@ -72,7 +72,7 @@ public struct SyncMachine: Hashable, Sendable {
     switch input {
     case .start(let setup): start(setup, &output)
     case .relayStatus(let relay, let status): statusChanged(relay, status, &output)
-    case .events(_, let id, let events, let unstored): received(id, events, unstored: unstored)
+    case .events(_, let id, let events, let unstored): received(id, events, unstored: unstored, &output)
     case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
     case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)

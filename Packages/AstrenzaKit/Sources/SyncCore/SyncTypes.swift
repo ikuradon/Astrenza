@@ -168,6 +168,8 @@ public enum SyncReport: Hashable, Sendable {
   case rangeStopped(RelayURL, ClosedRange<Int64>, RangeStop)
   /// A completed interval cut because events in it were not stored (`kept` is what was recorded).
   case coverageCut(CoverageInterval, kept: CoverageInterval?, unstored: [EventID])
+  /// Live events the store did not write: the relay's open ranges record no coverage over them.
+  case liveUnstored(RelayURL, [EventID])
   case paused(PauseReason)
   case routeCannotServe(RelayURL, reason: String)
   /// A stored coverage shape the store could not decode (reported by retention).

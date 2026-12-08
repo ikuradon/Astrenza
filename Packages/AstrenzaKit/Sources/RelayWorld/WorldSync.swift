@@ -130,6 +130,7 @@ extension World {
     case .rangeStopped(let relay, let range, let stop): "stopped \(relay) \(range) \(stop)"
     case .coverageCut(let interval, let kept, let unstored):
       "coverage cut \(interval) to \(kept.map(\.description) ?? "nothing") (\(unstored.count) unstored)"
+    case .liveUnstored(let relay, let ids): "live unstored \(relay) \(ids.map { String($0.hex.prefix(8)) })"
     case .paused(let reason): "paused \(reason)"
     case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
     case .undecodableCoverageShape(let shape): "undecodable shape \(shape)"
