@@ -92,8 +92,9 @@ public struct RouteInputs: Hashable, Sendable {
 /// 3. else the relays of the author's verified NIP-05 document;
 /// 4. else the bootstrap relays, without the index relays (purplepag.es, directory.yabu.me).
 ///
-/// Every URL is normalised and validated (`usableRelay`). A list whose entries are all unusable counts as absent, so the
-/// next step is tried. Pure and deterministic: the same inputs give the same routes, whatever their order.
+/// Every URL is normalised and validated (`usableRelay`), and the index relays are left out of every step: they hold
+/// relay lists, not notes, so they are never a read route (owner decision 2026-12-08). A list whose entries are all
+/// unusable counts as absent, so the next step is tried. Pure and deterministic: the same inputs give the same routes, whatever their order.
 public enum RouteDiscovery {
   public static func routes(for authors: [PublicKey], from inputs: RouteInputs) -> [PublicKey: AuthorRoute] {
     let relayLists = newest(inputs.relayLists, kind: RelayLists.relayListKind)
@@ -104,7 +105,10 @@ public enum RouteDiscovery {
       let candidates: [(RouteSource, [RelayURL])] = [
         (.relayList, writeRelays(relayLists[author].map(RelayLists.entries(relayList:)) ?? [])),
         (.contactList, writeRelays(contactLists[author].flatMap(RelayLists.legacyEntries(contactList:)) ?? [])),
-        (.nip05, unique((inputs.nip05Relays[author] ?? []).compactMap(usableRelay))),
+        (
+          .nip05,
+          unique((inputs.nip05Relays[author] ?? []).compactMap(usableRelay)).filter { !BootstrapRelays.isIndex($0) }
+        ),
         (.bootstrap, fallback),
       ]
       let (source, relays) = candidates.first { !$0.1.isEmpty } ?? (.bootstrap, [])
@@ -123,8 +127,9 @@ public enum RouteDiscovery {
     return newest
   }
 
+  /// The usable write relays of a list, without the index relays (they hold relay lists, not notes).
   static func writeRelays(_ entries: [RelayListEntry]) -> [RelayURL] {
-    unique(entries.filter(\.write).compactMap { usableRelay($0.url) })
+    unique(entries.filter(\.write).compactMap { usableRelay($0.url) }.filter { !BootstrapRelays.isIndex($0) })
   }
 
   static func unique(_ relays: [RelayURL]) -> [RelayURL] {

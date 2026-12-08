@@ -8,7 +8,7 @@ public struct DiscoveryResult: Hashable, Sendable {
   public let account: PublicKey
   /// From the account's newest kind 3 (empty without one).
   public var follows: [PublicKey] = []
-  /// The account's kind 10002 read relays (marked `read` or unmarked), usable ones only.
+  /// The account's kind 10002 read relays (marked `read` or unmarked), usable ones only, without the index relays.
   public var ownReadRelays: [RelayURL] = []
   /// One route per followed author, with its source.
   public var routes: [PublicKey: AuthorRoute] = [:]
@@ -291,7 +291,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     result.ownReadRelays = RouteDiscovery.unique(
       (relayLists[account].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).compactMap {
         RouteDiscovery.usableRelay($0.url)
-      })
+      }
+    ).filter { !BootstrapRelays.isIndex($0) }
     result.profile = profiles[account]
     return [.finished(result)]
   }

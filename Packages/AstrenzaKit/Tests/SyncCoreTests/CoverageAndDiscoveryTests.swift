@@ -211,6 +211,27 @@ struct DiscoveryIndexOrderTests {
     }
   }
 
+  /// Review r1 F6: index relays in the account's own list are not own read relays, and a followee's list naming them
+  /// never routes there.
+  @Test func indexRelaysAreNeitherOwnReadRelaysNorRoutes() throws {
+    let contacts = account.sign(createdAt: 100, kind: 3, tags: [["p", followA.publicKey.hex]], content: "")
+    let ownList = account.sign(
+      createdAt: 100, kind: 10_002,
+      tags: [["r", "wss://purplepag.es"], ["r", "wss://directory.yabu.me", "read"], ["r", "wss://own.example"]],
+      content: "")
+    let listA = followA.sign(
+      createdAt: 50, kind: 10_002, tags: [["r", "wss://directory.yabu.me"], ["r", "wss://a-out.example"]], content: "")
+    let run = CoverageAndDiscoveryTests.discover(
+      [Self.damus: [contacts, ownList], Self.purple: [listA]], nip05: [:])
+    let result = try #require(run.result)
+    #expect(result.ownReadRelays == ["wss://own.example"])
+    #expect(result.routes[followA.publicKey]?.relays == ["wss://a-out.example"])
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays, budget: 8))
+    #expect(!plan.relays.contains(where: BootstrapRelays.isIndex))
+  }
+
   @Test func missesGoToTheNextIndexThenToTheOtherRelays() throws {
     let follows = [followA, followB, followC, followD]
     let contacts = account.sign(createdAt: 100, kind: 3, tags: follows.map { ["p", $0.publicKey.hex] }, content: "")
