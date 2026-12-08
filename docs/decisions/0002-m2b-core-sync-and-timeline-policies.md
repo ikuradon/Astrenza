@@ -127,6 +127,16 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - Report "network path down" and "in background" for a range instead of leaving its pagers paging.
   - A pager started while an AUTH question is open checks `session.auth.phase` and stalls for AUTH at once.
   - A live request sent again after a reconnect gets a new `since`.
+- Store (leader decisions, M2b-4 review):
+  - M2b-5: `event_seen` is a hint, not proof that a relay holds the event (a forged copy of a stored id is recorded,
+    since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as
+    verified evidence.
+  - M2b-5: the shell serializes retention with paging and ingest. Otherwise a pager that recorded its interval after an
+    evict claims an evicted range, and an ingest racing an evict reports a duplicate that is not stored.
+  - M2b-5/M2b-6b: `event_seen` rows of superseded replaceable events are never reclaimed; add a compaction sweep before
+    the store grows in real use.
+  - M2b-6b: measure the home query (about 300 authors, kinds [1,6], LIMIT 100: the author index plus a temporary B-tree
+    for the ORDER BY) before the first-frame work, and add an index if needed.
 - M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
 - M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed).
