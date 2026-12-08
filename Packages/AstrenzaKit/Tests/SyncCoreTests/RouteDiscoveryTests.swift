@@ -158,4 +158,22 @@ struct RouteDiscoveryTests {
   func unusableRelays(_ text: String) {
     #expect(RouteDiscovery.usableRelay(text) == nil)
   }
+
+  /// Every IPv4 spelling a resolver accepts (hex, octal-looking, short forms) and the local-use suffixes: a relay list
+  /// must not point the app at the local network (review r1 F5).
+  @Test(arguments: [
+    refused("0x7f.0.0.1"), refused("0x7f.1"), refused("127.0.0.0x1"), refused("0xc0.0xa8.0x01.0x01"),
+    refused("127.1"), refused("0177.0.0.1"), refused("2130706433.example.0"), refused("relay.0x10"),
+    refused("router.lan"), refused("nas.home.arpa"), refused("db.internal"), refused("printer.localdomain"),
+    refused("ROUTER.LAN"), refused("printer.local:7777"),
+    "wss://[::1]", "wss://[::ffff:127.0.0.1]", "wss://[fd00::1]:7777", "wss://[2001:db8::1]",
+  ])
+  func localNetworkHostsAreRefused(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == nil)
+  }
+
+  @Test(arguments: ["wss://relay1.example", "wss://0x.example", "wss://lan.example", "wss://internal.example"])
+  func publicHostsThatLookAlikeStayUsable(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == RelayURL(text))
+  }
 }

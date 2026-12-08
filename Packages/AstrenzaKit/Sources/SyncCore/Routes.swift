@@ -130,20 +130,26 @@ public enum RouteDiscovery {
   }
 
   /// A relay URL a route may name: `RelayURL(normalizing:)` (ws or wss, lower-cased scheme and host, no user info,
-  /// query or fragment, no trailing slash), at most 256 bytes, and a public host: not `localhost`, a `.local` or
-  /// `.onion` name, or an IP literal (a relay list must not point the app at the local network).
+  /// query or fragment, no trailing slash), at most 256 bytes, and a public host name (a relay list must not point the
+  /// app at the local network). Refused: IPv6 literals; a host whose last label is all digits or starts with `0x`
+  /// (every IPv4 spelling a resolver accepts, hex and short forms included, ends in such a label); single-label hosts;
+  /// `localhost` and the local-use names `.localhost`, `.local`, `.localdomain`, `.lan`, `.home.arpa`, `.internal` and
+  /// `.onion`.
   public static func usableRelay(_ text: String) -> RelayURL? {
     guard text.utf8.count <= 256, let relay = RelayURL(normalizing: text) else { return nil }
     let afterScheme = relay.string.split(separator: "/", maxSplits: 3, omittingEmptySubsequences: false)
     guard afterScheme.count >= 3 else { return nil }
     let authority = afterScheme[2]
     if authority.hasPrefix("[") { return nil }
-    let host = authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)[0]
+    let host = String(authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)[0])
     let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-    guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }),
-      host != "localhost", !host.hasSuffix(".localhost"), !host.hasSuffix(".local"), !host.hasSuffix(".onion"),
-      !labels.allSatisfy({ $0.allSatisfy(\.isNumber) })
+    guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }), let last = labels.last,
+      !last.allSatisfy(\.isNumber), !last.hasPrefix("0x"), host != "localhost",
+      !localSuffixes.contains(where: { host.hasSuffix($0) })
     else { return nil }
     return relay
   }
+
+  /// Names for the local network or outside the public DNS.
+  static let localSuffixes = [".localhost", ".local", ".localdomain", ".lan", ".home.arpa", ".internal", ".onion"]
 }
