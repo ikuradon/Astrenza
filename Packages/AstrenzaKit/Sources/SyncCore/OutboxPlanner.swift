@@ -39,8 +39,9 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
   /// Own-relays mode: none of the author's route relays is one of the account's read relays. The author is still asked
   /// for there, but may never publish there.
   case outsideMode
-  /// Every relay of the author's route that can serve the account is degraded for now (repeated connection failures).
-  /// Temporary: the author keeps its gaps (decision 0002, "Gaps") and is planned again when the cooldown ends.
+  /// No relay reads the author and a relay of its route (in own-relays mode, an own read relay of its route) is degraded
+  /// for now (repeated connection failures), whatever else left its other relays out. Temporary: the author keeps its
+  /// gaps (decision 0002, "Gaps") and is planned again when the cooldown ends.
   case unreachable
 
   public var description: String {
@@ -243,16 +244,22 @@ public enum OutboxPlanner {
     }
   }
 
+  /// Own-relays mode: every follow is asked on every chosen own relay. An author none of whose route relays is chosen is
+  /// outside the mode, unless one of them is an own read relay that is only degraded: then it is unreachable for now and
+  /// keeps its gaps (review r1 F4).
   private static func ownRelays(_ request: OutboxRequest, plan: inout OutboxPlan, chooser: Chooser) {
     let usable = usableRelays(request)
+    let degradedOwn = Set(request.ownReadRelays).filter {
+      request.unavailable.contains($0) && !request.cannotServe.contains($0)
+    }
     for author in plan.follows {
-      guard !chooser.chosen.isEmpty else {
-        plan.unrouted[author] = .outsideMode
-        continue
+      if !chooser.chosen.isEmpty {
+        plan.relaysByAuthor[author] = chooser.chosen
+        for relay in chooser.chosen { plan.authorsByRelay[relay, default: []].append(author) }
       }
-      plan.relaysByAuthor[author] = chooser.chosen
-      for relay in chooser.chosen { plan.authorsByRelay[relay, default: []].append(author) }
-      if !(usable[author] ?? []).contains(where: chooser.contains) { plan.unrouted[author] = .outsideMode }
+      guard !(usable[author] ?? []).contains(where: chooser.contains) else { continue }
+      let waits = (request.routes[author]?.relays ?? []).contains(where: degradedOwn.contains)
+      plan.unrouted[author] = waits ? .unreachable : .outsideMode
     }
   }
 
@@ -261,11 +268,15 @@ public enum OutboxPlanner {
     request.routes.mapValues { route in RouteDiscovery.unique(route.relays.filter(request.isCandidate)) }
   }
 
-  /// Why none of a routed author's relays may be chosen, or nil when some may.
+  /// Why a routed author without a chosen relay has none, or nil when it was left out by the budget.
+  /// A degraded relay of the route makes the author unreachable for now (it keeps its gaps), also when the budget left
+  /// out its other relays (review r1 F4).
   private static func unusableReason(_ author: PublicKey, _ request: OutboxRequest) -> UnroutedReason? {
     let relays = request.routes[author]?.relays ?? []
-    if relays.contains(where: request.isCandidate) { return nil }
-    return relays.contains { !request.cannotServe.contains($0) } ? .unreachable : .cannotServe
+    if relays.contains(where: { request.unavailable.contains($0) && !request.cannotServe.contains($0) }) {
+      return .unreachable
+    }
+    return relays.contains(where: request.isCandidate) ? nil : .cannotServe
   }
 
   /// The resume order (decision 0002, S1: a smaller budget for resume bursts): first the relays a greedy cover with one

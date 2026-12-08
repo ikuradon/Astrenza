@@ -145,4 +145,45 @@ struct OutboxPlannerDecisionTests {
     #expect(report.missing[Planner.authors[0]] == [100...200], "temporary unreachability keeps the gap row")
     #expect(report.listed == [Planner.authors[1]: .cannotServe])
   }
+
+  // MARK: - Review r1 F4: degraded relays keep their authors' gaps
+
+  @Test func ownRelaysModeKeepsTheGapsOfAuthorsOnADegradedOwnRelay() {
+    let routes = Planner.routes([0: [0], 1: [1], 2: [5]])
+    let own = [Planner.relay(0), Planner.relay(1)]
+    for degraded in [Set([Planner.relay(0)]), Set(own)] {
+      let plan = OutboxPlanner.plan(
+        OutboxRequest(
+          follows: Array(Planner.authors[0..<3]), routes: routes, ownReadRelays: own, budget: 8, mode: .ownRelays,
+          unavailable: degraded))
+      #expect(plan.unrouted[Planner.authors[0]] == .unreachable, "\(degraded.count) degraded")
+      #expect(plan.unrouted[Planner.authors[2]] == .outsideMode, "not on an own relay at all")
+      #expect(plan.unrouted[Planner.authors[1]] == (degraded.count == 2 ? .unreachable : nil))
+      let report = GapReport.compute(
+        plan: plan, routes: routes, coverage: CoverageSnapshot(kinds: [1, 6]), window: 100...200)
+      #expect(report.missing[Planner.authors[0]] == [100...200], "the gap row stays")
+      #expect(report.rows == [100...200])
+      #expect(report.listed == [Planner.authors[2]: .outsideMode])
+    }
+  }
+
+  @Test func anAuthorWhoseOtherRelayTheBudgetLeftOutKeepsItsGap() {
+    // Relay 7 serves authors 1 and 2 and takes the only slot; author 0's relay 8 is degraded and its relay 9 does not
+    // fit in the budget.
+    let routes = Planner.routes([0: [8, 9], 1: [7], 2: [7]])
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Planner.authors[0..<3]), routes: routes, budget: 1, unavailable: [Planner.relay(8)]))
+    #expect(plan.relays == [Planner.relay(7)])
+    #expect(plan.unrouted == [Planner.authors[0]: .unreachable])
+    let report = GapReport.compute(
+      plan: plan, routes: routes, coverage: CoverageSnapshot(kinds: [1, 6]), window: 100...200)
+    #expect(report.missing[Planner.authors[0]] == [100...200])
+    #expect(report.listed.isEmpty)
+    // Without the degraded relay the same author is simply outside the budget.
+    let healthy = OutboxPlanner.plan(
+      OutboxRequest(
+        follows: Array(Planner.authors[0..<3]), routes: Planner.routes([0: [9], 1: [7], 2: [7]]), budget: 1))
+    #expect(healthy.unrouted == [Planner.authors[0]: .outsideBudget])
+  }
 }
