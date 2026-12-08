@@ -74,6 +74,9 @@ public struct RetentionReport: Hashable, Sendable {
   public var evicted: [EventID] = []
   /// Coverage entries (account, relay, shape) whose intervals shrank.
   public var shrunkCoverage = 0
+  /// Stored coverage shapes (their filter JSON) that did not decode. Their coverage was cut as if they matched every
+  /// evicted event, since the pass cannot tell.
+  public var undecodableShapes: [String] = []
 }
 
 extension GRDBStore {
@@ -101,7 +104,7 @@ extension GRDBStore {
       report.evicted = try String.fetchAll(db, sql: "SELECT id FROM temp.evicting ORDER BY created_at DESC, id ASC")
         .map(Self.eventID)
       if !report.evicted.isEmpty {
-        report.shrunkCoverage = try shrinkCoverage(in: db)
+        try shrinkCoverage(&report, in: db)
         try db.execute(sql: "DELETE FROM event_seen WHERE event_id IN (SELECT id FROM temp.evicting)")
         try db.execute(sql: "DELETE FROM event WHERE seq IN (SELECT seq FROM temp.evicting)")
       }
@@ -110,10 +113,11 @@ extension GRDBStore {
     }
   }
 
-  /// Cuts the coverage of every shape that matches an event in `temp.evicting`; returns how many entries changed.
-  private func shrinkCoverage(in db: Database) throws -> Int {
+  /// Cuts the coverage of every shape that matches an event in `temp.evicting`, counting the entries that changed. A
+  /// stored shape that does not decode is reported and cut as if it matched every evicted event: the pass cannot tell,
+  /// and coverage must never claim an evicted event.
+  private func shrinkCoverage(_ report: inout RetentionReport, in db: Database) throws {
     var newestEvicted: [String: Int64?] = [:]
-    var changed = 0
     let keys = try Row.fetchAll(db, sql: "SELECT DISTINCT account, relay, shape FROM coverage").map { row in
       CoverageKey(account: row["account"], relay: row["relay"], shape: row["shape"])
     }
@@ -122,13 +126,20 @@ extension GRDBStore {
       if let cached = newestEvicted[key.shape] {
         newest = cached
       } else {
-        let condition = try FilterSQL(try Self.shape(key.shape).filter)
+        var whereClause = "1"
+        var arguments = StatementArguments()
+        if let condition = try? FilterSQL(try Self.shape(key.shape).filter) {
+          whereClause = condition.whereClause
+          arguments = condition.arguments
+        } else {
+          report.undecodableShapes.append(key.shape)
+        }
         newest = try Int64.fetchOne(
           db,
           sql: """
             SELECT MAX(event.created_at) FROM event
-            WHERE event.seq IN (SELECT seq FROM temp.evicting) AND \(condition.whereClause)
-            """, arguments: condition.arguments)
+            WHERE event.seq IN (SELECT seq FROM temp.evicting) AND \(whereClause)
+            """, arguments: arguments)
         newestEvicted[key.shape] = newest
       }
       guard let newest else { continue }
@@ -138,9 +149,9 @@ extension GRDBStore {
       }
       guard kept != ranges else { continue }
       try Self.replaceRanges(key, with: kept, in: db)
-      changed += 1
+      report.shrunkCoverage += 1
     }
-    return changed
+    report.undecodableShapes.sort()
   }
 
   static func json(_ hex: [String]) -> String {

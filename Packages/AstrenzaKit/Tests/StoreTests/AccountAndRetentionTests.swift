@@ -205,6 +205,26 @@ struct RetentionTests {
     #expect(own.count == 7, "own events are never evicted")
   }
 
+  /// A stored shape that does not decode (a kind outside 0-65535 encodes but does not decode) does not stop retention:
+  /// the pass reports it and, since it cannot tell whether the shape matches, cuts its coverage as if it matched every
+  /// evicted event.
+  @Test func anUndecodableShapeIsReportedAndCutConservatively() throws {
+    let (store, _) = try Self.fixture()
+    let broken = Self.shape(nil, kinds: [70_000])
+    let text = try GRDBStore.text(of: broken)
+    try store.recordCompleted(
+      CoverageInterval(relay: Self.relay, shape: broken, since: 0, until: 1000), account: Self.account)
+    try store.recordCompleted(
+      CoverageInterval(relay: Self.relay, shape: Self.shape(nil), since: 0, until: 1000), account: Self.account)
+    let report = try store.evict(RetentionPolicy(before: 500, accounts: [Self.own.publicKey]))
+    #expect(report.undecodableShapes == [text])
+    #expect(try store.completedIntervals(relay: Self.relay, shape: broken, account: Self.account) == [451...1000])
+    #expect(
+      try store.completedIntervals(relay: Self.relay, shape: Self.shape(nil), account: Self.account) == [451...1000])
+    let later = try store.evict(RetentionPolicy(before: 800, accounts: [Self.own.publicKey]))
+    #expect(later.undecodableShapes == [text] && !later.evicted.isEmpty, "later passes still run")
+  }
+
   @Test func aPassThatEvictsNothingChangesNothing() throws {
     let (store, events) = try Self.fixture()
     try store.recordCompleted(
