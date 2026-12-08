@@ -40,7 +40,7 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local
+.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -85,6 +85,16 @@ GATE_DIR   ?= $(DERIVED_DATA)/LocalGate
 gate-local:
 	DESTINATION='$(DESTINATION)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
 	  DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
+
+# The live relay probe (decision 0002, R10; local tier only, never a CI check: it needs the network and real relays
+# come and go). Opens one read-only connection to each bootstrap relay with the RelayPool transport and NIP-11
+# fetcher: NIP-11, open, one REQ matching nothing answered by EOSE, ping and close. Prints relay names, pass or fail
+# and timings only; writes no file; fails when any relay fails.
+#   make probe-relays RELAYS='wss://relay.example.com'   (other relays)
+RELAYS ?=
+
+probe-relays:
+	cd $(PACKAGE_DIR) && swift run relay-probe $(RELAYS)
 
 # The strict candidate checker against its fixtures (a complete run passes, weaker reports fail), and the R12 scrub
 # check of committed test data (scripts/scrub_fixtures.py; a sample of non-synthetic data must fail).

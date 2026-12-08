@@ -66,12 +66,15 @@ var targets: [Target] = [
     // path inputs, verification batches (decision 0002, R1). Apple-only (URLSession WebSockets, Network), so it stays
     // out of the Linux job (R2).
     .library(name: "RelayPool", targets: ["RelayPool"]),
+    // The local live relay probe (`make probe-relays`; local tier only, never in CI).
+    .executable(name: "relay-probe", targets: ["RelayProbe"]),
     .library(name: "TimelineSpikeKit", targets: ["TimelineSpikeKit"]),
     // Judges the drags and flings of a probe report again (the strict candidate checker runs it).
     .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
   ]
   targets += [
     .target(name: "RelayPool", dependencies: ["AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore"]),
+    .executableTarget(name: "RelayProbe", dependencies: ["NostrKit", "RelayCore", "RelayPool"]),
     // Fake transport, manual clocks and timer host for the shell's tests. In no product.
     .target(name: "RelayPoolTestSupport", dependencies: ["RelayPool", "AstrenzaCore"]),
     .testTarget(
