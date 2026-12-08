@@ -258,4 +258,24 @@ struct RetentionTests {
     #expect(try store.relays(seen: note.id) == [Self.relay])
     #expect(try store.compactSeenRecords() == 0, "a second sweep finds nothing")
   }
+
+  /// A kind 5 request whose target a newer replaceable event superseded: the sweep removes the target's relay record
+  /// (decision 0002: it needs no protection), and the kind 5 event, its relay record and its `deletion_target` row,
+  /// which stop the target coming back, all stay.
+  @Test func theSweepKeepsADeletionRequestAndItsTargetRowWhenTheTargetWasSuperseded() throws {
+    let store = try GRDBStore()
+    let author = TestSigner(label: "grdb-compaction-deletion")
+    let target = author.sign(createdAt: 10, kind: 0, content: "{}")
+    let deletion = author.sign(createdAt: 12, kind: 5, tags: [["e", target.id.hex]], content: "")
+    let newer = author.sign(createdAt: 20, kind: 0, content: "{}")
+    _ = try store.ingest([target], from: Self.relay)
+    _ = try store.ingest([deletion], from: Self.relay)
+    _ = try store.ingest([newer], from: Self.relay)
+    #expect(try store.event(id: target.id) == nil)
+    try store.compactSeenRecords()
+    #expect(try store.relays(seen: target.id).isEmpty)
+    #expect(try store.event(id: deletion.id) != nil)
+    #expect(try store.relays(seen: deletion.id) == [Self.relay])
+    #expect(try store.deletionRequests(targeting: target.id).map(\.id) == [deletion.id])
+  }
 }

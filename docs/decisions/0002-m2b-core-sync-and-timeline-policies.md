@@ -196,7 +196,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     nothing.
   - M2b-5/M2b-6b: `event_seen` rows of superseded replaceable events are never reclaimed; add a compaction sweep before
     the store grows in real use. Done in M2b-5b: `GRDBStore.compactSeenRecords()` deletes the relay records of events
-    not stored, run in the retention slot.
+    not stored, run in the retention slot. The relay records of an unstored kind 5 target need no protection: the
+    kind 5 event and its `deletion_target` rows are what stops the target coming back, and the sweep keeps both.
   - M2b-6b: measure the home query (about 300 authors, kinds [1,6], LIMIT 100: the author index plus a temporary B-tree
     for the ORDER BY) before the first-frame work, and add an index if needed.
   - M2b-5/M2b-6b: `FilterShape` (M2b-5) and `EventCoordinate` (M2b-6b) still compare strings by canonical
