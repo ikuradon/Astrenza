@@ -11,9 +11,10 @@ import RelayCore
 ///   to relays open now. A relay whose status shows `degradeAfterFailures` consecutive connection failures is degraded
 ///   for `degradedCooldown`: left out of the plan, its authors replanned to other relays. Degraded relays and ended
 ///   cooldowns are replanned in one batch per `replanTick`, not one replan per relay. No relay is degraded while the
-///   failures look like our own network (the pool reports an outage, or more than half of the reported relays are
-///   failing); a relay whose connection opens is no longer degraded, and the path coming back, the app coming to the
-///   foreground and a resume lift every degradation at once.
+///   failures look like our own network (the pool reports an outage, or no relay of the plan is open and more than half
+///   of the relays in the plan or degraded are failing), and once they do, every degradation is lifted at once. A relay
+///   whose connection opens is no longer degraded, and the path coming back, the app coming to the foreground and a
+///   resume lift every degradation at once.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
 ///   to now), cancelled when the connection goes away and sent again with a new `since` when it returns, and held back
 ///   while ranges page there if it would take every subscription slot; and paged

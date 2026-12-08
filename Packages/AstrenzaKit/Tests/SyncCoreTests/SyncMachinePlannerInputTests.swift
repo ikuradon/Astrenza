@@ -31,6 +31,7 @@ struct SyncMachinePlannerInputTests {
   }
 
   static let relayD = RelayURL("wss://sync-d.example")
+  static let relayE = RelayURL("wss://sync-e.example")
 
   static func failing(_ failures: Int) -> RelayStatus {
     var status = SyncDriver.status(.waiting)
@@ -40,7 +41,7 @@ struct SyncMachinePlannerInputTests {
 
   static var degradeConfig: SyncConfig {
     var config = Fix.config
-    config.budget.relays = 2
+    config.budget.relays = 3
     config.budget.redundancy = 1
     return config
   }
@@ -53,14 +54,14 @@ struct SyncMachinePlannerInputTests {
     commands.compactMap { if case .scheduleTimer(timer, let at) = $0 { at } else { nil } }
   }
 
-  /// Authors 0 and 1 read from A and B; C and D are their other relays.
+  /// Authors 0 and 1 read from A and B; C and D are their other relays. Author 2 reads from E, which is open: while a
+  /// relay of the plan is open, failing relays are the relays' fault, not our network's.
   static func degradeDriver() -> SyncDriver {
     var driver = SyncDriver(config: degradeConfig)
     driver.autoAnswer = false
-    driver.send(.start(Fix.setup([0: [Fix.relayA, Fix.relayC], 1: [Fix.relayB, relayD]])))
-    #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB])
-    // Healthy idle sessions beside them: two failing relays of four are the relays' fault, not our network's.
-    for relay in [Fix.relayC, relayD] { driver.send(.relayStatus(relay, SyncDriver.status(.idle))) }
+    driver.send(.start(Fix.setup([0: [Fix.relayA, Fix.relayC], 1: [Fix.relayB, relayD], 2: [relayE]])))
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayA, Fix.relayB, relayE])
+    driver.send(.relayStatus(relayE, SyncDriver.status(.open)))
     return driver
   }
 
@@ -71,7 +72,7 @@ struct SyncMachinePlannerInputTests {
     }
     driver.send(.timer(.replan))
     #expect(Set(driver.machine.degraded.keys) == [Fix.relayA, Fix.relayB])
-    #expect(driver.machine.plan.relays == [Fix.relayC, relayD])
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayC, relayD, relayE])
   }
 
   // MARK: - Review r1 F1: short trouble on our side must not empty the plan
@@ -101,7 +102,7 @@ struct SyncMachinePlannerInputTests {
     #expect(
       commands.contains(.cancelTimer(.degraded(Fix.relayA))) && commands.contains(.cancelTimer(.degraded(Fix.relayB))))
     #expect(Self.planned(commands).count == 1, "\(recovery): one replan")
-    #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB])
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayA, Fix.relayB, Self.relayE])
   }
 
   @Test func noRelayIsDegradedWhileThePoolReportsAnOutage() {
@@ -116,13 +117,13 @@ struct SyncMachinePlannerInputTests {
 
   @Test func noRelayIsDegradedWhileMostReportedRelaysFail() {
     var driver = Self.degradeDriver()
-    // C and D fail too: four of four reported relays are failing, so the cause is our network.
-    for relay in [Fix.relayC, Self.relayD] { driver.send(.relayStatus(relay, Self.failing(1))) }
+    // E fails too: no relay of the plan is open and all three are failing, so the cause is our network.
+    driver.send(.relayStatus(Self.relayE, Self.failing(1)))
     for failures in 1...6 {
       for relay in [Fix.relayA, Fix.relayB] { driver.send(.relayStatus(relay, Self.failing(failures))) }
     }
     #expect(driver.machine.degraded.isEmpty)
-    #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB])
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayA, Fix.relayB, Self.relayE])
   }
 
   @Test func relaysThatKeepFailingAreDegradedAndReplannedInOneBatch() {
@@ -145,7 +146,7 @@ struct SyncMachinePlannerInputTests {
     driver.now = tick
     commands = driver.send(.timer(.replan))
     #expect(Self.planned(commands).count == 1, "one replan for both relays")
-    #expect(driver.machine.plan.relays == [Fix.relayC, Self.relayD])
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayC, Self.relayD, Self.relayE])
     #expect(driver.machine.plan.relaysByAuthor[Fix.authors[0].publicKey] == [Fix.relayC])
     #expect(driver.machine.plan.relaysByAuthor[Fix.authors[1].publicKey] == [Self.relayD])
     #expect(driver.machine.relays[Fix.relayA] == nil && driver.machine.relays[Fix.relayB] == nil)
@@ -162,7 +163,7 @@ struct SyncMachinePlannerInputTests {
     #expect(Self.scheduled(commands, .replan).count == 1)
     commands = driver.send(.timer(.replan))
     #expect(Self.planned(commands).count == 1)
-    #expect(driver.machine.plan.relays == [Fix.relayA, Fix.relayB], "candidates again, chosen by URL")
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayA, Fix.relayB, Self.relayE], "candidates again")
   }
 
   @Test func aRelayThatFailsAgainAfterItsCooldownIsDegradedAtOnce() {
@@ -190,8 +191,8 @@ struct SyncMachinePlannerInputTests {
     var driver = Self.degradeDriver()
     for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
     // An immediate replan (a relay that cannot serve) takes the degraded relay out first.
-    driver.send(.routeCannotServe(RelayURL("wss://sync-e.example"), reason: "paid"))
-    #expect(driver.machine.plan.relays == [Fix.relayB, Fix.relayC])
+    driver.send(.routeCannotServe(RelayURL("wss://sync-f.example"), reason: "paid"))
+    #expect(Set(driver.machine.plan.relays) == [Fix.relayB, Fix.relayC, Self.relayE])
     let commands = driver.send(.timer(.replan))
     #expect(Self.planned(commands).isEmpty)
   }
