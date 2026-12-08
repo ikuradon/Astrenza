@@ -144,8 +144,8 @@ public struct OutboxPlan: Hashable, Sendable {
 /// follows or route relays. Every tie on coverage goes to a relay that is open now (`open`), then to the lower URL.
 ///
 /// - The account's own read relays come first and count toward the budget, but take at most half of it
-///   (`ownRelayShare`, floor(budget / 2): 4 of 8, 10 of 20): the ones that cover the most follows first, ties by URL
-///   (owner decision 2026-12-08, variant A, measured in S1), then an open one, then by URL. Own relays beyond that
+///   (`ownRelayShare`, floor(budget / 2): 4 of 8, 10 of 20): the ones that cover the most follows first; on a tie an
+///   open one first, then the lower URL (owner decision 2026-12-08, variant A, measured in S1). Own relays beyond that
 ///   share are left out.
 /// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
 ///   chosen, then the one that brings the most authors any relay they still need, then one that is open now, then the
@@ -181,7 +181,7 @@ public enum OutboxPlanner {
   public static func ownRelayShare(budget: Int) -> Int { max(0, budget) / 2 }
 
   /// Variant A (S1): the usable own read relays by the number of follows whose usable route names them, most first,
-  /// ties by URL, at most `ownRelayShare` of them.
+  /// ties to an open relay and then by URL, at most `ownRelayShare` of them.
   static func ownRelaysForOutbox(_ request: OutboxRequest, follows: [PublicKey]) -> [RelayURL] {
     let usable = usableRelays(request)
     let own = Set(request.ownReadRelays).filter(request.isCandidate)
