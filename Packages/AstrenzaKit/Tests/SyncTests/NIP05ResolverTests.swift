@@ -95,6 +95,31 @@ struct NIP05ResolverTests {
     }
   }
 
+  /// A transport failure is `.network` or `.timedOut`, with no text: a `URLError` names the document URL, which holds
+  /// the address. No lookup error's description names the address or its domain.
+  @Test func noLookupErrorNamesTheAddress() async throws {
+    StubNIP05.reset()
+    let resolver = Self.resolver()
+    let expected: [String: NIP05LookupError] = [
+      "alice@offline.example.com": .network, "alice@slow.example.com": .timedOut,
+      "alice@missing.example.com": .status(404), "bob@ok.example.com": .nameNotFound,
+      "alice@redirect.example.com": .redirectRefused, "alice@declared.example.com": .tooLarge,
+    ]
+    for text in expected.keys.sorted() + ["alice@duplicate.example.com"] {
+      let address = try Self.address(text)
+      do {
+        _ = try await resolver.resolve(address)
+        Issue.record("\(text) resolved")
+      } catch {
+        if let want = expected[text] { #expect(error == want, "\(text)") }
+        for description in ["\(error)", String(reflecting: error), error.localizedDescription] {
+          #expect(!description.contains(address.domain), "\(description)")
+          #expect(!description.contains(text), "\(description)")
+        }
+      }
+    }
+  }
+
   @Test func aLocalHostIsNeverAsked() async throws {
     StubNIP05.reset()
     for text in ["alice@printer.local", "alice@router.lan", "alice@db.internal", "alice@service.onion"] {
@@ -153,6 +178,13 @@ final class StubNIP05: URLProtocol, @unchecked Sendable {
       client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       client?.urlProtocolDidFinishLoading(self)
+    case "offline.example.com", "slow.example.com":
+      // URLSession's errors name the URL they failed for.
+      let code: URLError.Code = host == "slow.example.com" ? .timedOut : .notConnectedToInternet
+      let info: [String: Any] = [
+        NSURLErrorFailingURLErrorKey: url, NSURLErrorFailingURLStringErrorKey: url.absoluteString,
+      ]
+      client?.urlProtocol(self, didFailWithError: URLError(code, userInfo: info))
     case "missing.example.com":
       respond(url, status: 404, headers: [:])
       client?.urlProtocolDidFinishLoading(self)

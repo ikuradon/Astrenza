@@ -26,8 +26,14 @@ public enum NIP05LookupError: Error, Hashable, Sendable {
   case redirectRefused
   /// Only HTTPS is used, also for the final response.
   case notHTTPS
+  /// The request failed before an answer (no connection, a name that does not resolve, TLS). It carries no text: a
+  /// transport error's description names the document URL, and so the address.
+  case network
+  /// No answer within the timeout.
+  case timedOut
   case status(Int)
   case tooLarge
+  /// The body is not a strict NIP-05 JSON document (the parser's reason).
   case invalidDocument(String)
   /// The document does not name the address.
   case nameNotFound
@@ -103,8 +109,11 @@ public struct URLSessionNIP05Resolver: NIP05Resolving {
       body = try await read(request)
     } catch let error as NIP05LookupError {
       throw error
+    } catch let error as URLError where error.code == .timedOut {
+      throw .timedOut
     } catch {
-      throw .invalidDocument("\(error)")
+      // Never the transport error's text: it names the URL.
+      throw .network
     }
     let document: NIP05Document
     do {

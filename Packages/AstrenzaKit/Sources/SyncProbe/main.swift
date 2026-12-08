@@ -34,7 +34,13 @@ let account: PublicKey
 do {
   account = try await AccountEntry.resolve(entry, nip05: resolver).0
 } catch {
-  fail("the account entry did not resolve (\(error))")
+  // Only the case name: never the entry or the lookup's text.
+  let reason: String
+  switch error {
+  case .unrecognised: reason = "unrecognised"
+  case .lookup(let lookup): reason = "lookup " + String(describing: lookup).prefix { $0 != "(" }
+  }
+  fail("the account entry did not resolve (\(reason))")
 }
 let resolved = clock.now
 
