@@ -1,0 +1,183 @@
+import AstrenzaCore
+import NostrCrypto
+import NostrKit
+import RelayCore
+import StoreCore
+
+/// One session: a relay for an account (plan 5.2, D17: sockets are per account, never shared across accounts).
+public struct SessionKey: Hashable, Comparable, Sendable, CustomStringConvertible {
+  public let relay: RelayURL
+  public let account: PublicKey
+
+  public init(relay: RelayURL, account: PublicKey) {
+    self.relay = relay
+    self.account = account
+  }
+
+  public static func < (lhs: SessionKey, rhs: SessionKey) -> Bool {
+    (lhs.relay, lhs.account.hex) < (rhs.relay, rhs.account.hex)
+  }
+
+  public var description: String { "\(relay) for \(account.hex.prefix(8))" }
+}
+
+/// Why the account uses a relay; it sets the connection policy and whether AUTH may run without asking (R13).
+public enum RelayRole: Hashable, Sendable {
+  /// The account's own NIP-65 relays: kept open, and they authenticate without asking.
+  case own
+  /// Outbox relays of followed authors: lazy.
+  case outbox
+  /// Bootstrap and discovery relays (R10): lazy.
+  case discovery
+
+  public var policy: ConnectionPolicy { self == .own ? .keep : .lazy }
+  public var isOwnRelay: Bool { self == .own }
+}
+
+/// Identifies one AUTH question on screen. Unique per question, so an answer can never be taken for a later question
+/// on the same relay, account or connection.
+public struct AuthQuestionID: Hashable, Comparable, Sendable, CustomStringConvertible {
+  public let value: UInt64
+
+  public static func < (lhs: AuthQuestionID, rhs: AuthQuestionID) -> Bool { lhs.value < rhs.value }
+  public var description: String { "question #\(value)" }
+}
+
+/// "Authenticate to this relay as this account?" (R13, S3, S3a). The answer goes back with `RelayPool.answerAuth`.
+public struct AuthQuestion: Hashable, Sendable {
+  public let id: AuthQuestionID
+  public let relay: RelayURL
+  public let account: PublicKey
+}
+
+/// What happened on a session's socket, for relay diagnostics.
+public enum ConnectionNote: Hashable, Sendable {
+  case opening
+  case opened
+  case closedByRelay(code: Int?)
+  case closedByClient(code: Int)
+  case pingSent
+  case pong
+  /// A frame that did not decode (its content is not kept).
+  case undecodableFrame(NostrDecodingError)
+}
+
+/// Something the shell dropped on purpose, so tests and diagnostics can see the routing rules at work.
+public enum PoolDrop: Hashable, Sendable {
+  /// An answer for a question that is no longer open (withdrawn, already answered, or never asked).
+  case answerWithoutQuestion(AuthQuestionID)
+  /// A signer result for a session that was closed (or replaced) while it signed.
+  case signerResultWithoutSession(SessionKey)
+}
+
+/// The pool's output, in order. Events reach the store (when one is attached) before they are reported, and every
+/// event of a request is reported before the request's `caughtUp` or `finished` (decision 0002: EOSE never overtakes
+/// the EVENTs before it).
+public enum PoolEvent: Hashable, Sendable {
+  /// Verified events of a request, in wire order (also events another relay already sent: a pager needs every event
+  /// a relay returned).
+  case events(SessionKey, RequestID, [VerifiedEvent])
+  /// An event that failed verification; it goes nowhere else.
+  case rejected(SessionKey, RequestID, EventID, EventVerificationResult)
+  case caughtUp(SessionKey, RequestID, ChunkEnd)
+  case finished(SessionKey, RequestID, RequestOutcome)
+  case diagnostic(SessionKey, RelayDiagnostic)
+  case health(SessionKey, ConnectionHealth)
+  case connection(SessionKey, ConnectionNote)
+  /// A relay's NIP-11 document arrived (or could not be read: nil).
+  case information(RelayURL, RelayInformationDocument?)
+  case authQuestion(AuthQuestion)
+  case authQuestionWithdrawn(AuthQuestionID)
+  /// Remember this answer for the session's relay and account (the app persists it, M3).
+  case authAnswerRemembered(SessionKey, AuthAnswer)
+  case authenticated(SessionKey)
+  case routeCannotServe(SessionKey, reason: String)
+  /// Most relays fail at once (our network), or that ended.
+  case outage(Bool)
+  case storeFailed(RelayURL, String)
+  case sessionClosed(SessionKey)
+  case dropped(PoolDrop)
+}
+
+/// Receives the pool's output in order, one batch at a time; the next batch waits until this returns.
+public protocol RelayPoolOutput: Sendable {
+  func receive(_ events: [PoolEvent]) async
+}
+
+/// The store write hook: verified events land here before they are reported (plan 4.2). Events another relay already
+/// sent come again, so the store can record which relays sent each one.
+public protocol PoolEventStore: Sendable {
+  func store(_ events: [VerifiedEvent], from relay: RelayURL) async throws
+}
+
+/// Where learned limits live between launches, per relay, with wall-clock times (decision 0002).
+public protocol LearnedLimitsPersistence: Sendable {
+  func load(relay: RelayURL) async -> PersistedLearnedLimits?
+  func save(_ limits: PersistedLearnedLimits, relay: RelayURL) async
+}
+
+/// Reads a relay's NIP-11 document.
+public protocol RelayInformationFetcher: Sendable {
+  func fetch(_ relay: RelayURL) async throws -> RelayInformationDocument
+}
+
+/// How the pool behaves; the defaults are the decided values (decision 0002, "Transport").
+public struct RelayPoolConfiguration: Sendable {
+  /// Names the app, never the account.
+  public var userAgent = "Astrenza/0.1"
+  /// 16 MiB: above the largest kind 3 lists seen, well above the 1 MiB default.
+  public var maximumMessageSize = 16 * 1024 * 1024
+  public var connection = ConnectionConfig()
+  public var request = RequestConfig()
+  public var auth = AuthConfig()
+  /// Events verified together at most (a batch is split across cores).
+  public var verificationBatchLimit = 512
+  /// Ids remembered as verified, so the same event from another relay is not verified again.
+  public var verifiedCacheCapacity = 50_000
+  /// Seeds the backoff jitter of every session.
+  public var seed: UInt64
+
+  public init(seed: UInt64) {
+    self.seed = seed
+  }
+}
+
+/// Everything the pool does I/O or reads time through.
+public struct RelayPoolEnvironment: Sendable {
+  public var transport: any WebSocketTransport
+  public var informationFetcher: any RelayInformationFetcher
+  public var timerHost: any TimerHost
+  public var monotonicClock: any MonotonicClock
+  public var wallClock: any WallClock
+  public var output: any RelayPoolOutput
+  public var eventStore: (any PoolEventStore)?
+  public var learnedLimits: (any LearnedLimitsPersistence)?
+
+  public init(
+    transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,
+    monotonicClock: any MonotonicClock, wallClock: any WallClock, output: any RelayPoolOutput,
+    eventStore: (any PoolEventStore)? = nil, learnedLimits: (any LearnedLimitsPersistence)? = nil
+  ) {
+    self.transport = transport
+    self.informationFetcher = informationFetcher
+    self.timerHost = timerHost
+    self.monotonicClock = monotonicClock
+    self.wallClock = wallClock
+    self.output = output
+    self.eventStore = eventStore
+    self.learnedLimits = learnedLimits
+  }
+
+  /// URLSession WebSockets and NIP-11, the system clocks and real timers.
+  public static func live(
+    configuration: RelayPoolConfiguration, output: any RelayPoolOutput, eventStore: (any PoolEventStore)? = nil,
+    learnedLimits: (any LearnedLimitsPersistence)? = nil
+  ) -> RelayPoolEnvironment {
+    let clock = SystemMonotonicClock()
+    return RelayPoolEnvironment(
+      transport: URLSessionTransport(),
+      informationFetcher: URLSessionInformationFetcher(userAgent: configuration.userAgent),
+      timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(), output: output,
+      eventStore: eventStore, learnedLimits: learnedLimits)
+  }
+}

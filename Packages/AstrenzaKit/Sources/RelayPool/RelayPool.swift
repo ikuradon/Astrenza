@@ -1,0 +1,237 @@
+import AstrenzaCore
+import Foundation
+import NostrKit
+import RelayCore
+
+/// The actor shell around the RelayCore sessions (decision 0002, R1, "Transport"; plan 3, 4.1, 5.2). It owns sockets,
+/// timers and the sessions per (relay, account), feeds inputs in arrival order and executes the commands the sessions
+/// return. It holds no policy: backoff, health, queues, limits and AUTH decisions are the machines'.
+///
+/// - Every session input carries the monotonic `now` and the wall time (`unixTime`).
+/// - Inputs that commands produce (a missing signer, a NIP-11 document) are queued and fed after the current command
+///   list, so commands run in the order the session gave them and the actor never suspends between an input and its
+///   commands.
+/// - A socket's frames go back to the session only while that socket is the session's current one (its generation);
+///   frames of a socket we closed or replaced are dropped.
+/// - Timer wake-ups count only while their timer is still pending (`HostedTimerDriver`).
+/// - Events go through the ingest pipeline: verified once, off this actor, stored, then reported before whatever the
+///   session reported after them.
+public actor RelayPool {
+  struct Slot {
+    var session: RelaySession
+    /// Sessions opened later for the same key get a new incarnation, so nothing of an earlier one reaches them.
+    let incarnation: Int
+    let role: RelayRole
+    /// Grows on every open and close; frames of an older socket are dropped.
+    var generation = 0
+    var connection: (any WebSocketConnection)?
+  }
+
+  struct TimerKey: Hashable, Sendable {
+    let session: SessionKey
+    let incarnation: Int
+    let timer: SessionTimer
+  }
+
+  struct QueuedInput {
+    let key: SessionKey
+    let incarnation: Int
+    let input: SessionInput
+  }
+
+  let configuration: RelayPoolConfiguration
+  let environment: RelayPoolEnvironment
+  let pipeline: IngestPipeline
+  var slots: [SessionKey: Slot] = [:]
+  var timers: HostedTimerDriver<TimerKey>
+  var outage = PoolOutageMachine()
+  var failingAccounts: [RelayURL: Set<PublicKey>] = [:]
+  var information: [RelayURL: RelayInformationDocument] = [:]
+  var fetchingInformation: Set<RelayURL> = []
+  var foreground = true
+  var path = NetworkPathStatus(available: true)
+  /// Signers by account. Internal: no production signer exists in M2b, and none may be wired before the M3 AUTH gate
+  /// (decision 0002, "M3 entry blockers for signing"). Only tests attach one, through `@testable import`.
+  var signers: [PublicKey: any AuthEventSigning] = [:]
+  var questions = AuthQuestionBook()
+  var queue: [QueuedInput] = []
+  var feeding = false
+  var incarnations = 0
+  var random: SeededRandom
+  var tasks: [Int: Task<Void, Never>] = [:]
+  var taskNumber = 0
+  /// Wake-ups of moved or cancelled timers, and frames of replaced sockets, that were dropped (for tests).
+  var staleTimerWakeUps = 0
+  var staleFrames = 0
+
+  public init(configuration: RelayPoolConfiguration, environment: RelayPoolEnvironment) {
+    self.configuration = configuration
+    self.environment = environment
+    random = SeededRandom(seed: configuration.seed)
+    pipeline = IngestPipeline(
+      output: environment.output, store: environment.eventStore, persistence: environment.learnedLimits,
+      batchLimit: configuration.verificationBatchLimit, cacheCapacity: configuration.verifiedCacheCapacity)
+    let forwarder = WakeForwarder<TimerKey>()
+    timers = HostedTimerDriver(host: environment.timerHost, clock: environment.monotonicClock) {
+      await forwarder.wake($0, $1)
+    }
+    forwarder.connect { [weak self] key, token in await self?.timerWoke(key, token) }
+  }
+
+  // MARK: - Sessions
+
+  /// Opens the session of `account` on `relay` (or returns the open one). Learned limits are restored first, the
+  /// relay's NIP-11 document is fetched once per relay, and the session starts in the pool's lifecycle and path state.
+  /// For a read-only account the session has no signer: AUTH cannot complete and such relays are reported as routes
+  /// that cannot serve it.
+  @discardableResult
+  public func openSession(
+    relay: RelayURL, account: PublicKey, role: RelayRole, rememberedAuthAnswer: AuthAnswer? = nil
+  ) async -> SessionKey {
+    let key = SessionKey(relay: relay, account: account)
+    guard slots[key] == nil else { return key }
+    let persisted = await environment.learnedLimits?.load(relay: relay)
+    guard slots[key] == nil else { return key }  // Opened while the limits loaded.
+    incarnations += 1
+    let context = AuthContext(
+      isOwnRelay: role.isOwnRelay, rememberedAnswer: rememberedAuthAnswer, hasSigner: signers[account] != nil)
+    let session = RelaySession(
+      relay: relay, account: account, policy: role.policy, auth: context, random: random.fork(UInt64(incarnations)),
+      connectionConfig: configuration.connection, requestConfig: configuration.request,
+      authConfig: configuration.auth)
+    slots[key] = Slot(session: session, incarnation: incarnations, role: role)
+    if !slots.keys.contains(where: { $0.relay == relay && $0 != key }) {
+      runOutage(outage.handle(.relayAdded(relay), now: now))
+    }
+    if let persisted {
+      feed(
+        .restoreLearned(persisted.restored(mapping: clockMapping(environment.monotonicClock, environment.wallClock))),
+        to: key)
+    }
+    if let document = information[relay] {
+      feed(.information(RelayInformation(document: document)), to: key)
+    } else {
+      fetchInformation(relay)
+    }
+    if !path.available { feed(.networkPath(available: false), to: key) }
+    feed(foreground ? .foreground : .background, to: key)
+    return key
+  }
+
+  /// Closes a session: its socket closes, its timers stop, its questions are withdrawn, and anything still on the way
+  /// to it (frames, timers, signer results, answers) is dropped.
+  public func closeSession(_ key: SessionKey) {
+    guard let slot = slots.removeValue(forKey: key) else { return }
+    slot.connection?.close(code: ConnectionMachine.normalCloseCode)
+    for timer in timers.pendingKeys where timer.session == key { timers.cancel(timer) }
+    for id in questions.removeAll(session: key) { emit(.authQuestionWithdrawn(id)) }
+    if failingAccounts[key.relay]?.remove(key.account) != nil, failingAccounts[key.relay]?.isEmpty == true {
+      runOutage(outage.handle(.relayFailing(key.relay, false), now: now))
+    }
+    if !slots.keys.contains(where: { $0.relay == key.relay }) {
+      runOutage(outage.handle(.relayRemoved(key.relay), now: now))
+    }
+    emit(.sessionClosed(key))
+  }
+
+  public var sessionKeys: [SessionKey] { slots.keys.sorted() }
+
+  /// Submits a request; false when the session is not open.
+  @discardableResult
+  public func submit(_ spec: RequestSpec, to key: SessionKey) -> Bool {
+    guard slots[key] != nil else { return false }
+    feed(.submit(spec), to: key)
+    return true
+  }
+
+  public func cancel(_ request: RequestID, on key: SessionKey) {
+    feed(.cancel(request), to: key)
+  }
+
+  // MARK: - Lifecycle and network path
+
+  /// The app entered the foreground (true) or the background (false). Every connection closes in the background and
+  /// reconnects in the foreground (the machines decide; decision 0002).
+  public func setForeground(_ value: Bool) {
+    guard value != foreground else { return }
+    foreground = value
+    for key in slots.keys.sorted() { feed(value ? .foreground : .background, to: key) }
+    if value {
+      // A NIP-11 fetch that failed is tried again on the next foreground.
+      for relay in Set(slots.keys.map(\.relay)).sorted() where information[relay] == nil { fetchInformation(relay) }
+    }
+  }
+
+  /// A network path update. Sessions hear about a change of availability or interfaces (an immediate retry, or a
+  /// probe of open sockets); the pool's outage rule resets the backoff of failing relays when the path returns.
+  public func setNetworkPath(_ status: NetworkPathStatus) {
+    guard status.available != path.available || status.interfaces != path.interfaces else {
+      path = status
+      return
+    }
+    path = status
+    runOutage(outage.handle(.networkPath(available: status.available), now: now))
+    for key in slots.keys.sorted() { feed(.networkPath(available: status.available), to: key) }
+  }
+
+  // MARK: - Quiescence
+
+  /// Returns when the work started so far has settled: NIP-11 fetches and signers have answered and been fed, and the
+  /// pipeline has reported everything (tests: quiescence is explicit, decision 0002).
+  public func drain() async {
+    while let task = tasks.values.first {
+      await task.value
+    }
+    await pipeline.waitUntilIdle()
+  }
+
+  var now: Instant { environment.monotonicClock.now }
+
+  // MARK: - Feeding
+
+  /// Feeds an input to a session now, then any inputs its commands queued, in order.
+  func feed(_ input: SessionInput, to key: SessionKey) {
+    guard let incarnation = slots[key]?.incarnation else { return }
+    feed(input, to: key, incarnation: incarnation)
+  }
+
+  func feed(_ input: SessionInput, to key: SessionKey, incarnation: Int) {
+    queue.append(QueuedInput(key: key, incarnation: incarnation, input: input))
+    guard !feeding else { return }
+    feeding = true
+    defer { feeding = false }
+    while !queue.isEmpty {
+      let next = queue.removeFirst()
+      guard slots[next.key]?.incarnation == next.incarnation else { continue }
+      let unixTime = environment.wallClock.unixSeconds
+      guard let commands = slots[next.key]?.session.handle(next.input, now: now, unixTime: unixTime) else { continue }
+      for command in commands { execute(command, key: next.key, incarnation: next.incarnation) }
+    }
+  }
+
+  func emit(_ event: PoolEvent) {
+    pipeline.enqueue(.output(event))
+  }
+
+  /// Runs `body` as a tracked task, so `drain()` can wait for it.
+  func track(_ body: @escaping @Sendable () async -> Void) {
+    taskNumber += 1
+    let number = taskNumber
+    tasks[number] = Task { [weak self] in
+      await body()
+      await self?.taskEnded(number)
+    }
+  }
+
+  private func taskEnded(_ number: Int) {
+    tasks[number] = nil
+  }
+
+  func timerWoke(_ key: TimerKey, _ token: TimerToken) {
+    guard timers.fire(key, token: token) else {
+      staleTimerWakeUps += 1
+      return
+    }
+    feed(.timer(key.timer), to: key.session, incarnation: key.incarnation)
+  }
+}

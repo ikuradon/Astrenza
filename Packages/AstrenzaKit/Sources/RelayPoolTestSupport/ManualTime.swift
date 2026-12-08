@@ -88,6 +88,13 @@ public final class ManualTimerHost: TimerHost, Sendable {
   /// The earliest deadline of a live wake-up.
   public var nextDeadline: Instant? { state.withLock { $0.armed.filter { !$0.cancelled }.map(\.deadline).min() } }
 
+  /// The earliest deadline of a wake-up that `advance` would fire (cancelled ones too, unless turned off).
+  public var nextFiringDeadline: Instant? {
+    state.withLock { state in
+      state.armed.filter { state.firesCancelledTimers || !$0.cancelled }.map(\.deadline).min()
+    }
+  }
+
   /// Fires every wake-up due at or before `target` in deadline order (then arming order), moving the clock to each
   /// deadline first and awaiting each callback; wake-ups armed meanwhile join in. Leaves the clock at `target`.
   public func advance(to target: Instant) async {

@@ -1,0 +1,130 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import RelayPool
+import StoreCore
+import Synchronization
+
+/// Records the pool's output in order.
+public actor RecordingOutput: RelayPoolOutput {
+  public private(set) var events: [PoolEvent] = []
+
+  public init() {}
+
+  public func receive(_ events: [PoolEvent]) {
+    self.events += events
+  }
+}
+
+/// NIP-11 documents by relay; a relay without one fails the fetch. Counts fetches.
+public final class FakeInformationFetcher: RelayInformationFetcher, Sendable {
+  public struct Unavailable: Error {}
+
+  private let state = Mutex<(documents: [RelayURL: RelayInformationDocument], fetches: [RelayURL])>(([:], []))
+
+  public init(_ documents: [RelayURL: RelayInformationDocument] = [:]) {
+    state.withLock { $0.documents = documents }
+  }
+
+  public func set(_ document: RelayInformationDocument?, for relay: RelayURL) {
+    state.withLock { $0.documents[relay] = document }
+  }
+
+  public var fetches: [RelayURL] { state.withLock { $0.fetches } }
+
+  public func fetch(_ relay: RelayURL) async throws -> RelayInformationDocument {
+    let document = state.withLock { state in
+      state.fetches.append(relay)
+      return state.documents[relay]
+    }
+    guard let document else { throw Unavailable() }
+    return document
+  }
+}
+
+/// Learned limits kept in memory, as a database would keep them between launches.
+public actor MemoryLearnedLimits: LearnedLimitsPersistence {
+  public private(set) var saved: [RelayURL: PersistedLearnedLimits] = [:]
+
+  public init(_ saved: [RelayURL: PersistedLearnedLimits] = [:]) {
+    self.saved = saved
+  }
+
+  public func load(relay: RelayURL) -> PersistedLearnedLimits? { saved[relay] }
+
+  public func save(_ limits: PersistedLearnedLimits, relay: RelayURL) {
+    saved[relay] = limits
+  }
+}
+
+/// Records what reaches the store, per relay, in order.
+public actor RecordingStore: PoolEventStore {
+  public private(set) var writes: [(relay: RelayURL, ids: [EventID])] = []
+
+  public init() {}
+
+  public func store(_ events: [VerifiedEvent], from relay: RelayURL) {
+    writes.append((relay, events.map(\.id)))
+  }
+}
+
+/// A pool on fake I/O: manual clocks and timers, the fake transport and NIP-11 fetcher, recording output, store and
+/// learned-limit persistence. Every step ends with `drain()`, so a test sees settled state without waiting on wall
+/// time (decision 0002, harness rules).
+public struct PoolTestBed: Sendable {
+  public let clock: ManualMonotonicClock
+  public let wall: ManualWallClock
+  public let host: ManualTimerHost
+  public let transport = FakeTransport()
+  public let output = RecordingOutput()
+  public let fetcher: FakeInformationFetcher
+  public let store = RecordingStore()
+  public let learned: MemoryLearnedLimits
+  public let pool: RelayPool
+
+  public init(
+    configuration: RelayPoolConfiguration = RelayPoolConfiguration(seed: 1),
+    documents: [RelayURL: RelayInformationDocument] = [:], learned: MemoryLearnedLimits = MemoryLearnedLimits(),
+    unixMillisecondsAtZero: Int64 = 1_700_000_000_000
+  ) {
+    clock = ManualMonotonicClock()
+    wall = ManualWallClock(following: clock, unixMillisecondsAtZero: unixMillisecondsAtZero)
+    host = ManualTimerHost(clock: clock)
+    fetcher = FakeInformationFetcher(documents)
+    self.learned = learned
+    pool = RelayPool(
+      configuration: configuration,
+      environment: RelayPoolEnvironment(
+        transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
+        output: output, eventStore: store, learnedLimits: learned))
+  }
+
+  /// Fires the timers due by `instant` (in order, each settled) and drains.
+  public func advance(to instant: Instant) async {
+    while let next = host.nextFiringDeadline, next <= instant {
+      await host.advance(to: next)
+      await pool.drain()
+    }
+    await host.advance(to: instant)
+    await pool.drain()
+  }
+
+  public func advance(by interval: Interval) async {
+    await advance(to: clock.now + interval)
+  }
+
+  /// Plays the relay on the latest connection: delivers one frame and drains.
+  public func relay(_ text: String) async {
+    await transport.latest?.deliver(text: text)
+    await pool.drain()
+  }
+
+  public func relay(_ event: TransportEvent) async {
+    await transport.latest?.deliver(event)
+    await pool.drain()
+  }
+
+  public var events: [PoolEvent] {
+    get async { await output.events }
+  }
+}
