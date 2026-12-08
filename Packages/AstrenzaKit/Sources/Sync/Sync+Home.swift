@@ -75,6 +75,7 @@ extension Sync {
     }
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
     // A command list still running when `stop()` came is dropped there.
+    commandLists += 1
     for command in commands where !stopped {
       if case .report(.planned(let plan)) = command {
         await planned(plan, machine: machine)
@@ -82,6 +83,7 @@ extension Sync {
         await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
+    commandLists -= 1
     if retentionDue, !stopped {
       retentionDue = false
       await runRetention()

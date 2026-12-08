@@ -326,3 +326,21 @@ enum SyncWorld {
     return try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays)
   }
 }
+
+/// Yields until `condition` holds, and says whether it did. A regression that never meets it fails here: after `limit`
+/// of wall time (a generous cap, so a hang fails instead of stalling the run; decision 0002, harness rules) or when the
+/// suite's time limit cancels the test, instead of spinning on.
+func spin(
+  until condition: () async -> Bool, limit: Duration = .seconds(30), sourceLocation: SourceLocation = #_sourceLocation
+) async -> Bool {
+  let clock = ContinuousClock()
+  let deadline = clock.now + limit
+  while !(await condition()) {
+    guard !Task.isCancelled, clock.now < deadline else {
+      Issue.record("the condition was not met in \(limit)", sourceLocation: sourceLocation)
+      return false
+    }
+    await Task.yield()
+  }
+  return true
+}

@@ -76,6 +76,13 @@ actor StoreWriter: PoolEventStore {
     beforeSweep = hook
   }
 
+  /// Tests: awaited before each eviction, to hold it.
+  private var beforeEviction: (@Sendable () async -> Void)?
+
+  func holdEvictions(with hook: @escaping @Sendable () async -> Void) {
+    beforeEviction = hook
+  }
+
   /// Events whose writes fail (tests: a full disk, a broken batch).
   private var failing: Set<EventID> = []
 
@@ -109,7 +116,8 @@ actor StoreWriter: PoolEventStore {
   /// eviction left, and no write comes in between. Throws only when that transaction failed, and then nothing changed.
   func evict(
     _ policy: RetentionPolicy, account: PublicKey, relays: [RelayURL], kinds: [Int]
-  ) throws -> EvictionOutcome {
+  ) async throws -> EvictionOutcome {
+    if let beforeEviction { await beforeEviction() }
     let (report, readBack) = try store.evict(policy) { coverage in
       CoverageSnapshot.loadEachRelay(from: coverage, account: account, relays: relays, kinds: kinds)
     }

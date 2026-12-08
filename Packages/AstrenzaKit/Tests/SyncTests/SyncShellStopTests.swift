@@ -141,7 +141,7 @@ struct SyncShellStopTests {
     #expect(await sync.discoveryResult != nil)
     await gate.arm()
     let starting = Task { await sync.startHome() }
-    while await gate.holding == 0 { await Task.yield() }
+    guard await spin(until: { await gate.holding > 0 }) else { return }
     await sync.stop()
     await gate.release()
     await starting.value
@@ -159,7 +159,7 @@ struct SyncShellStopTests {
     await bed.sync.holdSessionChecks { await gate.pass() }
     let opened = bed.transport.actions.count
     let starting = Task { await bed.sync.startHome() }
-    while await gate.holding == 0 { await Task.yield() }
+    guard await spin(until: { await gate.holding > 0 }) else { return }
     await bed.sync.stop()
     await gate.release()
     await starting.value

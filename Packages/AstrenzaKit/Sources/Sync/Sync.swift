@@ -84,6 +84,9 @@ public actor Sync {
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
   var stopped = false
+  /// Sync machine command lists being run (tests: the retention slot runs after the commands of its input, outside
+  /// every command list).
+  var commandLists = 0
   /// Tests: awaited after a session open, before the pool is asked whether it kept the session.
   var beforeSessionCheck: (@Sendable () async -> Void)?
 
