@@ -43,18 +43,38 @@ extension SyncMachine {
     }
   }
 
-  /// The relay's newest page down to just above its previous coverage (or the initial window), and its live stream.
+  /// The relay's newest page down to just above each author's previous coverage (or the initial window), and its live
+  /// stream. Authors are paged in groups by where their coverage ends (`resumeGroups`): only the delta is fetched.
   private mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
     submitLive(relay, &output)
     let until = unixNow
-    let since = coverage.upper(of: state.authors, on: relay).map { $0 + 1 } ?? windowStart
-    guard since <= until else {
+    let groups = resumeGroups(state.authors, on: relay).filter { $0.since <= until }
+    guard !groups.isEmpty else {
       // Covered up to now already.
       output.append(.report(.resumed(relay, .complete)))
       return
     }
-    startRange(RangePlan(relay: relay, purpose: .resume, authors: state.authors, since: since, until: until), &output)
+    for group in groups {
+      startRange(
+        RangePlan(relay: relay, purpose: .resume, authors: group.authors, since: group.since, until: until), &output)
+    }
+  }
+
+  /// The relay's authors by the second their resume starts at (just above their coverage, or the window start), oldest
+  /// first; above `config.resumeGroups` groups the oldest two merge, down to the older bound.
+  func resumeGroups(_ authors: [PublicKey], on relay: RelayURL) -> [(since: Int64, authors: [PublicKey])] {
+    var bySince: [Int64: [PublicKey]] = [:]
+    for author in authors {
+      let since = coverage.covered(author, on: relay).last.map { $0.upperBound + 1 } ?? windowStart
+      bySince[since, default: []].append(author)
+    }
+    var groups = bySince.keys.sorted().map { (since: $0, authors: bySince[$0] ?? []) }
+    while groups.count > max(1, config.resumeGroups) {
+      let oldest = groups.removeFirst()
+      groups[0] = (since: oldest.since, authors: oldest.authors + groups[0].authors)
+    }
+    return groups
   }
 
   // MARK: - Gap fill

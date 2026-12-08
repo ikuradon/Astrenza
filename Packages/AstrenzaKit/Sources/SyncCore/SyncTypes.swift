@@ -17,6 +17,10 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumePages = 2
   /// Requests a gap fill may send per relay piece.
   public var gapPages = 50
+  /// Ranges a relay's resume may page at once: its authors are grouped by where their coverage ends, so a new author
+  /// does not make the relay fetch the others again (decision 0002: a resume fetches only the delta). Above this many
+  /// groups the oldest merge, down to the oldest bound among them.
+  public var resumeGroups = 4
   /// New pagers a range may get after the relay's limits changed under it.
   public var limitsRestarts = 3
   public var budget = OutboxBudget()

@@ -243,4 +243,56 @@ struct SyncMachineReviewTests {
     #expect(driver.recorded.isEmpty, "\(driver.recorded)")
     #expect(Self.gapReports(driver) == [(Fix.now - 3600)...Fix.now])
   }
+
+  // MARK: - F10
+
+  static func coverage(_ table: [Int: ClosedRange<Int64>]) -> CoverageSnapshot {
+    var snapshot = CoverageSnapshot(kinds: [1, 6])
+    for (author, range) in table {
+      snapshot.record(
+        CoverageInterval(
+          relay: Fix.relayA, shape: Filter(authors: [Fix.authors[author].publicKey], kinds: [1, 6]).shape,
+          since: range.lowerBound, until: range.upperBound))
+    }
+    return snapshot
+  }
+
+  static func resumePages(_ driver: SyncDriver) -> [Set<PublicKey>: Int64] {
+    var pages: [Set<PublicKey>: Int64] = [:]
+    for (_, spec) in driver.submitted(.fetch) {
+      guard let filter = spec.filters.first else { continue }
+      pages[Set(filter.authors ?? [])] = filter.since
+    }
+    return pages
+  }
+
+  @Test func aNewAuthorDoesNotMakeTheRelayFetchTheOthersAgain() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    let covered = Self.coverage([0: (Fix.now - 900)...(Fix.now - 300)])
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayA]], coverage: covered)))
+    let (first, second) = (Fix.authors[0].publicKey, Fix.authors[1].publicKey)
+    #expect(Self.resumePages(driver) == [[first]: Fix.now - 299, [second]: Fix.now - 3600])
+  }
+
+  @Test func resumeGroupsMergeToTheOldestBoundAboveTheCap() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    // Six authors with six upper ends and one without coverage: at most four groups.
+    var table: [Int: ClosedRange<Int64>] = [:]
+    for author in 0..<5 { table[author] = (Fix.now - 2000)...(Fix.now - 100 * Int64(author + 1)) }
+    var routes: [Int: [RelayURL]] = [:]
+    for author in 0..<6 { routes[author] = [Fix.relayA] }
+    driver.send(.start(Fix.setup(routes, coverage: Self.coverage(table))))
+    let pages = Self.resumePages(driver)
+    #expect(driver.machine.config.resumeGroups == 4)
+    #expect(pages.count == 4)
+    let keys = Fix.authors.map(\.publicKey)
+    #expect(pages[[keys[0]]] == Fix.now - 99)
+    #expect(pages[[keys[1]]] == Fix.now - 199)
+    #expect(pages[[keys[2]]] == Fix.now - 299)
+    // The oldest groups merge, down to the oldest bound among them (the author without coverage).
+    #expect(pages[[keys[3], keys[4], keys[5]]] == Fix.now - 3600)
+    #expect(Set(pages.keys.flatMap { $0 }) == Set(keys))
+  }
 }
