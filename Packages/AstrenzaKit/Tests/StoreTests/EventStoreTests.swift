@@ -23,7 +23,7 @@ enum Synthetic {
       let kind = kinds[pick(&random, kinds.count)]
       var tags: [NostrKit.Tag] = []
       for _ in 0..<pick(&random, 4) { tags.append(tag(&random, earlier: made)) }
-      if kind == 30023, random.int64(in: 0...3) > 0 { tags.insert(["d", words[pick(&random, 3)]], at: 0) }
+      if kind == 30023, random.int64(in: 0...3) > 0 { tags.insert(["d", words[pick(&random, 4)]], at: 0) }
       let second = 1_000 + random.int64(in: 0...30)
       made.append(author.sign(createdAt: second, kind: kind, tags: tags, content: "synthetic \(index)"))
     }

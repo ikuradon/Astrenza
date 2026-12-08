@@ -67,6 +67,7 @@ public enum StoreConformance {
       Case(name: "query applies every filter condition", run: filterConditions),
       Case(name: "replaceable kinds keep the newest", run: replaceableKinds),
       Case(name: "addressable kinds keep the newest per d tag", run: addressableKinds),
+      Case(name: "d tags compare by their bytes", run: dTagBytes),
       Case(name: "filter shapes are recorded per relay", run: filterShapes),
       Case(name: "completed intervals merge per relay and shape", run: completedIntervals),
       Case(name: "coverage is kept per account", run: coveragePerAccount),
@@ -138,6 +139,18 @@ public enum StoreConformance {
     _ = try store.insert([first, otherD, second], from: relayA)
     let stored = Set(try store.events(matching: Filter(kinds: [30023])).map(\.id))
     try check(stored == [second.id, otherD.id], "newest per d tag")
+  }
+
+  /// "café" precomposed (NFC) and decomposed (NFD) are canonically equivalent Swift strings but different bytes:
+  /// relays and `Filter.matches` compare bytes, so they are two addressable keys.
+  private static func dTagBytes(_ store: inout any SyncStore) throws {
+    let composed = try verified(author.sign(createdAt: 100, kind: 30023, tags: [["d", "caf\u{E9}"]], content: "nfc"))
+    let decomposed = try verified(
+      author.sign(createdAt: 200, kind: 30023, tags: [["d", "cafe\u{301}"]], content: "nfd"))
+    let result = try store.insert([composed, decomposed], from: relayA)
+    try check(result.inserted == [composed.id, decomposed.id] && result.superseded.isEmpty, "two keys")
+    let stored = Set(try store.events(matching: Filter(kinds: [30023])).map(\.id))
+    try check(stored == [composed.id, decomposed.id], "both kept")
   }
 
   private static func filterShapes(_ store: inout any SyncStore) throws {
