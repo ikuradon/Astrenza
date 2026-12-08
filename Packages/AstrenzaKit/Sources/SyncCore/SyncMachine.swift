@@ -178,7 +178,9 @@ public struct SyncMachine: Hashable, Sendable {
       cancelLive(relay, &output)
       relays[relay]?.liveWanted = true
     }
-    if !wasOpen, isOpen { reconnected(relay, &output) }
+    let questionClosed = (old?.authQuestionOpen ?? false) && !status.authQuestionOpen
+    // Open again, or an AUTH question that stalled its ranges was answered: the relay resumes.
+    if isOpen, !wasOpen || questionClosed { reconnected(relay, &output) }
     if status.authQuestionOpen, !(old?.authQuestionOpen ?? false) {
       for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
         run(id, feeding: .authPending, &output)

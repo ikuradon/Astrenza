@@ -129,4 +129,19 @@ struct SyncMachineReviewTests {
     driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
     #expect(driver.submitted(.fetch).count == fetches + 2, "one range per relay")
   }
+
+  // MARK: - F8
+
+  @Test func pagingStartsAgainWhenAnAuthQuestionClosesOnAnOpenRelay() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open, authQuestionOpen: true)))
+    #expect(driver.machine.ranges.isEmpty, "stalled for AUTH")
+    let fetches = driver.submitted(.fetch).count
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    #expect(driver.submitted(.fetch).count == fetches + 1, "the relay resumes once the question is answered")
+    #expect(driver.machine.ranges.count == 1)
+  }
 }
