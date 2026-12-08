@@ -19,6 +19,8 @@ var products: [Product] = [
   .library(name: "RelayCore", targets: ["RelayCore"]),
   // Store protocols (events, filter shapes, coverage) and an in-memory store; pure, so it also runs on Linux.
   .library(name: "StoreCore", targets: ["StoreCore"]),
+  // Pure sync decisions: routes, the outbox plan, live and backfill, coverage, gaps and resume; sans-I/O (R1).
+  .library(name: "SyncCore", targets: ["SyncCore"]),
 ]
 
 var dependencies: [Package.Dependency] = [
@@ -54,6 +56,10 @@ var targets: [Target] = [
   .testTarget(
     name: "StoreCoreTests",
     dependencies: ["StoreCore", "StoreConformance", "NostrKit", "RelayCore", "NostrTestSupport"]),
+  .target(name: "SyncCore", dependencies: ["AstrenzaCore", "NostrKit", "RelayCore", "StoreCore"]),
+  .testTarget(
+    name: "SyncCoreTests",
+    dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). In no product.
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),
