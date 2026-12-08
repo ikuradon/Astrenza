@@ -51,6 +51,7 @@ public actor RelayPool {
   var failingAccounts: [RelayURL: Set<PublicKey>] = [:]
   var information: [RelayURL: RelayInformationDocument] = [:]
   var fetchingInformation: Set<RelayURL> = []
+  /// Assumed until `follow(lifecycle:)` gives the app's state (or `setForeground` is called).
   var foreground = true
   var path = NetworkPathStatus(available: true)
   /// Signers by account. Internal: no production signer exists in M2b, and none may be wired before the M3 AUTH gate

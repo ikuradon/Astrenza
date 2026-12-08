@@ -123,23 +123,33 @@ public struct SystemNetworkPathSource: NetworkPathSource {
 
 /// Foreground (true) and background (false) changes of the app.
 public protocol ApplicationLifecycleSource: Sendable {
+  /// Changes from the moment this returns, in posting order.
   func foregroundChanges() -> AsyncStream<Bool>
+  /// Whether the app is in the foreground now.
+  func isForeground() async -> Bool
 }
 
 /// Foreground and background changes from two notifications, in the order they were posted (M2b-3 review R4): both
 /// observers run on the main queue and yield synchronously into one stream, so a background followed by a foreground
 /// is never reordered, and nothing posted after `foregroundChanges()` returns is lost (the stream buffers it). The
-/// observers are removed when the stream ends.
+/// observers are removed when the stream ends. `isForeground` reads the current state.
 public struct NotificationLifecycleSource: ApplicationLifecycleSource {
   let center: NotificationCenter
   let background: Notification.Name
   let foreground: Notification.Name
+  let currentState: @Sendable () async -> Bool
 
-  public init(center: NotificationCenter = .default, background: Notification.Name, foreground: Notification.Name) {
+  public init(
+    center: NotificationCenter = .default, background: Notification.Name, foreground: Notification.Name,
+    isForeground: @escaping @Sendable () async -> Bool
+  ) {
     self.center = center
     self.background = background
     self.foreground = foreground
+    currentState = isForeground
   }
+
+  public func isForeground() async -> Bool { await currentState() }
 
   public func foregroundChanges() -> AsyncStream<Bool> {
     AsyncStream { continuation in
@@ -179,24 +189,36 @@ public struct NotificationLifecycleSource: ApplicationLifecycleSource {
     public func foregroundChanges() -> AsyncStream<Bool> {
       NotificationLifecycleSource(
         background: UIApplication.didEnterBackgroundNotification,
-        foreground: UIApplication.willEnterForegroundNotification
+        foreground: UIApplication.willEnterForegroundNotification, isForeground: Self.applicationIsForeground
       ).foregroundChanges()
+    }
+
+    public func isForeground() async -> Bool { await Self.applicationIsForeground() }
+
+    @MainActor static func applicationIsForeground() -> Bool {
+      UIApplication.shared.applicationState != .background
     }
   }
 #endif
 
 extension RelayPool {
-  /// Follows a network path source until the returned task is cancelled.
+  /// Follows a network path source until the returned task is cancelled. The stream is taken before this returns.
   public func follow(paths source: some NetworkPathSource) -> Task<Void, Never> {
-    Task { [weak self] in
-      for await status in source.statuses() { await self?.setNetworkPath(status) }
+    let statuses = source.statuses()
+    return Task { [weak self] in
+      for await status in statuses { await self?.setNetworkPath(status) }
     }
   }
 
-  /// Follows the app's lifecycle until the returned task is cancelled.
-  public func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> {
-    Task { [weak self] in
-      for await isForeground in source.foregroundChanges() { await self?.setForeground(isForeground) }
+  /// Follows the app's lifecycle until the returned task is cancelled (the M2b-3 re-review's F3). The changes are
+  /// subscribed to first, then the pool takes the current state, and the changes posted since then follow in order:
+  /// nothing posted after the subscription is lost, and the pool starts in the app's state, not in the foreground it
+  /// assumes before it is wired.
+  public func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never> {
+    let changes = source.foregroundChanges()
+    setForeground(await source.isForeground())
+    return Task { [weak self] in
+      for await isForeground in changes { await self?.setForeground(isForeground) }
     }
   }
 }
