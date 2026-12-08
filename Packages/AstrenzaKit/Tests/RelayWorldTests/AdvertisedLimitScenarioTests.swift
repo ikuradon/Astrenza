@@ -7,8 +7,8 @@ import Testing
 
 /// Advertised NIP-11 limits below 1 mean nothing (decision 0002, "Completeness").
 struct AdvertisedLimitScenarioTests {
-  @Test(arguments: Pool.seeds)
-  func aMaxLimitOfZeroIsIgnored(seed: UInt64) throws {
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func aMaxLimitOfZeroIsIgnored(store: WorldStore, seed: UInt64) throws {
     var random = SeededRandom(seed: seed)
     var config = FakeRelayConfig(url: Pool.url(0))
     config.maxLimit = Int(random.int64(in: -1...0))
@@ -16,7 +16,7 @@ struct AdvertisedLimitScenarioTests {
     let notes = Array(PagingScenarioTests.sparseNotes) + [PagingScenarioTests.oldCluster[0]]
     let filter = Filter(
       authors: [PagingScenarioTests.sparse.publicKey, PagingScenarioTests.busy.publicKey], kinds: [1])
-    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: notes)])
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config, events: notes)], store: try store.make())
     world.broadcast(.foreground)
     world.startPager(relay: config.url, filter: filter, until: World.epoch + 200, pageLimit: 3)
     world.run(for: .minutes(5))
