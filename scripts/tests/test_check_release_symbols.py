@@ -398,7 +398,7 @@ class ArtifactTests(unittest.TestCase):
         self.assertFailsClosed(self.artifact.check(), "empty link file list")
 
     def unreadable(self, path):
-        """Makes a directory unreadable for this test (restored for the cleanup)."""
+        """Makes a file or directory unreadable for this test (restored for the cleanup)."""
         if os.geteuid() == 0:
             self.skipTest("root reads every directory")
         os.chmod(path, 0)
@@ -463,6 +463,51 @@ class ArtifactTests(unittest.TestCase):
         directory = os.path.dirname(self.artifact.write("Frameworks/Helper.framework/Helper", MACHO))
         self.unreadable(directory)
         self.assertFailsClosed(self.artifact.check(), "Frameworks/Helper.framework: cannot read")
+
+    def test_a_malformed_info_plist_fails_closed(self):
+        # Each fails closed (exit 2) with a reason, never with a traceback and the findings status.
+        for data, reason in [
+            (b"<?xml version=\"1.0\"?><plist><dict><key>CFBundleExecutable</key>", "ExpatError"),
+            (b"<plist><dict><key>CFBundleExecutable</key><string>Astrenza</dict></plist>", "ExpatError"),
+            (b"bplist00\xff\xff\xff\xff truncated", "not a readable property list"),
+            (b"", "not a readable property list"),
+            (b"\x00\x01 not a property list", "not a readable property list"),
+            (plistlib.dumps(["CFBundleExecutable", "Astrenza"]), "no CFBundleExecutable"),
+        ]:
+            self.artifact.write("Info.plist", data)
+            status, error = self.artifact.check()
+            self.assertEqual(status, 2, data)
+            self.assertIn(reason, error, data)
+            self.assertNotIn("Traceback", error, data)
+
+    def test_an_unreadable_file_fails_closed(self):
+        for relative in ["Info.plist", "Assets.car", "Astrenza"]:
+            with self.subTest(relative=relative):
+                self.setUp()
+                self.unreadable(os.path.join(self.artifact.bundle, relative))
+                status, error = self.artifact.check()
+                self.assertEqual(status, 2)
+                self.assertIn(f"Astrenza.app/{relative}: cannot read", error)
+                self.assertNotIn("Traceback", error)
+
+    def test_an_unreadable_link_file_list_fails_closed(self):
+        self.unreadable(self.artifact.link_list)
+        self.assertFailsClosed(self.artifact.check(), "arm64/Astrenza.LinkFileList: cannot read")
+
+    def test_tool_output_that_is_not_utf8_is_still_searched(self):
+        # Module names are ASCII; a byte that is not UTF-8 around one hides nothing.
+        tool = os.path.join(os.path.dirname(self.artifact.bundle), "printer")
+        with open(tool, "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\nprintf '0000 T _\\377\\376FakeRelay_start\\n'\n")
+        os.chmod(tool, 0o755)
+        self.assertIn("FakeRelay_start", check.run_tool([tool]))
+
+    def test_an_unforeseen_error_fails_closed(self):
+        with mock.patch.object(check, "walk_bundle", side_effect=RuntimeError("unforeseen")):
+            status, error = self.artifact.check()
+        self.assertEqual(status, 2)
+        self.assertIn("could not be inspected", error)
+        self.assertIn("RuntimeError: unforeseen", error)
 
     def test_a_missing_build_directory_fails_closed(self):
         status, error = self.artifact.check(build=self.artifact.build + "-missing")

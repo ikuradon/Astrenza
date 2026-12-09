@@ -18,9 +18,10 @@ It fails closed (exit 2, never a pass) when the artifact cannot be inspected in 
 - a missing bundle, a bundle that is a symbolic link, or one that holds a symbolic link or anything other than regular
   files and directories. An iOS app bundle has none, and a link could point outside the bundle or hide a file from the
   walk, so it is rejected rather than followed;
-- no CFBundleExecutable, a name that is not a plain file name, or a main executable that is not a regular Mach-O file
-  inside the bundle, whose file type `otool -hv` does not read as EXECUTE on every architecture slice (an object
-  file, a library or a loadable bundle is not an app), or that the scan did not inspect;
+- an Info.plist that cannot be read or parsed, a file of the bundle that cannot be read, no CFBundleExecutable, a name
+  that is not a plain file name, or a main executable that is not a regular Mach-O file inside the bundle, whose file
+  type `otool -hv` does not read as EXECUTE on every architecture slice (an object file, a library or a loadable
+  bundle is not an app), or that the scan did not inspect;
 - a Mach-O file whose architectures `lipo -archs` cannot list or that do not match its header's slice count, an
   architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or `otool`;
 - a missing build directory, one that is a symbolic link, or one that holds a symbolic link (to a file or a directory),
@@ -35,6 +36,7 @@ import stat
 import struct
 import subprocess
 import sys
+import traceback
 
 # The debug-only modules.
 MODULES = ["NostrTestSupport", "FakeRelay", "RelayWorld", "DebugTimelineWorld"]
@@ -62,9 +64,17 @@ def line_findings(text):
     return sorted({line.strip() for line in text.splitlines() if any(name in line for name in MODULES)})
 
 
+def read_file(path, size=-1):
+    """The bytes of a file (its first `size` bytes, if given); a file that cannot be read is a `CheckError`."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(size)
+    except OSError as error:
+        raise CheckError(f"{path}: cannot read ({error.strerror})") from error
+
+
 def is_macho(path):
-    with open(path, "rb") as handle:
-        return handle.read(4) in MACHO_MAGICS
+    return read_file(path, 4) in MACHO_MAGICS
 
 
 def slice_count(data):
@@ -86,7 +96,8 @@ def symbol_lines(text):
 def run_tool(arguments):
     """The tool's standard output; a failure or a missing tool is a `CheckError`."""
     try:
-        result = subprocess.run(arguments, capture_output=True, text=True, check=False)
+        # Module names are ASCII, so a byte that is not UTF-8 is replaced without hiding one.
+        result = subprocess.run(arguments, capture_output=True, encoding="utf-8", errors="replace", check=False)
     except OSError as error:
         raise CheckError(f"{arguments[0]}: {error}") from error
     if result.returncode != 0:
@@ -106,11 +117,14 @@ def architectures(path, data):
 def main_executable(bundle):
     """The bundle's main executable, from its Info.plist: a plain file name at the bundle's top level."""
     info = os.path.join(bundle, "Info.plist")
+    data = read_file(info)
     try:
-        with open(info, "rb") as handle:
-            name = plistlib.load(handle)["CFBundleExecutable"]
-    except (OSError, plistlib.InvalidFileException, KeyError, ValueError) as error:
-        raise CheckError(f"{info}: no CFBundleExecutable ({error})") from error
+        plist = plistlib.loads(data)
+    except Exception as error:  # noqa: BLE001 - a malformed property list raises many kinds (ExpatError among them)
+        raise CheckError(f"{info}: not a readable property list ({type(error).__name__}: {error})") from error
+    if not isinstance(plist, dict) or "CFBundleExecutable" not in plist:
+        raise CheckError(f"{info}: no CFBundleExecutable")
+    name = plist["CFBundleExecutable"]
     if not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\0" in name:
         raise CheckError(f"{info}: CFBundleExecutable {name!r} is not a file name")
     return os.path.join(bundle, name)
@@ -216,8 +230,7 @@ def inspect_bundle(bundle):
     inspected = []
     for path in files:
         relative = os.path.relpath(path, bundle)
-        with open(path, "rb") as handle:
-            data = handle.read()
+        data = read_file(path)
         findings += [f"{relative}: bytes: {name}" for name in byte_findings(data)]
         if data[:4] not in MACHO_MAGICS:
             continue
@@ -237,8 +250,7 @@ def inspect_link_inputs(build_directory):
         raise CheckError(f"{build_directory}: no link file list")
     findings = []
     for path in lists:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
+        text = read_file(path).decode("utf-8", errors="replace")
         if not text.strip():
             raise CheckError(f"{path}: empty link file list")
         relative = os.path.relpath(path, build_directory)
@@ -257,6 +269,10 @@ def main(argv):
         link_findings, lists = inspect_link_inputs(build_directory)
     except CheckError as error:
         print(f"check_release_symbols: {error}", file=sys.stderr)
+        return 2
+    except Exception:  # noqa: BLE001 - anything unforeseen is an artifact that was not inspected, never a finding
+        print("check_release_symbols: the artifact could not be inspected:", file=sys.stderr)
+        traceback.print_exc()
         return 2
     findings += link_findings
     if findings:
