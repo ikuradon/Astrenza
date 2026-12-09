@@ -95,7 +95,7 @@ public struct URLSessionNIP05Resolver: NIP05Resolving {
 
   /// The document URL, or nil when the domain is not a public host name.
   public static func documentURL(_ address: NIP05Address) -> URL? {
-    guard RouteDiscovery.usableRelay("wss://" + address.domain) != nil else { return nil }
+    guard RouteDiscovery.isPublicHost(address.domain) else { return nil }
     return URL(string: "https://" + address.domain + address.documentPath)
   }
 
