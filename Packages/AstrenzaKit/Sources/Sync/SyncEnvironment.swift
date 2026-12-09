@@ -18,9 +18,13 @@ public struct SyncEnvironment: Sendable {
   public var wallClock: any WallClock
   public var store: GRDBStore
   public var nip05: any NIP05Resolving
+  /// Where the pool keeps learned relay limits; nil keeps them in `store` (`StoredLearnedLimits`).
   public var learnedLimits: (any LearnedLimitsPersistence)?
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4
+  /// Authors per store query when discovery reads the stored lists of the follows (well under SQLite's bound
+  /// parameters).
+  public var knownListChunk = 500
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,
@@ -75,6 +79,13 @@ actor StoreWriter: PoolEventStore {
     beforeSweep = hook
   }
 
+  /// Tests: awaited before each eviction, to hold it.
+  private var beforeEviction: (@Sendable () async -> Void)?
+
+  func holdEvictions(with hook: @escaping @Sendable () async -> Void) {
+    beforeEviction = hook
+  }
+
   /// Events whose writes fail (tests: a full disk, a broken batch).
   private var failing: Set<EventID> = []
 
@@ -108,18 +119,31 @@ actor StoreWriter: PoolEventStore {
   /// eviction left, and no write comes in between. Throws only when that transaction failed, and then nothing changed.
   func evict(
     _ policy: RetentionPolicy, account: PublicKey, relays: [RelayURL], kinds: [Int]
-  ) throws -> EvictionOutcome {
+  ) async throws -> EvictionOutcome {
+    if let beforeEviction { await beforeEviction() }
     let (report, readBack) = try store.evict(policy) { coverage in
       CoverageSnapshot.loadEachRelay(from: coverage, account: account, relays: relays, kinds: kinds)
     }
     return EvictionOutcome(report: report, coverage: readBack.0, unreadable: readBack.unreadable)
   }
 
-  /// The `event_seen` compaction sweep, at most `sweepLimit` rows in its own short transaction.
+  /// The most relay records one retention slot's sweep looks at; the next slot goes on after the last one.
+  var sweepScanLimit = GRDBStore.compactionScanLimit
+  /// Where the next sweep goes on (nil: from the start). In memory only: after a relaunch the sweep starts over.
+  private var sweepCursor: GRDBStore.SeenRecordKey?
+
+  func setSweepScanLimit(_ limit: Int) {
+    sweepScanLimit = limit
+  }
+
+  /// The `event_seen` compaction sweep in its own short transaction: it looks at no more than `sweepScanLimit` rows
+  /// from where the last one stopped and removes at most `sweepLimit`.
   func sweep() async -> Result<Int, StoreFailure> {
     if let beforeSweep { await beforeSweep() }
     do {
-      return .success(try store.compactSeenRecords(limit: sweepLimit))
+      let sweep = try store.sweepSeenRecords(after: sweepCursor, limit: sweepLimit, scanLimit: sweepScanLimit)
+      sweepCursor = sweep.next
+      return .success(sweep.removed)
     } catch {
       return .failure(StoreFailure(description: "\(error)"))
     }

@@ -11,6 +11,7 @@ extension Sync {
   func beginHome() async {
     guard let result = discoveryResult, machine == nil else { return }
     var config = settings.syncConfig
+    config.mobileData = state.mobileData
     adjustConfig(&config)
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
     let reserved = Set(sessions.filter { $0.value == .discovery }.keys)
@@ -23,6 +24,28 @@ extension Sync {
     if !foreground { await feedSync(.background) }
     // The machine plans with every session's status it knows of.
     await feedSync(.start(setup))
+  }
+
+  /// The degraded relays with the end of their cooldown as a wall time, for relay diagnostics.
+  func showDegraded(_ machine: SyncMachine) {
+    for relay in state.relays.keys where state.relays[relay]?.degradedUntil != nil && machine.degraded[relay] == nil {
+      state.relays[relay]?.degradedUntil = nil
+    }
+    let now = self.now
+    let unixNow = self.unixNow
+    for (relay, until) in machine.degraded {
+      updateRelay(relay) { $0.degradedUntil = unixNow + (until - now).milliseconds / 1000 }
+    }
+  }
+
+  /// Mobile data mode on or off (R7; the app decides from the setting and the network path): the pool's relay budget
+  /// and the plan follow the mobile data budget, or the normal one again. The pool's limit changes first: a lower one
+  /// refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
+  public func setMobileData(_ on: Bool) async {
+    guard !stopped, on != state.mobileData else { return }
+    state.mobileData = on
+    await pool.setSessionLimits(Self.sessionLimits(settings, mobileData: on))
+    await enqueue(.sync(.mobileData(on)))
   }
 
   /// Keeps the lifecycle and path values the shell handled, for the next sync machine.
@@ -63,6 +86,7 @@ extension Sync {
     }
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
     // A command list still running when `stop()` came is dropped there.
+    commandLists += 1
     for command in commands where !stopped {
       if case .report(.planned(let plan)) = command {
         await planned(plan, machine: machine)
@@ -70,6 +94,7 @@ extension Sync {
         await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
+    commandLists -= 1
     if retentionDue, !stopped {
       retentionDue = false
       await runRetention()
@@ -233,7 +258,9 @@ extension Sync {
 
   private func finished(_ id: RequestID, relay: RelayURL, outcome: RequestOutcome) async {
     if id.isDiscovery {
-      await feedDiscovery(.finished(id))
+      // Only an answer (EOSE on every filter) says what the relay holds; any other end leaves its authors to the next
+      // step (decision 0002, cheap refetch).
+      await feedDiscovery(outcome.allEOSE ? .finished(id) : .failed(id))
     } else {
       await feedSync(.finished(relay, id, outcome))
     }
@@ -266,6 +293,7 @@ extension Sync {
       updateRelay(relay) {
         $0.link = RelayStatus(status).link
         $0.authQuestionOpen = status.authQuestionOpen
+        $0.failures = status.failures
       }
     case .diagnostic(_, let diagnostic):
       updateRelay(relay) { diagnostics in
@@ -292,7 +320,9 @@ extension RelayStatus {
       case .background: .background
       case .closedForGood: .closedForGood
       }
-    self.init(link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned)
+    self.init(
+      link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned,
+      failures: status.failures)
   }
 }
 

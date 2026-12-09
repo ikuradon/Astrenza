@@ -187,6 +187,12 @@ public enum RouteDiscovery {
     return relay
   }
 
+  /// Whether `host` is a public host name by the rule of `usableRelay(_:)`. The NIP-05 lookups and the avatars use it,
+  /// so a profile or an address cannot point the app at the local network either.
+  public static func isPublicHost(_ host: String) -> Bool {
+    usableRelay("wss://" + host) != nil
+  }
+
   /// Names for the local network or outside the public DNS.
   static let localSuffixes = [".localhost", ".local", ".localdomain", ".lan", ".home.arpa", ".internal", ".onion"]
 }

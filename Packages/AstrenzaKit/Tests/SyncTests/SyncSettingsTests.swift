@@ -65,6 +65,21 @@ struct SyncSettingsTests {
     #expect(settings.problems.isEmpty, "a relay that cannot be placed counts as non-Japanese")
   }
 
+  /// Index relays are never a fallback route, so they count for neither rule.
+  @Test func indexRelaysDoNotCountAsFallbackRoutes() {
+    var settings = SyncSettings()
+    settings.bootstrapRelays = ["wss://purplepag.es", "wss://directory.yabu.me"]
+    #expect(settings.problems == [.onlyIndexRelays])
+    settings.bootstrapRelays = ["wss://purplepag.es"]
+    #expect(settings.problems == [.onlyIndexRelays])
+    settings.bootstrapRelays = ["wss://yabu.me", "wss://purplepag.es"]
+    #expect(settings.problems == [.noNonJapaneseRelay], "the only fallback route is Japanese")
+    settings.bootstrapRelays = ["wss://yabu.me", "wss://PurplePag.es:443/", "wss://nos.lol"]
+    #expect(settings.problems.isEmpty)
+    settings.bootstrapRelays = ["wss://nos.lol"]
+    #expect(settings.problems.isEmpty, "discovery works without an index relay")
+  }
+
   @Test func theBootstrapListIsValidated() {
     var settings = SyncSettings()
     settings.bootstrapRelays = []
@@ -130,6 +145,35 @@ struct SyncSettingsTests {
       }
       #expect(try store.syncSettings(account: Self.account) == saved)
     }
+  }
+
+  /// R7: automatic by default, on while the path is constrained or expensive; on and off by hand ignore the path.
+  @Test func mobileDataModeFollowsThePathOnlyWhenAutomatic() throws {
+    var settings = SyncSettings()
+    #expect(settings.mobileDataMode == .automatic && !settings.mobileData)
+    #expect(!settings.mobileData(constrained: false, expensive: false))
+    #expect(settings.mobileData(constrained: true, expensive: false))
+    #expect(settings.mobileData(constrained: false, expensive: true))
+    settings.mobileDataMode = .off
+    #expect(!settings.mobileData(constrained: true, expensive: true))
+    settings.mobileDataMode = .on
+    #expect(settings.mobileData(constrained: false, expensive: false) && settings.syncConfig.mobileData)
+    let store = try GRDBStore()
+    try store.save(settings, account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
+  }
+
+  /// The earlier form stored only a hand-set flag. True was a choice and reads as on; false was the default, which
+  /// says no choice was made, so it reads as today's default, automatic.
+  @Test func theEarlierMobileDataFlagReadsAsOnOrAsTheDefault() throws {
+    let store = try GRDBStore()
+    try store.saveAccountSettings(Data(#"{"mobileData":true}"#.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
+    try store.saveAccountSettings(Data(#"{"mobileData":false}"#.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .automatic)
+    let both = #"{"mobileData":false,"mobileDataMode":"off"}"#
+    try store.saveAccountSettings(Data(both.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .off, "the newer field wins")
   }
 
   /// A setting added in a later version is absent from what an older version saved: it reads as its default.

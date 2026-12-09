@@ -12,9 +12,10 @@ import RelayCore
 ///   for `degradedCooldown`: left out of the plan, its authors replanned to other relays. Degraded relays and ended
 ///   cooldowns are replanned in one batch per `replanTick`, not one replan per relay. No relay is degraded while the
 ///   failures look like our own network (no relay of the plan is open and more than half of the relays in the plan or
-///   degraded are failing), and once they do, every degradation is lifted at once. A relay whose connection opens is
-///   no longer degraded, and the path coming back, the app coming to the foreground and a resume lift every
-///   degradation at once.
+///   degraded are failing), and once they do, every degradation is lifted at once. No relay is degraded when that
+///   would leave the plan without a relay (a plan of one relay). A relay whose connection opens is no longer
+///   degraded, and the path coming back, the app coming to the foreground and a resume lift every degradation at once. Each lift
+///   starts every relay's failure count afresh.
 /// - Per relay: one live stream with `since` = the synced upper end minus 60 s (an upper end in the future is clamped
 ///   to now), cancelled when the connection goes away; while the relay waits to reconnect (and the path is up and the
 ///   app in the foreground) a stream is queued again, so the lazy session keeps a reason to reconnect, and the resume
@@ -46,6 +47,10 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
   public internal(set) var degraded: [RelayURL: Instant] = [:]
+  /// Each relay's failure count when degradations were last lifted: only failures after it count toward degrading.
+  var failureBase: [RelayURL: Int] = [:]
+  /// Relays whose cooldown ended and that have not opened since: their next failure degrades them again.
+  var failedAfterCooldown: Set<RelayURL> = []
   /// A batched replan is scheduled (`SyncTimer.replan`).
   var replanScheduled = false
   public internal(set) var relays: [RelayURL: RelaySync] = [:]
@@ -56,6 +61,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var windowStart: Int64 = 0
   public internal(set) var ranges: [Int: SyncRange] = [:]
   public internal(set) var pageCaps = ObservedPageCaps()
+  /// Mobile data mode now (from `config.mobileData` at start; `SyncInput.mobileData` changes it).
+  public internal(set) var mobileData: Bool
   public internal(set) var pathAvailable = true
   public internal(set) var foreground = true
   var retention = RetentionPhase.idle
@@ -70,6 +77,7 @@ public struct SyncMachine: Hashable, Sendable {
 
   public init(config: SyncConfig = SyncConfig()) {
     self.config = config
+    mobileData = config.mobileData
     coverage = CoverageSnapshot(kinds: config.kinds)
   }
 
@@ -94,9 +102,17 @@ public struct SyncMachine: Hashable, Sendable {
     case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
     case .timer(let timer): fired(timer, &output)
+    case .mobileData(let on): mobileDataChanged(on, &output)
     default: app(input, &output)
     }
     return output
+  }
+
+  /// Mobile data mode turned on or off: one replan under the other budget.
+  private mutating func mobileDataChanged(_ on: Bool, _ output: inout [SyncCommand]) {
+    guard on != mobileData else { return }
+    mobileData = on
+    if account != nil { apply(replan(), &output) }
   }
 
   private mutating func fired(_ timer: SyncTimer, _ output: inout [SyncCommand]) {
@@ -138,12 +154,13 @@ public struct SyncMachine: Hashable, Sendable {
     apply(replan(), &output)
   }
 
-  func replan() -> OutboxPlan {
+  /// The plan for the current inputs, with `unavailable` (default: the degraded relays) left out.
+  func replan(unavailable: Set<RelayURL>? = nil) -> OutboxPlan {
     OutboxPlanner.plan(
       OutboxRequest(
         follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
-        budget: config.budget, mobileData: config.mobileData, reservedSockets: reservedSockets, mode: config.mode,
-        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: Set(degraded.keys)))
+        budget: config.budget, mobileData: mobileData, reservedSockets: reservedSockets, mode: config.mode,
+        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys)))
   }
 
   /// Moves to a new plan: relays it drops stop, relays it adds or whose authors changed resume.

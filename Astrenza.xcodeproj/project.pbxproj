@@ -9,6 +9,12 @@
 /* Begin PBXBuildFile section */
 		A1000000000000000000B001 /* AstrenzaCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C001 /* AstrenzaCore */; };
 		A1000000000000000000B002 /* TimelineSpikeKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C002 /* TimelineSpikeKit */; };
+		A1000000000000000000B003 /* NostrKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C003 /* NostrKit */; };
+		A1000000000000000000B004 /* RelayCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C004 /* RelayCore */; };
+		A1000000000000000000B005 /* RelayPool in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C005 /* RelayPool */; };
+		A1000000000000000000B006 /* Store in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C006 /* Store */; };
+		A1000000000000000000B007 /* SyncCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C007 /* SyncCore */; };
+		A1000000000000000000B008 /* Sync in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C008 /* Sync */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +65,12 @@
 			files = (
 				A1000000000000000000B001 /* AstrenzaCore in Frameworks */,
 				A1000000000000000000B002 /* TimelineSpikeKit in Frameworks */,
+				A1000000000000000000B003 /* NostrKit in Frameworks */,
+				A1000000000000000000B004 /* RelayCore in Frameworks */,
+				A1000000000000000000B005 /* RelayPool in Frameworks */,
+				A1000000000000000000B006 /* Store in Frameworks */,
+				A1000000000000000000B007 /* SyncCore in Frameworks */,
+				A1000000000000000000B008 /* Sync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -121,6 +133,12 @@
 			packageProductDependencies = (
 				A1000000000000000000C001 /* AstrenzaCore */,
 				A1000000000000000000C002 /* TimelineSpikeKit */,
+				A1000000000000000000C003 /* NostrKit */,
+				A1000000000000000000C004 /* RelayCore */,
+				A1000000000000000000C005 /* RelayPool */,
+				A1000000000000000000C006 /* Store */,
+				A1000000000000000000C007 /* SyncCore */,
+				A1000000000000000000C008 /* Sync */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -540,6 +558,36 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = TimelineSpikeKit;
+		};
+		A1000000000000000000C003 /* NostrKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = NostrKit;
+		};
+		A1000000000000000000C004 /* RelayCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = RelayCore;
+		};
+		A1000000000000000000C005 /* RelayPool */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = RelayPool;
+		};
+		A1000000000000000000C006 /* Store */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = Store;
+		};
+		A1000000000000000000C007 /* SyncCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = SyncCore;
+		};
+		A1000000000000000000C008 /* Sync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = Sync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -143,7 +143,7 @@ struct SyncTestBed {
 
   init(
     account: PublicKey, settings: SyncSettings = SyncFixtures.settings, relays: [FakeRelay] = [],
-    nip05: [NIP05Address: NIP05Resolution] = [:], store: GRDBStore? = nil,
+    nip05: [NIP05Address: NIP05Resolution] = [:], store: GRDBStore? = nil, knownListChunk: Int = 500,
     adjust: @escaping @Sendable (inout SyncConfig) -> Void = SyncFixtures.adjust
   ) throws {
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: Self.unixAtZero * 1000)
@@ -153,9 +153,10 @@ struct SyncTestBed {
     let resolver = FakeNIP05Resolver(nip05)
     self.nip05 = resolver
     for relay in relays { network.add(relay) }
-    let environment = SyncEnvironment(
+    var environment = SyncEnvironment(
       transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
       store: store, nip05: resolver)
+    environment.knownListChunk = knownListChunk
     sync = Sync(account: account, settings: settings, environment: environment, seed: 1, adjustConfig: adjust)
   }
 
@@ -325,4 +326,22 @@ enum SyncWorld {
     ]
     return try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays)
   }
+}
+
+/// Yields until `condition` holds, and says whether it did. A regression that never meets it fails here: after `limit`
+/// of wall time (a generous cap, so a hang fails instead of stalling the run; decision 0002, harness rules) or when the
+/// suite's time limit cancels the test, instead of spinning on.
+func spin(
+  until condition: () async -> Bool, limit: Duration = .seconds(30), sourceLocation: SourceLocation = #_sourceLocation
+) async -> Bool {
+  let clock = ContinuousClock()
+  let deadline = clock.now + limit
+  while !(await condition()) {
+    guard !Task.isCancelled, clock.now < deadline else {
+      Issue.record("the condition was not met in \(limit)", sourceLocation: sourceLocation)
+      return false
+    }
+    await Task.yield()
+  }
+  return true
 }

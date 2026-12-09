@@ -84,6 +84,8 @@ public actor Sync {
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
   var stopped = false
+  /// Sync machine command lists being run (tests: the retention slot runs outside every one).
+  var commandLists = 0
   /// Tests: awaited after a session open, before the pool is asked whether it kept the session.
   var beforeSessionCheck: (@Sendable () async -> Void)?
 
@@ -102,6 +104,7 @@ public actor Sync {
     self.account = account
     self.settings = settings
     self.adjustConfig = adjustConfig
+    state.mobileData = settings.mobileData
     self.environment = environment
     writer = StoreWriter(store: environment.store)
     var configuration = RelayPoolConfiguration(seed: seed)
@@ -113,7 +116,7 @@ public actor Sync {
         transport: environment.transport, informationFetcher: environment.informationFetcher,
         timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
         wallClock: environment.wallClock, output: output, eventStore: writer,
-        learnedLimits: environment.learnedLimits))
+        learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store)))
     let forwarder = WakeForwarder<TimerKey>()
     timers = HostedTimerDriver(host: environment.timerHost, clock: environment.monotonicClock) {
       await forwarder.wake($0, $1)
@@ -124,9 +127,12 @@ public actor Sync {
 
   /// The socket cap and the relay budget of the settings, enforced by the pool together.
   static func sessionLimits(_ settings: SyncSettings) -> SessionLimits {
+    sessionLimits(settings, mobileData: settings.mobileData)
+  }
+
+  static func sessionLimits(_ settings: SyncSettings, mobileData: Bool) -> SessionLimits {
     SessionLimits(
-      socketCap: settings.socketCap,
-      relayBudget: settings.mobileData ? settings.mobileDataBudget : settings.outboxBudget)
+      socketCap: settings.socketCap, relayBudget: mobileData ? settings.mobileDataBudget : settings.outboxBudget)
   }
 
   // MARK: - App API
@@ -212,6 +218,7 @@ public actor Sync {
       let report = Self.gaps(machine, unixNow: unixNow)
       state.gaps = report.rows
       state.authorsWithGaps = report.missing.count
+      showDegraded(machine)
     }
     for continuation in subscribers.values { continuation.yield(state) }
   }

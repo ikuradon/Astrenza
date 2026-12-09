@@ -210,7 +210,7 @@ struct SyncShellRetentionTests {
     await bed.sync.writer.holdSweeps { await gate.hold() }
     let policy = RetentionPolicy(before: Fix.now - 1000, accounts: [Fix.account.publicKey])
     let retention = Task { await bed.sync.requestRetention(policy) }
-    while await gate.holding == 0 { await Task.yield() }
+    guard await spin(until: { await gate.holding > 0 }) else { return }
     #expect(try bed.store.event(id: old.id) == nil, "eviction committed")
     let during = try #require(await bed.sync.machine?.coverage)
     let stored = try CoverageSnapshot.load(

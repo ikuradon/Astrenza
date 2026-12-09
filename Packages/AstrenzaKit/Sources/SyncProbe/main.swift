@@ -11,7 +11,8 @@ import SyncCore
 // reported its resume, or the time limit. Read-only: no key, no AUTH, no write to any relay, no file written.
 //
 // It prints aggregates only: route sources, plan size, covered share, events per relay (bootstrap relays by name,
-// other relays numbered), gaps and timings. Never the account, its name, follows or any event content.
+// other relays numbered) with its resume result kinds and how many CLOSED and NOTICE messages it sent, gaps and
+// timings. Never the account, its name, follows, any event content or the text of a CLOSED or NOTICE.
 //
 //   PROBE_ACCOUNT=<npub or name@domain> swift run sync-probe
 
@@ -105,6 +106,42 @@ func milliseconds(_ duration: Duration) -> Int {
   Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
 }
 
+/// The kinds of a relay's resume results; `refused` is a range the relay closed or refused, apart from the other
+/// incomplete ones.
+struct ResumeKinds {
+  var complete = 0
+  var gap = 0
+  var incomplete = 0
+  var refused = 0
+
+  mutating func add(_ result: ResumeResult) {
+    switch result {
+    case .complete: complete += 1
+    case .gap: gap += 1
+    case .incomplete(.stalled(.refused)): refused += 1
+    case .incomplete: incomplete += 1
+    }
+  }
+
+  mutating func add(_ other: ResumeKinds) {
+    complete += other.complete
+    gap += other.gap
+    incomplete += other.incomplete
+    refused += other.refused
+  }
+
+  var text: String { "complete=\(complete) gap=\(gap) incomplete=\(incomplete) refused=\(refused)" }
+}
+
+/// CLOSED and NOTICE messages among the relay's kept diagnostics, counted by their kind only. The list keeps the
+/// newest `RelayDiagnostics.listLimit`; a full list is marked, as its counts may be short.
+func messageCounts(_ notices: [String]) -> String {
+  let closed = notices.filter { $0.hasPrefix("closed(") }.count
+  let notice = notices.filter { $0.hasPrefix("notice(") || $0.hasPrefix("requestRefusedByNotice(") }.count
+  let full = notices.count >= RelayDiagnostics.listLimit ? " (list full)" : ""
+  return "closed=\(closed) notice=\(notice)\(full)"
+}
+
 func sources(_ counts: [RouteSource: Int]) -> String {
   counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
 }
@@ -123,8 +160,8 @@ print("unrouted: \(unrouted.isEmpty ? "none" : unrouted)")
 
 let relays = home.relays.filter { $0.value.role != nil || $0.value.events > 0 }
 var others = 0
-var resumed = (complete: 0, gap: 0, incomplete: 0)
-print("events per relay (role, authors, events, unstored, resume results):")
+var resumed = ResumeKinds()
+print("events per relay (role, authors, events, unstored, resume results, CLOSED and NOTICE messages):")
 for (relay, diagnostics) in relays.sorted(by: { ($0.value.events, $1.key) > ($1.value.events, $0.key) }) {
   let name: String
   if bootstrap.contains(relay) {
@@ -133,22 +170,19 @@ for (relay, diagnostics) in relays.sorted(by: { ($0.value.events, $1.key) > ($1.
     others += 1
     name = "relay #\(others)"
   }
-  for result in diagnostics.resumeResults {
-    switch result {
-    case .complete: resumed.complete += 1
-    case .gap: resumed.gap += 1
-    case .incomplete: resumed.incomplete += 1
-    }
-  }
+  var kinds = ResumeKinds()
+  for result in diagnostics.resumeResults { kinds.add(result) }
+  resumed.add(kinds)
   let role = diagnostics.role.map { "\($0)" } ?? "-"
   let flags = [
     diagnostics.cannotServe != nil ? "cannot serve" : nil, diagnostics.sessionRefused ? "session refused" : nil,
   ].compactMap(\.self)
   print(
     "  \(name): \(role), \(diagnostics.authors), \(diagnostics.events), \(diagnostics.unstored), "
-      + "\(diagnostics.resumeResults.count)\(flags.isEmpty ? "" : " [\(flags.joined(separator: ", "))]")")
+      + "\(diagnostics.resumeResults.count) (\(kinds.text)), \(messageCounts(diagnostics.notices))"
+      + "\(flags.isEmpty ? "" : " [\(flags.joined(separator: ", "))]")")
 }
-print("resume group results: complete=\(resumed.complete) gap=\(resumed.gap) incomplete=\(resumed.incomplete)")
+print("resume group results: \(resumed.text)")
 let gapSeconds = home.gaps.reduce(Int64(0)) { $0 + $1.upperBound - $1.lowerBound }
 print("gaps: \(home.gaps.count) ranges, \(gapSeconds) s; authors with gaps: \(home.authorsWithGaps)")
 print("notes: \(home.notes.count); outage: \(home.outage)")

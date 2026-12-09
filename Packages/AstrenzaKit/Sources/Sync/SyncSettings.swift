@@ -30,10 +30,34 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   /// Time limits of a resume range and of a gap fill range, in seconds.
   public var resumeTimeLimitSeconds = 30
   public var gapTimeLimitSeconds = 120
-  /// Mobile data mode, set by hand (R7; the automatic switch on a constrained or expensive path is M2c).
-  public var mobileData = false
+  /// Mobile data mode (R7): automatic (on while the network path is constrained or expensive), or on or off by hand.
+  public enum MobileDataMode: String, Hashable, Sendable, Codable, CaseIterable {
+    case automatic
+    case on
+    case off
+  }
+
+  public var mobileDataMode = MobileDataMode.automatic
+
+  /// Mobile data mode before the network path is known: on only when it is set on by hand. Setting it sets the mode
+  /// on or off by hand.
+  public var mobileData: Bool {
+    get { mobileDataMode == .on }
+    set { mobileDataMode = newValue ? .on : .off }
+  }
+
+  /// Whether mobile data mode is on under this setting on the path (an unknown path counts as neither constrained nor
+  /// expensive).
+  public func mobileData(constrained: Bool, expensive: Bool) -> Bool {
+    switch mobileDataMode {
+    case .automatic: constrained || expensive
+    case .on: true
+    case .off: false
+    }
+  }
   public var mode = Mode.outbox
-  /// The bootstrap relays for discovery (R10), editable; at least one stays non-Japanese.
+  /// The bootstrap relays for discovery (R10), editable; at least one that is not an index relay stays, and of those
+  /// at least one non-Japanese.
   public var bootstrapRelays = BootstrapRelays.defaults.map(\.string)
 
   public init() {}
@@ -55,7 +79,10 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     /// Not a usable relay URL (ws or wss, a public host name).
     case unusableRelay(String)
     case duplicateRelay(String)
-    /// Every bootstrap relay is Japanese (R10: at least one non-Japanese relay stays).
+    /// Every bootstrap relay is an index relay (purplepag.es, directory.yabu.me): they are never read from, so authors
+    /// without a relay list of their own would have no fallback route.
+    case onlyIndexRelays
+    /// Every bootstrap relay that can be a fallback route is Japanese (R10: at least one non-Japanese relay stays).
     case noNonJapaneseRelay
 
     public var description: String {
@@ -66,7 +93,8 @@ public struct SyncSettings: Hashable, Sendable, Codable {
       case .tooManyBootstrapRelays: "at most \(SyncSettings.maximumBootstrapRelays) bootstrap relays"
       case .unusableRelay(let text): "not a usable relay: \(text)"
       case .duplicateRelay(let text): "listed twice: \(text)"
-      case .noNonJapaneseRelay: "keep at least one relay outside Japan"
+      case .onlyIndexRelays: "keep at least one relay that is not an index relay (index relays only answer lookups)"
+      case .noNonJapaneseRelay: "keep at least one relay outside Japan, other than an index relay"
       }
     }
   }
@@ -102,7 +130,13 @@ public struct SyncSettings: Hashable, Sendable, Codable {
         problems.append(.duplicateRelay(text))
       }
     }
-    if !relays.isEmpty, relays.allSatisfy(Self.isJapanese) { problems.append(.noNonJapaneseRelay) }
+    // The rules hold for the relays that can be a fallback route: index relays never are.
+    let fallback = relays.filter { !BootstrapRelays.isIndex($0) }
+    if !relays.isEmpty, fallback.isEmpty {
+      problems.append(.onlyIndexRelays)
+    } else if fallback.allSatisfy(Self.isJapanese), !fallback.isEmpty {
+      problems.append(.noNonJapaneseRelay)
+    }
     return problems
   }
 
@@ -147,7 +181,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
 
   private enum Key: String, CodingKey {
     case outboxBudget, mobileDataBudget, redundancy, resumeBudget, socketCap, resumeGroups, resumeTimeLimitSeconds
-    case gapTimeLimitSeconds, mobileData, mode, bootstrapRelays
+    case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays
   }
 
   /// A missing field takes its default.
@@ -165,7 +199,10 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.resumeGroups, into: &resumeGroups)
     try read(.resumeTimeLimitSeconds, into: &resumeTimeLimitSeconds)
     try read(.gapTimeLimitSeconds, into: &gapTimeLimitSeconds)
-    try read(.mobileData, into: &mobileData)
+    // An earlier form stored only a flag, false by default. True was a choice (on); false says no choice was made, so
+    // it keeps today's default (automatic).
+    if try container.decodeIfPresent(Bool.self, forKey: .mobileData) == true { mobileDataMode = .on }
+    try read(.mobileDataMode, into: &mobileDataMode)
     try read(.mode, into: &mode)
     try read(.bootstrapRelays, into: &bootstrapRelays)
   }
@@ -180,7 +217,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try container.encode(resumeGroups, forKey: .resumeGroups)
     try container.encode(resumeTimeLimitSeconds, forKey: .resumeTimeLimitSeconds)
     try container.encode(gapTimeLimitSeconds, forKey: .gapTimeLimitSeconds)
-    try container.encode(mobileData, forKey: .mobileData)
+    try container.encode(mobileDataMode, forKey: .mobileDataMode)
     try container.encode(mode, forKey: .mode)
     try container.encode(bootstrapRelays, forKey: .bootstrapRelays)
   }

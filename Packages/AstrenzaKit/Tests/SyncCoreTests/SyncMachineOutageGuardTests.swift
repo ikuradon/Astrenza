@@ -99,9 +99,97 @@ struct SyncMachineOutageGuardTests {
     }
     #expect(driver.machine.degraded.isEmpty, "our network")
     for relay in [Fix.relayB, Self.relayE] { driver.send(.relayStatus(relay, SyncDriver.status(.open))) }
-    driver.send(.relayStatus(Fix.relayA, Self.failing(7)))
+    // The six failures of the outage were ours: four more are needed.
+    for failures in 7...9 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    driver.send(.relayStatus(Fix.relayA, Self.failing(10)))
     #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA])
     driver.send(.timer(.replan))
     #expect(Set(driver.machine.plan.relays) == [Fix.relayB, Fix.relayC, Self.relayE])
+  }
+}
+
+/// Relays that answer after the others once an outage ends: the failures counted during the outage were ours, so each
+/// count starts afresh once the guard held (and after every other lift).
+struct SyncMachineFreshCountTests {
+  typealias Fix = SyncFixtures
+  typealias Inputs = SyncMachinePlannerInputTests
+
+  @Test func aRelayThatAnswersLaterThanTheOthersIsNotDegradedForTheOutage() {
+    var driver = SyncMachineOutageGuardTests.driver([0: [Fix.relayA, Fix.relayC], 1: [Fix.relayB], 2: [Inputs.relayE]])
+    for failures in 1...6 {
+      for relay in [Fix.relayA, Fix.relayB, Inputs.relayE] {
+        driver.send(.relayStatus(relay, Inputs.failing(failures)))
+      }
+    }
+    #expect(driver.machine.degraded.isEmpty, "our network")
+    // The path to E and B comes back first; A's next attempt, started during the outage, fails just after.
+    driver.send(.relayStatus(Inputs.relayE, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayA, Inputs.failing(7)))
+    #expect(driver.machine.degraded.isEmpty)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    #expect(driver.machine.degraded.isEmpty)
+  }
+
+  @Test(arguments: [SyncInput.networkPath(available: true), .foreground, .resume])
+  func aRecoveryStartsTheCountsAfresh(_ recovery: SyncInput) {
+    var driver = Inputs.degradeDriver()
+    for failures in 1...3 { driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    switch recovery {
+    case .networkPath: driver.send(.networkPath(available: false))
+    case .foreground: driver.send(.background)
+    default: break
+    }
+    driver.send(recovery)
+    driver.send(.relayStatus(Fix.relayA, Inputs.failing(4)))
+    #expect(driver.machine.degraded.isEmpty, "\(recovery)")
+    for failures in 5...7 { driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA], "\(recovery)")
+  }
+
+  /// A count that went down (a healthy connection, or a new session) is no longer measured from the old start.
+  @Test func aResetCountIsMeasuredFromZero() {
+    var driver = Inputs.degradeDriver()
+    for failures in 1...3 { driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    driver.send(.resume)
+    driver.send(.relayStatus(Fix.relayA, Inputs.failing(0)))
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA])
+  }
+}
+
+/// A plan of one relay: the outage guard needs two current relays to compare, so it cannot tell a short
+/// outage from a dead relay; degrading the relay would empty the plan for the whole cooldown. It is never degraded.
+struct SyncMachineLoneRelayTests {
+  typealias Fix = SyncFixtures
+  typealias Inputs = SyncMachinePlannerInputTests
+
+  @Test func theRelayOfAOneRelayPlanIsNeverDegraded() {
+    var driver = SyncDriver(config: Inputs.degradeConfig)
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayA]])))
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    var commands: [SyncCommand] = []
+    for failures in 1...8 { commands += driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    #expect(Inputs.scheduled(commands, .replan).isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    #expect(driver.machine.plan.unrouted.isEmpty)
+  }
+
+  /// Own-relays mode with a single read relay: the same.
+  @Test func theOnlyOwnReadRelayIsNeverDegraded() {
+    var config = Inputs.degradeConfig
+    config.mode = .ownRelays
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    var setup = Fix.setup([0: [Fix.relayA, Fix.relayB], 1: [Fix.relayB]])
+    setup.ownReadRelays = [Fix.relayA]
+    driver.send(.start(setup))
+    #expect(driver.machine.plan.relays == [Fix.relayA])
+    for failures in 1...8 { driver.send(.relayStatus(Fix.relayA, Inputs.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    #expect(driver.machine.plan.relays == [Fix.relayA])
   }
 }

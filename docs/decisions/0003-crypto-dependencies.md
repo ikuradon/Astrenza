@@ -53,7 +53,7 @@ GitHub).
 
 ## Event ids
 
-Decision (leader, M2b-1 review round 1): verification accepts a second id candidate for one case only.
+Decision (M2b-1): verification accepts a second id candidate for one case only.
 
 - NIP-01 escapes seven characters in the id serialization and writes every other byte verbatim. `JSON.stringify`,
   which nostr-tools and other implementations use, also writes U+0000 to U+001F outside those seven as lowercase

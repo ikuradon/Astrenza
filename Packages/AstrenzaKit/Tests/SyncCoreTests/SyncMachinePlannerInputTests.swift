@@ -169,6 +169,44 @@ struct SyncMachinePlannerInputTests {
     #expect(Self.scheduled(commands, .replan).count == 1)
   }
 
+  /// The shell closed the degraded relay's session when it left the plan, so after the cooldown it reports from a new
+  /// session whose count starts at zero: its first failure still degrades it again.
+  @Test func aNewSessionThatFailsAfterTheCooldownIsDegradedAtOnce() {
+    var driver = Self.degradeDriver()
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    driver.send(.timer(.degraded(Fix.relayA)))
+    driver.send(.timer(.replan))
+    #expect(driver.machine.plan.relays.contains(Fix.relayA))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
+    driver.send(.relayStatus(Fix.relayA, Self.failing(1)))
+    #expect(driver.machine.degraded[Fix.relayA] != nil)
+  }
+
+  /// A lift (here a resume) clears the after-cooldown mark too: the relay needs the full count again.
+  @Test func aLiftAfterTheCooldownClearsTheAtOnceRule() {
+    var driver = Self.degradeDriver()
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    driver.send(.timer(.degraded(Fix.relayA)))
+    driver.send(.timer(.replan))
+    driver.send(.resume)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
+    driver.send(.relayStatus(Fix.relayA, Self.failing(1)))
+    #expect(driver.machine.degraded.isEmpty)
+  }
+
+  @Test func aRelayThatOpenedAfterItsCooldownNeedsTheFullCountAgain() {
+    var driver = Self.degradeDriver()
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    driver.send(.timer(.degraded(Fix.relayA)))
+    driver.send(.timer(.replan))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    for failures in 1...3 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+  }
+
   @Test func aHealthyConnectionResetsTheCount() {
     var driver = Self.degradeDriver()
     for failures in 1...3 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
@@ -185,5 +223,30 @@ struct SyncMachinePlannerInputTests {
     #expect(Set(driver.machine.plan.relays) == [Fix.relayB, Fix.relayC, Self.relayE])
     let commands = driver.send(.timer(.replan))
     #expect(Self.planned(commands).isEmpty)
+  }
+}
+
+/// Mobile data mode switched while the sync runs (R7): the plan follows the mobile data budget, and the normal one again.
+struct SyncMachineMobileDataTests {
+  typealias Fix = SyncFixtures
+
+  @Test func thePlanFollowsMobileDataMode() {
+    var config = Fix.config
+    config.budget.relays = 3
+    config.budget.mobileData = 1
+    config.budget.redundancy = 1
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayB], 2: [Fix.relayC]])))
+    #expect(driver.machine.plan.relays.count == 3)
+    var commands = driver.send(.mobileData(true))
+    #expect(driver.machine.mobileData)
+    #expect(SyncMachinePlannerInputTests.planned(commands).count == 1)
+    #expect(driver.machine.plan.relays.count == 1)
+    #expect(driver.machine.plan.unrouted.count == 2)
+    commands = driver.send(.mobileData(true))
+    #expect(commands.isEmpty, "no change, no replan")
+    driver.send(.mobileData(false))
+    #expect(driver.machine.plan.relays.count == 3)
   }
 }

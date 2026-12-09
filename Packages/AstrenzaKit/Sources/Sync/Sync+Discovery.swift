@@ -13,7 +13,7 @@ extension Sync {
   func beginDiscovery() async {
     // A discovery that is running goes on; a new one starts after it finished.
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
-    discovery = DiscoveryMachine(account: account, bootstrap: settings.bootstrap)
+    discovery = DiscoveryMachine(account: account, bootstrap: settings.bootstrap, known: knownLists())
     discoveryResult = nil
     state.discovery = DiscoveryState()
     await feedDiscovery(.start)
@@ -33,8 +33,8 @@ extension Sync {
     case .submit(let relay, let spec):
       let role = sessions[relay] ?? .discovery
       guard await ensureSession(relay, role: role), await pool.submit(spec, to: key(relay)) else {
-        // No session there: the fetch ends at once, as an unreachable relay's would.
-        inbox.append(.discovery(.finished(spec.id)))
+        // No session there: the fetch ends at once without an answer, as an unreachable relay's would.
+        inbox.append(.discovery(.failed(spec.id)))
         return
       }
     case .lookupNIP05(let authors):
@@ -54,6 +54,24 @@ extension Sync {
     for (relay, role) in sessions.sorted(by: { $0.key < $1.key }) where role == .discovery && !planned.contains(relay) {
       await closeSession(relay)
     }
+  }
+
+  /// The stored kind 0, 3 and 10002 of the account and of the follows of its stored kind 3, for the cheap refetch
+  /// (decision 0002): discovery asks only for versions newer than these. A store that cannot be read gives none, which
+  /// only fetches everything again.
+  func knownLists() -> [Event] {
+    let kinds = [0, 3, 10_002]
+    guard let own = try? store.events(matching: Filter(authors: [account], kinds: kinds)) else { return [] }
+    let contactList = own.filter { $0.kind == 3 }.max { $0.createdAt < $1.createdAt }
+    let follows = contactList.map(RelayLists.follows(contactList:)) ?? []
+    guard !follows.isEmpty else { return own }
+    var known = own
+    let size = max(1, environment.knownListChunk)
+    for start in stride(from: 0, to: follows.count, by: size) {
+      let chunk = Array(follows[start..<min(start + size, follows.count)])
+      known += (try? store.events(matching: Filter(authors: chunk, kinds: kinds))) ?? []
+    }
+    return known
   }
 
   // MARK: - NIP-05 (route step 3)

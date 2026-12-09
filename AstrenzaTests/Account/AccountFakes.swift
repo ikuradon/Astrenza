@@ -1,0 +1,153 @@
+import Foundation
+import NostrKit
+import RelayPool
+import Sync
+import Testing
+
+@testable import Astrenza
+
+/// A sync that records what it was asked and publishes the states a test gives it.
+actor FakeSync: AccountSync {
+  private(set) var calls: [String] = []
+  private(set) var mobileData: [Bool] = []
+  private(set) var paths: [NetworkPathStatus] = []
+  /// Mobile data and path calls in the order they came.
+  private(set) var linkCalls: [String] = []
+  private var state = SyncState()
+  private var subscribers: [AsyncStream<SyncState>.Continuation] = []
+
+  func discover() { calls.append("discover") }
+  func startHome() { calls.append("startHome") }
+  func resume() { calls.append("resume") }
+  func stop() { calls.append("stop") }
+  func setNetworkPath(_ status: NetworkPathStatus) {
+    paths.append(status)
+    linkCalls.append("path \(status.available ? "up" : "down")")
+  }
+
+  func setMobileData(_ on: Bool) {
+    mobileData.append(on)
+    linkCalls.append("mobile data \(on)")
+  }
+
+  func states() -> AsyncStream<SyncState> {
+    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
+    subscribers.append(continuation)
+    continuation.yield(state)
+    return stream
+  }
+
+  func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> {
+    calls.append("followLifecycle")
+    return Task {}
+  }
+
+  func publish(_ change: @Sendable (inout SyncState) -> Void) {
+    change(&state)
+    for subscriber in subscribers { subscriber.yield(state) }
+  }
+
+  /// Discovery finished with the fixture's account summary.
+  func finishDiscovery(account: PublicKey = FixtureData.account) {
+    publish {
+      $0.discovery.phase = .finished
+      $0.discovery.account = FixtureData.summary(account)
+    }
+  }
+
+  func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
+}
+
+struct FakeNIP05: NIP05Resolving {
+  var answer: Result<PublicKey, NIP05LookupError> = .success(FixtureData.account)
+
+  func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
+    switch answer {
+    case .success(let key): NIP05Resolution(address: address, publicKey: key, relays: [])
+    case .failure(let error): throw error
+    }
+  }
+}
+
+/// Accounts in memory: the syncs it made, the settings saved, and a network path stream the test feeds.
+@MainActor
+final class FakeBackend: AccountBackend {
+  var currentAccount: PublicKey?
+  var nip05 = FakeNIP05()
+  var saved: [PublicKey: SyncSettings] = [:]
+  var failSaving = false
+  var failMakingSync = false
+  private(set) var syncs: [FakeSync] = []
+  private(set) var discarded: [PublicKey] = []
+  /// "make" for each sync asked for and "discard" for each store discarded, in order.
+  private(set) var events: [String] = []
+  let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
+  private var pathContinuations: [AsyncStream<NetworkPathStatus>.Continuation] = []
+  /// When set, each lookup takes the NIP-05 answer of the moment it began, then waits for `releaseLookup()`.
+  var holdLookups = false
+  private var heldLookups: [CheckedContinuation<Void, Never>] = []
+  var heldLookupCount: Int { heldLookups.count }
+
+  func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
+    let answer = nip05
+    if holdLookups { await withCheckedContinuation { heldLookups.append($0) } }
+    return try await AccountEntry.resolve(entry, nip05: answer).0
+  }
+
+  /// Lets the oldest held lookup answer.
+  func releaseLookup() {
+    guard !heldLookups.isEmpty else { return }
+    heldLookups.removeFirst().resume()
+  }
+
+  func settings(for account: PublicKey) -> SyncSettings { saved[account] ?? SyncSettings() }
+
+  func save(_ settings: SyncSettings, for account: PublicKey) throws {
+    if failSaving { throw CocoaError(.fileWriteUnknown) }
+    saved[account] = settings
+  }
+
+  func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
+    events.append("make")
+    if failMakingSync { throw CocoaError(.fileReadUnknown) }
+    let sync = FakeSync()
+    syncs.append(sync)
+    return sync
+  }
+
+  func discardUnconfirmed(_ account: PublicKey) {
+    events.append("discard")
+    discarded.append(account)
+  }
+
+  func networkPaths() -> AsyncStream<NetworkPathStatus> {
+    let (stream, continuation) = AsyncStream.makeStream(of: NetworkPathStatus.self)
+    pathContinuations.append(continuation)
+    return stream
+  }
+
+  func send(_ path: NetworkPathStatus) {
+    for continuation in pathContinuations { continuation.yield(path) }
+  }
+
+  var lastSync: FakeSync? { syncs.last }
+}
+
+/// Waits until the condition holds, at most two seconds (the models hop through tasks on the main actor).
+@MainActor
+func eventually(
+  _ condition: @MainActor () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation
+) async {
+  let deadline = ContinuousClock.now + .seconds(2)
+  while ContinuousClock.now < deadline {
+    if await condition() { return }
+    try? await Task.sleep(for: .milliseconds(5))
+  }
+  Issue.record("the condition did not hold within two seconds", sourceLocation: sourceLocation)
+}
+
+extension NetworkPathStatus {
+  static let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])
+  static let cellular = NetworkPathStatus(available: true, interfaces: ["cellular"], isExpensive: true)
+  static let lowData = NetworkPathStatus(available: true, interfaces: ["wifi"], isConstrained: true)
+}

@@ -142,6 +142,9 @@ public enum SyncInput: Hashable, Sendable {
   case retentionFinished(undecodableShapes: [String], coverage: CoverageSnapshot)
   /// A timer the machine scheduled fired.
   case timer(SyncTimer)
+  /// Mobile data mode turned on or off (R7: the network path became constrained or expensive, or the user's setting):
+  /// the plan follows the mobile data budget, or the normal one again.
+  case mobileData(Bool)
 }
 
 /// Timers of the sync machine, scheduled and cancelled through commands (R1: the machine has no clock).
