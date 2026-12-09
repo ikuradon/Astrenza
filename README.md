@@ -16,7 +16,17 @@ Requirements:
 - Xcode 26.6 or later with the iOS 26 SDK, and an iOS 26 simulator runtime
 - [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`); `swift-format` ships with Xcode
 
-No signing team is needed for simulator builds.
+No signing team is needed for simulator builds. The `make` targets and CI turn signing off.
+
+To run the app on a device from Xcode, set your development team once:
+
+1. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` (git ignores it).
+2. Replace `YOUR_TEAM_ID` with your team ID (Xcode > Settings > Accounts, or Membership details on
+   developer.apple.com).
+3. Open `Astrenza.xcodeproj`, pick your device and Run. Xcode signs the app automatically.
+
+Leave the team field in the Signing & Capabilities tab alone: setting it there writes your team into the
+project file.
 
 ```sh
 make lint    # SwiftLint and swift-format, both strict
