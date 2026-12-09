@@ -307,6 +307,18 @@ struct RetentionTests {
     #expect(try store.sweepSeenRecords(after: nil, scanLimit: 10).removed == 0, "a new pass finds nothing")
   }
 
+  /// The sweep after a cursor seeks in the primary key: its cost does not grow with the cursor's position.
+  @Test func theSweepAfterACursorSeeksInsteadOfScanning() throws {
+    let store = try GRDBStore()
+    let plan = try store.database.read { db in
+      try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + GRDBStore.sweepAfterSQL, arguments: ["", "", 1])
+        .map { $0["detail"] as String }
+    }
+    // Measured with the old `? IS NULL OR (…) > (?, ?)` form, the plan was "SCAN s".
+    #expect(plan.contains { $0.hasPrefix("SEARCH s USING PRIMARY KEY") }, "\(plan)")
+    #expect(!plan.contains { $0.hasPrefix("SCAN s") }, "\(plan)")
+  }
+
   /// A sweep that reaches its removal limit stops there, and the next one starts at the record it did not remove.
   @Test func aBoundedSweepAtItsRemovalLimitGoesOnAtTheNextOrphan() throws {
     let store = try GRDBStore()

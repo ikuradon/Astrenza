@@ -214,13 +214,13 @@ extension GRDBStore {
     after: SeenRecordKey?, limit: Int = compactionLimit, scanLimit: Int = compactionScanLimit
   ) throws -> SeenSweep {
     try database.write { db in
-      let rows = try Row.fetchAll(
-        db,
-        sql: """
-          SELECT s.event_id, s.relay, e.id IS NULL AS orphan FROM event_seen s LEFT JOIN event e ON e.id = s.event_id
-          WHERE ? IS NULL OR (s.event_id, s.relay) > (?, ?) ORDER BY s.event_id, s.relay LIMIT ?
-          """,
-        arguments: [after?.eventID, after?.eventID, after?.relay, max(1, scanLimit)])
+      let rows: [Row]
+      if let after {
+        rows = try Row.fetchAll(
+          db, sql: Self.sweepAfterSQL, arguments: [after.eventID, after.relay, max(1, scanLimit)])
+      } else {
+        rows = try Row.fetchAll(db, sql: Self.sweepFromStartSQL, arguments: [max(1, scanLimit)])
+      }
       var orphans: [SeenRecordKey] = []
       var last: SeenRecordKey?
       var stoppedEarly = false
@@ -242,6 +242,19 @@ extension GRDBStore {
       return SeenSweep(removed: orphans.count, next: next)
     }
   }
+
+  /// The sweep's scan from the start of the table, in key order.
+  static let sweepFromStartSQL = """
+    SELECT s.event_id, s.relay, e.id IS NULL AS orphan FROM event_seen s LEFT JOIN event e ON e.id = s.event_id
+    ORDER BY s.event_id, s.relay LIMIT ?
+    """
+
+  /// The sweep's scan after a cursor. A plain row-value comparison, so SQLite seeks in the primary key instead of
+  /// walking every row before the cursor (an `? IS NULL OR …` form scans the table from its start).
+  static let sweepAfterSQL = """
+    SELECT s.event_id, s.relay, e.id IS NULL AS orphan FROM event_seen s LEFT JOIN event e ON e.id = s.event_id
+    WHERE (s.event_id, s.relay) > (?, ?) ORDER BY s.event_id, s.relay LIMIT ?
+    """
 
   static func json(_ hex: [String]) -> String {
     "[" + hex.sorted().map { "\"\($0)\"" }.joined(separator: ",") + "]"

@@ -229,8 +229,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     the store grows in real use. Done in M2b-5b: `GRDBStore.compactSeenRecords()` deletes the relay records of events
     not stored, run in the retention slot. Its work is bounded: at most `GRDBStore.compactionLimit` (10,000) rows per
     slot, in one short transaction, and the next slot goes on. Done in M2b-5c: the scan is bounded too. A slot reads at
-    most `GRDBStore.compactionScanLimit` (50,000) relay records, in key order from where the last slot stopped, so a
-    large table of records of stored events no longer makes each slot scan all of it. The relay records of an unstored kind 5 target need no protection: the
+    most `GRDBStore.compactionScanLimit` (50,000) relay records, in key order from where the last slot stopped. The
+    read after that cursor is a plain row-value comparison on the primary key, so SQLite seeks to the cursor instead of
+    walking the rows before it, and a slot's work does not grow with the table or with the cursor's position. The relay records of an unstored kind 5 target need no protection: the
     kind 5 event and its `deletion_target` rows are what stops the target coming back, and the sweep keeps both.
   - M2b-6b: measure the home query (about 300 authors, kinds [1,6], LIMIT 100: the author index plus a temporary B-tree
     for the ORDER BY) before the first-frame work, and add an index if needed.
