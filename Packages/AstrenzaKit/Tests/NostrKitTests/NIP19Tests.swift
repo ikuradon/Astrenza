@@ -223,4 +223,16 @@ struct NIP19Tests {
       #expect(EventCoordinate(invalid) == nil, "\(invalid)")
     }
   }
+
+  /// The d identifier compares by its bytes (decision 0002): "café" precomposed and decomposed are canonically
+  /// equivalent Swift strings but two coordinates, as relays and the store's addressable key see them.
+  @Test func coordinatesCompareBytes() throws {
+    let composed = EventCoordinate(kind: 30_023, pubkey: Synthetic.pubkeyA, identifier: "caf\u{E9}")
+    let decomposed = EventCoordinate(kind: 30_023, pubkey: Synthetic.pubkeyA, identifier: "cafe\u{301}")
+    #expect(composed.identifier == decomposed.identifier, "the strings are canonically equivalent")
+    #expect(composed != decomposed)
+    #expect(Set([composed, decomposed]).count == 2)
+    #expect(composed == EventCoordinate(composed.description))
+    #expect(decomposed == EventCoordinate(decomposed.description))
+  }
 }

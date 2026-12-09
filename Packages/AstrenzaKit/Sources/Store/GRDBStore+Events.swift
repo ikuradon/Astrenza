@@ -17,15 +17,29 @@ extension GRDBStore: EventStore {
     }
   }
 
+  /// Walks the time index (`event_by_time`, the order `events(matching:)` lists) and keeps the matching events until
+  /// the limit is reached, instead of collecting every event of the authors and sorting them (decision 0002, M2b-6b,
+  /// measured in `HomeQueryTests`): about 4 ms with decoding for the home read of 300 authors and a week of history,
+  /// against 20 ms to 120 ms. Its cost grows with the events newer than the page that the filter does not match, so it suits a feed
+  /// whose authors write most of what the store holds.
+  public func timelineEvents(matching filter: Filter) throws -> [Event] {
+    let query = try Self.query(filter, index: "event_by_time")
+    return try database.read { db in
+      try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
+    }
+  }
+
   /// The SQL `events(matching:)` runs for a filter (the index test reads its plan).
   struct EventQuery {
     let sql: String
     let arguments: StatementArguments
   }
 
-  static func query(_ filter: Filter) throws -> EventQuery {
+  /// `index`: an index the query must use (`INDEXED BY`), for the timeline read.
+  static func query(_ filter: Filter, index: String? = nil) throws -> EventQuery {
     let condition = try FilterSQL(filter)
-    var sql = "SELECT raw_json FROM event WHERE \(condition.whereClause) ORDER BY created_at DESC, id ASC"
+    let source = index.map { "event INDEXED BY \($0)" } ?? "event"
+    var sql = "SELECT raw_json FROM \(source) WHERE \(condition.whereClause) ORDER BY created_at DESC, id ASC"
     var arguments = condition.arguments
     if let limit = filter.limit {
       sql += " LIMIT ?"

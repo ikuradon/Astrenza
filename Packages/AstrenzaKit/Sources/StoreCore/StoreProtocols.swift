@@ -72,6 +72,16 @@ public protocol EventStore {
   func event(id: EventID) throws -> Event?
   /// The relays an event was received from.
   func relays(seen id: EventID) throws -> Set<RelayURL>
+  /// What `events(matching:)` lists, read for a timeline: a filter of authors and kinds with a limit, the newest page
+  /// of a feed. A store may read it in time order (the GRDB store walks its time index, decision 0002, M2b-6b), which
+  /// is fast while the feed's authors write most of the newest events it holds.
+  func timelineEvents(matching filter: Filter) throws -> [Event]
+}
+
+extension EventStore {
+  public func timelineEvents(matching filter: Filter) throws -> [Event] {
+    try events(matching: filter)
+  }
 }
 
 /// Filter shapes and completed intervals per account and relay (decision 0002, "Coverage per author": what one
