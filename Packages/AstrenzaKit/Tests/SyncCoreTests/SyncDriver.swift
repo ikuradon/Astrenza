@@ -124,7 +124,7 @@ enum SyncFixtures {
   }
 
   static func setup(
-    _ table: [Int: [RelayURL]], coverage: CoverageSnapshot = CoverageSnapshot(kinds: [1, 6])
+    _ table: [Int: [RelayURL]], coverage: CoverageSnapshot = CoverageSnapshot(kinds: SyncConfig().kinds)
   ) -> SyncSetup {
     SyncSetup(
       account: account, follows: table.keys.sorted().map { authors[$0].publicKey }, routes: routes(table),

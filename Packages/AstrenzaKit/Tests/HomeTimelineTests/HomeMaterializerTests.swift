@@ -1,5 +1,7 @@
 import NostrKit
 import NostrTestSupport
+import RelayCore
+import SyncCore
 import Testing
 
 @testable import HomeTimeline
@@ -103,6 +105,22 @@ struct HomeMaterializerTests {
     #expect(home.order.count == 1)
     // A second deletion of the same post changes nothing.
     #expect(home.ingest([deletion(alice, 301, of: [post.id])]).isEmpty)
+  }
+
+  /// The home sync fetches deletions with the notes (decision 0002, M2b-6b): the home pager's filter carries kind 5
+  /// in the notes piece, and a kind 5 it brings by a home author removes its target.
+  @Test func homeDeletionsComeWithTheNotesAndRemoveTheirTarget() throws {
+    let filter = Filter(authors: [alice.publicKey], kinds: SyncConfig().kinds, since: 0)
+    let pieces = RequestPlanner.split(filter, classes: RequestPlanner.homeKindClasses)
+    let notes = try #require(pieces.first { $0.kinds?.contains(1) == true })
+    #expect(notes.kinds?.contains(5) == true)
+    #expect(pieces.count == 1)
+    var home = materializer()
+    let post = note(alice, 100)
+    _ = home.start([post], cut: false)
+    let request = deletion(alice, 200, of: [post.id])
+    #expect(notes.matches(request))
+    #expect(home.ingest([request]).removed == [post.id])
   }
 
   @Test func aDeletionStoredBeforeItsPostKeepsThePostOut() {

@@ -138,7 +138,7 @@ public enum RequestPlanner {
 
   /// Kind classes a home filter is split into, so one busy kind cannot starve the others; kinds outside every
   /// class share one filter.
-  public static let homeKindClasses: [[Int]] = [[1, 6, 16], [7], [9735], [30023]]
+  public static let homeKindClasses: [[Int]] = [[1, 5, 6, 16], [7], [9735], [30023]]
 
   /// Longest subscription id this layer generates; used to size messages before the id is known.
   public static let maxSubscriptionIDLength = 24

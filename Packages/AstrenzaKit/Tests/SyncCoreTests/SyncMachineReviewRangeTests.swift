@@ -87,11 +87,11 @@ struct SyncMachineReviewRangeTests {
   // MARK: - F10
 
   static func coverage(_ table: [Int: ClosedRange<Int64>]) -> CoverageSnapshot {
-    var snapshot = CoverageSnapshot(kinds: [1, 6])
+    var snapshot = CoverageSnapshot(kinds: SyncConfig().kinds)
     for (author, range) in table {
       snapshot.record(
         CoverageInterval(
-          relay: Fix.relayA, shape: Filter(authors: [Fix.authors[author].publicKey], kinds: [1, 6]).shape,
+          relay: Fix.relayA, shape: Filter(authors: [Fix.authors[author].publicKey], kinds: SyncConfig().kinds).shape,
           since: range.lowerBound, until: range.upperBound))
     }
     return snapshot

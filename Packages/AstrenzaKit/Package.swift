@@ -64,7 +64,8 @@ var targets: [Target] = [
     name: "SyncCoreTests",
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
   .target(name: "HomeTimeline", dependencies: ["NostrKit"]),
-  .testTarget(name: "HomeTimelineTests", dependencies: ["HomeTimeline", "NostrKit", "NostrTestSupport"]),
+  .testTarget(
+    name: "HomeTimelineTests", dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "SyncCore", "NostrTestSupport"]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). In no product.
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),

@@ -64,7 +64,7 @@ struct SyncShellRecoveryTests {
     #expect((state.relays[Fix.relayA]?.unstored ?? 0) >= 1)
     #expect(state.notes.contains { if case .storeFailed(Fix.relayA, _, _) = $0 { true } else { false } })
     let coverage = try CoverageSnapshot.load(
-      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: [1, 6])
+      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: SyncConfig().kinds)
     let covered = coverage.covered(Fix.authors[0].publicKey, on: Fix.relayA)
     for event in unstored {
       #expect(!covered.contains { $0.contains(event.createdAt) }, "\(covered)")
@@ -106,7 +106,7 @@ struct SyncShellRecoveryTests {
     }
     #expect(await bed.sync.machine?.ranges.isEmpty == true)
     let stored = try CoverageSnapshot.load(
-      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA, Fix.relayB], kinds: [1, 6])
+      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA, Fix.relayB], kinds: SyncConfig().kinds)
     for relay in [Fix.relayA, Fix.relayB] {
       let covered = stored.covered(Fix.authors[0].publicKey, on: relay)
       #expect(!covered.isEmpty, "\(relay) recorded the part above the note")
@@ -201,7 +201,7 @@ struct SyncShellRecoveryTests {
     // Author 3 also routes through relay A, and is covered there up to 100 s ago: two resume groups.
     let extra = Fix.relayList(Fix.authors[3], write: [Fix.relayA])
     bed.network.state.withLock { $0.relays[Fix.bootA]?.store([extra]) }
-    let shape = Filter(authors: [Fix.authors[3].publicKey], kinds: [1, 6]).shape
+    let shape = Filter(authors: [Fix.authors[3].publicKey], kinds: SyncConfig().kinds).shape
     try bed.store.recordFilterShape(shape, relay: Fix.relayA, account: Fix.account.publicKey)
     try bed.store.recordCompleted(
       CoverageInterval(relay: Fix.relayA, shape: shape, since: Fix.now - 3600, until: Fix.now - 100),
@@ -225,7 +225,7 @@ struct SyncShellRecoveryTests {
     // Author 3 is covered 50 s further than author 0 on relay A: the next resume has two groups.
     let resumedAt = bed.unixNow
     await bed.advance(by: .seconds(100))
-    let shape = Filter(authors: [Fix.authors[3].publicKey], kinds: [1, 6]).shape
+    let shape = Filter(authors: [Fix.authors[3].publicKey], kinds: SyncConfig().kinds).shape
     await bed.sync.enqueue(
       .sync(
         .coverageRecorded(CoverageInterval(relay: Fix.relayA, shape: shape, since: resumedAt, until: resumedAt + 50))))

@@ -4,8 +4,9 @@ import RelayCore
 
 /// The sync settings. Every number is an input (settings with defaults, decision 0002).
 public struct SyncConfig: Hashable, Sendable {
-  /// The home kinds: notes and reposts. Filters always name their kinds.
-  public var kinds = [1, 6]
+  /// The home kinds: notes, deletion requests and reposts. Filters always name their kinds. Kind 5 is fetched with
+  /// the notes so the home timeline sees the deletions of its authors (decision 0002, M2b-6b).
+  public var kinds = [1, 5, 6]
   public var pageLimit = 50
   /// Live streams start this long before the synced upper end (decision 0002: 60 s).
   public var liveOverlap: Int64 = 60
