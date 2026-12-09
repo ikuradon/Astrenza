@@ -95,7 +95,7 @@ struct HomeWorldTests {
     let target = HomeWorldPlan(seed: seed).history[HomeWorldPlan.relays[0]]?.first {
       $0.pubkey == HomeWorldPlan.authors[1].publicKey
     }
-    if let target { #expect(materializer.post(target.id) != nil || materializer.isRemoved(target.id), "seed \(seed)") }
+    #expect(target.map { materializer.post($0.id) != nil && !materializer.isRemoved($0.id) } == true, "seed \(seed)")
     #expect(Set(produced.inserted).count == produced.inserted.count, "seed \(seed): an event inserted twice")
   }
 

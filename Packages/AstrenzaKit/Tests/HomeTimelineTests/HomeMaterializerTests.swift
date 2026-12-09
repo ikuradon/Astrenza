@@ -167,6 +167,16 @@ struct HomeMaterializerTests {
     #expect(home.isRemoved(later.id))
   }
 
+  /// A deletion by someone else than the post's author, stored before the post, keeps nothing out.
+  @Test func aForeignDeletionStoredBeforeAPostChangesNothing() {
+    var home = materializer()
+    let post = note(alice, 200)
+    _ = home.start([deletion(bob, 150, of: [post.id])], cut: false)
+    #expect(home.ingest([post]).appended == [post.id])
+    #expect(home.post(post.id) != nil)
+    #expect(!home.isRemoved(post.id))
+  }
+
   @Test func aDeletionInTheSameIngestAsItsPostKeepsItOut() {
     var home = materializer()
     _ = home.start([note(alice, 100)], cut: false)
