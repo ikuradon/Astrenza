@@ -1,0 +1,117 @@
+import NostrKit
+import SwiftUI
+import Sync
+
+/// The read-only entry: an npub or a NIP-05 address, the account it names, and the confirmation. No QR code.
+struct EntryView: View {
+  @Bindable var model: EntryModel
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("npub or NIP-05 (name@example.com)", text: $model.text)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.asciiCapable)
+            .submitLabel(.search)
+            .onSubmit { Task { await model.lookUp() } }
+            .accessibilityIdentifier("entry.field")
+          HStack {
+            PasteButton(payloadType: String.self) { strings in
+              Task { @MainActor in model.paste(strings) }
+            }
+            .labelStyle(.titleAndIcon)
+            Spacer()
+            Button("Look up") { Task { await model.lookUp() } }
+              .disabled(!model.canLookUp)
+              .accessibilityIdentifier("entry.lookUp")
+          }
+        } footer: {
+          Text("Astrenza reads this account's follows without its key. Nothing is posted.")
+        }
+        statusSection
+      }
+      .navigationTitle("Add an account")
+    }
+  }
+
+  @ViewBuilder private var statusSection: some View {
+    switch model.status {
+    case .editing:
+      EmptyView()
+    case .resolving:
+      Section { ProgressView("Looking up the address…") }
+    case .discovering(let step):
+      Section {
+        ProgressView(step.map { "Reading \(HomeStatus.describe($0))…" } ?? "Reading the account…")
+      }
+    case .failed(let problem):
+      Section {
+        Label(problem.message, systemImage: "exclamationmark.triangle")
+          .foregroundStyle(.red)
+          .accessibilityIdentifier("entry.problem")
+      }
+    case .found(let account):
+      Section {
+        AccountPreview(account: account)
+        Button("Start read-only with this account") { Task { await model.confirm() } }
+          .bold()
+          .accessibilityIdentifier("entry.confirm")
+      }
+    }
+  }
+}
+
+/// Name, avatar and follow count of the account found.
+struct AccountPreview: View {
+  let account: AccountSummary
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Avatar(url: account.pictureURL.flatMap(Self.avatarURL), name: account.name)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(account.name ?? "No name")
+          .font(.headline)
+          .accessibilityIdentifier("entry.name")
+        Text(Self.shortKey(account.publicKey))
+          .font(.caption.monospaced())
+          .foregroundStyle(.secondary)
+        Text("Follows \(account.followCount)")
+          .font(.subheadline)
+          .accessibilityIdentifier("entry.follows")
+      }
+    }
+  }
+
+  /// Only an HTTPS avatar is loaded.
+  static func avatarURL(_ text: String) -> URL? {
+    guard let url = URL(string: text), url.scheme?.lowercased() == "https", url.host() != nil else { return nil }
+    return url
+  }
+
+  /// The npub, shortened to its start and end.
+  static func shortKey(_ key: PublicKey) -> String {
+    let npub = (try? NIP19Entity.npub(key).bech32()) ?? key.hex
+    return "\(npub.prefix(12))…\(npub.suffix(6))"
+  }
+}
+
+struct Avatar: View {
+  let url: URL?
+  let name: String?
+
+  var body: some View {
+    AsyncImage(url: url) { image in
+      image.resizable().scaledToFill()
+    } placeholder: {
+      ZStack {
+        Circle().fill(.quaternary)
+        Text(name?.first.map(String.init) ?? "?").font(.title2)
+      }
+    }
+    .frame(width: 56, height: 56)
+    .clipShape(Circle())
+    .accessibilityHidden(true)
+  }
+}

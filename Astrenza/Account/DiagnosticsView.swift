@@ -1,0 +1,54 @@
+import SwiftUI
+import Sync
+
+/// Relay diagnostics over the session's current state (`DiagnosticsSummary`).
+struct DiagnosticsView: View {
+  let session: AccountSession
+
+  var body: some View {
+    let summary = DiagnosticsSummary(session.state)
+    List {
+      Section("Plan") {
+        Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.coverage")
+        ForEach(summary.relays) { row in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(row.relay).font(.callout.monospaced())
+            Text("\(row.authors) authors · \(row.link) · \(row.events) events · \(row.failures) failures")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+      Section("Authors without a usable route") {
+        if summary.unrouted.isEmpty { Text("None") }
+        ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
+      }
+      Section("Degraded relays") {
+        if summary.degraded.isEmpty { Text("None") }
+        ForEach(summary.degraded) { relay in
+          LabeledContent(relay.relay) {
+            Text("until \(relay.until.formatted(date: .omitted, time: .shortened))")
+          }
+        }
+      }
+      Section("Route sources") {
+        ForEach(summary.routeSources) { LabeledContent($0.label, value: "\($0.count)") }
+      }
+      Section("Resume results") {
+        if summary.resumeResults.isEmpty { Text("None yet") }
+        ForEach(summary.resumeResults) { relay in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(relay.relay).font(.callout.monospaced())
+            Text(relay.results.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+      if !summary.notes.isEmpty {
+        Section("Notes") {
+          ForEach(Array(summary.notes.enumerated()), id: \.offset) { Text($0.element).font(.callout) }
+        }
+      }
+    }
+    .navigationTitle("Relay diagnostics")
+  }
+}

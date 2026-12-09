@@ -7,15 +7,16 @@ struct ContentView: View {
     if let spike {
       TimelineSpikeScreen(configuration: spike)
     } else {
-      VStack(spacing: 8) {
-        Text(AppMetadata.displayName)
-          .font(.largeTitle)
-        Text("Core \(AppMetadata.coreVersion)")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-      }
-      .padding()
+      AppRootView(makeBackend: Self.makeBackend)
     }
+  }
+
+  /// The live accounts, or in a debug build the synthetic fixture the UI tests launch with.
+  @MainActor private static func makeBackend() -> any AccountBackend {
+    #if DEBUG
+      if let fixture = FixtureAccountBackend.fromLaunchArguments() { return fixture }
+    #endif
+    return LiveAccountBackend()
   }
 }
 
