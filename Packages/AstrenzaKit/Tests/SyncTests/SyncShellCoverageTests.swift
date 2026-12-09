@@ -127,4 +127,22 @@ struct SyncShellCoverageTests {
     let left = try await store.database.read { try String.fetchAll($0, sql: "SELECT event_id FROM event_seen") }
     #expect(Set(left) == Set(notes.map(\.id.hex)))
   }
+
+  /// A relay's diagnostics keep a CLOSED as `closed(…)` and a NOTICE as `notice(…)`, and a refused resume as a range
+  /// stalled as refused. The sync probe counts these kinds per relay, never their texts.
+  @Test func aRefusingRelayShowsItsClosedAndNoticeKindsAndARefusedResume() async throws {
+    let bed = try SyncWorld.make(
+      notes: [0: Fix.notes(Fix.authors[0], count: 3)],
+      configure: [
+        Fix.relayA: {
+          $0.refuseAllReason = "error: synthetic refusal"
+          $0.unrelatedNoticeEvery = 1
+        }
+      ])
+    await bed.discoverAndStart()
+    let relay = try #require(await bed.state.relays[Fix.relayA])
+    #expect(relay.notices.contains { $0.hasPrefix("closed(") })
+    #expect(relay.notices.contains { $0.hasPrefix("notice(") })
+    #expect(relay.resumeResults.contains { if case .incomplete(.stalled(.refused)) = $0 { true } else { false } })
+  }
 }
