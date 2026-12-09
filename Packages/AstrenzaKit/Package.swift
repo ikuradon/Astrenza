@@ -66,11 +66,13 @@ var targets: [Target] = [
   .target(name: "HomeTimeline", dependencies: ["NostrKit"]),
   .testTarget(
     name: "HomeTimelineTests", dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "SyncCore", "NostrTestSupport"]),
-  // In-memory NIP-01 relay with fault injection (test support, decision 0002). In no product.
+  // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
+  // app project only inside the debug harness product (`DebugTimelineWorld`, unit test bundle only).
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),
   // The deterministic world loop: virtual time, one queue, fake relays, sessions, pagers, the sync and discovery
-  // machines, a store written inline. In no product.
+  // machines, a store written inline. No product of its own; it reaches the app project only inside the debug harness
+  // product (`DebugTimelineWorld`, unit test bundle only).
   .target(
     name: "RelayWorld",
     dependencies: [

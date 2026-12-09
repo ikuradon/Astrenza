@@ -3,12 +3,12 @@ import NostrCrypto
 import NostrKit
 import P256K
 
-// Debug builds only (decision 0002, M2b-6b): the app links this module through its debug harness, and a Release build
-// must hold none of it, so a Release build compiles it empty.
+// Debug builds only (decision 0002, M2b-6b): the debug harness product (`DebugTimelineWorld`) carries this module to
+// the app's unit test bundle, never to the app target; as a second layer a Release build compiles it empty.
 #if DEBUG
-  /// A BIP-340 signer over throwaway keys for synthetic test fixtures (decision 0002, R12). Tests, and the app's debug
-  /// harness only (`DebugTimelineWorld`, referenced under `#if DEBUG`): never stored in the keychain or the store, never
-  /// offered for a real account, and compiled empty in a Release build.
+  /// A BIP-340 signer over throwaway keys for synthetic test fixtures (decision 0002, R12). Package tests, and the
+  /// app's unit tests through the debug harness (`DebugTimelineWorld`) only: never linked by the app target, never
+  /// stored in the keychain or the store, never offered for a real account, and compiled empty in a Release build.
   ///
   /// The secret key is SHA-256 of `"astrenza-test-key:" + label` (hashed again in the negligible case that it is not a
   /// valid scalar), so a label names the same key in every run and in every tool that follows this rule (the nostr-tools

@@ -6,8 +6,8 @@ import RelayCore
 import StoreCore
 import SyncCore
 
-// Debug builds only (decision 0002, M2b-6b): the app links this module through its debug harness, and a Release build
-// must hold none of it, so a Release build compiles it empty.
+// Debug builds only (decision 0002, M2b-6b): the debug harness product (`DebugTimelineWorld`) carries this module to
+// the app's unit test bundle, never to the app target; as a second layer a Release build compiles it empty.
 #if DEBUG
   /// One relay of a world: its fake relay and how the client treats it.
   public struct WorldRelaySetup: Sendable {

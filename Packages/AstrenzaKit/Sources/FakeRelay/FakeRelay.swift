@@ -2,8 +2,8 @@ import NostrCrypto
 import NostrKit
 import RelayCore
 
-// Debug builds only (decision 0002, M2b-6b): the app links this module through its debug harness, and a Release build
-// must hold none of it, so a Release build compiles it empty.
+// Debug builds only (decision 0002, M2b-6b): the debug harness product (`DebugTimelineWorld`) carries this module to
+// the app's unit test bundle, never to the app target; as a second layer a Release build compiles it empty.
 #if DEBUG
   /// How a fake relay behaves. Everything off by default: a plain NIP-01 relay that answers every REQ in full.
   public struct FakeRelayConfig: Hashable, Sendable {
