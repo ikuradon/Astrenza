@@ -80,9 +80,21 @@ final class FakeBackend: AccountBackend {
   private(set) var syncs: [FakeSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   private var pathContinuations: [AsyncStream<NetworkPathStatus>.Continuation] = []
+  /// When set, each lookup takes the NIP-05 answer of the moment it began, then waits for `releaseLookup()`.
+  var holdLookups = false
+  private var heldLookups: [CheckedContinuation<Void, Never>] = []
+  var heldLookupCount: Int { heldLookups.count }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
-    try await AccountEntry.resolve(entry, nip05: nip05).0
+    let answer = nip05
+    if holdLookups { await withCheckedContinuation { heldLookups.append($0) } }
+    return try await AccountEntry.resolve(entry, nip05: answer).0
+  }
+
+  /// Lets the oldest held lookup answer.
+  func releaseLookup() {
+    guard !heldLookups.isEmpty else { return }
+    heldLookups.removeFirst().resume()
   }
 
   func settings(for account: PublicKey) -> SyncSettings { saved[account] ?? SyncSettings() }

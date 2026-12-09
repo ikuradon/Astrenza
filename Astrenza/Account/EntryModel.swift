@@ -30,6 +30,8 @@ final class EntryModel {
   }
   private(set) var stage = Stage.editing
   private(set) var session: AccountSession?
+  /// Counts lookups and edits: a lookup that answers after a newer one began, or after the entry changed, is dropped.
+  @ObservationIgnored private var lookups = 0
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private let confirmed: (AccountSession) async -> Void
 
@@ -70,16 +72,17 @@ final class EntryModel {
   /// Resolves the entry, then runs discovery for the account on its own store.
   func lookUp() async {
     guard canLookUp else { return }
-    let entry = text
+    lookups += 1
+    let lookup = lookups
     stage = .resolving
     let account: PublicKey
     do {
-      account = try await backend.resolve(entry)
+      account = try await backend.resolve(text)
     } catch {
-      if text == entry, stage == .resolving { stage = .failed(EntryProblem(error)) }
+      if lookup == lookups { stage = .failed(EntryProblem(error)) }
       return
     }
-    guard text == entry, stage == .resolving else { return }
+    guard lookup == lookups else { return }
     let session: AccountSession
     do {
       session = try AccountSession(account: account, backend: backend)
@@ -102,6 +105,7 @@ final class EntryModel {
 
   /// A changed entry drops the lookup and the discovery it started.
   private func reset() {
+    lookups += 1
     stage = .editing
     if let session {
       self.session = nil
