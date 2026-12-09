@@ -79,7 +79,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   (store migration v2: a new table only, no existing table changes), outside the event tables. They need no migration
   of their own when a field is added (a missing field takes its default).
   Defaults: outbox budget 20, mobile data budget 8 (both confirmed by the S1 measurement), redundancy 2, resume
-  budget 4, socket cap 24, 4 resume groups, resume time limit 30 s and gap fill time limit 120 s, mobile data off,
+  budget 4, socket cap 24, 4 resume groups, resume time limit 30 s and gap fill time limit 120 s, mobile data mode automatic (R7),
   outbox mode, and the eight bootstrap relays of R10 (directory.yabu.me, the second index relay, included). Saving
   refuses budgets out of order, an empty or oversized bootstrap list, unusable or duplicate relays (a port outside
   1-65535 or not a number is unusable, as in every route), a list of only index relays, and a list whose relays other than the index
@@ -89,6 +89,20 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   10 s timeout, no cookies or cache, a strict JSON document, and the name must map to the expected public key. A
   transport failure is `network` or `timedOut` and carries no text, since a transport error's text names the URL and
   so the address.
+- **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
+  user defaults; the next launch opens it without the entry screen, runs discovery again from the stored lists, then
+  starts the home sync. The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the
+  snapshot) and the network path. Mobile data mode is a setting (automatic, on, off; automatic is the default): in
+  automatic, a constrained or expensive path turns it on, and the sync switches budgets while it runs (the plan is
+  made again with the other budget; the pool's session limits change with it). Saving other settings restarts the
+  sync with them. The entry screen takes an npub, an nprofile or a NIP-05 address in one field with a paste button (no
+  QR code), runs discovery on the account's own store, and shows the name, the avatar (HTTPS only) and the follow
+  count before "Start read-only with this account". Its error messages never repeat the entry, and nothing logs it.
+  Until the home timeline takes real data (M2b-6b), the Home tab shows the sync status in a plain list (discovery
+  phase, plan, events received) instead of the timeline container. Relay diagnostics lists the plan's relays with the
+  share of follows covered, the authors without a usable route by reason, the degraded relays with the end of their
+  cooldown, the route sources, the notes and each relay's resume results. Learned relay limits are kept in the store's
+  `learned_limit` table, so a relay's learned limits survive a restart.
 
 ### Outbox, relays and modes
 
@@ -128,8 +142,14 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - The relay budget counts outbox relays and the account's own read relays; discovery lookups use a separate short-lived pool. Own read relays take at most half the budget, floor(budget / 2) (4 of 8, 10 of 20), the ones that cover the most follows first, ties by URL; the outbox cover gets the rest (owner decision 2026-12-08, variant A, measured in S1; it replaces "own read relays count toward the budget, chosen first"). Own-relays mode is unchanged: it reads from every own read relay within the budget.
 - Planner and discovery details adopted by the owner on 2026-12-08, all settings with defaults:
   - Stickiness: when candidates tie on coverage gain, a relay whose connection is open now comes first, then the URL order. It never beats a higher gain.
-  - Unreachable relays: a relay with 4 consecutive connection failures (attempts and drops since its last healthy connection) is degraded for a 5 min cooldown: it is neither an outbox candidate nor an own read relay meanwhile. Its authors are replanned to other relays in one batched replan per 1 s tick, not one replan per relay. After the cooldown it is a candidate again; failing once more before a healthy connection degrades it again at once. No relay is degraded while the failures look like our own network (the "Transport" rule, judged by the sync machine itself: no relay of the plan is open, and of the current relays, those in the plan or degraded with a reported status, there are at least two and more than half are failing; relays the plan no longer uses do not count). The pool's outage state is not an input, because it ends only when no relay is failing, so one really dead relay would keep it on. When the failures start to look like our own network, the relays degraded before that was visible are candidates again in one replan. A relay whose connection opens is no longer degraded, and the path coming back, the app coming to the foreground and a resume (pull-to-refresh) lift every degradation in one replan. So a short network problem does not empty a plan of two or more relays for the cooldown. No relay is degraded when the plan without it would have no relay left: with one current relay (own-relays mode with a single read relay, for example) the rule above can never hold, so a lone relay stays planned through an outage instead of leaving the plan empty for the cooldown. Every lift (the rule above holding, the path coming back, the foreground, a resume) starts each relay's failure count afresh, so after an outage a relay that answers later than the others is degraded only after 4 more failures. The trade-off: a plan whose relays are all really dead is never degraded, because nothing tells two or more of them apart from our own network failing, and a lone relay has no other relay to hand its authors to. An author none of whose route relays is being read keeps its gaps (temporary unreachability) and is listed as unreachable for now when any of them is degraded, also when the budget left out its other relays. M2b-5c: the shell passes each session's failure count in the relay status, runs the two new sync timers, and shows the degraded relays in relay diagnostics.
-  - Cheap refetch: discovery is given the stored kind 0, 3 and 10002 versions; an author with a known version of a kind is asked for it with `since` = its `created_at` + 1 (saturating), and an empty answer means unchanged (the stored version is used). A fetch that failed (relay down, interrupted, refused) is no answer: its authors are asked at the next step. A discovery request carries at most 16 filters (the `since` groups of a refetch can make one per author); the rest go out as further requests. M2b-5c: the shell passes such ends as `failed`.
+  - Unreachable relays: a relay with 4 consecutive connection failures (attempts and drops since its last healthy connection) is degraded for a 5 min cooldown: it is neither an outbox candidate nor an own read relay meanwhile. Its authors are replanned to other relays in one batched replan per 1 s tick, not one replan per relay. After the cooldown it is a candidate again; failing once more before a healthy connection degrades it again at once. No relay is degraded while the failures look like our own network (the "Transport" rule, judged by the sync machine itself: no relay of the plan is open, and of the current relays, those in the plan or degraded with a reported status, there are at least two and more than half are failing; relays the plan no longer uses do not count). The pool's outage state is not an input, because it ends only when no relay is failing, so one really dead relay would keep it on. When the failures start to look like our own network, the relays degraded before that was visible are candidates again in one replan. A relay whose connection opens is no longer degraded, and the path coming back, the app coming to the foreground and a resume (pull-to-refresh) lift every degradation in one replan. So a short network problem does not empty a plan of two or more relays for the cooldown. No relay is degraded when the plan without it would have no relay left: with one current relay (own-relays mode with a single read relay, for example) the rule above can never hold, so a lone relay stays planned through an outage instead of leaving the plan empty for the cooldown. Every lift (the rule above holding, the path coming back, the foreground, a resume) starts each relay's failure count afresh, so after an outage a relay that answers later than the others is degraded only after 4 more failures. The trade-off: a plan whose relays are all really dead is never degraded, because nothing tells two or more of them apart from our own network failing, and a lone relay has no other relay to hand its authors to. An author none of whose route relays is being read keeps its gaps (temporary unreachability) and is listed as unreachable for now when any of them is degraded, also when the budget left out its other relays. M2b-5c: the shell passes each session's failure count in the relay status, runs the two new sync timers, and shows the degraded relays in relay diagnostics. Done in M2b-5c: the relay status carries the session's failure count,
+    the replan tick and the cooldown ends run as sync timers, and relay diagnostics shows each relay's failures and the
+    end of its cooldown. The after-cooldown rule holds across sessions: the shell closes a degraded relay's session
+    when the plan drops it, so the machine remembers which relays came out of a cooldown without opening, and degrades
+    such a relay at its first failure in its next session; opening, or any lift, clears it.
+  - Cheap refetch: discovery is given the stored kind 0, 3 and 10002 versions; an author with a known version of a kind is asked for it with `since` = its `created_at` + 1 (saturating), and an empty answer means unchanged (the stored version is used). A fetch that failed (relay down, interrupted, refused) is no answer: its authors are asked at the next step. A discovery request carries at most 16 filters (the `since` groups of a refetch can make one per author); the rest go out as further requests. Done in M2b-5c: the shell gives discovery the stored kind 0, 3
+    and 10002 of the account and of the follows of its newest kind 3, and a fetch that ended without EOSE from every
+    relay it asked, or that had no session to ask, ends as `failed`.
 - Relay traces in tests are written by hand in the shape of observed messages rather than captured and scrubbed; a captured trace would carry other people's keys, content and URLs (R12).
 - The eight default relays are public relays, named here on purpose.
 
@@ -163,7 +183,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - Done in M2b-2 (AUTH gate): AUTH re-signs are bounded per connection (one signing deadline that a rotating challenge does not move, and at most three signing attempts), and removing the signer while signing or while the question is open ends the round as cannot-serve.
 - M2b-3 (shell):
   - The timer driver drops a fired timer that was moved or cancelled meanwhile (for example a stale AUTH timeout).
-  - Persisted `learnedAt` times are stored as wall-clock times and converted to the monotonic clock on restore.
+  - Persisted `learnedAt` times are stored as wall-clock times and converted to the monotonic clock on restore. Done in
+    M2b-5c for the sync: learned limits are kept in the store's `learned_limit` table.
   - The shell passes the wall time with every session input (`unixTime`): the AUTH event's `created_at` comes from it, and a signed event must match it exactly.
   - The shell shows one AUTH question per prompt identity and removes it on `withdrawAuthPrompt`.
 - Shell (leader decisions, M2b-3 review):
@@ -171,7 +192,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     pool's `SessionLimits` refuses a new session past the socket cap (every role) or past the relay budget (own and
     outbox sessions), and `Sync` sets both from the account's settings. A new plan closes the sessions of the relays
     it dropped before it opens its own, so a replacement relay fits the budget.
-  - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch). Done in M2b-5b for the shell: `Sync.follow(lifecycle:)` subscribes, then reads the snapshot, then applies only the changes after it. The device check stays open for M2b-5c, where the app wires it.
+  - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch). Done in M2b-5b for the shell: `Sync.follow(lifecycle:)` subscribes, then reads the snapshot, then applies only the changes after it. Done in M2b-5c for the app: the account's sync follows the system lifecycle source through it. The device check
+    (background, foreground, a quick switch) stays a manual check for the owner on a device.
   - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay. Done in M2b-5b: `PoolEvent.storeFailed` names the ids of the batch that failed, and the pool reports it in the same output as the events of that batch. The shell passes a failed id as unstored with every request of that output that brought it (two relays, or two ranges, may bring the same event), and no coverage is recorded over it.
   - M2b-6b: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
   - Optional: a cancellation handler in the test signer (`GatedAuthSigner`), so a hang fails fast instead of at the CI job timeout.
@@ -206,7 +228,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - M2b-5/M2b-6b: `event_seen` rows of superseded replaceable events are never reclaimed; add a compaction sweep before
     the store grows in real use. Done in M2b-5b: `GRDBStore.compactSeenRecords()` deletes the relay records of events
     not stored, run in the retention slot. Its work is bounded: at most `GRDBStore.compactionLimit` (10,000) rows per
-    slot, in one short transaction, and the next slot goes on. The relay records of an unstored kind 5 target need no protection: the
+    slot, in one short transaction, and the next slot goes on. Done in M2b-5c: the scan is bounded too. A slot reads at
+    most `GRDBStore.compactionScanLimit` (50,000) relay records, in key order from where the last slot stopped, so a
+    large table of records of stored events no longer makes each slot scan all of it. The relay records of an unstored kind 5 target need no protection: the
     kind 5 event and its `deletion_target` rows are what stops the target coming back, and the sweep keeps both.
   - M2b-6b: measure the home query (about 300 authors, kinds [1,6], LIMIT 100: the author index plus a temporary B-tree
     for the ORDER BY) before the first-frame work, and add an index if needed.
