@@ -114,6 +114,7 @@ struct ReportRejudgeFixtureTests {
       .fling, TestList.samples(built.frames, scroll: true), gesture: built.gesture, liftIndex: built.liftIndex,
       decay: 0.998)
     record.commitsSinceChangeBeforeStart = 2
+    record.lastBatchFrameBeforeStart = (record.preTouchSample?.frame ?? 0) - 3
     let input = try JSONDecoder().decode(ProbeJudgeInput.self, from: JSONEncoder().encode(ProbeJudgeInput(record)))
     #expect(input.record(stepIndex: record.stepIndex, kind: record.kind, samples: record.samples) == record)
   }
