@@ -116,7 +116,10 @@ final class HomeWorkloadSimulation {
     sim.step(scroll: clamped(scroll), userAction: userAction) {
       worldTime += Self.worldStep
       let events = world.advance(to: worldTime)
-      if !events.isEmpty, let feed = try? HomeStoreReads.withRepostTargets(events, in: world.store) {
+      if !events.isEmpty,
+        let feed = try? HomeStoreReads.feed(
+          events, in: world.store, hasProfile: { source.materializer.profile($0) != nil })
+      {
         source.receive(feed)
       }
       before()
