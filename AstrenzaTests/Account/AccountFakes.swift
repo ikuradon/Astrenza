@@ -78,6 +78,9 @@ final class FakeBackend: AccountBackend {
   var failSaving = false
   var failMakingSync = false
   private(set) var syncs: [FakeSync] = []
+  private(set) var discarded: [PublicKey] = []
+  /// "make" for each sync asked for and "discard" for each store discarded, in order.
+  private(set) var events: [String] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   private var pathContinuations: [AsyncStream<NetworkPathStatus>.Continuation] = []
   /// When set, each lookup takes the NIP-05 answer of the moment it began, then waits for `releaseLookup()`.
@@ -105,10 +108,16 @@ final class FakeBackend: AccountBackend {
   }
 
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
+    events.append("make")
     if failMakingSync { throw CocoaError(.fileReadUnknown) }
     let sync = FakeSync()
     syncs.append(sync)
     return sync
+  }
+
+  func discardUnconfirmed(_ account: PublicKey) {
+    events.append("discard")
+    discarded.append(account)
   }
 
   func networkPaths() -> AsyncStream<NetworkPathStatus> {

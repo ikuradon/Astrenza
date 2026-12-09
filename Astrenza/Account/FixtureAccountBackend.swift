@@ -42,6 +42,8 @@
       FixtureSync(account: account)
     }
 
+    func discardUnconfirmed(_ account: PublicKey) {}
+
     func networkPaths() -> AsyncStream<NetworkPathStatus> {
       AsyncStream { $0.yield(NetworkPathStatus(available: true, interfaces: ["wifi"])) }
     }

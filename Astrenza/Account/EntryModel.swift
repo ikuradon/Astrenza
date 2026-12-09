@@ -32,6 +32,8 @@ final class EntryModel {
   private(set) var session: AccountSession?
   /// Counts lookups and edits: a lookup that answers after a newer one began, or after the entry changed, is dropped.
   @ObservationIgnored private var lookups = 0
+  /// Stops the dropped discoveries and then discards their stores; a new session waits for it.
+  @ObservationIgnored private var discarding: Task<Void, Never>?
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private let confirmed: (AccountSession) async -> Void
 
@@ -83,10 +85,15 @@ final class EntryModel {
       return
     }
     guard lookup == lookups else { return }
+    if let discarding {
+      await discarding.value
+      guard lookup == lookups else { return }
+    }
     let session: AccountSession
     do {
       session = try AccountSession(account: account, backend: backend)
     } catch {
+      backend.discardUnconfirmed(account)
       stage = .failed(.storeUnavailable)
       return
     }
@@ -103,13 +110,19 @@ final class EntryModel {
     await confirmed(session)
   }
 
-  /// A changed entry drops the lookup and the discovery it started.
+  /// A changed entry drops the lookup and the discovery it started, and that account's store unless it was confirmed
+  /// before.
   private func reset() {
     lookups += 1
     stage = .editing
     if let session {
       self.session = nil
-      Task { await session.stop() }
+      let earlier = discarding
+      discarding = Task { [backend] in
+        await earlier?.value
+        await session.stop()
+        backend.discardUnconfirmed(session.account)
+      }
     }
   }
 }

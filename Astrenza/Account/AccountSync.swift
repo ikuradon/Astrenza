@@ -31,6 +31,9 @@ protocol AccountBackend: AnyObject {
   func settings(for account: PublicKey) -> SyncSettings
   func save(_ settings: SyncSettings, for account: PublicKey) throws
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync
+  /// Deletes what a lookup of an account that was never confirmed left on the device (its sync has stopped). An
+  /// account confirmed before keeps its store.
+  func discardUnconfirmed(_ account: PublicKey)
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
 }

@@ -56,6 +56,7 @@ final class GatedBackend: AccountBackend {
     return sync
   }
 
+  func discardUnconfirmed(_ account: PublicKey) {}
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
 }
 
