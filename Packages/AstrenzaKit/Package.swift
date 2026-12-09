@@ -82,7 +82,8 @@ var targets: [Target] = [
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; it is never
   // stored in the keychain or the store and never offered for a real account. No product of its own; it reaches the
   // app project only inside the debug harness product (`DebugTimelineWorld`), which only the unit test bundle links
-  // (decision 0002, M2b-6b). The Release app must hold no trace of it (`make check-release-symbols`).
+  // (decision 0002, M2b-6b). CI fails when the Release app bundle or its link inputs name it
+  // (`make check-release-symbols`).
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
 
@@ -123,8 +124,10 @@ var targets: [Target] = [
     .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
     // The debug timeline harness: the world loop (fake relays, sessions, the sync machine, an in-memory store) and the
     // throwaway-key signer, for the real-data timeline workload in the app's unit test simulation. Only the unit test
-    // bundle (`AstrenzaTests`) links it; the app target does not, so it is no Release link input, and its modules also
-    // compile empty without `DEBUG`. CI fails when the Release app holds any trace of it (`make check-release-symbols`).
+    // bundle (`AstrenzaTests`) links it; the app target does not, so it is no Release link input. As a second layer,
+    // the code-bearing declarations of its modules compile only under `DEBUG`; this wrapper still re-exports the
+    // modules in Release, with nothing of them linked into the app. CI fails when the Release app bundle or its link
+    // inputs name any of them (`make check-release-symbols`).
     .target(
       name: "DebugTimelineWorld",
       dependencies: [
