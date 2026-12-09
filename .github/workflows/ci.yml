@@ -66,7 +66,8 @@ jobs:
         run: make build DESTINATION="$DESTINATION"
 
       - name: Release build holds no debug harness symbol
-        # The test signer, the fake relays and the world loop reach Debug builds only (decision 0002, M2b-6b).
+        # The test signer, the fake relays and the world loop are linked by the unit test bundle only (decision 0002,
+        # M2b-6b); the check fails closed on a missing or unreadable artifact.
         run: make check-release-symbols DESTINATION="$DESTINATION"
 
       - name: Test app (unit tests)
