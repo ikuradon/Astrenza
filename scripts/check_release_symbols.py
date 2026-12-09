@@ -19,7 +19,8 @@ It fails closed (exit 2, never a pass) when the artifact cannot be inspected in 
   files and directories. An iOS app bundle has none, and a link could point outside the bundle or hide a file from the
   walk, so it is rejected rather than followed;
 - no CFBundleExecutable, a name that is not a plain file name, or a main executable that is not a regular Mach-O file
-  inside the bundle, or that the scan did not inspect;
+  inside the bundle, whose file type `otool -hv` does not read as EXECUTE on every architecture slice (an object
+  file, a library or a loadable bundle is not an app), or that the scan did not inspect;
 - a Mach-O file whose architectures `lipo -archs` cannot list or that do not match its header's slice count, an
   architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or `otool`;
 - a build directory without a non-empty link file list.
@@ -153,10 +154,29 @@ def link_file_lists(build_directory):
     return sorted(lists)
 
 
-def inspect_macho(path, data):
-    """Findings in one Mach-O file, per architecture slice; an empty symbol table in any slice is a `CheckError`."""
+def file_type(path, arch):
+    """The Mach-O file type of one architecture slice (`EXECUTE`, `OBJECT`, `DYLIB`, ...), as `otool -hv` prints it.
+
+    `otool` exits 0 with no header for an architecture the file lacks, and with "is not an object file" for a file it
+    cannot read, so anything but exactly one header with a file type is a `CheckError`.
+    """
+    lines = [line.split() for line in run_tool(["otool", "-arch", arch, "-hv", path]).splitlines()]
+    headings = [index for index, words in enumerate(lines) if words == ["Mach", "header"]]
+    if len(headings) == 1 and headings[0] + 2 < len(lines) and "filetype" in lines[headings[0] + 1]:
+        columns, values = lines[headings[0] + 1], lines[headings[0] + 2]
+        if len(values) > columns.index("filetype"):
+            return values[columns.index("filetype")]
+    raise CheckError(f"{path}: otool -hv lists no single Mach-O header for architecture {arch}")
+
+
+def inspect_macho(path, data, executable=False):
+    """Findings in one Mach-O file, per architecture slice; an empty symbol table in any slice is a `CheckError`, and so
+    is, for the main executable, a slice whose file type is not `EXECUTE` (an object file, a library, a bundle)."""
     findings = []
     for arch in architectures(path, data):
+        if executable and (kind := file_type(path, arch)) != "EXECUTE":
+            raise CheckError(f"{path}: the main executable is Mach-O file type {kind}, not EXECUTE, for "
+                             f"architecture {arch}")
         symbols = run_tool(["nm", "-arch", arch, "-a", path])
         if not symbol_lines(symbols):
             raise CheckError(f"{path}: empty symbol table for architecture {arch}")
@@ -182,7 +202,7 @@ def inspect_bundle(bundle):
         findings += [f"{relative}: bytes: {name}" for name in byte_findings(data)]
         if data[:4] not in MACHO_MAGICS:
             continue
-        findings += [f"{relative}: {finding}" for finding in inspect_macho(path, data)]
+        findings += [f"{relative}: {finding}" for finding in inspect_macho(path, data, path == executable)]
         inspected.append(path)
     if not inspected:
         raise CheckError(f"{bundle}: no Mach-O file inspected")

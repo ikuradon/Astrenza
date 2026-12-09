@@ -22,23 +22,35 @@ CLEAN_NM = "0000000100000000 T _main\n0000000100001000 S _$s8NostrKit5EventVMn\n
 CLEAN_OTOOL = "Astrenza:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n"
 
 
-class FakeTools:
-    """Stands in for `lipo`, `nm` and `otool`: outputs per file and architecture, statuses and missing tools.
+def header(file_type="EXECUTE"):
+    """`otool -arch <arch> -hv` output for one slice of the given Mach-O file type."""
+    return ("Astrenza:\nMach header\n"
+            "      magic  cputype cpusubtype  caps    filetype ncmds sizeofcmds      flags\n"
+            f"MH_MAGIC_64    ARM64        ALL  0x00 {file_type:>11}    16        744   NOUNDEFS DYLDLINK PIE\n")
 
-    An output is a string, or a function of the file's path and the architecture (None for `lipo -archs`).
+
+class FakeTools:
+    """Stands in for `lipo`, `nm`, `otool -L` and `otool -hv`: outputs per file and architecture, statuses and
+    missing tools.
+
+    An output is a string, or a function of the file's path and the architecture (None for `lipo -archs`). A call is
+    recorded as (tool, file name, architecture), the tool being `otool -L` or `otool -hv` for `otool`.
     """
 
-    def __init__(self, nm=CLEAN_NM, otool=CLEAN_OTOOL, lipo="arm64\n", nm_status=0, otool_status=0, lipo_status=0,
-                 missing=None):
-        self.outputs = {"nm": (nm, nm_status), "otool": (otool, otool_status), "lipo": (lipo, lipo_status)}
+    def __init__(self, nm=CLEAN_NM, otool=CLEAN_OTOOL, lipo="arm64\n", header=header(), nm_status=0, otool_status=0,
+                 lipo_status=0, header_status=0, missing=None):
+        self.outputs = {"nm": (nm, nm_status), "otool -L": (otool, otool_status), "lipo": (lipo, lipo_status),
+                        "otool -hv": (header, header_status)}
         self.missing = missing
         self.calls = []
 
     def run(self, arguments, **_):
         tool, path = arguments[0], arguments[-1]
         arch = arguments[arguments.index("-arch") + 1] if "-arch" in arguments else None
+        if tool == "otool":
+            tool = "otool -hv" if "-hv" in arguments else "otool -L"
         self.calls.append((tool, os.path.basename(path), arch))
-        if tool == self.missing:
+        if self.missing in (tool, tool.split()[0]):
             raise FileNotFoundError(tool)
         output, status = self.outputs[tool]
         if callable(output):
@@ -281,6 +293,38 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("not a Mach-O file", error)
 
+    def test_a_main_executable_that_is_not_of_file_type_execute_fails_closed(self):
+        # An object file, a library or a loadable bundle at the CFBundleExecutable path is no app executable.
+        for file_type in ["OBJECT", "DYLIB", "BUNDLE", "DYLINKER", "KEXT_BUNDLE"]:
+            status, error = self.artifact.check(FakeTools(header=header(file_type)))
+            self.assertEqual(status, 2, file_type)
+            self.assertIn(f"Mach-O file type {file_type}, not EXECUTE, for architecture arm64", error, file_type)
+
+    def test_only_the_main_executable_must_be_of_file_type_execute(self):
+        self.artifact.write("Frameworks/Helper.framework/Helper", MACHO)
+        tools = FakeTools(header=lambda path, _: header("EXECUTE" if path.endswith("Astrenza") else "DYLIB"))
+        self.assertEqual(self.artifact.check(tools), (0, ""))
+        self.assertEqual([call for call in tools.calls if call[0] == "otool -hv"], [("otool -hv", "Astrenza", "arm64")])
+
+    def test_one_architecture_of_the_main_executable_that_is_not_execute_fails_closed(self):
+        self.artifact.write("Astrenza", FAT_MACHO)
+        for other in ["x86_64", "arm64"]:
+            tools = FakeTools(
+                lipo="x86_64 arm64\n", header=lambda _, arch: header("OBJECT" if arch == other else "EXECUTE"))
+            status, error = self.artifact.check(tools)
+            self.assertEqual(status, 2, other)
+            self.assertIn(f"Mach-O file type OBJECT, not EXECUTE, for architecture {other}", error, other)
+
+    def test_a_main_executable_header_otool_cannot_read_fails_closed(self):
+        # `otool -arch <arch> -hv` exits 0 with no output for an architecture the file lacks, and with "is not an object
+        # file" for a file it cannot read.
+        for output in ["", "Astrenza:\n", "Astrenza: is not an object file\n", header() + header(),
+                       "Astrenza:\nMach header\n", "Astrenza:\nMach header\n      magic  cputype\nMH_MAGIC_64 ARM64\n"]:
+            status, error = self.artifact.check(FakeTools(header=output))
+            self.assertEqual(status, 2, output)
+            self.assertIn("otool -hv lists no single Mach-O header for architecture arm64", error, output)
+        self.assertFailsClosed(self.artifact.check(FakeTools(header_status=1)), "otool -arch arm64 -hv")
+
     def test_a_failing_nm_fails_closed(self):
         self.assertFailsClosed(self.artifact.check(FakeTools(nm_status=1)), "nm -arch arm64 -a")
 
@@ -314,8 +358,8 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(self.artifact.check(tools)[0], 0)
         self.assertEqual(
             [call for call in tools.calls if call[0] != "lipo"],
-            [("nm", "Astrenza", "x86_64"), ("otool", "Astrenza", "x86_64"),
-             ("nm", "Astrenza", "arm64"), ("otool", "Astrenza", "arm64")])
+            [("otool -hv", "Astrenza", "x86_64"), ("nm", "Astrenza", "x86_64"), ("otool -L", "Astrenza", "x86_64"),
+             ("otool -hv", "Astrenza", "arm64"), ("nm", "Astrenza", "arm64"), ("otool -L", "Astrenza", "arm64")])
 
     def test_one_architecture_without_symbols_fails_closed(self):
         self.artifact.write("Astrenza", FAT_MACHO)
@@ -384,8 +428,11 @@ class RealBinaryTests(unittest.TestCase):
                 handle.write(text)
         cls.clean = cls.compile("clean.c", "arm64")
         cls.marker = cls.compile("marker.c", "arm64")
+        cls.object = cls.compile("clean.c", "arm64", kind="object")
+        cls.executable_and_object = cls.lipo(
+            "executable-and-object", cls.clean, cls.compile("clean.c", "x86_64", kind="object"))
         slices = {
-            (name, arch): cls.compile(name, arch, dylib=True)
+            (name, arch): cls.compile(name, arch, kind="dylib")
             for name in ["helper.c", "empty.c"] for arch in ["x86_64", "arm64"]
         }
         cls.universal_empty = cls.lipo("empty", slices["empty.c", "x86_64"], slices["empty.c", "arm64"])
@@ -396,11 +443,14 @@ class RealBinaryTests(unittest.TestCase):
         }
 
     @classmethod
-    def compile(cls, source, arch, dylib=False):
-        output = os.path.join(cls.root, f"{source[:-2]}-{arch}" + (".dylib" if dylib else ""))
+    def compile(cls, source, arch, kind="executable"):
+        """An executable, a `dylib` or a relocatable `object` (`clang -c`) for the iOS Simulator."""
+        suffix = {"executable": "", "dylib": ".dylib", "object": ".o"}[kind]
+        output = os.path.join(cls.root, f"{source[:-2]}-{arch}{suffix}")
         subprocess.run(
             ["xcrun", "--sdk", "iphonesimulator", "clang", "-target", f"{arch}-apple-ios17.0-simulator"]
-            + (["-dynamiclib"] if dylib else []) + [os.path.join(cls.root, source), "-o", output],
+            + {"executable": [], "dylib": ["-dynamiclib"], "object": ["-c"]}[kind]
+            + [os.path.join(cls.root, source), "-o", output],
             check=True, capture_output=True)
         return output
 
@@ -444,6 +494,27 @@ class RealBinaryTests(unittest.TestCase):
         status, error = self.check()
         self.assertEqual(status, 2)
         self.assertIn("symbolic link", error)
+
+    def test_a_relocatable_object_as_the_main_executable_fails_closed(self):
+        # A clean `clang -c` object at the CFBundleExecutable path is a Mach-O file with symbols, but no app.
+        shutil.copyfile(self.object, os.path.join(self.artifact.bundle, "Astrenza"))
+        status, error = self.check()
+        self.assertEqual(status, 2)
+        self.assertIn("Astrenza: the main executable is Mach-O file type OBJECT, not EXECUTE, for architecture arm64",
+                      error)
+
+    def test_a_dylib_as_the_main_executable_fails_closed(self):
+        shutil.copyfile(self.universal_helper, os.path.join(self.artifact.bundle, "Astrenza"))
+        status, error = self.check()
+        self.assertEqual(status, 2)
+        self.assertIn("Mach-O file type DYLIB, not EXECUTE, for architecture x86_64", error)
+
+    def test_a_universal_main_executable_with_an_object_slice_fails_closed(self):
+        # The arm64 slice is an executable, the x86_64 slice a relocatable object.
+        shutil.copyfile(self.executable_and_object, os.path.join(self.artifact.bundle, "Astrenza"))
+        status, error = self.check()
+        self.assertEqual(status, 2)
+        self.assertIn("Mach-O file type OBJECT, not EXECUTE, for architecture x86_64", error)
 
     def test_a_universal_dylib_with_empty_symbol_tables_fails_closed(self):
         self.embed(self.universal_empty)
