@@ -105,7 +105,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   mobile data mode keeps its last decision, and when the path returns the mode is set before the sync resumes, so a
   metered link never starts with the normal budget. A stored setting from before the three modes that says mobile
   data is off reads as automatic, the default.
-  Until the home timeline takes real data (M2b-6b), the Home tab shows the sync status in a plain list (discovery
+  Until the home timeline takes real data (M2b-6b part 2), the Home tab shows the sync status in a plain list (discovery
   phase, plan, events received) instead of the timeline container. Relay diagnostics lists the plan's relays with the
   share of follows covered, the authors without a usable route by reason, the degraded relays with the end of their
   cooldown, the route sources, the notes and each relay's resume results. Learned relay limits are kept in the store's
@@ -132,6 +132,59 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 | Media | Images, video and link previews always render inside their fixed reserved boxes (plan 4.5 a): NIP-92 `dim`, else 4:3 images and 16:9 video, aspect-fill. A loaded image never resizes its box, and a cached image size is never used to choose a box. |
 
 Also adopted for the timeline: resolves (profiles, quotes, emoji), not only measurement, are prefetched for rows within a few screens of the viewport; paging prefetch stops while rows are buffered and not yet shown, and an older page is released when the window is loaded from the fastest route or after a deadline, so older rows never trickle into the visible range; no animation for inserts, removals or height changes while scrolling; debug builds keep a jump log per batch (anchor id, offset, content height, reason); the "N new" indicator is pure state (count set at arrival, falling as the user reads up). Its look and the other visuals are proposals the owner reviews before M2b-6c (plan D13).
+
+### Home timeline on real data (M2b-6b part 1)
+
+- **Layout policy on real events (TL-1 a).** A home post's row has a fixed size from its first frame:
+  - fixed in size from the start:
+    - the avatar (40 pt) and the name line (22 pt), which a stored profile later changes in text and colour only;
+    - the repost header and the repost card;
+    - the content-warning cover;
+    - the media boxes: one box from NIP-92 `imeta dim`, else 4:3 for images and 16:9 for video, clamped to 0.75-3 and cropped to fit; several items get a fixed grid;
+    - the link card (72 pt, the URL until previews are fetched) and the quote card (112 pt, the stored note's text clamped to the card, else a placeholder);
+  - the text is measured once, at first layout, clamped to 12 lines, and never changes; the full note opens in its thread (M2b-7);
+  - nothing loads in M2b-6b (no pictures, media or previews), and mobile data mode never changes a reserved size;
+  - all sizes scale with Dynamic Type and are fixed for a given size.
+
+  What can still change a shown row's height:
+  - a Dynamic Type change, re-measured and compensated;
+  - later user-started expands, such as revealing a content warning or showing more text. M2b-6b has none.
+
+  Each of these goes through the declared height change of a batch, so it waits during momentum and keeps the anchor. A batch that updates a row without declaring a height change marks the row stale, and an idle frame measures it again, compensated.
+- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the posts accepted before that batch:
+  - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted in "N new";
+  - a post between accepted posts is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
+  - a post older than every accepted post is appended while the window is open;
+  - the window closes with one fixed-height gap row, with no tap action until UX-3 (M2b-6c). It closes at 500 rows, or at once when the first page from the store (100 posts) was cut.
+- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives.
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too.
+- **Store read.** The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
+
+  | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
+  | --- | --- | --- |
+  | 150 posts per author, 20k other events | 20 ms | about 4 ms |
+  | 1000 per author, 100k others | 122 ms | about 4 ms |
+  | 100k unmatched events newer than the page (worst case for the walk) | 20 ms | 119 ms |
+
+  No index was added and the schema is unchanged; `HomeQueryTests` pins the plan.
+- **Byte comparison.** `EventCoordinate` compares and hashes its identifier by UTF-8 bytes, as `FilterShape` does for tag values, so canonically equivalent strings stay distinct.
+- **Real-data workload in the simulation.**
+  - The world loop runs a seeded plan in virtual time:
+    - fake relays, sessions, the home sync machine and a recording in-memory store;
+    - history on three relays, one reachable only after 2-6 s;
+    - live notes, own deletions, a forged foreign deletion, and kind 0 updates.
+  - The plan has its own derived generator, with fingerprints pinned per seed.
+  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill, and sometimes deletes a post on screen or one that a waiting late insert brings.
+  - Every frame is checked:
+    - the anchor stays within 1 pt;
+    - no height or structure change during momentum except an append below the last row;
+    - R11 holds for late inserts and removals;
+    - no height change that a batch did not declare;
+    - held top inserts apply in one batch when the momentum ends;
+    - after settling, no deleted post is shown.
+  - When the user applies the removal of the anchored row, the next surviving row keeps its position.
+  - Mutants that apply deletions at once, ignore R11, skip compensation, grow a row on a resolve, or apply top inserts during momentum each fail it.
+- **Part 2.** A `gate-local` mode fed from the fake relay pipeline, the Home tab showing this timeline (with the sync status moved to relay diagnostics or a fixed-height banner row), the ingest burst measurement and backpressure decision, and pull-to-refresh running the sync's resume follow in M2b-6b part 2.
 
 ### Assumptions made for M2b
 
@@ -202,7 +255,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch). Done in M2b-5b for the shell: `Sync.follow(lifecycle:)` subscribes, then reads the snapshot, then applies only the changes after it. Done in M2b-5c for the app: the account's sync follows the system lifecycle source through it. The device check
     (background, foreground, a quick switch) stays a manual check for the owner on a device.
   - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay. Done in M2b-5b: `PoolEvent.storeFailed` names the ids of the batch that failed, and the pool reports it in the same output as the events of that batch. The shell passes a failed id as unstored with every request of that output that brought it (two relays, or two ranges, may bring the same event), and no coverage is recorded over it.
-  - M2b-6b: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
+  - M2b-6b part 2: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
   - Optional: a cancellation handler in the test signer (`GatedAuthSigner`), so a hang fails fast instead of at the CI job timeout.
 - M2b-5 (SyncCore):
   - When a range stalls, cancel its outstanding page requests, including those held for AUTH.
@@ -241,9 +294,11 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     walking the rows before it, and a slot's work does not grow with the table or with the cursor's position. The relay records of an unstored kind 5 target need no protection: the
     kind 5 event and its `deletion_target` rows are what stops the target coming back, and the sweep keeps both.
   - M2b-6b: measure the home query (about 300 authors, kinds [1,6], LIMIT 100: the author index plus a temporary B-tree
-    for the ORDER BY) before the first-frame work, and add an index if needed.
+    for the ORDER BY) before the first-frame work, and add an index if needed. Done in M2b-6b: the first page walks the
+    time index instead; no index was needed (see "Home timeline on real data").
   - M2b-5/M2b-6b: `FilterShape` (M2b-5) and `EventCoordinate` (M2b-6b) still compare strings by canonical
-    equivalence; compare bytes like `Filter.matches` and the addressable key.
+    equivalence; compare bytes like `Filter.matches` and the addressable key. Done in M2b-6b: both compare and hash by
+    UTF-8 bytes, with tests on canonically equivalent strings.
   - M2b-5: a stored coverage shape the store cannot decode is reported by `evict`; surface it in relay diagnostics. Done
     in M2b-5b: it is listed as `SyncNote.undecodableCoverageShape` in the sync state, also when the sweep or the read
     back after eviction failed; a relay whose stored coverage cannot be read, at start or in that read back, gets none
@@ -256,9 +311,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - M2b-6a: the soak can fail falsely when the momentum hold defers every height change of a run; make its "growth applied while scrolling" requirement robust to that. Done in M2b-6a: the first frame of every drag also enqueues one growth of a visible row, which applies under the finger.
 - M2b-6c: "N new" falls as the user reads up, built together with the UX-2 unread badge from one count source; until then it resets only on the pill tap (decided 2026-12-08 in M2b-6a).
 - M2b-6c: when the gap row itself is the R6 anchor, the partly visible post above the gap must stay; loads come from the newer side and go above the gap row. Today the post below is held and the post above is pushed off screen (decided 2026-12-08 in M2b-6a).
-- M2b-6b: `TimelineSource` carries real author identities (pubkeys) for the pill avatars and a diagnostics id that is not the synthetic seed; `refresh()` gets a "still refreshing" signal so a real fetch keeps the control spinning; the R11 and hold owner is extracted from the `TimelineStore` extensions so a real source reuses it instead of copying it (decided 2026-12-08 in M2b-6a).
-- M2b-6b: a deletion of a post that is still inside a waiting late insert removes it from that insert's payload instead of being dropped (with real identities, a kind 5 can follow its kind 1 from a slower relay).
-- M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only.
+- M2b-6b: `TimelineSource` carries real author identities (pubkeys) for the pill avatars and a diagnostics id that is not the synthetic seed; `refresh()` gets a "still refreshing" signal so a real fetch keeps the control spinning; the R11 and hold owner is extracted from the `TimelineStore` extensions so a real source reuses it instead of copying it (decided 2026-12-08 in M2b-6a). Done in M2b-6b: `TimelineChangeOwner` holds the held changes, the waiting late changes and "N new" for any source; the pill takes author identities (an author number or a public key); the diagnostics log is named by the source; `isRefreshing` keeps the control spinning while a fetch runs.
+- M2b-6b: a deletion of a post that is still inside a waiting late insert removes it from that insert's payload instead of being dropped (with real identities, a kind 5 can follow its kind 1 from a slower relay). Done in M2b-6b for the home source: a waiting late insert carries one post, and a deletion of it ends the insert; a deletion of a post in a held top insert leaves the post out.
+- M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only. Done in M2b-6b for the home source: every tick, a waiting insert is placed below the shown row right above where its order puts it; gap loads on real data come with UX-3 (M2b-6c).
 - Gate tooling, before the M2b-6b gate (adopted: owner approval 2026-12-08; done in the gate tooling change): a late UIKit pan begin becomes a capped inconclusive interaction, at most one per `gate-local` run. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run if more than one occurs. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed. Implemented as the judge's `latePanBegin` inconclusive (`LatePanBegin`), repeated like other inconclusive interactions. The conditions show that nothing in the app changed and that frames were on time between touch-down and pan begin; they do not show that UIKit was the cause. As implemented: no store batch at all, content-only resolves included, from the commit before the touch-down through the pan's sample; that commit is the frame right before the first sample, on time; the pan began at most 15 frames (250 ms at 60 Hz) after the finger passed the pan hysteresis, and longer stays a failure; the content follows in at least 3 finger-down samples after the pan's sample; the phase has no other failure and no other inconclusive reason. The strict checker re-derives these from the dumps of every attempt of the candidate run and of every attempt the probe tests' reports state as a late pan begin (a stated one that cannot be re-derived fails the run), and fails a late pan begin that does not qualify; the gate summary prints "Late pan begins (inconclusive, max 1): N" with the seed, step, attempt and pan delay in frames of each.
 
 ### Outside design note (checked 2026-12-08)
