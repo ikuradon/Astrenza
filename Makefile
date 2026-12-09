@@ -58,9 +58,17 @@ test: test-package test-app
 
 # A Release build of the app holds no symbol of the debug timeline harness (the world loop, the fake relays, the
 # throwaway-key test signer; decision 0002, M2b-6b). Builds Release, then reads the binary.
+# The Release app holds nothing of the debug timeline harness. The platform follows DESTINATION (a simulator, or a device
+# such as DESTINATION='generic/platform=iOS'). The bundle and the app target's build directory are removed first, so a
+# build that puts them elsewhere fails the check instead of passing a stale artifact.
+RELEASE_PLATFORM = $(if $(findstring Simulator,$(DESTINATION)),iphonesimulator,iphoneos)
+RELEASE_APP = $(DERIVED_DATA)/Build/Products/Release-$(RELEASE_PLATFORM)/Astrenza.app
+RELEASE_APP_BUILD = $(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Release-$(RELEASE_PLATFORM)/Astrenza.build
+
 check-release-symbols:
+	rm -rf '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
 	$(XCODEBUILD) -configuration Release build
-	python3 scripts/check_release_symbols.py '$(DERIVED_DATA)/Build/Products/Release-iphonesimulator/Astrenza.app/Astrenza'
+	python3 scripts/check_release_symbols.py '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
 
 # UI tests drive one simulator and read the app's container afterwards, so tests run serially.
 test-app:
