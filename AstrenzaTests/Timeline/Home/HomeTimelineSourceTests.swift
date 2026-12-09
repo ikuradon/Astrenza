@@ -152,11 +152,14 @@ struct HomeTimelineSourceTests {
     let newer = [Fix.event(bob, 300), Fix.event(alice, 200)]
     source.receive(newer)
     recorder.tick(source)
+    #expect(source.newPostsCount == 2)
     source.receive([Fix.deletion(bob, 500, of: [newer[0].id])])
     recorder.tick(source)
+    #expect(source.newPostsCount == 1)
     hold.decelerating = false
     recorder.tick(source)
     #expect(source.rowIDs == ids([newer[1], Fix.event(alice, 100)]))
+    #expect(source.newPostsCount == 1)
   }
 
   @Test func aProfileIsAContentOnlyResolve() {

@@ -280,6 +280,11 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
     newPostsCount += count
   }
 
+  /// Counted posts that will never be shown (deleted while their top insert was held).
+  func uncountNewPosts(_ count: Int) {
+    newPostsCount = max(0, newPostsCount - count)
+  }
+
   /// Authors of posts just inserted above all others, newest first: they go before the ones noted earlier; each
   /// author once, at most `TimelinePendingPill.maximumAvatars`.
   func noteNewPostAuthors(_ authors: [TimelineAuthorIdentity]) {

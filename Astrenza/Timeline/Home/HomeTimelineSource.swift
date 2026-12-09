@@ -169,6 +169,9 @@ final class HomeTimelineSource: TimelineSource {
     var resolved = Set<EventID>()
     var removedAtOnce: [HomeLateChange] = []
     for update in pending {
+      // A held top post a deletion removed is never shown: it no longer counts as new.
+      let held = Set(changes.held.flatMap(\.work.ids))
+      changes.uncountNewPosts(update.removed.filter(held.contains).count)
       top += queueTop(update.top, now: now)
       for id in update.late { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
       for id in update.removed where indexByID[Self.rowID(id)] != nil {
