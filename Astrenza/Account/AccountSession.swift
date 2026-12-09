@@ -72,7 +72,7 @@ final class AccountSession {
     settings = new
     if restart {
       await restartSync()
-    } else if let lastPath {
+    } else if let lastPath, lastPath.available {
       await sync.setMobileData(mobileData(for: lastPath))
     }
   }
@@ -100,11 +100,14 @@ final class AccountSession {
     await startHomeIfReady()
   }
 
+  /// Mobile data mode is set before the path, so a path that comes back on a metered link never plans with the normal
+  /// budget first. An unavailable path says nothing about the link, so the last decision stays (R7).
   private func apply(_ path: NetworkPathStatus, to target: any AccountSync) async {
     guard target === sync, !stopped else { return }
     lastPath = path
+    if path.available { await target.setMobileData(mobileData(for: path)) }
+    guard target === sync, !stopped else { return }
     await target.setNetworkPath(path)
-    await target.setMobileData(mobileData(for: path))
   }
 
   private func startHomeIfReady() async {

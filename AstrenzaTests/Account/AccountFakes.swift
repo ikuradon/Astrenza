@@ -11,6 +11,8 @@ actor FakeSync: AccountSync {
   private(set) var calls: [String] = []
   private(set) var mobileData: [Bool] = []
   private(set) var paths: [NetworkPathStatus] = []
+  /// Mobile data and path calls in the order they came.
+  private(set) var linkCalls: [String] = []
   private var state = SyncState()
   private var subscribers: [AsyncStream<SyncState>.Continuation] = []
 
@@ -18,8 +20,15 @@ actor FakeSync: AccountSync {
   func startHome() { calls.append("startHome") }
   func resume() { calls.append("resume") }
   func stop() { calls.append("stop") }
-  func setNetworkPath(_ status: NetworkPathStatus) { paths.append(status) }
-  func setMobileData(_ on: Bool) { mobileData.append(on) }
+  func setNetworkPath(_ status: NetworkPathStatus) {
+    paths.append(status)
+    linkCalls.append("path \(status.available ? "up" : "down")")
+  }
+
+  func setMobileData(_ on: Bool) {
+    mobileData.append(on)
+    linkCalls.append("mobile data \(on)")
+  }
 
   func states() -> AsyncStream<SyncState> {
     let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
