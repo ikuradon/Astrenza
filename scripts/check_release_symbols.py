@@ -23,7 +23,9 @@ It fails closed (exit 2, never a pass) when the artifact cannot be inspected in 
   file, a library or a loadable bundle is not an app), or that the scan did not inspect;
 - a Mach-O file whose architectures `lipo -archs` cannot list or that do not match its header's slice count, an
   architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or `otool`;
-- a build directory without a non-empty link file list.
+- a missing build directory, one that is a symbolic link, or one that holds a symbolic link (to a file or a directory),
+  anything other than regular files and directories, or a directory or an entry it cannot read, since a link file
+  list there could escape the walk; a `*.LinkFileList` that is not a regular file; no non-empty link file list.
 
 Run with `make check-release-symbols`.
 """
@@ -114,43 +116,60 @@ def main_executable(bundle):
     return os.path.join(bundle, name)
 
 
-def walk_bundle(bundle):
-    """(every file of the bundle, findings in the names of its files, directories and symbolic links).
+def walk_tree(root, what):
+    """[(path, name, mode)] of every file and directory under `root`, read with `lstat`.
 
-    A symbolic link (to a file or a directory) or a special file is a `CheckError`, raised after the walk; its path is
-    in the message, so a module name in it shows there.
+    `root` must be a directory, not a symbolic link. A symbolic link (to a file or a directory) or a special file under
+    it is a `CheckError`, raised after the walk with every such path in the message, so a module name in one shows
+    there; a directory or an entry that cannot be read is a `CheckError` at once. Nothing is skipped.
     """
-    if os.path.islink(bundle):
-        raise CheckError(f"{bundle}: the app bundle is a symbolic link")
-    if not os.path.isdir(bundle):
-        raise CheckError(f"{bundle}: no app bundle")
+    if os.path.islink(root):
+        raise CheckError(f"{root}: the {what} is a symbolic link")
+    if not os.path.isdir(root):
+        raise CheckError(f"{root}: no {what}")
 
     def walk_error(error):
         raise CheckError(f"{error.filename}: cannot read ({error.strerror})")
 
-    files, findings, unreadable = [], [], []
-    for directory, subdirectories, names in os.walk(bundle, onerror=walk_error):
+    entries, unreadable = [], []
+    for directory, subdirectories, names in os.walk(root, onerror=walk_error):
         for name in subdirectories + names:
             path = os.path.join(directory, name)
-            relative = os.path.relpath(path, bundle)
-            findings += [f"{relative}: path: {module}" for module in byte_findings(os.fsencode(name))]
-            mode = os.lstat(path).st_mode
-            if stat.S_ISLNK(mode):
-                unreadable.append(f"{path}: a symbolic link in the app bundle ({os.readlink(path)})")
-            elif stat.S_ISREG(mode):
-                files.append(path)
-            elif not stat.S_ISDIR(mode):
-                unreadable.append(f"{path}: not a regular file or directory")
+            try:
+                mode = os.lstat(path).st_mode
+                if stat.S_ISLNK(mode):
+                    unreadable.append(f"{path}: a symbolic link in the {what} ({os.readlink(path)})")
+                elif stat.S_ISREG(mode) or stat.S_ISDIR(mode):
+                    entries.append((path, name, mode))
+                else:
+                    unreadable.append(f"{path}: not a regular file or directory")
+            except OSError as error:
+                raise CheckError(f"{path}: cannot read ({error.strerror})") from error
     if unreadable:
         raise CheckError("; ".join(sorted(unreadable)))
+    return entries
+
+
+def walk_bundle(bundle):
+    """(every file of the bundle, findings in the names of its files and directories); see `walk_tree`."""
+    files, findings = [], []
+    for path, name, mode in walk_tree(bundle, "app bundle"):
+        relative = os.path.relpath(path, bundle)
+        findings += [f"{relative}: path: {module}" for module in byte_findings(os.fsencode(name))]
+        if stat.S_ISREG(mode):
+            files.append(path)
     return sorted(files), sorted(findings)
 
 
 def link_file_lists(build_directory):
-    """Every `*.LinkFileList` under the app target's build directory."""
+    """Every `*.LinkFileList` under the app target's build directory; see `walk_tree`. One that is not a regular file
+    is a `CheckError`."""
     lists = []
-    for directory, _, names in os.walk(build_directory):
-        lists += [os.path.join(directory, name) for name in names if name.endswith(".LinkFileList")]
+    for path, name, mode in walk_tree(build_directory, "build directory"):
+        if name.endswith(".LinkFileList"):
+            if not stat.S_ISREG(mode):
+                raise CheckError(f"{path}: not a regular file")
+            lists.append(path)
     return sorted(lists)
 
 
@@ -213,15 +232,11 @@ def inspect_bundle(bundle):
 
 def inspect_link_inputs(build_directory):
     """(findings, number of link file lists) for the app target's build directory."""
-    if not os.path.isdir(build_directory):
-        raise CheckError(f"{build_directory}: no build directory")
     lists = link_file_lists(build_directory)
     if not lists:
         raise CheckError(f"{build_directory}: no link file list")
     findings = []
     for path in lists:
-        if not os.path.isfile(path) or os.path.islink(path):
-            raise CheckError(f"{path}: not a regular file")
         with open(path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
         if not text.strip():
@@ -235,8 +250,8 @@ def main(argv):
     if len(argv) != 3:
         print("usage: check_release_symbols.py <app bundle> <app target build directory>", file=sys.stderr)
         return 2
-    # A trailing slash would make a symbolic link to the bundle look like a directory.
-    bundle, build_directory = os.path.normpath(argv[1]), argv[2]
+    # A trailing slash would make a symbolic link to the bundle or the build directory look like a directory.
+    bundle, build_directory = os.path.normpath(argv[1]), os.path.normpath(argv[2])
     try:
         findings, machos = inspect_bundle(bundle)
         link_findings, lists = inspect_link_inputs(build_directory)

@@ -397,6 +397,73 @@ class ArtifactTests(unittest.TestCase):
         self.artifact.write_link_list("")
         self.assertFailsClosed(self.artifact.check(), "empty link file list")
 
+    def unreadable(self, path):
+        """Makes a directory unreadable for this test (restored for the cleanup)."""
+        if os.geteuid() == 0:
+            self.skipTest("root reads every directory")
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, 0o755)
+
+    def harness_link_list(self, directory):
+        """A second link file list in `directory` that names a harness object."""
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, "Astrenza.LinkFileList")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("/build/Astrenza.o\n/build/NostrTestSupport.build/Objects-normal/arm64/TestSigner.o\n")
+        return path
+
+    def test_a_harness_object_in_a_second_link_file_list_fails(self):
+        # The control for the two cases below: the same list in a regular directory is read.
+        self.harness_link_list(os.path.join(self.artifact.build, "Objects-normal", "x86_64"))
+        status, error = self.artifact.check()
+        self.assertEqual(status, 1)
+        self.assertIn("NostrTestSupport.build/Objects-normal/arm64/TestSigner.o", error)
+
+    def test_a_link_file_list_in_a_symlinked_directory_fails_closed(self):
+        # `os.walk` does not enter a symbolic link to a directory, so a list behind one would go unread.
+        outside = os.path.join(os.path.dirname(self.artifact.build), "outside-objects")
+        self.harness_link_list(outside)
+        os.symlink(outside, os.path.join(self.artifact.build, "Objects-linked"))
+        self.assertFailsClosed(self.artifact.check(), "Astrenza.build/Objects-linked: a symbolic link in the build "
+                                                      "directory")
+
+    def test_a_link_file_list_in_an_unreadable_directory_fails_closed(self):
+        directory = os.path.join(self.artifact.build, "Objects-normal", "x86_64")
+        self.harness_link_list(directory)
+        self.unreadable(directory)
+        self.assertFailsClosed(self.artifact.check(), "Objects-normal/x86_64: cannot read")
+
+    def test_any_symbolic_link_or_special_file_in_the_build_directory_fails_closed(self):
+        for relative, make, reason in [
+            ("Astrenza.LinkFileList", lambda path: os.symlink(self.artifact.link_list, path), "a symbolic link"),
+            ("Dangling.LinkFileList", lambda path: os.symlink(path + "-missing", path), "a symbolic link"),
+            ("Script-1.sh", lambda path: os.symlink(self.artifact.link_list, path), "a symbolic link"),
+            ("pipe", os.mkfifo, "not a regular file or directory"),
+            ("Pipe.LinkFileList", os.mkfifo, "not a regular file or directory"),
+        ]:
+            path = os.path.join(self.artifact.build, relative)
+            make(path)
+            status, error = self.artifact.check()
+            self.assertEqual(status, 2, relative)
+            self.assertIn(f"Astrenza.build/{relative}: {reason}", error, relative)
+            os.remove(path)
+        self.assertEqual(self.artifact.check()[0], 0)
+
+    def test_a_link_file_list_that_is_a_directory_fails_closed(self):
+        os.makedirs(os.path.join(self.artifact.build, "Folder.LinkFileList"))
+        self.assertFailsClosed(self.artifact.check(), "Folder.LinkFileList: not a regular file")
+
+    def test_a_build_directory_that_is_a_symbolic_link_fails_closed(self):
+        link = self.artifact.build + "-link"
+        os.symlink(self.artifact.build, link)
+        for path in [link, link + "/"]:
+            self.assertFailsClosed(self.artifact.check(build=path), "the build directory is a symbolic link")
+
+    def test_an_unreadable_bundle_directory_fails_closed(self):
+        directory = os.path.dirname(self.artifact.write("Frameworks/Helper.framework/Helper", MACHO))
+        self.unreadable(directory)
+        self.assertFailsClosed(self.artifact.check(), "Frameworks/Helper.framework: cannot read")
+
     def test_a_missing_build_directory_fails_closed(self):
         status, error = self.artifact.check(build=self.artifact.build + "-missing")
         self.assertEqual(status, 2)
