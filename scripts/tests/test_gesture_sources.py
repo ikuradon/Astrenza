@@ -16,14 +16,19 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 APP = os.path.join(ROOT, "Astrenza")
 PROBE = os.path.join("Astrenza", "Timeline", "Probe") + os.sep
 
-# UIKit gesture recognizers, failure requirements, interactions, and SwiftUI gestures.
+# UIKit gesture recognizers, failure requirements, interactions, and SwiftUI gestures; and views that bring
+# recognizers of their own: text selection, a nested SwiftUI scroll view, the video player and the text view.
 FORBIDDEN = re.compile(
     r"GestureRecognizer|require\(toFail|shouldRequireFailure|shouldBeRequiredToFail|"
     r"shouldRecognizeSimultaneously|addInteraction|UIContextMenuInteraction|UIDragInteraction|"
     r"UIDropInteraction|\.gesture\(|\.simultaneousGesture\(|\.highPriorityGesture\(|"
     r"\bon(Tap|LongPress|LongTouch)Gesture\b|\b(Tap|LongPress|Drag|Magnify|Rotate|Spatial(Tap)?)Gesture\b|"
-    r"\.contextMenu\b|\.swipeActions\b|\.onDrag\b|\.draggable\b|\.dropDestination\b|\.onDrop\b"
+    r"\.contextMenu\b|\.swipeActions\b|\.onDrag\b|\.draggable\b|\.dropDestination\b|\.onDrop\b|"
+    r"\.textSelection\(|\bScrollView\s*[({]|\bVideoPlayer\b|\bUITextView\b"
 )
+# The naive negative-control list is itself a SwiftUI scroll view (the list, not a scroll view nested in a row).
+LIST_VIEWS = {os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.swift")}
+LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
 
 
 def swift_sources():
@@ -43,8 +48,11 @@ def findings(sources):
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
                 code = line.split("//", 1)[0]
-                if FORBIDDEN.search(code):
-                    found.append((relative, number, line.strip()))
+                if not FORBIDDEN.search(code):
+                    continue
+                if relative in LIST_VIEWS and not FORBIDDEN.search(LIST_VIEW_ONLY.sub("", code)):
+                    continue
+                found.append((relative, number, line.strip()))
     return found
 
 
@@ -74,6 +82,11 @@ class GestureSourceTests(unittest.TestCase):
             "row.simultaneousGesture(TapGesture())",
             "row.contextMenu { }",
             "row.swipeActions { }",
+            "Text(note).textSelection(.enabled)",
+            "ScrollView(.horizontal) { cards }",
+            "ScrollView { cards }",
+            "VideoPlayer(player: player)",
+            "let view = UITextView()",
         ]
         with tempfile.TemporaryDirectory() as directory:
             sources = []
@@ -86,6 +99,21 @@ class GestureSourceTests(unittest.TestCase):
             self.assertEqual([line for _, _, line in found], samples)
             probe = [(os.path.join("Astrenza", "Timeline", "Probe", "0.swift"), sources[0][1])]
             self.assertEqual(findings(probe), [])
+
+    def test_only_the_list_view_may_be_a_scroll_view(self):
+        """The negative-control list is a SwiftUI scroll view; anything else in it is still caught, and a scroll view
+        anywhere else is caught. `UIScrollView` (the list's own type) and a name in a string are not uses."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "list.swift")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write('ScrollView {\n  row.onTapGesture { }\n}\nlet name = "SwiftUI ScrollView"\n')
+                handle.write("extension UIScrollView: Source {}\n")
+            list_view = next(iter(LIST_VIEWS))
+            self.assertEqual([line for _, _, line in findings([(list_view, path)])], ["row.onTapGesture { }"])
+            other = os.path.join("Astrenza", "Timeline", "Row", "list.swift")
+            self.assertEqual(
+                [line for _, _, line in findings([(other, path)])], ["ScrollView {", "row.onTapGesture { }"]
+            )
 
 
 if __name__ == "__main__":
