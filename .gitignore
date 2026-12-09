@@ -21,3 +21,6 @@ xcuserdata/
 .swiftpm/xcode/package.xcworkspace/xcuserdata/
 Packages/*/.swiftpm/
 Package.resolved.orig
+
+# Local signing settings (your development team); see Config/Local.xcconfig.example
+Config/Local.xcconfig

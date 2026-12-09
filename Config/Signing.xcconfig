@@ -1,0 +1,12 @@
+// Code signing for the app and its test bundles, read by every target through the project's build configurations.
+//
+// Xcode signs device builds automatically with the development team from Config/Local.xcconfig. That file is not in
+// the repository: copy Config/Local.xcconfig.example to Config/Local.xcconfig and put your own team in it. Without it,
+// simulator builds still work and a device build asks for a team.
+//
+// The make targets and CI turn signing off on the xcodebuild command line (CODE_SIGNING_ALLOWED=NO), so they need no
+// team.
+
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"
