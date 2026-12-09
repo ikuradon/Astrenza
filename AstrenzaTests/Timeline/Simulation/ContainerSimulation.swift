@@ -39,6 +39,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// A late change of the scenario's late exercise did not end as rule R11 requires: one off screen did not
     /// apply in the frame it arrived, or one on screen did not wait to the end of its phase.
     case lateChangeMisjudged
+    /// A measured row's laid-out height changed in a frame whose batches announced no height change for it (a
+    /// resolve that broke the layout policy, corrected later; the home workload checks it).
+    case undeclaredHeightChange
   }
 
   let frame: Int
@@ -93,6 +96,14 @@ final class ContainerSimulation {
 
   private var pin: Pin?
   private var checking = false
+  /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
+  /// removal but a gap row's by default; the home source says which of its inserts were late.
+  var isLateInsert: (TimelineRowID) -> Bool = { $0.rawValue.hasPrefix("l") }
+  var isLateRemoval: (TimelineRowID) -> Bool = { !$0.rawValue.hasPrefix("gap") }
+  /// An older page appended below the last row may apply during a momentum (decision 0002 "Hold": not held).
+  var allowsAppendsWhileDecelerating = false
+  /// Checks `undeclaredHeightChange` in every frame.
+  var checksUndeclaredHeightChanges = false
 
   /// A fresh store for `seed` and a controller in a new window, laid out once.
   /// `restoring`: given to the store before the controller exists (relaunch restore). `eventCount`: a shorter
@@ -198,8 +209,9 @@ final class ContainerSimulation {
     frame += 1
     time += Self.frameDuration
     let coasting = momentum.isCoasting
-    let heights = coasting ? measuredHeights() : [:]
+    let heights = coasting || checksUndeclaredHeightChanges ? measuredHeights() : [:]
     frameBatches.removeAll()
+    let rowsBefore = (ids: controller.ids, heights: controller.layout.heights)
     before()
     if scroll != 0 {
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
@@ -211,12 +223,13 @@ final class ContainerSimulation {
     window.layoutIfNeeded()
     activateVisibleRows()
     let scripted = frameBatches.reduce(0) { $0 + Double($1.scrollDelta) }
-    checkAnchor(expectedMotion: -Double(scroll) - scripted)
+    checkAnchor(expectedMotion: -Double(scroll) - scripted, rowsBefore: rowsBefore)
     if checking { checkCellsAtLayoutFrames() }
     if coasting {
       checkHeldHeights(heights)
       checkNoStructureChange()
     }
+    if checksUndeclaredHeightChanges { checkDeclaredHeights(heights) }
     if !userAction { checkLateChangesOffScreen(geometry) }
   }
 
@@ -232,50 +245,6 @@ final class ContainerSimulation {
     for indexPath in collectionView.indexPathsForVisibleItems.sorted() where indexPath.item < controller.ids.count {
       store.activate(controller.ids[indexPath.item])
     }
-  }
-
-  // MARK: Geometry
-
-  /// The visible region in window coordinates (the list's own frame, as the app's probe sees it); its top is the
-  /// ruler. Not inset by the refresh control's inset (added to the content inset while it refreshes).
-  var viewport: CGRect {
-    collectionView.convert(collectionView.bounds.inset(by: controller.barInsets), to: window)
-  }
-
-  /// Laid-out cells in window coordinates.
-  func rowFrames() -> [RowFrame] {
-    let collectionView = collectionView
-    return collectionView.indexPathsForVisibleItems.sorted().compactMap { indexPath in
-      guard indexPath.item < controller.ids.count, let cell = collectionView.cellForItem(at: indexPath) else {
-        return nil
-      }
-      let frame = collectionView.convert(cell.frame, to: window)
-      return RowFrame(rowID: controller.ids[indexPath.item], minY: Double(frame.minY), height: Double(frame.height))
-    }
-  }
-
-  /// Rows that overlap the viewport by more than the visibility tolerance.
-  func visibleRows() -> [RowFrame] {
-    let viewport = viewport
-    let tolerance = ProbeViewport.visibilityTolerance
-    return rowFrames().filter {
-      min($0.minY + $0.height, Double(viewport.maxY)) - max($0.minY, Double(viewport.minY)) > tolerance
-    }
-  }
-
-  /// The probe's top anchor in the laid-out geometry and its offset from the ruler.
-  func topAnchor() -> (frame: RowFrame, offset: Double)? {
-    AnchorPicker.topAnchor(rows: visibleRows(), rulerY: Double(viewport.minY), bottomY: Double(viewport.maxY))
-  }
-
-  /// Laid-out heights of every measured row.
-  func measuredHeights() -> [TimelineRowID: CGFloat] {
-    guard let cache = controller.heightCache, controller.layout.count == controller.ids.count else { return [:] }
-    var heights: [TimelineRowID: CGFloat] = [:]
-    for (index, id) in controller.ids.enumerated() where cache.isMeasured(id) {
-      heights[id] = controller.layout.heights[index]
-    }
-    return heights
   }
 
   // MARK: Checks
@@ -310,11 +279,15 @@ final class ContainerSimulation {
   /// Floating point noise of content coordinates far down the list.
   static let geometryNoise: CGFloat = 1e-6
 
-  private func checkAnchor(expectedMotion: Double) {
+  private func checkAnchor(expectedMotion: Double, rowsBefore: RowsBefore) {
     guard checking else { return }
     guard var current = pin else {
       repin()
       return
+    }
+    if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
+      // The container holds the survivor where it was before this frame.
+      current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {
@@ -358,7 +331,9 @@ final class ContainerSimulation {
 
   /// No batch of a decelerating frame inserted or removed rows.
   private func checkNoStructureChange() {
-    let changed = frameBatches.filter { !$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty }
+    let changed = frameBatches.filter {
+      (!$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty) && !(allowsAppendsWhileDecelerating && Self.onlyAppends($0))
+    }
     guard !changed.isEmpty else { return }
     let detail = changed.map { "+\($0.insertedIDs.count) -\($0.removedIDs.map(\.rawValue))" }
     record(.structureChangedWhileDecelerating, detail.joined(separator: ", ") + "; \(state())")

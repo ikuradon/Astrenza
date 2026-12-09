@@ -54,6 +54,14 @@ import SyncCore
       runDeferred()
     }
 
+    /// Events another part of the app looked up and stored (a profile lookup, M2b-R): verified and written to the store
+    /// as the app writes them, outside every sync request.
+    public mutating func storeLookedUp(_ events: [Event]) {
+      let verified = events.compactMap(VerifiedEvent.init(verifying:))
+      if verified.count != events.count { records.violations.append("an unverifiable looked-up event") }
+      storing { _ = try $0.insert(verified, from: nil) }
+    }
+
     /// The coverage of the plan's relays as the store holds it.
     public func storedCoverage() throws -> CoverageSnapshot {
       let relays = sync?.plan.relays ?? []

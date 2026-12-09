@@ -5,12 +5,12 @@ import UIKit
 
 extension ContainerSimulation {
   /// Rule R11, judged from the geometry before this frame's batches (after the user's motion): every late insert
-  /// (a row of the synthetic source's `l` stream) landed at a boundary outside the collection view's bounds, and
-  /// every late removal (a removed row other than a gap row) was outside them.
+  /// (`isLateInsert`: a row of the synthetic source's `l` stream, or one the home source inserted late) landed at a
+  /// boundary outside the collection view's bounds, and every late removal (`isLateRemoval`) was outside them.
   func checkLateChangesOffScreen(_ geometry: LayoutSnapshot) {
     var onScreen: [String] = []
     for batch in frameBatches {
-      let late = Set(batch.insertedIDs.filter { $0.rawValue.hasPrefix("l") })
+      let late = Set(batch.insertedIDs.filter(isLateInsert))
       for (index, id) in batch.rowIDs.enumerated() where late.contains(id) {
         guard index > 0 else {
           // Above the first row: the content's top.
@@ -23,7 +23,7 @@ extension ContainerSimulation {
           onScreen.append("insert below \(above.rawValue) at \(Self.format(Double(frame.maxY - geometry.bounds.minY)))")
         }
       }
-      for id in batch.removedIDs where !id.rawValue.hasPrefix("gap") {
+      for id in batch.removedIDs where isLateRemoval(id) {
         guard let frame = geometry.frame(of: id) else { continue }
         if frame.maxY > geometry.bounds.minY && frame.minY < geometry.bounds.maxY {
           onScreen.append("removal of \(id.rawValue) at \(Self.format(Double(frame.minY - geometry.bounds.minY)))")

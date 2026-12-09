@@ -45,8 +45,17 @@ final class HomeTimelineSource: TimelineSource {
 
   static let gapRowID = TimelineRowID("gap-end")
 
-  init(authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap) {
+  /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
+  @ObservationIgnored let mutant: HomeTimelineMutant?
+  /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
+  @ObservationIgnored private(set) var lateInsertedIDs: Set<TimelineRowID> = []
+
+  init(
+    authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
+    mutant: HomeTimelineMutant? = nil
+  ) {
     self.diagnosticsName = diagnosticsName
+    self.mutant = mutant
     materializer = HomeMaterializer(authors: authors, rowCap: rowCap)
     currentTime = CACurrentMediaTime()
   }
@@ -155,11 +164,16 @@ final class HomeTimelineSource: TimelineSource {
     var appended: [EventID] = []
     var appendsGap = false
     var resolved = Set<EventID>()
+    var removedAtOnce: [HomeLateChange] = []
     for update in pending {
       top += queueTop(update.top, now: now)
       for id in update.late { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
       for id in update.removed where indexByID[Self.rowID(id)] != nil {
-        changes.waitLate(.remove(Self.rowID(id)), request: nil, time: now)
+        if mutant == .deletionsAtOnce {
+          removedAtOnce.append(.remove(Self.rowID(id)))
+        } else {
+          changes.waitLate(.remove(Self.rowID(id)), request: nil, time: now)
+        }
       }
       appended += update.appended
       appendsGap = appendsGap || update.appendsGap
@@ -167,9 +181,10 @@ final class HomeTimelineSource: TimelineSource {
     }
     pending.removeAll()
     retargetWaitingInserts(now: now)
-    let late = changes.releaseLateChanges(
-      now: now, hold: growthHold, structurePending: !top.isEmpty || changes.holdsStructure
-    ) { indexByID[$0] != nil }
+    let late =
+      changes.releaseLateChanges(
+        now: now, hold: growthHold, structurePending: !top.isEmpty || changes.holdsStructure
+      ) { indexByID[$0] != nil } + removedAtOnce.map { ($0, nil) }
     guard !top.isEmpty || !late.isEmpty || !appended.isEmpty || appendsGap || !resolved.isEmpty else { return }
     var builder = HomeBatchBuilder()
     for id in resolved.sorted() { resolve(id, &builder) }
@@ -234,6 +249,7 @@ final class HomeTimelineSource: TimelineSource {
     let rowID = Self.rowID(id)
     guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }
     model.resolve(.post(post))
+    if mutant == .resolveGrowsRow { model.update { $0.extraHeight += Double(TimelineLayoutPolicy.nameLineHeight) } }
     builder.updated.insert(rowID)
   }
 
@@ -256,6 +272,7 @@ final class HomeTimelineSource: TimelineSource {
         return
       }
       insert(post, at: landingIndex(post.order, from: start), &builder)
+      lateInsertedIDs.insert(Self.rowID(id))
     case .remove(let rowID):
       guard let index = indexByID[rowID] else { return }
       changes.retargetLateInserts(below: rowID, to: index > 0 ? rows[index - 1].id : nil)
@@ -298,6 +315,14 @@ private struct HomeBatchBuilder {
   var inserted: [TimelineRowID] = []
   var removed: [TimelineRowID] = []
   var updated: Set<TimelineRowID> = []
+}
+
+/// A deliberate break of the home timeline's rules, which the real-data workload must catch.
+enum HomeTimelineMutant: String, Sendable {
+  /// A deletion removes a shown post at once, ignoring R11 and the momentum hold.
+  case deletionsAtOnce
+  /// A profile resolve grows its row by a name line, announced as content-only (the layout policy broken).
+  case resolveGrowsRow
 }
 
 /// A top insert the list holds during a momentum: the posts it brings, shown in order when it is released.

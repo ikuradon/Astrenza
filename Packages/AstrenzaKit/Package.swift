@@ -123,7 +123,14 @@ var targets: [Target] = [
     // throwaway-key signer, for the real-data timeline workload in the app's simulation and its local gate. Debug
     // only: the app references it only under `#if DEBUG`, and a Release build must hold none of its symbols
     // (`make check-release-symbols`).
-    .target(name: "DebugTimelineWorld", dependencies: ["RelayWorld", "FakeRelay", "NostrTestSupport"]),
+    .target(
+      name: "DebugTimelineWorld",
+      dependencies: [
+        "RelayWorld", "FakeRelay", "NostrTestSupport", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "SyncCore",
+      ]),
+    .testTarget(
+      name: "DebugTimelineWorldTests",
+      dependencies: ["DebugTimelineWorld", "HomeTimeline", "NostrKit", "StoreCore", "AstrenzaCore"]),
   ]
 #endif
 
