@@ -61,8 +61,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0x769E_E781_4AFF_B037, 0xF7A5_6766_4E61_DE85, 0xDAAE_CC6F_6EBD_2D1F, 0xABC0_3061_2BF8_9E7F, 0x4E69_4E68_2D05_48A6,
-    0x4F13_2A8F_3E41_E257,
+    0x4C17_7E22_5552_DBC3, 0xCE9D_5C0A_5AE4_BBEB, 0x290A_11F8_2724_6CDA, 0x289A_3A73_4B3A_05E0, 0x3C7D_48C3_B986_864F,
+    0xCC67_5AAC_B2CC_FE29,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {
@@ -80,6 +80,17 @@ struct HomeWorldTests {
     #expect(produced.lateAfterStart > 0, "seed \(seed): no late insert after the start")
     #expect(produced.removed > 0, "seed \(seed): no deletion")
     #expect(produced.resolved > 0, "seed \(seed): no resolve")
+    #expect(produced.appended > 0, "seed \(seed): no older page appended")
+    let plan = HomeWorldPlan(seed: seed)
+    let posts = plan.history.values.flatMap { $0 }
+    #expect(posts.filter { $0.kind == 6 }.count >= 2, "seed \(seed): fewer than two reposts")
+    #expect(posts.contains { $0.tags.contains { $0.name == "q" } }, "seed \(seed): no quote")
+    // The stranger's note is stored only after its repost was accepted, and resolves it.
+    let late = plan.timeline.compactMap { timed -> Event? in
+      if case .storeTarget(let event) = timed.action { return event }
+      return nil
+    }
+    #expect(late.count == 1, "seed \(seed): no repost target stored late")
     // The deletion by another author removes nothing.
     let target = HomeWorldPlan(seed: seed).history[HomeWorldPlan.relays[0]]?.first {
       $0.pubkey == HomeWorldPlan.authors[1].publicKey

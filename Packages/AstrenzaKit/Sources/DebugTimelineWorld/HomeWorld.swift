@@ -64,6 +64,8 @@ import SyncCore
       case publish(Event, relays: [RelayURL])
       /// The app stores a looked-up profile.
       case storeProfile(Event)
+      /// A note reaches the store from a lookup (a repost's target that was not stored when the repost arrived).
+      case storeTarget(Event)
       /// The relay becomes reachable.
       case reachable(RelayURL)
     }
@@ -75,6 +77,8 @@ import SyncCore
     }
 
     public static let authors = (0..<9).map { TestSigner(label: "home-world-author-\($0)") }
+    /// An author nobody here follows: the target of a repost, looked up and stored only later.
+    public static let stranger = TestSigner(label: "home-world-stranger")
     public static let relays = ["wss://home-a.example", "wss://home-b.example", "wss://home-c.example"].map(
       RelayURL.init)
     /// The relay of each author (by index into `relays`).
@@ -94,13 +98,18 @@ import SyncCore
       self.seed = seed
       var random = SeededRandom(seed: seed).fork(0x6B_6B)
       var history: [RelayURL: [Event]] = [:]
-      var posts: [[Event]] = Array(repeating: [], count: Self.authors.count)
-      for (index, author) in Self.authors.enumerated() {
-        for step in 0..<12 {
-          let createdAt = World.epoch - 60 - Int64(step) * 600 - random.int64(in: 0...540)
-          let event = Self.post(author, createdAt: createdAt, at: (index, step), others: posts, &random)
-          posts[index].append(event)
-          history[Self.relays[Self.relayOfAuthor[index]], default: []].append(event)
+      let posts = Self.historyPosts(&random)
+      for (index, authorPosts) in posts.enumerated() {
+        history[Self.relays[Self.relayOfAuthor[index]], default: []] += authorPosts
+      }
+      // Older posts on relays B and C, older than the first page: an older page appended below the last row.
+      for index in 4..<Self.authors.count {
+        for step in 0..<2 {
+          let createdAt = World.epoch - 7_300 - Int64(step) * 900 - random.int64(in: 0...600)
+          let note = Self.authors[index].sign(
+            createdAt: createdAt, kind: 1,
+            content: Self.text(lines: Int(random.int64(in: 1...6)), label: "older \(index)-\(step)", &random))
+          history[Self.relays[Self.relayOfAuthor[index]], default: []].append(note)
         }
       }
       self.history = history
@@ -118,6 +127,42 @@ import SyncCore
       self.timeline = timeline.sorted { ($0.at, "\($0.action)") < ($1.at, "\($1.action)") }
     }
 
+    /// Twelve history posts per author over the last two hours. The notes are drawn first; then the quotes and reposts
+    /// take their targets from every other author's notes.
+    private static func historyPosts(_ random: inout SeededRandom) -> [[Event]] {
+      var rolls: [[(createdAt: Int64, roll: Int64)]] = []
+      for _ in authors {
+        rolls.append(
+          (0..<12).map { step in
+            (World.epoch - 60 - Int64(step) * 600 - random.int64(in: 0...540), random.int64(in: 0...99))
+          })
+      }
+      var posts: [[Event?]] = rolls.map { $0.map { _ in nil } }
+      var notes: [Event] = []
+      for (index, author) in authors.enumerated() {
+        for (step, drawn) in rolls[index].enumerated() where !(drawn.roll < 10 || (40..<45).contains(drawn.roll)) {
+          let note = post(author, createdAt: drawn.createdAt, roll: drawn.roll, at: (index, step), &random)
+          posts[index][step] = note
+          notes.append(note)
+        }
+      }
+      for (index, author) in authors.enumerated() {
+        let others = notes.filter { $0.pubkey != author.publicKey }
+        for (step, drawn) in rolls[index].enumerated() where posts[index][step] == nil {
+          let target = others[Int(random.int64(in: 0...Int64(others.count - 1)))]
+          posts[index][step] =
+            drawn.roll < 10
+            ? author.sign(
+              createdAt: drawn.createdAt, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]],
+              content: "")
+            : author.sign(
+              createdAt: drawn.createdAt, kind: 1, tags: [["q", target.id.hex]],
+              content: text(lines: Int(random.int64(in: 1...4)), label: "\(index)-\(step) quote", &random))
+        }
+      }
+      return posts.map { $0.compactMap { $0 } }
+    }
+
     private static func addLive(_ timeline: inout [Timed], posts: [[Event]], _ random: inout SeededRandom) {
       for number in 0..<Int(random.int64(in: 8...14)) {
         let index = Int(random.int64(in: 0...Int64(authors.count - 1)))
@@ -127,14 +172,18 @@ import SyncCore
           content: text(lines: Int(random.int64(in: 1...4)), label: "live \(number)", &random))
         timeline.append(Timed(at: at, action: .publish(note, relays: [relays[relayOfAuthor[index]]])))
       }
+      var deleted: [(author: Int, note: Event)] = []
       for number in 0..<Int(random.int64(in: 3...5)) {
         let index = Int(random.int64(in: 0...Int64(authors.count - 1)))
-        let target = posts[index][Int(random.int64(in: 0...5))]
+        // Never an author's first post: author 1's is the forged deletion's target and must stay.
+        let target = posts[index][Int(random.int64(in: 1...6))]
         let at = random.int64(in: 3_000...(duration - 5_000))
         let deletion = authors[index].sign(
           createdAt: World.epoch + at / 1000 + 2, kind: 5, tags: [["e", target.id.hex]], content: "deleted \(number)")
         timeline.append(Timed(at: at, action: .publish(deletion, relays: [relays[relayOfAuthor[index]]])))
+        deleted.append((index, target))
       }
+      addLiveReposts(&timeline, deleted: deleted, &random)
       // A deletion by someone else than the post's author: it must change nothing.
       let foreign = posts[1][0]
       let at = random.int64(in: 3_000...(duration - 5_000))
@@ -149,19 +198,36 @@ import SyncCore
       }
     }
 
-    /// One history post: mostly notes of one to eight lines, some with media, a link, a quote or a content warning,
-    /// and some reposts of an earlier post of another author.
+    /// Live reposts: one of a stranger's note that is stored only seconds later (its card resolves on a shown row), and
+    /// one of a note its author deletes (the card shows the deletion, before or after the repost arrives).
+    private static func addLiveReposts(
+      _ timeline: inout [Timed], deleted: [(author: Int, note: Event)], _ random: inout SeededRandom
+    ) {
+      let at = random.int64(in: 8_000...(duration - 15_000))
+      let target = stranger.sign(
+        createdAt: World.epoch + at / 1000 - 30, kind: 1,
+        content: text(lines: Int(random.int64(in: 1...4)), label: "stranger", &random))
+      let reposter = Int(random.int64(in: 0...Int64(authors.count - 1)))
+      let repost = authors[reposter].sign(
+        createdAt: World.epoch + at / 1000 + 1, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]],
+        content: "")
+      timeline.append(Timed(at: at, action: .publish(repost, relays: [relays[relayOfAuthor[reposter]]])))
+      timeline.append(Timed(at: at + random.int64(in: 2_000...6_000), action: .storeTarget(target)))
+      guard let first = deleted.first else { return }
+      let other = (first.author + 1) % authors.count
+      let atDeleted = random.int64(in: 3_000...(duration - 5_000))
+      let ofDeleted = authors[other].sign(
+        createdAt: World.epoch + atDeleted / 1000 + 1, kind: 6,
+        tags: [["e", first.note.id.hex], ["p", first.note.pubkey.hex]], content: "")
+      timeline.append(Timed(at: atDeleted, action: .publish(ofDeleted, relays: [relays[relayOfAuthor[other]]])))
+    }
+
+    /// One history note: mostly one to eight lines, some with media, a link or a content warning.
     private static func post(
-      _ author: TestSigner, createdAt: Int64, at position: (author: Int, step: Int), others: [[Event]],
+      _ author: TestSigner, createdAt: Int64, roll: Int64, at position: (author: Int, step: Int),
       _ random: inout SeededRandom
     ) -> Event {
       let (index, step) = position
-      let roll = random.int64(in: 0...99)
-      let other = (index + 1) % authors.count
-      if roll < 10, let target = others[other].first {
-        return author.sign(
-          createdAt: createdAt, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
-      }
       var content = text(lines: Int(random.int64(in: 1...8)), label: "\(index)-\(step)", &random)
       var tags: [Tag] = []
       switch roll {
@@ -175,8 +241,6 @@ import SyncCore
         content += "\nhttps://media.example.com/\(index)-\(step).mp4"
       case 32..<40:
         content += " https://example.com/article/\(index)-\(step)"
-      case 40..<45:
-        if let quoted = others[other].first { tags.append(["q", quoted.id.hex]) }
       case 45..<50:
         tags.append(["content-warning", "spoiler"])
       default:
@@ -205,6 +269,7 @@ import SyncCore
         switch timed.action {
         case .publish(let event, let relays): text += "\(timed.at) publish \(event.id.hex) \(relays.map(\.string))\n"
         case .storeProfile(let event): text += "\(timed.at) profile \(event.id.hex)\n"
+        case .storeTarget(let event): text += "\(timed.at) target \(event.id.hex)\n"
         case .reachable(let relay): text += "\(timed.at) reachable \(relay.string)\n"
         }
       }
@@ -272,7 +337,7 @@ import SyncCore
         world.run(until: Instant(milliseconds: timed.at))
         switch timed.action {
         case .publish(let event, let relays): for relay in relays { world.relayPublishes(event, on: relay) }
-        case .storeProfile(let event): world.storeLookedUp([event])
+        case .storeProfile(let event), .storeTarget(let event): world.storeLookedUp([event])
         case .reachable(let relay): world.setUnreachable(false, relay: relay)
         }
       }

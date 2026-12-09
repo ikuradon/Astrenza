@@ -23,6 +23,7 @@ struct HomeWorkloadTests {
       let tally = workload.tally
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
       #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
+      #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
       totals.lateWaited += tally.lateWaited
@@ -39,6 +40,7 @@ struct HomeWorkloadTests {
     MutantCase(home: .boundsFollowDeletions, expected: .lateChangeOnScreen),
     MutantCase(container: .uncompensated, expected: .anchorMoved),
     MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
+    MutantCase(home: .repostCardGrows, expected: .undeclaredHeightChange),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
   ])

@@ -87,6 +87,13 @@ final class HomeWorkloadSimulation {
     frames(30)
     newestRemovalExercise()
     while worldTime < HomeWorldPlan.duration {
+      // One pill tap per seed at least, past the middle of the plan, once something waits or is new.
+      if tally.pillTaps == 0, worldTime > HomeWorldPlan.duration / 2,
+        source.waitingLateCount > 0 || source.newPostsCount > 0
+      {
+        tapPill()
+        continue
+      }
       switch motion.int64(in: 0...9) {
       case 0...2: read()
       case 3...5: drag()
@@ -102,6 +109,14 @@ final class HomeWorkloadSimulation {
     let deleted = source.rowIDs.filter { $0 != HomeTimelineSource.gapRowID && source.post($0) == nil }
     if !deleted.isEmpty {
       sim.record(.workloadMissing, "\(deleted.count) deleted posts still shown")
+    }
+    // Every post the materializer accepted and kept is shown, in its order: no live post was removed or lost.
+    let shown = source.rowIDs.filter { $0 != HomeTimelineSource.gapRowID }
+    let accepted = source.materializer.order.map { HomeTimelineSource.rowID($0.id) }
+    if shown != accepted {
+      sim.record(
+        .workloadMissing,
+        "\(accepted.count) accepted posts, \(shown.count) shown, \(Set(accepted).subtracting(shown).count) missing")
     }
     for problem in world.violations {
       worldViolations.append(
@@ -276,11 +291,13 @@ final class HomeWorkloadSimulation {
     tally.late += late
     tally.removed += batch.removedIDs.count
     tally.resolved += batch.updatedIDs.count
-    if ContainerSimulation.onlyAppends(batch) {
-      tally.appended += batch.insertedIDs.count
-    } else {
-      tally.top += batch.insertedIDs.count - late
-    }
+    // Appended: below every row the batch kept (not the gap row); the first batch fills an empty list.
+    let inserted = Set(batch.insertedIDs)
+    let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
+    let appended =
+      batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter { $0 != HomeTimelineSource.gapRowID }.count
+    tally.appended += appended
+    tally.top += batch.insertedIDs.filter { $0 != HomeTimelineSource.gapRowID }.count - late - appended
   }
 
   /// The line the test prints per seed (compared between runs like the synthetic workload's lines).

@@ -251,6 +251,11 @@ final class HomeTimelineSource: TimelineSource {
   private func resolve(_ id: EventID, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
     guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }
+    if mutant == .repostCardGrows, case .post(let shown) = model.content, case .repost(_, _, nil) = shown.body,
+      case .repost(_, _, .some) = post.body
+    {
+      model.update { $0.extraHeight += 40 }
+    }
     model.resolve(.post(post))
     if mutant == .resolveGrowsRow { model.update { $0.extraHeight += Double(TimelineLayoutPolicy.nameLineHeight) } }
     builder.updated.insert(rowID)
@@ -329,6 +334,8 @@ enum HomeTimelineMutant: String, Sendable {
   /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
   /// insert or an append and moves shown rows.
   case boundsFollowDeletions
+  /// A repost's card grows by 40 pt when its note resolves, announced as content-only (the layout policy broken).
+  case repostCardGrows
 }
 
 /// A top insert the list holds during a momentum: the posts it brings, shown in order when it is released.
