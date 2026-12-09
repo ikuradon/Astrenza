@@ -228,6 +228,47 @@ struct HomeMaterializerTests {
     }
     #expect(shown.text == "target")
   }
+
+  /// Scenario E: a note its author deleted never stays readable inside a repost card, whether the deletion comes
+  /// after the card shows it, before the note is stored, or before a new repost of it. The card keeps its size (a
+  /// content-only resolve). A deletion by anyone else changes nothing.
+  @Test func aDeletedNoteIsNotReadableInARepostCard() {
+    var home = materializer()
+    let target = note(stranger, 100, "the stored note")
+    let shared = repost(alice, 200, of: target)
+    _ = home.start([target, shared], cut: false)
+    #expect(home.ingest([deletion(alice, 300, of: [target.id])]).resolved.isEmpty)
+    #expect(card(home, shared)?.text == "the stored note")
+    let update = home.ingest([deletion(stranger, 300, of: [target.id])])
+    #expect(update.resolved == [shared.id])
+    #expect(update.removed.isEmpty)
+    #expect(card(home, shared)?.isDeleted == true)
+    #expect(card(home, shared)?.text == "")
+    // A new repost of the deleted note shows it deleted.
+    let again = repost(bob, 400, of: target)
+    _ = home.ingest([again])
+    #expect(card(home, again)?.isDeleted == true)
+  }
+
+  @Test func aDeletionStoredBeforeTheRepostedNoteKeepsItsTextOut() {
+    var home = materializer()
+    let target = note(stranger, 100, "the stored note")
+    let shared = repost(alice, 200, of: target)
+    _ = home.start([deletion(stranger, 150, of: [target.id]), shared], cut: false)
+    #expect(card(home, shared) == nil)
+    _ = home.ingest([target])
+    #expect(card(home, shared)?.isDeleted == true)
+    #expect(card(home, shared)?.text == "")
+    // Also when the note, the deletion and the repost come together (a cold start).
+    var cold = materializer()
+    _ = cold.start([target, deletion(stranger, 150, of: [target.id]), shared], cut: false)
+    #expect(card(cold, shared)?.isDeleted == true)
+  }
+
+  private func card(_ home: HomeMaterializer, _ repost: Event) -> HomeRepostedNote? {
+    guard case .repost(_, _, let note)? = home.post(repost.id)?.body else { return nil }
+    return note
+  }
 }
 
 struct HomePostTests {

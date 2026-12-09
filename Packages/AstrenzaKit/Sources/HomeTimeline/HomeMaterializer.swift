@@ -103,7 +103,7 @@ public struct HomeMaterializer: Sendable {
   public mutating func ingest(_ events: [Event]) -> HomeUpdate {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
-    for event in events where event.kind == 5 { applyDeletion(event, &update) }
+    for event in events where event.kind == 5 { applyDeletion(event, &update, &resolved) }
     for event in events where event.kind == 0 { applyProfile(event, &resolved) }
     let wanted = Set(events.lazy.filter { $0.kind == 6 }.compactMap { Repost(event: $0)?.target?.id })
     for event in events where event.kind == 1 && (wanted.contains(event.id) || waitingTargets[event.id] != nil) {
@@ -192,14 +192,33 @@ public struct HomeMaterializer: Sendable {
 
   // MARK: Deletions
 
-  private mutating func applyDeletion(_ event: Event, _ update: inout HomeUpdate) {
+  private mutating func applyDeletion(_ event: Event, _ update: inout HomeUpdate, _ resolved: inout Set<EventID>) {
     for tag in event.tags where tag.name == "e" {
       guard let id = tag.value.flatMap(EventID.init(hex:)) else { continue }
       deletions[id, default: []].insert(event.pubkey)
+      deleteTarget(id, by: event.pubkey, &resolved)
       guard let post = posts[id], post.author == event.pubkey, !removed.contains(id) else { continue }
       removed.insert(id)
       if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
       update.removed.append(id)
+    }
+  }
+
+  /// A stored note that reposts show, deleted by its author: the cards of every repost of it show that instead of
+  /// the text (a content-only resolve: the card keeps its height).
+  private mutating func deleteTarget(_ id: EventID, by author: PublicKey, _ resolved: inout Set<EventID>) {
+    guard let note = targets[id], note.author == author, !note.isDeleted else { return }
+    let deleted = HomeRepostedNote.deleted(by: author, profile: note.profile)
+    targets[id] = deleted
+    let shown = withProfile(deleted)
+    let reposts = posts.compactMap { postID, post -> (EventID, PublicKey?)? in
+      guard !removed.contains(postID), case .repost(let target, let targetAuthor, .some) = post.body, target == id
+      else { return nil }
+      return (postID, targetAuthor)
+    }
+    for (postID, targetAuthor) in reposts {
+      posts[postID]?.body = .repost(target: id, targetAuthor: targetAuthor, note: shown)
+      resolved.insert(postID)
     }
   }
 
@@ -228,7 +247,9 @@ public struct HomeMaterializer: Sendable {
   /// A stored note that reposts show (accepted ones waiting for it, or ones in the same ingest).
   private mutating func applyTarget(_ event: Event, _ resolved: inout Set<EventID>) {
     guard targets[event.id] == nil else { return }
-    targets[event.id] = HomeRepostedNote(author: event.pubkey, text: HomeText(event: event).text)
+    targets[event.id] =
+      deletions[event.id]?.contains(event.pubkey) == true
+      ? .deleted(by: event.pubkey) : HomeRepostedNote(author: event.pubkey, text: HomeText(event: event).text)
     guard let note = targets[event.id], let waiting = waitingTargets.removeValue(forKey: event.id) else { return }
     for id in waiting {
       guard case .repost(let target, let targetAuthor, nil)? = posts[id]?.body else { continue }

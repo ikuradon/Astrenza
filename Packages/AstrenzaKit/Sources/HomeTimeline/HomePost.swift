@@ -53,13 +53,22 @@ public struct HomeMedia: Hashable, Sendable {
 /// content (it carries no checked signature).
 public struct HomeRepostedNote: Hashable, Sendable {
   public let author: PublicKey
+  /// The note's text; empty once its author deleted it.
   public let text: String
   public var profile: HomeProfile?
+  /// Its author deleted the note (NIP-09): the card keeps its size and shows that, never the text.
+  public let isDeleted: Bool
 
-  public init(author: PublicKey, text: String, profile: HomeProfile? = nil) {
+  public init(author: PublicKey, text: String, profile: HomeProfile? = nil, isDeleted: Bool = false) {
     self.author = author
-    self.text = text
+    self.text = isDeleted ? "" : text
     self.profile = profile
+    self.isDeleted = isDeleted
+  }
+
+  /// The card of a note its author deleted.
+  public static func deleted(by author: PublicKey, profile: HomeProfile? = nil) -> Self {
+    Self(author: author, text: "", profile: profile, isDeleted: true)
   }
 }
 

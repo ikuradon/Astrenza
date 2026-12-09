@@ -82,7 +82,8 @@ private struct HomePostBody: View {
         HomeNoteCard(
           title: note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) }
             ?? targetAuthor.map(HomeKeyLabel.short),
-          text: note?.text, placeholder: "Reposted note")
+          text: note?.isDeleted == true ? nil : note?.text,
+          placeholder: note?.isDeleted == true ? "Deleted note" : "Reposted note")
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)
