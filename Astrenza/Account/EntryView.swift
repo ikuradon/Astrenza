@@ -87,7 +87,7 @@ struct AccountPreview: View {
 
   /// Only an HTTPS avatar on a public host is loaded, by the rule the NIP-05 lookup uses: a profile must not point the
   /// device at the local network. The host is checked as written, so a percent escape in it is refused too.
-  static func avatarURL(_ text: String) -> URL? {
+  nonisolated static func avatarURL(_ text: String) -> URL? {
     guard let url = URL(string: text), url.scheme?.lowercased() == "https",
       let host = url.host(percentEncoded: true), RouteDiscovery.isPublicHost(host)
     else { return nil }
