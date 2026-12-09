@@ -2,246 +2,250 @@ import NostrCrypto
 import NostrKit
 import RelayCore
 
-/// How a fake relay behaves. Everything off by default: a plain NIP-01 relay that answers every REQ in full.
-public struct FakeRelayConfig: Hashable, Sendable {
-  public var url: RelayURL
-  /// Advertised in `information` and enforced: a REQ over it is closed with `tooManyText`.
-  public var maxSubscriptions: Int?
-  /// Advertised in `information` and enforced (a value below 1 is advertised but means no limit).
-  public var maxLimit: Int?
-  /// Advertised in `information` and enforced (below 1: no limit): a longer message is answered with a NOTICE and otherwise ignored.
-  public var maxMessageLength: Int?
-  /// Returns at most this many events per filter without saying so, whatever `limit` asks for.
-  public var silentCap: Int?
-  /// Events per filter when the filter has no `limit`.
-  public var defaultLimit = 500
-  /// Sends NIP-67 hints: `finish` when every filter got all it matched, `more` otherwise.
-  public var sendsHints = false
-  public var authRequiredForReads = false
-  public var authRequiredForWrites = false
-  /// Sends an AUTH challenge as soon as a connection opens.
-  public var challengeOnConnect = false
-  /// Every this-many-th REQ is closed with `rate-limited` and `rateLimitParams`.
-  public var rateLimitEvery: Int?
-  public var rateLimitParams: String?
-  /// Sends an unrelated NOTICE after every this-many client messages.
-  public var unrelatedNoticeEvery: Int?
-  /// Message types answered with a NOTICE for an unknown message (for example `COUNT`).
-  public var unknownMessageTypes: Set<String> = []
-  /// Closes every REQ with this reason.
-  public var refuseAllReason: String?
-  /// Opens REQs but never answers them.
-  public var neverAnswer = false
-  /// Drops the connection after this many client messages (per connection).
-  public var dropAfterMessages: Int?
-  public var dropCloseCode = 1006
-  public var tooManyText = "error: too many subscriptions"
-  /// Events that reach the relay just before it answers its n-th REQ (counted from 1 over the relay's life): an event
-  /// published by someone else, or delivered late, between two pages.
-  public var lateEvents: [Int: [Event]] = [:]
+// Debug builds only (decision 0002, M2b-6b): the app links this module through its debug harness, and a Release build
+// must hold none of it, so a Release build compiles it empty.
+#if DEBUG
+  /// How a fake relay behaves. Everything off by default: a plain NIP-01 relay that answers every REQ in full.
+  public struct FakeRelayConfig: Hashable, Sendable {
+    public var url: RelayURL
+    /// Advertised in `information` and enforced: a REQ over it is closed with `tooManyText`.
+    public var maxSubscriptions: Int?
+    /// Advertised in `information` and enforced (a value below 1 is advertised but means no limit).
+    public var maxLimit: Int?
+    /// Advertised in `information` and enforced (below 1: no limit): a longer message is answered with a NOTICE and otherwise ignored.
+    public var maxMessageLength: Int?
+    /// Returns at most this many events per filter without saying so, whatever `limit` asks for.
+    public var silentCap: Int?
+    /// Events per filter when the filter has no `limit`.
+    public var defaultLimit = 500
+    /// Sends NIP-67 hints: `finish` when every filter got all it matched, `more` otherwise.
+    public var sendsHints = false
+    public var authRequiredForReads = false
+    public var authRequiredForWrites = false
+    /// Sends an AUTH challenge as soon as a connection opens.
+    public var challengeOnConnect = false
+    /// Every this-many-th REQ is closed with `rate-limited` and `rateLimitParams`.
+    public var rateLimitEvery: Int?
+    public var rateLimitParams: String?
+    /// Sends an unrelated NOTICE after every this-many client messages.
+    public var unrelatedNoticeEvery: Int?
+    /// Message types answered with a NOTICE for an unknown message (for example `COUNT`).
+    public var unknownMessageTypes: Set<String> = []
+    /// Closes every REQ with this reason.
+    public var refuseAllReason: String?
+    /// Opens REQs but never answers them.
+    public var neverAnswer = false
+    /// Drops the connection after this many client messages (per connection).
+    public var dropAfterMessages: Int?
+    public var dropCloseCode = 1006
+    public var tooManyText = "error: too many subscriptions"
+    /// Events that reach the relay just before it answers its n-th REQ (counted from 1 over the relay's life): an event
+    /// published by someone else, or delivered late, between two pages.
+    public var lateEvents: [Int: [Event]] = [:]
 
-  public init(url: RelayURL) {
-    self.url = url
-  }
+    public init(url: RelayURL) {
+      self.url = url
+    }
 
-  public var information: RelayInformation {
-    RelayInformation(maxSubscriptions: maxSubscriptions, maxLimit: maxLimit, maxMessageLength: maxMessageLength)
-  }
-}
-
-/// What a fake relay does with one client message: messages to send back, in order, and whether it then drops the
-/// connection (with a close code).
-public struct FakeRelayOutput: Hashable, Sendable {
-  public var messages: [RelayMessage] = []
-  public var closeCode: Int?
-
-  public init(messages: [RelayMessage] = [], closeCode: Int? = nil) {
-    self.messages = messages
-    self.closeCode = closeCode
-  }
-}
-
-/// An in-memory NIP-01 relay over NostrKit filter matching, with NIP-42 AUTH, NIP-45 COUNT, NIP-67 hints and the faults
-/// decision 0002 names (pure test support; no I/O). One connection at a time.
-public struct FakeRelay: Hashable, Sendable {
-  public var config: FakeRelayConfig
-  public private(set) var events: [Event] = []
-  public private(set) var connected = false
-  public private(set) var subscriptions: [String: [Filter]] = [:]
-  public private(set) var challenge: String?
-  public private(set) var authenticated: Set<PublicKey> = []
-  /// Every AUTH event received, valid or not.
-  public private(set) var authEventsReceived: [Event] = []
-  /// AUTH events that arrived before this relay refused anything with `auth-required` on their connection.
-  public private(set) var unpromptedAuths = 0
-  /// The most subscriptions open at once, and REQs that would have gone over `maxSubscriptions`.
-  public private(set) var peakSubscriptions = 0
-  public private(set) var overLimitREQs = 0
-  public private(set) var reqCount = 0
-  private var refusedForAuth = false
-  private var challengeSent = false
-  private var connectionNumber = 0
-  private var messagesOnConnection = 0
-  private var messagesTotal = 0
-
-  public init(config: FakeRelayConfig, events: [Event] = []) {
-    self.config = config
-    self.events = events
-  }
-
-  /// Stores events without sending them anywhere (the relay's history).
-  public mutating func store(_ new: [Event]) {
-    events += new.filter { event in !events.contains { $0.id == event.id } }
-  }
-
-  public mutating func connect() -> [RelayMessage] {
-    connected = true
-    connectionNumber += 1
-    messagesOnConnection = 0
-    subscriptions = [:]
-    authenticated = []
-    refusedForAuth = false
-    challenge = "challenge-\(config.url.string.utf8.count)-\(connectionNumber)"
-    challengeSent = config.challengeOnConnect
-    return config.challengeOnConnect ? [.auth(challenge: challenge ?? "")] : []
-  }
-
-  public mutating func disconnect() {
-    connected = false
-    subscriptions = [:]
-  }
-
-  /// A new event from elsewhere: stored and sent to every live subscription it matches.
-  public mutating func publish(_ event: Event) -> [RelayMessage] {
-    guard !events.contains(where: { $0.id == event.id }) else { return [] }
-    events.append(event)
-    return subscriptions.keys.sorted().compactMap { id in
-      subscriptions[id]?.contains { $0.matches(event) } == true ? .event(subscriptionID: id, event: event) : nil
+    public var information: RelayInformation {
+      RelayInformation(maxSubscriptions: maxSubscriptions, maxLimit: maxLimit, maxMessageLength: maxMessageLength)
     }
   }
 
-  public mutating func receive(_ message: ClientMessage) -> FakeRelayOutput {
-    guard connected else { return FakeRelayOutput() }
-    messagesOnConnection += 1
-    messagesTotal += 1
-    if let limit = config.dropAfterMessages, messagesOnConnection > limit {
-      disconnect()
-      return FakeRelayOutput(closeCode: config.dropCloseCode)
-    }
-    var output = FakeRelayOutput()
-    if let maxLength = config.maxMessageLength, maxLength > 0, ((try? message.encoded().count) ?? 0) > maxLength {
-      output.messages = [.notice("error: message too large")]
-    } else if config.unknownMessageTypes.contains(message.type) {
-      output.messages = [.notice("ERROR: unknown message type \(message.type)")]
-    } else {
-      output.messages = answer(message)
-    }
-    if let every = config.unrelatedNoticeEvery, messagesTotal % every == 0 {
-      output.messages.append(.notice("synthetic notice \(messagesTotal): nothing to do with you"))
-    }
-    return output
-  }
+  /// What a fake relay does with one client message: messages to send back, in order, and whether it then drops the
+  /// connection (with a close code).
+  public struct FakeRelayOutput: Hashable, Sendable {
+    public var messages: [RelayMessage] = []
+    public var closeCode: Int?
 
-  private mutating func answer(_ message: ClientMessage) -> [RelayMessage] {
-    switch message {
-    case .req(let id, let filters): return req(id, filters)
-    case .close(let id):
-      subscriptions[id] = nil
-      return []
-    case .event(let event): return write(event)
-    case .auth(let event): return auth(event)
-    case .count(let id, let filters): return count(id, filters)
-    case .negOpen(let id, _, _), .negMsg(let id, _), .negClose(let id):
-      return [.negErr(subscriptionID: id, reason: RelayReason("blocked: NIP-77 is not supported here"))]
+    public init(messages: [RelayMessage] = [], closeCode: Int? = nil) {
+      self.messages = messages
+      self.closeCode = closeCode
     }
   }
 
-  private mutating func req(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
-    reqCount += 1
-    if let late = config.lateEvents[reqCount] { store(late) }
-    if let reason = config.refuseAllReason { return [.closed(subscriptionID: id, reason: RelayReason(reason))] }
-    if let every = config.rateLimitEvery, reqCount % every == 0 {
-      return [
-        .closed(subscriptionID: id, reason: RelayReason("rate-limited: slow down", params: config.rateLimitParams))
-      ]
-    }
-    let replacing = subscriptions[id] != nil
-    if let max = config.maxSubscriptions, !replacing, subscriptions.count >= max {
-      overLimitREQs += 1
-      return [.closed(subscriptionID: id, reason: RelayReason(config.tooManyText))]
-    }
-    if config.authRequiredForReads, authenticated.isEmpty {
-      refusedForAuth = true
-      return challengeOnce() + [.closed(subscriptionID: id, reason: RelayReason("auth-required: sign in to read"))]
-    }
-    subscriptions[id] = filters
-    peakSubscriptions = max(peakSubscriptions, subscriptions.count)
-    if config.neverAnswer { return [] }
-    let (matched, complete) = stored(matching: filters)
-    let hints: [EOSEHint]? = config.sendsHints ? [complete ? .finish : .more] : nil
-    return matched.map { .event(subscriptionID: id, event: $0) } + [.eose(subscriptionID: id, hints: hints)]
-  }
+  /// An in-memory NIP-01 relay over NostrKit filter matching, with NIP-42 AUTH, NIP-45 COUNT, NIP-67 hints and the faults
+  /// decision 0002 names (pure test support; no I/O). One connection at a time.
+  public struct FakeRelay: Hashable, Sendable {
+    public var config: FakeRelayConfig
+    public private(set) var events: [Event] = []
+    public private(set) var connected = false
+    public private(set) var subscriptions: [String: [Filter]] = [:]
+    public private(set) var challenge: String?
+    public private(set) var authenticated: Set<PublicKey> = []
+    /// Every AUTH event received, valid or not.
+    public private(set) var authEventsReceived: [Event] = []
+    /// AUTH events that arrived before this relay refused anything with `auth-required` on their connection.
+    public private(set) var unpromptedAuths = 0
+    /// The most subscriptions open at once, and REQs that would have gone over `maxSubscriptions`.
+    public private(set) var peakSubscriptions = 0
+    public private(set) var overLimitREQs = 0
+    public private(set) var reqCount = 0
+    private var refusedForAuth = false
+    private var challengeSent = false
+    private var connectionNumber = 0
+    private var messagesOnConnection = 0
+    private var messagesTotal = 0
 
-  /// Stored events for the filters, newest first (ties by lower id first, NIP-01), each filter limited by its `limit`, the
-  /// relay's `max_limit` and the silent cap; and whether every filter got everything it matched.
-  public func stored(matching filters: [Filter]) -> ([Event], Bool) {
-    var chosen: [EventID: Event] = [:]
-    var complete = true
-    for filter in filters {
-      let matching = events.filter(filter.matches).sorted(by: Event.listedBefore)
-      var count = filter.limit ?? config.defaultLimit
-      if let maxLimit = config.maxLimit, maxLimit > 0 { count = min(count, maxLimit) }
-      if let cap = config.silentCap { count = min(count, cap) }
-      if matching.count > count { complete = false }
-      for event in matching.prefix(count) { chosen[event.id] = event }
+    public init(config: FakeRelayConfig, events: [Event] = []) {
+      self.config = config
+      self.events = events
     }
-    let ordered = chosen.values.sorted(by: Event.listedBefore)
-    return (ordered, complete)
-  }
 
-  private mutating func write(_ event: Event) -> [RelayMessage] {
-    if config.authRequiredForWrites, authenticated.isEmpty {
-      refusedForAuth = true
-      return challengeOnce()
-        + [.ok(eventID: event.id, accepted: false, reason: RelayReason("auth-required: sign in to write"))]
+    /// Stores events without sending them anywhere (the relay's history).
+    public mutating func store(_ new: [Event]) {
+      events += new.filter { event in !events.contains { $0.id == event.id } }
     }
-    guard event.verify().isValid else {
-      return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: bad signature"))]
-    }
-    let duplicate = events.contains { $0.id == event.id }
-    let fanOut = publish(event)
-    return [.ok(eventID: event.id, accepted: true, reason: RelayReason(duplicate ? "duplicate: have it" : ""))]
-      + fanOut
-  }
 
-  /// A relay that did not challenge on connect sends its challenge with the first refusal.
-  private mutating func challengeOnce() -> [RelayMessage] {
-    guard !challengeSent else { return [] }
-    challengeSent = true
-    return [.auth(challenge: challenge ?? "")]
-  }
+    public mutating func connect() -> [RelayMessage] {
+      connected = true
+      connectionNumber += 1
+      messagesOnConnection = 0
+      subscriptions = [:]
+      authenticated = []
+      refusedForAuth = false
+      challenge = "challenge-\(config.url.string.utf8.count)-\(connectionNumber)"
+      challengeSent = config.challengeOnConnect
+      return config.challengeOnConnect ? [.auth(challenge: challenge ?? "")] : []
+    }
 
-  private mutating func auth(_ event: Event) -> [RelayMessage] {
-    authEventsReceived.append(event)
-    if !refusedForAuth { unpromptedAuths += 1 }
-    let tag = { (name: String) in event.tags.first { $0.name == name }?.value }
-    guard event.kind == AuthTemplate.kind, event.verify().isValid else {
-      return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: not a valid AUTH event"))]
+    public mutating func disconnect() {
+      connected = false
+      subscriptions = [:]
     }
-    guard let challenge, tag("challenge") == challenge, tag("relay") == config.url.string else {
-      return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: wrong challenge or relay"))]
-    }
-    authenticated.insert(event.pubkey)
-    return [.ok(eventID: event.id, accepted: true, reason: RelayReason(""))]
-  }
 
-  private mutating func count(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
-    let dmKinds: Set<Int> = [4, 1059]
-    // Like relays that refuse COUNT filters that could match DMs, also without kinds.
-    if filters.contains(where: { $0.kinds.map { !dmKinds.isDisjoint(with: $0) } ?? true }) {
-      return [.closed(subscriptionID: id, reason: RelayReason("blocked: COUNT may not match DM kinds"))]
+    /// A new event from elsewhere: stored and sent to every live subscription it matches.
+    public mutating func publish(_ event: Event) -> [RelayMessage] {
+      guard !events.contains(where: { $0.id == event.id }) else { return [] }
+      events.append(event)
+      return subscriptions.keys.sorted().compactMap { id in
+        subscriptions[id]?.contains { $0.matches(event) } == true ? .event(subscriptionID: id, event: event) : nil
+      }
     }
-    let matching = Set(events.filter { event in filters.contains { $0.matches(event) } }.map(\.id))
-    return [.count(subscriptionID: id, result: CountResult(count: matching.count))]
+
+    public mutating func receive(_ message: ClientMessage) -> FakeRelayOutput {
+      guard connected else { return FakeRelayOutput() }
+      messagesOnConnection += 1
+      messagesTotal += 1
+      if let limit = config.dropAfterMessages, messagesOnConnection > limit {
+        disconnect()
+        return FakeRelayOutput(closeCode: config.dropCloseCode)
+      }
+      var output = FakeRelayOutput()
+      if let maxLength = config.maxMessageLength, maxLength > 0, ((try? message.encoded().count) ?? 0) > maxLength {
+        output.messages = [.notice("error: message too large")]
+      } else if config.unknownMessageTypes.contains(message.type) {
+        output.messages = [.notice("ERROR: unknown message type \(message.type)")]
+      } else {
+        output.messages = answer(message)
+      }
+      if let every = config.unrelatedNoticeEvery, messagesTotal % every == 0 {
+        output.messages.append(.notice("synthetic notice \(messagesTotal): nothing to do with you"))
+      }
+      return output
+    }
+
+    private mutating func answer(_ message: ClientMessage) -> [RelayMessage] {
+      switch message {
+      case .req(let id, let filters): return req(id, filters)
+      case .close(let id):
+        subscriptions[id] = nil
+        return []
+      case .event(let event): return write(event)
+      case .auth(let event): return auth(event)
+      case .count(let id, let filters): return count(id, filters)
+      case .negOpen(let id, _, _), .negMsg(let id, _), .negClose(let id):
+        return [.negErr(subscriptionID: id, reason: RelayReason("blocked: NIP-77 is not supported here"))]
+      }
+    }
+
+    private mutating func req(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
+      reqCount += 1
+      if let late = config.lateEvents[reqCount] { store(late) }
+      if let reason = config.refuseAllReason { return [.closed(subscriptionID: id, reason: RelayReason(reason))] }
+      if let every = config.rateLimitEvery, reqCount % every == 0 {
+        return [
+          .closed(subscriptionID: id, reason: RelayReason("rate-limited: slow down", params: config.rateLimitParams))
+        ]
+      }
+      let replacing = subscriptions[id] != nil
+      if let max = config.maxSubscriptions, !replacing, subscriptions.count >= max {
+        overLimitREQs += 1
+        return [.closed(subscriptionID: id, reason: RelayReason(config.tooManyText))]
+      }
+      if config.authRequiredForReads, authenticated.isEmpty {
+        refusedForAuth = true
+        return challengeOnce() + [.closed(subscriptionID: id, reason: RelayReason("auth-required: sign in to read"))]
+      }
+      subscriptions[id] = filters
+      peakSubscriptions = max(peakSubscriptions, subscriptions.count)
+      if config.neverAnswer { return [] }
+      let (matched, complete) = stored(matching: filters)
+      let hints: [EOSEHint]? = config.sendsHints ? [complete ? .finish : .more] : nil
+      return matched.map { .event(subscriptionID: id, event: $0) } + [.eose(subscriptionID: id, hints: hints)]
+    }
+
+    /// Stored events for the filters, newest first (ties by lower id first, NIP-01), each filter limited by its `limit`, the
+    /// relay's `max_limit` and the silent cap; and whether every filter got everything it matched.
+    public func stored(matching filters: [Filter]) -> ([Event], Bool) {
+      var chosen: [EventID: Event] = [:]
+      var complete = true
+      for filter in filters {
+        let matching = events.filter(filter.matches).sorted(by: Event.listedBefore)
+        var count = filter.limit ?? config.defaultLimit
+        if let maxLimit = config.maxLimit, maxLimit > 0 { count = min(count, maxLimit) }
+        if let cap = config.silentCap { count = min(count, cap) }
+        if matching.count > count { complete = false }
+        for event in matching.prefix(count) { chosen[event.id] = event }
+      }
+      let ordered = chosen.values.sorted(by: Event.listedBefore)
+      return (ordered, complete)
+    }
+
+    private mutating func write(_ event: Event) -> [RelayMessage] {
+      if config.authRequiredForWrites, authenticated.isEmpty {
+        refusedForAuth = true
+        return challengeOnce()
+          + [.ok(eventID: event.id, accepted: false, reason: RelayReason("auth-required: sign in to write"))]
+      }
+      guard event.verify().isValid else {
+        return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: bad signature"))]
+      }
+      let duplicate = events.contains { $0.id == event.id }
+      let fanOut = publish(event)
+      return [.ok(eventID: event.id, accepted: true, reason: RelayReason(duplicate ? "duplicate: have it" : ""))]
+        + fanOut
+    }
+
+    /// A relay that did not challenge on connect sends its challenge with the first refusal.
+    private mutating func challengeOnce() -> [RelayMessage] {
+      guard !challengeSent else { return [] }
+      challengeSent = true
+      return [.auth(challenge: challenge ?? "")]
+    }
+
+    private mutating func auth(_ event: Event) -> [RelayMessage] {
+      authEventsReceived.append(event)
+      if !refusedForAuth { unpromptedAuths += 1 }
+      let tag = { (name: String) in event.tags.first { $0.name == name }?.value }
+      guard event.kind == AuthTemplate.kind, event.verify().isValid else {
+        return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: not a valid AUTH event"))]
+      }
+      guard let challenge, tag("challenge") == challenge, tag("relay") == config.url.string else {
+        return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: wrong challenge or relay"))]
+      }
+      authenticated.insert(event.pubkey)
+      return [.ok(eventID: event.id, accepted: true, reason: RelayReason(""))]
+    }
+
+    private mutating func count(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
+      let dmKinds: Set<Int> = [4, 1059]
+      // Like relays that refuse COUNT filters that could match DMs, also without kinds.
+      if filters.contains(where: { $0.kinds.map { !dmKinds.isDisjoint(with: $0) } ?? true }) {
+        return [.closed(subscriptionID: id, reason: RelayReason("blocked: COUNT may not match DM kinds"))]
+      }
+      let matching = Set(events.filter { event in filters.contains { $0.matches(event) } }.map(\.id))
+      return [.count(subscriptionID: id, result: CountResult(count: matching.count))]
+    }
   }
-}
+#endif

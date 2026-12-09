@@ -40,7 +40,8 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync
+.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync \
+  check-release-symbols
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -54,6 +55,12 @@ build:
 	$(XCODEBUILD) build
 
 test: test-package test-app
+
+# A Release build of the app holds no symbol of the debug timeline harness (the world loop, the fake relays, the
+# throwaway-key test signer; decision 0002, M2b-6b). Builds Release, then reads the binary.
+check-release-symbols:
+	$(XCODEBUILD) -configuration Release build
+	python3 scripts/check_release_symbols.py '$(DERIVED_DATA)/Build/Products/Release-iphonesimulator/Astrenza.app/Astrenza'
 
 # UI tests drive one simulator and read the app's container afterwards, so tests run serially.
 test-app:

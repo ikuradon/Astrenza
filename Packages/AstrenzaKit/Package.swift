@@ -77,7 +77,10 @@ var targets: [Target] = [
       "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore", "SyncCore", "FakeRelay", "NostrTestSupport",
     ]),
   .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies),
-  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). In no product, so the app cannot link it.
+  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; it is never
+  // stored in the keychain or the store and never offered for a real account. The app links it only through the
+  // debug harness product (`DebugTimelineWorld`), referenced only under `#if DEBUG`; a Release build must hold no
+  // symbol of it (`make check-release-symbols`, decision 0002, M2b-6b).
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
 
@@ -94,6 +97,8 @@ var targets: [Target] = [
     // The local live relay probe (`make probe-relays`; local tier only, never in CI).
     .executable(name: "relay-probe", targets: ["RelayProbe"]),
     .library(name: "TimelineSpikeKit", targets: ["TimelineSpikeKit"]),
+    // Debug builds only (see the target below).
+    .library(name: "DebugTimelineWorld", targets: ["DebugTimelineWorld"]),
     // Judges the drags and flings of a probe report again (the strict candidate checker runs it).
     .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
   ]
@@ -114,6 +119,11 @@ var targets: [Target] = [
     .target(name: "TimelineSpikeKit"),
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
     .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
+    // The debug timeline harness: the world loop (fake relays, sessions, the sync machine, an in-memory store) and the
+    // throwaway-key signer, for the real-data timeline workload in the app's simulation and its local gate. Debug
+    // only: the app references it only under `#if DEBUG`, and a Release build must hold none of its symbols
+    // (`make check-release-symbols`).
+    .target(name: "DebugTimelineWorld", dependencies: ["RelayWorld", "FakeRelay", "NostrTestSupport"]),
   ]
 #endif
 

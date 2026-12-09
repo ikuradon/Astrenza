@@ -65,6 +65,10 @@ jobs:
       - name: Build app
         run: make build DESTINATION="$DESTINATION"
 
+      - name: Release build holds no debug harness symbol
+        # The test signer, the fake relays and the world loop reach Debug builds only (decision 0002, M2b-6b).
+        run: make check-release-symbols DESTINATION="$DESTINATION"
+
       - name: Test app (unit tests)
         # AstrenzaTests only (including the frame-stepped timeline container simulation); the UI tests are
         # the live gate (`make gate-local`).
