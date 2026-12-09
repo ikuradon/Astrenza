@@ -275,6 +275,17 @@ struct HomeMaterializerTests {
     #expect(card(cold, shared)?.isDeleted == true)
   }
 
+  /// A repost card of a note with a content warning carries the warning, as the note's own row does.
+  @Test func aRepostCardKeepsTheNotesContentWarning() {
+    var home = materializer()
+    let covered = note(stranger, 100, "covered text", tags: [["content-warning", "spoiler"]])
+    let bare = note(stranger, 90, "covered text", tags: [["content-warning"]])
+    let shared = [repost(alice, 200, of: covered), repost(bob, 190, of: bare)]
+    _ = home.start([covered, bare] + shared, cut: false)
+    #expect(card(home, shared[0])?.contentWarning == "spoiler")
+    #expect(card(home, shared[1])?.contentWarning == "")
+  }
+
   private func card(_ home: HomeMaterializer, _ repost: Event) -> HomeRepostedNote? {
     guard case .repost(_, _, let note)? = home.post(repost.id)?.body else { return nil }
     return note

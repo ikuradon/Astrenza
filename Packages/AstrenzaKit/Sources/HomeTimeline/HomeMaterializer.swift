@@ -249,7 +249,10 @@ public struct HomeMaterializer: Sendable {
     guard targets[event.id] == nil else { return }
     targets[event.id] =
       deletions[event.id]?.contains(event.pubkey) == true
-      ? .deleted(by: event.pubkey) : HomeRepostedNote(author: event.pubkey, text: HomeText(event: event).text)
+      ? .deleted(by: event.pubkey)
+      : HomeRepostedNote(
+        author: event.pubkey, text: HomeText(event: event).text,
+        contentWarning: event.contentWarning.map { $0.reason ?? "" })
     guard let note = targets[event.id], let waiting = waitingTargets.removeValue(forKey: event.id) else { return }
     for id in waiting {
       guard case .repost(let target, let targetAuthor, nil)? = posts[id]?.body else { continue }

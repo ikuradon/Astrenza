@@ -82,8 +82,8 @@ private struct HomePostBody: View {
         HomeNoteCard(
           title: note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) }
             ?? targetAuthor.map(HomeKeyLabel.short),
-          text: note?.isDeleted == true ? nil : note?.text,
-          placeholder: note?.isDeleted == true ? "Deleted note" : "Reposted note")
+          text: note?.isDeleted == true || note?.contentWarning != nil ? nil : note?.text,
+          placeholder: Self.cardPlaceholder(note))
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)
@@ -99,6 +99,14 @@ private struct HomePostBody: View {
         }
       }
     }
+  }
+
+  /// What a repost card shows instead of the note's text: the deletion, the content warning's cover, or (before the
+  /// note is stored) a placeholder.
+  static func cardPlaceholder(_ note: HomeRepostedNote?) -> String {
+    if note?.isDeleted == true { return "Deleted note" }
+    if let warning = note?.contentWarning { return warning.isEmpty ? "Content warning" : "Content warning: \(warning)" }
+    return "Reposted note"
   }
 
   @ViewBuilder private var content: some View {

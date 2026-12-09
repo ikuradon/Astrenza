@@ -58,12 +58,19 @@ public struct HomeRepostedNote: Hashable, Sendable {
   public var profile: HomeProfile?
   /// Its author deleted the note (NIP-09): the card keeps its size and shows that, never the text.
   public let isDeleted: Bool
+  /// NIP-36: the card shows the cover (its reason, which may be empty) instead of the text, as the note's own row
+  /// does.
+  public let contentWarning: String?
 
-  public init(author: PublicKey, text: String, profile: HomeProfile? = nil, isDeleted: Bool = false) {
+  public init(
+    author: PublicKey, text: String, profile: HomeProfile? = nil, isDeleted: Bool = false,
+    contentWarning: String? = nil
+  ) {
     self.author = author
     self.text = isDeleted ? "" : text
     self.profile = profile
     self.isDeleted = isDeleted
+    self.contentWarning = isDeleted ? nil : contentWarning
   }
 
   /// The card of a note its author deleted.
