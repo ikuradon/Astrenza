@@ -1,32 +1,36 @@
-"""A Release build of the app holds nothing of the debug timeline harness (decision 0002, M2b-6b).
+"""Searches the Release app bundle and the app's link file lists for the four module names (decision 0002, M2b-6b).
 
-The harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is linked into
-the unit test bundle only, never into the app. This reads a built app bundle and fails when any of those modules left a
-trace in it:
+The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
+linked by the unit test bundle only; the app target does not link it. This searches a built app for the four module
+names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and inspects these, and nothing else:
 
-- a name in any file's bytes, bare or mangled (force-load symbols, debug-map rows, type metadata and reflection strings
-  carry the bare module name, so a bare search covers the mangled forms too);
-- a name in the name of any file, directory or symbolic link of the bundle (a resource bundle such as
-  `AstrenzaKit_RelayWorld.bundle` carries its module's name even when its files do not);
-- a symbol `nm -a` lists or a library `otool -L` lists, for every architecture slice of every Mach-O file of the bundle
-  (thin or universal);
-- an object file of one of them in the app's link inputs (every `*.LinkFileList` under the app target's build
-  directory).
+- the bytes of every file of the app bundle (a name, bare or mangled: force-load symbols, debug-map rows, type metadata
+  and reflection strings carry the bare module name, so a bare search covers the mangled forms too);
+- the name of every file and directory of the bundle (a resource bundle such as `AstrenzaKit_RelayWorld.bundle` carries
+  its module's name even when its files do not);
+- `nm -a` and `otool -L` of every architecture slice of every Mach-O file of the bundle (thin or universal);
+- every `*.LinkFileList` under the app target's build directory (an object file of one of the modules).
 
-It fails closed (exit 2, never a pass) when the artifact cannot be inspected in full:
+It fails (exit 1) when it finds one of the names. It fails closed (exit 2, never a pass) when it cannot inspect them in
+full:
 
-- a missing bundle, a bundle that is a symbolic link, or one that holds a symbolic link or anything other than regular
-  files and directories. An iOS app bundle has none, and a link could point outside the bundle or hide a file from the
-  walk, so it is rejected rather than followed;
-- an Info.plist that cannot be read or parsed, a file of the bundle that cannot be read, no CFBundleExecutable, a name
-  that is not a plain file name, or a main executable that is not a regular Mach-O file inside the bundle, whose file
-  type `otool -hv` does not read as EXECUTE on every architecture slice (an object file, a library or a loadable
-  bundle is not an app), or that the scan did not inspect;
-- a Mach-O file whose architectures `lipo -archs` cannot list or that do not match its header's slice count, an
-  architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or `otool`;
+- a missing bundle, a bundle that is a symbolic link, or one that holds a symbolic link (to a file or a directory),
+  anything other than regular files and directories, or a directory or file it cannot read. An iOS app bundle has no
+  link, and a link could point outside the bundle or hide a file from the walk, so it is rejected rather than followed;
+- an Info.plist that cannot be read or parsed, no CFBundleExecutable, a name that is not a plain file name, or a main
+  executable that is not a regular Mach-O file inside the bundle, whose file type `otool -hv` does not read as EXECUTE
+  on every architecture slice (an object file, a library or a loadable bundle is not an app), or that the scan did not
+  inspect;
+- no Mach-O file inspected, a Mach-O file whose architectures `lipo -archs` cannot list or that do not match its
+  header's slice count, an architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or
+  `otool`;
 - a missing build directory, one that is a symbolic link, or one that holds a symbolic link (to a file or a directory),
-  anything other than regular files and directories, or a directory or an entry it cannot read, since a link file
-  list there could escape the walk; a `*.LinkFileList` that is not a regular file; no non-empty link file list.
+  anything other than regular files and directories, or a directory or file it cannot read, since a link file list
+  there could escape the walk; a `*.LinkFileList` that is not a regular file; no non-empty link file list;
+- any other error.
+
+A pass means it finds no artifact that names the four modules; it does not show that no harness code could reach the
+app under another name.
 
 Run with `make check-release-symbols`.
 """
@@ -280,8 +284,8 @@ def main(argv):
         for item in findings[:40]:
             print(f"  {item}", file=sys.stderr)
         return 1
-    print(f"{bundle}: no trace of {', '.join(MODULES)} in {machos} Mach-O file(s), every architecture, "
-          f"or {lists} link file list(s)")
+    print(f"{bundle}: no artifact names {', '.join(MODULES)}; inspected {machos} Mach-O file(s), every "
+          f"architecture, and {lists} link file list(s)")
     return 0
 
 

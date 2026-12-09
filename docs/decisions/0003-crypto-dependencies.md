@@ -49,9 +49,10 @@ GitHub).
 - The app-facing products (`NostrKit`, `NostrCrypto`) have no signing API and hold no keys. Signing lives only in
   `NostrTestSupport`, which has no product of its own. Since M2b-6b it is part of the debug harness product
   `DebugTimelineWorld`, which only the app's unit test bundle links, never the app target, so it is no input of the
-  Release app; CI builds Release and fails when the app bundle or its link inputs name it, or when the bundle cannot
-  be read in full (`make check-release-symbols`; decision 0002, "Debug harness", lists what it reads). Key storage and
-  signing for accounts arrive with the signer in M3 (plan 5.5).
+  Release app. CI builds Release and runs `make check-release-symbols`, which searches the Release app bundle and the
+  app's link file lists for the four module names (this one among them) and fails closed when it cannot inspect them
+  in full; a pass means it finds no artifact that names the four modules (decision 0002, "Debug harness", lists what
+  it inspects and when it fails closed). Key storage and signing for accounts arrive with the signer in M3 (plan 5.5).
 - Ids built here (`EventVerifier.id`, `computedID(of:)`, the test signer) follow NIP-01 to the letter. The second
   candidate below exists only in verification.
 
