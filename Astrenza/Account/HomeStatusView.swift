@@ -9,6 +9,11 @@ struct HomeStatusView: View {
   var body: some View {
     let status = HomeStatus(session.state)
     List {
+      if let problem = session.syncProblem {
+        Section {
+          Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        }
+      }
       Section("Sync") {
         LabeledContent("Discovery", value: status.discovery)
           .accessibilityIdentifier("home.discovery")

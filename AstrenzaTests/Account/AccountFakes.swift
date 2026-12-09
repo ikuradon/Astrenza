@@ -76,6 +76,7 @@ final class FakeBackend: AccountBackend {
   var nip05 = FakeNIP05()
   var saved: [PublicKey: SyncSettings] = [:]
   var failSaving = false
+  var failMakingSync = false
   private(set) var syncs: [FakeSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   private var pathContinuations: [AsyncStream<NetworkPathStatus>.Continuation] = []
@@ -92,6 +93,7 @@ final class FakeBackend: AccountBackend {
   }
 
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
+    if failMakingSync { throw CocoaError(.fileReadUnknown) }
     let sync = FakeSync()
     syncs.append(sync)
     return sync

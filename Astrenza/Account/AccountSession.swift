@@ -10,6 +10,8 @@ final class AccountSession {
   let account: PublicKey
   private(set) var settings: SyncSettings
   private(set) var state = SyncState()
+  /// Set when a restart could not make a new sync: the session then has no running sync until the app is relaunched.
+  private(set) var syncProblem: String?
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: any AccountSync
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -17,6 +19,8 @@ final class AccountSession {
   @ObservationIgnored private var wantsHome = false
   @ObservationIgnored private var homeStarted = false
   @ObservationIgnored private(set) var stopped = false
+  /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
+  @ObservationIgnored private var restarts = 0
 
   init(account: PublicKey, backend: any AccountBackend) throws {
     self.account = account
@@ -30,11 +34,17 @@ final class AccountSession {
   func start() async {
     let sync = sync
     let states = await sync.states()
+    guard isCurrent(sync) else { return }
     tasks.append(
       Task { [weak self] in
         for await state in states { await self?.apply(state, from: sync) }
       })
-    tasks.append(await sync.follow(lifecycle: backend.lifecycle))
+    let lifecycle = await sync.follow(lifecycle: backend.lifecycle)
+    guard isCurrent(sync) else {
+      lifecycle.cancel()
+      return
+    }
+    tasks.append(lifecycle)
     let paths = backend.networkPaths()
     tasks.append(
       Task { [weak self] in
@@ -81,21 +91,40 @@ final class AccountSession {
     settings.mobileData(constrained: path.isConstrained, expensive: path.isExpensive)
   }
 
+  /// Stops the sync and starts a new one with the current settings. Only the latest restart makes a sync, and none is
+  /// made once the session stopped: the checks after each suspension see a newer restart or `stop()`.
   private func restartSync() async {
     guard !stopped else { return }
+    restarts += 1
+    let restart = restarts
     for task in tasks { task.cancel() }
     tasks = []
     await sync.stop()
-    guard let replacement = try? backend.makeSync(account: account, settings: settings) else { return }
+    guard !stopped, restart == restarts else { return }
+    let replacement: any AccountSync
+    do {
+      replacement = try backend.makeSync(account: account, settings: settings)
+    } catch {
+      syncProblem = "The sync could not restart with the new settings. Relaunch the app to try again."
+      return
+    }
+    syncProblem = nil
     sync = replacement
     homeStarted = false
     state = SyncState()
     await start()
+    guard isCurrent(replacement) else { return }
+    if let lastPath { await apply(lastPath, to: replacement) }
     await startHomeIfReady()
   }
 
+  /// The session still runs this sync (no restart replaced it and the session did not stop).
+  private func isCurrent(_ candidate: any AccountSync) -> Bool {
+    candidate === sync && !stopped
+  }
+
   private func apply(_ state: SyncState, from source: any AccountSync) async {
-    guard source === sync, !stopped else { return }
+    guard isCurrent(source) else { return }
     self.state = state
     await startHomeIfReady()
   }
@@ -103,10 +132,10 @@ final class AccountSession {
   /// Mobile data mode is set before the path, so a path that comes back on a metered link never plans with the normal
   /// budget first. An unavailable path says nothing about the link, so the last decision stays (R7).
   private func apply(_ path: NetworkPathStatus, to target: any AccountSync) async {
-    guard target === sync, !stopped else { return }
+    guard isCurrent(target) else { return }
     lastPath = path
     if path.available { await target.setMobileData(mobileData(for: path)) }
-    guard target === sync, !stopped else { return }
+    guard isCurrent(target) else { return }
     await target.setNetworkPath(path)
   }
 
