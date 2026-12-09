@@ -143,7 +143,7 @@ struct SyncTestBed {
 
   init(
     account: PublicKey, settings: SyncSettings = SyncFixtures.settings, relays: [FakeRelay] = [],
-    nip05: [NIP05Address: NIP05Resolution] = [:], store: GRDBStore? = nil,
+    nip05: [NIP05Address: NIP05Resolution] = [:], store: GRDBStore? = nil, knownListChunk: Int = 500,
     adjust: @escaping @Sendable (inout SyncConfig) -> Void = SyncFixtures.adjust
   ) throws {
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: Self.unixAtZero * 1000)
@@ -153,9 +153,10 @@ struct SyncTestBed {
     let resolver = FakeNIP05Resolver(nip05)
     self.nip05 = resolver
     for relay in relays { network.add(relay) }
-    let environment = SyncEnvironment(
+    var environment = SyncEnvironment(
       transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
       store: store, nip05: resolver)
+    environment.knownListChunk = knownListChunk
     sync = Sync(account: account, settings: settings, environment: environment, seed: 1, adjustConfig: adjust)
   }
 

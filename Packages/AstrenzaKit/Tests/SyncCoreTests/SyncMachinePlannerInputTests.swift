@@ -183,6 +183,19 @@ struct SyncMachinePlannerInputTests {
     #expect(driver.machine.degraded[Fix.relayA] != nil)
   }
 
+  /// A lift (here a resume) clears the after-cooldown mark too: the relay needs the full count again.
+  @Test func aLiftAfterTheCooldownClearsTheAtOnceRule() {
+    var driver = Self.degradeDriver()
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    driver.send(.timer(.degraded(Fix.relayA)))
+    driver.send(.timer(.replan))
+    driver.send(.resume)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
+    driver.send(.relayStatus(Fix.relayA, Self.failing(1)))
+    #expect(driver.machine.degraded.isEmpty)
+  }
+
   @Test func aRelayThatOpenedAfterItsCooldownNeedsTheFullCountAgain() {
     var driver = Self.degradeDriver()
     for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }

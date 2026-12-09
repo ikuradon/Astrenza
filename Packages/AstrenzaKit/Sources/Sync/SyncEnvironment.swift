@@ -22,6 +22,9 @@ public struct SyncEnvironment: Sendable {
   public var learnedLimits: (any LearnedLimitsPersistence)?
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4
+  /// Authors per store query when discovery reads the stored lists of the follows (well under SQLite's bound
+  /// parameters).
+  public var knownListChunk = 500
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,

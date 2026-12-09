@@ -66,15 +66,13 @@ extension Sync {
     let follows = contactList.map(RelayLists.follows(contactList:)) ?? []
     guard !follows.isEmpty else { return own }
     var known = own
-    for start in stride(from: 0, to: follows.count, by: Self.knownChunk) {
-      let chunk = Array(follows[start..<min(start + Self.knownChunk, follows.count)])
+    let size = max(1, environment.knownListChunk)
+    for start in stride(from: 0, to: follows.count, by: size) {
+      let chunk = Array(follows[start..<min(start + size, follows.count)])
       known += (try? store.events(matching: Filter(authors: chunk, kinds: kinds))) ?? []
     }
     return known
   }
-
-  /// Authors per store query of `knownLists`, well under SQLite's bound parameters.
-  static let knownChunk = 500
 
   // MARK: - NIP-05 (route step 3)
 

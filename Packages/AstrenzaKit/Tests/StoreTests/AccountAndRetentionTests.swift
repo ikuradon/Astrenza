@@ -356,3 +356,31 @@ struct RetentionTests {
     #expect(try store.deletionRequests(targeting: target.id).map(\.id) == [deletion.id])
   }
 }
+
+/// The bounded sweep's cursor across the relay records of one event.
+struct SeenSweepCursorTests {
+  static let relay = RelayURL("wss://retention.example")
+
+  /// The cursor holds the relay as well as the event: one pass reaches every relay record of an event, also when a
+  /// sweep stops between two of them.
+  @Test func aBoundedSweepReachesEveryRelayRecordOfAnEvent() throws {
+    let store = try GRDBStore()
+    let other = RelayURL("wss://relay.example.org")
+    for index in 0..<3 {
+      let author = TestSigner(label: "grdb-compaction-relays-\(index)")
+      let old = author.sign(createdAt: 10, kind: 0, content: "{}")
+      _ = try store.ingest([old], from: Self.relay)
+      _ = try store.ingest([old], from: other)
+      _ = try store.ingest([author.sign(createdAt: 20, kind: 0, content: "{}")], from: Self.relay)
+    }
+    #expect(try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 9)
+    var cursor: GRDBStore.SeenRecordKey?
+    var sweeps = 0
+    repeat {
+      cursor = try store.sweepSeenRecords(after: cursor, limit: 100, scanLimit: 1).next
+      sweeps += 1
+    } while cursor != nil && sweeps < 20
+    #expect(sweeps == 10, "nine records one by one, then the end of the table")
+    #expect(try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 3)
+  }
+}
