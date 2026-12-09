@@ -138,7 +138,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Layout policy on real events (TL-1 a).** A home post's row has a fixed size from its first frame:
   - fixed in size from the start:
     - the avatar (40 pt) and the name line (22 pt), which a stored profile later changes in text and colour only;
-    - the repost header and the repost card;
+    - the repost header and the repost card (the stored note's text, or "Deleted note", or its content-warning cover, or a placeholder until the note is stored);
     - the content-warning cover;
     - the media boxes: one box from NIP-92 `imeta dim`, else 4:3 for images and 16:9 for video, clamped to 0.75-3 and cropped to fit; several items get a fixed grid;
     - the link card (72 pt, the URL until previews are fetched) and the quote card (112 pt, the stored note's text clamped to the card, else a placeholder);
@@ -151,14 +151,14 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - later user-started expands, such as revealing a content warning or showing more text. M2b-6b has none.
 
   Each of these goes through the declared height change of a batch, so it waits during momentum and keeps the anchor. A batch that updates a row without declaring a height change marks the row stale, and an idle frame measures it again, compensated.
-- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the posts accepted before that batch:
-  - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted in "N new";
+- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the newest and oldest posts ever accepted before that batch. A deletion never moves these bounds: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows.
+  - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted in "N new" (a held one that a deletion removes before it shows is taken out of the count);
   - a post between accepted posts is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
   - a post older than every accepted post is appended while the window is open;
   - the window closes with one fixed-height gap row, with no tap action until UX-3 (M2b-6c). It closes at 500 rows, or at once when the first page from the store (100 posts) was cut.
-- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives.
-- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too.
-- **Store read.** The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
+- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the card shows "Deleted note" at the same height, whether the deletion comes before or after the note or the repost. Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way.
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too. A target with a content warning shows the cover in the card, as the note's own row does.
+- **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
   | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
   | --- | --- | --- |
@@ -166,24 +166,27 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   | 1000 per author, 100k others | 122 ms | about 4 ms |
   | 100k unmatched events newer than the page (worst case for the walk) | 20 ms | 119 ms |
 
-  No index was added and the schema is unchanged; `HomeQueryTests` pins the plan.
+  No index was added and the schema is unchanged; `HomeQueryTests` pins the plan. Known cost: when fewer posts match than the limit, the walk reads the whole index (20 matching posts among 100k other events: 133 ms, against 1.1 ms with `events(matching:)`; 15 ms among 20k). Today the store holds mostly the followed authors' events; this matters for a quiet follow list once other content is stored (M2b-R, M2b-7), and part 2 reads the first page off the main thread.
 - **Byte comparison.** `EventCoordinate` compares and hashes its identifier by UTF-8 bytes, as `FilterShape` does for tag values, so canonically equivalent strings stay distinct.
 - **Real-data workload in the simulation.**
   - The world loop runs a seeded plan in virtual time:
     - fake relays, sessions, the home sync machine and a recording in-memory store;
     - history on three relays, one reachable only after 2-6 s;
-    - live notes, own deletions, a forged foreign deletion, and kind 0 updates.
+    - notes, quotes and reposts whose targets come from every author, and older posts that arrive as an older page appended below the last row;
+    - live notes, own deletions, a forged foreign deletion, and kind 0 updates;
+    - a live repost of a note that is stored only seconds later, and one of a note its author deletes.
   - The plan has its own derived generator, with fingerprints pinned per seed.
-  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill, and sometimes deletes a post on screen or one that a waiting late insert brings.
+  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill (at least once per seed), and sometimes deletes a post on screen or one that a waiting late insert brings. Each seed also scrolls to the top, deletes the newest post (its removal waits on screen) and stores an older post between it and the next post, as a slow relay's page would.
   - Every frame is checked:
     - the anchor stays within 1 pt;
     - no height or structure change during momentum except an append below the last row;
-    - R11 holds for late inserts and removals;
+    - R11 holds for late inserts and removals, and any row inserted between rows the batch kept counts as a late insert;
     - no height change that a batch did not declare;
     - held top inserts apply in one batch when the momentum ends;
-    - after settling, no deleted post is shown.
+    - after settling, no deleted post is shown, and every post the materializer kept is shown, in order.
   - When the user applies the removal of the anchored row, the next surviving row keeps its position.
-  - Mutants that apply deletions at once, ignore R11, skip compensation, grow a row on a resolve, or apply top inserts during momentum each fail it.
+  - Mutants each fail it: deletions applied at once, R11 ignored, bounds that follow deletions, no compensation, a row or a repost card that grows on a resolve, top inserts applied during momentum.
+- **Gestures.** The gesture source scan also forbids `.textSelection(`, a nested SwiftUI `ScrollView`, `VideoPlayer` and `UITextView` in the app's sources (each brings recognizers that could hold the list's pan back); the naive negative-control list is the one SwiftUI scroll view.
 - **Part 2.** A `gate-local` mode fed from the fake relay pipeline, the Home tab showing this timeline (with the sync status moved to relay diagnostics or a fixed-height banner row), the ingest burst measurement and backpressure decision, and pull-to-refresh running the sync's resume follow in M2b-6b part 2.
 
 ### Assumptions made for M2b
