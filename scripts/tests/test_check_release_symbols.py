@@ -156,6 +156,34 @@ class ArtifactTests(unittest.TestCase):
         self.artifact.write("Resources/notes.json", b'{"module": "FakeRelay"}')
         self.assertEqual(self.artifact.check()[0], 1)
 
+    def test_a_name_in_a_bundle_path_fails(self):
+        # A resource bundle carries its module's name although its files hold none (neutral content).
+        self.artifact.write("AstrenzaKit_RelayWorld.bundle/events.json", b'{"events": []}')
+        status, error = self.artifact.check()
+        self.assertEqual(status, 1)
+        self.assertIn("AstrenzaKit_RelayWorld.bundle: path: RelayWorld", error)
+        self.assertNotIn("events.json", error)
+
+    def test_a_name_in_a_file_or_directory_name_anywhere_in_the_bundle_fails(self):
+        for relative, finding in [
+            ("Resources/FakeRelay-trace.json", "Resources/FakeRelay-trace.json: path: FakeRelay"),
+            ("PlugIns/DebugTimelineWorld/readme.txt", "PlugIns/DebugTimelineWorld: path: DebugTimelineWorld"),
+            ("Frameworks/NostrTestSupport.framework/Info.plist",
+             "Frameworks/NostrTestSupport.framework: path: NostrTestSupport"),
+        ]:
+            with self.subTest(relative=relative):
+                directory = tempfile.TemporaryDirectory()
+                self.addCleanup(directory.cleanup)
+                artifact = Artifact(directory.name)
+                artifact.write(relative, b"neutral\n")
+                status, error = artifact.check()
+                self.assertEqual(status, 1)
+                self.assertIn(finding, error)
+
+    def test_a_symbolic_link_with_a_module_name_fails_closed_and_names_it(self):
+        os.symlink("Assets.car", os.path.join(self.artifact.bundle, "RelayWorld.car"))
+        self.assertFailsClosed(self.artifact.check(), "Astrenza.app/RelayWorld.car: a symbolic link")
+
     def test_an_object_file_in_the_link_inputs_fails(self):
         self.artifact.write_link_list("/build/Astrenza.o\n/build/DebugTimelineWorld.build/DebugTimelineWorld.o\n")
         status, error = self.artifact.check()

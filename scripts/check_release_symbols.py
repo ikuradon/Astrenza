@@ -6,6 +6,8 @@ trace in it:
 
 - a name in any file's bytes, bare or mangled (force-load symbols, debug-map rows, type metadata and reflection strings
   carry the bare module name, so a bare search covers the mangled forms too);
+- a name in the name of any file, directory or symbolic link of the bundle (a resource bundle such as
+  `AstrenzaKit_RelayWorld.bundle` carries its module's name even when its files do not);
 - a symbol `nm -a` lists or a library `otool -L` lists, for every architecture slice of every Mach-O file of the bundle
   (thin or universal);
 - an object file of one of them in the app's link inputs (every `*.LinkFileList` under the app target's build
@@ -111,8 +113,12 @@ def main_executable(bundle):
     return os.path.join(bundle, name)
 
 
-def bundle_files(bundle):
-    """Every file of the bundle; a symbolic link (to a file or a directory) or a special file is a `CheckError`."""
+def walk_bundle(bundle):
+    """(every file of the bundle, findings in the names of its files, directories and symbolic links).
+
+    A symbolic link (to a file or a directory) or a special file is a `CheckError`, raised after the walk; its path is
+    in the message, so a module name in it shows there.
+    """
     if os.path.islink(bundle):
         raise CheckError(f"{bundle}: the app bundle is a symbolic link")
     if not os.path.isdir(bundle):
@@ -121,18 +127,22 @@ def bundle_files(bundle):
     def walk_error(error):
         raise CheckError(f"{error.filename}: cannot read ({error.strerror})")
 
-    files = []
+    files, findings, unreadable = [], [], []
     for directory, subdirectories, names in os.walk(bundle, onerror=walk_error):
         for name in subdirectories + names:
             path = os.path.join(directory, name)
+            relative = os.path.relpath(path, bundle)
+            findings += [f"{relative}: path: {module}" for module in byte_findings(os.fsencode(name))]
             mode = os.lstat(path).st_mode
             if stat.S_ISLNK(mode):
-                raise CheckError(f"{path}: a symbolic link in the app bundle ({os.readlink(path)})")
-            if stat.S_ISREG(mode):
+                unreadable.append(f"{path}: a symbolic link in the app bundle ({os.readlink(path)})")
+            elif stat.S_ISREG(mode):
                 files.append(path)
             elif not stat.S_ISDIR(mode):
-                raise CheckError(f"{path}: not a regular file or directory")
-    return sorted(files)
+                unreadable.append(f"{path}: not a regular file or directory")
+    if unreadable:
+        raise CheckError("; ".join(sorted(unreadable)))
+    return sorted(files), sorted(findings)
 
 
 def link_file_lists(build_directory):
@@ -158,13 +168,12 @@ def inspect_macho(path, data):
 
 def inspect_bundle(bundle):
     """(findings, number of Mach-O files) for an app bundle; raises `CheckError` when it cannot be inspected."""
-    files = bundle_files(bundle)
+    files, findings = walk_bundle(bundle)
     executable = main_executable(bundle)
     if executable not in files:
         raise CheckError(f"{executable}: no main executable (a regular file in the bundle)")
     if not is_macho(executable):
         raise CheckError(f"{executable}: not a Mach-O file")
-    findings = []
     inspected = []
     for path in files:
         relative = os.path.relpath(path, bundle)
