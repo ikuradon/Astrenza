@@ -96,8 +96,13 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   automatic, a constrained or expensive path turns it on, and the sync switches budgets while it runs (the plan is
   made again with the other budget; the pool's session limits change with it). Saving other settings restarts the
   sync with them. The entry screen takes an npub, an nprofile or a NIP-05 address in one field with a paste button (no
-  QR code), runs discovery on the account's own store, and shows the name, the avatar (HTTPS only) and the follow
-  count before "Start read-only with this account". Its error messages never repeat the entry, and nothing logs it.
+  QR code), runs discovery on the account's own store, and shows the name, the avatar (HTTPS from a public host only)
+  and the follow count before "Start read-only with this account". Its error messages never repeat the entry, and
+  nothing logs it. The store of an account that is looked up but never confirmed is deleted, and the account stores
+  are kept out of device backups (they are a cache that can be fetched again). While the network path is unavailable,
+  mobile data mode keeps its last decision, and when the path returns the mode is set before the sync resumes, so a
+  metered link never starts with the normal budget. A stored setting from before the three modes that says mobile
+  data is off reads as automatic, the default.
   Until the home timeline takes real data (M2b-6b), the Home tab shows the sync status in a plain list (discovery
   phase, plan, events received) instead of the timeline container. Relay diagnostics lists the plan's relays with the
   share of follows covered, the authors without a usable route by reason, the degraded relays with the end of their
