@@ -3,6 +3,8 @@ import contextlib
 import io
 import os
 import plistlib
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -14,26 +16,33 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import check_release_symbols as check  # noqa: E402
 
 MACHO = bytes.fromhex("cffaedfe") + b"\x0c\x00\x00\x01 synthetic image"
+# A universal header declaring two slices (the slices themselves are left out: the tools are stand-ins).
+FAT_MACHO = bytes.fromhex("cafebabe") + struct.pack(">I", 2) + b" synthetic slices"
 CLEAN_NM = "0000000100000000 T _main\n0000000100001000 S _$s8NostrKit5EventVMn\n"
 CLEAN_OTOOL = "Astrenza:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n"
 
 
 class FakeTools:
-    """Stands in for `nm` and `otool`: per-file outputs, statuses and missing tools."""
+    """Stands in for `lipo`, `nm` and `otool`: outputs per file and architecture, statuses and missing tools.
 
-    def __init__(self, nm=CLEAN_NM, otool=CLEAN_OTOOL, nm_status=0, otool_status=0, missing=None):
-        self.outputs = {"nm": (nm, nm_status), "otool": (otool, otool_status)}
+    An output is a string, or a function of the file's path and the architecture (None for `lipo -archs`).
+    """
+
+    def __init__(self, nm=CLEAN_NM, otool=CLEAN_OTOOL, lipo="arm64\n", nm_status=0, otool_status=0, lipo_status=0,
+                 missing=None):
+        self.outputs = {"nm": (nm, nm_status), "otool": (otool, otool_status), "lipo": (lipo, lipo_status)}
         self.missing = missing
         self.calls = []
 
     def run(self, arguments, **_):
-        tool = arguments[0]
-        self.calls.append((tool, arguments[-1]))
+        tool, path = arguments[0], arguments[-1]
+        arch = arguments[arguments.index("-arch") + 1] if "-arch" in arguments else None
+        self.calls.append((tool, os.path.basename(path), arch))
         if tool == self.missing:
             raise FileNotFoundError(tool)
         output, status = self.outputs[tool]
         if callable(output):
-            output = output(arguments[-1])
+            output = output(path, arch)
         return subprocess.CompletedProcess(arguments, status, stdout=output, stderr="" if status == 0 else "bad file")
 
 
@@ -52,6 +61,10 @@ class Artifact:
         self.link_list = os.path.join(self.build, "Objects-normal", "arm64", "Astrenza.LinkFileList")
         self.write_link_list("/build/Astrenza.o\n/build/NostrKit.o\n/build/HomeTimeline.o\n")
 
+    def write_plist(self, contents):
+        with open(os.path.join(self.bundle, "Info.plist"), "wb") as handle:
+            plistlib.dump(contents, handle)
+
     def write(self, relative, data):
         path = os.path.join(self.bundle, relative)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -63,13 +76,13 @@ class Artifact:
         with open(self.link_list, "w", encoding="utf-8") as handle:
             handle.write(text)
 
-    def check(self, tools=None):
-        """(exit status, stderr) of the checker on this artifact."""
+    def check(self, tools=None, bundle=None, build=None):
+        """(exit status, stderr) of the checker on this artifact, or on other paths."""
         tools = tools or FakeTools()
         error = io.StringIO()
         with mock.patch.object(check.subprocess, "run", tools.run), contextlib.redirect_stderr(error):
             with contextlib.redirect_stdout(io.StringIO()):
-                status = check.main(["check", self.bundle, self.build])
+                status = check.main(["check", bundle or self.bundle, build or self.build])
         return status, error.getvalue()
 
 
@@ -103,11 +116,16 @@ class ArtifactTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.artifact = Artifact(directory.name)
 
+    def assertFailsClosed(self, result, reason):
+        status, error = result
+        self.assertEqual(status, 2, error)
+        self.assertIn(reason, error)
+
     def test_a_clean_artifact_passes_and_every_macho_is_inspected(self):
         self.artifact.write("Frameworks/Helper.framework/Helper", MACHO)
         tools = FakeTools()
         self.assertEqual(self.artifact.check(tools), (0, ""))
-        inspected = sorted({os.path.basename(path) for _, path in tools.calls})
+        inspected = sorted({path for _, path, _ in tools.calls})
         self.assertEqual(inspected, ["Astrenza", "Helper"])
 
     def test_the_planted_signer_leak_fails(self):
@@ -129,10 +147,10 @@ class ArtifactTests(unittest.TestCase):
 
     def test_a_leak_in_a_nested_macho_fails(self):
         helper = self.artifact.write("Frameworks/Helper.framework/Helper", MACHO)
-        tools = FakeTools(nm=lambda path: CLEAN_NM + ("0000 T _FakeRelay_start\n" if path == helper else ""))
+        tools = FakeTools(nm=lambda path, _: CLEAN_NM + ("0000 T _FakeRelay_start\n" if path == helper else ""))
         status, error = self.artifact.check(tools)
         self.assertEqual(status, 1)
-        self.assertIn("Frameworks/Helper.framework/Helper: nm", error)
+        self.assertIn("Frameworks/Helper.framework/Helper: nm (arm64)", error)
 
     def test_a_name_in_any_file_of_the_bundle_fails(self):
         self.artifact.write("Resources/notes.json", b'{"module": "FakeRelay"}')
@@ -145,17 +163,89 @@ class ArtifactTests(unittest.TestCase):
         self.assertIn("DebugTimelineWorld.o", error)
 
     def test_an_absent_bundle_fails_closed(self):
-        status = check.main(["check", self.artifact.bundle + "-missing", self.artifact.build])
+        status, error = self.artifact.check(bundle=self.artifact.bundle + "-missing")
         self.assertEqual(status, 2)
+        self.assertIn("no app bundle", error)
 
     def test_an_absent_executable_fails_closed(self):
         os.remove(os.path.join(self.artifact.bundle, "Astrenza"))
-        self.assertEqual(self.artifact.check()[0], 2)
+        self.assertFailsClosed(self.artifact.check(), "no main executable")
 
     def test_a_bundle_without_an_executable_name_fails_closed(self):
-        with open(os.path.join(self.artifact.bundle, "Info.plist"), "wb") as handle:
-            plistlib.dump({"CFBundleName": "Astrenza"}, handle)
-        self.assertEqual(self.artifact.check()[0], 2)
+        self.artifact.write_plist({"CFBundleName": "Astrenza"})
+        self.assertFailsClosed(self.artifact.check(), "no CFBundleExecutable")
+
+    def test_an_executable_name_that_is_not_a_plain_file_name_fails_closed(self):
+        self.artifact.write("Frameworks/Helper.framework/Helper", MACHO)
+        for name in ["../Astrenza", "Frameworks/Helper.framework/Helper", "", ".", 7]:
+            self.artifact.write_plist({"CFBundleExecutable": name})
+            status, error = self.artifact.check()
+            self.assertEqual(status, 2, name)
+            self.assertIn("is not a file name", error, name)
+
+    def test_an_executable_that_is_a_directory_fails_closed(self):
+        os.remove(os.path.join(self.artifact.bundle, "Astrenza"))
+        self.artifact.write("Astrenza/Astrenza", MACHO)
+        status, error = self.artifact.check()
+        self.assertEqual(status, 2)
+        self.assertIn("no main executable", error)
+
+    def test_a_symlinked_main_executable_fails_closed(self):
+        # It reaches a Mach-O outside the bundle, which the check must not pass uninspected.
+        outside = os.path.join(os.path.dirname(self.artifact.bundle), "outside")
+        with open(outside, "wb") as handle:
+            handle.write(MACHO)
+        os.remove(os.path.join(self.artifact.bundle, "Astrenza"))
+        os.symlink(outside, os.path.join(self.artifact.bundle, "Astrenza"))
+        tools = FakeTools(nm=CLEAN_NM + "0000 T _NostrTestSupportGateMarker\n")
+        status, error = self.artifact.check(tools)
+        self.assertEqual(status, 2)
+        self.assertIn("symbolic link", error)
+
+    def test_any_symbolic_link_in_the_bundle_fails_closed(self):
+        # A link to a file inside the bundle, a link to a directory outside it (which a walk would not enter), and a
+        # dangling link.
+        outside = os.path.join(os.path.dirname(self.artifact.bundle), "outside-frameworks")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "Helper"), "wb") as handle:
+            handle.write(MACHO)
+        for relative, target in [
+            ("Copy.car", os.path.join(self.artifact.bundle, "Assets.car")),
+            ("Frameworks", outside),
+            ("Dangling", os.path.join(outside, "missing")),
+        ]:
+            path = os.path.join(self.artifact.bundle, relative)
+            os.symlink(target, path)
+            status, error = self.artifact.check()
+            self.assertEqual(status, 2, relative)
+            self.assertIn("symbolic link", error, relative)
+            os.remove(path)
+        self.assertEqual(self.artifact.check()[0], 0)
+
+    def test_a_bundle_that_is_a_symbolic_link_fails_closed(self):
+        link = self.artifact.bundle + "-link"
+        os.symlink(self.artifact.bundle, link)
+        for path in [link, link + "/"]:
+            status, error = self.artifact.check(bundle=path)
+            self.assertEqual(status, 2, path)
+            self.assertIn("the app bundle is a symbolic link", error, path)
+
+    def test_a_special_file_in_the_bundle_fails_closed(self):
+        os.mkfifo(os.path.join(self.artifact.bundle, "pipe"))
+        status, error = self.artifact.check()
+        self.assertEqual(status, 2)
+        self.assertIn("not a regular file or directory", error)
+
+    def test_a_main_executable_left_uninspected_fails_closed(self):
+        # The scan and the executable check judge Mach-O files the same way; if they ever disagreed, the main
+        # executable (or every file) would be skipped, which must not pass.
+        self.artifact.write("Astrenza", b"plain text where the app should be\n")
+        with mock.patch.object(check, "is_macho", return_value=True):
+            status, error = self.artifact.check()
+            self.assertEqual((status, "no Mach-O file inspected" in error), (2, True))
+            self.artifact.write("Frameworks/Helper.framework/Helper", MACHO)
+            status, error = self.artifact.check()
+            self.assertEqual((status, "the main executable was not inspected" in error), (2, True))
 
     def test_an_executable_that_is_not_macho_fails_closed(self):
         self.artifact.write("Astrenza", b"plain text where the app should be\n")
@@ -164,34 +254,183 @@ class ArtifactTests(unittest.TestCase):
         self.assertIn("not a Mach-O file", error)
 
     def test_a_failing_nm_fails_closed(self):
-        self.assertEqual(self.artifact.check(FakeTools(nm_status=1))[0], 2)
+        self.assertFailsClosed(self.artifact.check(FakeTools(nm_status=1)), "nm -arch arm64 -a")
 
     def test_a_failing_otool_fails_closed(self):
-        self.assertEqual(self.artifact.check(FakeTools(otool_status=1))[0], 2)
+        self.assertFailsClosed(self.artifact.check(FakeTools(otool_status=1)), "otool -arch arm64 -L")
 
     def test_a_missing_tool_fails_closed(self):
-        self.assertEqual(self.artifact.check(FakeTools(missing="nm"))[0], 2)
+        self.assertFailsClosed(self.artifact.check(FakeTools(missing="nm")), "nm: nm")
 
     def test_an_empty_symbol_table_fails_closed(self):
         status, error = self.artifact.check(FakeTools(nm="\n"))
         self.assertEqual(status, 2)
-        self.assertIn("empty symbol table", error)
+        self.assertIn("empty symbol table for architecture arm64", error)
+
+    def test_a_symbol_table_of_architecture_headings_only_fails_closed(self):
+        # `nm -arch all -a` of a universal file without symbols prints only the headings (and "no symbols" on
+        # stderr) and exits 0.
+        self.artifact.write("Frameworks/Empty.dylib", FAT_MACHO)
+        dylib = os.path.join(self.artifact.bundle, "Frameworks", "Empty.dylib")
+        headings = f"\n{dylib} (for architecture x86_64):\n\n{dylib} (for architecture arm64):\n"
+        tools = FakeTools(
+            lipo=lambda path, _: "x86_64 arm64\n" if path == dylib else "arm64\n",
+            nm=lambda path, _: headings if path == dylib else CLEAN_NM)
+        status, error = self.artifact.check(tools)
+        self.assertEqual(status, 2)
+        self.assertIn("Frameworks/Empty.dylib: empty symbol table for architecture x86_64", error)
+
+    def test_every_architecture_is_inspected_on_its_own(self):
+        self.artifact.write("Astrenza", FAT_MACHO)
+        tools = FakeTools(lipo="x86_64 arm64\n")
+        self.assertEqual(self.artifact.check(tools)[0], 0)
+        self.assertEqual(
+            [call for call in tools.calls if call[0] != "lipo"],
+            [("nm", "Astrenza", "x86_64"), ("otool", "Astrenza", "x86_64"),
+             ("nm", "Astrenza", "arm64"), ("otool", "Astrenza", "arm64")])
+
+    def test_one_architecture_without_symbols_fails_closed(self):
+        self.artifact.write("Astrenza", FAT_MACHO)
+        for empty in ["x86_64", "arm64"]:
+            tools = FakeTools(lipo="x86_64 arm64\n", nm=lambda _, arch: "" if arch == empty else CLEAN_NM)
+            status, error = self.artifact.check(tools)
+            self.assertEqual(status, 2, empty)
+            self.assertIn(f"empty symbol table for architecture {empty}", error)
+
+    def test_a_leak_in_one_architecture_fails(self):
+        self.artifact.write("Astrenza", FAT_MACHO)
+        tools = FakeTools(
+            lipo="x86_64 arm64\n",
+            nm=lambda _, arch: CLEAN_NM + ("0000 T _RelayWorld_step\n" if arch == "arm64" else ""))
+        status, error = self.artifact.check(tools)
+        self.assertEqual(status, 1)
+        self.assertIn("Astrenza: nm (arm64): 0000 T _RelayWorld_step", error)
+
+    def test_architectures_that_do_not_match_the_header_fail_closed(self):
+        self.artifact.write("Astrenza", FAT_MACHO)
+        for archs in ["arm64\n", "x86_64 arm64 arm64e\n", "arm64 arm64\n", ""]:
+            status, error = self.artifact.check(FakeTools(lipo=archs))
+            self.assertEqual(status, 2, archs)
+            self.assertIn("the header declares 2 slice(s)", error, archs)
+
+    def test_a_failing_lipo_fails_closed(self):
+        self.assertFailsClosed(self.artifact.check(FakeTools(lipo_status=1)), "lipo -archs")
+        self.assertFailsClosed(self.artifact.check(FakeTools(missing="lipo")), "lipo: lipo")
 
     def test_missing_link_inputs_fail_closed(self):
         os.remove(self.artifact.link_list)
-        self.assertEqual(self.artifact.check()[0], 2)
+        self.assertFailsClosed(self.artifact.check(), "no link file list")
 
     def test_an_empty_link_file_list_fails_closed(self):
         self.artifact.write_link_list("")
-        self.assertEqual(self.artifact.check()[0], 2)
+        self.assertFailsClosed(self.artifact.check(), "empty link file list")
 
     def test_a_missing_build_directory_fails_closed(self):
-        status = check.main(["check", self.artifact.bundle, self.artifact.build + "-missing"])
+        status, error = self.artifact.check(build=self.artifact.build + "-missing")
         self.assertEqual(status, 2)
+        self.assertIn("no build directory", error)
 
     def test_the_usage_needs_both_paths(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(check.main(["check", self.artifact.bundle]), 2)
+
+
+@unittest.skipUnless(sys.platform == "darwin" and shutil.which("xcrun"), "needs Xcode's clang, lipo, nm and otool")
+class RealBinaryTests(unittest.TestCase):
+    """The check on real Mach-O files built here, with the real tools. The marker is a synthetic symbol."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.root = directory.name
+        sources = {
+            "clean.c": "int main(void) { return 0; }\n",
+            "marker.c": "int NostrTestSupportGateMarker(void) { return 0; }\n"
+                        "int main(void) { return NostrTestSupportGateMarker(); }\n",
+            "helper.c": "int helper(void) { return 0; }\n",
+            "empty.c": "",
+        }
+        for name, text in sources.items():
+            with open(os.path.join(cls.root, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        cls.clean = cls.compile("clean.c", "arm64")
+        cls.marker = cls.compile("marker.c", "arm64")
+        slices = {
+            (name, arch): cls.compile(name, arch, dylib=True)
+            for name in ["helper.c", "empty.c"] for arch in ["x86_64", "arm64"]
+        }
+        cls.universal_empty = cls.lipo("empty", slices["empty.c", "x86_64"], slices["empty.c", "arm64"])
+        cls.universal_helper = cls.lipo("helper", slices["helper.c", "x86_64"], slices["helper.c", "arm64"])
+        cls.half_empty = {
+            "arm64": cls.lipo("empty-arm64", slices["helper.c", "x86_64"], slices["empty.c", "arm64"]),
+            "x86_64": cls.lipo("empty-x86_64", slices["empty.c", "x86_64"], slices["helper.c", "arm64"]),
+        }
+
+    @classmethod
+    def compile(cls, source, arch, dylib=False):
+        output = os.path.join(cls.root, f"{source[:-2]}-{arch}" + (".dylib" if dylib else ""))
+        subprocess.run(
+            ["xcrun", "--sdk", "iphonesimulator", "clang", "-target", f"{arch}-apple-ios17.0-simulator"]
+            + (["-dynamiclib"] if dylib else []) + [os.path.join(cls.root, source), "-o", output],
+            check=True, capture_output=True)
+        return output
+
+    @classmethod
+    def lipo(cls, name, *slices):
+        output = os.path.join(cls.root, f"{name}.dylib")
+        subprocess.run(["xcrun", "lipo", "-create", *slices, "-output", output], check=True, capture_output=True)
+        return output
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.artifact = Artifact(directory.name)
+        shutil.copyfile(self.clean, os.path.join(self.artifact.bundle, "Astrenza"))
+
+    def check(self):
+        error = io.StringIO()
+        with contextlib.redirect_stderr(error), contextlib.redirect_stdout(io.StringIO()):
+            status = check.main(["check", self.artifact.bundle, self.artifact.build])
+        return status, error.getvalue()
+
+    def embed(self, dylib):
+        os.makedirs(os.path.join(self.artifact.bundle, "Frameworks"))
+        shutil.copyfile(dylib, os.path.join(self.artifact.bundle, "Frameworks", "Embedded.dylib"))
+
+    def test_a_clean_executable_and_a_universal_dylib_with_symbols_pass(self):
+        self.embed(self.universal_helper)
+        self.assertEqual(self.check(), (0, ""))
+
+    def test_the_marker_in_the_main_executable_fails(self):
+        shutil.copyfile(self.marker, os.path.join(self.artifact.bundle, "Astrenza"))
+        status, error = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("Astrenza: nm (arm64):", error)
+        self.assertIn("_NostrTestSupportGateMarker", error)
+
+    def test_a_symlinked_main_executable_reaching_the_marker_fails_closed(self):
+        executable = os.path.join(self.artifact.bundle, "Astrenza")
+        os.remove(executable)
+        os.symlink(self.marker, executable)
+        status, error = self.check()
+        self.assertEqual(status, 2)
+        self.assertIn("symbolic link", error)
+
+    def test_a_universal_dylib_with_empty_symbol_tables_fails_closed(self):
+        self.embed(self.universal_empty)
+        status, error = self.check()
+        self.assertEqual(status, 2)
+        self.assertIn("Frameworks/Embedded.dylib: empty symbol table for architecture", error)
+
+    def test_a_universal_dylib_with_one_empty_slice_fails_closed(self):
+        for empty, dylib in self.half_empty.items():
+            with self.subTest(empty=empty):
+                self.setUp()
+                self.embed(dylib)
+                status, error = self.check()
+                self.assertEqual(status, 2)
+                self.assertIn(f"empty symbol table for architecture {empty}", error)
 
 
 class MakeTargetTests(unittest.TestCase):

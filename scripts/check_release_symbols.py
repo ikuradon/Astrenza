@@ -6,16 +6,28 @@ trace in it:
 
 - a name in any file's bytes, bare or mangled (force-load symbols, debug-map rows, type metadata and reflection strings
   carry the bare module name, so a bare search covers the mangled forms too);
-- a symbol `nm -a` lists or a library `otool -L` lists, in every Mach-O file of the bundle;
+- a symbol `nm -a` lists or a library `otool -L` lists, for every architecture slice of every Mach-O file of the bundle
+  (thin or universal);
 - an object file of one of them in the app's link inputs (every `*.LinkFileList` under the app target's build
   directory).
 
-It fails closed: a missing bundle or executable, a main executable that is not Mach-O, a Mach-O file whose `nm` or
-`otool` fails or whose symbol table is empty, and a build directory without a non-empty link file list are errors,
-never a pass. Run with `make check-release-symbols`.
+It fails closed (exit 2, never a pass) when the artifact cannot be inspected in full:
+
+- a missing bundle, a bundle that is a symbolic link, or one that holds a symbolic link or anything other than regular
+  files and directories. An iOS app bundle has none, and a link could point outside the bundle or hide a file from the
+  walk, so it is rejected rather than followed;
+- no CFBundleExecutable, a name that is not a plain file name, or a main executable that is not a regular Mach-O file
+  inside the bundle, or that the scan did not inspect;
+- a Mach-O file whose architectures `lipo -archs` cannot list or that do not match its header's slice count, an
+  architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or `otool`;
+- a build directory without a non-empty link file list.
+
+Run with `make check-release-symbols`.
 """
 import os
 import plistlib
+import stat
+import struct
 import subprocess
 import sys
 
@@ -23,11 +35,12 @@ import sys
 MODULES = ["NostrTestSupport", "FakeRelay", "RelayWorld", "DebugTimelineWorld"]
 NAMES = [name.encode() for name in MODULES]
 
-# Mach-O and universal (fat) binary magic numbers, as the first four bytes of a file.
-MACHO_MAGICS = {
-    bytes.fromhex(magic)
-    for magic in ["feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"]
-}
+# Mach-O magic numbers of a single-architecture file, and of a universal (fat) file, as its first four bytes. A fat
+# header is big-endian on disk; the swapped forms are listed as well so that no Mach-O is mistaken for a plain file.
+THIN_MAGICS = {bytes.fromhex(magic) for magic in ["feedface", "feedfacf", "cefaedfe", "cffaedfe"]}
+FAT_MAGICS = {bytes.fromhex("cafebabe"): ">", bytes.fromhex("cafebabf"): ">",
+              bytes.fromhex("bebafeca"): "<", bytes.fromhex("bfbafeca"): "<"}
+MACHO_MAGICS = THIN_MAGICS | set(FAT_MAGICS)
 
 
 class CheckError(Exception):
@@ -49,6 +62,22 @@ def is_macho(path):
         return handle.read(4) in MACHO_MAGICS
 
 
+def slice_count(data):
+    """The number of architecture slices the Mach-O header declares: 1 for a thin file, `nfat_arch` for a fat one."""
+    order = FAT_MAGICS.get(data[:4])
+    if order is None:
+        return 1
+    if len(data) < 8:
+        raise CheckError("truncated universal header")
+    return struct.unpack(f"{order}I", data[4:8])[0]
+
+
+def symbol_lines(text):
+    """`nm` output lines that are symbols: not blank and not an `<file> (for architecture <arch>):` heading."""
+    return [line for line in text.splitlines()
+            if line.strip() and not (line.endswith("):") and " (for architecture " in line)]
+
+
 def run_tool(arguments):
     """The tool's standard output; a failure or a missing tool is a `CheckError`."""
     try:
@@ -60,64 +89,110 @@ def run_tool(arguments):
     return result.stdout
 
 
+def architectures(path, data):
+    """Every architecture of a Mach-O file, as `lipo -archs` names them; it must name each slice once."""
+    names = run_tool(["lipo", "-archs", path]).split()
+    expected = slice_count(data)
+    if not names or len(names) != expected or len(set(names)) != len(names):
+        raise CheckError(f"{path}: lipo -archs lists {names or 'nothing'}, the header declares {expected} slice(s)")
+    return names
+
+
 def main_executable(bundle):
-    """The bundle's main executable, from its Info.plist."""
+    """The bundle's main executable, from its Info.plist: a plain file name at the bundle's top level."""
     info = os.path.join(bundle, "Info.plist")
     try:
         with open(info, "rb") as handle:
             name = plistlib.load(handle)["CFBundleExecutable"]
     except (OSError, plistlib.InvalidFileException, KeyError, ValueError) as error:
         raise CheckError(f"{info}: no CFBundleExecutable ({error})") from error
+    if not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\0" in name:
+        raise CheckError(f"{info}: CFBundleExecutable {name!r} is not a file name")
     return os.path.join(bundle, name)
 
 
 def bundle_files(bundle):
+    """Every file of the bundle; a symbolic link (to a file or a directory) or a special file is a `CheckError`."""
+    if os.path.islink(bundle):
+        raise CheckError(f"{bundle}: the app bundle is a symbolic link")
+    if not os.path.isdir(bundle):
+        raise CheckError(f"{bundle}: no app bundle")
+
+    def walk_error(error):
+        raise CheckError(f"{error.filename}: cannot read ({error.strerror})")
+
     files = []
-    for directory, _, names in os.walk(bundle):
-        for name in names:
+    for directory, subdirectories, names in os.walk(bundle, onerror=walk_error):
+        for name in subdirectories + names:
             path = os.path.join(directory, name)
-            if os.path.isfile(path) and not os.path.islink(path):
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                raise CheckError(f"{path}: a symbolic link in the app bundle ({os.readlink(path)})")
+            if stat.S_ISREG(mode):
                 files.append(path)
+            elif not stat.S_ISDIR(mode):
+                raise CheckError(f"{path}: not a regular file or directory")
     return sorted(files)
+
+
+def link_file_lists(build_directory):
+    """Every `*.LinkFileList` under the app target's build directory."""
+    lists = []
+    for directory, _, names in os.walk(build_directory):
+        lists += [os.path.join(directory, name) for name in names if name.endswith(".LinkFileList")]
+    return sorted(lists)
+
+
+def inspect_macho(path, data):
+    """Findings in one Mach-O file, per architecture slice; an empty symbol table in any slice is a `CheckError`."""
+    findings = []
+    for arch in architectures(path, data):
+        symbols = run_tool(["nm", "-arch", arch, "-a", path])
+        if not symbol_lines(symbols):
+            raise CheckError(f"{path}: empty symbol table for architecture {arch}")
+        findings += [f"nm ({arch}): {line}" for line in line_findings(symbols)]
+        libraries = run_tool(["otool", "-arch", arch, "-L", path])
+        findings += [f"otool -L ({arch}): {line}" for line in line_findings(libraries)]
+    return findings
 
 
 def inspect_bundle(bundle):
     """(findings, number of Mach-O files) for an app bundle; raises `CheckError` when it cannot be inspected."""
-    if not os.path.isdir(bundle):
-        raise CheckError(f"{bundle}: no app bundle")
+    files = bundle_files(bundle)
     executable = main_executable(bundle)
-    if not os.path.isfile(executable):
-        raise CheckError(f"{executable}: no main executable")
+    if executable not in files:
+        raise CheckError(f"{executable}: no main executable (a regular file in the bundle)")
     if not is_macho(executable):
         raise CheckError(f"{executable}: not a Mach-O file")
     findings = []
-    machos = 0
-    for path in bundle_files(bundle):
+    inspected = []
+    for path in files:
         relative = os.path.relpath(path, bundle)
         with open(path, "rb") as handle:
             data = handle.read()
         findings += [f"{relative}: bytes: {name}" for name in byte_findings(data)]
         if data[:4] not in MACHO_MAGICS:
             continue
-        machos += 1
-        symbols = run_tool(["nm", "-arch", "all", "-a", path])
-        if not symbols.strip():
-            raise CheckError(f"{path}: empty symbol table")
-        findings += [f"{relative}: nm: {line}" for line in line_findings(symbols)]
-        libraries = run_tool(["otool", "-arch", "all", "-L", path])
-        findings += [f"{relative}: otool -L: {line}" for line in line_findings(libraries)]
-    return findings, machos
+        findings += [f"{relative}: {finding}" for finding in inspect_macho(path, data)]
+        inspected.append(path)
+    if not inspected:
+        raise CheckError(f"{bundle}: no Mach-O file inspected")
+    if executable not in inspected:
+        raise CheckError(f"{executable}: the main executable was not inspected")
+    return findings, len(inspected)
 
 
 def inspect_link_inputs(build_directory):
     """(findings, number of link file lists) for the app target's build directory."""
     if not os.path.isdir(build_directory):
         raise CheckError(f"{build_directory}: no build directory")
-    lists = [path for path in bundle_files(build_directory) if path.endswith(".LinkFileList")]
+    lists = link_file_lists(build_directory)
     if not lists:
         raise CheckError(f"{build_directory}: no link file list")
     findings = []
     for path in lists:
+        if not os.path.isfile(path) or os.path.islink(path):
+            raise CheckError(f"{path}: not a regular file")
         with open(path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
         if not text.strip():
@@ -131,7 +206,8 @@ def main(argv):
     if len(argv) != 3:
         print("usage: check_release_symbols.py <app bundle> <app target build directory>", file=sys.stderr)
         return 2
-    bundle, build_directory = argv[1], argv[2]
+    # A trailing slash would make a symbolic link to the bundle look like a directory.
+    bundle, build_directory = os.path.normpath(argv[1]), argv[2]
     try:
         findings, machos = inspect_bundle(bundle)
         link_findings, lists = inspect_link_inputs(build_directory)
@@ -144,7 +220,8 @@ def main(argv):
         for item in findings[:40]:
             print(f"  {item}", file=sys.stderr)
         return 1
-    print(f"{bundle}: no trace of {', '.join(MODULES)} in {machos} Mach-O file(s) or {lists} link file list(s)")
+    print(f"{bundle}: no trace of {', '.join(MODULES)} in {machos} Mach-O file(s), every architecture, "
+          f"or {lists} link file list(s)")
     return 0
 
 
