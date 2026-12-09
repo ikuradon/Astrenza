@@ -39,7 +39,9 @@ public struct HomeUpdate: Hashable, Sendable {
 /// - A post newer than every accepted post is a top insert; one between accepted posts is a late insert; one older
 ///   than every accepted post is appended while the window is open (it closes with a gap row at `rowCap` rows, or at
 ///   once when the first page was cut by its limit). "Accepted" covers posts shown and posts still waiting to be shown,
-///   so the order holds whatever applies first.
+///   so the order holds whatever applies first. The bounds a post is classified against are the newest and oldest
+///   posts ever accepted: a deletion never moves them, since a removed post's row stays on screen while its removal
+///   waits (R11), and a post landing next to it must wait too instead of moving shown rows.
 /// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
 ///   here, and a deletion stored before its post keeps that post out.
 /// - A profile (kind 0) newer than the one known resolves every post of its author and every repost card of a note by
@@ -52,6 +54,14 @@ public struct HomeMaterializer: Sendable {
   public private(set) var order: [HomeOrder] = []
   /// The window is closed: older posts are left out, below the gap row.
   public private(set) var closed = false
+  /// The newest and oldest posts ever accepted, removed ones included: the classification bounds.
+  private var newestAccepted: HomeOrder?
+  private var oldestAccepted: HomeOrder?
+  #if DEBUG
+    /// A deliberate break for the real-data workload: the bounds follow deletions (the removed post's row may still
+    /// be shown).
+    public var boundsFollowDeletions = false
+  #endif
   private var posts: [EventID: HomePost] = [:]
   /// Authors of stored deletion requests, by the id they name.
   private var deletions: [EventID: Set<PublicKey>] = [:]
@@ -99,7 +109,7 @@ public struct HomeMaterializer: Sendable {
     for event in events where event.kind == 1 && (wanted.contains(event.id) || waitingTargets[event.id] != nil) {
       applyTarget(event, &resolved)
     }
-    let bounds = Bounds(newest: order.first, oldest: order.last)
+    let bounds = classificationBounds()
     let sorted = events.sorted {
       HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
     }
@@ -112,14 +122,22 @@ public struct HomeMaterializer: Sendable {
     return update
   }
 
+  private func classificationBounds() -> Bounds {
+    #if DEBUG
+      if boundsFollowDeletions { return Bounds(newest: order.first, oldest: order.last) }
+    #endif
+    return Bounds(newest: newestAccepted, oldest: oldestAccepted)
+  }
+
   private func order(of id: EventID) -> HomeOrder {
     posts[id].map(\.order) ?? HomeOrder(createdAt: .min, id: id)
   }
 
   // MARK: Posts
 
-  /// The newest and oldest accepted posts before an ingest: a post is classified against them, not against posts of
-  /// the same ingest, so a batch newer than every shown post is one top insert whatever its order.
+  /// The newest and oldest accepted posts before an ingest, removed ones included: a post is classified against them,
+  /// not against posts of the same ingest, so a batch newer than every shown post is one top insert whatever its
+  /// order.
   private struct Bounds {
     let newest: HomeOrder?
     let oldest: HomeOrder?
@@ -156,6 +174,8 @@ public struct HomeMaterializer: Sendable {
     }
     posts[post.id] = post
     order.insert(key, at: insertionIndex(key))
+    if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
+    if oldestAccepted.map({ $0 < key }) ?? true { oldestAccepted = key }
     update[keyPath: kind].append(post.id)
   }
 

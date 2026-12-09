@@ -46,11 +46,12 @@ final class HomeWorkloadSimulation {
     /// Frames in which a late change waited under R11.
     var waitingFrames = 0
     var deletionExercises = 0
+    var newestRemovalExercises = 0
 
     var description: String {
       "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
         + "held top \(heldTop) in \(momentums) momentums, late waited \(lateWaited) (\(waitingFrames) frames), pill taps \(pillTaps), "
-        + "deletion exercises \(deletionExercises)"
+        + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises)"
     }
   }
 
@@ -67,6 +68,7 @@ final class HomeWorkloadSimulation {
     sim = ContainerSimulation(home: home, seed: seed, mutant: mutant)
     sim.isLateInsert = { [unowned home] in home.lateInsertedIDs.contains($0) }
     sim.isLateRemoval = { _ in true }
+    sim.judgesLateInsertsByPosition = true
     sim.allowsAppendsWhileDecelerating = true
     sim.checksUndeclaredHeightChanges = true
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
@@ -83,6 +85,7 @@ final class HomeWorkloadSimulation {
   func run() throws {
     sim.begin("start", moving: false)
     frames(30)
+    newestRemovalExercise()
     while worldTime < HomeWorldPlan.duration {
       switch motion.int64(in: 0...9) {
       case 0...2: read()
@@ -141,6 +144,31 @@ final class HomeWorkloadSimulation {
       frame()
       if index == exercise { deletionExercise() }
     }
+  }
+
+  /// The reader scrolls to the top; the newest post's author deletes it (the removal waits on screen under R11), then
+  /// a post lands between it and the next post: it waits under R11 too, since the removed row is still shown.
+  private func newestRemovalExercise() {
+    sim.begin("to top", moving: true)
+    sim.momentum.isTracking = true
+    for _ in 0..<60 where sim.collectionView.contentOffset.y > -sim.collectionView.adjustedContentInset.top {
+      frame(scroll: -400)
+    }
+    sim.momentum.isTracking = false
+    sim.begin("newest removal", moving: false)
+    frames(4)
+    let shown = source.rowIDs.prefix(2).compactMap { source.post($0) }
+    guard shown.count == 2, shown[0].order.createdAt - shown[1].order.createdAt >= 2,
+      let signer = HomeWorld.signer(of: shown[0].author)
+    else { return }
+    let now = World.epoch + worldTime / 1000
+    world.publish(signer.sign(createdAt: now + 1, kind: 5, tags: [["e", shown[0].id.hex]], content: "exercise"))
+    for _ in 0..<60 where !source.materializer.isRemoved(shown[0].id) { frame() }
+    let between = signer.sign(
+      createdAt: shown[1].order.createdAt + 1, kind: 1, content: "exercise between \(shown[1].order.createdAt)")
+    world.storeLate(between)
+    frames(20)
+    tally.newestRemovalExercises += 1
   }
 
   /// The author of a post on screen deletes it, or of a post a waiting late insert brings (R11: the removal waits

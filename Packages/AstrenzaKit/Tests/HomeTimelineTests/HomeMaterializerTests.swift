@@ -74,6 +74,39 @@ struct HomeMaterializerTests {
     #expect(update.appended == [older[1].id, older[0].id])
   }
 
+  /// A removed post's row stays on screen while its removal waits (R11), so a deletion never moves the bounds: a post
+  /// landing between the removed newest (or oldest) post and its neighbour is a late insert, not a top insert or an
+  /// append that would move shown rows at once (also during a momentum).
+  @Test func aDeletionOfTheNewestOrOldestPostKeepsTheBounds() {
+    var home = materializer()
+    let page = [note(alice, 400), note(alice, 300), note(alice, 200), note(alice, 100)]
+    _ = home.start(page, cut: false)
+    _ = home.ingest([deletion(alice, 500, of: [page[0].id, page[3].id])])
+    let belowRemovedNewest = note(bob, 350)
+    let aboveRemovedOldest = note(bob, 150)
+    let update = home.ingest([belowRemovedNewest, aboveRemovedOldest])
+    #expect(update.top.isEmpty)
+    #expect(update.appended.isEmpty)
+    #expect(update.late == [belowRemovedNewest.id, aboveRemovedOldest.id])
+    // Beyond the removed posts, a post is still a top insert or an append.
+    let newer = note(bob, 450)
+    let older = note(bob, 50)
+    let outside = home.ingest([newer, older])
+    #expect(outside.top == [newer.id])
+    #expect(outside.appended == [older.id])
+  }
+
+  /// With the window closed, a post between the removed oldest post and the one above it is a late insert, not left
+  /// out.
+  @Test func aClosedWindowKeepsAPostAboveTheRemovedOldestPost() {
+    var home = materializer()
+    let page = [note(alice, 300), note(alice, 200), note(alice, 100)]
+    _ = home.start(page, cut: true)
+    _ = home.ingest([deletion(alice, 500, of: [page[2].id])])
+    let between = note(bob, 150)
+    #expect(home.ingest([between]).late == [between.id])
+  }
+
   @Test func anEmptyTimelineAppendsWhatArrives() {
     var home = materializer()
     #expect(home.start([], cut: false).isEmpty)

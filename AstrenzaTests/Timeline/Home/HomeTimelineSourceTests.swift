@@ -99,6 +99,50 @@ struct HomeTimelineSourceTests {
     #expect(recorder.batches.allSatisfy { !$0.insertedIDs.contains(HomeTimelineSource.rowID(late.id)) })
   }
 
+  /// Scenario A: the newest post's removal waits on screen; a post landing between it and the next post waits too
+  /// (R11) and is not counted as new, instead of moving the rows below the removed one at once.
+  @Test func aPostNextToTheWaitingRemovalOfTheNewestPostWaits() {
+    let shown = [Fix.event(alice, 300), Fix.event(alice, 200), Fix.event(alice, 100)]
+    let (source, recorder) = makeSource(shown)
+    let hold = FakeHold()
+    hold.onScreen = true
+    source.growthHold = hold
+    source.receive([Fix.deletion(alice, 400, of: [shown[0].id])])
+    recorder.tick(source)
+    let between = Fix.event(bob, 250)
+    source.receive([between])
+    recorder.tick(source)
+    #expect(source.rowIDs == ids(shown))
+    #expect(source.waitingLateCount == 2)
+    #expect(source.newPostsCount == 0)
+    hold.onScreen = false
+    recorder.tick(source)
+    #expect(source.rowIDs == ids([between, shown[1], shown[2]]))
+  }
+
+  /// Scenario B: the oldest post's removal waits on screen during a momentum; a post landing between it and the post
+  /// above waits too, instead of being appended mid-list during the momentum.
+  @Test func aPostNextToTheWaitingRemovalOfTheOldestPostWaitsDuringAMomentum() {
+    let shown = [Fix.event(alice, 400), Fix.event(alice, 300), Fix.event(alice, 200), Fix.event(alice, 100)]
+    let (source, recorder) = makeSource(shown)
+    let hold = FakeHold()
+    hold.onScreen = true
+    source.growthHold = hold
+    source.receive([Fix.deletion(alice, 500, of: [shown[3].id])])
+    recorder.tick(source)
+    hold.decelerating = true
+    recorder.tick(source)
+    let between = Fix.event(bob, 150)
+    source.receive([between])
+    recorder.tick(source)
+    #expect(source.rowIDs == ids(shown))
+    #expect(recorder.batches.allSatisfy { !$0.insertedIDs.contains(HomeTimelineSource.rowID(between.id)) })
+    hold.decelerating = false
+    hold.onScreen = false
+    recorder.tick(source)
+    #expect(source.rowIDs == ids([shown[0], shown[1], shown[2], between]))
+  }
+
   @Test func aDeletionOfAHeldTopPostLeavesItOut() {
     let (source, recorder) = makeSource([Fix.event(alice, 100)])
     let hold = FakeHold()

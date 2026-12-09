@@ -100,6 +100,8 @@ final class ContainerSimulation {
   /// removal but a gap row's by default; the home source says which of its inserts were late.
   var isLateInsert: (TimelineRowID) -> Bool = { $0.rawValue.hasPrefix("l") }
   var isLateRemoval: (TimelineRowID) -> Bool = { !$0.rawValue.hasPrefix("gap") }
+  /// Also judge as a late insert every row a batch inserted between rows it kept, whatever the source calls it.
+  var judgesLateInsertsByPosition = false
   /// An older page appended below the last row may apply during a momentum (decision 0002 "Hold": not held).
   var allowsAppendsWhileDecelerating = false
   /// Checks `undeclaredHeightChange` in every frame.

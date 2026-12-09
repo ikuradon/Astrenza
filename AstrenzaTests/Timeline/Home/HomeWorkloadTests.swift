@@ -22,6 +22,7 @@ struct HomeWorkloadTests {
       #expect(workload.violations.isEmpty, "seed \(seed): \(workload.violations.prefix(5))")
       let tally = workload.tally
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
+      #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
       totals.lateWaited += tally.lateWaited
@@ -35,6 +36,7 @@ struct HomeWorkloadTests {
   /// Each mutant breaks one rule; the workload must catch it on some seed.
   @Test(arguments: [
     MutantCase(home: .deletionsAtOnce, expected: .lateChangeOnScreen),
+    MutantCase(home: .boundsFollowDeletions, expected: .lateChangeOnScreen),
     MutantCase(container: .uncompensated, expected: .anchorMoved),
     MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),

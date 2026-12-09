@@ -57,6 +57,9 @@ final class HomeTimelineSource: TimelineSource {
     self.diagnosticsName = diagnosticsName
     self.mutant = mutant
     materializer = HomeMaterializer(authors: authors, rowCap: rowCap)
+    #if DEBUG
+      materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
+    #endif
     currentTime = CACurrentMediaTime()
   }
 
@@ -323,6 +326,9 @@ enum HomeTimelineMutant: String, Sendable {
   case deletionsAtOnce
   /// A profile resolve grows its row by a name line, announced as content-only (the layout policy broken).
   case resolveGrowsRow
+  /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
+  /// insert or an append and moves shown rows.
+  case boundsFollowDeletions
 }
 
 /// A top insert the list holds during a momentum: the posts it brings, shown in order when it is released.

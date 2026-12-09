@@ -5,12 +5,14 @@ import UIKit
 
 extension ContainerSimulation {
   /// Rule R11, judged from the geometry before this frame's batches (after the user's motion): every late insert
-  /// (`isLateInsert`: a row of the synthetic source's `l` stream, or one the home source inserted late) landed at a
-  /// boundary outside the collection view's bounds, and every late removal (`isLateRemoval`) was outside them.
+  /// (`isLateInsert`: a row of the synthetic source's `l` stream, or one the home source inserted late; with
+  /// `judgesLateInsertsByPosition`, also any row inserted between kept rows) landed at a boundary outside the
+  /// collection view's bounds, and every late removal (`isLateRemoval`) was outside them.
   func checkLateChangesOffScreen(_ geometry: LayoutSnapshot) {
     var onScreen: [String] = []
     for batch in frameBatches {
-      let late = Set(batch.insertedIDs.filter(isLateInsert))
+      var late = Set(batch.insertedIDs.filter(isLateInsert))
+      if judgesLateInsertsByPosition { late.formUnion(Self.insertedBetweenKeptRows(batch)) }
       for (index, id) in batch.rowIDs.enumerated() where late.contains(id) {
         guard index > 0 else {
           // Above the first row: the content's top.
@@ -23,14 +25,27 @@ extension ContainerSimulation {
           onScreen.append("insert below \(above.rawValue) at \(Self.format(Double(frame.maxY - geometry.bounds.minY)))")
         }
       }
-      for id in batch.removedIDs where isLateRemoval(id) {
-        guard let frame = geometry.frame(of: id) else { continue }
-        if frame.maxY > geometry.bounds.minY && frame.minY < geometry.bounds.maxY {
-          onScreen.append("removal of \(id.rawValue) at \(Self.format(Double(frame.minY - geometry.bounds.minY)))")
-        }
-      }
+      onScreen += lateRemovalsOnScreen(batch, geometry)
     }
     guard !onScreen.isEmpty else { return }
     record(.lateChangeOnScreen, onScreen.joined(separator: ", ") + " pt from the bounds' top; \(state())")
+  }
+
+  private func lateRemovalsOnScreen(_ batch: TimelineApplyBatch, _ geometry: LayoutSnapshot) -> [String] {
+    batch.removedIDs.filter(isLateRemoval).compactMap { id in
+      guard let frame = geometry.frame(of: id), frame.maxY > geometry.bounds.minY, frame.minY < geometry.bounds.maxY
+      else { return nil }
+      return "removal of \(id.rawValue) at \(Self.format(Double(frame.minY - geometry.bounds.minY)))"
+    }
+  }
+
+  /// Rows the batch inserted with a row it kept above them and one below: neither a top insert nor an append, so
+  /// R11 applies to them.
+  static func insertedBetweenKeptRows(_ batch: TimelineApplyBatch) -> Set<TimelineRowID> {
+    let inserted = Set(batch.insertedIDs)
+    guard let first = batch.rowIDs.firstIndex(where: { !inserted.contains($0) }),
+      let last = batch.rowIDs.lastIndex(where: { !inserted.contains($0) }), first < last
+    else { return [] }
+    return Set(batch.rowIDs[first...last].filter { inserted.contains($0) })
   }
 }

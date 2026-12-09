@@ -289,6 +289,12 @@ import SyncCore
       world.relayPublishes(event, on: HomeWorldPlan.relays[HomeWorldPlan.relayOfAuthor[index]])
     }
 
+    /// `event` reaches the store now, verified, as a page from a slow relay would bring an older post (a relay's live
+    /// stream only carries events newer than its subscription).
+    public mutating func storeLate(_ event: Event) {
+      world.storeLookedUp([event])
+    }
+
     /// The throwaway signer of a home author.
     public static func signer(of author: PublicKey) -> TestSigner? {
       HomeWorldPlan.authors.first { $0.publicKey == author }
