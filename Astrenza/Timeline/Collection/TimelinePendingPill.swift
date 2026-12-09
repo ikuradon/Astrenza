@@ -9,7 +9,7 @@ struct TimelinePendingPill: View {
   let newCount: Int
   let waitingCount: Int
   /// Authors of the new posts, newest first (at most three are shown).
-  let authors: [Int]
+  let authors: [TimelineAuthorIdentity]
   let hidden: Bool
   let action: () -> Void
 
@@ -46,7 +46,7 @@ struct TimelinePendingPill: View {
     HStack(spacing: -6) {
       ForEach(Array(authors.prefix(Self.maximumAvatars).enumerated()), id: \.offset) { _, author in
         Circle()
-          .fill(TimelineAvatarPlaceholder.color(seed: author))
+          .fill(author.placeholderColor)
           .frame(width: 22, height: 22)
           .overlay(Circle().stroke(.white, lineWidth: 1.5))
       }

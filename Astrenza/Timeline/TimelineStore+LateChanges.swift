@@ -1,113 +1,63 @@
 import TimelineSpikeKit
 
-/// Rule R11 (decision 0002) on the source side, the one owner of the waiting changes (like the growth hold): a
-/// late insert or removal whose position is off screen applies at once, compensated by the list like any batch;
-/// one whose position is on screen (asked of the list, `TimelineGrowthHold.isOnScreen(_:)`), including between a
-/// partly visible top row and the anchor, waits until that position is off screen or the user asks to see what
-/// waits (`showWaitingChanges()`: the new and waiting posts pill's tap, pull-to-refresh). No visible post moves
-/// without a user action.
-///
-/// Hold interplay (decision 0002 "Hold"): while the list decelerates every late change waits, off screen too; in
-/// the first tick after the momentum ends the ones then off screen apply in that tick's batch, with what the
-/// momentum held, and the ones on screen keep waiting. A store without a list applies them at once (a relaunch
-/// shows everything that was held). A change whose row is gone meanwhile is dropped.
+/// Rule R11 (decision 0002) on the synthetic source: the waiting changes live in the store's change owner
+/// (`TimelineChangeOwner`), which judges them against the list (`TimelineGrowthHold.isOnScreen(_:)`). A store without
+/// a list applies them at once (a relaunch shows everything that was held). A change whose row is gone is dropped.
 extension TimelineStore {
+  /// Late inserts and removals waiting under rule R11, in arrival order.
+  var waitingLate: [WaitingLateChange<TimelineMutation>] { changes.waitingLate }
+
+  /// What happened to each tagged late change.
+  var lateLog: LateChangeLog { changes.lateLog }
+
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
+  var waitingLateCount: Int { changes.waitingLateCount }
+
   /// The user asks to see every waiting late change (indicator tap, pull-to-refresh): they apply in the next tick
   /// whose batch is not held by a momentum, compensated so the post being read does not move.
   func showWaitingChanges() {
-    showsWaitingRequested = true
+    changes.showWaitingChanges()
   }
 
-  /// Pull-to-refresh: shows what waits (the synthetic source fetches nothing).
+  /// Pull-to-refresh: shows what waits (the synthetic source fetches nothing; `isRefreshing` stays false unless a test
+  /// stands in for a running fetch).
   func refresh() {
     showWaitingChanges()
   }
 
   /// Queues a late change in arrival order; it is first judged in the same tick.
   func waitLate(_ mutation: TimelineMutation, request: Int?) {
-    guard let position = mutation.latePosition else { return }
-    waitingLate.append(WaitingLateChange(mutation: mutation, request: request, position: position))
-    lateLog.queued(request: request, position: position, time: currentTime)
-    updateWaitingLateCount()
+    changes.waitLate(mutation, request: request, time: currentTime)
   }
 
-  /// The late changes that apply in this tick, in arrival order: during a momentum none; else every one whose
-  /// position is off screen, all of them when the user asked to see them, all of them without a list. One whose
-  /// row does not exist yet while a top insert or gap load is queued, held or applying in this tick
-  /// (`structurePending`) keeps waiting, unjudged: that batch may create its row (a removal of a post a held
-  /// insert brings). It is judged after that batch, and dropped only then if its row is still missing.
+  /// The late changes that apply in this tick (`TimelineChangeOwner.releaseLateChanges`).
   func releaseLateChanges(now: Double, structurePending: Bool = false) -> [(mutation: TimelineMutation, request: Int?)]
   {
-    guard !waitingLate.isEmpty else {
-      showsWaitingRequested = false
-      return []
-    }
-    let hold = growthHold
-    if let hold, hold.holdsStructure() { return [] }
-    let shown = showsWaitingRequested
-    showsWaitingRequested = false
-    var released: [(mutation: TimelineMutation, request: Int?)] = []
-    var waiting: [WaitingLateChange] = []
-    for change in waitingLate {
-      guard change.position.rowID.map({ index(of: $0) != nil }) ?? true else {
-        if structurePending {
-          waiting.append(change)
-        } else {
-          lateLog.ended(request: change.request, reason: .dropped, time: now)
-        }
-        continue
-      }
-      let onScreen = hold?.isOnScreen(change.position) ?? false
-      if onScreen && !shown {
-        lateLog.waited(request: change.request)
-        waiting.append(change)
-        continue
-      }
-      let reason: LateChangeLog.Reason = hold == nil ? .noList : onScreen ? .shownByUser : .offScreen
-      lateLog.ended(request: change.request, reason: reason, time: now)
-      released.append((change.mutation, change.request))
-    }
-    waitingLate = waiting
-    updateWaitingLateCount()
-    return released
+    changes.releaseLateChanges(now: now, hold: growthHold, structurePending: structurePending) { index(of: $0) != nil }
+      .map { ($0.change, $0.request) }
   }
 
-  /// Row `removed` leaves the list (a late removal, a gap load): late inserts below it, waiting or released in
-  /// this tick and not applied yet, move below the nearest surviving row above it (`replacement`), or above the
-  /// first row when there is none, so they still apply when shown instead of being lost.
+  /// Row `removed` leaves the list: late inserts below it move below `replacement`.
   func retargetLateInserts(below removed: TimelineRowID, to replacement: TimelineRowID?) {
-    lateRetargets[removed] = .some(replacement)
-    waitingLate = waitingLate.map { change in
-      guard case .insertLate(let after, let count) = change.mutation, after == removed else { return change }
-      let mutation = TimelineMutation.insertLate(after: replacement, count: count)
-      return WaitingLateChange(mutation: mutation, request: change.request, position: mutation.latePosition ?? .top)
-    }
+    changes.retargetLateInserts(below: removed, to: replacement)
   }
 
   /// Where an insert below `id` goes in this tick: `id`, or where its row's removal retargeted it.
   func resolvedLateTarget(_ id: TimelineRowID?) -> TimelineRowID? {
-    var current = id
-    while let row = current, let next = lateRetargets[row] { current = next }
-    return current
+    changes.resolvedLateTarget(id)
   }
 
   /// A late change whose row is gone when it would apply: logged as dropped.
   func lateDropped(_ request: Int?) -> Bool {
-    lateLog.ended(request: request, reason: .dropped, time: currentTime)
-    return false
-  }
-
-  private func updateWaitingLateCount() {
-    let count = waitingLate.reduce(0) { $0 + ($1.mutation.insertedCount ?? 1) }
-    if waitingLateCount != count { waitingLateCount = count }
+    changes.lateDropped(request, time: currentTime)
   }
 }
 
-/// A late insert or removal waiting under rule R11.
-struct WaitingLateChange {
-  let mutation: TimelineMutation
-  let request: Int?
-  let position: TimelineLatePosition
+extension TimelineMutation: TimelineLateChange {
+  func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> TimelineMutation? {
+    guard case .insertLate(let after, let count) = self, after == removed else { return nil }
+    return .insertLate(after: replacement, count: count)
+  }
 }
 
 /// What happened to each tagged late change: when it arrived, whether it ever waited on screen, and how it ended.

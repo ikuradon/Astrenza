@@ -46,8 +46,9 @@ protocol TimelineSource: AnyObject {
   func row(_ id: TimelineRowID) -> TimelineRowModel?
   /// Timestamp of the latest batch tick (diagnostics).
   var currentTime: Double { get }
-  /// The number the container's diagnostics log is named after (the synthetic source's seed).
-  var diagnosticsID: UInt64 { get }
+  /// The name the container's diagnostics log is written under (the synthetic source's seed, or the real timeline's
+  /// name).
+  var diagnosticsName: String { get }
 
   /// Registers a handler called synchronously inside every batch, after the rows changed and before the frame is
   /// committed; returns a token for `removeApplyObserver(_:)`.
@@ -72,7 +73,7 @@ protocol TimelineSource: AnyObject {
   var newPostsCount: Int { get }
   /// Authors of the new posts counted by `newPostsCount` that are shown, newest first, each once (the pill's
   /// avatars).
-  var newPostAuthors: [Int] { get }
+  var newPostAuthors: [TimelineAuthorIdentity] { get }
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
   var waitingLateCount: Int { get }
   func acknowledgeNewPosts()
@@ -80,4 +81,7 @@ protocol TimelineSource: AnyObject {
   func showWaitingChanges()
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
+  /// A refresh is still running (a real source's fetch): the refresh control keeps spinning until it ends and nothing
+  /// waits.
+  var isRefreshing: Bool { get }
 }

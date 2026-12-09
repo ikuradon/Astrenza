@@ -80,7 +80,7 @@ final class CollectionTimelineController: UIViewController {
     // controller installed on the source since then is not this controller's to clear. What this controller
     // held is released by the source's next tick (`detached`).
     stopMeasuringAhead()
-    diagnostics?.write(seed: source.diagnosticsID)
+    diagnostics?.write(name: source.diagnosticsName)
   }
 
   // MARK: View

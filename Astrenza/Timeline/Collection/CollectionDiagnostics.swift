@@ -4,7 +4,8 @@ import UIKit
 
 /// Opt-in event log of the collection timeline (`-TimelineCollectionDiagnostics YES`), for explaining a
 /// probe sample: every batch, compensation, measurement and scroll callback with the display-link time
-/// of the store's latest tick. Written to `Documents/collection-diagnostics-<seed>-<n>.json` when the
+/// of the store's latest tick. Written to `Documents/collection-diagnostics-<name>-<n>.json` (the source's
+/// `diagnosticsName`: the synthetic seed, or the real timeline's name) when the
 /// list goes away. Off by default; nothing is recorded without the argument.
 @MainActor
 final class CollectionDiagnostics {
@@ -40,13 +41,13 @@ final class CollectionDiagnostics {
         rows: rows, detail: detail))
   }
 
-  func write(seed: UInt64) {
+  func write(name: String) {
     guard !events.isEmpty,
       let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
       let data = try? JSONEncoder().encode(events)
     else { return }
     Self.written += 1
-    try? data.write(to: directory.appending(path: "collection-diagnostics-\(seed)-\(Self.written).json"))
+    try? data.write(to: directory.appending(path: "collection-diagnostics-\(name)-\(Self.written).json"))
     events.removeAll()
   }
 }

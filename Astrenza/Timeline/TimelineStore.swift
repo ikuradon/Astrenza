@@ -15,15 +15,14 @@ final class TimelineStore: TimelineSource {
 
   /// Rows in display order, newest first.
   private(set) var rows: [TimelineRowModel]
-  /// New posts inserted above the reading position and not acknowledged yet ("N new" pill).
-  private(set) var newPostsCount = 0
-  /// Authors of the shown new posts (the pill's avatars). Written only by `TimelineStore+NewPosts`.
-  var newPostAuthors: [Int] = []
-  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting"). Written only
-  /// by `TimelineStore+LateChanges`.
-  var waitingLateCount = 0
+  /// The momentum hold's held changes, the late changes waiting under rule R11 and the "N new" count
+  /// (`TimelineChangeOwner`, shared with every source).
+  @ObservationIgnored let changes = TimelineChangeOwner<SyntheticHeldWork, TimelineMutation>()
   /// Current reading position, reported by the list implementation.
   var readingAnchor: TimelineAnchor?
+  /// A refresh is still running. The synthetic source fetches nothing and never sets it; tests set it to stand in for
+  /// a real source's fetch.
+  @ObservationIgnored var isRefreshing = false
   /// Anchor to restore before the first frame (relaunch, or a setup jump). Cleared by `didRestore()`.
   private(set) var pendingRestore: TimelineAnchor?
   private(set) var pendingRestoreHolds = false  // A relaunch: the restored row stays put until the user acts.
@@ -35,20 +34,12 @@ final class TimelineStore: TimelineSource {
   @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
   /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Every change that
   /// resizes a row or inserts or removes rows and that it holds (growth resolves, growth and expand mutations,
-  /// top inserts and gap loads) waits in the store and applies, as one batch, in the first tick after the hold
-  /// releases it. Every hold and release is logged in `holdLog`. Weak: a list that goes away leaves it `nil`, and what it held is released (`detached`).
+  /// top inserts and gap loads) waits in the change owner and applies, as one batch, in the first tick after the
+  /// hold releases it. Every hold and release is logged in `holdLog`. Weak: a list that goes away leaves it `nil`, and
+  /// what it held is released (`detached`); so is what a list held when another list replaces it.
   @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
-    didSet { holdGeneration += 1 }
+    didSet { changes.holdChanged() }
   }
-  /// Counts assignments of `growthHold`; `heldGeneration` is the one the held items were held under. Items
-  /// held by a list that another list replaced are released (`detached`), not left to the new list's latch.
-  @ObservationIgnored var holdGeneration = 0
-  @ObservationIgnored var heldGeneration = 0
-  /// Hold and release events since the store was created (counts are per row and growth item). Written
-  /// only by `TimelineStore+GrowthHold`.
-  @ObservationIgnored var holdLog = GrowthHoldLog()
-  /// Called inside the tick that releases held growth, before the batch reaches the apply observers.
-  @ObservationIgnored var onHoldRelease: (@MainActor (GrowthHoldLog.Release) -> Void)?
   /// When `false`, rows never schedule resolves (static scenario).
   @ObservationIgnored var resolvesEnabled: Bool
 
@@ -65,17 +56,8 @@ final class TimelineStore: TimelineSource {
   /// applied) are dimmed when they are inserted.
   @ObservationIgnored private var mutedAuthors: Set<Int> = []
   @ObservationIgnored private var queuedMutations: [(mutation: TimelineMutation, request: Int?)] = []
-  /// Late inserts and removals (R11) waiting for their position to leave the screen, in arrival order, the user's
-  /// request to show them (indicator tap, pull-to-refresh), and their log (`TimelineStore+LateChanges`).
-  @ObservationIgnored var waitingLate: [WaitingLateChange] = []
-  @ObservationIgnored var showsWaitingRequested = false
-  @ObservationIgnored var lateLog = LateChangeLog()
-  /// Rows removed in this tick and where late inserts below them moved (`retargetLateInserts`).
-  @ObservationIgnored var lateRetargets: [TimelineRowID: TimelineRowID?] = [:]
   /// Source of late inserts: a stream of its own (id prefix `l`), so other draws stay the same.
   @ObservationIgnored private var lateInserts: SyntheticEventFactory
-  /// Changes the list holds, in the order they were held (`TimelineStore+GrowthHold`).
-  @ObservationIgnored var heldGrowth: [HeldGrowth] = []
   @ObservationIgnored private var queuedScrolls: [TimelineScrollRequest] = []
   @ObservationIgnored private var nextScrollID = 0
   /// Ids of scroll requests the implementation reported as applied.
@@ -115,7 +97,7 @@ final class TimelineStore: TimelineSource {
 
   var rowIDs: [TimelineRowID] { rows.map(\.id) }
 
-  var diagnosticsID: UInt64 { seed }
+  var diagnosticsName: String { "\(seed)" }
 
   func index(of id: TimelineRowID) -> Int? { indexByID[id] }
 
@@ -172,11 +154,6 @@ final class TimelineStore: TimelineSource {
     appliedScrollIDs.insert(id)
   }
 
-  func acknowledgeNewPosts() {
-    newPostsCount = 0
-    newPostAuthors = []
-  }
-
   /// `holdsPosition`: a relaunch restore (the saved row stays put until the user acts); false for a jump.
   func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
     (pendingRestore, pendingRestoreHolds) = (anchor, holdsPosition)
@@ -214,7 +191,7 @@ final class TimelineStore: TimelineSource {
   /// and gap loads (`holdsStructure()`) apply in the release batch too, in hold order.
   func tick(now: Double) {
     currentTime = now
-    lateRetargets.removeAll()
+    changes.beginTick()
     let (releasedResolves, releasedMutations) = split(releaseHeldGrowth(growthHold, now: now))
     // Released growth was due earlier than anything offered now: it applies first, in hold order.
     let due = releasedResolves + dueResolves(now: now)
@@ -251,7 +228,7 @@ final class TimelineStore: TimelineSource {
         waitLate(queued.mutation, request: queued.request)
         continue
       }
-      if case .insertAtTop(let count) = queued.mutation { newPostsCount += count }
+      if case .insertAtTop(let count) = queued.mutation { changes.countNewPosts(count) }
       if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
       } else {
@@ -278,7 +255,7 @@ final class TimelineStore: TimelineSource {
       let models = makeModels(events)
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
-      if newPostsCount > 0 { noteNewPostAuthors(events.map(\.author.id)) }
+      if newPostsCount > 0 { changes.noteNewPostAuthors(events.map { .synthetic($0.author.id) }) }
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
       retargetLateInserts(below: gapID, to: index > 0 ? rows[index - 1].id : nil)
