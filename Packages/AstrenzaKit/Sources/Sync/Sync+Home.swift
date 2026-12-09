@@ -230,6 +230,15 @@ extension Sync {
     note(.retention(evicted: evicted, shrunkCoverage: shrunkCoverage, sweptRelayRecords: swept))
   }
 
+  // MARK: - Stored events
+
+  /// Every batch of events the store inserts from now on, the account's and discovery's alike (not duplicates). A
+  /// timeline subscribes before it reads its first page from the store, so nothing stored in between is missed; what
+  /// both bring is a duplicate the materializer ignores.
+  public func storedEvents() async -> AsyncStream<[Event]> {
+    await writer.storedEvents()
+  }
+
   // MARK: - Pool output
 
   func poolEvent(_ event: PoolEvent) async {

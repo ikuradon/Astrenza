@@ -21,6 +21,33 @@ import Testing
 struct SyncShellRecoveryTests {
   typealias Fix = SyncFixtures
 
+  // MARK: - Stored events
+
+  /// A timeline's feed: every event the store inserted comes once, after its write, and an event a second relay
+  /// brings again does not come again.
+  @Test func storedEventsListEachInsertedEventOnce() async throws {
+    let notes = Fix.notes(Fix.authors[0], count: 3, step: 100)
+    let bed = try SyncWorld.twoRelays(budget: 5)
+    let stream = await bed.sync.storedEvents()
+    await bed.discoverAndStart()
+    let verified = try notes.map { try #require(VerifiedEvent(verifying: $0)) }
+    _ = try bed.store.insert(verified, from: Fix.relayB)
+    await bed.sync.writer.storeForTest(verified, from: Fix.relayA)
+    let feed = try #require(
+      VerifiedEvent(verifying: Fix.authors[0].sign(createdAt: Fix.now - 1, kind: 1, content: "feed")))
+    await bed.sync.writer.storeForTest([feed], from: Fix.relayA)
+    var seen: [EventID] = []
+    for await batch in stream {
+      for event in batch {
+        #expect((try? bed.store.event(id: event.id)) != nil)
+        seen.append(event.id)
+      }
+      if batch.contains(where: { $0.content == "feed" }) { break }
+    }
+    #expect(Set(seen).count == seen.count, "an event came twice")
+    #expect(!seen.contains { id in notes.contains { $0.id == id } }, "a duplicate write came")
+  }
+
   // MARK: - Store failure
 
   /// The write batch that holds a failing event fails whole: `storeFailed` names its events, they reach the machine as

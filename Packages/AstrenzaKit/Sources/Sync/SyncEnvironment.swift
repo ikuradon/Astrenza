@@ -98,7 +98,34 @@ actor StoreWriter: PoolEventStore {
   func store(_ events: [VerifiedEvent], from relay: RelayURL) throws {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
-    _ = try store.insert(events, from: relay)
+    let result = try store.insert(events, from: relay)
+    guard !result.inserted.isEmpty, !storedSubscribers.isEmpty else { return }
+    let inserted = Set(result.inserted)
+    let stored = events.lazy.filter { inserted.contains($0.id) }.map(\.event)
+    for continuation in storedSubscribers.values { continuation.yield(Array(stored)) }
+  }
+
+  /// Tests: a pool write without the pool.
+  func storeForTest(_ events: [VerifiedEvent], from relay: RelayURL) {
+    try? store(events, from: relay)
+  }
+
+  private var storedSubscribers: [Int: AsyncStream<[Event]>.Continuation] = [:]
+  private var nextStoredSubscriber = 0
+
+  /// Every batch of events the store inserted from now on (not duplicates or superseded replaceable events), in write
+  /// order: what a timeline materializes after its first page (decision 0002, M2b-6b).
+  func storedEvents() -> AsyncStream<[Event]> {
+    let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
+    nextStoredSubscriber += 1
+    let number = nextStoredSubscriber
+    storedSubscribers[number] = continuation
+    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribeStored(number) } }
+    return stream
+  }
+
+  private func unsubscribeStored(_ number: Int) {
+    storedSubscribers[number] = nil
   }
 
   /// What an eviction did, and the coverage it left.

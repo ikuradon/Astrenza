@@ -1,15 +1,18 @@
 import Foundation
+import HomeTimeline
 import Observation
 import TimelineSpikeKit
 
 /// What a timeline row shows. The container never reads it: it measures and draws `TimelineRowView`, which renders
-/// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`) today; the
-/// materializer on real data (M2b-6b) adds its own case.
+/// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`), and the home
+/// timeline's materializer on real data (`HomeTimelineSource`).
 enum TimelineRowContent: Sendable {
   /// A range not loaded yet, loaded on demand (a fixed-height row).
   case gap
   /// A post of the spike's synthetic generator.
   case synthetic(SyntheticEvent)
+  /// A post of the home timeline (a note, a note with media, or a repost), with what is stored about it now.
+  case post(HomePost)
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
@@ -18,13 +21,20 @@ enum TimelineRowContent: Sendable {
 @MainActor @Observable
 final class TimelineRowModel: Identifiable {
   nonisolated let id: TimelineRowID
-  let content: TimelineRowContent
+  /// Replaced only by a resolve that keeps the row's height (`resolve(_:)`).
+  private(set) var content: TimelineRowContent
   private(set) var state: RowResolveState
 
   init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
     self.id = id
     self.content = content
     self.state = state
+  }
+
+  /// A content-only resolve of a real row (an author's profile, a repost's stored target): every part it changes has
+  /// a reserved size (decision 0002, M2b-6b layout policy), so the row keeps its height.
+  func resolve(_ content: TimelineRowContent) {
+    self.content = content
   }
 
   /// Changes the state in place; assigns only when something changed, so unchanged rows do not re-render.

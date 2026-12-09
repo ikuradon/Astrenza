@@ -66,7 +66,10 @@ final class ContainerSimulation {
   static let startTime = 1_000.0
 
   let seed: UInt64
-  let store: TimelineStore
+  /// The source the container shows: the synthetic store, or the home timeline on real data.
+  let source: any TimelineSource
+  /// Advances the source by one frame (its tick).
+  private let tickSource: @MainActor (Double) -> Void
   let controller: CollectionTimelineController
   let momentum = ScriptedMomentum()
   let window: UIWindow
@@ -100,24 +103,55 @@ final class ContainerSimulation {
   ) {
     self.seed = seed
     time = Self.startTime
-    store = TimelineStore(seed: seed, eventCount: eventCount, timeScale: 1, persistenceScope: "simulation")
+    let store = TimelineStore(seed: seed, eventCount: eventCount, timeScale: 1, persistenceScope: "simulation")
+    source = store
+    tickSource = { store.tick(now: $0) }
     store.tick(now: time)
     prepare(store)
     if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
       source: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum
+    window = Self.makeWindow(controller)
+    finishSetUp()
+  }
+
+  /// The home timeline's source (`HomeTimelineSource`), already given its first page; ticked once here.
+  init(home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil) {
+    self.seed = seed
+    time = Self.startTime
+    source = home
+    tickSource = { home.tick(now: $0) }
+    home.tick(now: time)
+    controller = CollectionTimelineController(
+      source: home, dynamicTypeSize: .large, activation: .none, mutant: mutant)
+    controller.momentumSource = momentum
+    window = Self.makeWindow(controller)
+    finishSetUp()
+  }
+
+  /// The synthetic source (every case but the home timeline's).
+  var store: TimelineStore {
+    guard let store = source as? TimelineStore else { preconditionFailure("not the synthetic source") }
+    return store
+  }
+
+  private static func makeWindow(_ controller: CollectionTimelineController) -> UIWindow {
     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
       preconditionFailure("the simulation needs the test host's window scene")
     }
-    window = UIWindow(windowScene: scene)
+    let window = UIWindow(windowScene: scene)
     window.frame = CGRect(origin: .zero, size: Self.windowSize)
     window.rootViewController = controller
     window.isHidden = false
+    return window
+  }
+
+  private func finishSetUp() {
     // Frames are driven by `step`, never by the display link.
     controller.stopMeasuringAhead()
     window.layoutIfNeeded()
-    store.addApplyObserver { [weak self] batch in self?.frameBatches.append(batch) }
+    source.addApplyObserver { [weak self] batch in self?.frameBatches.append(batch) }
     activateVisibleRows()
   }
 
@@ -172,7 +206,7 @@ final class ContainerSimulation {
       collectionView.contentOffset.y += scroll
     }
     let geometry = LayoutSnapshot(controller: controller)
-    store.tick(now: time)
+    tickSource(time)
     controller.measureAhead()
     window.layoutIfNeeded()
     activateVisibleRows()
@@ -194,6 +228,7 @@ final class ContainerSimulation {
   /// Rows on screen get their resolves scheduled, as the row view's `onAppear` does in the app (the
   /// simulation's controller has no activation handler, so this is the only path, in a fixed order).
   private func activateVisibleRows() {
+    guard let store = source as? TimelineStore else { return }
     for indexPath in collectionView.indexPathsForVisibleItems.sorted() where indexPath.item < controller.ids.count {
       store.activate(controller.ids[indexPath.item])
     }
@@ -338,7 +373,9 @@ final class ContainerSimulation {
     guard !changed.isEmpty else { return }
     record(.heightChangedWhileDecelerating, changed.sorted().joined(separator: ", "))
   }
+}
 
+extension ContainerSimulation {
   /// The container's state for a violation message: offset, the controller's reference, this frame's batches.
   func state() -> String {
     let reference = controller.currentReference().map { "\($0.id.rawValue)@\(Self.format(Double($0.offset)))" }

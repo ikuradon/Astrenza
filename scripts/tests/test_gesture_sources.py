@@ -54,6 +54,14 @@ class GestureSourceTests(unittest.TestCase):
         self.assertTrue(any(relative.startswith(PROBE) for relative, _ in sources))
         self.assertEqual(findings(sources), [])
 
+    def test_the_scan_covers_every_row_view(self):
+        """The views that draw a row of each kind are app sources the scan reads (not moved out of its reach): the
+        shared row with the synthetic rows and the media box, and the home timeline's text, media and repost rows."""
+        scanned = {relative for relative, _ in swift_sources()}
+        row = os.path.join("Astrenza", "Timeline", "Row")
+        for name in ("TimelineRowView.swift", "HomePostRowContent.swift"):
+            self.assertIn(os.path.join(row, name), scanned)
+
     def test_the_scan_catches_each_kind(self):
         samples = [
             "view.addGestureRecognizer(tap)",
