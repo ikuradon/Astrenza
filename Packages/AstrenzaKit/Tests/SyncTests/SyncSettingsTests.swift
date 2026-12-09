@@ -147,7 +147,6 @@ struct SyncSettingsTests {
     }
   }
 
-  /// A setting added in a later version is absent from what an older version saved: it reads as its default.
   /// R7: automatic by default, on while the path is constrained or expensive; on and off by hand ignore the path.
   @Test func mobileDataModeFollowsThePathOnlyWhenAutomatic() throws {
     var settings = SyncSettings()
@@ -162,11 +161,22 @@ struct SyncSettingsTests {
     let store = try GRDBStore()
     try store.save(settings, account: Self.account)
     #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
-    // The earlier flag form still reads.
-    try store.saveAccountSettings(Data(#"{"mobileData":true}"#.utf8), name: "sync", account: Self.account)
-    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
   }
 
+  /// The earlier form stored only a hand-set flag. True was a choice and reads as on; false was the default, which
+  /// says no choice was made, so it reads as today's default, automatic.
+  @Test func theEarlierMobileDataFlagReadsAsOnOrAsTheDefault() throws {
+    let store = try GRDBStore()
+    try store.saveAccountSettings(Data(#"{"mobileData":true}"#.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .on)
+    try store.saveAccountSettings(Data(#"{"mobileData":false}"#.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .automatic)
+    let both = #"{"mobileData":false,"mobileDataMode":"off"}"#
+    try store.saveAccountSettings(Data(both.utf8), name: "sync", account: Self.account)
+    #expect(try store.syncSettings(account: Self.account).mobileDataMode == .off, "the newer field wins")
+  }
+
+  /// A setting added in a later version is absent from what an older version saved: it reads as its default.
   @Test func aMissingFieldReadsAsItsDefault() throws {
     let store = try GRDBStore()
     try store.saveAccountSettings(Data(#"{"outboxBudget":10}"#.utf8), name: "sync", account: Self.account)

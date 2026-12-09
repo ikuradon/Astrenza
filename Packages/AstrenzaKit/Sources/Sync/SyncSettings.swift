@@ -199,8 +199,9 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.resumeGroups, into: &resumeGroups)
     try read(.resumeTimeLimitSeconds, into: &resumeTimeLimitSeconds)
     try read(.gapTimeLimitSeconds, into: &gapTimeLimitSeconds)
-    // An earlier form stored the hand setting as a flag.
-    if let flag = try container.decodeIfPresent(Bool.self, forKey: .mobileData) { mobileData = flag }
+    // An earlier form stored only a flag, false by default. True was a choice (on); false says no choice was made, so
+    // it keeps today's default (automatic).
+    if try container.decodeIfPresent(Bool.self, forKey: .mobileData) == true { mobileDataMode = .on }
     try read(.mobileDataMode, into: &mobileDataMode)
     try read(.mode, into: &mode)
     try read(.bootstrapRelays, into: &bootstrapRelays)
