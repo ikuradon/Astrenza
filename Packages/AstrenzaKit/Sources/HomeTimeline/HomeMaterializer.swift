@@ -40,8 +40,11 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   than every accepted post is appended while the window is open (it closes with a gap row at `rowCap` rows, or at
 ///   once when the first page was cut by its limit). "Accepted" covers posts shown and posts still waiting to be shown,
 ///   so the order holds whatever applies first. The bounds a post is classified against are the newest and oldest
-///   posts ever accepted: a deletion never moves them, since a removed post's row stays on screen while its removal
-///   waits (R11), and a post landing next to it must wait too instead of moving shown rows.
+///   posts accepted: a deletion does not move them while the removed post's row may still be on screen (its removal
+///   waits under R11), since a post landing next to it must wait too instead of moving shown rows. Once the source
+///   reports the removal applied (`removalApplied(_:)`), the newest bound goes back to the newest post that can still
+///   be shown. The oldest bound stays: the window covers the store down to it, and a closed window must still take a
+///   post between the removed oldest post and the next one.
 /// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
 ///   here, and a deletion stored before its post keeps that post out.
 /// - A profile (kind 0) newer than the one known resolves every post of its author and every repost card of a note by
@@ -54,9 +57,12 @@ public struct HomeMaterializer: Sendable {
   public private(set) var order: [HomeOrder] = []
   /// The window is closed: older posts are left out, below the gap row.
   public private(set) var closed = false
-  /// The newest and oldest posts ever accepted, removed ones included: the classification bounds.
+  /// The classification bounds: the newest accepted post that is or can still be shown (removed ones included until
+  /// their removal applied), and the oldest post ever accepted.
   private var newestAccepted: HomeOrder?
   private var oldestAccepted: HomeOrder?
+  /// Removed posts whose rows may still be shown (their removal has not applied yet), by id.
+  private var lingering: [EventID: HomeOrder] = [:]
   #if DEBUG
     /// A deliberate break for the real-data workload: the bounds follow deletions (the removed post's row may still
     /// be shown).
@@ -85,6 +91,13 @@ public struct HomeMaterializer: Sendable {
   }
 
   public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
+
+  /// The source applied the removal of post `id` (its row left the list), or found it never had a row: the newest
+  /// bound no longer holds it.
+  public mutating func removalApplied(_ id: EventID) {
+    guard let key = lingering.removeValue(forKey: id), key == newestAccepted else { return }
+    newestAccepted = ([order.first].compactMap { $0 } + lingering.values).min()
+  }
 
   /// The profile known for `author`.
   public func profile(_ author: PublicKey) -> HomeProfile? { profiles[author]?.profile }
@@ -205,6 +218,7 @@ public struct HomeMaterializer: Sendable {
       deleteTarget(id, by: event.pubkey, &resolved)
       guard let post = posts[id], post.author == event.pubkey, !removed.contains(id) else { continue }
       removed.insert(id)
+      lingering[id] = post.order
       if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
       update.removed.append(id)
     }

@@ -199,6 +199,26 @@ struct HomeTimelineSourceTests {
     #expect(source.newPostsCount == 1)
   }
 
+  /// Once the removal of the newest post has applied, a later post above every shown row is a top insert again
+  /// (counted in "N new"), not a late insert next to a row that is gone.
+  @Test func theNewestBoundRecoversOnceItsRemovalApplied() {
+    let shown = [Fix.event(alice, 300), Fix.event(alice, 200)]
+    let (source, recorder) = makeSource(shown)
+    let future = Fix.event(bob, 10_000)
+    source.receive([future])
+    recorder.tick(source)
+    source.acknowledgeNewPosts()
+    source.receive([Fix.deletion(bob, 10_001, of: [future.id])])
+    recorder.tick(source)
+    #expect(source.rowIDs == ids(shown))
+    let next = Fix.event(bob, 400)
+    source.receive([next])
+    recorder.tick(source)
+    #expect(source.rowIDs == ids([next] + shown))
+    #expect(source.newPostsCount == 1)
+    #expect(!source.lateInsertedIDs.contains(HomeTimelineSource.rowID(next.id)))
+  }
+
   @Test func aProfileIsAContentOnlyResolve() {
     let post = Fix.event(alice, 100)
     let (source, recorder) = makeSource([post])

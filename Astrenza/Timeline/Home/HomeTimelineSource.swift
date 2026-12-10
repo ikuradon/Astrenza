@@ -181,7 +181,12 @@ final class HomeTimelineSource: TimelineSource {
       changes.uncountNewPosts(update.removed.filter { countedUnshown.remove($0) != nil }.count)
       top += queueTop(update.top, now: now)
       for id in update.late { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
-      for id in update.removed where indexByID[Self.rowID(id)] != nil {
+      for id in update.removed {
+        // A removed post with no row now never gets one (what applies skips it): its removal is done.
+        guard indexByID[Self.rowID(id)] != nil else {
+          materializer.removalApplied(id)
+          continue
+        }
         if mutant == .deletionsAtOnce {
           removedAtOnce.append(.remove(Self.rowID(id)))
         } else {
@@ -303,6 +308,7 @@ final class HomeTimelineSource: TimelineSource {
       modelsByID[rowID] = nil
       builder.removed.append(rowID)
       rebuildIndex()
+      if let id = EventID(hex: rowID.rawValue) { materializer.removalApplied(id) }
     }
   }
 
