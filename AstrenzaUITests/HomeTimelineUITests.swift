@@ -71,8 +71,8 @@ final class HomeTimelineUITests: XCTestCase {
   /// and the old top, on screen, and waits (R11). The control still ends once the refresh's batches reached the list,
   /// out of view (the newer post's insert scrolled the list away from the top), with nothing left turning: the pull
   /// returns once the app is idle, where a control or spinner still running keeps it busy until XCUITest gives up
-  /// (60 s). The pill counts the waiting post. Dragged back to the top, the top row rests where the old top row did
-  /// (a control still refreshing would hold it 60 pt lower), and the pill's tap shows the waiting post.
+  /// (60 s). The pill counts the waiting post. Dragged back to the top in small steps, the top row rests where the old
+  /// top row did (a control still refreshing would hold it 60 pt lower), and the pill's tap shows the waiting post.
   @MainActor
   func testARefreshWhoseOlderPostWaitsStillEnds() {
     let app = launch("account-split-refresh")
@@ -92,17 +92,22 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-split-refreshed")
     let older = element(app, containing: "Synthetic note 1002")
     XCTAssertFalse(older.exists, "the older post applied on screen")
-    // Slowly back to the top (the newer post's insert scrolled the list about 100 pt away from it), pulling past it
-    // less than a refresh needs; the list settles at its top, where the waiting position stays on screen.
-    for (from, to) in [(0.5, 0.65), (0.5, 0.56)] {
-      list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
-        forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+    // Back to the top in small slow drags until the top row rests where it did: the newer post's insert scrolled the
+    // list away from its top, by more on a shorter screen (about 100 pt on a 6.3-inch one, 120 pt on a 4.7-inch one).
+    // Each drag pulls past the top less than a refresh needs, and the waiting position stays on screen.
+    var drags = 0
+    while drags < 6 && abs(topRowY(list) - restingTop) > 1 {
+      list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+        forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58)),
         withVelocity: .slow, thenHoldForDuration: 0.3)
+      drags += 1
     }
     let settled = Date().addingTimeInterval(5)
     while Date() < settled && abs(topRowY(list) - restingTop) > 1 { usleep(100_000) }
     attach(app, "home-split-top")
-    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the control kept refreshing after the refresh ended")
+    XCTAssertEqual(
+      topRowY(list), restingTop, accuracy: 1,
+      "after \(drags) drags the list does not rest at its top (a control still refreshing holds it 60 pt lower)")
     XCTAssertTrue(pill.waitForExistence(timeout: 5))
     XCTAssertFalse(older.exists, "the older post applied on screen")
     pill.tap()
