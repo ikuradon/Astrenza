@@ -149,12 +149,12 @@ def read_steps(path):
     return steps
 
 
-def late_pan_rows(candidate_events, report_directories, rejudge):
-    """The run's late pan begins: the candidate's (re-derived by the strict checker) and the other reports' (the
-    probe tests'), re-derived with the same rules (`spike_report.probe_test_late_pans`). Returns (lines, failed):
-    failed when more than the cap occur or another report's late pan begin does not qualify or cannot be
-    re-derived."""
-    events = [("candidate", event) for event in candidate_events]
+def late_pan_rows(checked_events, report_directories, rejudge):
+    """The run's late pan begins: the candidate's and the home replay's (re-derived by the strict checkers), as
+    (mode label, event) pairs, and the other reports' (the probe tests'), re-derived with the same rules
+    (`spike_report.probe_test_late_pans`). Returns (lines, failed): failed when more than the cap occur or another
+    report's late pan begin does not qualify or cannot be re-derived."""
+    events = list(checked_events)
     problems = []
     for directory in report_directories:
         for name, report in load_reports(directory).items():
@@ -248,12 +248,14 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
         lines.append("")
     late_pans = []
     if candidate_directory:
-        candidate_lines, late_pans = candidate_section(implementation, seeds_text, candidate_directory, rejudge)
+        candidate_lines, candidate_late_pans = candidate_section(implementation, seeds_text, candidate_directory,
+                                                                 rejudge)
         lines += candidate_lines
+        late_pans += [("candidate", event) for event in candidate_late_pans]
     home_lines = []
     if home_directory:
         home_lines, home_late_pans = home_section(seeds_text, home_directory, rejudge)
-        late_pans = late_pans + home_late_pans
+        late_pans += [("home", event) for event in home_late_pans]
     late_lines, late_failed = late_pan_rows(late_pans, report_directories, rejudge)
     lines += [""] + late_lines
     if candidate_directory:

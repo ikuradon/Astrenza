@@ -195,6 +195,28 @@ class GateSummaryTests(unittest.TestCase):
         text, failed = self.render_modes(fixtures.with_late_pan(fixtures.green()), home_fixtures.green())
         self.assertFalse(failed, text)
         self.assertIn("Late pan begins (inconclusive, max 1): 1", text)
+        self.assertIn("- candidate: seed 1 step 6 [drag] attempt 1/2: pan began 7 frames late", text)
+
+    def home_with_late_pan(self):
+        """The home replay's fixture with the late interaction as an earlier attempt of seed 1's drag."""
+        home = home_fixtures.green()
+        attempt = fixtures.late_attempt()
+        attempt["stepIndex"] = home_fixtures.DRAG
+        home[0]["seeds"][0]["phases"][home_fixtures.DRAG]["attempts"] = [attempt]
+        return home
+
+    def test_a_home_late_pan_begin_is_labelled_home(self):
+        text, failed = self.render_modes(None, self.home_with_late_pan())
+        self.assertFalse(failed, text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 1", text)
+        self.assertIn("- home: seed 1 step 1 [drag] attempt 1/2: pan began 7 frames late", text)
+        self.assertNotIn("- candidate:", text)
+
+    def test_late_pan_begins_of_both_modes_keep_their_labels_and_fail_over_the_cap(self):
+        text, failed = self.render_modes(fixtures.with_late_pan(fixtures.green()), self.home_with_late_pan())
+        self.assertTrue(failed, text)
+        self.assertIn("- candidate: seed 1 step 6 [drag]", text)
+        self.assertIn("- home: seed 1 step 1 [drag]", text)
 
     def test_main_needs_a_mode(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
