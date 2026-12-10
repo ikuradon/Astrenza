@@ -118,6 +118,8 @@ final class FakeBackend: AccountBackend {
   /// The store the Home timeline reads (`timelineStore(for:)`).
   var timelineStore: any EventStore & Sendable = InMemoryStore()
   var failTimelineStore = false
+  /// Where the Home timeline keeps its reading position (`positionStore(for:)`).
+  var positions = MemoryHomePosition()
   /// "make" for each sync asked for and "discard" for each store discarded, in order.
   private(set) var events: [String] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
@@ -163,6 +165,8 @@ final class FakeBackend: AccountBackend {
     if failTimelineStore { throw CocoaError(.fileReadUnknown) }
     return timelineStore
   }
+
+  func positionStore(for account: PublicKey) throws -> any HomePositionStore { positions }
 
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     let (stream, continuation) = AsyncStream.makeStream(of: NetworkPathStatus.self)

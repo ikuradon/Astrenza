@@ -7,6 +7,7 @@ import Sync
 struct HomeView: View {
   let session: AccountSession
   let model: HomeTimelineModel
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     let status = HomeStatus(session.state)
@@ -66,6 +67,10 @@ struct HomeView: View {
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
+    // The reading position is saved when the app leaves the foreground (UX-2).
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active { model.savePosition() }
+    }
   }
 
   /// What the banner says, most serious first: the sync could not restart, the store cannot be read, the sync is

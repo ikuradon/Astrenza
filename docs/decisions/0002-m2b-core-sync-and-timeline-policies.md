@@ -299,6 +299,44 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       count as top inserts);
     - in the run, late changes waited on screen.
 
+### Reading position and unread badge (M2b-6c, UX-2)
+
+- **What is saved.** Per account, the post the list last reported as the reading position (rule R6's anchor, or the
+  restored post while it holds) and its offset from the ruler, in the store's `timeline_anchor` row of the home
+  timeline, and the read marker (below) in its `read_marker` row. Both tables are in schema v1, so no migration was
+  needed. A gap row is never saved as the position; a shown post whose deletion still waits is not saved either.
+- **When.** When the scene leaves the foreground (inactive or background), when Home disappears, and before a
+  restarted run (another account, or the same one again) replaces the timeline. There is no timer: a process killed
+  while in the foreground loses the moves made since the last save.
+- **Restore.** At launch the first page reads every post down to the saved one (its second included) and then one
+  page below it, at most the 500-row cap, so the saved post is shown; the window then closes with the gap row as
+  before. The source restores the saved post at its saved offset (within 1 pt in the simulation), and the container
+  holds it (the restored reference) until the first touch or scroll, also through top inserts and resolves that apply
+  before then. A restore whose row arrives in a batch lands in that batch, before the frame that shows it.
+- **Fallback.** When the saved post is not shown (a stored deletion removed it, retention evicted it, or it lies past
+  the row cap), the nearest older post shown takes its place with its top at the ruler; the time comes from the saved
+  post when the store still holds it, else from the read marker. With no older post shown, the oldest post shown takes
+  its place. With no time at all (neither the post nor a marker is known), the timeline opens at its newest post. A
+  position that cannot be read or saved is no position.
+- **Unread badge and "N new" from one count.** The read marker is the newest post that has been the reading position
+  (the newest post of the first page on a first launch, the saved marker on a relaunch). Every post newer than the
+  marker, shown or held by a momentum, is unread; the badge shows their number ("↑ N", top right). The top posts that
+  arrived since the pill was last tapped are the new ones among them ("N new" on the pill), so the pill's count is never
+  larger than the badge's. Both fall as the user reads up, and reading down never makes a post unread again. A post
+  removed by a stored deletion leaves both counts once its row is removed (what is counted is what can be read).
+- **On screen.** While the pill shows new posts the badge is hidden: both would count the same posts side by side, and
+  on a 320 pt wide screen the pill with three avatars could reach the badge. The pill's tap acknowledges the new posts
+  and shows what waits; the badge then shows every unread post. A pill that shows only "N waiting" and the badge can
+  show together. The badge hides while the list scrolls down, like the pill. Both are overlays that change no layout.
+- **Jump to newest.** The badge's tap acknowledges "N new", ends a deceleration where the content is, and in the next
+  frame the top posts the momentum held apply and the newest post goes to the top of the list, in one batch, through
+  `requestRestore(_:holdsPosition: false)`; a jump holds no restored row. Every post is read after it.
+- **Checks.** The real-data workload checks the counts in every frame (no more new than unread posts; with no restored
+  row holding, no post at or below the reading position unread), taps the badge mid-fling with a held top insert, and
+  relaunches into a new source and container from the same store, read as the app reads it; the saved post must land
+  within 1 pt and stay pinned through a top insert and profile resolves until the first touch. The mutants
+  `unreadIgnoresReading` and `restoreOffByOne` fail it.
+
 ### Assumptions made for M2b
 
 - Not held during momentum (accepted by the owner 2026-12-08): an older page appended below the last row (holding it would end a downward fling at a false end of the list; it moves no shown row), the "N new" count (no layout), and a row measured for the first time just before it scrolls into view (it must have its height before it shows, so its estimate-to-measured change is compensated at once; measuring ahead keeps this rare).
@@ -416,13 +454,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     in M2b-5b: it is listed as `SyncNote.undecodableCoverageShape` in the sync state, also when the sweep or the read
     back after eviction failed; a relay whose stored coverage cannot be read, at start or in that read back, gets none
     and is noted.
-- M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then).
-- M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`).
+- M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then). Done in M2b-6c: the real-data workload's relaunch pins the restored post (not the R6 pick) through a top insert and resolves until the first touch (see "Reading position and unread badge").
+- M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`). Done in M2b-6c: jump to newest uses a restore that holds nothing.
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed). Done in M2b-6a: rows by a muted author are dimmed when they are inserted (`MomentumInsertHoldTests.muteWhileAnInsertIsHeldDimsTheHeldRows`).
 - M2b-6a: a gap load must keep the anchored post within 1 pt for every on-screen gap position. When the post below the gap is the anchor, it stays; when the R6 anchor is above the gap, it stays and the rows below may move down, as the gap row decision below allows. Today the newly filled rows are measured against a different reference than the one the batch holds (up to 424 pt in the spike; already on main before M2b-1a). Fix with a simulation sweep over gap positions, ahead of gap load-more on real data in M2b-6c. Done in M2b-6a: the rows a batch inserts are measured against the post it holds; `GapLoadSweepTests` sweeps the post below the gap from -60 to 700 pt over seeds 1-5 at rest, during a drag and at a momentum release.
 - M2b-6a: the `gate-local` probe step gets a `wrongPick` negative control, so a harness jump that holds the restored reference cannot blind the static phases again. Done in M2b-6a: `TimelineProbeUITests.testWrongPickFailsStaticPhases`.
 - M2b-6a: the soak can fail falsely when the momentum hold defers every height change of a run; make its "growth applied while scrolling" requirement robust to that. Done in M2b-6a: the first frame of every drag also enqueues one growth of a visible row, which applies under the finger.
-- M2b-6c: "N new" falls as the user reads up, built together with the UX-2 unread badge from one count source; until then it resets only on the pill tap (decided 2026-12-08 in M2b-6a).
+- M2b-6c: "N new" falls as the user reads up, built together with the UX-2 unread badge from one count source; until then it resets only on the pill tap (decided 2026-12-08 in M2b-6a). Done in M2b-6c: both come from the read marker (see "Reading position and unread badge").
 - M2b-6c: when the gap row itself is the R6 anchor, the partly visible post above the gap must stay; loads come from the newer side and go above the gap row. Today the post below is held and the post above is pushed off screen (decided 2026-12-08 in M2b-6a).
 - M2b-6b: `TimelineSource` carries real author identities (pubkeys) for the pill avatars and a diagnostics id that is not the synthetic seed; `refresh()` gets a "still refreshing" signal so a real fetch keeps the control spinning; the R11 and hold owner is extracted from the `TimelineStore` extensions so a real source reuses it instead of copying it (decided 2026-12-08 in M2b-6a). Done in M2b-6b: `TimelineChangeOwner` holds the held changes, the waiting late changes and "N new" for any source; the pill takes author identities (an author number or a public key); the diagnostics log is named by the source; `isRefreshing` keeps the control spinning while a fetch runs.
 - M2b-6b: a deletion of a post that is still inside a waiting late insert removes it from that insert's payload instead of being dropped (with real identities, a kind 5 can follow its kind 1 from a slower relay). Done in M2b-6b for the home source: a waiting late insert carries one post, and a deletion of it ends the insert; a deletion of a post in a held top insert leaves the post out.

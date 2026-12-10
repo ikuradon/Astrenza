@@ -152,6 +152,9 @@ extension CollectionTimelineController {
     ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
     reportReadingAnchor()
     endRefreshingWhenShown()
+    // A restore whose row this batch brought (a relaunch whose first page applies in the source's first tick), or a
+    // jump the source requested with this batch (jump to newest), lands before the frame that shows it.
+    if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
   }
 
   /// New heights of the batch's updated rows that were measured before, by layout index.

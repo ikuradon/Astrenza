@@ -28,6 +28,7 @@
     private let offline: Bool
     private let splitRefresh: Bool
     private var stores: [PublicKey: FixtureEventStore] = [:]
+    private var positions: [PublicKey: MemoryHomePosition] = [:]
 
     init(confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false) {
       currentAccount = confirmed ? FixtureData.account : nil
@@ -62,6 +63,14 @@
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
+
+    /// In memory: a relaunch of the UI test app starts without a saved position.
+    func positionStore(for account: PublicKey) throws -> any HomePositionStore {
+      if let position = positions[account] { return position }
+      let position = MemoryHomePosition()
+      positions[account] = position
+      return position
+    }
 
     private func store(for account: PublicKey) -> FixtureEventStore {
       if let store = stores[account] { return store }

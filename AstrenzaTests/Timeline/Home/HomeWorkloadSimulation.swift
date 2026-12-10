@@ -14,7 +14,10 @@ import UIKit
 /// shows it in the frame-stepped simulation while a seeded reader reads, drags, flings and taps the pill. Every frame
 /// is checked like the synthetic workload (the anchored post within 1 pt, no height or structure change while the list
 /// decelerates except an append below the last row, R11 for late inserts and removals), and also for height changes
-/// no batch announced. Each momentum's held top inserts must apply in one batch when it ends.
+/// no batch announced. Each momentum's held top inserts must apply in one batch when it ends. The unread count and "N
+/// new" are checked in every frame (UX-2), and two exercises close the run: the unread badge's tap mid-fling (jump to
+/// newest), and a relaunch that restores the saved reading position in a new source and container from the same store,
+/// the restored post pinned through a top insert and resolves until the reader's first touch.
 ///
 /// The reader's motion is drawn from its own generator, derived from the seed (the plan has another), so neither
 /// changes the other.
@@ -24,16 +27,25 @@ final class HomeWorkloadSimulation {
   static let worldStep: Int64 = 50
 
   let seed: UInt64
-  private(set) var world: HomeWorld
-  let source: HomeTimelineSource
-  let sim: ContainerSimulation
-  private var motion: SeededRandom
-  private var worldTime: Int64 = 0
+  var world: HomeWorld
+  /// The source and the container shown; the relaunch exercise replaces both.
+  private(set) var source: HomeTimelineSource
+  private(set) var sim: ContainerSimulation
+  private let mutant: CollectionTimelineMutant?
+  private let homeMutant: HomeTimelineMutant?
+  /// What the container before the relaunch recorded.
+  private var retiredViolations: [SimulationViolation] = []
+  private var retiredDeviation = 0.0
+  private var retiredAnchorRemovals = 0
+  /// Frames in which a batch removed the anchored row, in both containers.
+  var anchorRemovals: Int { retiredAnchorRemovals + sim.anchorRemovals }
+  var motion: SeededRandom
+  private(set) var worldTime: Int64 = 0
   /// Frames the reader waits at the start, before the newest removal exercise (timing differs between devices; a test
   /// varies it).
   private let warmUpFrames: Int
   /// What applied on screen, for the coverage checks and the summary line.
-  private(set) var tally = Tally()
+  var tally = Tally()
 
   struct Tally: CustomStringConvertible {
     var frames = 0
@@ -50,11 +62,19 @@ final class HomeWorkloadSimulation {
     var waitingFrames = 0
     var deletionExercises = 0
     var newestRemovalExercises = 0
+    /// Badge taps (jump to newest), and the top posts the momentum held when the badge was tapped.
+    var jumps = 0
+    var jumpHeld = 0
+    /// The relaunch restore: the restored post's distance from its saved offset, and the frames it stayed pinned.
+    var restoreError: Double?
+    var restorePinnedFrames = 0
 
     var description: String {
       "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
         + "held top \(heldTop) in \(momentums) momentums, late waited \(lateWaited) (\(waitingFrames) frames), pill taps \(pillTaps), "
-        + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises)"
+        + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
+        + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
+        + "pinned \(restorePinnedFrames) frames"
     }
   }
 
@@ -64,6 +84,8 @@ final class HomeWorkloadSimulation {
   ) throws {
     self.seed = seed
     self.warmUpFrames = warmUpFrames
+    self.mutant = mutant
+    self.homeMutant = homeMutant
     motion = SeededRandom(seed: seed).fork(0x6B_0D0F)
     world = HomeWorld(plan: HomeWorldPlan(seed: seed))
     let home = HomeTimelineSource(
@@ -73,17 +95,12 @@ final class HomeWorkloadSimulation {
     source = home
     world.start()
     sim = ContainerSimulation(home: home, seed: seed, mutant: mutant)
-    sim.isLateInsert = { [unowned home] in home.lateInsertedIDs.contains($0) }
-    sim.isLateRemoval = { _ in true }
-    sim.judgesLateInsertsByPosition = true
-    sim.allowsAppendsWhileDecelerating = true
-    sim.checksUndeclaredHeightChanges = true
-    home.addApplyObserver { [weak self] batch in self?.count(batch) }
+    configure()
   }
 
   func tearDown() { sim.tearDown() }
 
-  var violations: [SimulationViolation] { sim.violations + worldViolations }
+  var violations: [SimulationViolation] { retiredViolations + sim.violations + worldViolations }
   private var worldViolations: [SimulationViolation] = []
 
   // MARK: Run
@@ -125,6 +142,8 @@ final class HomeWorkloadSimulation {
         .workloadMissing,
         "\(accepted.count) accepted posts, \(shown.count) shown, \(Set(accepted).subtracting(shown).count) missing")
     }
+    jumpExercise()
+    try relaunchExercise()
     for problem in world.violations {
       worldViolations.append(
         SimulationViolation(frame: sim.frame, phase: "world", kind: .workloadMissing, detail: problem))
@@ -132,7 +151,7 @@ final class HomeWorkloadSimulation {
   }
 
   /// One frame: the world runs one step and the source receives what the store inserted, then the container's frame.
-  private func frame(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
+  func frame(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
     tally.frames += 1
     if source.waitingLateCount > 0 { tally.waitingFrames += 1 }
     sim.step(scroll: clamped(scroll), userAction: userAction) {
@@ -146,9 +165,10 @@ final class HomeWorkloadSimulation {
       }
       before()
     }
+    checkUnread()
   }
 
-  private func frames(_ count: Int) {
+  func frames(_ count: Int) {
     for _ in 0..<count { frame() }
   }
 
@@ -284,81 +304,39 @@ final class HomeWorkloadSimulation {
 
   /// The line the test prints per seed (compared between runs like the synthetic workload's lines).
   var summary: String {
-    let deviation = sim.maxDeviation.values.max() ?? 0
+    let deviation = max(retiredDeviation, sim.maxDeviation.values.max() ?? 0)
     return "home workload seed \(seed): \(tally), max deviation \(ContainerSimulation.format(deviation)) pt, "
       + "violations \(violations.count)"
   }
 }
 
-// MARK: The newest removal exercise
+// MARK: Containers
 
 extension HomeWorkloadSimulation {
-  /// The reader scrolls to the top; the newest post's author deletes it (the removal waits on screen under R11), then
-  /// a post lands between it and the next post: it waits under R11 too, since the removed row is still shown.
-  ///
-  /// The exercise needs the two newest shown posts to be the two newest accepted posts (none waits between them), at
-  /// least 2 s apart (room for the post between), the newest by a home author and on screen. Which posts are there depends on the
-  /// frames the reader took so far, so on the row layout of the device (its screen and OS version): when they are not,
-  /// a home author first posts a note 2 s newer than every accepted post; it applies as a top insert, and the reader
-  /// scrolls to the top again. Both changes must wait on screen, else the run records a violation.
-  private func newestRemovalExercise() {
-    var newest = newestTwo()
-    for _ in 0..<5 where newest == nil { newest = postNewest() }
-    guard let shown = newest, let signer = HomeWorld.signer(of: shown[0].author) else { return }
-    let now = World.epoch + worldTime / 1000
-    world.publish(signer.sign(createdAt: now + 1, kind: 5, tags: [["e", shown[0].id.hex]], content: "exercise"))
-    for _ in 0..<60 where !source.materializer.isRemoved(shown[0].id) { frame() }
-    let removal = HomeLateChange.remove(HomeTimelineSource.rowID(shown[0].id))
-    let removalWaits = source.changes.waitingLate.contains { $0.change == removal }
-    let between = signer.sign(
-      createdAt: shown[1].order.createdAt + 1, kind: 1, content: "exercise between \(shown[1].order.createdAt)")
-    world.storeLate(between)
-    frames(20)
-    let betweenWaits = source.changes.waitingLate.contains {
-      if case .insert(between.id, _) = $0.change { return true }
-      return false
-    }
-    // The exercise proves something only when both changes wait on screen.
-    guard removalWaits, betweenWaits else {
-      sim.record(
-        .workloadMissing,
-        "newest removal exercise: removal waited \(removalWaits), post between waited \(betweenWaits)")
-      return
-    }
-    tally.newestRemovalExercises += 1
+  /// The checks the home source needs, and the tally's observer.
+  fileprivate func configure() {
+    let home = source
+    sim.isLateInsert = { [unowned home] in home.lateInsertedIDs.contains($0) }
+    sim.isLateRemoval = { _ in true }
+    sim.judgesLateInsertsByPosition = true
+    sim.allowsAppendsWhileDecelerating = true
+    sim.checksUndeclaredHeightChanges = true
+    home.addApplyObserver { [weak self] batch in self?.count(batch) }
   }
 
-  /// Scrolls to the top, then returns the two newest shown posts when they are the two newest accepted posts, at least
-  /// 2 s apart, the newest one's author is a home author, and the newest one is on screen (a top insert that applied
-  /// after the scroll sits above the viewport, where its removal would not wait).
-  private func newestTwo() -> [HomePost]? {
-    sim.begin("to top", moving: true)
-    sim.momentum.isTracking = true
-    for _ in 0..<60 where sim.collectionView.contentOffset.y > -sim.collectionView.adjustedContentInset.top {
-      frame(scroll: -400)
-    }
-    sim.momentum.isTracking = false
-    sim.begin("newest removal", moving: false)
-    frames(4)
-    let shown = source.rowIDs.prefix(2).compactMap { source.post($0) }
-    guard shown.count == 2, source.materializer.order.prefix(2).elementsEqual(shown.map(\.order)),
-      shown[0].order.createdAt - shown[1].order.createdAt >= 2,
-      HomeWorld.signer(of: shown[0].author) != nil,
-      sim.visibleRows().contains(where: { $0.rowID == HomeTimelineSource.rowID(shown[0].id) })
-    else { return nil }
-    return shown
-  }
-
-  /// A home author (on the relay reachable from the start) posts a note 2 s newer than every accepted post; once it
-  /// applied on top, the reader scrolls to the top again.
-  private func postNewest() -> [HomePost]? {
-    sim.begin("newest post", moving: false)
-    let now = World.epoch + worldTime / 1000
-    let createdAt = max(now + 1, (source.materializer.order.first?.createdAt ?? now) + 2)
-    let note = HomeWorldPlan.authors[0].sign(createdAt: createdAt, kind: 1, content: "exercise newest \(createdAt)")
-    world.publish(note)
-    let row = HomeTimelineSource.rowID(note.id)
-    for _ in 0..<60 where source.index(of: row) == nil { frame() }
-    return newestTwo()
+  /// Relaunch (the relaunch exercise): a new source given the first page `first` read from the same store, with its
+  /// restore, shown in a new container; what the container before recorded is kept.
+  func relaunch(_ first: (page: HomeStorePage, restore: HomeRestore?)) {
+    retiredViolations += sim.violations
+    retiredDeviation = max(retiredDeviation, sim.maxDeviation.values.max() ?? 0)
+    retiredAnchorRemovals += sim.anchorRemovals
+    sim.tearDown()
+    let home = HomeTimelineSource(
+      authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)-relaunch", mutant: homeMutant)
+    home.start(first.page.events, context: first.page.context, cut: first.page.cut)
+    if let restore = first.restore { home.restore(restore) }
+    source = home
+    sim = ContainerSimulation(home: home, seed: seed, mutant: mutant)
+    configure()
   }
 }

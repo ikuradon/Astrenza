@@ -1,4 +1,5 @@
 import Dispatch
+import HomeTimeline
 import NostrKit
 import StoreCore
 
@@ -6,22 +7,37 @@ import StoreCore
 /// the context of every batch the sync stored run on this actor, on the cooperative pool, so a read never takes a
 /// frame from scrolling; only the materializer's work on what was read runs on the main actor, in the batch's tick.
 /// It keeps the authors whose stored profile it already read, so a batch does not read them again (a newer profile
-/// comes in a batch of its own).
+/// comes in a batch of its own). The reading position (UX-2) is read and saved here too, off the main actor.
 actor HomeFeed {
   private let store: any EventStore & Sendable
   private let authors: [PublicKey]
+  private let positions: (any HomePositionStore)?
   private var knownProfiles: Set<PublicKey> = []
 
-  init(store: any EventStore & Sendable, authors: [PublicKey]) {
+  init(store: any EventStore & Sendable, authors: [PublicKey], positions: (any HomePositionStore)? = nil) {
     self.store = store
     self.authors = authors
+    self.positions = positions
   }
 
   func firstPage() throws -> HomeStorePage {
+    try restoringFirstPage().page
+  }
+
+  /// The first page of a launch: with a saved reading position, read down to its post (or, when the store no longer
+  /// holds that post, to the newest post read), so the restore finds it (`HomeStoreReads.firstPage(_:authors:through:)`).
+  /// A position that cannot be read is no position: the timeline opens at its newest post.
+  func restoringFirstPage() throws -> (page: HomeStorePage, restore: HomeRestore?) {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let page = try HomeStoreReads.firstPage(store, authors: authors)
-    learnProfiles(page.context)
-    return page
+    let saved = (try? positions?.homePosition()).flatMap { $0 }
+    let first = try HomeStoreReads.restoringFirstPage(store, authors: authors, saved: saved)
+    learnProfiles(first.page.context)
+    return first
+  }
+
+  /// Saves the reading position. A position that cannot be saved leaves the one saved before.
+  func save(_ position: HomeSavedPosition) {
+    try? positions?.saveHomePosition(position)
   }
 
   /// The context of a batch (`HomeStoreReads.context`); throws when the store cannot be read, and the batch then shows

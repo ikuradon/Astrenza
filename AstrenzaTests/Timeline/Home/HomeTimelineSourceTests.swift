@@ -189,14 +189,15 @@ struct HomeTimelineSourceTests {
     recorder.tick(source)
     #expect(source.rowIDs == ids([Fix.event(alice, 100)]))
     #expect(source.newPostsCount == 0)
-    // A shown new post stays counted when it is deleted later: it was shown.
+    // A shown new post deleted later leaves the count once its row is removed: what is counted is what can be read.
     let shown = Fix.event(bob, 400)
     source.receive([shown])
     recorder.tick(source)
     #expect(source.newPostsCount == 1)
     source.receive([Fix.deletion(bob, 600, of: [shown.id])])
     recorder.tick(source)
-    #expect(source.newPostsCount == 1)
+    #expect(source.index(of: HomeTimelineSource.rowID(shown.id)) == nil)
+    #expect(source.newPostsCount == 0 && source.unreadCount == 0)
   }
 
   /// Once the removal of the newest post has applied, a later post above every shown row is a top insert again

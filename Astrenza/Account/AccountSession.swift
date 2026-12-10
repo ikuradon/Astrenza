@@ -71,7 +71,8 @@ final class AccountSession {
     let authors = await sync.homeAuthors()
     guard isCurrent(sync), let authors else { return nil }
     return HomeTimelineInputs(
-      sync: sync, authors: authors, events: events, store: try backend.timelineStore(for: account))
+      sync: sync, authors: authors, events: events, store: try backend.timelineStore(for: account),
+      positions: try backend.positionStore(for: account))
   }
 
   func stop() async {
@@ -165,4 +166,6 @@ struct HomeTimelineInputs: Sendable {
   let authors: [PublicKey]
   let events: AsyncStream<[Event]>
   let store: any EventStore & Sendable
+  /// Where the account's reading position is kept (UX-2).
+  let positions: any HomePositionStore
 }

@@ -12,6 +12,8 @@ final class ScriptedMomentum: TimelineMomentumSource {
 
   /// The list decelerates with no finger on it (a momentum).
   var isCoasting: Bool { isDecelerating && !isTracking }
+
+  func stopDecelerating() { isDecelerating = false }
 }
 
 /// A broken rule in one simulated frame.
@@ -42,6 +44,11 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// A measured row's laid-out height changed in a frame whose batches announced no height change for it (a
     /// resolve that broke the layout policy, corrected later; the home workload checks it).
     case undeclaredHeightChange
+    /// The unread count or "N new" broke the count rules (UX-2): more new than unread posts, or a post at or below the
+    /// reading position still unread (the home workload checks it).
+    case unreadMiscounted
+    /// The unread badge's tap did not show the newest post at the top, with nothing unread (the home workload).
+    case jumpMissed
   }
 
   let frame: Int
@@ -190,6 +197,22 @@ final class ContainerSimulation {
     pin = nil
     checking = true
     repin()
+  }
+
+  /// Starts a static phase pinning row `id` where it is now (a relaunch restore: the restored row, which the
+  /// container holds until the first touch or scroll, not the R6 pick).
+  func begin(_ name: String, pinning id: TimelineRowID) {
+    phase = name
+    isStaticPhase = true
+    checking = true
+    pin = visibleRows().first { $0.rowID == id }.map { Pin(id: id, minY: $0.minY, expected: 0) }
+    if pin == nil { record(.restoreMissed, "\(id.rawValue) not on screen to pin") }
+  }
+
+  /// The row's laid-out top minus the ruler (`nil`: no such row).
+  func offset(of id: TimelineRowID) -> CGFloat? {
+    guard let index = controller.indexByID[id], index < controller.layout.count else { return nil }
+    return controller.layout.top(of: index) - controller.rulerY
   }
 
   /// Unmeasured work (setup jumps, settling): no anchor checks.

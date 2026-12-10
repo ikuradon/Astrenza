@@ -24,14 +24,18 @@ struct HomeWorkloadTests {
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
       #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
+      #expect(
+        tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
       totals.lateWaited += tally.lateWaited
+      totals.jumpHeld += tally.jumpHeld
     }
     // Across the seeds the rules were exercised, not only passed: top inserts held during a momentum, and late changes
     // that waited on screen under R11.
     #expect(totals.heldTop > 0, "no top insert was held during a momentum")
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
+    #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
   }
 
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in
@@ -55,7 +59,7 @@ struct HomeWorkloadTests {
     let workload = try HomeWorkloadSimulation(seed: 6, warmUpFrames: 90)
     defer { workload.tearDown() }
     try workload.run()
-    #expect(workload.sim.anchorRemovals > 0, "the pill's tap removed no anchored row")
+    #expect(workload.anchorRemovals > 0, "the pill's tap removed no anchored row")
     #expect(workload.violations.isEmpty, "\(workload.violations.prefix(5))")
 
     let mutant = try HomeWorkloadSimulation(seed: 6, mutant: .survivorStays, warmUpFrames: 90)
@@ -74,6 +78,8 @@ struct HomeWorkloadTests {
     MutantCase(home: .repostCardGrows, expected: .undeclaredHeightChange),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
+    MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
+    MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
   ])
   func aMutantFailsTheWorkload(_ mutantCase: MutantCase) throws {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)

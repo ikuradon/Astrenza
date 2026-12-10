@@ -13,7 +13,8 @@ import TimelineSpikeKit
 ///
 /// The new and waiting posts pill (`TimelinePendingPill`) overlays the list (no layout change): its tap acknowledges
 /// the new posts and shows the late inserts and removals waiting under rule R11, compensated so the post being read
-/// does not move. It hides while the user scrolls the list down.
+/// does not move. It hides while the user scrolls the list down. The unread badge (`TimelineUnreadBadge`) overlays the
+/// top right the same way; its tap jumps to the newest post.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -32,6 +33,14 @@ struct CollectionTimelineList: View {
       ) {
         source.acknowledgeNewPosts()
         source.showWaitingChanges()
+      }
+    }
+    .overlay(alignment: .topTrailing) {
+      TimelineUnreadBadge(
+        unread: TimelineUnreadBadge.shownCount(unread: source.unreadCount, new: source.newPostsCount),
+        hidden: scrollDirection.isScrollingDown
+      ) {
+        source.jumpToNewest()
       }
     }
   }

@@ -62,6 +62,7 @@ final class GatedBackend: AccountBackend {
   func discardUnconfirmed(_ account: PublicKey) {}
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { InMemoryStore() }
+  func positionStore(for account: PublicKey) throws -> any HomePositionStore { MemoryHomePosition() }
 }
 
 @MainActor

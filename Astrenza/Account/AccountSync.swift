@@ -40,6 +40,8 @@ protocol AccountBackend: AnyObject {
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync
   /// The account's store, as the home timeline reads it (off the main actor, `HomeFeed`).
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable
+  /// Where the account's home reading position is kept (UX-2).
+  func positionStore(for account: PublicKey) throws -> any HomePositionStore
   /// Deletes what a lookup of an account that was never confirmed left on the device (its sync has stopped). An
   /// account confirmed before keeps its store.
   func discardUnconfirmed(_ account: PublicKey)

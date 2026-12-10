@@ -79,8 +79,15 @@ protocol TimelineSource: AnyObject {
   /// The list applied the scroll request `id` (same UI update as its batch).
   func didApplyScroll(_ id: Int)
 
-  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new").
+  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new"). The
+  /// home source counts them among its unread posts (`unreadCount`), so the count also falls as the user reads up.
   var newPostsCount: Int { get }
+  /// Posts above the newest post read, shown or held (the unread badge, "↑ N", UX-2); "N new" counts some of them, so
+  /// it is never larger. Zero for a source without a read marker (the synthetic store).
+  var unreadCount: Int { get }
+  /// The unread badge's tap: the newest post shows at the top (a jump, which holds no restored row), every post counts
+  /// as read, and "N new" is acknowledged.
+  func jumpToNewest()
   /// Authors of the new posts counted by `newPostsCount` that are shown, newest first, each once (the pill's
   /// avatars).
   var newPostAuthors: [TimelineAuthorIdentity] { get }
@@ -97,4 +104,9 @@ protocol TimelineSource: AnyObject {
   /// control keeps spinning until it ended and what waited when the user pulled is shown. A change that arrives
   /// meanwhile and waits under rule R11 does not keep it spinning; it stays counted in the pill.
   var isRefreshing: Bool { get }
+}
+
+extension TimelineSource {
+  var unreadCount: Int { 0 }
+  func jumpToNewest() {}
 }

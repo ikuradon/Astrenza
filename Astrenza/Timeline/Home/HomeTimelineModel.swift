@@ -17,6 +17,8 @@ final class HomeTimelineModel {
   @ObservationIgnored private let session: AccountSession
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
+  /// The store reads of the run shown now; it also saves the reading position.
+  @ObservationIgnored private var feed: HomeFeed?
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
@@ -25,8 +27,10 @@ final class HomeTimelineModel {
   }
 
   func run() async {
+    savePosition()
     source?.stop()
     source = nil
+    feed = nil
     problem = nil
     let inputs: HomeTimelineInputs
     do {
@@ -36,14 +40,8 @@ final class HomeTimelineModel {
       problem = Self.readProblem
       return
     }
-    let feed = HomeFeed(store: inputs.store, authors: inputs.authors)
-    let page: HomeStorePage
-    do {
-      page = try await feed.firstPage()
-    } catch {
-      problem = Self.readProblem
-      page = HomeStorePage(events: [], context: [], cut: false)
-    }
+    let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
+    let (page, restore) = await firstPage(feed)
     guard !Task.isCancelled else { return }
     let source = HomeTimelineSource(authors: Set(inputs.authors))
     // A pull refreshes the sync this feed lists, and waits for its mark in this feed.
@@ -54,7 +52,9 @@ final class HomeTimelineModel {
       await marks.wait(pastMark: read)
     }
     source.start(page.events, context: page.context, cut: page.cut)
+    if let restore { source.restore(restore) }
     self.source = source
+    self.feed = feed
     if visible { source.start() }
     defer { marks.end() }
     for await batch in inputs.events {
@@ -74,6 +74,16 @@ final class HomeTimelineModel {
     source.stop()
   }
 
+  /// The first page with the saved reading position to restore; a page that cannot be read is empty.
+  private func firstPage(_ feed: HomeFeed) async -> (HomeStorePage, HomeRestore?) {
+    do {
+      return try await feed.restoringFirstPage()
+    } catch {
+      problem = Self.readProblem
+      return (HomeStorePage(events: [], context: [], cut: false), nil)
+    }
+  }
+
   func appeared() {
     visible = true
     source?.start()
@@ -82,6 +92,14 @@ final class HomeTimelineModel {
   func disappeared() {
     visible = false
     source?.stop()
+    savePosition()
+  }
+
+  /// Saves the reading position of the timeline shown now (decision 0002, UX-2), off the main actor: when Home leaves
+  /// the screen, when the app leaves the foreground, and before a restarted sync's timeline replaces it.
+  func savePosition() {
+    guard let feed, let position = source?.savedPosition else { return }
+    Task { await feed.save(position) }
   }
 }
 
