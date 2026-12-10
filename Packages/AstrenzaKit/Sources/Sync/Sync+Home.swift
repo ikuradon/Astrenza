@@ -239,6 +239,12 @@ extension Sync {
     await writer.storedEvents()
   }
 
+  /// `storedEvents()`, with the number of refresh marks sent before it: its n-th empty batch is mark `marksBefore + n`,
+  /// the number `refresh()` and `fillGap` return for theirs.
+  public func storedEventsCountingMarks() async -> StoredEvents {
+    await writer.storedEventsCountingMarks()
+  }
+
   // MARK: - Pool output
 
   func poolEvent(_ event: PoolEvent) async {

@@ -95,4 +95,28 @@ struct SyncShellRefreshTests {
     await bed.settle()
     #expect(await bed.sync.homeAuthors().map(Set.init) == Set(Fix.authors.map(\.publicKey)))
   }
+
+  /// Refresh marks are numbered over the sync's life, so a timeline waits for its own (M2b-6c review r1, L1): a pull
+  /// and a gap load return the numbers of theirs, and a feed subscribed later says how many came before it.
+  @Test func refreshMarksAreNumbered() async throws {
+    let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 30)])
+    await bed.discoverAndStart()
+    let first = await bed.sync.storedEventsCountingMarks()
+    #expect(first.marksBefore == 0)
+    let pull = Task { await bed.sync.refresh() }
+    await bed.settle()
+    #expect(await pull.value == 1)
+    let gap = try #require(await bed.state.gaps.first)
+    let fill = Task { await bed.sync.fillGap(gap) }
+    await bed.settle()
+    #expect(await fill.value.mark == 2)
+    let later = await bed.sync.storedEventsCountingMarks()
+    #expect(later.marksBefore == 2)
+    var marks = 0
+    for await batch in first.events {
+      if batch.isEmpty { marks += 1 }
+      if marks == 2 { break }
+    }
+    #expect(marks == 2)
+  }
 }

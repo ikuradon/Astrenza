@@ -67,11 +67,12 @@ final class AccountSession {
   /// the session stopped or a restart replaced the sync meanwhile.
   func timelineInputs() async throws -> HomeTimelineInputs? {
     let sync = sync
-    let events = await sync.storedEvents()
+    let stored = await sync.storedEventsCountingMarks()
     let authors = await sync.homeAuthors()
     guard isCurrent(sync), let authors else { return nil }
     return HomeTimelineInputs(
-      sync: sync, authors: authors, events: events, store: try backend.timelineStore(for: account),
+      sync: sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
+      store: try backend.timelineStore(for: account),
       positions: try backend.positionStore(for: account))
   }
 
@@ -165,6 +166,8 @@ struct HomeTimelineInputs: Sendable {
   let sync: any AccountSync
   let authors: [PublicKey]
   let events: AsyncStream<[Event]>
+  /// The refresh marks the sync sent before `events` (`StoredEvents.marksBefore`).
+  let marksBefore: Int
   let store: any EventStore & Sendable
   /// Where the account's reading position is kept (UX-2).
   let positions: any HomePositionStore

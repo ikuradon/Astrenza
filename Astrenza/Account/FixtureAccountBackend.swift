@@ -145,6 +145,8 @@
     private var subscribers: [AsyncStream<SyncState>.Continuation] = []
     private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
     private var refreshes = 0
+    /// Refresh marks sent: the number of the last one.
+    private var marks = 0
 
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
@@ -173,7 +175,7 @@
       publish()
     }
 
-    func refresh() async {
+    func refresh() async -> Int {
       try? await Task.sleep(for: .seconds(FixtureTimeline.refreshSeconds))
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
@@ -185,13 +187,19 @@
       } else {
         stored(posts)
       }
+      return mark()
+    }
+
+    /// An empty batch to every subscriber; returns its number.
+    private func mark() -> Int {
+      marks += 1
       for subscriber in storedSubscribers { subscriber.yield([]) }
+      return marks
     }
 
     /// The fixture has no relays to fill a gap from: the fill ends at once, with nothing stored.
     func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
-      for subscriber in storedSubscribers { subscriber.yield([]) }
-      return GapFillResult(stops: [], gaps: state.gaps)
+      GapFillResult(stops: [], gaps: state.gaps, mark: mark())
     }
 
     private func stored(_ posts: [Event]) {
@@ -201,10 +209,10 @@
 
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? FixtureData.follows : nil }
 
-    func storedEvents() -> AsyncStream<[Event]> {
+    func storedEventsCountingMarks() -> StoredEvents {
       let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
       storedSubscribers.append(continuation)
-      return stream
+      return StoredEvents(events: stream, marksBefore: marks)
     }
 
     func stop() {

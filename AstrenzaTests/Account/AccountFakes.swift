@@ -17,28 +17,36 @@ actor FakeSync: AccountSync {
   private var state = SyncState()
   private var subscribers: [AsyncStream<SyncState>.Continuation] = []
   private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
+  /// Refresh marks sent (empty batches): the number of the last one.
+  private(set) var marks = 0
   /// What `homeAuthors()` answers.
   var authors: [PublicKey]?
   /// When set, each refresh waits for `finishRefresh()`.
   var holdRefreshes = false
   private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
   var heldRefreshCount: Int { heldRefreshes.count }
+  /// When set, each gap fill waits for `finishFills()` before it marks its end.
+  var holdFills = false
+  private var heldFills: [CheckedContinuation<Void, Never>] = []
+  var heldFillCount: Int { heldFills.count }
 
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
 
-  /// As the sync's: once the resume ended, an empty batch marks the end of what it stored.
-  func refresh() async {
+  /// As the sync's: once the resume ended, an empty batch marks the end of what it stored; returns its number.
+  func refresh() async -> Int {
     calls.append("refresh")
     if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
     store([])
+    return marks
   }
 
   /// As the sync's: the fill ends at once, with the gaps it holds, after marking the end of what it stored.
   func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
     calls.append("fillGap")
+    if holdFills { await withCheckedContinuation { heldFills.append($0) } }
     store([])
-    return GapFillResult(stops: [], gaps: state.gaps)
+    return GapFillResult(stops: [], gaps: state.gaps, mark: marks)
   }
 
   func finishRefresh() {
@@ -46,18 +54,27 @@ actor FakeSync: AccountSync {
     heldRefreshes = []
   }
 
+  func finishFills() {
+    for waiter in heldFills { waiter.resume() }
+    heldFills = []
+  }
+
+  func setHoldFills(_ hold: Bool) { holdFills = hold }
+
   func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func homeAuthors() -> [PublicKey]? { authors }
 
-  func storedEvents() -> AsyncStream<[Event]> {
+  func storedEventsCountingMarks() -> StoredEvents {
     let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
     storedSubscribers.append(continuation)
-    return stream
+    return StoredEvents(events: stream, marksBefore: marks)
   }
 
-  /// Hands a batch to every `storedEvents()` subscriber, as the store would after inserting it.
+  /// Hands a batch to every stored-events subscriber, as the store would after inserting it (an empty one is the next
+  /// refresh mark).
   func store(_ events: [Event]) {
+    if events.isEmpty { marks += 1 }
     for subscriber in storedSubscribers { subscriber.yield(events) }
   }
 

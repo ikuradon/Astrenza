@@ -11,7 +11,8 @@ import SyncCore
 /// `HomeFeed` reads off the main actor, and returns when the task is cancelled (a restart starts another home sync,
 /// and the view runs it again: `AccountSession.homeStarts`). Pull-to-refresh runs the resume of the sync the run lists
 /// (a restart may have stopped it) and ends once the batches it stored reached the source: the sync marks their end in the feed with an empty batch
-/// (`AccountSync.storedEvents()`), and the batches before it were handed to the source first, in order.
+/// (`AccountSync.storedEventsCountingMarks()`), numbered, and the batches before it were handed to the source first,
+/// in order.
 @MainActor @Observable
 final class HomeTimelineModel {
   /// `nil` until the first page is read.
@@ -47,7 +48,7 @@ final class HomeTimelineModel {
     let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
     let (page, restore) = await firstPage(feed)
     guard !Task.isCancelled else { return }
-    let marks = HomeFeedMarks()
+    let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = Self.source(inputs, marks: marks)
     // The gaps the sync knows now show with the first page.
     for await state in await inputs.sync.states() {
@@ -84,20 +85,19 @@ final class HomeTimelineModel {
     source.stop()
   }
 
-  /// The source of a run: a pull refreshes the sync this feed lists and waits for its mark in this feed; a gap row's
-  /// load runs the sync's fill, and the batches it stored reach the source before the load ends.
+  /// The source of a run: a pull refreshes the sync this feed lists and waits for its own mark in this feed; a gap
+  /// row's load runs the sync's fill, and the batches it stored reach the source before the load ends (its own mark:
+  /// another request's mark read meanwhile does not end the wait).
   private static func source(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(inputs.authors))
     source.refreshAction = { [sync = inputs.sync] in
-      let read = marks.read
-      await sync.refresh()
-      await marks.wait(pastMark: read)
+      let mark = await sync.refresh()
+      await marks.wait(for: mark)
     }
     source.gapLoadRequested = { [sync = inputs.sync, weak source] id, range in
       Task {
-        let read = marks.read
         let result = await sync.fillGap(range)
-        await marks.wait(pastMark: read)
+        await marks.wait(for: result.mark)
         source?.gapLoadEnded(id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps)
       }
     }
@@ -166,25 +166,30 @@ enum HomeGapReason {
 }
 
 /// The refresh marks one run of `HomeTimelineModel` read from its feed (every batch before one was handed to the
-/// source), and the refreshes waiting for the next one. Per run: a cancelled run that is still reading a batch's
-/// context when the next run starts ends only its own feed.
+/// source), by number (`StoredEvents`), and the requests waiting for theirs. Per run: a cancelled run that is still
+/// reading a batch's context when the next run starts ends only its own feed.
 @MainActor
-private final class HomeFeedMarks {
-  private(set) var read = 0
-  private var waiters: [(after: Int, continuation: CheckedContinuation<Void, Never>)] = []
+final class HomeFeedMarks {
+  /// The number of the last mark read: the feed lists the marks after `before`.
+  private(set) var read: Int
+  private var waiters: [(mark: Int, continuation: CheckedContinuation<Void, Never>)] = []
   /// The feed ended (the run was cancelled or the sync stopped): no mark comes any more.
   private var ended = false
 
-  /// Returns once the feed read a mark after the first `marks` (or ended).
-  func wait(pastMark marks: Int) async {
-    guard !ended, read <= marks else { return }
-    await withCheckedContinuation { waiters.append((marks, $0)) }
+  init(before: Int) {
+    read = before
+  }
+
+  /// Returns once the feed read mark `mark` (or ended).
+  func wait(for mark: Int) async {
+    guard !ended, read < mark else { return }
+    await withCheckedContinuation { waiters.append((mark, $0)) }
   }
 
   func markRead() {
     read += 1
-    let ready = waiters.filter { read > $0.after }
-    waiters.removeAll { read > $0.after }
+    let ready = waiters.filter { read >= $0.mark }
+    waiters.removeAll { read >= $0.mark }
     for waiter in ready { waiter.continuation.resume() }
   }
 

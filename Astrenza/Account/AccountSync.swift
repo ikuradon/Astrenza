@@ -9,16 +9,19 @@ import Sync
 protocol AccountSync: AnyObject, Sendable {
   func discover() async
   func startHome() async
-  /// Pull-to-refresh: resumes and returns once that resume has ended.
-  func refresh() async
+  /// Pull-to-refresh: resumes and returns once that resume has ended, with the number of the empty batch that marks
+  /// the end of what it stored (`storedEventsCountingMarks()`).
+  @discardableResult func refresh() async -> Int
   /// A gap row's load (UX-3): pages the range and returns once that fill has ended, with how it ended; like
-  /// `refresh()`, an empty batch in `storedEvents()` marks the end of what it stored before it returns.
+  /// `refresh()`, an empty batch in the stored events marks the end of what it stored before it returns
+  /// (`GapFillResult.mark`).
   func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
-  /// Every batch of events the store inserts from now on (the home timeline's feed after its first page). An empty
-  /// batch marks the end of what a `refresh()` stored: it comes after those batches, before `refresh()` returns.
-  func storedEvents() async -> AsyncStream<[Event]>
+  /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
+  /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
+  /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
+  func storedEventsCountingMarks() async -> StoredEvents
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
   func setMobileData(_ on: Bool) async

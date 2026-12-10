@@ -112,6 +112,8 @@ actor StoreWriter: PoolEventStore {
 
   private var storedSubscribers: [Int: AsyncStream<[Event]>.Continuation] = [:]
   private var nextStoredSubscriber = 0
+  /// Refresh marks sent (`markRefreshEnded`): the number of the last one.
+  private var marksSent = 0
 
   /// Every batch of events the store inserted from now on (not duplicates or superseded replaceable events), in write
   /// order: what a timeline materializes after its first page (decision 0002, M2b-6b).
@@ -124,11 +126,20 @@ actor StoreWriter: PoolEventStore {
     return stream
   }
 
+  /// `storedEvents()`, and the number of refresh marks sent before it: the n-th empty batch it lists is mark
+  /// `marksBefore + n`.
+  func storedEventsCountingMarks() -> StoredEvents {
+    StoredEvents(events: storedEvents(), marksBefore: marksSent)
+  }
+
   /// Pull-to-refresh: an empty batch to every `storedEvents()` subscriber, after every batch stored before it. A
   /// resume ends when the sync handles the relays' end of their pages, which the pool reports only after it stored the
   /// events before it (`IngestPipeline`), so a timeline that reads up to this mark has every batch the refresh stored.
-  func markRefreshEnded() {
+  /// Returns the mark's number (from 1 over the writer's life), so a timeline waits for its own mark, not another's.
+  @discardableResult func markRefreshEnded() -> Int {
+    marksSent += 1
     for continuation in storedSubscribers.values { continuation.yield([]) }
+    return marksSent
   }
 
   private func unsubscribeStored(_ number: Int) {

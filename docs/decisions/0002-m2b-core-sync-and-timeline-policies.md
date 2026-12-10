@@ -206,7 +206,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   again for it from the first page. Until then a pull refreshes the sync the shown timeline lists, also when the
   restart stopped it while the new one waits for its discovery: a stopped sync's refresh returns at once, still with
   its empty batch. The empty batches a timeline waits for are its own: a timeline replaced while it still reads a
-  batch's context ends only its own refreshes.
+  batch's context ends only its own refreshes. They are numbered over the sync's life (`Sync.refresh()` and a gap
+  load's `GapFillResult.mark` return theirs, `storedEventsCountingMarks()` says how many came before the feed), and
+  each request waits for its own number: a pull that ends while a gap load runs does not end the load's wait before
+  the posts it stored reached the timeline.
 - **Threads.** The store reads (the first page and each batch's context) run on `HomeFeed`, an actor on the cooperative
   pool, never on the main actor. A first page takes about 4 ms and up to 133 ms in the measured worst cases (see "Store
   read"), and a batch's context a few indexed queries; on the main actor either would take frames from scrolling. The
