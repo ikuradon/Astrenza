@@ -67,6 +67,49 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-diagnostics")
   }
 
+  /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
+  /// and the old top, on screen, and waits (R11). The control still ends once the refresh's batches reached the list,
+  /// out of view (the newer post's insert scrolled the list away from the top), with nothing left turning: the pull
+  /// returns once the app is idle, where a control or spinner still running keeps it busy until XCUITest gives up
+  /// (60 s). The pill counts the waiting post. Dragged back to the top, the top row rests where the old top row did
+  /// (a control still refreshing would hold it 60 pt lower), and the pill's tap shows the waiting post.
+  @MainActor
+  func testARefreshWhoseOlderPostWaitsStillEnds() {
+    let app = launch("account-split-refresh")
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    let restingTop = topRowY(list)
+    let pulled = Date()
+    list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
+      forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
+      withVelocity: .fast, thenHoldForDuration: 0)
+    XCTAssertLessThan(Date().timeIntervalSince(pulled), 30, "the app stayed busy after the refresh ended")
+    XCTAssertTrue(element(app, containing: "Synthetic note 1003").waitForExistence(timeout: 5))
+    let pill = app.descendants(matching: .any)["timeline.pendingIndicator"]
+    XCTAssertTrue(pill.waitForExistence(timeout: 5))
+    XCTAssertTrue(pill.label.contains("1 waiting"), pill.label)
+    attach(app, "home-split-refreshed")
+    let older = element(app, containing: "Synthetic note 1002")
+    XCTAssertFalse(older.exists, "the older post applied on screen")
+    // Slowly back to the top (the newer post's insert scrolled the list about 100 pt away from it), pulling past it
+    // less than a refresh needs; the list settles at its top, where the waiting position stays on screen.
+    for (from, to) in [(0.5, 0.65), (0.5, 0.56)] {
+      list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
+        forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)),
+        withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+    let settled = Date().addingTimeInterval(5)
+    while Date() < settled && abs(topRowY(list) - restingTop) > 1 { usleep(100_000) }
+    attach(app, "home-split-top")
+    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the control kept refreshing after the refresh ended")
+    XCTAssertTrue(pill.waitForExistence(timeout: 5))
+    XCTAssertFalse(older.exists, "the older post applied on screen")
+    pill.tap()
+    XCTAssertTrue(older.waitForExistence(timeout: 5), "the pill's tap did not show the waiting post")
+    attach(app, "home-split-shown")
+  }
+
   @MainActor
   func testThePausedSyncShowsInTheBannerAndTheDiagnostics() {
     let app = launch("account-offline")

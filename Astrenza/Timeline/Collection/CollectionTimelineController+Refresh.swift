@@ -2,8 +2,9 @@ import UIKit
 
 /// Pull-to-refresh with the standard iOS refresh control (decision 0002, owner's M2b-0u look). Pulling the list
 /// down past the control's threshold refreshes the source, which shows what waits under rule R11 (a real source
-/// also fetches the newest page); the control stops refreshing once nothing waits and the source's refresh ended
-/// (`TimelineSource.isRefreshing`). While it refreshes, UIKit adds
+/// also fetches the newest page); the control stops refreshing once what waited at the pull is shown and the source's
+/// refresh ended (`TimelineSource.isRefreshing`). A change that the refresh brings and that waits under R11 does not
+/// keep it spinning: it stays waiting, counted in the pill. While it refreshes, UIKit adds
 /// the control's height to the content inset; the ruler does not include that inset (`rulerY` reads
 /// `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like any
 /// batch: the post being read does not move.
@@ -26,12 +27,20 @@ extension CollectionTimelineController {
     endRefreshingWhenShown()
   }
 
-  /// Ends the refresh once the source shows nothing waiting and its refresh ended (when it starts, after every batch,
-  /// and in every tick's momentum poll).
+  /// Ends the refresh once the pull's request to show what waits was handled (nothing waited, or the tick that shows
+  /// it ran) and the source's refresh ended, whatever waits since (when it starts, after every batch, and in every
+  /// tick's momentum poll).
   func endRefreshingWhenShown() {
-    guard refreshPending, source.waitingLateCount == 0, !source.isRefreshing else { return }
+    let showing = source.showsWaitingRequested && source.waitingLateCount > 0
+    guard refreshPending, !showing, !source.isRefreshing else { return }
     refreshPending = false
-    collectionView?.refreshControl?.endRefreshing()
+    guard let collectionView, let control = collectionView.refreshControl else { return }
+    // Ended with the list away from its top (a top insert's compensation scrolled it there), UIKit's control keeps
+    // its spinner turning out of view until it shows again: a new control, not refreshing, has no animation and adds
+    // no inset.
+    let awayFromTop = collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1
+    control.endRefreshing()
+    if awayFromTop { installRefreshControl() }
   }
 
   // MARK: Scroll direction

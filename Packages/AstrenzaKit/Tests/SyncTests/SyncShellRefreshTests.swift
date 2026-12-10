@@ -34,6 +34,27 @@ struct SyncShellRefreshTests {
     #expect(results == [.complete], "\(String(describing: results))")
   }
 
+  /// The refresh marks the end of what its resume stored: every `storedEvents()` subscriber gets an empty batch after
+  /// the batch with the newest note the resume fetched, so a timeline that reads up to it has the refresh's batches.
+  @Test func refreshMarksTheEndOfWhatItStored() async throws {
+    let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 2)])
+    await bed.discoverAndStart()
+    let stream = await bed.sync.storedEvents()
+    await bed.advance(by: .seconds(100))
+    let newer = Fix.authors[0].sign(createdAt: bed.unixNow - 5, kind: 1, content: "fetched by the refresh")
+    bed.network.store([newer], on: Fix.relayA)
+    let refresh = Task { await bed.sync.refresh() }
+    #expect(await spin(until: { await bed.state.resuming }))
+    await bed.settle()
+    await refresh.value
+    var beforeMark: [EventID] = []
+    for await batch in stream {
+      if batch.isEmpty { break }
+      beforeMark += batch.map(\.id)
+    }
+    #expect(beforeMark.contains(newer.id), "the newest note came after the refresh's mark, or never")
+  }
+
   /// Held paging is not a running resume: a refresh without a network path returns at once.
   @Test func aRefreshWithoutAPathReturnsAtOnce() async throws {
     let bed = try SyncWorld.make()

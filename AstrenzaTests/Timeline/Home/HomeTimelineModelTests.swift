@@ -21,6 +21,7 @@ final class RecordingStore: EventStore, Sendable {
   private let base: Mutex<InMemoryStore>
   private let recorded = Mutex<[Read]>([])
   private let failing = Mutex(false)
+  private let holding = Mutex(false)
 
   init(_ events: [Event]) {
     var store = InMemoryStore()
@@ -36,10 +37,15 @@ final class RecordingStore: EventStore, Sendable {
 
   func setFailing(_ fail: Bool) { failing.withLock { $0 = fail } }
 
+  /// While set, every read waits (off the main thread: the feed's reads).
+  func setHolding(_ hold: Bool) { holding.withLock { $0 = hold } }
+
   func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
 
   func events(matching filter: Filter) throws -> [Event] {
     recorded.withLock { $0.append(Read(filter: filter, onMain: Thread.isMainThread)) }
+    let deadline = ContinuousClock.now + .seconds(10)
+    while holding.withLock({ $0 }) && ContinuousClock.now < deadline { usleep(1_000) }
     if failing.withLock({ $0 }) { throw CocoaError(.fileReadUnknown) }
     return base.withLock { $0.events(matching: filter) }
   }
@@ -148,6 +154,45 @@ struct HomeTimelineModelTests {
     #expect(source.isRefreshing, "the control stopped spinning while the resume ran")
     await sync.finishRefresh()
     await eventually { !source.isRefreshing }
+  }
+
+  /// A refresh whose posts come in two batches, newer first (two relays answer apart): the older post lands between
+  /// the newer one and the shown top, a late insert that waits on screen (R11). The refresh ends only once both
+  /// batches reached the source, though the last one's context read ends after the sync's refresh returned, and it
+  /// ends then although the older post waits: that post stays waiting, counted.
+  @Test func aRefreshEndsOnceTheBatchesItStoredReachedTheSource() async throws {
+    let store = RecordingStore([note(alice, 100)])
+    backend.timelineStore = store
+    let (session, sync) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    let hold = FakeHold()
+    hold.onScreen = true
+    source.growthHold = hold
+    await eventually { await sync.storedSubscriberCount == 1 }
+    await sync.setHoldRefreshes(true)
+    source.refresh()
+    // The pull's request to show what waits: nothing waits yet.
+    source.tick(now: 2)
+    await eventually { await sync.heldRefreshCount == 1 }
+    let newer = note(bob, 300)
+    let older = note(alice, 200)
+    await sync.store([newer])
+    await eventually { source.materializer.post(newer.id) != nil }
+    store.setHolding(true)
+    await sync.store([older])
+    await sync.finishRefresh()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(source.isRefreshing, "the refresh ended before its last batch reached the source")
+    #expect(source.materializer.post(older.id) == nil)
+    store.setHolding(false)
+    await eventually { !source.isRefreshing }
+    #expect(source.materializer.post(older.id) != nil, "the refresh ended before its last batch reached the source")
+    source.tick(now: 3)
+    #expect(source.index(of: HomeTimelineSource.rowID(newer.id)) != nil)
+    #expect(source.waitingLateCount == 1, "the older post did not wait on screen")
   }
 
   @Test func aStoreThatCannotBeOpenedIsSaid() async throws {

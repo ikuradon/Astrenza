@@ -11,12 +11,15 @@ extension Sync {
 
   /// Pull-to-refresh: `resume()`, then returns once that resume has ended (`state.resuming` is false after it was
   /// handled): every relay paged its newest pages, or paging is held (no path, the background), or the sync stopped.
+  /// Before it returns, every `storedEvents()` subscriber gets an empty batch after the batches the resume stored
+  /// (`StoreWriter.markRefreshEnded`): a timeline reads up to it to have them all.
   public func refresh() async {
     await resume()
     let asked = resumesAsked
     while !stopped, resumesHandled < asked || state.resuming {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
+    await writer.markRefreshEnded()
   }
 
   /// The authors of the home timeline (the follows discovery found), once discovery finished.

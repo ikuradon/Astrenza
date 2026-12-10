@@ -13,7 +13,8 @@ protocol AccountSync: AnyObject, Sendable {
   func refresh() async
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
-  /// Every batch of events the store inserts from now on (the home timeline's feed after its first page).
+  /// Every batch of events the store inserts from now on (the home timeline's feed after its first page). An empty
+  /// batch marks the end of what a `refresh()` stored: it comes after those batches, before `refresh()` returns.
   func storedEvents() async -> AsyncStream<[Event]>
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async

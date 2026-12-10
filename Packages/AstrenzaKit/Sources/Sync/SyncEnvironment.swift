@@ -124,6 +124,13 @@ actor StoreWriter: PoolEventStore {
     return stream
   }
 
+  /// Pull-to-refresh: an empty batch to every `storedEvents()` subscriber, after every batch stored before it. A
+  /// resume ends when the sync handles the relays' end of their pages, which the pool reports only after it stored the
+  /// events before it (`IngestPipeline`), so a timeline that reads up to this mark has every batch the refresh stored.
+  func markRefreshEnded() {
+    for continuation in storedSubscribers.values { continuation.yield([]) }
+  }
+
   private func unsubscribeStored(_ number: Int) {
     storedSubscribers[number] = nil
   }

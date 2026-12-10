@@ -248,7 +248,7 @@ extension Sync {
 
   /// Every batch of events the store inserts from now on, the account's and discovery's alike (not duplicates). A
   /// timeline subscribes before it reads its first page from the store, so nothing stored in between is missed; what
-  /// both bring is a duplicate the materializer ignores.
+  /// both bring is a duplicate the materializer ignores. An empty batch marks the end of what a `refresh()` stored.
   public func storedEvents() async -> AsyncStream<[Event]> {
     await writer.storedEvents()
   }

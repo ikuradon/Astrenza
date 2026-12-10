@@ -27,9 +27,11 @@ actor FakeSync: AccountSync {
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
 
+  /// As the sync's: once the resume ended, an empty batch marks the end of what it stored.
   func refresh() async {
     calls.append("refresh")
     if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
+    store([])
   }
 
   func finishRefresh() {

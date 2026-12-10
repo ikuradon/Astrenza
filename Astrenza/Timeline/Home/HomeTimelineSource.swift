@@ -23,9 +23,10 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored let changes = TimelineChangeOwner<HomeHeldWork, HomeLateChange>()
   /// Current reading position, reported by the list (not persisted: no resume position yet, UX-2).
   var readingAnchor: TimelineAnchor?
-  /// A pull-to-refresh fetch is running (`refreshAction`).
+  /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
   private(set) var isRefreshing = false
-  /// Pull-to-refresh: the fetch to run (the sync's resume); the control spins until it returns and nothing waits.
+  /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control
+  /// spins until it returns and what waited at the pull is shown.
   @ObservationIgnored var refreshAction: (@MainActor () async -> Void)?
   @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
     didSet { changes.holdChanged() }
@@ -132,6 +133,7 @@ final class HomeTimelineSource: TimelineSource {
     changes.acknowledgeNewPosts()
   }
   func showWaitingChanges() { changes.showWaitingChanges() }
+  var showsWaitingRequested: Bool { changes.showsWaitingRequested }
 
   /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
   func refresh() {

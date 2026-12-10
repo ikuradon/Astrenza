@@ -12,7 +12,9 @@
   /// home timeline (`FixtureTimeline`). Launched with `-AstrenzaAccountFixture entry` (no account yet),
   /// `-AstrenzaAccountFixture entry-pending` (no account yet, and discovery stays on the account's lists, so the entry's
   /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
-  /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network).
+  /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network) or
+  /// `-AstrenzaAccountFixture account-split-refresh` (one confirmed, and a refresh stores its posts in two batches,
+  /// newer first, as two relays answering apart do).
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
   final class FixtureAccountBackend: AccountBackend {
@@ -24,12 +26,14 @@
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
     private let offline: Bool
+    private let splitRefresh: Bool
     private var stores: [PublicKey: FixtureEventStore] = [:]
 
-    init(confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false) {
+    init(confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
+      self.splitRefresh = splitRefresh
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?
@@ -40,7 +44,7 @@
       let mode = arguments[index + 1]
       return FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
-        offline: mode == "account-offline")
+        offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh")
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -52,7 +56,9 @@
     func save(_ settings: SyncSettings, for account: PublicKey) throws { saved[account] = settings }
 
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
-      FixtureSync(account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline)
+      FixtureSync(
+        account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
+        splitRefresh: splitRefresh)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
@@ -86,22 +92,29 @@
   }
 
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
-  /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`).
+  /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
+  /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
+  /// batch).
   actor FixtureSync: AccountSync {
     private let account: PublicKey
     private let store: FixtureEventStore
     private let holdsDiscovery: Bool
     private let offline: Bool
+    private let splitRefresh: Bool
     private var state = SyncState()
     private var subscribers: [AsyncStream<SyncState>.Continuation] = []
     private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
     private var refreshes = 0
 
-    init(account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false) {
+    init(
+      account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
+      splitRefresh: Bool = false
+    ) {
       self.account = account
       self.store = store
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
+      self.splitRefresh = splitRefresh
     }
 
     func discover() {
@@ -124,6 +137,18 @@
       try? await Task.sleep(for: .seconds(FixtureTimeline.refreshSeconds))
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
+      if splitRefresh {
+        for (index, post) in posts.sorted(by: { $0.createdAt > $1.createdAt }).enumerated() {
+          if index > 0 { try? await Task.sleep(for: .seconds(1)) }
+          stored([post])
+        }
+      } else {
+        stored(posts)
+      }
+      for subscriber in storedSubscribers { subscriber.yield([]) }
+    }
+
+    private func stored(_ posts: [Event]) {
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
