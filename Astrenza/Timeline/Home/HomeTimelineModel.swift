@@ -32,7 +32,8 @@ final class HomeTimelineModel {
   }
 
   func run() async {
-    savePosition()
+    // The new run reads the position this one saves.
+    await savePositionNow()
     source?.stop()
     source = nil
     feed = nil
@@ -50,11 +51,11 @@ final class HomeTimelineModel {
     guard !Task.isCancelled else { return }
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = Self.source(inputs, marks: marks)
-    // The gaps the sync knows now show with the first page.
-    for await state in await inputs.sync.states() {
-      source.showGaps(state.gaps)
-      break
-    }
+    // The gaps the sync knows now show with the first page. A run cancelled while it waited for them shows nothing
+    // (the next run shows its own).
+    let known = await Self.gapsNow(inputs.sync)
+    guard !Task.isCancelled else { return }
+    source.showGaps(known)
     source.start(page.events, context: page.context, cut: page.cut)
     if let restore { source.restore(restore) }
     self.source = source
@@ -104,6 +105,12 @@ final class HomeTimelineModel {
     return source
   }
 
+  /// The sync's gaps now: its first state's.
+  private static func gapsNow(_ sync: any AccountSync) async -> [ClosedRange<Int64>] {
+    for await state in await sync.states() { return state.gaps }
+    return []
+  }
+
   /// The first page with the saved reading position to restore; a page that cannot be read is empty.
   private func firstPage(_ feed: HomeFeed) async -> (HomeStorePage, HomeRestore?) {
     do {
@@ -130,6 +137,12 @@ final class HomeTimelineModel {
   func savePosition() {
     guard let feed, let position = source?.savedPosition else { return }
     Task { await feed.save(position) }
+  }
+
+  /// `savePosition()`, returning once it is saved.
+  private func savePositionNow() async {
+    guard let feed, let position = source?.savedPosition else { return }
+    await feed.save(position)
   }
 }
 

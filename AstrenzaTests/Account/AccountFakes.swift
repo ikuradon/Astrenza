@@ -29,6 +29,9 @@ actor FakeSync: AccountSync {
   var holdFills = false
   private var heldFills: [CheckedContinuation<Void, Never>] = []
   var heldFillCount: Int { heldFills.count }
+  /// When set, the next `states()` stream lists nothing until the sync publishes (`heldStates` counts them).
+  var holdNextStates = false
+  private(set) var heldStates = 0
 
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
@@ -60,6 +63,7 @@ actor FakeSync: AccountSync {
   }
 
   func setHoldFills(_ hold: Bool) { holdFills = hold }
+  func setHoldNextStates(_ hold: Bool) { holdNextStates = hold }
 
   func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
@@ -93,7 +97,12 @@ actor FakeSync: AccountSync {
   func states() -> AsyncStream<SyncState> {
     let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
     subscribers.append(continuation)
-    continuation.yield(state)
+    if holdNextStates {
+      holdNextStates = false
+      heldStates += 1
+    } else {
+      continuation.yield(state)
+    }
     return stream
   }
 
@@ -143,7 +152,7 @@ final class FakeBackend: AccountBackend {
   var timelineStore: any EventStore & Sendable = InMemoryStore()
   var failTimelineStore = false
   /// Where the Home timeline keeps its reading position (`positionStore(for:)`).
-  var positions = MemoryHomePosition()
+  var positions: any HomePositionStore = MemoryHomePosition()
   /// "make" for each sync asked for and "discard" for each store discarded, in order.
   private(set) var events: [String] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
