@@ -426,6 +426,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - The load failed or stalled: the row is tappable again and shows a short reason at the same height (no
     connection, paused in the background, a relay that could not be reached, did not answer in time, asks to sign in or
     refused, too many posts in one second, or "could not load all of them").
+  - The load moved the gap's oldest end (one relay loaded its part, another failed or paged only its top): the gap left
+    takes the tapped row's place in the same batch, held only during momentum, with its state (its reason, or
+    tappable), never a vanished row with the gap left waiting as a late insert.
 - **Anchoring.** The post being read above the gap does not move; rows below may move down. The batches of a load name
   the gap row (`TimelineApplyBatch.filledGap`); when the gap row is the row the list keeps in place (rule R6), the
   list keeps the row right above it instead, so a partly visible post above the gap stays and the loaded posts push the

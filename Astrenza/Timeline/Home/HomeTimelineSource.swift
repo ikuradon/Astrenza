@@ -89,6 +89,9 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var finishingGapLoads: [Int64: String?] = [:]
   /// Gap loads that ended: when the sync no longer reports the gap, its row leaves at once.
   @ObservationIgnored var endedGapLoads: Set<Int64> = []
+  /// Reported gaps that overlap the range of a load that just ended, by lower bound, and the gap row tapped: the load
+  /// moved the gap's oldest end, so they take that row's place in the same batch, with its state.
+  @ObservationIgnored var carriedGaps: [Int64: TimelineRowID] = [:]
   /// Loads the gap row's range (the sync's gap fill): the app's model, or a workload. It calls `gapLoadEnded` when
   /// the fill ended and what it stored reached this source.
   @ObservationIgnored var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
