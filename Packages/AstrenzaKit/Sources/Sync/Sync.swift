@@ -78,6 +78,10 @@ public actor Sync {
   var pumping = false
   var performed = 0
   var idleWaiters: [CheckedContinuation<Void, Never>] = []
+  /// Resumes asked for (`resume()`) and handled, and the `refresh()` calls waiting for theirs to end.
+  var resumesAsked = 0
+  var resumesHandled = 0
+  var refreshWaiters: [CheckedContinuation<Void, Never>] = []
   var tasks: [Int: Task<Void, Never>] = [:]
   var taskNumber = 0
   var nip05Queue: [PublicKey] = []
@@ -159,11 +163,6 @@ public actor Sync {
     await enqueue(.sync(.networkPath(available: status.available)))
   }
 
-  /// Pull-to-refresh: every route fetches its newest page (S2).
-  public func resume() async {
-    await enqueue(.sync(.resume))
-  }
-
   /// The user tapped a gap row (UX-3).
   public func fillGap(_ range: ClosedRange<Int64>) async {
     await enqueue(.sync(.fillGap(range)))
@@ -194,6 +193,7 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     for relay in open { await pool.closeSession(key(relay)) }
+    wakeRefreshWaiters()
   }
 
   // MARK: - Observing
@@ -220,21 +220,9 @@ public actor Sync {
       state.authorsWithGaps = report.missing.count
       showDegraded(machine)
     }
+    state.resuming = machine?.isResuming ?? false
     for continuation in subscribers.values { continuation.yield(state) }
-  }
-
-  /// The gaps from where the timeline starts to now. Coverage is recorded by pages only, never by a live stream, so the
-  /// time since a relay's last resume counts as covered for its authors while its live stream runs on an open
-  /// connection (from the stream's `since`); a relay that is down keeps that time as a gap until it resumes.
-  static func gaps(_ machine: SyncMachine, unixNow: Int64) -> GapReport {
-    var coverage = machine.coverage
-    for (relay, state) in machine.relays where state.live != nil && machine.statuses[relay]?.link == .open {
-      guard let since = state.liveSince, since <= unixNow, !state.authors.isEmpty else { continue }
-      let shape = Filter(authors: state.authors, kinds: machine.config.kinds).shape
-      coverage.record(CoverageInterval(relay: relay, shape: shape, since: since, until: unixNow))
-    }
-    let window = machine.windowStart...max(machine.windowStart, unixNow)
-    return GapReport.compute(plan: machine.plan, routes: machine.routes, coverage: coverage, window: window)
+    wakeRefreshWaiters()
   }
 
   // MARK: - Lifecycle and path sources
@@ -311,6 +299,7 @@ public actor Sync {
     case .sync(let input):
       remember(input)
       await feedSync(input)
+      if case .resume = input { resumesHandled += 1 }
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
     case .startDiscovery: await beginDiscovery()

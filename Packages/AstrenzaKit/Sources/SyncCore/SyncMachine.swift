@@ -84,6 +84,12 @@ public struct SyncMachine: Hashable, Sendable {
   /// Paging may run: the path is up, the app is in the foreground and retention is not waiting or running.
   public var canPage: Bool { pathAvailable && foreground && retention == .idle }
 
+  /// A resume runs: relays page their newest pages, or wait for the resume budget while the path is up and the app is
+  /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
+  public var isResuming: Bool {
+    ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
+  }
+
   /// The gaps of the home timeline in the window, from the coverage this machine holds.
   public func gaps(in window: ClosedRange<Int64>) -> GapReport {
     GapReport.compute(plan: plan, routes: routes, coverage: coverage, window: window)

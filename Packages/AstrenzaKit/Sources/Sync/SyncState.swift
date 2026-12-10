@@ -24,6 +24,8 @@ public struct SyncState: Hashable, Sendable {
   public var outage = false
   /// Mobile data mode is on (R7): the plan uses the mobile data budget.
   public var mobileData = false
+  /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
+  public var resuming = false
 
   public init() {}
 

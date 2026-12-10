@@ -1,0 +1,69 @@
+import Foundation
+import NostrKit
+import RelayPool
+import Synchronization
+import Testing
+
+@testable import Sync
+
+/// Pull-to-refresh on the sync shell (decision 0002, M2b-6b part 2): `refresh()` resumes and returns once that resume
+/// has ended, so the refresh control spins while it runs; `state.resuming` shows it.
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct SyncShellRefreshTests {
+  typealias Fix = SyncFixtures
+
+  @Test func refreshReturnsOnceTheResumeHasEnded() async throws {
+    let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 2)])
+    await bed.discoverAndStart()
+    #expect(await !bed.state.resuming)
+    // Time passes, so the next resume has a newest page to fetch.
+    await bed.advance(by: .seconds(100))
+    let ended = Mutex(false)
+    let refresh = Task {
+      await bed.sync.refresh()
+      ended.withLock { $0 = true }
+    }
+    // The relays page their newest pages; none has answered yet.
+    #expect(await spin(until: { await bed.state.resuming }))
+    await bed.sync.drain()
+    #expect(!ended.withLock { $0 }, "the refresh returned while its resume ran")
+    await bed.settle()
+    await refresh.value
+    #expect(await !bed.state.resuming)
+    let results = await bed.state.relays[Fix.relayA]?.resumeResults
+    #expect(results == [.complete], "\(String(describing: results))")
+  }
+
+  /// Held paging is not a running resume: a refresh without a network path returns at once.
+  @Test func aRefreshWithoutAPathReturnsAtOnce() async throws {
+    let bed = try SyncWorld.make()
+    await bed.discoverAndStart()
+    await bed.advance(by: .seconds(100))
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
+    await bed.sync.refresh()
+    #expect(await !bed.state.resuming)
+  }
+
+  /// A refresh still waiting when the sync stops returns, and one after it returns at once.
+  @Test func aRefreshEndsWhenTheSyncStops() async throws {
+    let bed = try SyncWorld.make()
+    await bed.discoverAndStart()
+    await bed.advance(by: .seconds(100))
+    let refresh = Task { await bed.sync.refresh() }
+    #expect(await spin(until: { await bed.state.resuming }))
+    await bed.sync.stop()
+    await refresh.value
+    await bed.sync.refresh()
+  }
+
+  /// Before the home sync starts there is nothing to resume: the refresh returns once its input was handled.
+  @Test func aRefreshBeforeTheHomeSyncReturns() async throws {
+    let bed = try SyncWorld.make()
+    await bed.sync.refresh()
+    #expect(await !bed.state.resuming)
+    #expect(await bed.sync.homeAuthors() == nil)
+    await bed.sync.discover()
+    await bed.settle()
+    #expect(await bed.sync.homeAuthors().map(Set.init) == Set(Fix.authors.map(\.publicKey)))
+  }
+}
