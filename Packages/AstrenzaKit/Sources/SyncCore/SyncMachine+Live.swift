@@ -22,6 +22,7 @@ extension SyncMachine {
     owners[id] = .live(relay)
     relays[relay]?.live = id
     relays[relay]?.liveSince = since
+    relays[relay]?.liveSent = unixNow
     relays[relay]?.liveWanted = false
     relays[relay]?.liveREQs = requests
     output.append(.submit(relay, RequestSpec(id: id, mode: .stream, filters: [filter], splitKindClasses: true)))

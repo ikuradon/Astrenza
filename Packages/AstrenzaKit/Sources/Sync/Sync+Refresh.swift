@@ -37,7 +37,7 @@ extension Sync {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
     await writer.markRefreshEnded()
-    return GapFillResult(stops: machine?.gapStops.stops(since: logged) ?? [])
+    return GapFillResult(stops: machine?.gapStops.stops(since: logged) ?? [], gaps: state.gaps)
   }
 
   /// The authors of the home timeline (the follows discovery found), once discovery finished.
@@ -58,9 +58,12 @@ public struct GapFillResult: Hashable, Sendable {
   /// How the fill's ranges stopped before they completed, in order; empty when every one completed. A page budget
   /// (`.stalled(.pageBudget)`) only says more remains below what was loaded.
   public var stops: [RangeStop]
+  /// The gaps after the fill (`SyncState.gaps` when it ended).
+  public var gaps: [ClosedRange<Int64>]
 
-  public init(stops: [RangeStop]) {
+  public init(stops: [RangeStop], gaps: [ClosedRange<Int64>]) {
     self.stops = stops
+    self.gaps = gaps
   }
 
   /// The stop that failed the load (any stop but the page budget), for the gap row's reason.

@@ -234,6 +234,8 @@ public struct SyncMachine: Hashable, Sendable {
       // it waits keeps that demand; the resume when it opens replaces it with a new `since`.
       submitLive(relay, &output)
     }
+    // A stream queued while the relay was down goes out when it opens.
+    if isOpen, !wasOpen, relays[relay]?.live != nil { relays[relay]?.liveSent = unixNow }
     let questionClosed = (old?.authQuestionOpen ?? false) && !status.authQuestionOpen
     // Open again, or an AUTH question that stalled its ranges was answered: the relay resumes.
     if isOpen, !wasOpen || questionClosed { reconnected(relay, &output) }

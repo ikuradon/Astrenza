@@ -43,12 +43,14 @@ extension SyncMachine {
   }
 
   /// The gaps of the home timeline from where it starts to `unixNow`. Coverage is recorded by pages only, never by a
-  /// live stream, so the time since a relay's last resume counts as covered for its authors while its live stream runs
-  /// on an open connection (from the stream's `since`); a relay that is down keeps that time as a gap until it resumes.
+  /// live stream, so the time since a relay's live stream was sent counts as covered for its authors while it runs on
+  /// an open connection; a relay that is down keeps that time as a gap until it resumes. Not from the stream's `since`:
+  /// up to when it was sent, the stream returns only its newest page of what the relay stored (its limit), so posts
+  /// made while the relay was away beyond that page stay a gap (UX-3).
   public func homeGaps(unixNow: Int64) -> GapReport {
     var coverage = coverage
     for (relay, state) in relays where state.live != nil && statuses[relay]?.link == .open {
-      guard let since = state.liveSince, since <= unixNow, !state.authors.isEmpty else { continue }
+      guard let since = state.liveSent, since <= unixNow, !state.authors.isEmpty else { continue }
       let shape = Filter(authors: state.authors, kinds: config.kinds).shape
       coverage.record(CoverageInterval(relay: relay, shape: shape, since: since, until: unixNow))
     }

@@ -222,6 +222,9 @@ public struct RelaySync: Hashable, Sendable {
   public internal(set) var authors: [PublicKey]
   public internal(set) var live: RequestID?
   public internal(set) var liveSince: Int64?
+  /// When the live stream was sent (Unix seconds): what it is sure to bring is what arrives from then on. What it
+  /// returns from `liveSince` up to then is only its newest page (the filter's limit).
+  public internal(set) var liveSent: Int64?
   /// The REQs the live stream went out as (its filter chunked by the relay's limits).
   var liveREQs = 0
   /// The live stream was cancelled when the connection went away: it is sent again, with a new `since`, when it
