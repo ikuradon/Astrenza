@@ -88,8 +88,20 @@
   /// starts with the trace's initial events and `HomeFeed` reads the first page from it. Each later batch goes into
   /// the store, and `HomeFeed` reads its context off the main actor. The caller (the replay harness, or the unit test
   /// that pins the replay) hands both to the home source. It creates no account session, opens no database, reads no
-  /// keychain and writes no defaults. Calls must not overlap: one caller awaits each in turn.
+  /// keychain and writes no defaults. Batch reads and gap loads run in turn, in the order they were asked for: a tap
+  /// that arrives while a batch read waits for its context waits for it.
   actor HomeReplayFeed {
+    /// What a tap's request for a recorded gap load got.
+    enum FillOutcome: Sendable {
+      case delivered(HomeReplayFill)
+      /// No load is delivered for the tap, and why (the replay records it as a problem; the row's load ends).
+      case refused(String)
+
+      var fill: HomeReplayFill? {
+        if case .delivered(let fill) = self { fill } else { nil }
+      }
+    }
+
     nonisolated let authors: [PublicKey]
     nonisolated let duration: Int64
     /// Batches in the trace.
@@ -101,9 +113,13 @@
     private let store: HomeReplayStore
     private let feed: HomeFeed
     private var next = 0
-    private var reading = false
     /// Gap loads delivered so far.
     private(set) var delivered = 0
+    /// Batch reads and gap loads asked for and not ended yet (one runs, the others wait their turn).
+    private(set) var calls = 0
+    private var lastCall: Task<Void, Never>?
+    /// Awaited before each context read (unit tests hold a read there, as a slow read would wait).
+    private let beforeContextRead: (@Sendable () async -> Void)?
 
     /// The outcome of opening a seed's trace file.
     enum Opened {
@@ -147,7 +163,10 @@
       return data.count > byteBudget ? nil : data
     }
 
-    init(_ trace: HomeReplayTrace.Decoded) throws(HomeReplayStore.Failure) {
+    init(
+      _ trace: HomeReplayTrace.Decoded, beforeContextRead: (@Sendable () async -> Void)? = nil
+    ) throws(HomeReplayStore.Failure) {
+      self.beforeContextRead = beforeContextRead
       authors = trace.authors
       duration = trace.duration
       frames = trace.frames
@@ -198,37 +217,66 @@
       try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved)).restoringFirstPage()
     }
 
-    /// The next recorded load of the gap row whose range starts at `lowerBound`, its batches stored and read with their
-    /// context, as the sync's fill stores them; `nil` when no load of that row is left. Only a tap on that row asks.
-    func fill(lowerBound: Int64) async throws -> HomeReplayFill? {
-      precondition(!reading, "HomeReplayFeed: overlapping reads")
-      guard delivered < fills.count, fills[delivered].range.lowerBound == lowerBound else { return nil }
-      reading = true
-      defer { reading = false }
-      let fill = fills[delivered]
-      delivered += 1
-      var batches: [HomeReplayBatch] = []
-      for events in fill.batches {
-        try store.add(events)
-        batches.append(HomeReplayBatch(at: -1, events: events, context: try await feed.context(for: events)))
-      }
-      return HomeReplayFill(range: fill.range, batches: batches, failure: fill.failure, gapsAfter: fill.gapsAfter)
+    /// The next recorded load, for a tap on the gap row whose range starts at `lowerBound`: its batches stored and read
+    /// with their context, as the sync's fill stores them. Refused (never a trap) while batches of the trace are still
+    /// to replay (the trace recorded its loads after every batch), when every load was delivered, or when the next load
+    /// is of another row. Only a tap on that row asks.
+    func fill(lowerBound: Int64) async throws -> FillOutcome {
+      try await inTurn { try await self.deliverFill(lowerBound: lowerBound) }
     }
 
     /// The batches due by `milliseconds`, in order, each stored and read with its context.
     func batches(through milliseconds: Int64) async throws -> [HomeReplayBatch] {
-      precondition(!reading, "HomeReplayFeed: overlapping reads")
-      reading = true
-      defer { reading = false }
+      try await inTurn { try await self.readBatches(through: milliseconds) }
+    }
+
+    /// Runs `operation` once every call asked for before it has ended.
+    private func inTurn<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+      calls += 1
+      defer { calls -= 1 }
+      let previous = lastCall
+      let call = Task { () async throws -> T in
+        await previous?.value
+        return try await operation()
+      }
+      lastCall = Task { _ = try? await call.value }
+      return try await call.value
+    }
+
+    private func deliverFill(lowerBound: Int64) async throws -> FillOutcome {
+      guard next == frames.count else {
+        return .refused("\(frames.count - next) batches of the trace are still to replay")
+      }
+      guard delivered < fills.count else { return .refused("every recorded gap load was delivered") }
+      let fill = fills[delivered]
+      guard fill.range.lowerBound == lowerBound else {
+        return .refused("the next recorded gap load is of \(fill.range), not of the row at \(lowerBound)")
+      }
+      delivered += 1
+      var batches: [HomeReplayBatch] = []
+      for events in fill.batches {
+        try store.add(events)
+        batches.append(HomeReplayBatch(at: -1, events: events, context: try await context(for: events)))
+      }
+      return .delivered(
+        HomeReplayFill(range: fill.range, batches: batches, failure: fill.failure, gapsAfter: fill.gapsAfter))
+    }
+
+    private func readBatches(through milliseconds: Int64) async throws -> [HomeReplayBatch] {
       var batches: [HomeReplayBatch] = []
       while next < frames.count, frames[next].at <= milliseconds {
         let frame = frames[next]
         next += 1
         try store.add(frame.events)
-        let context = try await feed.context(for: frame.events)
-        batches.append(HomeReplayBatch(at: frame.at, events: frame.events, context: context))
+        batches.append(
+          HomeReplayBatch(at: frame.at, events: frame.events, context: try await context(for: frame.events)))
       }
       return batches
+    }
+
+    private func context(for events: [Event]) async throws -> [Event] {
+      await beforeContextRead?()
+      return try await feed.context(for: events)
     }
   }
 

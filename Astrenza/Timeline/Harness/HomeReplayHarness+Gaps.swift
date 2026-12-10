@@ -78,20 +78,34 @@
     // MARK: Gap loads
 
     /// The source's taps on gap rows reach the replay: the trace's load of that row is delivered as the sync's fill
-    /// delivers what it stored (`HomeReplayFeed.fill`), only for that tap.
+    /// delivers what it stored (`HomeReplayFeed.fill`), only for the first tap on the row of the gap step running. Any
+    /// other tap (before the gap steps, on another row, a second tap) is refused: it is recorded as a problem and the
+    /// row's load ends at once, so the row is tappable again.
     func deliverGapLoads(to source: HomeTimelineSource) {
       source.gapLoadRequested = { [weak self, weak source] id, range in
         guard let self, let source else { return }
+        guard let evidence = self.gapEvidence, evidence.rowID == id.rawValue, evidence.requested == nil else {
+          self.refuse(id, on: source, because: "a tap on \(id.rawValue) that no gap step asked for")
+          return
+        }
         self.gapEvidence?.requested = [range.lowerBound, range.upperBound]
         Task { await self.deliverGapLoad(id, range: range, to: source) }
       }
     }
 
+    private func refuse(_ id: TimelineRowID, on source: HomeTimelineSource, because problem: String) {
+      workload.problems.append(problem)
+      source.gapLoadEnded(id, failure: "not delivered by the replay", gaps: source.reportedGaps)
+    }
+
     private func deliverGapLoad(_ id: TimelineRowID, range: ClosedRange<Int64>, to source: HomeTimelineSource) async {
       guard let feed else { return }
       do {
-        guard let fill = try await feed.fill(lowerBound: range.lowerBound) else {
-          workload.problems.append("the tap on \(id.rawValue) found no load of it in the trace")
+        let fill: HomeReplayFill
+        switch try await feed.fill(lowerBound: range.lowerBound) {
+        case .delivered(let delivered): fill = delivered
+        case .refused(let reason):
+          refuse(id, on: source, because: "the tap on \(id.rawValue) got no load of the trace: \(reason)")
           return
         }
         fillPosts.formUnion(fill.batches.flatMap { $0.events.map { HomeTimelineSource.rowID($0.id) } })
@@ -101,7 +115,7 @@
         workload.gapLoads += 1
         source.receiveReplayed(fill, for: id)
       } catch {
-        workload.problems.append("the load of \(id.rawValue) could not be read: \(error)")
+        refuse(id, on: source, because: "the load of \(id.rawValue) could not be read: \(error)")
       }
     }
 
