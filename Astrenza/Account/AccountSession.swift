@@ -1,6 +1,7 @@
 import NostrKit
 import Observation
 import RelayPool
+import StoreCore
 import Sync
 
 /// One account's sync while the app shows it: discovery first, then the home sync once it is asked for. It follows
@@ -12,6 +13,8 @@ final class AccountSession {
   private(set) var state = SyncState()
   /// Set when a restart could not make a new sync: the session then has no running sync until the app is relaunched.
   private(set) var syncProblem: String?
+  /// Counts the home syncs started (a restart starts another): the Home tab builds its timeline for each.
+  private(set) var homeStarts = 0
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: any AccountSync
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -59,9 +62,20 @@ final class AccountSession {
     await startHomeIfReady()
   }
 
-  /// Pull to refresh.
-  func resume() async {
-    await sync.resume()
+  /// Pull to refresh: returns once the sync's resume has ended.
+  func refresh() async {
+    await sync.refresh()
+  }
+
+  /// What the Home timeline reads for the home sync running now: its authors, the store, and the events the store
+  /// inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when the
+  /// session stopped or a restart replaced the sync meanwhile.
+  func timelineInputs() async throws -> HomeTimelineInputs? {
+    let sync = sync
+    let events = await sync.storedEvents()
+    let authors = await sync.homeAuthors()
+    guard isCurrent(sync), let authors else { return nil }
+    return HomeTimelineInputs(authors: authors, events: events, store: try backend.timelineStore(for: account))
   }
 
   func stop() async {
@@ -143,5 +157,13 @@ final class AccountSession {
     guard wantsHome, !homeStarted, !stopped, state.discovery.phase == .finished else { return }
     homeStarted = true
     await sync.startHome()
+    homeStarts += 1
   }
+}
+
+/// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).
+struct HomeTimelineInputs: Sendable {
+  let authors: [PublicKey]
+  let events: AsyncStream<[Event]>
+  let store: any EventStore & Sendable
 }

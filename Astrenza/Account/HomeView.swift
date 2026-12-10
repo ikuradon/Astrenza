@@ -1,0 +1,74 @@
+import SwiftUI
+import Sync
+
+/// The Home tab: the home timeline (`HomeTimelineModel`), with "N new" and pull-to-refresh. The sync's status lives in
+/// the diagnostics (toolbar); a sync problem, a pause or a store that cannot be read shows in a banner over the bottom
+/// of the timeline, an overlay that changes no row's layout (decision 0002, M2b-6b).
+struct HomeView: View {
+  let session: AccountSession
+  let model: HomeTimelineModel
+
+  var body: some View {
+    let status = HomeStatus(session.state)
+    Group {
+      if let source = model.source {
+        CollectionTimelineList(source: source)
+          .overlay {
+            if source.rows.isEmpty {
+              Text("No posts stored yet. Pull to refresh.")
+                .foregroundStyle(.secondary)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("home.empty")
+            }
+          }
+      } else {
+        VStack(spacing: 12) {
+          ProgressView()
+          Text("Discovery: \(status.discovery)")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("home.discovery")
+        }
+      }
+    }
+    .overlay(alignment: .bottom) {
+      if let problem = Self.banner(session: session, status: status, model: model) {
+        NavigationLink {
+          DiagnosticsView(session: session)
+        } label: {
+          Label(problem, systemImage: "exclamationmark.triangle")
+            .font(.callout)
+            .lineLimit(2)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.thickMaterial, in: .rect(cornerRadius: 12))
+        }
+        .tint(.primary)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .accessibilityIdentifier("home.problem")
+      }
+    }
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        NavigationLink {
+          DiagnosticsView(session: session)
+        } label: {
+          Label("Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right")
+        }
+        .accessibilityIdentifier("home.diagnostics")
+      }
+    }
+    .navigationTitle("Home")
+    .navigationBarTitleDisplayMode(.inline)
+    .onAppear { model.appeared() }
+    .onDisappear { model.disappeared() }
+  }
+
+  /// What the banner says, most serious first: the sync could not restart, the store cannot be read, the sync is
+  /// paused or most relays fail.
+  static func banner(session: AccountSession, status: HomeStatus, model: HomeTimelineModel) -> String? {
+    session.syncProblem ?? model.problem ?? status.paused
+  }
+}

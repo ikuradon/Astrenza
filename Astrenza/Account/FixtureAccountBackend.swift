@@ -1,15 +1,18 @@
 #if DEBUG
   import Foundation
   import NostrKit
+  import Synchronization
   import RelayCore
   import RelayPool
+  import StoreCore
   import Sync
   import SyncCore
 
-  /// Synthetic accounts for the UI tests (debug builds only): no network, no store. Launched with
-  /// `-AstrenzaAccountFixture entry` (no account yet), `-AstrenzaAccountFixture entry-pending` (no account yet, and
-  /// discovery stays on the account's lists, so the entry's loading card stays up) or `-AstrenzaAccountFixture account`
-  /// (one already confirmed).
+  /// Synthetic accounts for the UI tests (debug builds only): no network, and a store in memory holding a synthetic
+  /// home timeline (`FixtureTimeline`). Launched with `-AstrenzaAccountFixture entry` (no account yet),
+  /// `-AstrenzaAccountFixture entry-pending` (no account yet, and discovery stays on the account's lists, so the entry's
+  /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
+  /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network).
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
   final class FixtureAccountBackend: AccountBackend {
@@ -20,10 +23,13 @@
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
+    private let offline: Bool
+    private var stores: [PublicKey: FixtureEventStore] = [:]
 
-    init(confirmed: Bool, holdsDiscovery: Bool = false) {
+    init(confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
+      self.offline = offline
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?
@@ -32,7 +38,9 @@
         return nil
       }
       let mode = arguments[index + 1]
-      return FixtureAccountBackend(confirmed: mode == "account", holdsDiscovery: mode == "entry-pending")
+      return FixtureAccountBackend(
+        confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
+        offline: mode == "account-offline")
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -44,7 +52,16 @@
     func save(_ settings: SyncSettings, for account: PublicKey) throws { saved[account] = settings }
 
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
-      FixtureSync(account: account, holdsDiscovery: holdsDiscovery)
+      FixtureSync(account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline)
+    }
+
+    func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
+
+    private func store(for account: PublicKey) -> FixtureEventStore {
+      if let store = stores[account] { return store }
+      let store = FixtureEventStore(FixtureTimeline.stored)
+      stores[account] = store
+      return store
     }
 
     func discardUnconfirmed(_ account: PublicKey) {}
@@ -69,16 +86,22 @@
   }
 
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
-  /// lists.
+  /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`).
   actor FixtureSync: AccountSync {
     private let account: PublicKey
+    private let store: FixtureEventStore
     private let holdsDiscovery: Bool
+    private let offline: Bool
     private var state = SyncState()
     private var subscribers: [AsyncStream<SyncState>.Continuation] = []
+    private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
+    private var refreshes = 0
 
-    init(account: PublicKey, holdsDiscovery: Bool = false) {
+    init(account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false) {
       self.account = account
+      self.store = store
       self.holdsDiscovery = holdsDiscovery
+      self.offline = offline
     }
 
     func discover() {
@@ -93,11 +116,30 @@
 
     func startHome() {
       FixtureData.home(&state, now: Date())
+      if offline { state.paused = .networkPathDown }
       publish()
     }
 
-    func resume() {}
-    func stop() { for subscriber in subscribers { subscriber.finish() } }
+    func refresh() async {
+      try? await Task.sleep(for: .seconds(FixtureTimeline.refreshSeconds))
+      refreshes += 1
+      let posts = FixtureTimeline.refreshed(refreshes)
+      store.add(posts)
+      for subscriber in storedSubscribers { subscriber.yield(posts) }
+    }
+
+    func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? FixtureData.follows : nil }
+
+    func storedEvents() -> AsyncStream<[Event]> {
+      let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
+      storedSubscribers.append(continuation)
+      return stream
+    }
+
+    func stop() {
+      for subscriber in subscribers { subscriber.finish() }
+      for subscriber in storedSubscribers { subscriber.finish() }
+    }
     func setNetworkPath(_ status: NetworkPathStatus) {}
     func setMobileData(_ on: Bool) { state.mobileData = on }
 
@@ -134,7 +176,7 @@
 
     static func summary(_ account: PublicKey) -> AccountSummary {
       var result = DiscoveryResult(account: account)
-      result.follows = (2...121).map(key)
+      result.follows = follows
       result.profile = Event(
         id: fixed(EventID(hex: String(repeating: "a", count: 64))), pubkey: account, createdAt: 1_800_000_000,
         kind: 0, tags: [], content: #"{"name":"Example Reader"}"#,
@@ -145,8 +187,9 @@
       return AccountSummary(result)
     }
 
+    static let follows = (2...121).map(key)
+
     static func home(_ state: inout SyncState, now: Date) {
-      let follows = (2...121).map(key)
       var plan = OutboxPlan()
       plan.follows = follows
       plan.relays = Array(relays.prefix(2))
@@ -175,6 +218,71 @@
         state.relays[relay] = diagnostics
       }
       state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
+    }
+  }
+
+  /// A store in memory over synthetic events (`EventStore`), shared by the fixture's sync and the Home timeline.
+  final class FixtureEventStore: EventStore, Sendable {
+    private let stored: Mutex<[Event]>
+
+    init(_ events: [Event]) { stored = Mutex(events) }
+
+    func add(_ events: [Event]) { stored.withLock { $0 += events } }
+
+    func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
+
+    func events(matching filter: Filter) throws -> [Event] {
+      let matching = stored.withLock { $0.filter(filter.matches) }.sorted(by: Event.listedBefore)
+      return filter.limit.map { Array(matching.prefix($0)) } ?? matching
+    }
+
+    func event(id: EventID) throws -> Event? { stored.withLock { $0.first { $0.id == id } } }
+
+    func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
+  }
+
+  /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles and a repost, with ids and
+  /// signatures that are plain numbers (never verified, never a real event).
+  enum FixtureTimeline {
+    static let start: Int64 = 1_700_000_000
+
+    static let stored: [Event] = {
+      let notes = (0..<40).map { number in
+        note(number, author: 2 + number % 12, at: start + Int64(number) * 600, words: 6 + (number * 7) % 30)
+      }
+      let profiles = (2...13).map { author in
+        event(author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Author \#(author)"}"#)
+      }
+      let target = notes[3]
+      let repost = event(
+        author: 9, at: start + 40 * 600, kind: 6,
+        tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
+      return profiles + notes + [repost]
+    }()
+
+    /// How long a refresh takes before it stores its posts.
+    static let refreshSeconds = 5.0
+
+    /// The posts the `round`th refresh stores: newer than every stored one.
+    static func refreshed(_ round: Int) -> [Event] {
+      (0..<2).map { offset in
+        let number = 1_000 + round * 2 + offset
+        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 8 + offset * 10)
+      }
+    }
+
+    static func note(_ number: Int, author: Int, at time: Int64, words: Int) -> Event {
+      let text = (0..<words).map { "word\($0 + 1)" }.joined(separator: " ")
+      return event(author: author, at: time, kind: 1, tags: [], content: "Synthetic note \(number): \(text)")
+    }
+
+    /// An event whose id is its kind, author and time written out as a number (unique in the fixture).
+    static func event(author: Int, at time: Int64, kind: Int, tags: [Tag], content: String) -> Event {
+      let id = String(format: "%016llx%016llx%032llx", Int64(kind), Int64(author), time)
+      return Event(
+        id: FixtureData.fixed(EventID(hex: id)), pubkey: FixtureData.key(author),
+        createdAt: time, kind: kind, tags: tags, content: content,
+        sig: FixtureData.fixed(Signature(hex: String(repeating: "c", count: 128))))
     }
   }
 #endif

@@ -1,5 +1,6 @@
 import NostrKit
 import RelayPool
+import StoreCore
 import Sync
 import Testing
 
@@ -16,7 +17,9 @@ actor GatedSync: AccountSync {
 
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
-  func resume() {}
+  func refresh() {}
+  func homeAuthors() -> [PublicKey]? { nil }
+  func storedEvents() -> AsyncStream<[Event]> { AsyncStream { _ in } }
 
   func stop() async {
     calls.append("stop")
@@ -58,6 +61,7 @@ final class GatedBackend: AccountBackend {
 
   func discardUnconfirmed(_ account: PublicKey) {}
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
+  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { InMemoryStore() }
 }
 
 @MainActor

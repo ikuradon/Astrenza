@@ -2,6 +2,7 @@ import Foundation
 import NostrKit
 import RelayPool
 import Store
+import StoreCore
 import Sync
 
 /// The production accounts: one GRDB store per account in Application Support (kept out of backups), the current
@@ -67,6 +68,10 @@ final class LiveAccountBackend: AccountBackend {
 
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
     Sync(account: account, settings: settings, environment: .live(store: try store(for: account)))
+  }
+
+  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable {
+    try store(for: account)
   }
 
   func networkPaths() -> AsyncStream<NetworkPathStatus> {

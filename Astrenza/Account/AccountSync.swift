@@ -1,6 +1,7 @@
 import NostrKit
 import RelayPool
 import Store
+import StoreCore
 import Sync
 
 /// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
@@ -8,7 +9,12 @@ import Sync
 protocol AccountSync: AnyObject, Sendable {
   func discover() async
   func startHome() async
-  func resume() async
+  /// Pull-to-refresh: resumes and returns once that resume has ended.
+  func refresh() async
+  /// The home timeline's authors (the follows discovery found), once discovery finished.
+  func homeAuthors() async -> [PublicKey]?
+  /// Every batch of events the store inserts from now on (the home timeline's feed after its first page).
+  func storedEvents() async -> AsyncStream<[Event]>
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
   func setMobileData(_ on: Bool) async
@@ -31,6 +37,8 @@ protocol AccountBackend: AnyObject {
   func settings(for account: PublicKey) -> SyncSettings
   func save(_ settings: SyncSettings, for account: PublicKey) throws
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync
+  /// The account's store, as the home timeline reads it (off the main actor, `HomeFeed`).
+  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable
   /// Deletes what a lookup of an account that was never confirmed left on the device (its sync has stopped). An
   /// account confirmed before keeps its store.
   func discardUnconfirmed(_ account: PublicKey)
