@@ -129,6 +129,12 @@ class StrictHomeTests(unittest.TestCase):
             self.seed(reports)["phases"][0]["requirements"][0]["name"] = "something else"
         self.fails_with(other, "step 0 [topInserts] lists requirements ['something else']")
 
+    def test_an_extra_requirement_fails(self):
+        def extra(reports):
+            self.seed(reports)["phases"][DRAG]["requirements"].append({"name": "something else", "met": True})
+        self.fails_with(extra, "step 1 [drag] lists requirements ['a batch of the trace applied while the drag was "
+                               "sampled', 'something else']")
+
     def test_drag_without_a_logged_batch_fails(self):
         def none(reports):
             seed = self.seed(reports)
@@ -219,6 +225,14 @@ class StrictHomeTests(unittest.TestCase):
             seed["home"]["removed"] = 0
             next(entry for entry in seed["appliedMutations"] if entry["removed"])["removed"] = []
         self.fails_with(none, "applied no removed")
+
+    def test_no_top_insert_fails(self):
+        def none(reports):
+            home = self.seed(reports)["home"]
+            # The rows stay in the log: counted as appended, the counts still agree with it.
+            home["appended"] += home["topInserted"]
+            home["topInserted"] = 0
+        self.fails_with(none, "seed 1 applied no topInserted")
 
     def test_counts_disagreeing_with_the_log_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 6")
