@@ -26,11 +26,11 @@ struct HomeGapAnchorBatchTests {
 
   private func row(_ gap: ClosedRange<Int64>) -> TimelineRowID { HomeGap.rowID(lowerBound: gap.lowerBound) }
 
-  private func start(_ gaps: [ClosedRange<Int64>]) -> HomeTimelineSource {
+  private func start(_ gaps: [ClosedRange<Int64>], page: [Event]? = nil) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: [alice, bob])
     source.gapLoadRequested = { _, _ in }
     source.showGaps(gaps)
-    source.start(page, cut: false)
+    source.start(page ?? self.page, cut: false)
     source.tick(now: 1)
     return source
   }
@@ -94,6 +94,35 @@ struct HomeGapAnchorBatchTests {
     sim.step { source.receive([Fix.event(bob, 2_500), Fix.event(bob, 2_400), Fix.event(bob, 1_500)]) }
     sim.step()
     #expect(source.index(of: HomeTimelineSource.rowID(Fix.event(bob, 1_500).id)) != nil)
+    let after = try #require(sim.offset(of: above))
+    #expect(abs(after - before) <= ContainerSimulation.threshold, "the post above moved \(after - before) pt")
+  }
+
+  /// Two gap rows next to each other (no post between them) fill in one tick with the lower one anchored: the row kept
+  /// is the post above both, not the other gap row, which the posts loaded above it push down.
+  @Test func theRowKeptAboveAnAnchoredGapSkipsAnotherGapRowTheBatchFills() throws {
+    let upper: ClosedRange<Int64> = 2_001...2_600
+    let lower: ClosedRange<Int64> = 1_991...2_000
+    let page =
+      (0..<40).map { Fix.event(alice, 3_000 - 10 * Int64($0)) }
+      + (0..<20).map { Fix.event(alice, 1_990 - 10 * Int64($0)) }
+    let source = start([upper, lower], page: page)
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    let gap = row(lower)
+    let index = try #require(source.index(of: gap))
+    #expect(source.rowIDs[index - 1] == row(upper), "the gap rows are next to each other")
+    try anchor(gap, in: sim)
+    let above = source.rowIDs[index - 2]
+    let before = try #require(sim.offset(of: above))
+    sim.begin("gap load", moving: false)
+    sim.step {
+      source.loadGap(row(upper))
+      source.loadGap(gap)
+    }
+    sim.step { source.receive([Fix.event(bob, 2_500), Fix.event(bob, 2_400), Fix.event(bob, 1_995)]) }
+    sim.step()
+    #expect(source.index(of: HomeTimelineSource.rowID(Fix.event(bob, 1_995).id)) != nil)
     let after = try #require(sim.offset(of: above))
     #expect(abs(after - before) <= ContainerSimulation.threshold, "the post above moved \(after - before) pt")
   }

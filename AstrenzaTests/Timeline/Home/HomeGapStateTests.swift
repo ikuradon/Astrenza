@@ -121,6 +121,32 @@ struct HomeGapStateTests {
     }
   }
 
+  /// The sync reports the gap left while the load still runs (the usual order: the fill's ranges end before the load
+  /// returns): its row waits as a late insert, since every row is on screen. When the load ends, that waiting insert
+  /// stops waiting and the row takes the tapped row's place, once.
+  @Test func aGapLeftReportedDuringTheLoadStopsWaitingAndAppliesOnce() {
+    let hold = FakeHold()
+    let (source, recorder) = start(gaps: [gap], hold: hold)
+    let remaining: ClosedRange<Int64> = 1_500...2_600
+    let remainingID = HomeGap.rowID(lowerBound: remaining.lowerBound)
+    source.loadGap(gapID)
+    recorder.tick(source)
+    source.showGaps([remaining])
+    recorder.tick(source)
+    #expect(source.changes.waitingLate.count == 1, "the gap left waits as a late insert")
+    #expect(gapState(source, gapID)?.load == .loading)
+    source.gapLoadEnded(gapID, failure: nil, gaps: [remaining])
+    recorder.tick(source)
+    #expect(recorder.batches.last?.removedIDs == [gapID])
+    #expect(recorder.batches.last?.insertedIDs == [remainingID])
+    #expect(source.changes.waitingLate.isEmpty)
+    let applied = recorder.batches.count
+    hold.onScreen = false
+    for _ in 0..<5 { recorder.tick(source) }
+    #expect(source.rowIDs.filter { $0 == remainingID }.count == 1)
+    #expect(recorder.batches[applied...].allSatisfy { !$0.insertedIDs.contains(remainingID) }, "inserted once")
+  }
+
   /// One relay's resume closed its part of the row's range, another relay's did not: the sync reports 1500...2600 with
   /// no load. Posts are still missing, so the row never shows its range loaded: the row at 1500 replaces it in one
   /// batch (after a momentum), tappable.
