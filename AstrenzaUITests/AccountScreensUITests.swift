@@ -1,7 +1,8 @@
 import XCTest
 
-/// The account screens on the synthetic fixture (`-AstrenzaAccountFixture`, debug builds): the entry, the Home status
-/// placeholder, the settings and relay diagnostics. No network, no store. Each screen is attached as a screenshot.
+/// The account screens on the synthetic fixture (`-AstrenzaAccountFixture`, debug builds): the entry, Home, the
+/// settings and relay diagnostics. No network; the store holds synthetic posts only. Each screen is attached as a
+/// screenshot.
 final class AccountScreensUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -51,8 +52,8 @@ final class AccountScreensUITests: XCTestCase {
     XCTAssertTrue(element(app, containing: "Follows 120").exists)
     attach(app, "entry-found")
     confirm.tap()
-    XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
-    attach(app, "home-status")
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
+    attach(app, "home")
   }
 
   @MainActor
@@ -106,6 +107,8 @@ final class AccountScreensUITests: XCTestCase {
         let elements = app.descendants(matching: .any).matching(identifier: card.id)
         XCTAssertTrue(elements.firstMatch.waitForExistence(timeout: 10), name)
         scroll(app, to: elements.firstMatch)
+        // On a short screen the card can be hittable while part of it is still below the fold.
+        for _ in 0..<5 where !app.windows.firstMatch.frame.contains(elements.firstMatch.frame) { app.swipeUp() }
         attach(app, "entry-\(name)")
         XCTAssertEqual(elements.count, 1, name)
         let element = elements.firstMatch
@@ -116,13 +119,15 @@ final class AccountScreensUITests: XCTestCase {
 
         let lines = Self.inkLines(in: element.screenshot().image, pointWidth: element.frame.width)
         let middle = element.frame.width / 2
-        // The spinner or icon on top, then the text: one line, or more where it wraps.
-        XCTAssertGreaterThanOrEqual(lines.count, size == "default" ? 2 : 3, "\(name): \(lines)")
+        // The spinner or icon on top, then the text: one line, or more where it wraps. At the accessibility size the
+        // text wraps on a phone; a card as wide as an iPad's may hold it on one line.
+        let wraps = size != "default" && element.frame.width < 500
+        XCTAssertGreaterThanOrEqual(lines.count, wraps ? 3 : 2, "\(name): \(lines)")
         XCTAssertLessThan(lines.first?.width ?? .infinity, 60, "\(name): the spinner or icon comes first: \(lines)")
         for line in lines {
           XCTAssertEqual(line.midX, middle, accuracy: 6, "\(name): every line is centered: \(lines)")
         }
-        if size != "default" {
+        if wraps {
           // The check above has teeth only when a line of the text is clearly shorter than the longest.
           let widths = lines.dropFirst().map(\.width)
           XCTAssertGreaterThan((widths.max() ?? 0) - (widths.min() ?? 0), 40, "\(name): \(lines)")
@@ -184,7 +189,7 @@ final class AccountScreensUITests: XCTestCase {
   @MainActor
   func testSettingsValidateTheBootstrapRelaysAndDiagnosticsOpen() {
     let app = launch("account")
-    XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     app.tabBars.buttons["Settings"].tap()
     XCTAssertTrue(element(app, containing: "Relay budget").waitForExistence(timeout: 10))
     attach(app, "settings")
@@ -197,9 +202,9 @@ final class AccountScreensUITests: XCTestCase {
     XCTAssertTrue(problem.waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["settings.save"].isEnabled)
     attach(app, "settings-problem")
-    app.tabBars.buttons["Home"].tap()
     app.buttons["Relay diagnostics"].tap()
-    XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").exists)
     attach(app, "diagnostics")
     let degraded = element(app, containing: "relay.example.net")
     scroll(app, to: degraded)

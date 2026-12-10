@@ -31,21 +31,28 @@ struct AccountTabs: View {
   let session: AccountSession
   let useAnotherAccount: () async -> Void
   @State private var settings: SettingsModel
+  @State private var home: HomeTimelineModel
 
   init(session: AccountSession, useAnotherAccount: @escaping () async -> Void) {
     self.session = session
     self.useAnotherAccount = useAnotherAccount
     _settings = State(initialValue: SettingsModel(session: session))
+    _home = State(initialValue: HomeTimelineModel(session: session))
   }
 
   var body: some View {
     TabView {
       Tab("Home", systemImage: "house") {
-        NavigationStack { HomeStatusView(session: session) }
+        NavigationStack { HomeView(session: session, model: home) }
       }
       Tab("Settings", systemImage: "gearshape") {
         NavigationStack { SettingsView(model: settings, useAnotherAccount: useAnotherAccount) }
       }
+    }
+    // Each home sync gets its timeline: a restart with new settings starts another, and the timeline is built again.
+    .task(id: session.homeStarts) {
+      guard session.homeStarts > 0 else { return }
+      await home.run()
     }
   }
 }

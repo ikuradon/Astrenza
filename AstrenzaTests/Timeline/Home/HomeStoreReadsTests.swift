@@ -28,6 +28,18 @@ struct HomeStoreReadsTests {
     signer.sign(createdAt: second, kind: 0, content: "{\"name\":\"\(name)\"}")
   }
 
+  /// A batch the store inserted, fed with the context read for it, as the app feeds it.
+  private func ingest(_ events: [Event], into home: inout HomeMaterializer, from store: some EventStore) throws
+    -> HomeUpdate
+  {
+    let context = try HomeStoreReads.context(for: events, in: store) { home.profile($0) != nil }
+    return home.ingest(events, context: context)
+  }
+
+  private func repost(_ signer: TestSigner, _ second: Int64, of target: Event) -> Event {
+    signer.sign(createdAt: second, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
+  }
+
   private func deletion(_ signer: TestSigner, _ second: Int64, of id: EventID) -> Event {
     signer.sign(createdAt: second, kind: 5, tags: [["e", id.hex]], content: "")
   }
@@ -41,11 +53,10 @@ struct HomeStoreReadsTests {
     var store = store(events)
     var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
     let first = try HomeStoreReads.firstPage(store, authors: [alice.publicKey, bob.publicKey])
-    _ = home.start(first.events, cut: first.cut)
+    _ = home.start(first.events, context: first.context, cut: first.cut)
     let later = note(bob, 250)
     _ = store.insert([later, deleted].compactMap(VerifiedEvent.init(verifying:)), from: nil)
-    let feed = try HomeStoreReads.feed([later, deleted], in: store) { home.profile($0) != nil }
-    let update = home.ingest(feed)
+    let update = try ingest([later, deleted], into: &home, from: store)
     #expect(update.late == [later.id])
     #expect(home.post(later.id)?.profile?.name == "Bob")
     #expect(home.post(deleted.id) == nil)
@@ -57,12 +68,12 @@ struct HomeStoreReadsTests {
     let deleted = note(bob, 50)
     var store = store([profile(bob, 10, "Bob"), deletion(bob, 60, of: deleted.id)])
     let first = try HomeStoreReads.firstPage(store, authors: [alice.publicKey, bob.publicKey])
-    #expect(first.events.isEmpty)
+    #expect(first.events.isEmpty && first.context.isEmpty)
     var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
-    _ = home.start(first.events, cut: first.cut)
+    _ = home.start(first.events, context: first.context, cut: first.cut)
     let later = note(bob, 100)
     _ = store.insert([later, deleted].compactMap(VerifiedEvent.init(verifying:)), from: nil)
-    let update = home.ingest(try HomeStoreReads.feed([later, deleted], in: store) { home.profile($0) != nil })
+    let update = try ingest([later, deleted], into: &home, from: store)
     #expect(update.appended == [later.id])
     #expect(home.post(later.id)?.profile?.name == "Bob")
     #expect(home.isRemoved(deleted.id))
@@ -80,9 +91,9 @@ struct HomeStoreReadsTests {
     let skewed = deletion(alice, 1, of: deleted.id)
     let store = store(page + [target, skewed, profile(bob, 5, "Bob"), profile(carol, 5, "Carol")])
     let first = try HomeStoreReads.firstPage(store, authors: [alice.publicKey, bob.publicKey])
-    #expect(first.events.contains(skewed))
+    #expect(first.context.contains(skewed))
     var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
-    let rows = home.start(first.events, cut: first.cut)
+    let rows = home.start(first.events, context: first.context, cut: first.cut)
     #expect(rows == [page[1], page[2]].map { HomeRow.post($0.id) })
     #expect(home.post(page[1].id)?.profile?.name == "Bob")
     guard case .repost(_, _, let shown?)? = home.post(page[2].id)?.body else {
@@ -95,7 +106,54 @@ struct HomeStoreReadsTests {
   /// A batch reads no profile the materializer already knows.
   @Test func aKnownAuthorsProfileIsNotReadAgain() throws {
     let store = store([profile(bob, 10, "Bob")])
-    let feed = try HomeStoreReads.feed([note(bob, 100)], in: store) { _ in true }
-    #expect(feed.allSatisfy { $0.kind == 1 })
+    let context = try HomeStoreReads.context(for: [note(bob, 100)], in: store) { _ in true }
+    #expect(context.isEmpty)
+  }
+
+  /// A repost's target by a followed author, far older than the page, is context: the cut page shows the repost with
+  /// its card, and the window still ends right below the page's oldest post with the gap row (no row of its own above
+  /// the gap).
+  @Test func aCutPageShowsAnOldRepostTargetOnlyInItsCard() throws {
+    let old = note(bob, 10)
+    let shared = repost(alice, 2_000, of: old)
+    let page = (0..<HomeStoreReads.pageLimit - 1).map { note(alice, 1_000 + Int64($0)) } + [shared]
+    let store = store(page + [old, note(bob, 500)])
+    let first = try HomeStoreReads.firstPage(store, authors: [alice.publicKey, bob.publicKey])
+    #expect(first.cut)
+    #expect(first.context.contains(old))
+    var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
+    let rows = home.start(first.events, context: first.context, cut: first.cut)
+    #expect(rows.count == HomeStoreReads.pageLimit + 1)
+    #expect(!rows.contains(.post(old.id)))
+    #expect(rows.suffix(2) == [.post(page[0].id), .gap])
+    guard case .repost(_, _, let shown?)? = home.post(shared.id)?.body else {
+      Issue.record("the repost shows no note")
+      return
+    }
+    #expect(shown.text == old.content)
+  }
+
+  /// A batch's repost of an old stored note by a followed author: the note is the card's context, not a post, so the
+  /// window's older bound stays and the older page the sync stores next is appended below the last row, not held back
+  /// as late inserts.
+  @Test func aRepostOfAnOldFollowedNoteKeepsTheOlderBound() throws {
+    var store = store([note(alice, 300), note(bob, 200)])
+    var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
+    let first = try HomeStoreReads.firstPage(store, authors: [alice.publicKey, bob.publicKey])
+    #expect(!first.cut)
+    _ = home.start(first.events, context: first.context, cut: first.cut)
+    // An earlier session left Bob's old note in the store; Alice reposts it now.
+    let old = note(bob, 10)
+    let shared = repost(alice, 400, of: old)
+    _ = store.insert([old, shared].compactMap(VerifiedEvent.init(verifying:)), from: nil)
+    let update = try ingest([shared], into: &home, from: store)
+    #expect(update.top == [shared.id])
+    #expect(home.post(old.id) == nil)
+    #expect(home.order.map(\.createdAt) == [400, 300, 200])
+    let older = [note(alice, 150), note(bob, 100)]
+    _ = store.insert(older.compactMap(VerifiedEvent.init(verifying:)), from: nil)
+    let next = try ingest(older, into: &home, from: store)
+    #expect(next.appended == older.map(\.id))
+    #expect(next.late.isEmpty)
   }
 }

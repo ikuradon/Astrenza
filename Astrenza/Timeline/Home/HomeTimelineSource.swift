@@ -23,9 +23,10 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored let changes = TimelineChangeOwner<HomeHeldWork, HomeLateChange>()
   /// Current reading position, reported by the list (not persisted: no resume position yet, UX-2).
   var readingAnchor: TimelineAnchor?
-  /// A pull-to-refresh fetch is running (`refreshAction`).
+  /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
   private(set) var isRefreshing = false
-  /// Pull-to-refresh: the fetch to run (the sync's resume); the control spins until it returns and nothing waits.
+  /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control
+  /// spins until it returns and what waited at the pull is shown.
   @ObservationIgnored var refreshAction: (@MainActor () async -> Void)?
   @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
     didSet { changes.holdChanged() }
@@ -42,6 +43,8 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored private var displayLinkTarget: DisplayLinkTarget?
   @ObservationIgnored private(set) var currentTime: Double
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
+  /// Top posts counted in "N new" and not shown yet: a deletion of one before it shows takes it out of the count.
+  @ObservationIgnored private var countedUnshown: Set<EventID> = []
 
   static let gapRowID = TimelineRowID("gap-end")
 
@@ -65,11 +68,12 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Feed
 
-  /// The first page from the store (the page, and the stored deletions, profiles and repost targets it needs). `cut`:
-  /// the page reached its limit. Its rows apply in the next tick, appended to the empty list.
-  func start(_ events: [Event], cut: Bool) {
+  /// The first page from the store (`HomeStoreReads.firstPage`): its posts, and apart from them the stored deletions,
+  /// profiles and repost targets they need (never shown as posts). `cut`: the page reached its limit. Its rows apply
+  /// in the next tick, appended to the empty list.
+  func start(_ events: [Event], context: [Event] = [], cut: Bool) {
     var update = HomeUpdate()
-    update.appended = materializer.start(events, cut: cut).compactMap {
+    update.appended = materializer.start(events, context: context, cut: cut).compactMap {
       if case .post(let id) = $0 { return id }
       return nil
     }
@@ -77,9 +81,10 @@ final class HomeTimelineSource: TimelineSource {
     pending.append(update)
   }
 
-  /// Events the store inserted (the sync's `storedEvents()`); they apply in the next tick.
-  func receive(_ events: [Event]) {
-    let update = materializer.ingest(events)
+  /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
+  /// (`HomeStoreReads.context`); they apply in the next tick.
+  func receive(_ events: [Event], context: [Event] = []) {
+    let update = materializer.ingest(events, context: context)
     if !update.isEmpty { pending.append(update) }
   }
 
@@ -123,8 +128,12 @@ final class HomeTimelineSource: TimelineSource {
   var newPostsCount: Int { changes.newPostsCount }
   var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
   var waitingLateCount: Int { changes.waitingLateCount }
-  func acknowledgeNewPosts() { changes.acknowledgeNewPosts() }
+  func acknowledgeNewPosts() {
+    countedUnshown.removeAll()
+    changes.acknowledgeNewPosts()
+  }
   func showWaitingChanges() { changes.showWaitingChanges() }
+  var showsWaitingRequested: Bool { changes.showsWaitingRequested }
 
   /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
   func refresh() {
@@ -169,12 +178,17 @@ final class HomeTimelineSource: TimelineSource {
     var resolved = Set<EventID>()
     var removedAtOnce: [HomeLateChange] = []
     for update in pending {
-      // A held top post a deletion removed is never shown: it no longer counts as new.
-      let held = Set(changes.held.flatMap(\.work.ids))
-      changes.uncountNewPosts(update.removed.filter(held.contains).count)
+      // A counted top post a deletion removed before it showed (held, or released in this tick) is never shown: it no
+      // longer counts as new.
+      changes.uncountNewPosts(update.removed.filter { countedUnshown.remove($0) != nil }.count)
       top += queueTop(update.top, now: now)
       for id in update.late { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
-      for id in update.removed where indexByID[Self.rowID(id)] != nil {
+      for id in update.removed {
+        // A removed post with no row now never gets one (what applies skips it): its removal is done.
+        guard indexByID[Self.rowID(id)] != nil else {
+          materializer.removalApplied(id)
+          continue
+        }
         if mutant == .deletionsAtOnce {
           removedAtOnce.append(.remove(Self.rowID(id)))
         } else {
@@ -203,10 +217,12 @@ final class HomeTimelineSource: TimelineSource {
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 
-  /// Counts new top posts in "N new"; returns them when they apply now, or holds them during a momentum.
+  /// Counts new top posts in "N new"; returns them when they apply now, or holds them during a momentum. A post a
+  /// deletion already removed (both arrived since the last tick) is never shown and not counted.
   private func queueTop(_ ids: [EventID], now: Double) -> [EventID] {
     guard !ids.isEmpty else { return [] }
-    changes.countNewPosts(ids.count)
+    let shown = ids.filter { materializer.post($0) != nil && countedUnshown.insert($0).inserted }
+    changes.countNewPosts(shown.count)
     if let hold = growthHold, hold.holdsStructure() {
       changes.hold(HomeHeldWork(ids: ids), time: now)
       return []
@@ -267,7 +283,10 @@ final class HomeTimelineSource: TimelineSource {
   private func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {
     let posts = ids.compactMap { materializer.post($0) }
     guard !posts.isEmpty else { return }
-    for post in posts { insert(post, at: landingIndex(post.order, from: 0), &builder) }
+    for post in posts {
+      insert(post, at: landingIndex(post.order, from: 0), &builder)
+      countedUnshown.remove(post.id)
+    }
     if newPostsCount > 0 {
       changes.noteNewPostAuthors(posts.sorted { $0.order < $1.order }.map { .publicKey($0.author) })
     }
@@ -291,6 +310,7 @@ final class HomeTimelineSource: TimelineSource {
       modelsByID[rowID] = nil
       builder.removed.append(rowID)
       rebuildIndex()
+      if let id = EventID(hex: rowID.rawValue) { materializer.removalApplied(id) }
     }
   }
 

@@ -89,9 +89,12 @@ protocol TimelineSource: AnyObject {
   func acknowledgeNewPosts()
   /// The user asks to see what waits (the pill's tap): every waiting late change applies in the next batch.
   func showWaitingChanges()
+  /// The user asked to see what waits (`showWaitingChanges()`), and the tick that shows it has not run yet.
+  var showsWaitingRequested: Bool { get }
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
-  /// A refresh is still running (a real source's fetch): the refresh control keeps spinning until it ends and nothing
-  /// waits.
+  /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
+  /// control keeps spinning until it ended and what waited when the user pulled is shown. A change that arrives
+  /// meanwhile and waits under rule R11 does not keep it spinning; it stays counted in the pill.
   var isRefreshing: Bool { get }
 }

@@ -22,7 +22,7 @@ Two corrections to the plan came out of the research: `NostrKit` and `NostrCrypt
 | R1 | **Sans-I/O core in thin actor shells.** Every decision (connection lifecycle, backoff, REQ planning, completeness, coverage, gaps, resolver batching) is a pure state machine `(state, input, now) -> (state, [command])`. Actors only own sockets, the database and timers, feed inputs in arrival order and execute commands. Targets as in plan section 3 (`NostrKit`, `NostrCrypto`, `Negentropy`, `RelayCore`, `RelayPool`, `Store`, `SyncCore`, `Sync`, `Resolvers`, `Timeline`, `Accounts`, `FakeRelay`). Each piece of state has exactly one owner. |
 | R2 | **Linux CI job, blocking, for the pure targets** (`AstrenzaCore`, `NostrKit`, `NostrCrypto`, `Negentropy`, `RelayCore`, `SyncCore`, `FakeRelay`): an Apple-only import in a pure target fails the build. `Store` (GRDB) and the shells stay macOS-tested. |
 | R3 | **Own test clock** (`ManualClock` and a `TimerDriver` protocol); no clock dependency. |
-| Debug harness | **The test signer reaches the app's unit tests only** (M2b-6b; relaxes the M2b-1 rule that it stays outside every app product). The real-data timeline workload runs the world loop in the app's unit test simulation, so the package has one debug harness product (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer), and only the unit test bundle (`AstrenzaTests`) links it; the app target does not, so none of it is a link input of the Release app. (SwiftPM has no build-configuration condition for a target dependency, only platforms and traits, so a Debug-only link from the app target is not available. With the product on the test bundle, Xcode builds the modules the app and the tests share as dynamic package frameworks in test builds, so no shared type exists twice; a Release build has no test target and stays static.) The signer's keys are derived from labels and seeds; it is never stored in the keychain or the store and never offered for a real account. As a second layer, the code-bearing sources of the signer, the fake relays and the world loop compile only under `DEBUG` (Swift type metadata keeps a linked module alive through dead stripping); the wrapper file `DebugTimelineWorld.swift` only re-exports modules, unconditionally (the module's other source, `HomeWorld.swift`, declares its types under `DEBUG`). A deterministic CI step after the app build builds Release and runs `make check-release-symbols`, which searches the Release app bundle and the app's link file lists for the four module names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`). It inspects the app bundle (the bytes of every file; the name of every file and directory; `nm -a` and `otool -L` of every architecture slice of every Mach-O file, thin or universal) and every `*.LinkFileList` under the app target's build directory, and nothing else. It fails (exit 1) when one of the four names, bare or inside a mangled name, is in any of those. It fails closed (exit 2), never passing, when it cannot inspect them in full: a missing bundle or build directory; either one that is a symbolic link, or that holds a symbolic link (to a file or a directory), anything other than regular files and directories, or a directory or file it cannot read (links are rejected, not followed); an Info.plist that cannot be parsed, or a CFBundleExecutable that is missing or not a plain file name; a main executable that is not a regular Mach-O file at the bundle's top level, whose Mach-O file type (`otool -hv`) is not EXECUTE on every architecture slice, or that was not inspected; no Mach-O file inspected; a Mach-O file whose architectures `lipo -archs` does not list once per slice of its header; a slice whose `nm -a` symbol table is empty; a failing or missing `lipo`, `nm` or `otool`; a `*.LinkFileList` that is not a regular file, or no non-empty one; any other error. A pass means it finds no artifact that names the four modules; it does not show that no harness code could reach the app under another name. When the app itself starts the real-data harness (the launch-gated mode in part 2), this boundary and the account isolation are decided again. |
+| Debug harness | **The test signer reaches the app's test bundles only** (M2b-6b; relaxes the M2b-1 rule that it stays outside every app product). The real-data timeline workload runs the world loop in the app's unit test simulation, so the package has one debug harness product (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer), and only the test bundles link it: the unit test bundle (`AstrenzaTests`) and, for the real-data mode of the local gate (M2b-6b part 2), the UI test bundle (`AstrenzaUITests`), whose runner records the traces the app replays. The app target does not link it in any configuration, so none of it is a link input of the Release app. (SwiftPM has no build-configuration condition for a target dependency, only platforms and traits, so a Debug-only link from the app target is not available. With the product on the test bundle, Xcode builds the modules the app and the tests share as dynamic package frameworks in test builds, so no shared type exists twice; a Release build has no test target and stays static.) The signer's keys are derived from labels and seeds; it is never stored in the keychain or the store and never offered for a real account. As a second layer, the code-bearing sources of the signer, the fake relays and the world loop compile only under `DEBUG` (Swift type metadata keeps a linked module alive through dead stripping); the wrapper file `DebugTimelineWorld.swift` only re-exports modules, unconditionally (the module's other sources, `HomeWorld.swift` and `HomeWorld+Trace.swift`, declare their types under `DEBUG`). A deterministic CI step after the app build builds Release and runs `make check-release-symbols`, which searches the Release app bundle and the app's link file lists for the four module names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`). It inspects the app bundle (the bytes of every file; the name of every file and directory; `nm -a` and `otool -L` of every architecture slice of every Mach-O file, thin or universal) and every `*.LinkFileList` under the app target's build directory, and nothing else. It fails (exit 1) when one of the four names, bare or inside a mangled name, is in any of those. It fails closed (exit 2), never passing, when it cannot inspect them in full: a missing bundle or build directory; either one that is a symbolic link, or that holds a symbolic link (to a file or a directory), anything other than regular files and directories, a directory it cannot list, or an entry whose status (`lstat`) it cannot read (links are rejected, not followed); a bundle file or a `*.LinkFileList` whose bytes it cannot read (other files of the build directory are listed, never read, so one of them that cannot be read does not fail the check); an Info.plist that cannot be parsed, or a CFBundleExecutable that is missing or not a plain file name; a main executable that is not a regular Mach-O file at the bundle's top level, whose Mach-O file type (`otool -hv`) is not EXECUTE on every architecture slice, or that was not inspected; no Mach-O file inspected; a Mach-O file whose architectures `lipo -archs` does not list once per slice of its header; a slice whose `nm -a` symbol table is empty; a failing or missing `lipo`, `nm` or `otool`; a `*.LinkFileList` that is not a regular file, or no non-empty one; any other error. A pass means it finds no artifact that names the four modules; it does not show that no harness code could reach the app under another name. The real-data mode of the local gate keeps this boundary and the check unchanged: the app replays recorded traces and starts no harness ("Real-data mode of the local gate", M2b-6b part 2). |
 | R12 | **Synthetic test data only.** Fixtures and recorded relay traces in the repository use throwaway identities and synthetic, re-signed content, and a scrub check in CI (from M2b-1, with a sample it must reject) fails on anything else; official specification vectors are exempt. The owner's account, keys, public key and follow graph never enter the repository. |
 
 Deterministic-tier harness rules (part of R1): seeded multi-component scenarios run in one single-threaded "world loop" that owns virtual time and the message queue (no actor shells, task groups or database observation inside it). Inside the loop the store is written synchronously by the loop: an in-memory implementation of the store protocols in the pure targets (from M2b-2, also on Linux), and the GRDB store with an in-memory database in macOS-only scenarios (from M2b-4); one conformance suite runs against both. Shell tests assert order-independent outcomes only; quiescence is explicit (`drain()`, "await N registered sleepers" before advancing the clock); no test waits on wall time, and a hang fails at a generous cap.
@@ -105,9 +105,9 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   mobile data mode keeps its last decision, and when the path returns the mode is set before the sync resumes, so a
   metered link never starts with the normal budget. A stored setting from before the three modes that says mobile
   data is off reads as automatic, the default.
-  Until the home timeline takes real data (M2b-6b part 2), the Home tab shows the sync status in a plain list (discovery
-  phase, plan, events received) instead of the timeline container. Relay diagnostics lists the plan's relays with the
-  share of follows covered, the authors without a usable route by reason, the degraded relays with the end of their
+  The Home tab shows the home timeline (M2b-6b part 2, "Home on the account's sync"); the sync status (discovery
+  phase, plan, events received, a pause) is the first section of relay diagnostics. Relay diagnostics lists the plan's
+  relays with the share of follows covered, the authors without a usable route by reason, the degraded relays with the end of their
   cooldown, the route sources, the notes and each relay's resume results. Learned relay limits are kept in the store's
   `learned_limit` table, so a relay's learned limits survive a restart.
 
@@ -151,13 +151,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - later user-started expands, such as revealing a content warning or showing more text. M2b-6b has none.
 
   Each of these goes through the declared height change of a batch, so it waits during momentum and keeps the anchor. A batch that updates a row without declaring a height change marks the row stale, and an idle frame measures it again, compensated.
-- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the newest and oldest posts ever accepted before that batch. A deletion never moves these bounds: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows.
-  - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted in "N new" (a held one that a deletion removes before it shows is taken out of the count);
+- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the newest and oldest posts ever accepted before that batch. A deletion never moves these bounds while it waits: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows. Once the removal of the newest accepted post has applied (its row is gone, or it never showed), the newest bound falls back to the newest post still accepted or still waiting to be removed, so a later post above it is a top insert again, not a late insert. The oldest bound stays: the closed window still covers the store down to it.
+  - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted in "N new". Only an accepted post counts, and one that a deletion removes before it shows (in an earlier tick or in the tick that would show it) is taken out of the count;
   - a post between accepted posts is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
   - a post older than every accepted post is appended while the window is open;
   - the window closes with one fixed-height gap row, with no tap action until UX-3 (M2b-6c). It closes at 500 rows, or at once when the first page from the store (100 posts) was cut.
 - **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the card shows "Deleted note" at the same height, whether the deletion comes before or after the note or the repost. Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way.
-- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too. A target with a content warning shows the cover in the card, as the note's own row does.
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too. A target read from the store for a repost is context: it shows only in the card and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a future target lookup) arrives in a batch and becomes a row like any other post. A target with a content warning shows the cover in the card, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
   | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
@@ -176,7 +176,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - live notes, own deletions, a forged foreign deletion, and kind 0 updates;
     - a live repost of a note that is stored only seconds later, and one of a note its author deletes.
   - The plan has its own derived generator, with fingerprints pinned per seed.
-  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill (at least once per seed), and sometimes deletes a post on screen or one that a waiting late insert brings. Each seed also scrolls to the top, deletes the newest post (its removal waits on screen) and stores an older post between it and the next post, as a slow relay's page would.
+  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill (at least once per seed), and sometimes deletes a post on screen or one that a waiting late insert brings. Each seed also scrolls to the top, deletes the newest post (its removal waits on screen) and stores an older post between it and the next post, as a slow relay's page would. The exercise starts only with the newest row on screen: until the two newest shown posts allow it (up to five times), a home author first posts a newer note and the reader scrolls to the top again. It then runs once; a change that did not wait on screen is a violation, and a seed where the exercise did not run fails.
   - Every frame is checked:
     - the anchor stays within 1 pt;
     - no height or structure change during momentum except an append below the last row;
@@ -187,7 +187,116 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - When the user applies the removal of the anchored row, the next surviving row keeps its position.
   - Mutants each fail it: deletions applied at once, R11 ignored, bounds that follow deletions, no compensation, a row or a repost card that grows on a resolve, top inserts applied during momentum.
 - **Gestures.** The gesture source scan also forbids `.textSelection(`, a nested SwiftUI `ScrollView`, `VideoPlayer` and `UITextView` in the app's sources (each brings recognizers that could hold the list's pan back); the naive negative-control list is the one SwiftUI scroll view.
-- **Part 2.** A `gate-local` mode fed from the fake relay pipeline, the Home tab showing this timeline (with the sync status moved to relay diagnostics or a fixed-height banner row), the ingest burst measurement and backpressure decision, and pull-to-refresh running the sync's resume follow in M2b-6b part 2.
+- **Part 2.** The Home tab, pull-to-refresh, the ingest measurement and the real-data mode of `gate-local` are in "Home on the account's sync" below.
+
+### Home on the account's sync (M2b-6b part 2)
+
+- **Home.** The Home tab shows the home timeline from the account's store through `HomeTimelineSource`, with "N new"
+  and pull-to-refresh. A refresh runs `Sync.refresh()`: it resumes and returns once that resume has ended
+  (`SyncState.resuming`: a resume range is running, or a queued resume can start because the path is available and
+  the app is in the foreground). Before it returns, it hands the timeline an empty batch after every batch the resume
+  stored (the pool reports a page's end only after it stored the page's events), and Home reads up to it. The control
+  spins until then, and until what waited when the user pulled is shown. A post the refresh brings that waits under R11
+  (an older post landing on screen, as two relays answering apart bring it) does not keep the control spinning: it
+  stays waiting, counted in the pill. A control that ends with the list away from its top (a top insert's
+  compensation scrolled it there) is replaced by a new one: UIKit keeps an ended control's spinner turning out of view
+  until it shows again. A refresh without a network path, or before the home sync started, returns once its input is
+  handled. A restart with new settings starts another home sync, and Home builds the timeline
+  again for it from the first page. Until then a pull refreshes the sync the shown timeline lists, also when the
+  restart stopped it while the new one waits for its discovery: a stopped sync's refresh returns at once, still with
+  its empty batch. The empty batches a timeline waits for are its own: a timeline replaced while it still reads a
+  batch's context ends only its own refreshes.
+- **Threads.** The store reads (the first page and each batch's context) run on `HomeFeed`, an actor on the cooperative
+  pool, never on the main actor. A first page takes about 4 ms and up to 133 ms in the measured worst cases (see "Store
+  read"), and a batch's context a few indexed queries; on the main actor either would take frames from scrolling. The
+  materializer and the source stay on the main actor, because their rows, held changes and waiting late changes are the
+  container's state and apply once per display frame. `HomeFeed` remembers whose stored profile it already read, so a
+  batch does not read it again (a newer profile comes in a batch of its own). When the store cannot be read, a batch
+  shows without its context and Home says so.
+- **Sync status.** The sync status leaves Home: it is the first section of relay diagnostics (discovery, plan, events
+  received, a pause, and a sync that could not restart), opened from Home's toolbar. A problem stays visible on Home: a
+  banner over the bottom of the timeline shows, most serious first, a sync that could not restart, a store that cannot be
+  read, a pause (no network, in the background) or most relays failing, and opens relay diagnostics.
+- **Layout policy.** Part 2 adds nothing that can grow a row. What can still change a shown row's height stays as in part
+  1: a Dynamic Type change, and later user-started expands (none yet). The banner, the pill and the empty-timeline text
+  are overlays that change no row's layout, and the refresh control's inset is outside the anchor's ruler.
+- **Ingest under a burst.** The transport stream (one unbounded `AsyncStream` per socket, its one consumer awaiting the
+  pool for each frame) and the ingest pipeline's buffer (unbounded, one consumer that verifies and writes batches) have
+  no backpressure to the socket. Measured through the sync shell (`SyncBurstMeasurement`, opt-in, debug build on an Apple
+  silicon Mac; one live subscription, frames of about 575 bytes at an even pace, signature checks and the GRDB writer
+  included):
+
+  | Burst | Transport stream, largest backlog | Ingest, largest backlog | Frame to stored, p50 / p95 / max | All stored after the last frame | Footprint |
+  | --- | --- | --- | --- | --- | --- |
+  | 5,000 events in 1 s | 1-3 frames (wait 0.1 ms p95) | about 500 events | 72-76 / 94-99 / 97-105 ms | 67-86 ms | +11-12 MiB |
+  | 20,000 events in 1 s | 4,634-5,348 frames (2.6-3.0 MB) | about 10,600 events | 0.9 / 1.6 / 1.7 s | 1.6 s | +58-60 MiB |
+
+  The shell keeps up with 5,000 events a second; in this measurement it ingests about 7,600 events a second at most. A burst above that
+  grows both buffers only while it lasts: they drain at that rate, and the memory follows the burst's size (about 3 KB
+  an event while buffered). A relay sends at most a page per request and the home sync waits for a page's EOSE before it
+  asks for the next, so a sustained flow above that rate needs a live stream of the followed authors at that rate.
+  Neither memory nor latency grows without bound, so no backpressure is added.
+- **UI tests.** The account and Home UI tests run on the fixture backend: a store in memory holding synthetic notes,
+  profiles and a repost by synthetic keys, and a refresh that takes five seconds and then stores two newer posts.
+- **Real-data mode of the local gate.** `make gate-local` runs the live anchor probe on real-data batches too
+  (`GATE_MODE=real`, or `both`, the default, with the synthetic mode). The question was where the world loop runs when
+  the live gate needs real-data batches in the real app on the simulator. The options considered:
+  - A, a separate debug host app target that links the harness and hosts the home timeline. It keeps the shipping
+    target clean, but it is a second app whose build settings, entitlements and screens can drift from the app's.
+  - B, a debug build configuration of the app that links the harness, launched in a special mode. The app product then
+    carries the world loop, the fake relays and the test signer in that configuration, and keeping them out of the
+    Release app rests on configuration settings that SwiftPM cannot express for a target dependency.
+  - C, replay. The UI test runner links the harness, runs each seed's world-loop plan in virtual time and writes what
+    the store held and inserted (a trace). The app only replays the trace.
+  - C2, a loopback relay. The runner serves the world's relays over a local WebSocket and the app runs its real
+    network stack and sync against it. It exercises more of the app, but the sync's timing then follows the
+    simulator's scheduling and the network, so a seed is no longer one fixed sequence of batches.
+
+  C is chosen: the app links no harness module in any configuration, `check-release-symbols` stays as it is, and a
+  seed is one fixed sequence of batches, the same as in the unit test workload. What it leaves out (the transport, the
+  pool and the sync on the device) is covered by the deterministic world loop and the burst measurement.
+  - *Trace.* `HomeReplayTrace` (package `HomeTimeline`, `DEBUG` only) is plain data: the seed, the authors, the events
+    the store held before the sync started, and every batch the store inserted with its virtual time (50 ms steps
+    through the plan's 60 s and 3 s after), each event as its signed JSON. `HomeReplayTrace.record(seed:)` (in
+    `DebugTimelineWorld`) runs the plan the way the unit test workload feeds it, without the reader's exercises, which
+    depend on the screen.
+  - *Replay.* A debug build on the simulator launched with `-AstrenzaHomeReplay <dir>` shows the home replay
+    (`HomeReplayScreen`) instead of the app. It creates no account session, opens no database, reads no keychain and
+    writes no defaults: the store is an `InMemoryStore` that verifies every event before storing it and requires every
+    event of a batch to be new, `HomeFeed` reads the first page and each batch's context off the main actor, and
+    `HomeTimelineSource` shows them in the collection list, as the Home tab does. Before playing a trace it checks
+    its times (`HomeReplayTrace.checkTimes()`: a duration from 0 to ten minutes of virtual time, frames at increasing
+    times within it), and its clock arithmetic saturates. A trace out of those bounds, like one that cannot be read or
+    does not verify, fails its seed with the reason.
+  - *Pinned.* A CI unit test (`HomeReplayTests`, seeds 1-20) records each trace, encodes and decodes it, and replays it
+    through the replay store and `HomeFeed`. Frame by frame, the replay must feed the materializer exactly what the
+    in-process workload feeds it: the same first page, the same updates (top, late, appended, removed, resolved), and
+    the same order of posts and removed set at the end. Every seed's trace brings top inserts, late inserts, removals
+    and resolves.
+  - *Phases.* Per seed, the virtual time advances only while a phase lets it:
+    - a reading phase at rest through the first 12 s (the first pages, relay C's history as late inserts, profiles);
+    - a real drag down the list, replaying where the synthetic gate lets growth apply;
+    - a reading phase to 30 s (at least to the next batch);
+    - a real fling, replaying one batch a frame from 0.25 s after the lift while the list decelerates fast, until the
+      list holds a top insert;
+    - a reading phase through the rest of the trace.
+
+    Between phases the late changes waiting on screen apply, as a tap on the pill applies them. Each phase is judged by
+    the anchor probe and the evaluator of the synthetic gate, and the fling's hold by the same evidence.
+  - *Strict.* `spike-report.py --strict-home` reads the report like `--strict-candidate`:
+    - every phase lists exactly the requirements its step registers, all met: each reading phase applied batches of
+      the trace, the drag applied one while it was sampled (and the workload log holds that batch at the drag's step
+      with a sample), and the fling held a top insert of the trace;
+    - static phases are re-judged from their dumped samples (within 1 pt);
+    - every drag and fling, earlier attempts included, is judged again by the Swift judge, with the same late pan
+      begin rule;
+    - the fling's hold is re-derived by `check_hold.py`, with a held top insert of the trace in place of the synthetic
+      tagged exercises. Rows inserted or removed outside a release are judged up to the stop release, because after
+      it the list is at rest and an off-screen late change applies at once;
+    - per seed, the whole trace is replayed, with top inserts, late inserts, removals and resolves applied, and the
+      counts agree with the workload log (the first page's rows are counted on their own, so only the trace's batches
+      count as top inserts);
+    - in the run, late changes waited on screen.
 
 ### Assumptions made for M2b
 
@@ -258,7 +367,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch). Done in M2b-5b for the shell: `Sync.follow(lifecycle:)` subscribes, then reads the snapshot, then applies only the changes after it. Done in M2b-5c for the app: the account's sync follows the system lifecycle source through it. The device check
     (background, foreground, a quick switch) stays a manual check for the owner on a device.
   - M2b-5: after a store failure, no coverage is recorded over events that were not stored; `storeFailed` names the events or the batch, not only the relay. Done in M2b-5b: `PoolEvent.storeFailed` names the ids of the batch that failed, and the pool reports it in the same output as the events of that batch. The shell passes a failed id as unstored with every request of that output that brought it (two relays, or two ranges, may bring the same event), and no coverage is recorded over it.
-  - M2b-6b part 2: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes.
+  - M2b-6b part 2: the ingest buffer and the transport stream have no backpressure to the socket; revisit with real data volumes. Done in M2b-6b part 2: measured under bursts of 5,000 and 20,000 events a second; both buffers stay bounded by the burst and drain at about 7,600 events a second, so no backpressure was added (see "Home on the account's sync").
   - Optional: a cancellation handler in the test signer (`GatedAuthSigner`), so a hang fails fast instead of at the CI job timeout.
 - M2b-5 (SyncCore):
   - When a range stalls, cancel its outstanding page requests, including those held for AUTH.

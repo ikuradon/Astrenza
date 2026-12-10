@@ -118,6 +118,39 @@ struct LateChangeTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
+  /// A change that arrives while the refresh runs (one the refresh brings) and waits on screen does not keep the
+  /// control spinning: it ends in the first tick after the refresh ended, and the change keeps waiting, counted, until
+  /// the pill's tap shows it, the anchor within 1 pt. Ended away from the list's top, the control is replaced.
+  @Test func aChangeTheRefreshBringsWaitsAndTheRefreshStillEnds() throws {
+    let sim = Self.placed(Self.anchor, offset: 0)
+    defer { sim.tearDown() }
+    let store = sim.store
+    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
+    let below = try #require(Self.row(after: Self.anchor, in: sim))
+    store.isRefreshing = true
+    control.beginRefreshing()
+    sim.controller.refreshControlDidTrigger()
+    sim.idle(5)
+    sim.begin("late insert on screen while the refresh runs", moving: false)
+    store.enqueue(.insertLate(after: below, count: 2), request: 1)
+    sim.idle(5)
+    #expect(store.waitingLateCount == 2 && control.isRefreshing, "\(sim.state())")
+    store.isRefreshing = false
+    sim.idle(1)
+    #expect(!control.isRefreshing, "the control kept spinning while a change the refresh brought waited")
+    // It ended out of view (the list reads far from its top), where UIKit's control keeps its spinner turning: a new
+    // control, not refreshing, replaces it.
+    let replaced = sim.collectionView.refreshControl
+    #expect(replaced != nil && replaced !== control && replaced?.isRefreshing == false, "the ended control stayed")
+    #expect(store.waitingLateCount == 2 && !Self.hasLateRows(sim), "the waiting change applied on screen")
+    store.showWaitingChanges()
+    sim.step(userAction: true)
+    sim.idle(10)
+    #expect(store.lateLog.entry(1)?.reason == .shownByUser && store.waitingLateCount == 0)
+    #expect(Self.hasLateRows(sim))
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
   /// The refresh control's own inset: while it refreshes UIKit adds the control's height (60 pt) to the content
   /// inset. The ruler leaves that inset out (`barInsets`), so the inset change moves no anchor: a top insert
   /// applied while the control refreshes is compensated against the same ruler, the reading position the list

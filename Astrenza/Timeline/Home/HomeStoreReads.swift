@@ -11,26 +11,19 @@ enum HomeStoreReads {
   /// Posts of the first page (measured in `HomeQueryTests`: the time index, no sort).
   static let pageLimit = 100
 
-  /// The first page and what it needs: the newest `pageLimit` notes and reposts of `authors` with their context
-  /// (`context(for:in:hasProfile:)`). `cut`: the page reached its limit, so older posts stay in the store below the
-  /// gap row.
-  static func firstPage(_ store: any EventStore, authors: [PublicKey]) throws -> (events: [Event], cut: Bool) {
-    guard !authors.isEmpty else { return ([], false) }
+  /// The first page and what it needs: the newest `pageLimit` notes and reposts of `authors`, and apart from them their
+  /// context (`context(for:in:hasProfile:)`), which the materializer never shows as posts. `cut`: the page reached its
+  /// limit, so older posts stay in the store below the gap row.
+  static func firstPage(_ store: any EventStore, authors: [PublicKey]) throws -> HomeStorePage {
+    guard !authors.isEmpty else { return HomeStorePage(events: [], context: [], cut: false) }
     let page = try store.timelineEvents(matching: Filter(authors: authors, kinds: [1, 6], limit: pageLimit))
     let context = try context(for: page, in: store) { _ in false }
-    return (context + page, page.count == pageLimit)
+    return HomeStorePage(events: page, context: context, cut: page.count == pageLimit)
   }
 
-  /// `events` (a batch the sync stored) with its context from the store. `hasProfile`: the materializer already knows
-  /// the author's profile (a newer one comes in a batch of its own).
-  static func feed(
-    _ events: [Event], in store: any EventStore, hasProfile: (PublicKey) -> Bool
-  ) throws -> [Event] {
-    let context = try context(for: events, in: store, hasProfile: hasProfile)
-    return context.isEmpty ? events : context + events
-  }
-
-  /// What showing the notes and reposts among `events` needs from the store: the stored notes their reposts show,
+  /// What showing the notes and reposts among `events` (the first page, or a batch the sync stored) needs from the
+  /// store, fed to the materializer as context, apart from the posts. `hasProfile`: the materializer already knows the
+  /// author's profile (a newer one comes in a batch of its own). It reads the stored notes their reposts show,
   /// the stored deletions naming any of those posts or targets (kind 5 is kept forever, also for a note stored or
   /// evicted long ago), and the stored profiles of their authors and the targets' authors not known yet.
   static func context(
@@ -47,4 +40,12 @@ enum HomeStoreReads {
     let profiles = authors.isEmpty ? [] : try store.events(matching: Filter(authors: authors, kinds: [0]))
     return deletions + profiles + targets
   }
+}
+
+/// The home timeline's first page as read from the store: the posts, the context they need (never shown as posts), and
+/// whether the page reached its limit.
+struct HomeStorePage: Sendable {
+  let events: [Event]
+  let context: [Event]
+  let cut: Bool
 }

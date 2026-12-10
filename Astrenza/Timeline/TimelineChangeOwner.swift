@@ -99,8 +99,8 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
 
   /// Late changes waiting for their position to leave the screen, in arrival order.
   @ObservationIgnored private(set) var waitingLate: [WaitingLateChange<Late>] = []
-  /// The user asked to see what waits (indicator tap, pull-to-refresh).
-  @ObservationIgnored private var showsWaitingRequested = false
+  /// The user asked to see what waits (indicator tap, pull-to-refresh), and the tick that shows it has not run yet.
+  @ObservationIgnored private(set) var showsWaitingRequested = false
   @ObservationIgnored private(set) var lateLog = LateChangeLog()
   /// Rows removed in this tick and where late inserts below them moved (`retargetLateInserts`).
   @ObservationIgnored private var lateRetargets: [TimelineRowID: TimelineRowID?] = [:]

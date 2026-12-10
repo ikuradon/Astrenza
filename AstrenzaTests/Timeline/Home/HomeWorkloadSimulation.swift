@@ -29,6 +29,9 @@ final class HomeWorkloadSimulation {
   let sim: ContainerSimulation
   private var motion: SeededRandom
   private var worldTime: Int64 = 0
+  /// Frames the reader waits at the start, before the newest removal exercise (timing differs between devices; a test
+  /// varies it).
+  private let warmUpFrames: Int
   /// What applied on screen, for the coverage checks and the summary line.
   private(set) var tally = Tally()
 
@@ -55,14 +58,18 @@ final class HomeWorkloadSimulation {
     }
   }
 
-  init(seed: UInt64, mutant: CollectionTimelineMutant? = nil, homeMutant: HomeTimelineMutant? = nil) throws {
+  init(
+    seed: UInt64, mutant: CollectionTimelineMutant? = nil, homeMutant: HomeTimelineMutant? = nil,
+    warmUpFrames: Int = 30
+  ) throws {
     self.seed = seed
+    self.warmUpFrames = warmUpFrames
     motion = SeededRandom(seed: seed).fork(0x6B_0D0F)
     world = HomeWorld(plan: HomeWorldPlan(seed: seed))
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
     let first = try HomeStoreReads.firstPage(world.store, authors: HomeWorld.follows)
-    home.start(first.events, cut: first.cut)
+    home.start(first.events, context: first.context, cut: first.cut)
     source = home
     world.start()
     sim = ContainerSimulation(home: home, seed: seed, mutant: mutant)
@@ -84,7 +91,7 @@ final class HomeWorkloadSimulation {
   /// Reads until the plan's time is over, then settles.
   func run() throws {
     sim.begin("start", moving: false)
-    frames(30)
+    frames(warmUpFrames)
     newestRemovalExercise()
     while worldTime < HomeWorldPlan.duration {
       // One pill tap per seed at least, past the middle of the plan, once something waits or is new.
@@ -132,10 +139,10 @@ final class HomeWorkloadSimulation {
       worldTime += Self.worldStep
       let events = world.advance(to: worldTime)
       if !events.isEmpty,
-        let feed = try? HomeStoreReads.feed(
-          events, in: world.store, hasProfile: { source.materializer.profile($0) != nil })
+        let context = try? HomeStoreReads.context(
+          for: events, in: world.store, hasProfile: { source.materializer.profile($0) != nil })
       {
-        source.receive(feed)
+        source.receive(events, context: context)
       }
       before()
     }
@@ -290,26 +297,40 @@ extension HomeWorkloadSimulation {
   /// a post lands between it and the next post: it waits under R11 too, since the removed row is still shown.
   ///
   /// The exercise needs the two newest shown posts to be the two newest accepted posts (none waits between them), at
-  /// least 2 s apart (room for the post between), the newest by a home author. Which posts are there depends on the
+  /// least 2 s apart (room for the post between), the newest by a home author and on screen. Which posts are there depends on the
   /// frames the reader took so far, so on the row layout of the device (its screen and OS version): when they are not,
   /// a home author first posts a note 2 s newer than every accepted post; it applies as a top insert, and the reader
-  /// scrolls to the top again.
+  /// scrolls to the top again. Both changes must wait on screen, else the run records a violation.
   private func newestRemovalExercise() {
     var newest = newestTwo()
-    for _ in 0..<3 where newest == nil { newest = postNewest() }
+    for _ in 0..<5 where newest == nil { newest = postNewest() }
     guard let shown = newest, let signer = HomeWorld.signer(of: shown[0].author) else { return }
     let now = World.epoch + worldTime / 1000
     world.publish(signer.sign(createdAt: now + 1, kind: 5, tags: [["e", shown[0].id.hex]], content: "exercise"))
     for _ in 0..<60 where !source.materializer.isRemoved(shown[0].id) { frame() }
+    let removal = HomeLateChange.remove(HomeTimelineSource.rowID(shown[0].id))
+    let removalWaits = source.changes.waitingLate.contains { $0.change == removal }
     let between = signer.sign(
       createdAt: shown[1].order.createdAt + 1, kind: 1, content: "exercise between \(shown[1].order.createdAt)")
     world.storeLate(between)
     frames(20)
+    let betweenWaits = source.changes.waitingLate.contains {
+      if case .insert(between.id, _) = $0.change { return true }
+      return false
+    }
+    // The exercise proves something only when both changes wait on screen.
+    guard removalWaits, betweenWaits else {
+      sim.record(
+        .workloadMissing,
+        "newest removal exercise: removal waited \(removalWaits), post between waited \(betweenWaits)")
+      return
+    }
     tally.newestRemovalExercises += 1
   }
 
   /// Scrolls to the top, then returns the two newest shown posts when they are the two newest accepted posts, at least
-  /// 2 s apart, and the newest one's author is a home author.
+  /// 2 s apart, the newest one's author is a home author, and the newest one is on screen (a top insert that applied
+  /// after the scroll sits above the viewport, where its removal would not wait).
   private func newestTwo() -> [HomePost]? {
     sim.begin("to top", moving: true)
     sim.momentum.isTracking = true
@@ -322,7 +343,8 @@ extension HomeWorkloadSimulation {
     let shown = source.rowIDs.prefix(2).compactMap { source.post($0) }
     guard shown.count == 2, source.materializer.order.prefix(2).elementsEqual(shown.map(\.order)),
       shown[0].order.createdAt - shown[1].order.createdAt >= 2,
-      HomeWorld.signer(of: shown[0].author) != nil
+      HomeWorld.signer(of: shown[0].author) != nil,
+      sim.visibleRows().contains(where: { $0.rowID == HomeTimelineSource.rowID(shown[0].id) })
     else { return nil }
     return shown
   }

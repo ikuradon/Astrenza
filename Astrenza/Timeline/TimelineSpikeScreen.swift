@@ -52,7 +52,7 @@ private struct SpikeStatusElement: View {
 }
 
 /// Reports the window the screen is in.
-private struct WindowReader: UIViewRepresentable {
+struct WindowReader: UIViewRepresentable {
   let onWindow: @MainActor (UIWindow) -> Void
 
   func makeUIView(context: Context) -> WindowReaderView {
@@ -62,7 +62,7 @@ private struct WindowReader: UIViewRepresentable {
   func updateUIView(_ view: WindowReaderView, context: Context) {}
 }
 
-private final class WindowReaderView: UIView {
+final class WindowReaderView: UIView {
   private let onWindow: @MainActor (UIWindow) -> Void
 
   init(onWindow: @escaping @MainActor (UIWindow) -> Void) {

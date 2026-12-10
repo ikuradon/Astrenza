@@ -39,6 +39,11 @@ final class RelayNetwork: Sendable {
 
   func relay(_ url: RelayURL) -> FakeRelay? { state.withLock { $0.relays[url] } }
 
+  /// Stores events on a relay without sending them to its live subscriptions: the next page fetch brings them.
+  func store(_ events: [Event], on url: RelayURL) {
+    state.withLock { $0.relays[url]?.store(events) }
+  }
+
   /// What one transport action makes the network deliver, on which socket.
   enum Delivery {
     case event(Int, TransportEvent)

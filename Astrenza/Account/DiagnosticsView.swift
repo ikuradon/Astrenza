@@ -1,13 +1,26 @@
 import SwiftUI
 import Sync
 
-/// Relay diagnostics over the session's current state (`DiagnosticsSummary`).
+/// The sync's status (`HomeStatus`) and relay diagnostics (`DiagnosticsSummary`) over the session's current state,
+/// opened from Home.
 struct DiagnosticsView: View {
   let session: AccountSession
 
   var body: some View {
+    let status = HomeStatus(session.state)
     let summary = DiagnosticsSummary(session.state)
     List {
+      Section("Sync") {
+        if let problem = session.syncProblem {
+          Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        }
+        LabeledContent("Discovery", value: status.discovery)
+          .accessibilityIdentifier("diagnostics.discovery")
+        LabeledContent("Plan", value: status.plan ?? "Not planned yet")
+        LabeledContent("Newest events", value: "\(status.newestEvents)")
+          .accessibilityIdentifier("diagnostics.events")
+        if let paused = status.paused { Text(paused).foregroundStyle(.orange) }
+      }
       Section("Plan") {
         Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.coverage")
         ForEach(summary.relays) { row in

@@ -5,7 +5,8 @@ import StoreCore
 import SyncCore
 
 // Debug builds only (decision 0002, M2b-6b): the debug harness product (`DebugTimelineWorld`) carries this module to
-// the app's unit test bundle, never to the app target; as a second layer a Release build compiles it empty.
+// the test bundles only (`AstrenzaTests`, `AstrenzaUITests`), never to the app target; as a second layer a Release
+// build compiles it empty.
 #if DEBUG
   /// What the hosted sync and discovery machines did, for the scenario checks.
   public struct SyncRecords: Sendable {

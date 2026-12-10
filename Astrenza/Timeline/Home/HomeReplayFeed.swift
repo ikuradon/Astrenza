@@ -1,0 +1,166 @@
+// Debug builds only (decision 0002, M2b-6b part 2): the real-data mode of the local gate.
+#if DEBUG
+  import Foundation
+  import HomeTimeline
+  import NostrKit
+  import RelayCore
+  import StoreCore
+  import Synchronization
+
+  /// The replay mode's store: an `InMemoryStore` behind a lock. Every event is verified before it is stored, the way
+  /// the sync stores what relays sent, so the replay shows only signed events. Nothing is written to disk.
+  final class HomeReplayStore: EventStore, Sendable {
+    enum Failure: Error, Equatable {
+      /// The event's id or signature did not verify.
+      case unverified(String)
+      /// The trace's batch held an event this store did not insert: the trace does not match its own store.
+      case notInserted(String)
+    }
+
+    private let base = Mutex(InMemoryStore())
+
+    /// What the store held before the sync started.
+    func preload(_ events: [Event]) throws(Failure) {
+      _ = try insertVerified(events)
+    }
+
+    /// One batch the world loop's store inserted; this store must insert every event of it too.
+    func add(_ events: [Event]) throws(Failure) {
+      let inserted = Set(try insertVerified(events).inserted)
+      if let missing = events.first(where: { !inserted.contains($0.id) }) { throw .notInserted(missing.id.hex) }
+    }
+
+    /// Checks every event's id and signature without storing it.
+    static func verify(_ events: [Event]) throws(Failure) {
+      _ = try verified(events)
+    }
+
+    private static func verified(_ events: [Event]) throws(Failure) -> [VerifiedEvent] {
+      var verified: [VerifiedEvent] = []
+      for event in events {
+        guard let checked = VerifiedEvent(verifying: event) else { throw .unverified(event.id.hex) }
+        verified.append(checked)
+      }
+      return verified
+    }
+
+    private func insertVerified(_ events: [Event]) throws(Failure) -> InsertResult {
+      let verified = try Self.verified(events)
+      return base.withLock { $0.insert(verified, from: nil) }
+    }
+
+    func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult {
+      base.withLock { $0.insert(events, from: relay) }
+    }
+
+    func events(matching filter: Filter) throws -> [Event] { base.withLock { $0.events(matching: filter) } }
+    func event(id: EventID) throws -> Event? { base.withLock { $0.event(id: id) } }
+    func relays(seen id: EventID) throws -> Set<RelayURL> { base.withLock { $0.relays(seen: id) } }
+  }
+
+  /// One batch of a replayed trace: the events the store inserted at `at` virtual milliseconds, with the context
+  /// `HomeFeed` read for them.
+  struct HomeReplayBatch: Sendable {
+    let at: Int64
+    let events: [Event]
+    let context: [Event]
+  }
+
+  /// Replays a `HomeReplayTrace` the way the app's sync feeds the home timeline (`HomeTimelineModel`). The store
+  /// starts with the trace's initial events and `HomeFeed` reads the first page from it. Each later batch goes into
+  /// the store, and `HomeFeed` reads its context off the main actor. The caller (the replay harness, or the unit test
+  /// that pins the replay) hands both to the home source. It creates no account session, opens no database, reads no
+  /// keychain and writes no defaults. Calls must not overlap: one caller awaits each in turn.
+  actor HomeReplayFeed {
+    nonisolated let authors: [PublicKey]
+    nonisolated let duration: Int64
+    /// Batches in the trace.
+    nonisolated let batchCount: Int
+    private let frames: [(at: Int64, events: [Event])]
+    private let store = HomeReplayStore()
+    private let feed: HomeFeed
+    private var next = 0
+    private var reading = false
+
+    /// The outcome of opening a seed's trace file.
+    enum Opened {
+      case feed(HomeReplayFeed)
+      /// Why the trace cannot be replayed (the replay reports it as the seed's set-up failure).
+      case problem(String)
+    }
+
+    /// Reads the seed's trace from `directory` and opens its feed. A file that cannot be read or decoded, a trace of
+    /// another seed, times out of bounds (`HomeReplayTrace.checkTimes()`), and an event that does not parse or verify
+    /// are each a problem, never a trap. Every event is verified here, the scheduled batches' included, so an
+    /// unverified trace fails at set-up, before any phase runs.
+    nonisolated static func open(seed: UInt64, directory: String) -> Opened {
+      let url = URL(fileURLWithPath: directory, isDirectory: true)
+        .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
+      do {
+        let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: Data(contentsOf: url))
+        guard trace.seed == seed else { return .problem("the trace for seed \(seed) holds seed \(trace.seed)") }
+        return .feed(try HomeReplayFeed(trace.decoded()))
+      } catch {
+        return .problem("the trace for seed \(seed) could not be read: \(error)")
+      }
+    }
+
+    init(_ trace: HomeReplayTrace.Decoded) throws(HomeReplayStore.Failure) {
+      authors = trace.authors
+      duration = trace.duration
+      frames = trace.frames
+      batchCount = trace.frames.count
+      try store.preload(trace.initial)
+      // The scheduled batches are verified now as well; playback stores them as before.
+      for frame in trace.frames { try HomeReplayStore.verify(frame.events) }
+      feed = HomeFeed(store: store, authors: trace.authors)
+    }
+
+    func firstPage() async throws -> HomeStorePage {
+      try await feed.firstPage()
+    }
+
+    /// Batches replayed so far.
+    var replayed: Int { next }
+
+    /// The virtual time of the next batch, or `nil` when every batch was replayed.
+    var nextBatchTime: Int64? { next < frames.count ? frames[next].at : nil }
+
+    /// The batches due by `milliseconds`, in order, each stored and read with its context.
+    func batches(through milliseconds: Int64) async throws -> [HomeReplayBatch] {
+      precondition(!reading, "HomeReplayFeed: overlapping reads")
+      reading = true
+      defer { reading = false }
+      var batches: [HomeReplayBatch] = []
+      while next < frames.count, frames[next].at <= milliseconds {
+        let frame = frames[next]
+        next += 1
+        try store.add(frame.events)
+        let context = try await feed.context(for: frame.events)
+        batches.append(HomeReplayBatch(at: frame.at, events: frame.events, context: context))
+      }
+      return batches
+    }
+  }
+
+  /// The replay's virtual clock. A decoded trace keeps its times within `HomeReplayTrace.maximumDuration`; the
+  /// arithmetic saturates as well, so no time it is given can trap it.
+  enum HomeReplayClock {
+    /// The virtual time `steps` frame steps after `time`, at most `end`.
+    static func advance(_ time: Int64, by steps: Int, upTo end: Int64) -> Int64 {
+      guard steps > 0 else { return min(time, end) }
+      let (span, spanOverflow) = Int64(steps).multipliedReportingOverflow(by: HomeReplayTrace.frameStep)
+      let (target, overflow) = time.addingReportingOverflow(span)
+      return spanOverflow || overflow ? end : min(target, end)
+    }
+
+    /// The frame steps from `time` that reach `next`: rounded up, at least one.
+    static func steps(from time: Int64, to next: Int64) -> Int {
+      let (gap, overflow) = next.subtractingReportingOverflow(time)
+      if overflow { return next > time ? Int.max : 1 }
+      guard gap > 0 else { return 1 }
+      let step = HomeReplayTrace.frameStep
+      return Int(clamping: gap / step + (gap % step == 0 ? 0 : 1))
+    }
+  }
+#endif

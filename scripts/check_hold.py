@@ -48,6 +48,12 @@ counters:
   count), and applied by a specific release whose sample presents its request;
 - every number used is finite.
 
+The home replay (the real-data mode of the local gate) has no tagged exercises: with `exercises=False` the hold and
+insert exercises are not required, and instead at least one held top insert of the trace must be applied by a
+release that a judged sample presents and a batch applies; the workload log is judged for rows inserted or removed
+outside a release only up to the last release's sample (after a stopped release the list is at rest, where a late
+change off screen applies at once, rule R11); every other check is the same.
+
 Phases of other kinds are not checked.
 """
 import math
@@ -409,9 +415,11 @@ def check_exercise_growth(exercise, release, items, samples, step, problems):
         problems.append(f"{step} hold: the exercise row {row} grew {grown:.3f} pt at its release, announced {points}")
 
 
-def check_structure(hold, releases, applied, samples, phase_step, step, problems):
+def check_structure(hold, releases, applied, samples, phase_step, step, problems, until_release=False):
     """No batch inserted or removed rows while the list decelerated: the harness's own record is empty, and every
-    batch of the step's workload log that inserts or removes rows in the judged attempt is a release's batch."""
+    batch of the step's workload log that inserts or removes rows in the judged attempt is a release's batch.
+    `until_release` (the home replay): only the batches up to the last release's sample are judged; after a stopped
+    release the list is at rest, where a late change off screen applies at once (rule R11)."""
     recorded = hold["structureWhileDecelerating"]
     if not is_list_of(recorded, is_count) or recorded:
         problems.append(f"{step} hold: batches {recorded} inserted or removed rows while the list decelerated")
@@ -424,8 +432,12 @@ def check_structure(hold, releases, applied, samples, phase_step, step, problems
     # sequence from this attempt's releases; this one scans the step, so it judges only the batches logged from
     # the judged attempt's first sample's update on. An entry without a logged update cannot be placed and fails.
     first = samples[0].get("frame") if samples and isinstance(samples[0], dict) else None
+    last = max((release.get("sample") for release in releases if is_count(release.get("sample"))), default=None)
     for entry in applied:
         if entry.get("step") != phase_step or not (entry.get("inserted") or entry.get("removed")):
+            continue
+        if until_release and last is not None and is_count(first) and is_count(entry.get("frame")) \
+                and entry["frame"] >= first and not (is_count(entry.get("sample")) and entry["sample"] <= last):
             continue
         frame = entry.get("frame")
         if not is_count(frame):
@@ -493,10 +505,21 @@ def check_exercise(hold, items, releases, samples, requested, phase_step, step, 
     check_exercise_growth(exercise, releases[position], items, samples, step, problems)
 
 
-def check_hold(phase, step, problems, applied=None, requested=None):
+def check_held_insert(items, releases, step, problems):
+    """The home replay's fling (no tagged exercises): at least one held top insert of the trace, applied by a
+    release that a judged sample presents and a batch applies."""
+    applied = {number for release in releases if is_count(release.get("sample")) and isinstance(release.get("batch"), dict)
+               for number in item_numbers(release)}
+    if not any(item.get("kind") == "insert" and number in applied for number, item in items.items()):
+        problems.append(f"{step} hold: no top insert was held during the deceleration and released in the phase")
+
+
+def check_hold(phase, step, problems, applied=None, requested=None, exercises=True):
     """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`. `applied` and
     `requested`: the seed's `appliedMutations` and `requestedMutations`; each is required, and a missing one
-    (or one that is not a list of entries) is a problem."""
+    (or one that is not a list of entries) is a problem. `exercises`: the synthetic scenario's tagged hold and insert
+    exercises are required; the home replay (`exercises=False`) has none and requires a held top insert of its
+    trace instead (`check_held_insert`); every other check is the same."""
     if phase.get("kind") != "fling":
         return
     if not is_list_of(applied, lambda entry: isinstance(entry, dict)):
@@ -506,7 +529,8 @@ def check_hold(phase, step, problems, applied=None, requested=None):
         problems.append(f"{step} hold: no requested mutations to check the hold exercise against")
         requested = None
     hold = phase.get("hold")
-    if not isinstance(hold, dict) or any(field not in hold for field in HOLD_FIELDS):
+    fields = HOLD_FIELDS if exercises else tuple(f for f in HOLD_FIELDS if f not in ("exercise", "insertExercise"))
+    if not isinstance(hold, dict) or any(field not in hold for field in fields):
         problems.append(f"{step} has no hold evidence")
         return
     counts = {field: hold[field] for field in COUNT_FIELDS}
@@ -549,6 +573,10 @@ def check_hold(phase, step, problems, applied=None, requested=None):
             if travel > STOPPED_TRAVEL:
                 problems.append(f"{step} hold: the top anchor travelled {travel:.3f} pt after the release at sample "
                                 f"{release['sample']} (released while the list still moved)")
-    check_structure(hold, releases, applied, samples, phase.get("stepIndex"), step, problems)
+    check_structure(hold, releases, applied, samples, phase.get("stepIndex"), step, problems,
+                    until_release=not exercises)
+    if not exercises:
+        check_held_insert(items, releases, step, problems)
+        return
     check_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)
     check_insert_exercise(hold, items, releases, samples, requested, phase.get("stepIndex"), step, problems)

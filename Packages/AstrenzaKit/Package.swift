@@ -67,12 +67,12 @@ var targets: [Target] = [
   .testTarget(
     name: "HomeTimelineTests", dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "SyncCore", "NostrTestSupport"]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
-  // app project only inside the debug harness product (`DebugTimelineWorld`, unit test bundle only).
+  // app project only inside the debug harness product (`DebugTimelineWorld`, test bundles only).
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),
   // The deterministic world loop: virtual time, one queue, fake relays, sessions, pagers, the sync and discovery
   // machines, a store written inline. No product of its own; it reaches the app project only inside the debug harness
-  // product (`DebugTimelineWorld`, unit test bundle only).
+  // product (`DebugTimelineWorld`, test bundles only).
   .target(
     name: "RelayWorld",
     dependencies: [
@@ -80,11 +80,12 @@ var targets: [Target] = [
     ]),
   .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; it is never
-  // stored in the keychain or the store and never offered for a real account. No product of its own; it reaches the
-  // app project only inside the debug harness product (`DebugTimelineWorld`), which only the unit test bundle links
-  // (decision 0002, M2b-6b). CI runs `make check-release-symbols`, which searches the Release app bundle and the app's
-  // link file lists for the four module names (this one among them) and fails closed when it cannot inspect them in
-  // full; a pass means it finds no artifact that names the four modules.
+  // stored in the keychain or the store and never offered for a real account. No product of its own; it reaches the app
+  // project only inside the debug harness product (`DebugTimelineWorld`), which only the test bundles link
+  // (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target. CI runs
+  // `make check-release-symbols`, which searches the Release app bundle and the app's link file lists for the four
+  // module names (this one among them) and fails closed when it cannot inspect them in full; a pass means it finds no
+  // artifact that names the four modules.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
 
@@ -101,7 +102,7 @@ var targets: [Target] = [
     // The local live relay probe (`make probe-relays`; local tier only, never in CI).
     .executable(name: "relay-probe", targets: ["RelayProbe"]),
     .library(name: "TimelineSpikeKit", targets: ["TimelineSpikeKit"]),
-    // The debug timeline harness, linked by the app's unit test bundle only (see the target below).
+    // The debug timeline harness, linked by the test bundles only, never the app target (see the target below).
     .library(name: "DebugTimelineWorld", targets: ["DebugTimelineWorld"]),
     // Judges the drags and flings of a probe report again (the strict candidate checker runs it).
     .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
@@ -124,8 +125,9 @@ var targets: [Target] = [
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
     .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
     // The debug timeline harness: the world loop (fake relays, sessions, the sync machine, an in-memory store) and the
-    // throwaway-key signer, for the real-data timeline workload in the app's unit test simulation. Only the unit test
-    // bundle (`AstrenzaTests`) links it; the app target does not, so it is no Release link input. As a second layer,
+    // throwaway-key signer, for the real-data timeline workload in the app's unit test simulation, and the recorder of
+    // the replay traces the UI test runner writes for the app's debug replay mode. Only the test bundles (`AstrenzaTests`
+    // and `AstrenzaUITests`) link it; the app target does not, so it is no Release link input. As a second layer,
     // the code-bearing declarations of its modules compile only under `DEBUG`; this wrapper still re-exports the
     // modules in Release, with nothing of them linked into the app. CI runs `make check-release-symbols`, which
     // searches the Release app bundle and the app's link file lists for the four module names and fails closed when it
@@ -134,6 +136,7 @@ var targets: [Target] = [
       name: "DebugTimelineWorld",
       dependencies: [
         "RelayWorld", "FakeRelay", "NostrTestSupport", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "SyncCore",
+        "HomeTimeline",
       ]),
     .testTarget(
       name: "DebugTimelineWorldTests",

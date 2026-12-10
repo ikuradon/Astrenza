@@ -26,6 +26,20 @@ extension Sync {
     await feedSync(.start(setup))
   }
 
+  /// The gaps from where the timeline starts to now. Coverage is recorded by pages only, never by a live stream, so the
+  /// time since a relay's last resume counts as covered for its authors while its live stream runs on an open
+  /// connection (from the stream's `since`); a relay that is down keeps that time as a gap until it resumes.
+  static func gaps(_ machine: SyncMachine, unixNow: Int64) -> GapReport {
+    var coverage = machine.coverage
+    for (relay, state) in machine.relays where state.live != nil && machine.statuses[relay]?.link == .open {
+      guard let since = state.liveSince, since <= unixNow, !state.authors.isEmpty else { continue }
+      let shape = Filter(authors: state.authors, kinds: machine.config.kinds).shape
+      coverage.record(CoverageInterval(relay: relay, shape: shape, since: since, until: unixNow))
+    }
+    let window = machine.windowStart...max(machine.windowStart, unixNow)
+    return GapReport.compute(plan: machine.plan, routes: machine.routes, coverage: coverage, window: window)
+  }
+
   /// The degraded relays with the end of their cooldown as a wall time, for relay diagnostics.
   func showDegraded(_ machine: SyncMachine) {
     for relay in state.relays.keys where state.relays[relay]?.degradedUntil != nil && machine.degraded[relay] == nil {
@@ -234,7 +248,7 @@ extension Sync {
 
   /// Every batch of events the store inserts from now on, the account's and discovery's alike (not duplicates). A
   /// timeline subscribes before it reads its first page from the store, so nothing stored in between is missed; what
-  /// both bring is a duplicate the materializer ignores.
+  /// both bring is a duplicate the materializer ignores. An empty batch marks the end of what a `refresh()` stored.
   public func storedEvents() async -> AsyncStream<[Event]> {
     await writer.storedEvents()
   }

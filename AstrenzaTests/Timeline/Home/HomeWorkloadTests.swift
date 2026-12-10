@@ -34,6 +34,19 @@ struct HomeWorkloadTests {
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
   }
 
+  /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in
+  /// for timing differences between devices (with these, a top insert applied after the scroll to the top and the
+  /// exercise ran off screen, where nothing waits). Only the exercise is judged here; the run above checks the rest.
+  @Test(arguments: [(seed: UInt64(5), warmUp: 25), (2, 80), (1, 125)])
+  func theNewestRemovalExerciseRunsOnScreen(_ run: (seed: UInt64, warmUp: Int)) throws {
+    let workload = try HomeWorkloadSimulation(seed: run.seed, warmUpFrames: run.warmUp)
+    defer { workload.tearDown() }
+    try workload.run()
+    let missed = workload.violations.filter { $0.detail.hasPrefix("newest removal exercise") }
+    #expect(missed.isEmpty, "seed \(run.seed): \(missed)")
+    #expect(workload.tally.newestRemovalExercises == 1, "seed \(run.seed)")
+  }
+
   /// Each mutant breaks one rule; the workload must catch it on some seed.
   @Test(arguments: [
     MutantCase(home: .deletionsAtOnce, expected: .lateChangeOnScreen),

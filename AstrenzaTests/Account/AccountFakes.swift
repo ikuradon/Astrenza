@@ -1,6 +1,7 @@
 import Foundation
 import NostrKit
 import RelayPool
+import StoreCore
 import Sync
 import Testing
 
@@ -15,10 +16,45 @@ actor FakeSync: AccountSync {
   private(set) var linkCalls: [String] = []
   private var state = SyncState()
   private var subscribers: [AsyncStream<SyncState>.Continuation] = []
+  private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
+  /// What `homeAuthors()` answers.
+  var authors: [PublicKey]?
+  /// When set, each refresh waits for `finishRefresh()`.
+  var holdRefreshes = false
+  private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
+  var heldRefreshCount: Int { heldRefreshes.count }
 
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
-  func resume() { calls.append("resume") }
+
+  /// As the sync's: once the resume ended, an empty batch marks the end of what it stored.
+  func refresh() async {
+    calls.append("refresh")
+    if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
+    store([])
+  }
+
+  func finishRefresh() {
+    for waiter in heldRefreshes { waiter.resume() }
+    heldRefreshes = []
+  }
+
+  func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
+  func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
+  func homeAuthors() -> [PublicKey]? { authors }
+
+  func storedEvents() -> AsyncStream<[Event]> {
+    let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
+    storedSubscribers.append(continuation)
+    return stream
+  }
+
+  /// Hands a batch to every `storedEvents()` subscriber, as the store would after inserting it.
+  func store(_ events: [Event]) {
+    for subscriber in storedSubscribers { subscriber.yield(events) }
+  }
+
+  var storedSubscriberCount: Int { storedSubscribers.count }
   func stop() { calls.append("stop") }
   func setNetworkPath(_ status: NetworkPathStatus) {
     paths.append(status)
@@ -79,6 +115,9 @@ final class FakeBackend: AccountBackend {
   var failMakingSync = false
   private(set) var syncs: [FakeSync] = []
   private(set) var discarded: [PublicKey] = []
+  /// The store the Home timeline reads (`timelineStore(for:)`).
+  var timelineStore: any EventStore & Sendable = InMemoryStore()
+  var failTimelineStore = false
   /// "make" for each sync asked for and "discard" for each store discarded, in order.
   private(set) var events: [String] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
@@ -118,6 +157,11 @@ final class FakeBackend: AccountBackend {
   func discardUnconfirmed(_ account: PublicKey) {
     events.append("discard")
     discarded.append(account)
+  }
+
+  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable {
+    if failTimelineStore { throw CocoaError(.fileReadUnknown) }
+    return timelineStore
   }
 
   func networkPaths() -> AsyncStream<NetworkPathStatus> {

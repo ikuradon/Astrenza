@@ -1,8 +1,9 @@
 """Searches the Release app bundle and the app's link file lists for the four module names (decision 0002, M2b-6b).
 
 The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
-linked by the unit test bundle only; the app target does not link it. This searches a built app for the four module
-names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and inspects these, and nothing else:
+linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app target does not link it. This searches a
+built app for the four module names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and inspects
+these, and nothing else:
 
 - the bytes of every file of the app bundle (a name, bare or mangled: force-load symbols, debug-map rows, type metadata
   and reflection strings carry the bare module name, so a bare search covers the mangled forms too);
@@ -15,8 +16,9 @@ It fails (exit 1) when it finds one of the names. It fails closed (exit 2, never
 full:
 
 - a missing bundle, a bundle that is a symbolic link, or one that holds a symbolic link (to a file or a directory),
-  anything other than regular files and directories, or a directory or file it cannot read. An iOS app bundle has no
-  link, and a link could point outside the bundle or hide a file from the walk, so it is rejected rather than followed;
+  anything other than regular files and directories, a directory it cannot list, or an entry whose status (`lstat`) or
+  a file whose bytes it cannot read. An iOS app bundle has no link, and a link could point outside the bundle or hide
+  a file from the walk, so it is rejected rather than followed;
 - an Info.plist that cannot be read or parsed, no CFBundleExecutable, a name that is not a plain file name, or a main
   executable that is not a regular Mach-O file inside the bundle, whose file type `otool -hv` does not read as EXECUTE
   on every architecture slice (an object file, a library or a loadable bundle is not an app), or that the scan did not
@@ -25,8 +27,10 @@ full:
   header's slice count, an architecture slice whose symbol table `nm -a` reports empty, or a failing `lipo`, `nm` or
   `otool`;
 - a missing build directory, one that is a symbolic link, or one that holds a symbolic link (to a file or a directory),
-  anything other than regular files and directories, or a directory or file it cannot read, since a link file list
-  there could escape the walk; a `*.LinkFileList` that is not a regular file; no non-empty link file list;
+  anything other than regular files and directories, a directory it cannot list or an entry whose status (`lstat`) it
+  cannot read, since a link file list there could escape the walk; a `*.LinkFileList` that is not a regular file or
+  cannot be read; no non-empty link file list. Other files of the build directory are listed, never read, so one that
+  cannot be read does not fail the check;
 - any other error.
 
 A pass means it finds no artifact that names the four modules; it does not show that no harness code could reach the

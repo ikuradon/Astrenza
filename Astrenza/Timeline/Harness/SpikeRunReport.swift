@@ -156,6 +156,10 @@ struct SpikeSeedReport: Codable, Sendable {
   /// The seeded mutation script as resolved at run time, and every applied batch (F12 workload log).
   var requestedMutations: [SpikeRequestedMutation] = []
   var appliedMutations: [SpikeAppliedMutation] = []
+  #if DEBUG
+    /// Home replay (the real-data mode of the local gate): what the seed's trace brought on screen.
+    var home: HomeReplaySeedWorkload?
+  #endif
 
   var maxDeviation: Double { phases.compactMap(\.maxDeviation).max() ?? 0 }
 }

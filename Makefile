@@ -57,11 +57,12 @@ build:
 test: test-package test-app
 
 # The debug timeline harness (the world loop, the fake relays, the throwaway-key test signer; decision 0002, M2b-6b) is
-# linked by the unit test bundle only. This builds Release, then searches the Release app bundle and the app's link file
-# lists for the four module names and fails closed when it cannot inspect them in full; a pass means it finds no
-# artifact that names the four modules. The platform follows DESTINATION (a simulator, or a device such as
-# DESTINATION='generic/platform=iOS'). The bundle and the app target's build directory are removed first, so a
-# build that puts them elsewhere fails the check instead of passing a stale artifact.
+# linked by the test bundles only (AstrenzaTests, AstrenzaUITests), never the app target. This builds Release, then
+# searches the Release app bundle and the app's link file lists for the four module names and fails closed when it
+# cannot inspect them in full; a pass means it finds no artifact that names the four modules. The platform follows
+# DESTINATION (a simulator, or a device such as DESTINATION='generic/platform=iOS'). The bundle and the app target's
+# build directory are removed first, so a build that puts them elsewhere fails the check instead of passing a stale
+# artifact.
 RELEASE_PLATFORM = $(if $(findstring Simulator,$(DESTINATION)),iphonesimulator,iphoneos)
 RELEASE_APP = $(DERIVED_DATA)/Build/Products/Release-$(RELEASE_PLATFORM)/Astrenza.app
 RELEASE_APP_BUILD = $(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Release-$(RELEASE_PLATFORM)/Astrenza.build
@@ -89,17 +90,21 @@ test-package:
 	cd $(PACKAGE_DIR) && swift test
 
 # The live timeline gate, run locally before a pull request on the simulator in DESTINATION (not a CI check:
-# the seeded probe depends on the machine's frame timing): the candidate gate UI test over GATE_SEEDS with a
-# cold restore per seed, the strict checker on its reports, the probe UI tests (negative control, static
-# scenario, fault matrix, restore control) and the smoothness soak smoke check. Prints a markdown summary for
-# the pull request body (also in GATE_DIR/summary.md); fails when any step failed. See scripts/gate-local.sh.
+# the seeded probe depends on the machine's frame timing). The synthetic mode: the candidate gate UI test over
+# GATE_SEEDS with a cold restore per seed, the strict checker on its reports and the probe UI tests (negative
+# control, static scenario, fault matrix, restore control). The real-data mode: the home replay UI test over
+# GATE_SEEDS (each seed's world-loop trace replayed into the home timeline) and the strict checker on its report.
+# GATE_MODE picks synthetic, real or both (the default); either way the smoothness soak smoke check runs too.
+# Prints a markdown summary for the pull request body (also in GATE_DIR/summary.md); fails when any step failed.
+# See scripts/gate-local.sh.
 #   make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'
+GATE_MODE  ?= both
 GATE_IMPL  ?= collection
 GATE_SEEDS ?= 1-20
 GATE_DIR   ?= $(DERIVED_DATA)/LocalGate
 
 gate-local:
-	DESTINATION='$(DESTINATION)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
+	DESTINATION='$(DESTINATION)' GATE_MODE='$(GATE_MODE)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
 	  DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
 
 # The live relay probe (decision 0002, R10; local tier only, never a CI check: it needs the network and real relays
