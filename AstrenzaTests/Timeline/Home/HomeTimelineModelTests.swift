@@ -21,7 +21,7 @@ final class RecordingStore: EventStore, Sendable {
   private let base: Mutex<InMemoryStore>
   private let recorded = Mutex<[Read]>([])
   private let failing = Mutex(false)
-  private let holding = Mutex(false)
+  private let holding = Mutex<(@Sendable (Filter) -> Bool)?>(nil)
 
   init(_ events: [Event]) {
     var store = InMemoryStore()
@@ -37,15 +37,24 @@ final class RecordingStore: EventStore, Sendable {
 
   func setFailing(_ fail: Bool) { failing.withLock { $0 = fail } }
 
-  /// While set, every read waits (off the main thread: the feed's reads).
-  func setHolding(_ hold: Bool) { holding.withLock { $0 = hold } }
+  /// While set, every read waits (off the main thread: the feed's reads), at most ten seconds.
+  func setHolding(_ hold: Bool) {
+    if hold {
+      setHolding { _ in true }
+    } else {
+      holding.withLock { $0 = nil }
+    }
+  }
+
+  /// While set, every read whose filter it matches waits.
+  func setHolding(where held: @escaping @Sendable (Filter) -> Bool) { holding.withLock { $0 = held } }
 
   func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
 
   func events(matching filter: Filter) throws -> [Event] {
     recorded.withLock { $0.append(Read(filter: filter, onMain: Thread.isMainThread)) }
     let deadline = ContinuousClock.now + .seconds(10)
-    while holding.withLock({ $0 }) && ContinuousClock.now < deadline { usleep(1_000) }
+    while holding.withLock({ $0?(filter) ?? false }) && ContinuousClock.now < deadline { usleep(1_000) }
     if failing.withLock({ $0 }) { throw CocoaError(.fileReadUnknown) }
     return base.withLock { $0.events(matching: filter) }
   }
@@ -193,6 +202,65 @@ struct HomeTimelineModelTests {
     source.tick(now: 3)
     #expect(source.index(of: HomeTimelineSource.rowID(newer.id)) != nil)
     #expect(source.waitingLateCount == 1, "the older post did not wait on screen")
+  }
+
+  /// A pull while a restart's new sync waits for its discovery: the shown feed still lists the stopped sync, so the
+  /// pull refreshes that one, whose mark this feed reads, and ends (the new sync's mark would never reach it).
+  @Test func aPullWhileARestartWaitsForDiscoveryEnds() async throws {
+    let (session, first) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    await eventually { await first.storedSubscriberCount == 1 }
+    var settings = session.settings
+    settings.outboxBudget = 12
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    #expect(second !== first)
+    #expect(session.homeStarts == 1)
+    source.refresh()
+    #expect(source.isRefreshing)
+    await eventually { !source.isRefreshing }
+    #expect(await first.count("refresh") == 1)
+  }
+
+  /// A run cancelled while it reads a batch's context ends after the next run started: it ends only its own feed, so
+  /// a pull in the next run still spins until the batch its refresh stored reached that run's source.
+  @Test func aCancelledRunDoesNotEndTheNextRunsFeed() async throws {
+    let store = RecordingStore([note(alice, 100)])
+    backend.timelineStore = store
+    let (session, sync) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    let (firstTask, firstSource) = await running(model)
+    await eventually { await sync.storedSubscriberCount == 1 }
+    let bobKey = bob.publicKey
+    let bobsProfile: @Sendable (Filter) -> Bool = { $0.kinds == [0] && $0.authors?.contains(bobKey) == true }
+    // The first run reads the context of bob's post (his profile) when it is cancelled.
+    store.setHolding(where: bobsProfile)
+    await sync.store([note(bob, 200)])
+    await eventually { store.reads.contains { bobsProfile($0.filter) } }
+    firstTask.cancel()
+    let (secondTask, secondSource) = await running(model, after: firstSource)
+    defer { secondTask.cancel() }
+    let source = try #require(secondSource)
+    await eventually { await sync.storedSubscriberCount == 2 }
+    // The first run's read ends, and that run with it, while the second runs.
+    store.setHolding(false)
+    await firstTask.value
+    await sync.setHoldRefreshes(true)
+    source.refresh()
+    await eventually { await sync.heldRefreshCount == 1 }
+    let later = note(bob, 300)
+    store.setHolding(where: bobsProfile)
+    await sync.store([later])
+    await eventually { store.reads.filter { bobsProfile($0.filter) }.count == 2 }
+    await sync.finishRefresh()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(source.isRefreshing, "the refresh ended before its batch reached the source")
+    store.setHolding(false)
+    await eventually { !source.isRefreshing }
+    #expect(source.materializer.post(later.id) != nil, "the refresh ended before its batch reached the source")
   }
 
   @Test func aStoreThatCannotBeOpenedIsSaid() async throws {

@@ -65,16 +65,24 @@ struct SyncShellRefreshTests {
     #expect(await !bed.state.resuming)
   }
 
-  /// A refresh still waiting when the sync stops returns, and one after it returns at once.
+  /// A refresh still waiting when the sync stops returns, and one after it returns at once; each still marks its end
+  /// (a timeline shown on a sync a restart stopped waits for that mark).
   @Test func aRefreshEndsWhenTheSyncStops() async throws {
     let bed = try SyncWorld.make()
     await bed.discoverAndStart()
     await bed.advance(by: .seconds(100))
+    var batches = await bed.sync.storedEvents().makeAsyncIterator()
     let refresh = Task { await bed.sync.refresh() }
     #expect(await spin(until: { await bed.state.resuming }))
     await bed.sync.stop()
     await refresh.value
     await bed.sync.refresh()
+    // Both marks come (the suite's time limit ends a wait for one that never does).
+    var marks = 0
+    while marks < 2, let batch = await batches.next() {
+      if batch.isEmpty { marks += 1 }
+    }
+    #expect(marks == 2)
   }
 
   /// Before the home sync starts there is nothing to resume: the refresh returns once its input was handled.

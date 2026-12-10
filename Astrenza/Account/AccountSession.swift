@@ -62,20 +62,16 @@ final class AccountSession {
     await startHomeIfReady()
   }
 
-  /// Pull to refresh: returns once the sync's resume has ended.
-  func refresh() async {
-    await sync.refresh()
-  }
-
-  /// What the Home timeline reads for the home sync running now: its authors, the store, and the events the store
-  /// inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when the
-  /// session stopped or a restart replaced the sync meanwhile.
+  /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
+  /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
+  /// the session stopped or a restart replaced the sync meanwhile.
   func timelineInputs() async throws -> HomeTimelineInputs? {
     let sync = sync
     let events = await sync.storedEvents()
     let authors = await sync.homeAuthors()
     guard isCurrent(sync), let authors else { return nil }
-    return HomeTimelineInputs(authors: authors, events: events, store: try backend.timelineStore(for: account))
+    return HomeTimelineInputs(
+      sync: sync, authors: authors, events: events, store: try backend.timelineStore(for: account))
   }
 
   func stop() async {
@@ -163,6 +159,9 @@ final class AccountSession {
 
 /// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).
 struct HomeTimelineInputs: Sendable {
+  /// The sync whose stored events `events` lists: a pull refreshes this one, whose refresh marks the end of what it
+  /// stored in `events`, also while a restart's new sync waits for its discovery.
+  let sync: any AccountSync
   let authors: [PublicKey]
   let events: AsyncStream<[Event]>
   let store: any EventStore & Sendable

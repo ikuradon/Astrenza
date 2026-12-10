@@ -202,7 +202,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   compensation scrolled it there) is replaced by a new one: UIKit keeps an ended control's spinner turning out of view
   until it shows again. A refresh without a network path, or before the home sync started, returns once its input is
   handled. A restart with new settings starts another home sync, and Home builds the timeline
-  again for it from the first page.
+  again for it from the first page. Until then a pull refreshes the sync the shown timeline lists, also when the
+  restart stopped it while the new one waits for its discovery: a stopped sync's refresh returns at once, still with
+  its empty batch. The empty batches a timeline waits for are its own: a timeline replaced while it still reads a
+  batch's context ends only its own refreshes.
 - **Threads.** The store reads (the first page and each batch's context) run on `HomeFeed`, an actor on the cooperative
   pool, never on the main actor. A first page takes about 4 ms and up to 133 ms in the measured worst cases (see "Store
   read"), and a batch's context a few indexed queries; on the main actor either would take frames from scrolling. The
