@@ -12,8 +12,9 @@ import TimelineSpikeKit
 ///   the gap row. When the load ends, a gap the sync no longer reports leaves at once (the last row of the list shows
 ///   that its range loaded and leaves once off screen, as does a gap the sync stopped reporting without a load, so no
 ///   row is a button that does nothing); one with more to load stays below what was loaded, tappable; a
-///   failed or stalled load leaves it tappable with a short reason. When the load moved the gap's oldest end, the gap
-///   left takes the tapped row's place in the same batch, with its state.
+///   failed or stalled load leaves it tappable with a short reason. When the gap's oldest end moved, by the load or
+///   without one, the gaps left in the row's range take its place in the same batch (with the load's state): a row
+///   shows its range loaded only when no gap the sync reports overlaps it.
 /// - The batches of a load name the gap rows they fill (`TimelineApplyBatch.filledGaps`): when one is the row the list
 ///   keeps in place, the list keeps the nearest row above it that stays instead.
 extension HomeTimelineSource {
@@ -103,11 +104,13 @@ extension HomeTimelineSource {
   /// Gap rows to add, remove or change: a new gap waits under R11 like a late insert; a gap gone waits like a late
   /// removal, unless its load just ended (it leaves at once, with the load's posts, outside a momentum). The last row
   /// of the list leaves like a late removal even then, showing that its range loaded: leaving on screen would shorten
-  /// the list under the reader. A shown gap row whose range or load changed is updated in place (its height stays).
+  /// the list under the reader. A gap gone whose range a reported gap still overlaps is replaced by it in one batch
+  /// (`carryMovedGaps`). A shown gap row whose range or load changed is updated in place (its height stays).
   func queueGapRows(_ work: inout HomeTickWork, now: Double) {
     let gaps = visibleGaps()
     let shown = Set(rows.lazy.compactMap { HomeGap.lowerBound(of: $0.id) })
     let holds = growthHold?.holdsStructure() ?? false
+    carryMovedGaps(gaps, shown: shown)
     let carried = carryGaps(gaps, shown: shown, holds: holds, &work, now: now)
     var waiting = Set<Int64>()
     var removing = Set<TimelineRowID>()
@@ -126,12 +129,25 @@ extension HomeTimelineSource {
     for lower in shown.sorted() {
       let id = HomeGap.rowID(lowerBound: lower)
       guard let gap = gaps[lower] else {
-        queueGone(id, lower, waiting: removing.contains(id), &work, now: now)
+        queueGone(id, gaps: gaps, waiting: removing.contains(id), &work, now: now)
         continue
       }
       if case .homeGap(let current) = modelsByID[id]?.content, current != gap { work.gapUpdates.append(gap) }
     }
     if !holds { endedGapLoads = [] }
+  }
+
+  /// A shown row whose gap the sync no longer reports, while gaps it reports overlap the row's range (one relay's
+  /// resume closed its part, another's did not): those gaps take the row's place (`carriedGaps`), as after a load.
+  private func carryMovedGaps(_ gaps: [Int64: HomeGap], shown: Set<Int64>) {
+    for lower in shown.sorted() where gaps[lower] == nil {
+      let id = HomeGap.rowID(lowerBound: lower)
+      guard case .homeGap(let row) = modelsByID[id]?.content else { continue }
+      for gap in gaps.values where !shown.contains(gap.range.lowerBound) && gap.range.overlaps(row.range) {
+        guard loadingGaps[gap.range.lowerBound] == nil, carriedGaps[gap.range.lowerBound] == nil else { continue }
+        carriedGaps[gap.range.lowerBound] = id
+      }
+    }
   }
 
   /// The reported gaps that carry a tapped row's state (`carriedGaps`) and are not shown: they apply in this batch,
@@ -152,21 +168,25 @@ extension HomeTimelineSource {
     return carried
   }
 
-  /// Shown gap row `id`, whose gap is gone: it leaves at once when its load just ended (outside a momentum: the next
-  /// tick tries again), unless it is the last row; else it waits like a late removal and shows its range loaded,
-  /// disabled, at the same height (a gap a resume closed while on screen is no button that does nothing).
+  /// Shown gap row `id`, whose gap is gone: it leaves at once (outside a momentum: the next tick tries again) when a
+  /// gap left in its range takes its place, or when its load just ended and it is not the last row; else it waits like
+  /// a late removal and shows its range loaded, disabled, at the same height (a gap a resume closed while on screen is
+  /// no button that does nothing).
   private func queueGone(
-    _ id: TimelineRowID, _ lower: Int64, waiting: Bool, _ work: inout HomeTickWork, now: Double
+    _ id: TimelineRowID, gaps: [Int64: HomeGap], waiting: Bool, _ work: inout HomeTickWork, now: Double
   ) {
-    if endedGapLoads.contains(lower), !isLastRow(id) {
+    guard case .homeGap(let current) = modelsByID[id]?.content else {
+      if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
+      return
+    }
+    let replaced = gaps.values.contains { $0.range.overlaps(current.range) }
+    if replaced || (endedGapLoads.contains(current.range.lowerBound) && !isLastRow(id)) {
       guard !(growthHold?.holdsStructure() ?? false) else { return }
       work.gapRemovals.append(id)
       work.filled(id)
       return
     }
-    if case .homeGap(let current) = modelsByID[id]?.content, current.load != .loaded {
-      work.gapUpdates.append(HomeGap(range: current.range, load: .loaded))
-    }
+    if current.load != .loaded { work.gapUpdates.append(HomeGap(range: current.range, load: .loaded)) }
     if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
   }
 

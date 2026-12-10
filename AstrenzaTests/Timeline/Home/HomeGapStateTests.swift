@@ -120,6 +120,57 @@ struct HomeGapStateTests {
       #expect(source.index(of: gapID) == nil)
     }
   }
+
+  /// One relay's resume closed its part of the row's range, another relay's did not: the sync reports 1500...2600 with
+  /// no load. Posts are still missing, so the row never shows its range loaded: the row at 1500 replaces it in one
+  /// batch (after a momentum), tappable.
+  @Test(arguments: [false, true])
+  func aGapWhoseOldestEndMovesWithoutALoadIsReplacedInOneBatch(momentum: Bool) {
+    let hold = FakeHold()
+    let (source, recorder) = start(gaps: [gap], hold: hold)
+    let remaining: ClosedRange<Int64> = 1_500...2_600
+    let remainingID = HomeGap.rowID(lowerBound: remaining.lowerBound)
+    hold.decelerating = momentum
+    source.showGaps([remaining])
+    recorder.tick(source)
+    if momentum {
+      #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
+      #expect(source.index(of: remainingID) == nil)
+      hold.decelerating = false
+      recorder.tick(source)
+    }
+    #expect(recorder.batches.last?.removedIDs == [gapID])
+    #expect(recorder.batches.last?.insertedIDs == [remainingID])
+    #expect(source.index(of: gapID) == nil)
+    #expect(source.index(of: remainingID) == 40)
+    #expect(gapState(source, remainingID) == HomeGap(range: remaining, load: .idle))
+    #expect(source.changes.waitingLate.isEmpty)
+    #expect(!recorder.batches.contains { $0.updatedIDs.contains(gapID) }, "the row never showed its range loaded")
+    source.loadGap(remainingID)
+    #expect(recorder.loads.last?.1 == remaining)
+  }
+
+  /// The tapped row is the last row and its load moved the gap's oldest end: the row left takes its place in the same
+  /// batch, with the load's reason, and no row says its range loaded.
+  @Test func aTappedLastRowWhoseLoadMovedTheOldestEndIsReplacedInOneBatch() {
+    let hold = FakeHold()
+    let bottom: ClosedRange<Int64> = 100...800
+    let bottomID = HomeGap.rowID(lowerBound: bottom.lowerBound)
+    let remaining: ClosedRange<Int64> = 400...800
+    let remainingID = HomeGap.rowID(lowerBound: remaining.lowerBound)
+    let (source, recorder) = start(gaps: [bottom], hold: hold)
+    #expect(source.rowIDs.last == bottomID)
+    source.loadGap(bottomID)
+    recorder.tick(source)
+    source.gapLoadEnded(bottomID, failure: "A relay could not be reached", gaps: [remaining])
+    recorder.tick(source)
+    #expect(recorder.batches.last?.removedIDs == [bottomID])
+    #expect(recorder.batches.last?.insertedIDs == [remainingID])
+    #expect(source.rowIDs.last == remainingID)
+    #expect(gapState(source, remainingID)?.load == .failed("A relay could not be reached"))
+    #expect(source.index(of: bottomID) == nil, "the tapped row does not stay below, saying its range loaded")
+    #expect(source.changes.waitingLate.isEmpty)
+  }
 }
 
 /// The batches a source applied and the gap loads it asked for.
