@@ -14,8 +14,8 @@ import TimelineSpikeKit
 ///   row is a button that does nothing); one with more to load stays below what was loaded, tappable; a
 ///   failed or stalled load leaves it tappable with a short reason. When the load moved the gap's oldest end, the gap
 ///   left takes the tapped row's place in the same batch, with its state.
-/// - The batches of a load name the gap row (`TimelineApplyBatch.filledGap`): when it is the row the list keeps in
-///   place, the list keeps the row above it instead.
+/// - The batches of a load name the gap rows they fill (`TimelineApplyBatch.filledGaps`): when one is the row the list
+///   keeps in place, the list keeps the nearest row above it that stays instead.
 extension HomeTimelineSource {
   /// The sync's gaps now (its `SyncState.gaps`): the rows follow in the next tick.
   func showGaps(_ gaps: [ClosedRange<Int64>]) {
@@ -88,14 +88,16 @@ extension HomeTimelineSource {
     }
   }
 
-  /// The posts a gap load brought in this tick apply now, or wait during a momentum (released with the top inserts).
-  func queueFill(_ ids: [EventID], _ work: inout HomeTickWork, now: Double) {
-    guard !ids.isEmpty else { return }
+  /// The posts gap loads brought in this tick apply now, naming the gap rows they fill, or wait during a momentum
+  /// (released with the top inserts).
+  func queueFill(_ fresh: HomeHeldWork, _ work: inout HomeTickWork, now: Double) {
+    guard !fresh.ids.isEmpty else { return }
     if let hold = growthHold, hold.holdsStructure() {
-      changes.hold(HomeHeldWork(ids: ids, gap: work.filledGap), time: now)
+      changes.hold(fresh, time: now)
       return
     }
-    work.fill += ids
+    work.fill += fresh.ids
+    for gap in fresh.gaps { work.filled(gap) }
   }
 
   /// Gap rows to add, remove or change: a new gap waits under R11 like a late insert; a gap gone waits like a late
@@ -159,7 +161,7 @@ extension HomeTimelineSource {
     if endedGapLoads.contains(lower), !isLastRow(id) {
       guard !(growthHold?.holdsStructure() ?? false) else { return }
       work.gapRemovals.append(id)
-      work.filledGap = work.filledGap ?? id
+      work.filled(id)
       return
     }
     if case .homeGap(let current) = modelsByID[id]?.content, current.load != .loaded {
@@ -212,9 +214,15 @@ enum HomeGapKeys {
 /// What one tick of the home source applies.
 struct HomeTickWork {
   var top: [EventID] = []
-  /// Posts a gap load brought, and the gap row it fills.
+  /// Posts gap loads brought, and the gap rows they fill (or whose loads ended), in order.
   var fill: [EventID] = []
-  var filledGap: TimelineRowID?
+  private(set) var filledGaps: [TimelineRowID] = []
+  /// The first gap row filled (the `fillBelowGap` mutant's).
+  var filledGap: TimelineRowID? { filledGaps.first }
+
+  mutating func filled(_ gap: TimelineRowID) {
+    if !filledGaps.contains(gap) { filledGaps.append(gap) }
+  }
   var appended: [EventID] = []
   var appendsGap = false
   var resolved = Set<EventID>()

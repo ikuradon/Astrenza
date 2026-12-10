@@ -235,14 +235,14 @@ final class HomeTimelineSource: TimelineSource {
     changes.beginTick()
     var work = HomeTickWork()
     for item in changes.releaseHeld(growthHold, now: now) {
-      if let gap = item.work.gap {
+      if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
-        work.filledGap = work.filledGap ?? gap
+        for gap in item.work.gaps { work.filled(gap) }
       } else {
         work.top += item.work.ids
       }
     }
-    var fresh: [EventID] = []
+    var fresh = HomeHeldWork(ids: [])
     for update in pending { take(update, &work, fill: &fresh, now: now) }
     pending.removeAll()
     finishGapLoads()
@@ -272,21 +272,21 @@ final class HomeTimelineSource: TimelineSource {
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: [:])
-    batch.filledGap = work.filledGap
+    batch.filledGaps = work.filledGaps
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 
   /// One materialized update into this tick's work: top posts (counted, held during a momentum), late inserts (waiting
   /// under R11, except what a gap load brings: `fill`), removals, appends and resolves.
-  private func take(_ update: HomeUpdate, _ work: inout HomeTickWork, fill: inout [EventID], now: Double) {
+  private func take(_ update: HomeUpdate, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
     // A top post a deletion removed before it showed (held, or released in this tick) is never shown: it no longer
     // counts.
     for id in update.removed { unread.leftUnshown(id) }
     work.top += queueTop(update.top, now: now)
     for id in update.late {
       if let gap = loadingGap(of: id) {
-        fill.append(id)
-        work.filledGap = work.filledGap ?? gap
+        fill.ids.append(id)
+        if !fill.gaps.contains(gap) { fill.gaps.append(gap) }
       } else {
         changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now)
       }

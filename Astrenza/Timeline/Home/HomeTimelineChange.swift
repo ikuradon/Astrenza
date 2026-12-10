@@ -26,9 +26,9 @@ enum HomeTimelineMutant: String, Sendable {
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
 /// released.
 struct HomeHeldWork: TimelineHeldWork {
-  let ids: [EventID]
-  /// The gap row a gap load fills (`nil` for a top insert).
-  var gap: TimelineRowID?
+  var ids: [EventID]
+  /// The gap rows the gap loads whose posts these are fill (none for a top insert).
+  var gaps: [TimelineRowID] = []
 
   var rowID: TimelineRowID { TimelineRowID("") }
   var request: Int? { nil }

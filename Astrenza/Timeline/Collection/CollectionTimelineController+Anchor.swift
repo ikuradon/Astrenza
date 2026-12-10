@@ -241,14 +241,19 @@ extension CollectionTimelineController {
     return Reference(id: ids[above], offset: reference.offset)
   }
 
-  /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the row right above the
-  /// gap keeps its place instead, so the post partly shown above the gap does not move and the loaded posts push the
-  /// gap row down. Any other anchor is kept by the usual rule.
+  /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the
+  /// gap that stays (not removed in this batch, nor another gap row it fills) keeps its place instead, so the post
+  /// partly shown above the gap does not move and the loaded posts push the gap row down. Every gap row the batch
+  /// fills counts. Any other anchor is kept by the usual rule.
   private func referenceAboveFilledGap(_ batch: TimelineApplyBatch) -> Reference? {
-    guard let gap = batch.filledGap, mutant != .gapRowHeld, let reference = compensationReference(),
-      reference.id == gap, let index = indexByID[gap], index > 0
+    guard !batch.filledGaps.isEmpty, mutant != .gapRowHeld, let reference = compensationReference(),
+      batch.filledGaps.contains(reference.id), let index = indexByID[reference.id]
     else { return nil }
-    return Reference(id: ids[index - 1], offset: layout.top(of: index - 1) - rulerY)
+    let skipped = Set(batch.removedIDs).union(batch.filledGaps)
+    var above = index - 1
+    while above >= 0 && skipped.contains(ids[above]) { above -= 1 }
+    guard above >= 0 else { return nil }
+    return Reference(id: ids[above], offset: layout.top(of: above) - rulerY)
   }
 
   // MARK: Measuring ahead

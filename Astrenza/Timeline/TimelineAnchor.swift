@@ -77,10 +77,16 @@ struct TimelineApplyBatch: Sendable {
   var scrollRequests: [TimelineScrollRequest] = []
   /// Ids of the tagged mutations applied in this batch (`TimelineStore.enqueue(_:request:)`), in order.
   var requestIDs: [Int] = []
-  /// The gap row whose load this batch applies (UX-3; the row may leave in it). When it is the row the list keeps in
-  /// place, the row right above it is kept instead, so the post read above the gap stays and the loaded posts push the
-  /// gap row down (decision 0002, "Gap load").
-  var filledGap: TimelineRowID?
+  /// The gap rows whose loads this batch applies (UX-3; a row may leave in it), in order. When one is the row the list
+  /// keeps in place, the nearest row above it that stays is kept instead, so the post read above the gap stays and the
+  /// loaded posts push the gap row down (decision 0002, "Gap load").
+  var filledGaps: [TimelineRowID] = []
+
+  /// The first of `filledGaps` (one per batch in the logs).
+  var filledGap: TimelineRowID? {
+    get { filledGaps.first }
+    set { filledGaps = newValue.map { [$0] } ?? [] }
+  }
 
   var changesLayout: Bool {
     !insertedIDs.isEmpty || !removedIDs.isEmpty || !heightChanges.isEmpty

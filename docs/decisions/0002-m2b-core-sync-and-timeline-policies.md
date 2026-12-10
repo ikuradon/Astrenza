@@ -437,9 +437,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     takes the tapped row's place in the same batch, held only during momentum, with its state (its reason, or
     tappable), never a vanished row with the gap left waiting as a late insert.
 - **Anchoring.** The post being read above the gap does not move; rows below may move down. The batches of a load name
-  the gap row (`TimelineApplyBatch.filledGap`); when the gap row is the row the list keeps in place (rule R6), the
-  list keeps the row right above it instead, so a partly visible post above the gap stays and the loaded posts push the
-  gap row down.
+  every gap row they fill (`TimelineApplyBatch.filledGaps`, two gaps loading at once included); when one is the row
+  the list keeps in place (rule R6), the list keeps the nearest row above it that stays in the batch instead (not one
+  the batch removes, nor another gap row it fills), so a partly visible post above the gap stays and the loaded posts
+  push the gap row down.
 - **Sync.** A gap fill that stops in the middle (a relay went away or silent, or the app paused) keeps the pages that
   ended with EOSE, as a resume's page budget does; a refusal, AUTH, a replan or a relay that cannot serve still records
   nothing, and so does a resume. A relay's live coverage counts from when its stream was sent (and sent again when its
