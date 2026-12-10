@@ -17,6 +17,7 @@
 		A1000000000000000000B008 /* Sync in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C008 /* Sync */; };
 		A1000000000000000000B009 /* HomeTimeline in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C009 /* HomeTimeline */; };
 		A1000000000000000000B00A /* DebugTimelineWorld in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00A /* DebugTimelineWorld */; };
+		A1000000000000000000B00B /* DebugTimelineWorld in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00B /* DebugTimelineWorld */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,6 +91,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1000000000000000000B00B /* DebugTimelineWorld in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -201,6 +203,7 @@
 			);
 			name = AstrenzaUITests;
 			packageProductDependencies = (
+				A1000000000000000000C00B /* DebugTimelineWorld */,
 			);
 			productName = AstrenzaUITests;
 			productReference = A10000000000000000000203 /* AstrenzaUITests.xctest */;
@@ -655,6 +658,11 @@
 			productName = HomeTimeline;
 		};
 		A1000000000000000000C00A /* DebugTimelineWorld */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = DebugTimelineWorld;
+		};
+		A1000000000000000000C00B /* DebugTimelineWorld */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = DebugTimelineWorld;

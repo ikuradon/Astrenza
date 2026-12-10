@@ -68,12 +68,29 @@ struct SpikeStatus: Decodable {
     let restorePending: Bool
     let coldLaunch: Bool
     let seconds: Double
+    /// Home replay only: what the seed's trace brought on screen.
+    let home: HomeWorkload?
 
     var maxDeviation: Double { phases.compactMap(\.maxDeviation).max() ?? 0 }
     /// Inconclusive phases and repeated attempts (reported, never a pass).
     var inconclusiveCount: Int {
       phases.filter { $0.status == "inconclusive" }.count + phases.flatMap(\.attempts).count
     }
+  }
+
+  /// What a seed's trace brought on screen in the home replay (`HomeReplaySeedWorkload`).
+  struct HomeWorkload: Decodable {
+    let traceBatches: Int
+    let replayedBatches: Int
+    let topInserted: Int
+    let lateInserted: Int
+    let appended: Int
+    let removed: Int
+    let resolved: Int
+    let waitedOnScreen: Int
+    let heldReleased: Int
+    let problems: [String]
+    let requirements: [Requirement]
   }
 
   struct PostChangeStalls: Decodable {
@@ -137,8 +154,9 @@ final class SpikeProbeDriver {
   let app = XCUIApplication()
   private(set) var lastJSON = ""
 
-  init(arguments: [String]) {
-    var base = ["-TimelineSpike", "YES", "-TimelineInteractive", "YES"]
+  /// `harness`: the launch arguments that show the harness (the spike's, or the home replay's).
+  init(arguments: [String], harness: [String] = ["-TimelineSpike", "YES"]) {
+    var base = harness + ["-TimelineInteractive", "YES"]
     // Simulator: the app also writes its full report files here (the app's data container may not
     // survive the test run).
     if let directory = SpikeEnvironment.value("PROBE_REPORT_DIR") {
