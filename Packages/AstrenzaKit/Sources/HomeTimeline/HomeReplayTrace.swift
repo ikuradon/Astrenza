@@ -21,6 +21,9 @@ import NostrKit
 
     /// Virtual milliseconds of the world per display frame (as in the app's unit test workload).
     public static let frameStep: Int64 = 50
+    /// The longest trace the replay plays, in virtual milliseconds (ten minutes): far above what the recorder writes
+    /// (the plan's 60 s and the settle), and small enough that the replay's clock and its waits stay bounded.
+    public static let maximumDuration: Int64 = 600_000
 
     public let seed: UInt64
     /// The home authors, hex.
@@ -46,7 +49,7 @@ import NostrKit
     /// the replay refuses).
     static func json(_ event: Event) -> String { String(validating: event.rawJSON, as: UTF8.self) ?? "" }
 
-    /// The trace with its events parsed.
+    /// The trace with its events parsed and its times checked (`decoded()` makes the only ones).
     public struct Decoded: Sendable {
       public let seed: UInt64
       public let authors: [PublicKey]
@@ -58,10 +61,16 @@ import NostrKit
     public enum DecodingError: Error, Equatable {
       case author(String)
       case event(String)
+      /// The duration is negative or above `maximumDuration`.
+      case duration(Int64)
+      /// The frame at `index` is at a negative time, not after the frame before it, or after the duration.
+      case frameTime(index: Int, at: Int64)
     }
 
-    /// The trace with its events parsed; an author or an event that does not parse is an error.
+    /// The trace with its events parsed; times out of bounds (`checkTimes()`), or an author or an event that does not
+    /// parse, are an error.
     public func decoded() throws(DecodingError) -> Decoded {
+      try checkTimes()
       var keys: [PublicKey] = []
       for hex in authors {
         guard let key = PublicKey(hex: hex) else { throw .author(hex) }
@@ -70,6 +79,17 @@ import NostrKit
       var parsed: [(at: Int64, events: [Event])] = []
       for frame in frames { parsed.append((frame.at, try Self.parse(frame.events))) }
       return Decoded(seed: seed, authors: keys, initial: try Self.parse(initial), frames: parsed, duration: duration)
+    }
+
+    /// The times the replay plays by: a duration from 0 to `maximumDuration`, and frames at increasing times from 0
+    /// through the duration. Checked before playback, so the replay's clock never meets a time outside them.
+    public func checkTimes() throws(DecodingError) {
+      guard duration >= 0, duration <= Self.maximumDuration else { throw .duration(duration) }
+      var previous: Int64 = -1
+      for (index, frame) in frames.enumerated() {
+        guard frame.at > previous, frame.at <= duration else { throw .frameTime(index: index, at: frame.at) }
+        previous = frame.at
+      }
     }
 
     private static func parse(_ texts: [String]) throws(DecodingError) -> [Event] {

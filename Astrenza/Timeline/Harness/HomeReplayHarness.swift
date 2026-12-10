@@ -131,15 +131,10 @@
 
     /// Reads the seed's trace, shows its first page and waits for the list.
     private func setUp(_ seed: UInt64) async -> String? {
-      let url = URL(fileURLWithPath: configuration.traceDirectory, isDirectory: true)
-        .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
       let feed: HomeReplayFeed
-      do {
-        let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: Data(contentsOf: url))
-        guard trace.seed == seed else { return "the trace for seed \(seed) holds seed \(trace.seed)" }
-        feed = try HomeReplayFeed(trace.decoded())
-      } catch {
-        return "the trace for seed \(seed) could not be read: \(error)"
+      switch HomeReplayFeed.open(seed: seed, directory: configuration.traceDirectory) {
+      case .feed(let opened): feed = opened
+      case .problem(let problem): return problem
       }
       self.feed = feed
       virtualTime = 0
@@ -207,7 +202,7 @@
         _ = await wait(frames: 1)
         let steps = feedRate()
         guard !Task.isCancelled, steps > 0, virtualTime < feed.duration else { continue }
-        let target = min(virtualTime + Int64(steps) * HomeReplayTrace.frameStep, feed.duration)
+        let target = HomeReplayClock.advance(virtualTime, by: steps, upTo: feed.duration)
         await replay(feed, through: target, into: source)
       }
     }

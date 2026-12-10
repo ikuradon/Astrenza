@@ -43,15 +43,27 @@ struct HomeReplayTests {
     return (fed, materializer)
   }
 
+  /// Writes `trace` where the replay reads the seed's trace, and opens it as the replay does.
+  static func open(_ trace: HomeReplayTrace, seed: UInt64) throws -> HomeReplayFeed.Opened {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("home-replay-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try JSONEncoder().encode(trace).write(to: directory.appendingPathComponent(HomeReplayTrace.fileName(seed: seed)))
+    return HomeReplayFeed.open(seed: seed, directory: directory.path)
+  }
+
   @Test(arguments: seeds)
   func theReplayFeedsWhatTheInProcessWorkloadFeeds(_ seed: UInt64) async throws {
-    // The trace as the UI test runner writes it, through its file encoding.
-    let written = try JSONEncoder().encode(HomeReplayTrace.record(seed: seed))
-    let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: written).decoded()
+    // The trace as the UI test runner writes it, through its file encoding, opened as the replay opens it.
+    let recorded = HomeReplayTrace.record(seed: seed)
+    let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: JSONEncoder().encode(recorded)).decoded()
     #expect(HomeReplayTrace.frameStep == HomeWorkloadSimulation.worldStep)
     let expected = try Self.inProcess(seed: seed, duration: trace.duration)
 
-    let feed = try HomeReplayFeed(trace)
+    guard case .feed(let feed) = try Self.open(recorded, seed: seed) else {
+      Issue.record("seed \(seed): the trace did not open")
+      return
+    }
     var materializer = HomeMaterializer(authors: Set(feed.authors))
     let source = HomeTimelineSource(authors: Set(feed.authors), diagnosticsName: "replay-\(seed)")
     var fed = Fed()
@@ -86,6 +98,59 @@ struct HomeReplayTests {
       "home replay seed \(seed): batches \(fed.updates.count) top \(top) late \(late) removed \(removed) "
         + "resolved \(resolved) appended \(appended)")
     #expect(top > 0 && late > 0 && removed > 0 && resolved > 0, "seed \(seed)")
+  }
+
+  /// A trace whose times are out of bounds is the seed's set-up problem, never a trap: a frame and the duration at the
+  /// largest time, a negative time or duration, frames out of order, a frame after the duration, a duration over the
+  /// bound. The events are the seed's own, so only the times are wrong.
+  @Test func aTraceWithTimesOutOfBoundsIsAProblem() throws {
+    let recorded = try HomeReplayTrace.record(seed: 1).decoded()
+    try #require(recorded.frames.count >= 2)
+    let first = recorded.frames[0].events
+    let second = recorded.frames[1].events
+    let start = recorded.frames[0].at
+    let end = recorded.duration
+    let bound: Int64 = HomeReplayTrace.maximumDuration
+    // Each case: the times of the frames (the first frame's events, then the second's) and the duration.
+    let cases: [(times: [Int64], duration: Int64)] = [
+      ([start, Int64.max], Int64.max),
+      ([start, Int64.max], end),
+      ([-50], end),
+      ([start], -1),
+      ([start + 50, start], end),
+      ([start, end + 50], end),
+      ([start], bound + 1),
+    ]
+    for (times, duration) in cases {
+      let frames = zip(times, [first, second]).map { (at: $0.0, events: $0.1) }
+      let trace = HomeReplayTrace(
+        seed: 1, authors: recorded.authors, initial: recorded.initial, frames: frames, duration: duration)
+      guard case .problem(let problem) = try Self.open(trace, seed: 1) else {
+        Issue.record("a trace with frames at \(times) through \(duration) opened")
+        continue
+      }
+      #expect(problem.hasPrefix("the trace for seed 1 could not be read: "), "\(problem)")
+    }
+  }
+
+  /// The replay's clock saturates, so no time it is given traps it; within a trace's bounds it is the plain
+  /// arithmetic it replaced.
+  @Test func theReplayClockSaturates() {
+    #expect(HomeReplayClock.advance(30_000, by: .max, upTo: .max) == .max)
+    #expect(HomeReplayClock.advance(.max - 10, by: 1, upTo: .max) == .max)
+    #expect(HomeReplayClock.advance(30_000, by: 0, upTo: 63_000) == 30_000)
+    #expect(HomeReplayClock.steps(from: 30_000, to: .max) > 1_000_000)
+    #expect(HomeReplayClock.steps(from: .min, to: .max) == .max)
+    #expect(HomeReplayClock.steps(from: .max, to: .min) == 1)
+    let step = HomeReplayTrace.frameStep
+    for time in stride(from: Int64(0), through: 63_000, by: 1_250) {
+      for next in stride(from: time - 100, through: time + 400, by: 7) {
+        #expect(HomeReplayClock.steps(from: time, to: next) == Int(max(1, (next - time + step - 1) / step)))
+      }
+      for steps in 0...20 {
+        #expect(HomeReplayClock.advance(time, by: steps, upTo: 63_000) == min(time + Int64(steps) * step, 63_000))
+      }
+    }
   }
 
   /// A trace whose event was altered after signing is refused: the replay store verifies every event.

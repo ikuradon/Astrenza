@@ -72,6 +72,28 @@
     private var next = 0
     private var reading = false
 
+    /// The outcome of opening a seed's trace file.
+    enum Opened {
+      case feed(HomeReplayFeed)
+      /// Why the trace cannot be replayed (the replay reports it as the seed's set-up failure).
+      case problem(String)
+    }
+
+    /// Reads the seed's trace from `directory` and opens its feed. A file that cannot be read or decoded, a trace of
+    /// another seed, times out of bounds (`HomeReplayTrace.checkTimes()`), and an event that does not parse or verify
+    /// are each a problem, never a trap.
+    nonisolated static func open(seed: UInt64, directory: String) -> Opened {
+      let url = URL(fileURLWithPath: directory, isDirectory: true)
+        .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
+      do {
+        let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: Data(contentsOf: url))
+        guard trace.seed == seed else { return .problem("the trace for seed \(seed) holds seed \(trace.seed)") }
+        return .feed(try HomeReplayFeed(trace.decoded()))
+      } catch {
+        return .problem("the trace for seed \(seed) could not be read: \(error)")
+      }
+    }
+
     init(_ trace: HomeReplayTrace.Decoded) throws(HomeReplayStore.Failure) {
       authors = trace.authors
       duration = trace.duration
@@ -105,6 +127,27 @@
         batches.append(HomeReplayBatch(at: frame.at, events: frame.events, context: context))
       }
       return batches
+    }
+  }
+
+  /// The replay's virtual clock. A decoded trace keeps its times within `HomeReplayTrace.maximumDuration`; the
+  /// arithmetic saturates as well, so no time it is given can trap it.
+  enum HomeReplayClock {
+    /// The virtual time `steps` frame steps after `time`, at most `end`.
+    static func advance(_ time: Int64, by steps: Int, upTo end: Int64) -> Int64 {
+      guard steps > 0 else { return min(time, end) }
+      let (span, spanOverflow) = Int64(steps).multipliedReportingOverflow(by: HomeReplayTrace.frameStep)
+      let (target, overflow) = time.addingReportingOverflow(span)
+      return spanOverflow || overflow ? end : min(target, end)
+    }
+
+    /// The frame steps from `time` that reach `next`: rounded up, at least one.
+    static func steps(from time: Int64, to next: Int64) -> Int {
+      let (gap, overflow) = next.subtractingReportingOverflow(time)
+      if overflow { return next > time ? Int.max : 1 }
+      guard gap > 0 else { return 1 }
+      let step = HomeReplayTrace.frameStep
+      return Int(clamping: gap / step + (gap % step == 0 ? 0 : 1))
     }
   }
 #endif

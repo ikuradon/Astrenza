@@ -264,7 +264,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     (`HomeReplayScreen`) instead of the app. It creates no account session, opens no database, reads no keychain and
     writes no defaults: the store is an `InMemoryStore` that verifies every event before storing it and requires every
     event of a batch to be new, `HomeFeed` reads the first page and each batch's context off the main actor, and
-    `HomeTimelineSource` shows them in the collection list, as the Home tab does.
+    `HomeTimelineSource` shows them in the collection list, as the Home tab does. Before playing a trace it checks
+    its times (`HomeReplayTrace.checkTimes()`: a duration from 0 to ten minutes of virtual time, frames at increasing
+    times within it), and its clock arithmetic saturates. A trace out of those bounds, like one that cannot be read or
+    does not verify, fails its seed with the reason.
   - *Pinned.* A CI unit test (`HomeReplayTests`, seeds 1-20) records each trace, encodes and decodes it, and replays it
     through the replay store and `HomeFeed`. Frame by frame, the replay must feed the materializer exactly what the
     in-process workload feeds it: the same first page, the same updates (top, late, appended, removed, resolved), and

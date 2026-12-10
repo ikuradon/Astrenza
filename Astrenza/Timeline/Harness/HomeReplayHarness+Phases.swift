@@ -75,7 +75,7 @@
       // At least to the trace's next batch, so every reading phase applies one.
       let target = min(max(end, nextBatchAt ?? end), workload.duration)
       feedRate = { Self.readingRate }
-      let seconds = Double(max(0, target - virtualTime)) / 1000 / Double(Self.readingRate) * 3 + 10
+      let seconds = max(0, Double(target) - Double(virtualTime)) / 1000 / Double(Self.readingRate) * 3 + 10
       let reached = await wait(timeout: seconds) { [weak self] in
         guard let self else { return true }
         return self.virtualTime >= target && !self.feeding
@@ -198,8 +198,7 @@
           probe.anchorSpeed >= TimelineSpikeHarness.flingGrowthMinimumSpeed,
           source?.growthHold?.isDecelerating == true, recorder?.holdsInsert == false, let next = nextBatchAt
         else { return 0 }
-        let step = HomeReplayTrace.frameStep
-        return Int(max(1, (next - virtualTime + step - 1) / step))
+        return HomeReplayClock.steps(from: virtualTime, to: next)
       }
     }
 

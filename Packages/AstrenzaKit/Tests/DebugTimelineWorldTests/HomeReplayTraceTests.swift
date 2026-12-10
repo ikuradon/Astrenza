@@ -46,6 +46,38 @@ struct HomeReplayTraceTests {
     #expect(events.map(\.rawJSON) == stored.map(\.rawJSON))
   }
 
+  /// A trace whose times are out of bounds is refused before anything is parsed, so the replay's clock never meets
+  /// them: the largest time, a negative time or duration, frames out of order or at one time, a frame after the
+  /// duration, a duration over the bound. The bounds themselves are accepted.
+  @Test func aTraceWithTimesOutOfBoundsIsRefused() {
+    let bound = HomeReplayTrace.maximumDuration
+    func trace(_ times: [Int64], through duration: Int64) -> HomeReplayTrace {
+      HomeReplayTrace(seed: 1, authors: [], initial: [], frames: times.map { (at: $0, events: []) }, duration: duration)
+    }
+    let cases: [(trace: HomeReplayTrace, error: HomeReplayTrace.DecodingError)] = [
+      (trace([.max], through: .max), .duration(.max)),
+      (trace([50, .max], through: 1_000), .frameTime(index: 1, at: .max)),
+      (trace([-50], through: 1_000), .frameTime(index: 0, at: -50)),
+      (trace([50], through: -1), .duration(-1)),
+      (trace([100, 50], through: 1_000), .frameTime(index: 1, at: 50)),
+      (trace([50, 50], through: 1_000), .frameTime(index: 1, at: 50)),
+      (trace([50, 1_050], through: 1_000), .frameTime(index: 1, at: 1_050)),
+      (trace([50], through: bound + 1), .duration(bound + 1)),
+    ]
+    for (trace, error) in cases {
+      #expect(throws: error) { try trace.decoded() }
+    }
+    #expect(throws: Never.self) { try trace([0, bound], through: bound).decoded() }
+  }
+
+  /// Every trace the recorder writes is within the bounds.
+  @Test(arguments: [UInt64(1), 7, 20])
+  func aRecordedTraceIsWithinTheBounds(_ seed: UInt64) throws {
+    let trace = HomeReplayTrace.record(seed: seed)
+    try trace.checkTimes()
+    #expect(trace.duration <= HomeReplayTrace.maximumDuration)
+  }
+
   /// A trace whose event does not parse is refused.
   @Test func aBrokenEventIsRefused() {
     let trace = HomeReplayTrace(seed: 1, authors: [], initial: [], frames: [], duration: 0)
