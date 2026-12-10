@@ -238,6 +238,9 @@ public struct RelaySync: Hashable, Sendable {
   var pagedUntil: Int64?
   /// Pages for those seconds since the relay's resume started.
   var followUps = 0
+  /// A page of the relay's resume, or of the seconds after it, ended without recording coverage up to its upper end:
+  /// nothing more is paged up to the stream until the next resume.
+  var resumeShort = false
 
   init(authors: [PublicKey]) {
     self.authors = authors

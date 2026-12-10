@@ -34,15 +34,26 @@ extension SyncMachine {
   /// between where the relay's resume paged up to and that moment are paged for its authors: a connection that opened
   /// after the resume started, or a stream that waited for the resume's pages on a one-slot relay, leaves no gap. A
   /// relay whose resume is queued pages up to its start; after `liveFollowUps` such pages the rest stays a gap.
+  ///
+  /// Those seconds are paged only once the relay's resume pages ended, and only if each recorded coverage up to its
+  /// upper end: coverage above a resume that did not would make the next resume start above it (`resumeGroups`), and
+  /// the resume's range would never be paged again. Then the seconds stay a gap until the next resume pages them.
   mutating func pageUpToLive(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], state.live != nil, let sent = state.liveSent, let paged = state.pagedUntil,
-      statuses[relay]?.link == .open, canPage, !resumeQueue.contains(relay), !state.authors.isEmpty
+      statuses[relay]?.link == .open, canPage, !resumeQueue.contains(relay), !state.authors.isEmpty,
+      !state.resumeShort, !resumePaging(relay)
     else { return }
     let since = max(paged + 1, windowStart)
     guard since < sent, state.followUps < config.liveFollowUps else { return }
     relays[relay]?.pagedUntil = sent
     relays[relay]?.followUps += 1
     startRange(RangePlan(relay: relay, purpose: .resume, authors: state.authors, since: since, until: sent), &output)
+  }
+
+  /// A resume page of the relay runs or waits for retention.
+  func resumePaging(_ relay: RelayURL) -> Bool {
+    ranges.values.contains { $0.relay == relay && $0.purpose == .resume }
+      || held.contains { $0.relay == relay && $0.purpose == .resume }
   }
 
   /// Cancels the live stream while ranges page on the relay if it holds every subscription slot (it is sent again when

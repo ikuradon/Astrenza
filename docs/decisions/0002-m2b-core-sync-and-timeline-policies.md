@@ -447,9 +447,12 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   connection opens again): until then the stream returns only its newest page, so posts made while the relay was away
   beyond that page show as a gap instead of staying hidden. The seconds between where the relay's resume paged up to
   and when its stream went out on an open connection are paged too (`pageUpToLive`): a connection that opens after
-  the resume started, or a stream that waited for the resume's pages on a one-slot relay, leaves no gap row. On a
-  one-slot relay each such page makes the stream wait again, so a relay gets at most `liveFollowUps` (3) of them per
-  resume; what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
+  the resume started, or a stream that waited for the resume's pages on a one-slot relay, leaves no gap row. Those
+  seconds are paged only after the relay's resume pages ended, and only if each recorded coverage up to its upper end:
+  coverage above a resume that paused, stopped or ran out of time with nothing would make the next resume start above
+  it, and the resume's range would never be paged again. Then they stay a gap until the next resume, which pages from
+  the old coverage. On a one-slot relay each such page makes the stream wait again, so a relay gets at most
+  `liveFollowUps` (3) of them per resume; what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
   the app shows.
 - **Known limit.** The row that closes the window (`gap-end`) is not one of the sync's gaps and has no tap: older posts
   below a closed window are not loaded in M2b.
