@@ -18,6 +18,7 @@ actor GatedSync: AccountSync {
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
   func refresh() {}
+  func fillGap(_ range: ClosedRange<Int64>) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }
   func storedEvents() -> AsyncStream<[Event]> { AsyncStream { _ in } }
 

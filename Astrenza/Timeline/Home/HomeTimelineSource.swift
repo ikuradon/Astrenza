@@ -19,7 +19,7 @@ import TimelineSpikeKit
 final class HomeTimelineSource: TimelineSource {
   /// The container's diagnostics name (never an account key).
   let diagnosticsName: String
-  private(set) var rows: [TimelineRowModel] = []
+  var rows: [TimelineRowModel] = []
   @ObservationIgnored let changes = TimelineChangeOwner<HomeHeldWork, HomeLateChange>()
   /// Current reading position, reported by the list; its post is saved per account (`savedPosition`, UX-2) and moves
   /// the read marker up.
@@ -56,11 +56,11 @@ final class HomeTimelineSource: TimelineSource {
     didSet { changes.holdChanged() }
   }
 
-  @ObservationIgnored private(set) var materializer: HomeMaterializer
+  @ObservationIgnored var materializer: HomeMaterializer
   /// Materialized updates not applied yet (applied in the next tick).
   @ObservationIgnored private var pending: [HomeUpdate] = []
-  @ObservationIgnored private var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
-  @ObservationIgnored private var indexByID: [TimelineRowID: Int] = [:]
+  @ObservationIgnored var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
+  @ObservationIgnored var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
   @ObservationIgnored private var nextObserverID = 0
   @ObservationIgnored private var displayLink: CADisplayLink?
@@ -70,10 +70,25 @@ final class HomeTimelineSource: TimelineSource {
 
   static let gapRowID = TimelineRowID("gap-end")
 
+  // Gap rows (UX-3, `HomeTimelineSource+Gaps.swift`).
+  /// The sync's gaps as last reported (`showGaps(_:)`).
+  @ObservationIgnored var reportedGaps: [ClosedRange<Int64>] = []
+  /// Gap loads running, by the lower bound of the gap: the range asked for.
+  @ObservationIgnored var loadingGaps: [Int64: ClosedRange<Int64>] = [:]
+  /// Why the last load of a gap failed, by its lower bound, until it is tapped again.
+  @ObservationIgnored var failedGaps: [Int64: String] = [:]
+  /// Gap loads that ended, with why they failed, to end in the next tick (after the posts they stored).
+  @ObservationIgnored var finishingGapLoads: [Int64: String?] = [:]
+  /// Gap loads that ended: when the sync no longer reports the gap, its row leaves at once.
+  @ObservationIgnored var endedGapLoads: Set<Int64> = []
+  /// Loads the gap row's range (the sync's gap fill): the app's model, or a workload. It calls `gapLoadEnded` when
+  /// the fill ended and what it stored reached this source.
+  @ObservationIgnored var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
+
   /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
   @ObservationIgnored let mutant: HomeTimelineMutant?
   /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
-  @ObservationIgnored private(set) var lateInsertedIDs: Set<TimelineRowID> = []
+  @ObservationIgnored var lateInsertedIDs: Set<TimelineRowID> = []
 
   init(
     authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
@@ -201,60 +216,85 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Tick
 
-  /// Applies what the materializer produced since the last tick, as one batch: resolves, then top inserts (released
-  /// by the hold or not held), then the late changes R11 releases, then appends below the last row.
+  /// Applies what the materializer produced since the last tick, as one batch: resolves, then top inserts and gap
+  /// loads (released by the hold or not held), then the late changes R11 releases, then gap rows, then appends below
+  /// the last row.
   func tick(now: Double) {
     currentTime = now
     changes.beginTick()
-    var top = changes.releaseHeld(growthHold, now: now).flatMap(\.work.ids)
-    var appended: [EventID] = []
-    var appendsGap = false
-    var resolved = Set<EventID>()
-    var removedAtOnce: [HomeLateChange] = []
-    for update in pending {
-      // A top post a deletion removed before it showed (held, or released in this tick) is never shown: it no longer
-      // counts.
-      for id in update.removed { unread.leftUnshown(id) }
-      top += queueTop(update.top, now: now)
-      for id in update.late { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
-      for id in update.removed {
-        // A removed post with no row now never gets one (what applies skips it): its removal is done.
-        guard indexByID[Self.rowID(id)] != nil else {
-          materializer.removalApplied(id)
-          continue
-        }
-        if mutant == .deletionsAtOnce {
-          removedAtOnce.append(.remove(Self.rowID(id)))
-        } else {
-          changes.waitLate(.remove(Self.rowID(id)), request: nil, time: now)
-        }
+    var work = HomeTickWork()
+    for item in changes.releaseHeld(growthHold, now: now) {
+      if let gap = item.work.gap {
+        work.fill += item.work.ids
+        work.filledGap = work.filledGap ?? gap
+      } else {
+        work.top += item.work.ids
       }
-      appended += update.appended
-      appendsGap = appendsGap || update.appendsGap
-      resolved.formUnion(update.resolved)
     }
+    var fresh: [EventID] = []
+    for update in pending { take(update, &work, fill: &fresh, now: now) }
     pending.removeAll()
+    finishGapLoads()
+    queueFill(fresh, &work, now: now)
+    queueGapRows(&work, now: now)
     retargetWaitingInserts(now: now)
     let late =
       changes.releaseLateChanges(
-        now: now, hold: growthHold, structurePending: !top.isEmpty || changes.holdsStructure
-      ) { indexByID[$0] != nil } + removedAtOnce.map { ($0, nil) }
+        now: now, hold: growthHold,
+        structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
+      ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
     let jumps = jumpRequested && !changes.holdsStructure
-    guard !top.isEmpty || !late.isEmpty || !appended.isEmpty || appendsGap || !resolved.isEmpty || jumps else {
+    guard !work.isEmpty || !late.isEmpty || jumps else {
       recount()
       return
     }
     var builder = HomeBatchBuilder()
-    for id in resolved.sorted() { resolve(id, &builder) }
-    insertTop(top, &builder)
+    for id in work.resolved.sorted() { resolve(id, &builder) }
+    insertTop(work.top, &builder)
+    insertFill(work.fill, gap: work.filledGap, &builder)
     for (change, _) in late { applyLate(change, &builder) }
-    append(appended, gap: appendsGap, &builder)
+    applyGapRows(work, &builder)
+    append(work.appended, gap: work.appendsGap, &builder)
+    insertFirstGapRows(work, &builder)
     jumpNow(jumps)
     recount()
-    let batch = TimelineApplyBatch(
+    var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: [:])
+    batch.filledGap = work.filledGap
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
+  }
+
+  /// One materialized update into this tick's work: top posts (counted, held during a momentum), late inserts (waiting
+  /// under R11, except what a gap load brings: `fill`), removals, appends and resolves.
+  private func take(_ update: HomeUpdate, _ work: inout HomeTickWork, fill: inout [EventID], now: Double) {
+    // A top post a deletion removed before it showed (held, or released in this tick) is never shown: it no longer
+    // counts.
+    for id in update.removed { unread.leftUnshown(id) }
+    work.top += queueTop(update.top, now: now)
+    for id in update.late {
+      if let gap = loadingGap(of: id) {
+        fill.append(id)
+        work.filledGap = work.filledGap ?? gap
+      } else {
+        changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now)
+      }
+    }
+    for id in update.removed {
+      // A removed post with no row now never gets one (what applies skips it): its removal is done.
+      guard indexByID[Self.rowID(id)] != nil else {
+        materializer.removalApplied(id)
+        continue
+      }
+      if mutant == .deletionsAtOnce {
+        work.removedAtOnce.append(.remove(Self.rowID(id)))
+      } else {
+        changes.waitLate(.remove(Self.rowID(id)), request: nil, time: now)
+      }
+    }
+    work.appended += update.appended
+    work.appendsGap = work.appendsGap || update.appendsGap
+    work.resolved.formUnion(update.resolved)
   }
 
   /// Counts new top posts (unread, and new in "N new"); returns them when they apply now, or holds them during a
@@ -270,130 +310,25 @@ final class HomeTimelineSource: TimelineSource {
   }
 
   /// Every waiting late insert moves below the shown row now right above where it lands (rows shown since it was
-  /// queued may sit between), so R11 judges the boundary it will apply at; one whose post was deleted ends.
+  /// queued may sit between), so R11 judges the boundary it will apply at; one whose post was deleted ends, and so does
+  /// a gap row the sync no longer reports.
   private func retargetWaitingInserts(now: Double) {
     guard !changes.waitingLate.isEmpty else { return }
+    let gaps = visibleGaps()
     changes.reviseWaiting(ending: .dropped, time: now) { change in
-      guard case .insert(let id, _) = change else { return change }
-      guard materializer.post(id) != nil else { return nil }
-      return .insert(id, after: rowAbove(id))
-    }
-  }
-}
-
-// MARK: Apply
-extension HomeTimelineSource {
-  /// The shown row right above where post `id` lands (`nil`: above the first row).
-  private func rowAbove(_ id: EventID) -> TimelineRowID? {
-    guard let order = materializer.post(id)?.order else { return nil }
-    let index = landingIndex(order, from: 0)
-    return index > 0 ? rows[index - 1].id : nil
-  }
-
-  /// The index where a post of `order` goes among the shown rows at or after `start`: past every newer post. The
-  /// gap row is the oldest.
-  private func landingIndex(_ order: HomeOrder, from start: Int) -> Int {
-    var low = start
-    var high = rows.count
-    while low < high {
-      let middle = (low + high) / 2
-      if let shown = self.order(rows[middle].id), shown < order { low = middle + 1 } else { high = middle }
-    }
-    return low
-  }
-
-  private func order(_ id: TimelineRowID) -> HomeOrder? {
-    guard case .post(let post) = modelsByID[id]?.content else { return nil }
-    return post.order
-  }
-
-  private func resolve(_ id: EventID, _ builder: inout HomeBatchBuilder) {
-    let rowID = Self.rowID(id)
-    guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }
-    if mutant == .repostCardGrows, case .post(let shown) = model.content, case .repost(_, _, nil) = shown.body,
-      case .repost(_, _, .some) = post.body
-    {
-      model.update { $0.extraHeight += 40 }
-    }
-    model.resolve(.post(post))
-    if mutant == .resolveGrowsRow { model.update { $0.extraHeight += Double(TimelineLayoutPolicy.nameLineHeight) } }
-    builder.updated.insert(rowID)
-  }
-
-  private func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {
-    let posts = ids.compactMap { materializer.post($0) }
-    guard !posts.isEmpty else { return }
-    for post in posts {
-      insert(post, at: landingIndex(post.order, from: 0), &builder)
-      unread.leftUnshown(post.id)
-    }
-    let new = posts.filter { unread.arrived.contains($0.id) }
-    if !new.isEmpty {
-      changes.noteNewPostAuthors(new.sorted { $0.order < $1.order }.map { .publicKey($0.author) })
-    }
-  }
-
-  /// Jump to newest (when `jumps`): the newest post at the top of the list, in this tick's batch, and every post read.
-  private func jumpNow(_ jumps: Bool) {
-    guard jumps else { return }
-    jumpRequested = false
-    guard let first = rows.first(where: { order($0.id) != nil }), let newest = order(first.id) else { return }
-    unread.setMarker(newest)
-    requestRestore(TimelineAnchor(rowID: first.id, offset: 0), holdsPosition: false)
-  }
-
-  private func applyLate(_ change: HomeLateChange, _ builder: inout HomeBatchBuilder) {
-    switch change {
-    case .insert(let id, let after):
-      guard let post = materializer.post(id) else { return }
-      let target = changes.resolvedLateTarget(after)
-      guard let start = target.map({ indexByID[$0].map { $0 + 1 } }) ?? 0 else {
-        _ = changes.lateDropped(nil, time: currentTime)
-        return
+      switch change {
+      case .insert(let id, _):
+        guard let order = materializer.post(id)?.order else { return nil }
+        return .insert(id, after: rowAbove(order))
+      case .insertGap(let lower, _):
+        guard gaps[lower] != nil else { return nil }
+        return .insertGap(lower, after: rowAbove(HomeGapKeys.key(lower)))
+      case .removeGap(let id):
+        // A gap the sync reports again stays.
+        return HomeGap.lowerBound(of: id).flatMap { gaps[$0] } == nil ? change : nil
+      case .remove:
+        return change
       }
-      insert(post, at: landingIndex(post.order, from: start), &builder)
-      lateInsertedIDs.insert(Self.rowID(id))
-    case .remove(let rowID):
-      guard let index = indexByID[rowID] else { return }
-      changes.retargetLateInserts(below: rowID, to: index > 0 ? rows[index - 1].id : nil)
-      rows.remove(at: index)
-      modelsByID[rowID] = nil
-      builder.removed.append(rowID)
-      rebuildIndex()
-      if let id = EventID(hex: rowID.rawValue) { materializer.removalApplied(id) }
     }
   }
-
-  private func append(_ ids: [EventID], gap: Bool, _ builder: inout HomeBatchBuilder) {
-    for post in ids.compactMap({ materializer.post($0) }) {
-      insert(post, at: landingIndex(post.order, from: 0), &builder)
-    }
-    if gap, modelsByID[Self.gapRowID] == nil {
-      let model = TimelineRowModel(id: Self.gapRowID, content: .gap)
-      rows.append(model)
-      modelsByID[model.id] = model
-      builder.inserted.append(model.id)
-      rebuildIndex()
-    }
-  }
-
-  private func insert(_ post: HomePost, at index: Int, _ builder: inout HomeBatchBuilder) {
-    let model = TimelineRowModel(id: Self.rowID(post.id), content: .post(post))
-    guard modelsByID[model.id] == nil else { return }
-    rows.insert(model, at: index)
-    modelsByID[model.id] = model
-    builder.inserted.append(model.id)
-    rebuildIndex()
-  }
-
-  private func rebuildIndex() {
-    indexByID.removeAll(keepingCapacity: true)
-    for (index, model) in rows.enumerated() { indexByID[model.id] = index }
-  }
-}
-
-private struct HomeBatchBuilder {
-  var inserted: [TimelineRowID] = []
-  var removed: [TimelineRowID] = []
-  var updated: Set<TimelineRowID> = []
 }

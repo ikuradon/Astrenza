@@ -106,7 +106,7 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays:
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -134,7 +134,8 @@ extension CollectionTimelineController {
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
-    let reference = referenceSurviving(batch.removedIDs)
+    let aboveGap = referenceAboveFilledGap(batch)
+    let reference = aboveGap ?? referenceSurviving(batch.removedIDs)
     preservingAnchor(reference: reference, mutable: true) {
       let changes = updatedHeights(batch, heightCache)
       for id in batch.removedIDs { heightCache.forget(id) }
@@ -237,6 +238,16 @@ extension CollectionTimelineController {
     while above >= 0 && removedSet.contains(ids[above]) { above -= 1 }
     guard above >= 0 else { return nil }
     return Reference(id: ids[above], offset: reference.offset)
+  }
+
+  /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the row right above the
+  /// gap keeps its place instead, so the post partly shown above the gap does not move and the loaded posts push the
+  /// gap row down. Any other anchor is kept by the usual rule.
+  private func referenceAboveFilledGap(_ batch: TimelineApplyBatch) -> Reference? {
+    guard let gap = batch.filledGap, mutant != .gapRowHeld, let reference = compensationReference(),
+      reference.id == gap, let index = indexByID[gap], index > 0
+    else { return nil }
+    return Reference(id: ids[index - 1], offset: layout.top(of: index - 1) - rulerY)
   }
 
   // MARK: Measuring ahead

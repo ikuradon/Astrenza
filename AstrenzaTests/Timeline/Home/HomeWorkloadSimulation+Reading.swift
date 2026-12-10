@@ -18,9 +18,9 @@ extension HomeWorkloadSimulation {
     let new = source.newPostsCount
     if new > unread { sim.record(.unreadMiscounted, "\(new) new, \(unread) unread") }
     guard sim.controller.restoredReference == nil, let anchor = source.readingAnchor,
-      anchor.rowID != HomeTimelineSource.gapRowID, let index = source.index(of: anchor.rowID)
+      Self.isPostRow(anchor.rowID), let index = source.index(of: anchor.rowID)
     else { return }
-    let above = source.rowIDs[..<index].filter { $0 != HomeTimelineSource.gapRowID }.count
+    let above = source.rowIDs[..<index].filter(Self.isPostRow).count
     let held = Set(source.changes.held.flatMap(\.work.ids)).filter {
       source.materializer.post($0) != nil && source.index(of: HomeTimelineSource.rowID($0)) == nil
     }.count

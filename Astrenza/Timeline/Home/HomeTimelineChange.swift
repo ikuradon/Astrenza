@@ -17,11 +17,16 @@ enum HomeTimelineMutant: String, Sendable {
   case unreadIgnoresReading
   /// A relaunch restores the post right below the saved one, at the saved offset.
   case restoreOffByOne
+  /// A gap load puts the posts it brings right below the gap row instead of where their order puts them.
+  case fillBelowGap
 }
 
-/// A top insert the list holds during a momentum: the posts it brings, shown in order when it is released.
+/// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
+/// released.
 struct HomeHeldWork: TimelineHeldWork {
   let ids: [EventID]
+  /// The gap row a gap load fills (`nil` for a top insert).
+  var gap: TimelineRowID?
 
   var rowID: TimelineRowID { TimelineRowID("") }
   var request: Int? { nil }
@@ -33,25 +38,35 @@ struct HomeHeldWork: TimelineHeldWork {
 }
 
 /// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a
-/// stored deletion removed.
+/// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it.
 enum HomeLateChange: TimelineLateChange, Hashable {
   case insert(EventID, after: TimelineRowID?)
   case remove(TimelineRowID)
+  /// A gap row (by the lower bound of its range) landing below a shown row.
+  case insertGap(Int64, after: TimelineRowID?)
+  case removeGap(TimelineRowID)
 
   var latePosition: TimelineLatePosition? {
     switch self {
-    case .insert(_, let after): after.map { .below($0) } ?? .top
-    case .remove(let id): .row(id)
+    case .insert(_, let after), .insertGap(_, let after): after.map { .below($0) } ?? .top
+    case .remove(let id), .removeGap(let id): .row(id)
     }
   }
 
+  /// Posts it brings, for "N waiting": a gap row is no post.
   var insertedCount: Int? {
-    if case .insert = self { return 1 }
-    return nil
+    switch self {
+    case .insert: 1
+    case .insertGap, .removeGap: 0
+    case .remove: nil
+    }
   }
 
   func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
-    guard case .insert(let id, let after) = self, after == removed else { return nil }
-    return .insert(id, after: replacement)
+    switch self {
+    case .insert(let id, let after) where after == removed: .insert(id, after: replacement)
+    case .insertGap(let lower, let after) where after == removed: .insertGap(lower, after: replacement)
+    default: nil
+    }
   }
 }

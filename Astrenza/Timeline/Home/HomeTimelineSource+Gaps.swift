@@ -1,0 +1,202 @@
+import HomeTimeline
+import NostrKit
+import TimelineSpikeKit
+
+/// Gap rows and their loads (decision 0002, UX-3 "Gap load"):
+/// - A gap the sync reports shows as a row at the oldest end of its range (`HomeGapKeys`), so the posts of the range
+///   already stored sit above it. It appears and goes away like a late insert and a late removal (R11, held during a
+///   momentum); a gap entirely below a closed window is not shown. The gaps known when the first page applies apply
+///   with it, so a restored position keeps the rows it was saved among.
+/// - Tapping it loads the range from its newer side (`gapLoadRequested`); the row shows its loading state at the same
+///   height. The posts the load brings apply at once, held only during a momentum, where their order puts them: above
+///   the gap row. When the load ends, a gap the sync no longer reports leaves at once (the last row of the list shows
+///   that its range loaded and leaves once off screen); one with more to load stays below what was loaded, tappable; a
+///   failed or stalled load leaves it tappable with a short reason.
+/// - The batches of a load name the gap row (`TimelineApplyBatch.filledGap`): when it is the row the list keeps in
+///   place, the list keeps the row above it instead.
+extension HomeTimelineSource {
+  /// The sync's gaps now (its `SyncState.gaps`): the rows follow in the next tick.
+  func showGaps(_ gaps: [ClosedRange<Int64>]) {
+    reportedGaps = gaps
+  }
+
+  /// The user tapped gap row `id`: its range loads unless a load of it runs.
+  func loadGap(_ id: TimelineRowID) {
+    guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
+      let gap = visibleGaps()[lower], let gapLoadRequested
+    else { return }
+    loadingGaps[lower] = gap.range
+    failedGaps[lower] = nil
+    gapLoadRequested(id, gap.range)
+  }
+
+  /// The load of gap row `id` ended, and what it stored reached this source (`receive`): `failure` is why it failed or
+  /// stalled (`nil`: it loaded what it could), `gaps` the sync's gaps after it.
+  func gapLoadEnded(_ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>]) {
+    guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] != nil else { return }
+    finishingGapLoads[lower] = failure
+    reportedGaps = gaps
+  }
+
+  /// The loads that ended since the last tick end in it, after the posts they stored were taken as theirs.
+  func finishGapLoads() {
+    for (lower, failure) in finishingGapLoads {
+      loadingGaps[lower] = nil
+      if let failure { failedGaps[lower] = failure }
+      endedGapLoads.insert(lower)
+    }
+    finishingGapLoads = [:]
+  }
+
+  /// The gap rows to show now, by lower bound: the reported gaps, and the ones loading (a load keeps its row until it
+  /// ended), without those entirely below a closed window.
+  func visibleGaps() -> [Int64: HomeGap] {
+    var gaps: [Int64: HomeGap] = [:]
+    for range in reportedGaps {
+      let load: HomeGap.Load =
+        loadingGaps[range.lowerBound] != nil
+        ? .loading
+        : failedGaps[range.lowerBound].map {
+          .failed($0)
+        } ?? .idle
+      gaps[range.lowerBound] = HomeGap(range: range, load: load)
+    }
+    for (lower, range) in loadingGaps where gaps[lower] == nil {
+      gaps[lower] = HomeGap(range: range, load: .loading)
+    }
+    if materializer.closed, let oldest = materializer.order.last?.createdAt {
+      gaps = gaps.filter { $0.value.range.upperBound >= oldest }
+    }
+    return gaps
+  }
+
+  /// The gap row whose running load brought post `id` (its time is in the range asked for).
+  func loadingGap(of id: EventID) -> TimelineRowID? {
+    guard let createdAt = materializer.post(id)?.createdAt else { return nil }
+    return loadingGaps.sorted { $0.key < $1.key }.first { $0.value.contains(createdAt) }.map {
+      HomeGap.rowID(lowerBound: $0.key)
+    }
+  }
+
+  /// The posts a gap load brought in this tick apply now, or wait during a momentum (released with the top inserts).
+  func queueFill(_ ids: [EventID], _ work: inout HomeTickWork, now: Double) {
+    guard !ids.isEmpty else { return }
+    if let hold = growthHold, hold.holdsStructure() {
+      changes.hold(HomeHeldWork(ids: ids, gap: work.filledGap), time: now)
+      return
+    }
+    work.fill += ids
+  }
+
+  /// Gap rows to add, remove or change: a new gap waits under R11 like a late insert; a gap gone waits like a late
+  /// removal, unless its load just ended (it leaves at once, with the load's posts, outside a momentum). The last row
+  /// of the list leaves like a late removal even then, showing that its range loaded: leaving on screen would shorten
+  /// the list under the reader. A shown gap row whose range or load changed is updated in place (its height stays).
+  func queueGapRows(_ work: inout HomeTickWork, now: Double) {
+    let gaps = visibleGaps()
+    let shown = Set(rows.lazy.compactMap { HomeGap.lowerBound(of: $0.id) })
+    var waiting = Set<Int64>()
+    var removing = Set<TimelineRowID>()
+    for change in changes.waitingLate {
+      if case .insertGap(let lower, _) = change.change { waiting.insert(lower) }
+      if case .removeGap(let id) = change.change { removing.insert(id) }
+    }
+    for lower in gaps.keys.sorted() where !shown.contains(lower) && !waiting.contains(lower) {
+      if rows.isEmpty {
+        work.gapInserts.append(lower)
+      } else {
+        changes.waitLate(.insertGap(lower, after: rowAbove(HomeGapKeys.key(lower))), request: nil, time: now)
+      }
+    }
+    let holds = growthHold?.holdsStructure() ?? false
+    for lower in shown.sorted() {
+      let id = HomeGap.rowID(lowerBound: lower)
+      guard let gap = gaps[lower] else {
+        queueGone(id, lower, waiting: removing.contains(id), &work, now: now)
+        continue
+      }
+      if case .homeGap(let current) = modelsByID[id]?.content, current != gap { work.gapUpdates.append(gap) }
+    }
+    if !holds { endedGapLoads = [] }
+  }
+
+  /// Shown gap row `id`, whose gap is gone: it leaves at once when its load just ended (outside a momentum: the next
+  /// tick tries again), unless it is the last row, which shows its range loaded; else it waits like a late removal.
+  private func queueGone(
+    _ id: TimelineRowID, _ lower: Int64, waiting: Bool, _ work: inout HomeTickWork, now: Double
+  ) {
+    let ended = endedGapLoads.contains(lower)
+    if ended, !isLastRow(id) {
+      guard !(growthHold?.holdsStructure() ?? false) else { return }
+      work.gapRemovals.append(id)
+      work.filledGap = work.filledGap ?? id
+      return
+    }
+    if ended, case .homeGap(let current) = modelsByID[id]?.content, current.load != .loaded {
+      work.gapUpdates.append(HomeGap(range: current.range, load: .loaded))
+    }
+    if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
+  }
+
+  /// The gap rows of the first rows: they apply with them, in their order.
+  func insertFirstGapRows(_ work: HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    let gaps = visibleGaps()
+    for lower in work.gapInserts {
+      guard let gap = gaps[lower] else { continue }
+      insertGapRow(gap, at: landingIndex(HomeGapKeys.key(lower), from: 0), &builder)
+    }
+  }
+
+  /// No post or gap row follows row `id` (at most the row that closes the window).
+  private func isLastRow(_ id: TimelineRowID) -> Bool {
+    guard let index = indexByID[id] else { return false }
+    return rows[(index + 1)...].allSatisfy { $0.id == Self.gapRowID }
+  }
+
+  /// This tick's gap row removals and updates.
+  func applyGapRows(_ work: HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    for id in work.gapRemovals { removeRow(id, &builder) }
+    for gap in work.gapUpdates {
+      let id = HomeGap.rowID(lowerBound: gap.range.lowerBound)
+      guard let model = modelsByID[id] else { continue }
+      model.resolve(.homeGap(gap))
+      builder.updated.insert(id)
+    }
+  }
+}
+
+/// Where a gap row sorts among posts (`HomeOrder`, newest first): right after every post of its oldest second, so the
+/// posts of its range sit above it and older ones below.
+enum HomeGapKeys {
+  static let lastID: EventID = {
+    guard let id = EventID(hex: String(repeating: "f", count: 64)) else { preconditionFailure("the last event id") }
+    return id
+  }()
+
+  static func key(_ lowerBound: Int64) -> HomeOrder {
+    HomeOrder(createdAt: lowerBound, id: lastID)
+  }
+}
+
+/// What one tick of the home source applies.
+struct HomeTickWork {
+  var top: [EventID] = []
+  /// Posts a gap load brought, and the gap row it fills.
+  var fill: [EventID] = []
+  var filledGap: TimelineRowID?
+  var appended: [EventID] = []
+  var appendsGap = false
+  var resolved = Set<EventID>()
+  var removedAtOnce: [HomeLateChange] = []
+  /// Gap rows that apply with the first rows (nothing was shown yet), by lower bound.
+  var gapInserts: [Int64] = []
+  /// Gap rows whose load ended and whose gap the sync no longer reports.
+  var gapRemovals: [TimelineRowID] = []
+  /// Shown gap rows whose range or load changed.
+  var gapUpdates: [HomeGap] = []
+
+  var isEmpty: Bool {
+    top.isEmpty && fill.isEmpty && appended.isEmpty && !appendsGap && resolved.isEmpty && removedAtOnce.isEmpty
+      && gapInserts.isEmpty && gapRemovals.isEmpty && gapUpdates.isEmpty
+  }
+}

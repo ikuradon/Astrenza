@@ -46,6 +46,11 @@ final class HomeWorkloadSimulation {
   private let warmUpFrames: Int
   /// What applied on screen, for the coverage checks and the summary line.
   var tally = Tally()
+  /// The gap load the world runs (`HomeWorkloadSimulation+Gaps.swift`), and the gaps the source was last given.
+  var gapLoad: GapLoad?
+  var shownGaps: [ClosedRange<Int64>] = []
+  /// The range each tapped gap row asked to load.
+  var gapLoadRanges: [TimelineRowID: ClosedRange<Int64>] = [:]
 
   struct Tally: CustomStringConvertible {
     var frames = 0
@@ -68,13 +73,22 @@ final class HomeWorkloadSimulation {
     /// The relaunch restore: the restored post's distance from its saved offset, and the frames it stayed pinned.
     var restoreError: Double?
     var restorePinnedFrames = 0
+    /// Gap loads (UX-3): taps, loads that ended failed (tappable with a reason), gap rows a load closed, and where the
+    /// middle gap row was.
+    var gapLoads = 0
+    /// Posts gap loads brought.
+    var filled = 0
+    var gapFailures = 0
+    var gapRowsClosed = 0
+    var gapPositions: [String] = []
 
     var description: String {
       "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
         + "held top \(heldTop) in \(momentums) momentums, late waited \(lateWaited) (\(waitingFrames) frames), pill taps \(pillTaps), "
         + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
-        + "pinned \(restorePinnedFrames) frames"
+        + "pinned \(restorePinnedFrames) frames, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
+        + "at \(gapPositions.joined(separator: "/"))"
     }
   }
 
@@ -130,18 +144,19 @@ final class HomeWorkloadSimulation {
     // The waiting changes apply (a user action), then no row shows a post a stored deletion removed.
     frame(userAction: true) { source.showWaitingChanges() }
     frames(10)
-    let deleted = source.rowIDs.filter { $0 != HomeTimelineSource.gapRowID && source.post($0) == nil }
+    let deleted = source.rowIDs.filter { Self.isPostRow($0) && source.post($0) == nil }
     if !deleted.isEmpty {
       sim.record(.workloadMissing, "\(deleted.count) deleted posts still shown")
     }
     // Every post the materializer accepted and kept is shown, in its order: no live post was removed or lost.
-    let shown = source.rowIDs.filter { $0 != HomeTimelineSource.gapRowID }
+    let shown = source.rowIDs.filter(Self.isPostRow)
     let accepted = source.materializer.order.map { HomeTimelineSource.rowID($0.id) }
     if shown != accepted {
       sim.record(
         .workloadMissing,
         "\(accepted.count) accepted posts, \(shown.count) shown, \(Set(accepted).subtracting(shown).count) missing")
     }
+    gapExercises()
     jumpExercise()
     try relaunchExercise()
     for problem in world.violations {
@@ -163,9 +178,16 @@ final class HomeWorkloadSimulation {
       {
         source.receive(events, context: context)
       }
+      followGaps()
       before()
     }
     checkUnread()
+    checkGapPlacement()
+  }
+
+  /// A post's row: not the row that closes the window, nor a gap row.
+  static func isPostRow(_ id: TimelineRowID) -> Bool {
+    id != HomeTimelineSource.gapRowID && HomeGap.lowerBound(of: id) == nil
   }
 
   func frames(_ count: Int) {
@@ -287,8 +309,12 @@ final class HomeWorkloadSimulation {
     ].compactMap { $0 }
     if !problems.isEmpty { sim.record(.releaseNotOneBatch, problems.joined(separator: "; ")) }
   }
+}
 
-  private func count(_ batch: TimelineApplyBatch) {
+// MARK: Containers
+
+extension HomeWorkloadSimulation {
+  fileprivate func count(_ batch: TimelineApplyBatch) {
     let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
     tally.late += late
     tally.removed += batch.removedIDs.count
@@ -296,10 +322,11 @@ final class HomeWorkloadSimulation {
     // Appended: below every row the batch kept (not the gap row); the first batch fills an empty list.
     let inserted = Set(batch.insertedIDs)
     let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
-    let appended =
-      batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter { $0 != HomeTimelineSource.gapRowID }.count
+    let appended = batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter(Self.isPostRow).count
+    let filled = batch.filledGap == nil ? 0 : batch.insertedIDs.filter(Self.isPostRow).count
     tally.appended += appended
-    tally.top += batch.insertedIDs.filter { $0 != HomeTimelineSource.gapRowID }.count - late - appended
+    tally.filled += filled
+    tally.top += batch.insertedIDs.filter(Self.isPostRow).count - late - appended - filled
   }
 
   /// The line the test prints per seed (compared between runs like the synthetic workload's lines).
@@ -308,20 +335,19 @@ final class HomeWorkloadSimulation {
     return "home workload seed \(seed): \(tally), max deviation \(ContainerSimulation.format(deviation)) pt, "
       + "violations \(violations.count)"
   }
-}
 
-// MARK: Containers
-
-extension HomeWorkloadSimulation {
   /// The checks the home source needs, and the tally's observer.
   fileprivate func configure() {
     let home = source
     sim.isLateInsert = { [unowned home] in home.lateInsertedIDs.contains($0) }
     sim.isLateRemoval = { _ in true }
     sim.judgesLateInsertsByPosition = true
+    sim.isAskedChange = { [weak self] batch, id in self?.isGapLoadChange(batch, id) ?? false }
     sim.allowsAppendsWhileDecelerating = true
     sim.checksUndeclaredHeightChanges = true
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
+    home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
+    shownGaps = []
   }
 
   /// Relaunch (the relaunch exercise): a new source given the first page `first` read from the same store, with its
@@ -333,6 +359,7 @@ extension HomeWorkloadSimulation {
     sim.tearDown()
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)-relaunch", mutant: homeMutant)
+    home.showGaps(world.gaps)
     home.start(first.page.events, context: first.page.context, cut: first.page.cut)
     if let restore = first.restore { home.restore(restore) }
     source = home

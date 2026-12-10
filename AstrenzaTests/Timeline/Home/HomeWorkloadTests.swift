@@ -6,7 +6,8 @@ import Testing
 /// materializer, with top inserts, late inserts, deletions and profile resolves while the list is read, dragged and
 /// flung. The anchored post stays within 1 pt, nothing moves rows during a momentum except an append below the last
 /// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, and no
-/// resolve changes a row's height.
+/// resolve changes a row's height. Gap rows load at every position (UX-3), and a relaunch restores the reading
+/// position (UX-2).
 @MainActor
 @Suite(.serialized)
 struct HomeWorkloadTests {
@@ -26,6 +27,12 @@ struct HomeWorkloadTests {
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
       #expect(
         tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
+      // UX-3: the middle gap's load brought posts, the bottom gap's load relay A's drop stalled came back tappable
+      // with a reason, and the load after it closed the gap.
+      #expect(
+        tally.gapLoads == 3 && tally.filled > 0 && tally.gapFailures == 1 && tally.gapRowsClosed == 1,
+        "seed \(seed): \(tally)")
+      totals.gapPositions += tally.gapPositions
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
       totals.lateWaited += tally.lateWaited
@@ -36,6 +43,10 @@ struct HomeWorkloadTests {
     #expect(totals.heldTop > 0, "no top insert was held during a momentum")
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
+    // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row.
+    #expect(
+      Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
+      "gap loads at \(totals.gapPositions)")
   }
 
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in
@@ -80,6 +91,7 @@ struct HomeWorkloadTests {
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
     MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
     MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
+    MutantCase(home: .fillBelowGap, expected: .gapMisplaced),
   ])
   func aMutantFailsTheWorkload(_ mutantCase: MutantCase) throws {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)

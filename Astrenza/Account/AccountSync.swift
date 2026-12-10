@@ -11,6 +11,9 @@ protocol AccountSync: AnyObject, Sendable {
   func startHome() async
   /// Pull-to-refresh: resumes and returns once that resume has ended.
   func refresh() async
+  /// A gap row's load (UX-3): pages the range and returns once that fill has ended, with how it ended; like
+  /// `refresh()`, an empty batch in `storedEvents()` marks the end of what it stored before it returns.
+  func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page). An empty

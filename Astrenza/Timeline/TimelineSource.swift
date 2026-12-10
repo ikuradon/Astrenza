@@ -13,6 +13,8 @@ enum TimelineRowContent: Sendable {
   case synthetic(SyntheticEvent)
   /// A post of the home timeline (a note, a note with media, or a repost), with what is stored about it now.
   case post(HomePost)
+  /// A gap row of the home timeline, which loads its range when tapped (UX-3); a fixed height whatever its state.
+  case homeGap(HomeGap)
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
@@ -100,6 +102,8 @@ protocol TimelineSource: AnyObject {
   var showsWaitingRequested: Bool { get }
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
+  /// The user tapped the gap row `id`: a real source loads its range (UX-3); the synthetic one has no such tap.
+  func loadGap(_ id: TimelineRowID)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
   /// control keeps spinning until it ended and what waited when the user pulled is shown. A change that arrives
   /// meanwhile and waits under rule R11 does not keep it spinning; it stays counted in the pill.
@@ -109,4 +113,5 @@ protocol TimelineSource: AnyObject {
 extension TimelineSource {
   var unreadCount: Int { 0 }
   func jumpToNewest() {}
+  func loadGap(_ id: TimelineRowID) {}
 }

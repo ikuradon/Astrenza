@@ -157,6 +157,12 @@
       for subscriber in storedSubscribers { subscriber.yield([]) }
     }
 
+    /// The fixture has no relays to fill a gap from: the fill ends at once, with nothing stored.
+    func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
+      for subscriber in storedSubscribers { subscriber.yield([]) }
+      return GapFillResult(stops: [], gaps: state.gaps)
+    }
+
     private func stored(_ posts: [Event]) {
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }

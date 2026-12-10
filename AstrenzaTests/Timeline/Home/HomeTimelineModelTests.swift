@@ -165,6 +165,40 @@ struct HomeTimelineModelTests {
     await eventually { !source.isRefreshing }
   }
 
+  /// UX-3: the gaps the sync knows show with the first page; a gap row's tap runs the sync's gap fill, and the row is
+  /// tappable again once the fill (and what it stored) ended; a gap the sync no longer reports leaves.
+  @Test func aGapRowsTapRunsTheSyncsGapFill() async throws {
+    backend.timelineStore = RecordingStore([note(alice, 1_000), note(bob, 100)])
+    let (session, sync) = try await homeSession()
+    await sync.publish { $0.gaps = [200...900] }
+    let model = HomeTimelineModel(session: session)
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    let gap = HomeGap.rowID(lowerBound: 200)
+    let load = { () -> HomeGap.Load? in
+      guard case .homeGap(let shown) = source.row(gap)?.content else { return nil }
+      return shown.load
+    }
+    #expect(
+      ids(source) == [
+        HomeTimelineSource.rowID(note(alice, 1_000).id), gap, HomeTimelineSource.rowID(note(bob, 100).id),
+      ])
+    source.loadGap(gap)
+    source.tick(now: 2)
+    #expect(load() == .loading)
+    await eventually { await sync.count("fillGap") == 1 }
+    await eventually {
+      source.tick(now: 3)
+      return load() == .idle
+    }
+    await sync.publish { $0.gaps = [] }
+    await eventually {
+      source.tick(now: 4)
+      return source.index(of: gap) == nil
+    }
+  }
+
   /// A refresh whose posts come in two batches, newer first (two relays answer apart): the older post lands between
   /// the newer one and the shown top, a late insert that waits on screen (R11). The refresh ends only once both
   /// batches reached the source, though the last one's context read ends after the sync's refresh returned, and it

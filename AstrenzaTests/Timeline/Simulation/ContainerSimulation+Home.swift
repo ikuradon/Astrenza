@@ -5,11 +5,16 @@ import UIKit
 
 /// Checks the home workload adds (decision 0002, M2b-6b).
 extension ContainerSimulation {
-  /// The batch only appends rows below every row it kept, and removes none: an older page below the last row.
+  /// The batch only appends rows below every row it kept, and removes none: an older page below the last row. A home
+  /// gap row at the bottom (UX-3) does not count as kept: older posts land above it, and only it moves down.
   static func onlyAppends(_ batch: TimelineApplyBatch) -> Bool {
     guard batch.removedIDs.isEmpty else { return false }
     let inserted = Set(batch.insertedIDs)
-    guard let lastKept = batch.rowIDs.lastIndex(where: { !inserted.contains($0) }) else { return true }
+    guard
+      let lastKept = batch.rowIDs.lastIndex(where: {
+        !inserted.contains($0) && HomeGap.lowerBound(of: $0) == nil && $0 != HomeTimelineSource.gapRowID
+      })
+    else { return true }
     return batch.rowIDs.prefix(lastKept + 1).allSatisfy { !inserted.contains($0) }
   }
 
@@ -30,6 +35,15 @@ extension ContainerSimulation {
     }
     guard let above = rowsBefore.ids[..<index].last(where: { !removed.contains($0) }) else { return nil }
     return (above, 0)
+  }
+
+  /// When a batch of this frame loads gap row `id` and that row is the anchor, the row right above it before the frame
+  /// and its height: it keeps its place (decision 0002, "Gap load").
+  func rowAboveFilledGap(_ id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, height: Double)? {
+    guard frameBatches.contains(where: { $0.filledGap == id }), rowsBefore.heights.count == rowsBefore.ids.count,
+      let index = rowsBefore.ids.firstIndex(of: id), index > 0
+    else { return nil }
+    return (rowsBefore.ids[index - 1], Double(rowsBefore.heights[index - 1]))
   }
 
   /// No measured row changed height in this frame unless one of its batches announced it for that row.

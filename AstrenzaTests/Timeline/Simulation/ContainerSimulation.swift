@@ -16,49 +16,6 @@ final class ScriptedMomentum: TimelineMomentumSource {
   func stopDecelerating() { isDecelerating = false }
 }
 
-/// A broken rule in one simulated frame.
-struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
-  enum Kind: String, Sendable {
-    /// The anchored row moved more than 1 pt from its expected position.
-    case anchorMoved
-    /// A static phase lost its anchored row.
-    case anchorLost
-    /// A cell on screen is not at its row's layout frame (stale attributes in UIKit).
-    case cellOffLayout
-    /// A measured row's laid-out height changed while the list decelerated.
-    case heightChangedWhileDecelerating
-    /// Rows were inserted or removed (top insert, gap load) while the list decelerated.
-    case structureChangedWhileDecelerating
-    /// Held growth was not applied in one batch at the end of the momentum.
-    case releaseNotOneBatch
-    /// The restored row did not land at its saved offset.
-    case restoreMissed
-    /// The simulation could not set up a scripted workload (no target row): the run proves nothing.
-    case workloadMissing
-    /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
-    /// action (a tap on the pill or pull-to-refresh).
-    case lateChangeOnScreen
-    /// A late change of the scenario's late exercise did not end as rule R11 requires: one off screen did not
-    /// apply in the frame it arrived, or one on screen did not wait to the end of its phase.
-    case lateChangeMisjudged
-    /// A measured row's laid-out height changed in a frame whose batches announced no height change for it (a
-    /// resolve that broke the layout policy, corrected later; the home workload checks it).
-    case undeclaredHeightChange
-    /// The unread count or "N new" broke the count rules (UX-2): more new than unread posts, or a post at or below the
-    /// reading position still unread (the home workload checks it).
-    case unreadMiscounted
-    /// The unread badge's tap did not show the newest post at the top, with nothing unread (the home workload).
-    case jumpMissed
-  }
-
-  let frame: Int
-  let phase: String
-  let kind: Kind
-  let detail: String
-
-  var description: String { "frame \(frame) [\(phase)] \(kind.rawValue): \(detail)" }
-}
-
 /// The real collection container (`CollectionTimelineController` with its stack layout, height cache and
 /// SwiftUI cells measured through the real path) in a window, stepped frame by frame with a test clock:
 /// no display link, no timers, no sleeping. Every frame sets an explicit time, applies the user's scroll for
@@ -94,6 +51,8 @@ final class ContainerSimulation {
   private(set) var maxDeviation: [String: Double] = [:]
   /// Frames in which a batch removed the anchored row and another row took over (decision 0002, "Removed anchor").
   private(set) var anchorRemovals = 0
+  /// Frames in which a gap load kept the row above its anchored gap row in place.
+  var gapAnchorHolds = 0
   /// Batches applied in the current frame.
   private(set) var frameBatches: [TimelineApplyBatch] = []
   /// The anchored row, its window top when pinned, and the content motion expected since then.
@@ -111,6 +70,9 @@ final class ContainerSimulation {
   var isLateRemoval: (TimelineRowID) -> Bool = { !$0.rawValue.hasPrefix("gap") }
   /// Also judge as a late insert every row a batch inserted between rows it kept, whatever the source calls it.
   var judgesLateInsertsByPosition = false
+  /// A row a batch inserted or removed because the user asked for it, so it may apply on screen: what a tapped gap
+  /// row's load brought, and the row itself when the load closed its gap.
+  var isAskedChange: (TimelineApplyBatch, TimelineRowID) -> Bool = { _, _ in false }
   /// An older page appended below the last row may apply during a momentum (decision 0002 "Hold": not held).
   var allowsAppendsWhileDecelerating = false
   /// Checks `undeclaredHeightChange` in every frame.
@@ -312,7 +274,11 @@ final class ContainerSimulation {
       repin()
       return
     }
-    if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
+    if let above = rowAboveFilledGap(current.id, rowsBefore: rowsBefore) {
+      // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
+      gapAnchorHolds += 1
+      current = Pin(id: above.id, minY: current.minY + current.expected - above.height, expected: 0)
+    } else if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
       // The container puts the survivor (below, else above) where the removed row was.
       anchorRemovals += 1
       current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)

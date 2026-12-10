@@ -16,6 +16,8 @@ enum TimelineLayoutPolicy {
   static let quoteCardHeight: CGFloat = 112
   static let actionBarHeight: CGFloat = 28
   static let gapRowHeight: CGFloat = 48
+  /// A home gap row (UX-3): its range line and a line reserved for why its last load failed.
+  static let homeGapRowHeight: CGFloat = 52
   /// Lines of a long text body before "show more".
   static let collapsedLineLimit = 6
   /// Lines of a home post's text (decision 0002, M2b-6b layout policy): measured once, at first layout, and never

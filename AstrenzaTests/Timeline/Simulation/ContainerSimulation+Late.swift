@@ -13,6 +13,7 @@ extension ContainerSimulation {
     for batch in frameBatches {
       var late = Set(batch.insertedIDs.filter(isLateInsert))
       if judgesLateInsertsByPosition { late.formUnion(Self.insertedBetweenKeptRows(batch)) }
+      late = late.filter { !isAskedChange(batch, $0) }
       for (index, id) in batch.rowIDs.enumerated() where late.contains(id) {
         guard index > 0 else {
           // Above the first row: the content's top.
@@ -32,7 +33,7 @@ extension ContainerSimulation {
   }
 
   private func lateRemovalsOnScreen(_ batch: TimelineApplyBatch, _ geometry: LayoutSnapshot) -> [String] {
-    batch.removedIDs.filter(isLateRemoval).compactMap { id in
+    batch.removedIDs.filter { isLateRemoval($0) && !isAskedChange(batch, $0) }.compactMap { id in
       guard let frame = geometry.frame(of: id), frame.maxY > geometry.bounds.minY, frame.minY < geometry.bounds.maxY
       else { return nil }
       return "removal of \(id.rawValue) at \(Self.format(Double(frame.minY - geometry.bounds.minY)))"

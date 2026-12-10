@@ -70,6 +70,7 @@ struct CollectionRowContent: View {
   let row: TimelineRowModel
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
+  var gapAction = TimelineGapAction.none
 
   var body: some View {
     TimelineRowView(row: row)
@@ -77,11 +78,12 @@ struct CollectionRowContent: View {
       .overlay(alignment: .bottom) { Divider() }
       .environment(\.dynamicTypeSize, dynamicTypeSize)
       .environment(\.timelineRowActivation, activation)
+      .environment(\.timelineGapAction, gapAction)
   }
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -109,12 +111,15 @@ enum CollectionTimelineMutant: String, Sendable {
   /// When a batch removes the anchored row, the next surviving row below keeps its own position (the rule before
   /// decision 0002 "Removed anchor") instead of taking the removed row's place.
   case survivorStays
+  /// A gap load keeps the gap row in place when it is the anchor (the usual rule) instead of the row above it: the post
+  /// partly shown above the gap moves up by what the load inserts.
+  case gapRowHeld
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays: nil
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld: nil
     }
   }
 

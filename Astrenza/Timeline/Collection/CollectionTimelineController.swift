@@ -215,9 +215,12 @@ final class CollectionTimelineController: UIViewController {
       return
     }
     cell.contentConfiguration = UIHostingConfiguration {
-      CollectionRowContent(row: row, dynamicTypeSize: dynamicTypeSize, activation: activation)
-        // The cell is exactly the measured height; keep the row at its top in any case.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      CollectionRowContent(
+        row: row, dynamicTypeSize: dynamicTypeSize, activation: activation,
+        gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id) }
+      )
+      // The cell is exactly the measured height; keep the row at its top in any case.
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
     .margins(.all, 0)
     .minSize(width: 0, height: 0)

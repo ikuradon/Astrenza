@@ -34,6 +34,13 @@ actor FakeSync: AccountSync {
     store([])
   }
 
+  /// As the sync's: the fill ends at once, with the gaps it holds, after marking the end of what it stored.
+  func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
+    calls.append("fillGap")
+    store([])
+    return GapFillResult(stops: [], gaps: state.gaps)
+  }
+
   func finishRefresh() {
     for waiter in heldRefreshes { waiter.resume() }
     heldRefreshes = []

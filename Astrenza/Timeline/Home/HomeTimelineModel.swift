@@ -1,6 +1,9 @@
 import Foundation
 import NostrKit
 import Observation
+import RelayCore
+import Sync
+import SyncCore
 
 /// The Home tab's timeline for the session's home sync (decision 0002, M2b-6b): `run()` builds a `HomeTimelineSource`
 /// for the sync running now, feeds it the first page and then every batch the store inserts, with the context
@@ -43,20 +46,26 @@ final class HomeTimelineModel {
     let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
     let (page, restore) = await firstPage(feed)
     guard !Task.isCancelled else { return }
-    let source = HomeTimelineSource(authors: Set(inputs.authors))
-    // A pull refreshes the sync this feed lists, and waits for its mark in this feed.
     let marks = HomeFeedMarks()
-    source.refreshAction = { [sync = inputs.sync] in
-      let read = marks.read
-      await sync.refresh()
-      await marks.wait(pastMark: read)
+    let source = Self.source(inputs, marks: marks)
+    // The gaps the sync knows now show with the first page.
+    for await state in await inputs.sync.states() {
+      source.showGaps(state.gaps)
+      break
     }
     source.start(page.events, context: page.context, cut: page.cut)
     if let restore { source.restore(restore) }
     self.source = source
     self.feed = feed
     if visible { source.start() }
-    defer { marks.end() }
+    // The gap rows follow the sync's gaps.
+    let gaps = Task { [sync = inputs.sync, weak source] in
+      for await state in await sync.states() { source?.showGaps(state.gaps) }
+    }
+    defer {
+      marks.end()
+      gaps.cancel()
+    }
     for await batch in inputs.events {
       if batch.isEmpty {
         marks.markRead()
@@ -72,6 +81,26 @@ final class HomeTimelineModel {
       source.receive(batch, context: context)
     }
     source.stop()
+  }
+
+  /// The source of a run: a pull refreshes the sync this feed lists and waits for its mark in this feed; a gap row's
+  /// load runs the sync's fill, and the batches it stored reach the source before the load ends.
+  private static func source(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
+    let source = HomeTimelineSource(authors: Set(inputs.authors))
+    source.refreshAction = { [sync = inputs.sync] in
+      let read = marks.read
+      await sync.refresh()
+      await marks.wait(pastMark: read)
+    }
+    source.gapLoadRequested = { [sync = inputs.sync, weak source] id, range in
+      Task {
+        let read = marks.read
+        let result = await sync.fillGap(range)
+        await marks.wait(pastMark: read)
+        source?.gapLoadEnded(id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps)
+      }
+    }
+    return source
   }
 
   /// The first page with the saved reading position to restore; a page that cannot be read is empty.
@@ -100,6 +129,23 @@ final class HomeTimelineModel {
   func savePosition() {
     guard let feed, let position = source?.savedPosition else { return }
     Task { await feed.save(position) }
+  }
+}
+
+/// Why a gap row's load failed, in a few words (UX-3).
+enum HomeGapReason {
+  static func text(_ stop: RangeStop) -> String {
+    switch stop {
+    case .paused(.networkPathDown): String(localized: "No connection")
+    case .paused(.background): String(localized: "Paused in the background")
+    case .stalled(.unreachable): String(localized: "A relay could not be reached")
+    case .stalled(.silent), .timeLimit: String(localized: "A relay did not answer in time")
+    case .stalled(.auth): String(localized: "A relay asks to sign in")
+    case .stalled(.refused), .cannotServe: String(localized: "A relay refused to send them")
+    case .stalled(.saturatedSecond): String(localized: "Too many posts at one time to load")
+    case .stalled(.relayHasMore), .stalled(.pageBudget), .stalled(.limitsChanged), .replanned:
+      String(localized: "Could not load all of them")
+    }
   }
 }
 
