@@ -106,6 +106,8 @@ final class AccountScreensUITests: XCTestCase {
         let elements = app.descendants(matching: .any).matching(identifier: card.id)
         XCTAssertTrue(elements.firstMatch.waitForExistence(timeout: 10), name)
         scroll(app, to: elements.firstMatch)
+        // On a short screen the card can be hittable while part of it is still below the fold.
+        for _ in 0..<5 where !app.windows.firstMatch.frame.contains(elements.firstMatch.frame) { app.swipeUp() }
         attach(app, "entry-\(name)")
         XCTAssertEqual(elements.count, 1, name)
         let element = elements.firstMatch
@@ -116,13 +118,15 @@ final class AccountScreensUITests: XCTestCase {
 
         let lines = Self.inkLines(in: element.screenshot().image, pointWidth: element.frame.width)
         let middle = element.frame.width / 2
-        // The spinner or icon on top, then the text: one line, or more where it wraps.
-        XCTAssertGreaterThanOrEqual(lines.count, size == "default" ? 2 : 3, "\(name): \(lines)")
+        // The spinner or icon on top, then the text: one line, or more where it wraps. At the accessibility size the
+        // text wraps on a phone; a card as wide as an iPad's may hold it on one line.
+        let wraps = size != "default" && element.frame.width < 500
+        XCTAssertGreaterThanOrEqual(lines.count, wraps ? 3 : 2, "\(name): \(lines)")
         XCTAssertLessThan(lines.first?.width ?? .infinity, 60, "\(name): the spinner or icon comes first: \(lines)")
         for line in lines {
           XCTAssertEqual(line.midX, middle, accuracy: 6, "\(name): every line is centered: \(lines)")
         }
-        if size != "default" {
+        if wraps {
           // The check above has teeth only when a line of the text is clearly shorter than the longest.
           let widths = lines.dropFirst().map(\.width)
           XCTAssertGreaterThan((widths.max() ?? 0) - (widths.min() ?? 0), 40, "\(name): \(lines)")
