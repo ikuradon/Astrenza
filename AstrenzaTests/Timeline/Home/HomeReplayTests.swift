@@ -44,12 +44,14 @@ struct HomeReplayTests {
   }
 
   /// Writes `trace` where the replay reads the seed's trace, and opens it as the replay does.
-  static func open(_ trace: HomeReplayTrace, seed: UInt64) throws -> HomeReplayFeed.Opened {
+  static func open(
+    _ trace: HomeReplayTrace, seed: UInt64, byteBudget: Int = HomeReplayFeed.maximumTraceBytes
+  ) throws -> HomeReplayFeed.Opened {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("home-replay-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     try JSONEncoder().encode(trace).write(to: directory.appendingPathComponent(HomeReplayTrace.fileName(seed: seed)))
-    return HomeReplayFeed.open(seed: seed, directory: directory.path)
+    return HomeReplayFeed.open(seed: seed, directory: directory.path, byteBudget: byteBudget)
   }
 
   @Test(arguments: seeds)
@@ -207,6 +209,23 @@ struct HomeReplayTests {
       Issue.record("the recorded trace did not open")
       return
     }
+  }
+
+  /// A trace file larger than the byte budget is the seed's set-up problem, found before the file is decoded: the same
+  /// file opens with a budget of its size and fails with one byte less. The recorded traces are far below the budget.
+  @Test func aTraceFileOverTheByteBudgetIsAProblem() throws {
+    let recorded = HomeReplayTrace.record(seed: 1)
+    let size = try JSONEncoder().encode(recorded).count
+    #expect(size * 8 < HomeReplayFeed.maximumTraceBytes, "seed 1's trace is \(size) bytes")
+    guard case .feed = try Self.open(recorded, seed: 1, byteBudget: size) else {
+      Issue.record("the trace did not open with a budget of its size")
+      return
+    }
+    guard case .problem(let problem) = try Self.open(recorded, seed: 1, byteBudget: size - 1) else {
+      Issue.record("the trace opened with a budget below its size")
+      return
+    }
+    #expect(problem == "the trace for seed 1 is larger than \(size - 1) bytes")
   }
 
   /// The replay's clock saturates, so no time it is given traps it; within a trace's bounds it is the plain

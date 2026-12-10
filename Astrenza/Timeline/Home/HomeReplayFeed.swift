@@ -112,22 +112,39 @@
       case problem(String)
     }
 
-    /// Reads the seed's trace from `directory` and opens its feed. A file that cannot be read or decoded, a trace of
+    /// Reads the seed's trace from `directory` and opens its feed. A file larger than `byteBudget` (checked before it is
+    /// decoded), a file that cannot be read or decoded, a trace of
     /// another seed, times or gaps out of bounds (`HomeReplayTrace.checkTimes()`, `checkGaps()`), a gap load's event
     /// outside its gap, and an event that does not parse or verify are each a problem, never a trap. Every event is
     /// verified here, the scheduled batches' and the gap loads' included, and the whole trace is inserted once in the
     /// order playback stores it, so an unverified trace, or one with an event playback would not insert, fails at
     /// set-up, before any phase runs.
-    nonisolated static func open(seed: UInt64, directory: String) -> Opened {
+    nonisolated static func open(seed: UInt64, directory: String, byteBudget: Int = maximumTraceBytes) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
       do {
-        let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: Data(contentsOf: url))
+        guard let data = try read(url, byteBudget: byteBudget) else {
+          return .problem("the trace for seed \(seed) is larger than \(byteBudget) bytes")
+        }
+        let trace = try JSONDecoder().decode(HomeReplayTrace.self, from: data)
         guard trace.seed == seed else { return .problem("the trace for seed \(seed) holds seed \(trace.seed)") }
         return .feed(try HomeReplayFeed(trace.decoded()))
       } catch {
         return .problem("the trace for seed \(seed) could not be read: \(error)")
       }
+    }
+
+    /// The largest trace file the replay reads (32 MiB): far above what the recorder writes (well under 2 MB a seed),
+    /// and small enough that decoding it stays bounded. A larger file is the seed's set-up problem.
+    static let maximumTraceBytes = 32 * 1024 * 1024
+
+    /// The file's bytes, read only up to one byte past `byteBudget`: `nil` when the file is larger, before anything of
+    /// it is decoded.
+    private nonisolated static func read(_ url: URL, byteBudget: Int) throws -> Data? {
+      let handle = try FileHandle(forReadingFrom: url)
+      defer { try? handle.close() }
+      let data = try handle.read(upToCount: byteBudget + 1) ?? Data()
+      return data.count > byteBudget ? nil : data
     }
 
     init(_ trace: HomeReplayTrace.Decoded) throws(HomeReplayStore.Failure) {
