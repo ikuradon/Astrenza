@@ -124,8 +124,9 @@ var targets: [Target] = [
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
     .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
     // The debug timeline harness: the world loop (fake relays, sessions, the sync machine, an in-memory store) and the
-    // throwaway-key signer, for the real-data timeline workload in the app's unit test simulation. Only the unit test
-    // bundle (`AstrenzaTests`) links it; the app target does not, so it is no Release link input. As a second layer,
+    // throwaway-key signer, for the real-data timeline workload in the app's unit test simulation, and the recorder of
+    // the replay traces the UI test runner writes for the app's debug replay mode. Only the test bundles (`AstrenzaTests`
+    // and `AstrenzaUITests`) link it; the app target does not, so it is no Release link input. As a second layer,
     // the code-bearing declarations of its modules compile only under `DEBUG`; this wrapper still re-exports the
     // modules in Release, with nothing of them linked into the app. CI runs `make check-release-symbols`, which
     // searches the Release app bundle and the app's link file lists for the four module names and fails closed when it
@@ -134,6 +135,7 @@ var targets: [Target] = [
       name: "DebugTimelineWorld",
       dependencies: [
         "RelayWorld", "FakeRelay", "NostrTestSupport", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "SyncCore",
+        "HomeTimeline",
       ]),
     .testTarget(
       name: "DebugTimelineWorldTests",
