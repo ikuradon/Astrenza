@@ -292,6 +292,61 @@ struct HomeMaterializerTests {
   }
 }
 
+/// Context (the stored deletions, profiles and repost targets read for a page or a batch) is never a post (review N1):
+/// a repost's target by a followed author can be far older than the window.
+struct HomeMaterializerContextTests {
+  /// Scenario 1: a cut first page holds Alice's repost of Bob's old note (Bob is followed). The note comes as context:
+  /// it shows in the card and is no row of its own above the gap row.
+  @Test func aRepostTargetInTheContextOfACutPageIsNoRow() {
+    var home = materializer()
+    let old = note(bob, 10, "old note")
+    let page = [note(alice, 1_001), note(alice, 1_000), repost(alice, 900, of: old)]
+    let rows = home.start(page, context: [old], cut: true)
+    #expect(rows == page.map { HomeRow.post($0.id) } + [.gap])
+    #expect(home.post(old.id) == nil)
+    #expect(card(home, page[2])?.text == "old note")
+    // The window stays closed below the page: a post between the page and the old note is left out.
+    #expect(home.ingest([note(bob, 500)]).isEmpty)
+  }
+
+  /// Scenario 2: rows 300 and 200, then Alice reposts Bob's old note, which the store already held (context). The
+  /// older bound stays at 200, so the older page that comes next is appended, not held back as late inserts.
+  @Test func aRepostTargetInTheContextOfABatchKeepsTheOlderBound() {
+    var home = materializer()
+    _ = home.start([note(alice, 300), note(bob, 200)], cut: false)
+    let old = note(bob, 10, "old note")
+    let shared = repost(alice, 400, of: old)
+    let update = home.ingest([shared], context: [old])
+    #expect(update.top == [shared.id])
+    #expect(update.late.isEmpty && update.appended.isEmpty)
+    #expect(card(home, shared)?.text == "old note")
+    #expect(home.order.map(\.createdAt) == [400, 300, 200])
+    let older = [note(alice, 150), note(bob, 100)]
+    let next = home.ingest(older)
+    #expect(next.appended == older.map(\.id))
+    #expect(next.late.isEmpty)
+  }
+
+  /// Context deletions and profiles apply as in a batch; a context note nobody reposts is ignored.
+  @Test func contextAppliesDeletionsAndProfilesButNeverPosts() {
+    var home = materializer()
+    let shown = note(alice, 300)
+    _ = home.start([shown], cut: false)
+    let unrelated = note(bob, 250)
+    let update = home.ingest(
+      [], context: [deletion(alice, 400, of: [shown.id]), profile(alice, 5, name: "Alice"), unrelated])
+    #expect(update.removed == [shown.id])
+    #expect(home.profile(alice.publicKey)?.name == "Alice")
+    #expect(home.post(unrelated.id) == nil)
+    #expect(home.order.isEmpty)
+  }
+
+  private func card(_ home: HomeMaterializer, _ repost: Event) -> HomeRepostedNote? {
+    guard case .repost(_, _, let note)? = home.post(repost.id)?.body else { return nil }
+    return note
+  }
+}
+
 struct HomePostTests {
   @Test func mediaBoxesComeFromImetaDimElseAFixedAspect() throws {
     let event = alice.sign(

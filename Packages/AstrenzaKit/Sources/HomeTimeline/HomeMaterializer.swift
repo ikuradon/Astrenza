@@ -33,8 +33,8 @@ public struct HomeUpdate: Hashable, Sendable {
 }
 
 /// Turns stored events into the home timeline's rows (decision 0002, M2b-6b): notes and reposts (kinds 1 and 6) of the
-/// home authors, newest first in a stable order (`HomeOrder`). Pure: the caller reads the store and feeds what the
-/// sync stored.
+/// home authors, newest first in a stable order (`HomeOrder`). Pure: the caller feeds what the sync stored, and apart
+/// from it the context it read from the store for those posts.
 ///
 /// - A post newer than every accepted post is a top insert; one between accepted posts is a late insert; one older
 ///   than every accepted post is appended while the window is open (it closes with a gap row at `rowCap` rows, or at
@@ -89,24 +89,30 @@ public struct HomeMaterializer: Sendable {
   /// The profile known for `author`.
   public func profile(_ author: PublicKey) -> HomeProfile? { profiles[author]?.profile }
 
-  /// The first page: `events` holds the stored page (newest first, as the store lists it), the stored deletions and
-  /// profiles of its authors, and stored repost targets. `cut`: the page reached its limit, so older posts exist in the
-  /// store and the window closes below it. Returns the rows in order.
-  public mutating func start(_ events: [Event], cut: Bool) -> [HomeRow] {
-    let update = ingest(events)
+  /// The first page: `page` holds the stored page (newest first, as the store lists it) and `context` what showing it
+  /// needs from the store (`ingest(_:context:)`). `cut`: the page reached its limit, so older posts exist in the store
+  /// and the window closes below it. Returns the rows in order.
+  public mutating func start(_ page: [Event], context: [Event] = [], cut: Bool) -> [HomeRow] {
+    let update = ingest(page, context: context)
     if cut { closed = true }
     let rows = (update.top + update.late + update.appended).sorted { order(of: $0) < order(of: $1) }
     return rows.map(HomeRow.post) + (closed ? [.gap] : [])
   }
 
-  /// Stored events (any kinds; others are ignored), in any order. Deletions apply first, then profiles, then posts.
-  public mutating func ingest(_ events: [Event]) -> HomeUpdate {
+  /// `events`: what the store inserted (any kinds, in any order; others are ignored); its notes and reposts of the home
+  /// authors are posts. `context`: what the store already held for showing them, read alongside (stored deletions,
+  /// profiles and repost targets). Context is applied as deletions, profiles and repost cards only, never as a post: a
+  /// repost's target by a home author can be far older than the window, and shown as a row of its own it would sit
+  /// out of place and move the window's older bound, so later older pages would wait as late inserts. Deletions apply
+  /// first, then profiles, then repost targets, then posts.
+  public mutating func ingest(_ events: [Event], context: [Event] = []) -> HomeUpdate {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
-    for event in events where event.kind == 5 { applyDeletion(event, &update, &resolved) }
-    for event in events where event.kind == 0 { applyProfile(event, &resolved) }
+    let all = context.isEmpty ? events : context + events
+    for event in all where event.kind == 5 { applyDeletion(event, &update, &resolved) }
+    for event in all where event.kind == 0 { applyProfile(event, &resolved) }
     let wanted = Set(events.lazy.filter { $0.kind == 6 }.compactMap { Repost(event: $0)?.target?.id })
-    for event in events where event.kind == 1 && (wanted.contains(event.id) || waitingTargets[event.id] != nil) {
+    for event in all where event.kind == 1 && (wanted.contains(event.id) || waitingTargets[event.id] != nil) {
       applyTarget(event, &resolved)
     }
     let bounds = classificationBounds()

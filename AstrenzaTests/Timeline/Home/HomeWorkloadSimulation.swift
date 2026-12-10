@@ -62,7 +62,7 @@ final class HomeWorkloadSimulation {
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
     let first = try HomeStoreReads.firstPage(world.store, authors: HomeWorld.follows)
-    home.start(first.events, cut: first.cut)
+    home.start(first.events, context: first.context, cut: first.cut)
     source = home
     world.start()
     sim = ContainerSimulation(home: home, seed: seed, mutant: mutant)
@@ -132,10 +132,10 @@ final class HomeWorkloadSimulation {
       worldTime += Self.worldStep
       let events = world.advance(to: worldTime)
       if !events.isEmpty,
-        let feed = try? HomeStoreReads.feed(
-          events, in: world.store, hasProfile: { source.materializer.profile($0) != nil })
+        let context = try? HomeStoreReads.context(
+          for: events, in: world.store, hasProfile: { source.materializer.profile($0) != nil })
       {
-        source.receive(feed)
+        source.receive(events, context: context)
       }
       before()
     }

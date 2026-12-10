@@ -65,11 +65,12 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Feed
 
-  /// The first page from the store (the page, and the stored deletions, profiles and repost targets it needs). `cut`:
-  /// the page reached its limit. Its rows apply in the next tick, appended to the empty list.
-  func start(_ events: [Event], cut: Bool) {
+  /// The first page from the store (`HomeStoreReads.firstPage`): its posts, and apart from them the stored deletions,
+  /// profiles and repost targets they need (never shown as posts). `cut`: the page reached its limit. Its rows apply
+  /// in the next tick, appended to the empty list.
+  func start(_ events: [Event], context: [Event] = [], cut: Bool) {
     var update = HomeUpdate()
-    update.appended = materializer.start(events, cut: cut).compactMap {
+    update.appended = materializer.start(events, context: context, cut: cut).compactMap {
       if case .post(let id) = $0 { return id }
       return nil
     }
@@ -77,9 +78,10 @@ final class HomeTimelineSource: TimelineSource {
     pending.append(update)
   }
 
-  /// Events the store inserted (the sync's `storedEvents()`); they apply in the next tick.
-  func receive(_ events: [Event]) {
-    let update = materializer.ingest(events)
+  /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
+  /// (`HomeStoreReads.context`); they apply in the next tick.
+  func receive(_ events: [Event], context: [Event] = []) {
+    let update = materializer.ingest(events, context: context)
     if !update.isEmpty { pending.append(update) }
   }
 
