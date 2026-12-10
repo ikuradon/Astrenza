@@ -258,6 +258,8 @@ public struct SyncRange: Hashable, Sendable {
   public let since: Int64
   public let until: Int64
   public internal(set) var pager: RangePager
+  /// The gap fills the range pages for (`SyncMachine.fills`), none for a resume.
+  public internal(set) var fills: [Int] = []
   /// Page requests in flight, with the pager piece each one serves.
   var outstanding: [RequestID: Int] = [:]
   /// Events of this range the store did not store, and the newest second among them.
@@ -287,4 +289,12 @@ struct RangePlan: Hashable, Sendable {
   let authors: [PublicKey]
   let since: Int64
   let until: Int64
+  /// The gap fills it pages for (`SyncMachine.fills`), none for a resume.
+  var fills: [Int] = []
+
+  /// It pages what `other` pages (whatever fills asked for them).
+  func pages(as other: RangePlan) -> Bool {
+    relay == other.relay && purpose == other.purpose && authors == other.authors && since == other.since
+      && until == other.until
+  }
 }

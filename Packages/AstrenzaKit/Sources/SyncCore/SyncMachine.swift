@@ -70,6 +70,8 @@ public struct SyncMachine: Hashable, Sendable {
   var held: [RangePlan] = []
   /// How gap fills stopped (UX-3).
   public internal(set) var gapStops = GapStopLog()
+  /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
+  public internal(set) var fills = 0
   var owners: [RequestID: RequestOwner] = [:]
   var pageEvents: [RequestID: [Event]] = [:]
   var nextRange = 0

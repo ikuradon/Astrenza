@@ -4,13 +4,16 @@ import RelayCore
 
 // Gap rows and loading them on demand (UX-3).
 extension SyncMachine {
-  /// Pages the range on every relay of the plan for the authors it has not completed there (UX-3: loaded on demand).
-  /// The window ends at now at the latest: nothing after now can have been fetched.
+  /// Pages the range on every relay of the plan for the authors it has not completed there (UX-3: loaded on demand),
+  /// as fill number `fills` (its ranges and stops carry it). The window ends at now at the latest: nothing after now
+  /// can have been fetched.
   mutating func fillGap(_ requested: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
+    fills += 1
+    let fill = fills
     guard pathAvailable, foreground else {
       let reason: PauseReason = pathAvailable ? .background : .networkPathDown
       output.append(.report(.paused(reason)))
-      gapStops.append(.paused(reason))
+      gapStops.append(.paused(reason), fills: [fill])
       return
     }
     guard requested.lowerBound <= unixNow else { return }
@@ -26,7 +29,8 @@ extension SyncMachine {
       guard !authors.isEmpty else { continue }
       // From the newest second still missing: what earlier fills recorded is not fetched again.
       startRange(
-        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: top), &output)
+        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: top, fills: [fill]),
+        &output)
     }
   }
 
@@ -35,6 +39,13 @@ extension SyncMachine {
   public var isFillingGap: Bool {
     ranges.values.contains { $0.purpose == .gap }
       || (held.contains { $0.purpose == .gap } && pathAvailable && foreground)
+  }
+
+  /// Gap fill `fill` runs (its ranges page, or wait for retention while paging may run): one fill waits for and
+  /// reports only its own ranges, so a fill that completed is not held or failed by another that stalls.
+  public func isFilling(_ fill: Int) -> Bool {
+    ranges.values.contains { $0.fills.contains(fill) }
+      || (held.contains { $0.fills.contains(fill) } && pathAvailable && foreground)
   }
 
   /// The gaps of the home timeline in the window, from the coverage this machine holds.
@@ -60,20 +71,29 @@ extension SyncMachine {
 }
 
 /// How gap fills stopped before they completed, in order (UX-3: the gap row shows why its load failed). A shell reads
-/// `count` when a fill starts and `stops(since:)` when it ended. Only the newest `limit` stops are kept.
+/// the stops of its fill (`stops(of:)`, by `SyncMachine.fills`) when it ended; `count` and `stops(since:)` read every
+/// fill's. Only the newest `limit` stops, and the stops of the newest `limit` fills, are kept.
 public struct GapStopLog: Hashable, Sendable {
   /// Stops logged since the machine started.
   public private(set) var count = 0
   private var recent: [RangeStop] = []
+  private var byFill: [Int: [RangeStop]] = [:]
 
   public static let limit = 64
 
   public init() {}
 
-  mutating func append(_ stop: RangeStop) {
+  mutating func append(_ stop: RangeStop, fills: [Int]) {
     count += 1
     recent.append(stop)
     if recent.count > Self.limit { recent.removeFirst(recent.count - Self.limit) }
+    for fill in fills { byFill[fill, default: []].append(stop) }
+    if let newest = byFill.keys.max() { byFill = byFill.filter { $0.key > newest - Self.limit } }
+  }
+
+  /// The stops of gap fill `fill`, in order.
+  public func stops(of fill: Int) -> [RangeStop] {
+    byFill[fill] ?? []
   }
 
   /// The stops logged after the log held `count` of them (the newest `limit` at most).

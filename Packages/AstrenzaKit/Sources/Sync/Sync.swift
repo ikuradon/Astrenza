@@ -84,6 +84,8 @@ public actor Sync {
   /// Gap fills asked for (`fillGap`) and handled; their calls wait with the `refresh()` calls.
   var gapFillsAsked = 0
   var gapFillsHandled = 0
+  /// The machine's number of each gap fill it took (`SyncMachine.fills`), by the call's number, until the call returns.
+  var gapFillNumbers: [Int: Int] = [:]
   var refreshWaiters: [CheckedContinuation<Void, Never>] = []
   var tasks: [Int: Task<Void, Never>] = [:]
   var taskNumber = 0
@@ -295,16 +297,25 @@ public actor Sync {
     case .pool(let events):
       for event in events { await poolEvent(event) }
       unstored = []
-    case .sync(let input):
-      remember(input)
-      await feedSync(input)
-      if case .resume = input { resumesHandled += 1 }
-      if case .fillGap = input { gapFillsHandled += 1 }
+    case .sync(let input): await performSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
     case .startDiscovery: await beginDiscovery()
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
+    }
+  }
+
+  /// A sync input: fed to the machine, and counted when it is a resume or a gap fill (with the machine's number of the
+  /// fill it took).
+  private func performSync(_ input: SyncInput) async {
+    remember(input)
+    let fills = machine?.fills
+    await feedSync(input)
+    if case .resume = input { resumesHandled += 1 }
+    if case .fillGap = input {
+      gapFillsHandled += 1
+      if let taken = machine?.fills, taken > (fills ?? 0) { gapFillNumbers[gapFillsHandled] = taken }
     }
   }
 

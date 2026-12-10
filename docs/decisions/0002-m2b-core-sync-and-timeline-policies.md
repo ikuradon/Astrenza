@@ -414,7 +414,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   removal (R11, held during momentum); the pill counts no gap row. A gap entirely below a closed window is not shown.
   The gaps known when the first page applies apply with it, so a restored position keeps the rows it was saved among.
 - **Tap.** A tap loads the range from its newer side through the sync's gap fill (`Sync.fillGap`, which returns once
-  the fill ended and what it stored reached the source); the row shows its loading state at the same height. The posts
+  its own fill ended and what it stored reached the source: ranges and stops carry their fill, so another load running
+  at the same time neither holds nor fails it); the row shows its loading state at the same height. The posts
   the load brings apply at once, held only during momentum, where their order puts them: above the gap row (a post
   newer than the post being read lands above it, compensated). A post of the range arriving from elsewhere while the
   load runs goes with the load. Waiting late inserts stay placed by order through a load.

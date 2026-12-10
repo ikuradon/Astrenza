@@ -25,19 +25,27 @@ extension Sync {
   }
 
   /// The user tapped a gap row (UX-3): pages the range (`SyncInput.fillGap`), then returns once that fill has ended
-  /// (`state.fillingGap` is false after it was handled), with how its ranges stopped before they completed. Paging held
-  /// (no path, the background) ends it at once with that pause. Like `refresh()`, every `storedEvents()` subscriber
-  /// gets an empty batch after the batches the fill stored before it returns.
+  /// (`SyncMachine.isFilling` is false for its number after it was handled), with how its own ranges stopped before
+  /// they completed: another fill running at the same time neither holds nor fails it. Paging held (no path, the
+  /// background) ends it at once with that pause. Like `refresh()`, every `storedEvents()` subscriber gets an empty
+  /// batch after the batches the fill stored before it returns.
   @discardableResult public func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
-    let logged = machine?.gapStops.count ?? 0
     gapFillsAsked += 1
     let asked = gapFillsAsked
     await enqueue(.sync(.fillGap(range)))
-    while !stopped, gapFillsHandled < asked || state.fillingGap {
+    while !stopped, !gapFillEnded(asked) {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
     await writer.markRefreshEnded()
-    return GapFillResult(stops: machine?.gapStops.stops(since: logged) ?? [], gaps: state.gaps)
+    let fill = gapFillNumbers.removeValue(forKey: asked)
+    return GapFillResult(stops: fill.flatMap { machine?.gapStops.stops(of: $0) } ?? [], gaps: state.gaps)
+  }
+
+  /// Gap fill call `asked` was handled, and the machine's fill it started no longer pages.
+  private func gapFillEnded(_ asked: Int) -> Bool {
+    guard gapFillsHandled >= asked else { return false }
+    guard let fill = gapFillNumbers[asked] else { return true }
+    return !(machine?.isFilling(fill) ?? false)
   }
 
   /// The authors of the home timeline (the follows discovery found), once discovery finished.

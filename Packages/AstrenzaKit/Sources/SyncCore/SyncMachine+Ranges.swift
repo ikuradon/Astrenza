@@ -86,7 +86,12 @@ extension SyncMachine {
     let relay = plan.relay
     guard cannotServe[relay] == nil else { return }
     guard retention == .idle else {
-      if !held.contains(plan) { held.append(plan) }
+      // The same range asked for again while held pages once, for every fill that asked.
+      if let index = held.firstIndex(where: { $0.pages(as: plan) }) {
+        held[index].fills += plan.fills.filter { !held[index].fills.contains($0) }
+      } else {
+        held.append(plan)
+      }
       return
     }
     let status = statuses[relay]
@@ -99,7 +104,7 @@ extension SyncMachine {
     nextRange += 1
     var range = SyncRange(
       id: nextRange, relay: relay, purpose: plan.purpose, authors: plan.authors, since: plan.since, until: plan.until,
-      pager: pager)
+      pager: pager, fills: plan.fills)
     range.restarts = restarts
     ranges[range.id] = range
     output.append(.recordFilterShape(relay, pager.filter.shape))
@@ -120,7 +125,7 @@ extension SyncMachine {
   mutating func dropHeld(_ stop: RangeStop, _ output: inout [SyncCommand], where matches: (RangePlan) -> Bool) {
     for plan in held where matches(plan) {
       output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
-      if plan.purpose == .gap { gapStops.append(stop) }
+      if plan.purpose == .gap { gapStops.append(stop, fills: plan.fills) }
       if plan.purpose == .resume { output.append(.report(.resumed(plan.relay, .incomplete(stop)))) }
     }
     held.removeAll(where: matches)
@@ -174,7 +179,8 @@ extension SyncMachine {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
       startRange(
         RangePlan(
-          relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until),
+          relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
+          fills: range.fills),
         restarts: range.restarts + 1, &output)
     case .stalled(.pageBudget): partial(range, .stalled(.pageBudget), &output)
     case .stopped(.timeLimit): partial(range, .timeLimit, &output)
@@ -231,7 +237,7 @@ extension SyncMachine {
   /// it fetched is recorded, and the rest below is a gap (S2, UX-3).
   private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
-    if range.purpose == .gap { gapStops.append(stop) }
+    if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     let kept = Self.fetchedTop(of: range).flatMap { record($0, of: range, &output) }
     guard range.purpose == .resume else { return }
     let lower = kept?.since ?? range.until + 1
@@ -264,7 +270,7 @@ extension SyncMachine {
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
-    if range.purpose == .gap { gapStops.append(stop) }
+    if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     guard range.purpose == .resume else { return }
     output.append(.report(.resumed(range.relay, .incomplete(stop))))
   }
