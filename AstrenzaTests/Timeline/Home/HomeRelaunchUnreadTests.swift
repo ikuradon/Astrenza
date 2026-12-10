@@ -39,4 +39,36 @@ struct HomeRelaunchUnreadTests {
     #expect(abs(offset - -5) <= ContainerSimulation.threshold, "restored at \(offset)")
     #expect(source.savedPosition?.marker == order(marker))
   }
+
+  /// A deletion of the saved post reached the source before its first tick (a batch stored while the first page was
+  /// read): the post's row never shows. The restore moves to the nearest older post, at the ruler, and the list reports
+  /// its reading position from then on, so scrolling to the top reads the posts above.
+  @Test func aRestoreWhosePostWasDeletedBeforeItsRowShowedMovesToTheOlderPost() throws {
+    let alice = Fix.key(1)
+    let page = (1...30).map { Fix.event(alice, Int64($0) * 100) }
+    let saved = page[15]
+    let marker = page[19]
+    let order = { (event: Event) in HomeOrder(createdAt: event.createdAt, id: event.id) }
+    let source = HomeTimelineSource(authors: [alice])
+    source.start(page, cut: false)
+    source.restore(
+      HomeRestore(
+        saved: HomeSavedPosition(post: saved.id, offset: -5, marker: order(marker)), order: order(saved)))
+    source.receive([Fix.deletion(alice, 3_100, of: [saved.id])])
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    sim.step()
+    sim.step()
+    #expect(source.index(of: HomeTimelineSource.rowID(saved.id)) == nil)
+    #expect(source.pendingRestore == nil, "the restore does not wait for a row that never shows")
+    let older = HomeTimelineSource.rowID(page[14].id)
+    let offset = try #require(sim.offset(of: older))
+    #expect(abs(offset) <= ContainerSimulation.threshold, "restored at \(offset)")
+    #expect(source.readingAnchor?.rowID == older)
+    #expect(source.unreadCount == 10)
+    for _ in 0..<40 { sim.step(scroll: -400) }
+    sim.idle(5)
+    #expect(source.unreadCount == 0, "the posts above were read")
+    #expect(source.savedPosition?.post == page[29].id)
+  }
 }

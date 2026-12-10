@@ -55,6 +55,8 @@ final class HomeTimelineSource: TimelineSource {
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
   private(set) var pendingRestore: TimelineAnchor?
   @ObservationIgnored private(set) var pendingRestoreHolds = false
+  /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
+  @ObservationIgnored var restoreRequest: HomeRestore?
   /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
   private(set) var isRefreshing = false
   /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control
@@ -170,9 +172,13 @@ final class HomeTimelineSource: TimelineSource {
   /// `holdsPosition`: a relaunch restore, whose row stays put until the user acts; false for a jump.
   func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
     (pendingRestore, pendingRestoreHolds) = (anchor, holdsPosition)
+    restoreRequest = nil
   }
 
-  func didRestore() { pendingRestore = nil }
+  func didRestore() {
+    pendingRestore = nil
+    restoreRequest = nil
+  }
   func didApplyScroll(_ id: Int) {}
 
   /// Counts again (`HomeUnread.recount`) and publishes the counts; with nothing new, the pill's avatars go too.
@@ -268,6 +274,7 @@ final class HomeTimelineSource: TimelineSource {
     append(work.appended, gap: work.appendsGap, &builder)
     insertFirstGapRows(work, &builder)
     jumpNow(jumps)
+    retargetGoneRestore()
     recount()
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,

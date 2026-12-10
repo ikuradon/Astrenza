@@ -13,6 +13,22 @@ extension HomeTimelineSource {
     if let marker = restore.marker { unread.setMarker(marker) }
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
+    restoreRequest = restore
+  }
+
+  /// A relaunch restore whose post a deletion removed before its row showed (it never will, and the list reports no
+  /// reading position while the restore waits): once rows applied, it moves to the post the restore picks now (the
+  /// nearest older post shown, at the ruler), or is dropped when no shown post is left to pick.
+  func retargetGoneRestore() {
+    guard let anchor = pendingRestore, pendingRestoreHolds, !rows.isEmpty, index(of: anchor.rowID) == nil,
+      let id = EventID(hex: anchor.rowID.rawValue), materializer.post(id) == nil
+    else { return }
+    if let restore = restoreRequest, let moved = restore.anchor(in: materializer), index(of: moved.rowID) != nil {
+      requestRestore(moved, holdsPosition: true)
+      restoreRequest = restore
+    } else {
+      didRestore()
+    }
   }
 
   /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
