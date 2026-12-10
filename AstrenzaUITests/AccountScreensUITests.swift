@@ -74,6 +74,113 @@ final class AccountScreensUITests: XCTestCase {
     attach(app, "entry-problem")
   }
 
+  /// The entry's status cards: the loading card while discovery reads the account's lists (the fixture holds it there)
+  /// and the problem card. At the default text size and at an accessibility size, each card is one accessibility
+  /// element that reads its text, centered in the row, and everything drawn in it is centered line by line: the spinner
+  /// or icon on top, then each line of the text. At the accessibility size the text wraps into lines of different
+  /// widths, so text aligned to the leading edge would put the shorter line off center.
+  @MainActor
+  func testTheStatusCardsAreCentered() {
+    let cards = [
+      (
+        fixture: "entry-pending", address: "reader@example.com", id: "entry.status",
+        text: "Reading the account's lists…"
+      ),
+      (
+        fixture: "entry", address: "nobody@example.com", id: "entry.problem",
+        text: "The NIP-05 server does not know this name."
+      ),
+    ]
+    for size in ["default", "UICTContentSizeCategoryAccessibilityXL"] {
+      for card in cards {
+        let name = "\(card.id)-\(size)"
+        let app = XCUIApplication()
+        app.launchArguments += ["-AstrenzaAccountFixture", card.fixture]
+        if size != "default" { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        app.launch()
+        let field = app.textFields["entry.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        // Return submits the lookup and puts the keyboard away.
+        field.typeText("\(card.address)\n")
+        let elements = app.descendants(matching: .any).matching(identifier: card.id)
+        XCTAssertTrue(elements.firstMatch.waitForExistence(timeout: 10), name)
+        scroll(app, to: elements.firstMatch)
+        attach(app, "entry-\(name)")
+        XCTAssertEqual(elements.count, 1, name)
+        let element = elements.firstMatch
+        XCTAssertEqual(element.label, card.text, name)
+        let screen = app.windows.firstMatch.frame
+        XCTAssertEqual(element.frame.midX, screen.midX, accuracy: 2, name)
+        XCTAssertTrue(screen.contains(element.frame), name)
+
+        let lines = Self.inkLines(in: element.screenshot().image, pointWidth: element.frame.width)
+        let middle = element.frame.width / 2
+        // The spinner or icon on top, then the text: one line, or more where it wraps.
+        XCTAssertGreaterThanOrEqual(lines.count, size == "default" ? 2 : 3, "\(name): \(lines)")
+        XCTAssertLessThan(lines.first?.width ?? .infinity, 60, "\(name): the spinner or icon comes first: \(lines)")
+        for line in lines {
+          XCTAssertEqual(line.midX, middle, accuracy: 6, "\(name): every line is centered: \(lines)")
+        }
+        if size != "default" {
+          // The check above has teeth only when a line of the text is clearly shorter than the longest.
+          let widths = lines.dropFirst().map(\.width)
+          XCTAssertGreaterThan((widths.max() ?? 0) - (widths.min() ?? 0), 40, "\(name): \(lines)")
+        }
+      }
+    }
+  }
+
+  /// The extent, in points, of each band of rows drawn in an element's screenshot, top to bottom: a spinner, an icon or
+  /// a line of text. Pixels that differ from the background (taken at the top middle) are ink; rows of ink less than
+  /// 3 pt apart belong to one band. A margin at each side and at the top and bottom is left out, where a cell's rounded
+  /// corners show the page behind it.
+  nonisolated static func inkLines(in image: UIImage, pointWidth: CGFloat) -> [InkLine] {
+    guard let cgImage = image.cgImage, pointWidth > 0, let pixels = rgba(cgImage) else { return [] }
+    let width = cgImage.width
+    let height = cgImage.height
+    let scale = CGFloat(width) / pointWidth
+    let margin = Int(16 * scale)
+    let edge = Int(4 * scale)
+    // The spinner's spokes leave blank rows of a pixel or so; lines of text are farther apart.
+    let gap = CGFloat(Int(3 * scale))
+    guard width > 2 * margin, height > 2 * edge else { return [] }
+    let background = (width * edge + width / 2) * 4
+    func isInk(_ x: Int, _ y: Int) -> Bool {
+      let offset = (y * width + x) * 4
+      let difference = (0..<3).reduce(0) { $0 + abs(Int(pixels[offset + $1]) - Int(pixels[background + $1])) }
+      return difference > 60
+    }
+    var bands: [InkLine] = []
+    for y in edge..<(height - edge) {
+      let ink = (margin..<(width - margin)).filter { isInk($0, y) }
+      guard let first = ink.first, let last = ink.last else { continue }
+      let row = InkLine(minX: CGFloat(first), maxX: CGFloat(last + 1), minY: CGFloat(y), maxY: CGFloat(y + 1))
+      if let band = bands.last, row.minY - band.maxY < gap {
+        bands[bands.count - 1] = band.union(row)
+      } else {
+        bands.append(row)
+      }
+    }
+    return bands.map { $0.scaled(by: 1 / scale) }
+  }
+
+  /// The image's pixels, 4 bytes each (red, green, blue, alpha), row by row from the top.
+  nonisolated static func rgba(_ image: CGImage) -> [UInt8]? {
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+      guard
+        let context = CGContext(
+          data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+          bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      else { return false }
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+      return true
+    }
+    return drawn ? pixels : nil
+  }
+
   @MainActor
   func testSettingsValidateTheBootstrapRelaysAndDiagnosticsOpen() {
     let app = launch("account")
@@ -97,5 +204,28 @@ final class AccountScreensUITests: XCTestCase {
     let degraded = element(app, containing: "relay.example.net")
     scroll(app, to: degraded)
     attach(app, "diagnostics-degraded")
+  }
+}
+
+/// A band of rows drawn in a screenshot: its extent.
+struct InkLine: CustomStringConvertible {
+  let minX: CGFloat
+  let maxX: CGFloat
+  let minY: CGFloat
+  let maxY: CGFloat
+  var width: CGFloat { maxX - minX }
+  var midX: CGFloat { (minX + maxX) / 2 }
+  var description: String {
+    "x \(Int(minX.rounded()))–\(Int(maxX.rounded())) y \(Int(minY.rounded()))–\(Int(maxY.rounded()))"
+  }
+
+  func union(_ other: InkLine) -> InkLine {
+    InkLine(
+      minX: min(minX, other.minX), maxX: max(maxX, other.maxX), minY: min(minY, other.minY),
+      maxY: max(maxY, other.maxY))
+  }
+
+  func scaled(by factor: CGFloat) -> InkLine {
+    InkLine(minX: minX * factor, maxX: maxX * factor, minY: minY * factor, maxY: maxY * factor)
   }
 }

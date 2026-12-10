@@ -42,16 +42,16 @@ struct EntryView: View {
     case .editing:
       EmptyView()
     case .resolving:
-      Section { ProgressView("Looking up the address…") }
+      Section { EntryStatusCard("Looking up the address…") }
     case .discovering(let step):
       Section {
-        ProgressView(step.map { "Reading \(HomeStatus.describe($0))…" } ?? "Reading the account…")
+        EntryStatusCard(step.map { "Reading \(HomeStatus.describe($0))…" } ?? "Reading the account…")
       }
     case .failed(let problem):
+      // No action goes with a problem (the field and Look up stay above), so it is centered like the progress lines.
       Section {
-        Label(problem.message, systemImage: "exclamationmark.triangle")
+        EntryStatusCard(problem.message, systemImage: "exclamationmark.triangle", identifier: "entry.problem")
           .foregroundStyle(.red)
-          .accessibilityIdentifier("entry.problem")
       }
     case .found(let account):
       Section {
@@ -61,6 +61,45 @@ struct EntryView: View {
           .accessibilityIdentifier("entry.confirm")
       }
     }
+  }
+}
+
+/// A status line of the entry: a spinner (or an icon) above its text, centered in the row as one group, the text
+/// wrapping centered at any text size. It is one accessibility element that reads the text.
+struct EntryStatusCard: View {
+  let text: String
+  let systemImage: String?
+  let identifier: String
+
+  init(_ text: String, systemImage: String? = nil, identifier: String = "entry.status") {
+    self.text = text
+    self.systemImage = systemImage
+    self.identifier = identifier
+  }
+
+  var body: some View {
+    VStack(spacing: 10) {
+      if let systemImage {
+        Image(systemName: systemImage)
+          .imageScale(.large)
+          .accessibilityHidden(true)
+        label
+      } else {
+        ProgressView()
+        label.foregroundStyle(.secondary)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 8)
+    // One element for VoiceOver that reads the text, not a nameless spinner before it.
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier(identifier)
+  }
+
+  private var label: some View {
+    Text(text)
+      .multilineTextAlignment(.center)
+      .fixedSize(horizontal: false, vertical: true)
   }
 }
 
