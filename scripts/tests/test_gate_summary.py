@@ -20,6 +20,7 @@ def load(name, path):
 
 summary_module = load("gate_summary", os.path.join(HERE, os.pardir, "gate-summary.py"))
 fixtures = load("strict_fixtures", os.path.join(HERE, "test_spike_report.py"))
+home_fixtures = load("home_fixtures", os.path.join(HERE, "test_strict_home.py"))
 
 
 def write_run(directory, reports):
@@ -146,6 +147,58 @@ class GateSummaryTests(unittest.TestCase):
         self.assertIn("uitest-probe-collection.json: seed 2 setup: detour to e00000 before jump 2", text)
         self.assertIn("probe.log: fault drop: setup error in seeds [1] (x); launching again", text)
         self.assertNotIn("gap setup", text)
+
+    def render_modes(self, candidate, home):
+        """The summary of a run with the synthetic candidate's reports and the home replay's report (either None)."""
+        with tempfile.TemporaryDirectory() as root:
+            candidate_directory = home_directory = None
+            if candidate is not None:
+                candidate_directory = os.path.join(root, "candidate")
+                os.mkdir(candidate_directory)
+                write_run(candidate_directory, candidate)
+            if home is not None:
+                home_directory = os.path.join(root, "home")
+                os.mkdir(home_directory)
+                with open(os.path.join(home_directory, "uitest-home-replay.json"), "w") as handle:
+                    json.dump(home[0], handle)
+            return summary_module.summary_and_late_pans(
+                fixtures.IMPL, "1-2", candidate_directory, "abc123", "iPhone, iOS 27.3 simulator",
+                [("home", 0), ("home-strict", 0)], [], rejudge=fixtures.report_module.swift_rejudge(
+                    fixtures.rejudge_path()), home_directory=home_directory)
+
+    def test_real_data_mode_alone(self):
+        text, failed = self.render_modes(None, home_fixtures.green())
+        self.assertFalse(failed)
+        self.assertIn("- Modes: real data", text)
+        self.assertNotIn("--strict-candidate", text)
+        self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): PASS", text)
+        self.assertIn("| 1 | pass | 0.200 | 0 | 27/27 | 3 | 1 | 1 | 5 | 1 | 1 |", text)
+        self.assertIn("| 3 | fling | 0.200 | 2 | 0 | 0 | 0 |", text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 0", text)
+
+    def test_both_modes(self):
+        text, failed = self.render_modes(fixtures.green(), home_fixtures.green())
+        self.assertFalse(failed)
+        self.assertIn("- Modes: synthetic and real data", text)
+        self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
+        self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): PASS", text)
+        self.assertIn("### Real-data mode (home replay)", text)
+
+    def test_failed_real_data_mode(self):
+        home = home_fixtures.green()
+        home[0]["seeds"][1]["home"]["heldReleased"] = 0
+        text, _ = self.render_modes(fixtures.green(), home)
+        self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): **FAIL**", text)
+        self.assertIn("- seed 2 applied no heldReleased", text)
+
+    def test_late_pan_begins_count_over_both_modes(self):
+        text, failed = self.render_modes(fixtures.with_late_pan(fixtures.green()), home_fixtures.green())
+        self.assertFalse(failed, text)
+        self.assertIn("Late pan begins (inconclusive, max 1): 1", text)
+
+    def test_main_needs_a_mode(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            summary_module.main(["--seeds", "1-2", "--rejudge", fixtures.rejudge_path()])
 
     def test_destination(self):
         devices = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-3": [

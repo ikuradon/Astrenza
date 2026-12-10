@@ -5,10 +5,13 @@ cold restore), the largest deviation of every phase over all seeds, the strict c
 late UIKit pan begins.
 
 The strict verdict is computed here with the strict checker itself (`spike-report.py --strict-candidate`)
-from the candidate gate's reports, so the summary cannot disagree with it. Late pan begins (decision 0002, gate
-tooling) are the candidate's qualifying ones as the strict checker re-derives them, plus those the probe tests'
-reports state, re-derived from their dumps with the same rules; more than one in the run, or one of the probe
-tests' that does not qualify, fails it: the summary says so and exits 1."""
+from the candidate gate's reports, so the summary cannot disagree with it. The real-data mode (`--home`, the home
+replay: decision 0002, M2b-6b part 2) gets its own section, with the verdict of `spike-report.py --strict-home` on
+its report, the result and workload of every seed and the largest deviation of every phase. A run of one mode
+summarises that mode only. Late pan begins (decision 0002, gate tooling) are the candidate's and the home replay's
+qualifying ones as the strict checker re-derives them, plus those the probe tests' reports state, re-derived from
+their dumps with the same rules; more than one in the run (both modes together), or one of the probe tests' that
+does not qualify, fails it: the summary says so and exits 1."""
 import argparse
 import glob
 import importlib.util
@@ -168,32 +171,114 @@ def late_pan_rows(candidate_events, report_directories, rejudge):
 
 
 def summary(implementation, seeds_text, candidate_directory, commit, device, steps, report_directories=(),
-            log_directory=None, rejudge=None):
+            log_directory=None, rejudge=None, home_directory=None):
     """`rejudge`: the strict checker's Swift re-judge of drags and flings (`spike_report.swift_rejudge`)."""
     return summary_and_late_pans(implementation, seeds_text, candidate_directory, commit, device, steps,
-                                 report_directories, log_directory, rejudge)[0]
+                                 report_directories, log_directory, rejudge, home_directory)[0]
+
+
+def home_seed_rows(report, seeds):
+    """The home replay's seeds: verdict, largest deviation, repeated attempts and what the trace brought on screen."""
+    lines = ["| Seed | Replay | Max deviation (pt) | Repeated attempts | Batches | Top | Late | Removed | Resolved | "
+             "Waited on screen | Held in a fling |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    measured = {seed.get("seed"): seed for seed in (report or {}).get("seeds", [])}
+    for number_ in seeds:
+        seed = measured.get(number_)
+        if seed is None:
+            lines.append(f"| {number_} | missing | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |")
+            continue
+        result = "pass" if seed.get("passed") else "**FAIL**"
+        if seed.get("setupError"):
+            result += f" (setup error: {seed['setupError']})"
+        home = seed.get("home") or {}
+        value = lambda key: home.get(key, "n/a")
+        lines.append(f"| {number_} | {result} | {number(spike_report.max_deviation(seed))} | {interactions(seed)[0]} | "
+                     f"{value('replayedBatches')}/{value('traceBatches')} | {value('topInserted')} | "
+                     f"{value('lateInserted')} | {value('removed')} | {value('resolved')} | "
+                     f"{value('waitedOnScreen')} | {value('heldReleased')} |")
+    return lines
+
+
+def home_section(seeds_text, home_directory, rejudge):
+    """The real-data mode's section and its qualifying late pan begins."""
+    seeds = spike_report.seed_list(seeds_text)
+    reports = list(load_reports(home_directory).values())
+    report = next((r for r in reports if r.get("mode") == spike_report.HOME_MODE), None)
+    problems, late_pans = spike_report.strict_home(seeds, reports, rejudge)
+    verdict = "PASS" if not problems else "**FAIL**"
+    lines = ["### Real-data mode (home replay)", "",
+             f"Seeds {seeds_text}: each seed's world-loop trace replayed through a verified in-memory store, "
+             "`HomeFeed`, `HomeTimelineSource` and the collection list; steps "
+             f"{', '.join(spike_report.HOME_PHASES)}.", "",
+             f"Strict checker (`spike-report.py --strict-home --seeds {seeds_text}`): {verdict}"]
+    lines += [f"- {problem}" for problem in problems[:20]]
+    if len(problems) > 20:
+        lines.append(f"- … {len(problems) - 20} more")
+    if report is not None:
+        repeated = sum(interactions(seed)[0] for seed in report.get("seeds", []))
+        lines += ["", f"Repeated interaction attempts: {repeated}. "
+                  f"{spike_report.describe_stalls(spike_report.post_change_stalls(report)).capitalize()}."]
+    lines += ["", "#### Seeds", ""] + home_seed_rows(report, seeds)
+    lines += ["", "#### Max deviation per phase (all seeds)", ""] + phase_rows(report, {})
+    return lines, late_pans
 
 
 def summary_and_late_pans(implementation, seeds_text, candidate_directory, commit, device, steps,
-                          report_directories=(), log_directory=None, rejudge=None):
-    """The summary and whether the run's late pan begins fail it (`late_pan_rows`)."""
+                          report_directories=(), log_directory=None, rejudge=None, home_directory=None):
+    """The summary and whether the run's late pan begins fail it (`late_pan_rows`). `candidate_directory` or
+    `home_directory` may be None when the run left that mode out."""
     seeds = spike_report.seed_list(seeds_text)
-    reports = load_reports(candidate_directory)
-    probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
-    restores = restore_by_seed(reports)
-    problems, late_pans = spike_report.strict_candidate_details(implementation, seeds, list(reports.values()),
-                                                                rejudge)
+    modes = [name for name, directory in (("synthetic", candidate_directory), ("real data", home_directory))
+             if directory]
     lines = ["## Local timeline gate", "",
              f"- Commit: `{commit}`",
              f"- Device: {device}",
-             f"- Candidate: `{implementation}`, seeds {seeds_text}, full scenario, then a cold restore per seed",
-             "- Interactions: an inconclusive drag or fling is repeated up to 3 times, failures never; no extra "
-             "hitch-window retries; a late UIKit pan begin is inconclusive only when the strict checker re-derives "
-             f"its conditions, at most {spike_report.LATE_PAN_CAP} per run", ""]
+             f"- Modes: {' and '.join(modes)}"]
+    if candidate_directory:
+        lines.append(f"- Candidate: `{implementation}`, seeds {seeds_text}, full scenario, then a cold restore per seed")
+    if home_directory:
+        lines.append(f"- Real data: the home replay, seeds {seeds_text}")
+    lines += ["- Interactions: an inconclusive drag or fling is repeated up to 3 times, failures never; no extra "
+              "hitch-window retries; a late UIKit pan begin is inconclusive only when the strict checker re-derives "
+              f"its conditions, at most {spike_report.LATE_PAN_CAP} per run", ""]
     if steps:
         lines += ["| Step | Result |", "| --- | --- |"]
         lines += [f"| {name} | {'pass' if code == 0 else f'**FAIL** (exit {code})'} |" for name, code in steps]
         lines.append("")
+    late_pans = []
+    if candidate_directory:
+        candidate_lines, late_pans = candidate_section(implementation, seeds_text, candidate_directory, rejudge)
+        lines += candidate_lines
+    home_lines = []
+    if home_directory:
+        home_lines, home_late_pans = home_section(seeds_text, home_directory, rejudge)
+        late_pans = late_pans + home_late_pans
+    late_lines, late_failed = late_pan_rows(late_pans, report_directories, rejudge)
+    lines += [""] + late_lines
+    if candidate_directory:
+        reports = load_reports(candidate_directory)
+        probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
+        restores = restore_by_seed(reports)
+        lines += ["", "### Seeds", ""] + seed_rows(probe, restores, seeds)
+        lines += ["", "### Max deviation per phase (all seeds)", ""] + phase_rows(probe, restores)
+    if home_lines:
+        lines += [""] + home_lines
+    found = markers([directory for directory in (candidate_directory, home_directory) if directory]
+                    + list(report_directories), log_directory)
+    lines += ["", "### Setup detours and repeated launches", ""]
+    lines += [f"- {line}" for line in found] if found else ["None."]
+    return "\n".join(lines) + "\n", late_failed
+
+
+def candidate_section(implementation, seeds_text, candidate_directory, rejudge):
+    """The synthetic candidate gate's verdict and interactions, and its qualifying late pan begins."""
+    seeds = spike_report.seed_list(seeds_text)
+    reports = load_reports(candidate_directory)
+    probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
+    problems, late_pans = spike_report.strict_candidate_details(implementation, seeds, list(reports.values()),
+                                                                rejudge)
+    lines = []
     verdict = "PASS" if not problems else "**FAIL**"
     lines.append(f"Strict checker (`spike-report.py --strict-candidate {implementation} --seeds {seeds_text}`): "
                  f"{verdict}")
@@ -205,21 +290,15 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
         hitch = sum(interactions(seed)[1] for seed in probe.get("seeds", []))
         lines += ["", f"Repeated interaction attempts: {repeated} (hitch-window retries: {hitch}). "
                   f"{spike_report.describe_stalls(spike_report.post_change_stalls(probe)).capitalize()}."]
-    late_lines, late_failed = late_pan_rows(late_pans, report_directories, rejudge)
-    lines += [""] + late_lines
-    lines += ["", "### Seeds", ""] + seed_rows(probe, restores, seeds)
-    lines += ["", "### Max deviation per phase (all seeds)", ""] + phase_rows(probe, restores)
-    found = markers([candidate_directory, *report_directories], log_directory)
-    lines += ["", "### Setup detours and repeated launches", ""]
-    lines += [f"- {line}" for line in found] if found else ["None."]
-    return "\n".join(lines) + "\n", late_failed
+    return lines, late_pans
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--implementation", default="collection")
     parser.add_argument("--seeds", default="1-20")
-    parser.add_argument("--candidate", required=True, help="report directory of the candidate gate")
+    parser.add_argument("--candidate", help="report directory of the candidate gate (the synthetic mode)")
+    parser.add_argument("--home", help="report directory of the home replay (the real-data mode)")
     parser.add_argument("--reports", action="append", default=[], help="other report directories")
     parser.add_argument("--logs", help="directory of the steps' logs")
     parser.add_argument("--steps", help="tab-separated step name and exit code per line")
@@ -229,6 +308,8 @@ def main(argv=None):
     parser.add_argument("--rejudge", metavar="PATH",
                         help="spike-rejudge executable (default: built with swift build, as spike-report.py does)")
     options = parser.parse_args(argv)
+    if not options.candidate and not options.home:
+        parser.error("give --candidate, --home or both")
     rejudge = None
     try:
         rejudge = spike_report.swift_rejudge(options.rejudge or spike_report.build_rejudge())
@@ -241,7 +322,7 @@ def main(argv=None):
     text, late_failed = summary_and_late_pans(
         options.implementation, options.seeds, options.candidate, options.commit,
         describe_destination(options.destination, devices), read_steps(options.steps), options.reports, options.logs,
-        rejudge)
+        rejudge, options.home)
     print(text, end="")
     # More late pan begins than the cap, or a probe test's that does not qualify, fail the run (the candidate's
     # alone already fail the strict step).

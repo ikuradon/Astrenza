@@ -4,6 +4,7 @@
 Usage:
   spike-report.py [--expect pass|fail] REPORT.json [RESTORE_REPORT.json ...]
   spike-report.py --strict-candidate IMPL --seeds 1-20 REPORT.json RESTORE_REPORT.json ...
+  spike-report.py --strict-home --seeds 1-20 HOME_REPLAY_REPORT.json
 
 Exit 0 when the reports meet the expectation, 1 otherwise.
 
@@ -49,6 +50,18 @@ attempt of every drag and fling must pass that re-judge, whatever verdict the re
 travel is recomputed from the samples (the claimed travel must match it, and exceed 30 pt). Every number
 in every report must be finite (no NaN or infinity, also not as the strings the app writes for them),
 and dumped sample timestamps must strictly increase (one presentation per sample).
+
+--strict-home is the real-data mode of the local gate (decision 0002, M2b-6b part 2): one home replay report
+(`HomeReplayUITests`), the collection list, mode `home-replay`, scenario `home`, done and passed, without a phase
+filter, exactly the given seeds, each with the home replay's steps in order (`HOME_PHASES`), every phase passed (none
+skipped or inconclusive) with every committed frame sampled and every requirement met, the sampling order verified
+while scrolling, and per seed the whole trace replayed with top inserts, late inserts, removals and resolves applied
+on screen and a top insert held during the fling and released at its end. Each seed's counts must agree with its
+workload log (rows inserted and removed by the logged batches), and in the run late changes must have waited on
+screen. The evidence is re-derived as for the candidate gate: static phases from their dumped samples (the pinned
+anchor within 1 pt), the fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of
+the trace instead), and every drag and fling, earlier attempts included, by the Swift judge, with the same late pan
+begin rule.
 
 Earlier attempts of a repeated drag or fling are judged again too: none may fail. A late UIKit pan begin
 (decision 0002, gate tooling; `LatePanBegin` in the Swift judge) is the one inconclusive interaction the run
@@ -98,7 +111,7 @@ def describe(report):
     if report.get("soakMutations") or report.get("soakMutationsWhileScrolling"):
         print(f"  soak mutations: {report.get('soakMutations')}; while scrolling: "
               f"{report.get('soakMutationsWhileScrolling')}")
-    if report.get("mode") == "scenario":
+    if report.get("mode") in ("scenario", HOME_MODE):
         print(f"  flings: {describe_stalls(post_change_stalls(report))}")
         phases = [phase for seed in report["seeds"] for phase in seed["phases"]]
         interactions = [phase for phase in phases if phase["kind"] in ("drag", "fling")]
@@ -137,6 +150,16 @@ EXPECTED_PHASES = [
 ]
 RESTORE_STEP = len(EXPECTED_PHASES) - 1
 KNOWN_MODES = {"scenario", "restore", "soak"}
+# The home replay (the real-data mode of the local gate): its mode, and its steps in order (`HomeReplayStep.all`).
+HOME_MODE = "home-replay"
+HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves"]
+# The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
+HOME_REQUIREMENTS = [
+    "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
+    "top inserts held during a fling and released at its end",
+]
+# The home source's gap row (`HomeTimelineSource.gapRowID`): not a post.
+HOME_GAP_ROW = "gap-end"
 
 # Requirement kinds: name pattern (first group = request id where tagged) and the requested mutation kind.
 EVIDENCE_KINDS = {
@@ -957,6 +980,98 @@ def strict_candidate_details(implementation, seeds, reports, rejudge=None):
     return problems, late_pans
 
 
+def count_of(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def check_home_workload(seed, label, problems):
+    """The seed's home workload: the whole trace replayed, every kind of change applied, and its counts in agreement
+    with the seed's workload log. Returns the late changes that waited on screen (0 when unusable)."""
+    home = seed.get("home")
+    counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "topInserted", "lateInserted",
+              "appended", "removed", "resolved", "waitedOnScreen", "heldReleased")
+    if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
+        problems.append(f"{label} reports no home workload")
+        return 0
+    requirements = home.get("requirements")
+    if not isinstance(requirements, list) or [item.get("name") for item in requirements if isinstance(item, dict)] \
+            != HOME_REQUIREMENTS:
+        problems.append(f"{label} home requirements {requirements!r} are not the replay's")
+    elif not all(item.get("met") is True for item in requirements):
+        problems.append(f"{label} home requirements not met: {[i['name'] for i in requirements if not i.get('met')]}")
+    if home.get("problems") != []:
+        problems.append(f"{label} replay problems {home.get('problems')!r}")
+    if home["traceBatches"] == 0 or home["replayedBatches"] != home["traceBatches"] \
+            or home["duration"] == 0 or home["virtualMilliseconds"] < home["duration"]:
+        problems.append(f"{label} replayed {home['replayedBatches']}/{home['traceBatches']} batches, "
+                        f"{home['virtualMilliseconds']}/{home['duration']} ms")
+    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased"):
+        if home[key] == 0:
+            problems.append(f"{label} applied no {key}")
+    applied = seed.get("appliedMutations")
+    if not isinstance(applied, list) or not all(isinstance(entry, dict) for entry in applied):
+        problems.append(f"{label} has no workload log")
+        return home["waitedOnScreen"]
+    inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if row != HOME_GAP_ROW)
+    removed = sum(1 for entry in applied for row in entry.get("removed") or [] if row != HOME_GAP_ROW)
+    if inserted != home["topInserted"] + home["lateInserted"] + home["appended"] or removed != home["removed"]:
+        problems.append(f"{label} counts top {home['topInserted']} late {home['lateInserted']} appended "
+                        f"{home['appended']} removed {home['removed']}, its workload log inserts {inserted} and "
+                        f"removes {removed} rows")
+    return home["waitedOnScreen"]
+
+
+def check_home_seed(seed, problems):
+    """One seed of the home replay; returns the late changes that waited on screen."""
+    label = f"seed {seed.get('seed')}"
+    if not seed.get("passed") or seed.get("setupError"):
+        problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
+    if seed.get("plannedPhases") != HOME_PHASES:
+        problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the home replay's steps")
+    measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
+    if measured != list(enumerate(HOME_PHASES)):
+        problems.append(f"{label} phases {measured} differ from the home replay's ordered steps")
+    for phase in seed.get("phases", []):
+        step = f"{label} step {phase.get('stepIndex')} [{phase.get('kind')}]"
+        check_measured(phase, step, problems)
+        check_static_geometry(phase, step, problems)
+        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
+                   exercises=False)
+        if phase.get("kind") in ("drag", "fling"):
+            check_interaction(phase, step, problems)
+    return check_home_workload(seed, label, problems)
+
+
+def strict_home(seeds, reports, rejudge=None):
+    """Returns the reasons the reports are not a green home replay run (empty when they are), and the run's
+    qualifying late pan begins. Re-derives the verdicts from the dumped evidence like `strict_candidate`."""
+    if len(reports) != 1:
+        return [f"expected one home replay report, found {len(reports)}"], []
+    report = reports[0]
+    problems = []
+    found = non_finite(report)
+    if found:
+        problems.append(f"the home replay report has non-finite numbers at {found[:3]}")
+    expected = [("mode", HOME_MODE), ("implementation", "collection"), ("scenario", "home"), ("plannedSeeds", seeds),
+                ("state", "done"), ("phaseFilter", None), ("interactive", True)]
+    for key, value in expected:
+        if report.get(key) != value:
+            problems.append(f"{key} is {report.get(key)!r}, expected {value!r}")
+    if not report.get("passed"):
+        problems.append("the home replay report did not pass")
+    if [seed.get("seed") for seed in report.get("seeds", [])] != seeds:
+        problems.append("measured seeds differ from the planned seeds")
+    order = report.get("observerOrder") or {}
+    if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
+        problems.append("sampling order not verified while scrolling")
+    waited = sum(check_home_seed(seed, problems) for seed in report.get("seeds", []))
+    if waited == 0:
+        problems.append("no late change waited on screen in the run")
+    judged = check_rejudged(report, rejudge, problems)
+    late_pans, late_problems = late_pan_events(report, judged)
+    return problems + late_problems, late_pans
+
+
 def post_change_stalls(report):
     """The post-change stall metric of a report: (change samples, followed by a stall, other samples,
     followed by a stall)."""
@@ -981,6 +1096,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--expect", choices=["pass", "fail"], default="pass")
     parser.add_argument("--strict-candidate", metavar="IMPL", help="candidate gate for this implementation")
+    parser.add_argument("--strict-home", action="store_true",
+                        help="the real-data mode of the gate: one home replay report")
     parser.add_argument("--seeds", default="1-20", help="candidate seeds (strict mode)")
     parser.add_argument("--rejudge", metavar="PATH",
                         help="spike-rejudge executable (strict mode; default: built with swift build)")
@@ -992,6 +1109,22 @@ def main(argv=None):
             reports.append(json.load(handle))
     for report in reports:
         describe(report)
+    if options.strict_home:
+        # The real-data gate requires an actual pass: the expectation flag does not apply.
+        rejudge = None
+        try:
+            rejudge = swift_rejudge(options.rejudge or build_rejudge())
+        except RejudgeError as error:
+            print(f"  strict: no Swift re-judge: {error}")
+        problems, late_pans = strict_home(seed_list(options.seeds), reports, rejudge)
+        for problem in problems[:40]:
+            print(f"  strict: {problem}")
+        print(f"  strict: late pan begins (inconclusive, max {LATE_PAN_CAP}): {len(late_pans)}")
+        for event in late_pans:
+            print(f"    {describe_late_pan(event)}")
+        print(f"  strict summary: {describe_stalls(post_change_stalls(reports[0]))}" if reports else "")
+        print(f"overall: {'PASS' if not problems else 'FAIL'} (strict home replay gate)")
+        return 0 if not problems else 1
     if options.strict_candidate:
         # The candidate gate requires an actual pass: the expectation flag does not apply.
         rejudge = None

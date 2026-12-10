@@ -89,17 +89,21 @@ test-package:
 	cd $(PACKAGE_DIR) && swift test
 
 # The live timeline gate, run locally before a pull request on the simulator in DESTINATION (not a CI check:
-# the seeded probe depends on the machine's frame timing): the candidate gate UI test over GATE_SEEDS with a
-# cold restore per seed, the strict checker on its reports, the probe UI tests (negative control, static
-# scenario, fault matrix, restore control) and the smoothness soak smoke check. Prints a markdown summary for
-# the pull request body (also in GATE_DIR/summary.md); fails when any step failed. See scripts/gate-local.sh.
+# the seeded probe depends on the machine's frame timing). The synthetic mode: the candidate gate UI test over
+# GATE_SEEDS with a cold restore per seed, the strict checker on its reports and the probe UI tests (negative
+# control, static scenario, fault matrix, restore control). The real-data mode: the home replay UI test over
+# GATE_SEEDS (each seed's world-loop trace replayed into the home timeline) and the strict checker on its report.
+# GATE_MODE picks synthetic, real or both (the default); either way the smoothness soak smoke check runs too.
+# Prints a markdown summary for the pull request body (also in GATE_DIR/summary.md); fails when any step failed.
+# See scripts/gate-local.sh.
 #   make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'
+GATE_MODE  ?= both
 GATE_IMPL  ?= collection
 GATE_SEEDS ?= 1-20
 GATE_DIR   ?= $(DERIVED_DATA)/LocalGate
 
 gate-local:
-	DESTINATION='$(DESTINATION)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
+	DESTINATION='$(DESTINATION)' GATE_MODE='$(GATE_MODE)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
 	  DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
 
 # The live relay probe (decision 0002, R10; local tier only, never a CI check: it needs the network and real relays

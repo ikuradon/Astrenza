@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # The live timeline gate, run locally before a pull request (`make gate-local`): the seeded anchor probe
 # depends on the simulator's frame timing, so it is not a CI check. On the simulator in $DESTINATION, in
-# order (every step runs even when an earlier one failed):
+# order (every step runs even when an earlier one failed), in the synthetic mode:
 #   candidate  TimelineCandidateUITests: every seed through the full scenario, then a cold restore per seed
 #   strict     the strict checker on the candidate's reports (spike-report.py --strict-candidate)
 #   probe      TimelineProbeUITests: negative control, static scenario, fault matrix, restore control
+# in the real-data mode (decision 0002, M2b-6b part 2):
+#   home         HomeReplayUITests: every seed's world-loop trace replayed into the home timeline
+#   home-strict  the strict checker on its report (spike-report.py --strict-home)
+# and in either mode:
 #   soak       TimelineSmoothnessUITests: the smoothness soak smoke check
 # An inconclusive drag or fling is repeated up to 3 times and a failure never (the probe driver's rule); no
 # extra hitch-window retries. A late UIKit pan begin is inconclusive only when its conditions hold, and more than
@@ -12,11 +16,20 @@
 # $GATE_DIR; the markdown summary for the pull request body is printed at the end and kept in
 # $GATE_DIR/summary.md. Exits non-zero when a step failed.
 #
-# Environment: DESTINATION (required), IMPL (default collection), SEEDS (default 1-20),
-# GATE_DIR (default DerivedData/LocalGate), MAKE (default make), DERIVED_DATA (passed to make when set).
+# Environment: DESTINATION (required), GATE_MODE (synthetic, real or both; default both), IMPL (default
+# collection), SEEDS (default 1-20), GATE_DIR (default DerivedData/LocalGate), MAKE (default make), DERIVED_DATA
+# (passed to make when set).
 set -uo pipefail
 
 destination=${DESTINATION:?set DESTINATION, e.g. platform=iOS Simulator,id=<UDID>}
+mode=${GATE_MODE:-both}
+case $mode in
+synthetic | real | both) ;;
+*)
+  echo "GATE_MODE must be synthetic, real or both (got $mode)" >&2
+  exit 2
+  ;;
+esac
 implementation=${IMPL:-collection}
 seeds=${SEEDS:-1-20}
 out=${GATE_DIR:-DerivedData/LocalGate}
@@ -31,7 +44,7 @@ while IFS= read -r variable; do unset "$variable"; done < <(compgen -e | grep -E
 unset MAKEFLAGS MFLAGS MAKEOVERRIDES
 
 rm -rf "$out"
-mkdir -p "$out/logs" "$out/candidate" "$out/probe" "$out/soak"
+mkdir -p "$out/logs" "$out/candidate" "$out/probe" "$out/home" "$out/soak"
 : >"$out/steps.tsv"
 failed=0
 
@@ -56,14 +69,23 @@ app_test() {
     RESULT_BUNDLE="$out/$name.xcresult" "$@"
 }
 
-app_test candidate AstrenzaUITests/TimelineCandidateUITests TIMELINE_SEEDS="$seeds"
+summary_modes=()
+if [[ $mode != real ]]; then
+  app_test candidate AstrenzaUITests/TimelineCandidateUITests TIMELINE_SEEDS="$seeds"
 
-shopt -s nullglob
-reports=("$out/candidate/uitest-probe-$implementation.json" "$out/candidate/uitest-restore-$implementation-"*.json)
-shopt -u nullglob
-run strict python3 scripts/spike-report.py --strict-candidate "$implementation" --seeds "$seeds" "${reports[@]}"
+  shopt -s nullglob
+  reports=("$out/candidate/uitest-probe-$implementation.json" "$out/candidate/uitest-restore-$implementation-"*.json)
+  shopt -u nullglob
+  run strict python3 scripts/spike-report.py --strict-candidate "$implementation" --seeds "$seeds" "${reports[@]}"
 
-app_test probe AstrenzaUITests/TimelineProbeUITests
+  app_test probe AstrenzaUITests/TimelineProbeUITests
+  summary_modes+=(--candidate "$out/candidate" --reports "$out/probe")
+fi
+if [[ $mode != synthetic ]]; then
+  app_test home AstrenzaUITests/HomeReplayUITests TIMELINE_SEEDS="$seeds"
+  run home-strict python3 scripts/spike-report.py --strict-home --seeds "$seeds" "$out/home/uitest-home-replay.json"
+  summary_modes+=(--home "$out/home")
+fi
 app_test soak AstrenzaUITests/TimelineSmoothnessUITests
 
 # The collection list's diagnostics logs stay in the app's data container (on an id= destination).
@@ -77,8 +99,8 @@ fi
 commit=$(git rev-parse --short=12 HEAD)
 git diff --quiet HEAD -- || commit="$commit (uncommitted changes)"
 xcrun simctl list devices -j >"$out/devices.json" 2>/dev/null || true
-python3 scripts/gate-summary.py --implementation "$implementation" --seeds "$seeds" --candidate "$out/candidate" \
-  --reports "$out/probe" --reports "$out/soak" --logs "$out/logs" --steps "$out/steps.tsv" --commit "$commit" \
+python3 scripts/gate-summary.py --implementation "$implementation" --seeds "$seeds" "${summary_modes[@]}" \
+  --reports "$out/soak" --logs "$out/logs" --steps "$out/steps.tsv" --commit "$commit" \
   --destination "$destination" --devices "$out/devices.json" >"$out/summary.md" || failed=1
 echo
 cat "$out/summary.md"
