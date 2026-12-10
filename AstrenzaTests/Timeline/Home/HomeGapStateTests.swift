@@ -93,6 +93,33 @@ struct HomeGapStateTests {
     #expect(recorder.batches.last?.insertedIDs == [remainingID])
     #expect(gapState(source, remainingID)?.load == .failed("A relay could not be reached"))
   }
+
+  /// A resume closed the gap while its row is on screen (M2b-6c review r1, M3): the row waits like a late removal and
+  /// shows its range loaded, disabled, in place; a tap loads nothing. Off screen it leaves; reported again, it is
+  /// tappable again.
+  @Test(arguments: [false, true])
+  func aGapTheSyncStoppedReportingShowsItsRangeLoadedInPlace(reportedAgain: Bool) {
+    let hold = FakeHold()
+    let (source, recorder) = start(gaps: [gap], hold: hold)
+    source.showGaps([])
+    recorder.tick(source)
+    #expect(source.index(of: gapID) == 40)
+    #expect(gapState(source, gapID) == HomeGap(range: gap, load: .loaded))
+    #expect(recorder.batches.last?.updatedIDs == [gapID] && recorder.batches.last?.removedIDs.isEmpty == true)
+    source.loadGap(gapID)
+    #expect(recorder.loads.isEmpty)
+    if reportedAgain {
+      source.showGaps([gap])
+      recorder.tick(source)
+      #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
+      source.loadGap(gapID)
+      #expect(recorder.loads.map(\.0) == [gapID])
+    } else {
+      hold.onScreen = false
+      recorder.tick(source)
+      #expect(source.index(of: gapID) == nil)
+    }
+  }
 }
 
 /// The batches a source applied and the gap loads it asked for.

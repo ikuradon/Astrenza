@@ -10,7 +10,8 @@ import TimelineSpikeKit
 /// - Tapping it loads the range from its newer side (`gapLoadRequested`); the row shows its loading state at the same
 ///   height. The posts the load brings apply at once, held only during a momentum, where their order puts them: above
 ///   the gap row. When the load ends, a gap the sync no longer reports leaves at once (the last row of the list shows
-///   that its range loaded and leaves once off screen); one with more to load stays below what was loaded, tappable; a
+///   that its range loaded and leaves once off screen, as does a gap the sync stopped reporting without a load, so no
+///   row is a button that does nothing); one with more to load stays below what was loaded, tappable; a
 ///   failed or stalled load leaves it tappable with a short reason. When the load moved the gap's oldest end, the gap
 ///   left takes the tapped row's place in the same batch, with its state.
 /// - The batches of a load name the gap row (`TimelineApplyBatch.filledGap`): when it is the row the list keeps in
@@ -150,18 +151,18 @@ extension HomeTimelineSource {
   }
 
   /// Shown gap row `id`, whose gap is gone: it leaves at once when its load just ended (outside a momentum: the next
-  /// tick tries again), unless it is the last row, which shows its range loaded; else it waits like a late removal.
+  /// tick tries again), unless it is the last row; else it waits like a late removal and shows its range loaded,
+  /// disabled, at the same height (a gap a resume closed while on screen is no button that does nothing).
   private func queueGone(
     _ id: TimelineRowID, _ lower: Int64, waiting: Bool, _ work: inout HomeTickWork, now: Double
   ) {
-    let ended = endedGapLoads.contains(lower)
-    if ended, !isLastRow(id) {
+    if endedGapLoads.contains(lower), !isLastRow(id) {
       guard !(growthHold?.holdsStructure() ?? false) else { return }
       work.gapRemovals.append(id)
       work.filledGap = work.filledGap ?? id
       return
     }
-    if ended, case .homeGap(let current) = modelsByID[id]?.content, current.load != .loaded {
+    if case .homeGap(let current) = modelsByID[id]?.content, current.load != .loaded {
       work.gapUpdates.append(HomeGap(range: current.range, load: .loaded))
     }
     if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }

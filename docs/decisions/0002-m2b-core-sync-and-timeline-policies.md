@@ -411,7 +411,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Gap rows.** Every gap the sync reports (`SyncState.gaps`) shows as one fixed-height row at the oldest end of its
   range, right after every post of its oldest second, so the stored posts of the range sit above it and older posts
   below. It reads "Load posts from X to Y" in local time. A gap row appears and leaves like a late insert and a late
-  removal (R11, held during momentum); the pill counts no gap row. A gap entirely below a closed window is not shown.
+  removal (R11, held during momentum); the pill counts no gap row. A row whose gap the sync no longer reports shows
+  "All posts of this range loaded", disabled, at the same height while it waits to leave, so it is no button that does
+  nothing; reported again, it is tappable again. A gap entirely below a closed window is not shown.
   The gaps known when the first page applies apply with it, so a restored position keeps the rows it was saved among.
 - **Tap.** A tap loads the range from its newer side through the sync's gap fill (`Sync.fillGap`, which returns once
   its own fill ended and what it stored reached the source: ranges and stops carry their fill, so another load running
