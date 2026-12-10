@@ -1,8 +1,9 @@
 """Searches the Release app bundle and the app's link file lists for the four module names (decision 0002, M2b-6b).
 
 The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
-linked by the unit test bundle only; the app target does not link it. This searches a built app for the four module
-names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and inspects these, and nothing else:
+linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app target does not link it. This searches a
+built app for the four module names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and inspects
+these, and nothing else:
 
 - the bytes of every file of the app bundle (a name, bare or mangled: force-load symbols, debug-map rows, type metadata
   and reflection strings carry the bare module name, so a bare search covers the mangled forms too);

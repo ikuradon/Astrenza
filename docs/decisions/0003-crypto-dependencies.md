@@ -9,7 +9,7 @@ Date: 2026-12-08. Milestone M2b-1, plan sections 5.1 and 12.
 
 | Package | Product | Used for | Pin |
 | --- | --- | --- | --- |
-| [swift-secp256k1](https://github.com/21-DOT-DEV/swift-secp256k1) (21-DOT-DEV, MIT; vendors Bitcoin Core's libsecp256k1) | `P256K`, default traits | BIP-340 Schnorr verification (`NostrCrypto`); BIP-340 signing in the test support target `NostrTestSupport` (package tests; the app's unit tests through the debug harness product, see Boundaries) | `.upToNextMinor(from: "0.25.1")` |
+| [swift-secp256k1](https://github.com/21-DOT-DEV/swift-secp256k1) (21-DOT-DEV, MIT; vendors Bitcoin Core's libsecp256k1) | `P256K`, default traits | BIP-340 Schnorr verification (`NostrCrypto`); BIP-340 signing in the test support target `NostrTestSupport` (package tests; the app's test bundles through the debug harness product, see Boundaries) | `.upToNextMinor(from: "0.25.1")` |
 | [swift-crypto](https://github.com/apple/swift-crypto) (Apple, Apache-2.0) | `Crypto` | SHA-256 of the NIP-01 serialization (event ids); later HKDF and HMAC for NIP-44 | `.upToNextMajor(from: "5.2.0")` |
 
 swift-crypto pulls in swift-asn1 (Apple, Apache-2.0). `Package.resolved` of the package and of the app project pin all
@@ -48,11 +48,12 @@ GitHub).
 
 - The app-facing products (`NostrKit`, `NostrCrypto`) have no signing API and hold no keys. Signing lives only in
   `NostrTestSupport`, which has no product of its own. Since M2b-6b it is part of the debug harness product
-  `DebugTimelineWorld`, which only the app's unit test bundle links, never the app target, so it is no input of the
-  Release app. CI builds Release and runs `make check-release-symbols`, which searches the Release app bundle and the
-  app's link file lists for the four module names (this one among them) and fails closed when it cannot inspect them
-  in full; a pass means it finds no artifact that names the four modules (decision 0002, "Debug harness", lists what
-  it inspects and when it fails closed). Key storage and signing for accounts arrive with the signer in M3 (plan 5.5).
+  `DebugTimelineWorld`, which only the app's test bundles (`AstrenzaTests`, `AstrenzaUITests`) link, never the app
+  target, so it is no input of the Release app. CI builds Release and runs `make check-release-symbols`, which searches
+  the Release app bundle and the app's link file lists for the four module names (this one among them) and fails closed
+  when it cannot inspect them in full; a pass means it finds no artifact that names the four modules (decision 0002,
+  "Debug harness", lists what it inspects and when it fails closed). Key storage and signing for accounts arrive with
+  the signer in M3 (plan 5.5).
 - Ids built here (`EventVerifier.id`, `computedID(of:)`, the test signer) follow NIP-01 to the letter. The second
   candidate below exists only in verification.
 
