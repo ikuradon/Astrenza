@@ -58,6 +58,11 @@
     /// The seed's first page is being shown: the trace replays only after the set-up, so every batch applied until
     /// the list shows rows is the first page's, not a change the trace brought.
     @ObservationIgnored var showingFirstPage = false
+    /// The first page shown is the relaunch's (the restore step).
+    @ObservationIgnored var relaunching = false
+    /// The gap step's evidence while its phase runs, and the rows of every post a gap load delivered.
+    @ObservationIgnored var gapEvidence: SpikeGapLoadEvidence?
+    @ObservationIgnored var fillPosts = Set<TimelineRowID>()
     let evaluator = DeviationEvaluator()
 
     init(configuration: HomeReplayConfiguration) {
@@ -104,6 +109,7 @@
       publish()
       batchSequence = 0
       workload = HomeReplaySeedWorkload()
+      fillPosts = []
       defer {
         feedRate = { 0 }
         updateSeed { $0.seconds = CACurrentMediaTime() - startTime }
@@ -119,14 +125,16 @@
       defer { feeder.cancel() }
       updateSeed { $0.plannedPhases = HomeReplayStep.all.map(\.kind) }
       for step in HomeReplayStep.all {
-        // What the pill applies before a step is logged with that step, before its first sample.
+        // What the pill applies before a step is logged with that step, before its first sample. The relaunch step
+        // shows another source.
         report.currentStep = step.index
-        await showWaitingChanges(source)
+        let shown = self.source ?? source
+        await showWaitingChanges(shown)
         publish()
-        let phase = await runStep(step, seed: seed, source: source)
+        let phase = await runStep(step, seed: seed, source: shown)
         updateSeed { $0.phases.append(phase) }
       }
-      await showWaitingChanges(source)
+      await showWaitingChanges(self.source ?? source)
     }
 
     /// Reads the seed's trace, shows its first page and waits for the list.
@@ -155,13 +163,22 @@
       return await waitForList(source)
     }
 
-    private func show(_ source: HomeTimelineSource) {
+    func show(_ source: HomeTimelineSource) {
       self.source?.stop()
       _ = source.addApplyObserver { [weak self] batch in self?.batchApplied(batch) }
+      deliverGapLoads(to: source)
       probe.rowOrder = { [weak source] id in source?.index(of: id) }
       self.source = source
       generation += 1
       source.start()
+    }
+
+    /// The relaunch: the list goes away (blank until the next source is shown).
+    func hideList() {
+      source?.stop()
+      source = nil
+      generation += 1
+      listViewport = .zero
     }
 
     /// Waits until the list has a measured viewport and shows rows. Freezes the run's viewport, at the navigation
@@ -220,21 +237,25 @@
         virtualTime = feed.duration
         return
       }
+      // The sync's gaps as they were by then (the trace records them whenever they changed).
+      if let gaps = feed.gapFrames.last(where: { $0.at > virtualTime && $0.at <= target })?.gaps {
+        source.showGaps(gaps)
+      }
       virtualTime = max(virtualTime, target)
       workload.replayedBatches = await feed.replayed
       workload.virtualMilliseconds = virtualTime
       nextBatchAt = await feed.nextBatchTime
     }
 
-    /// The pill's tap: the late changes waiting on screen (R11) apply now, compensated. Unmeasured, between phases.
+    /// The pill's tap: the late changes waiting on screen (R11) apply now, compensated, gap rows included (the pill
+    /// counts no gap row). Unmeasured, between phases.
     func showWaitingChanges(_ source: HomeTimelineSource) async {
       _ = await wait(timeout: 1) { [weak self] in !(self?.feeding ?? false) }
-      let waiting = source.waitingLateCount
-      guard waiting > 0 else { return }
-      workload.waitedOnScreen += waiting
+      guard !source.changes.waitingLate.isEmpty else { return }
+      workload.waitedOnScreen += source.waitingLateCount
       source.showWaitingChanges()
-      if !(await wait(timeout: 3) { source.waitingLateCount == 0 }) {
-        workload.problems.append("\(source.waitingLateCount) waiting late changes did not apply when shown")
+      if !(await wait(timeout: 3) { source.changes.waitingLate.isEmpty }) {
+        workload.problems.append("\(source.changes.waitingLate.count) waiting late changes did not apply when shown")
       }
       _ = await wait(timeout: 1) { [probe] in
         (probe.commitsSinceLayoutChange ?? .max) > TimelineSpikeHarness.quietCommits
@@ -257,33 +278,12 @@
         sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
         removed: batch.removedIDs.map(\.rawValue),
         heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
-        scroll: Double(batch.scrollDelta), requests: batch.requestIDs)
+        scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue)
       currentWorkload?.applied.append(entry)
       updateSeed { $0.appliedMutations.append(entry) }
       if let recorder = holdRecorder, !recorder.isClosed {
         recorder.note(batch, sequence: batchSequence, decelerating: source?.growthHold?.isDecelerating == true)
       }
-    }
-
-    /// What a batch applied, by kind (as the unit test workload counts it): the first page's rows on their own, then
-    /// late inserts are the rows a late insert brought, appends the rows below every row the batch kept, top inserts
-    /// the rest.
-    private func count(_ batch: TimelineApplyBatch) {
-      guard let source else { return }
-      let gap = HomeTimelineSource.gapRowID
-      if showingFirstPage {
-        workload.firstPage += batch.insertedIDs.filter { $0 != gap }.count
-        return
-      }
-      let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
-      let inserted = Set(batch.insertedIDs)
-      let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
-      let appended = batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter { $0 != gap }.count
-      workload.lateInserted += late
-      workload.appended += appended
-      workload.topInserted += batch.insertedIDs.filter { $0 != gap }.count - late - appended
-      workload.removed += batch.removedIDs.filter { $0 != gap }.count
-      workload.resolved += batch.updatedIDs.count
     }
   }
 
@@ -348,6 +348,11 @@
         SpikeRequirement(name: "resolves applied", met: workload.resolved > 0),
         SpikeRequirement(
           name: "top inserts held during a fling and released at its end", met: workload.heldReleased > 0),
+        SpikeRequirement(
+          name: "every gap load of the trace delivered on a tap",
+          met: workload.gapLoads > 0 && workload.gapLoads == feed?.fills.count),
+        SpikeRequirement(name: "posts of a gap load applied", met: workload.filled > 0),
+        SpikeRequirement(name: "the relaunch showed its first page", met: workload.restoredPage > 0),
       ]
       let home = workload
       updateSeed { seed in
@@ -370,26 +375,4 @@
     }
   }
 
-  /// What one seed's trace brought on screen in the home replay, and the requirements on it.
-  struct HomeReplaySeedWorkload: Codable, Sendable {
-    /// Batches in the trace, and those replayed.
-    var traceBatches = 0
-    var replayedBatches = 0
-    /// Virtual milliseconds the trace covers, and those replayed.
-    var duration: Int64 = 0
-    var virtualMilliseconds: Int64 = 0
-    /// Rows of the first page (shown before the trace replays), then rows the trace's batches applied, by kind.
-    var firstPage = 0
-    var topInserted = 0
-    var lateInserted = 0
-    var appended = 0
-    var removed = 0
-    var resolved = 0
-    /// Late changes that waited on screen (R11) until they were shown between phases.
-    var waitedOnScreen = 0
-    /// Top inserts held during a fling's deceleration and released at its end.
-    var heldReleased = 0
-    var problems: [String] = []
-    var requirements: [SpikeRequirement] = []
-  }
 #endif

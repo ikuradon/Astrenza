@@ -92,6 +92,10 @@ struct SpikePhaseReport: Codable, Sendable {
   var diagnostics: ProbePhaseDiagnostics?
   /// Fling: what the list's momentum hold did in this phase (attempt).
   var hold: SpikeHoldEvidence?
+  #if DEBUG
+    /// Home replay, gap steps: the gap row tapped and what its load did (UX-3).
+    var gapLoad: SpikeGapLoadEvidence?
+  #endif
   /// Raw samples, only with `-TimelineDumpSamples YES`.
   var samples: [ProbeSample]?
   /// With the samples: everything else the evaluator judged the phase with (gesture, lift, the commit
@@ -104,38 +108,6 @@ struct SpikePhaseReport: Codable, Sendable {
 struct SpikeRequirement: Codable, Sendable {
   let name: String
   var met: Bool
-}
-
-/// A mutation the scenario asked for (seeded script), with the row it resolved to at run time.
-struct SpikeRequestedMutation: Codable, Sendable {
-  let step: Int
-  /// Seconds after the phase start (drag and fling: touch-down; others: first sample).
-  let offset: Double
-  let kind: String
-  let rowID: String?
-  let points: Double?
-  /// Id of the tagged request (`TimelineApplyBatch.requestIDs`); `nil` for Dynamic Type.
-  var request: Int?
-  /// Late changes: the phase's sample count when the change was queued, the index of the first sample that can
-  /// present it (the strict checker bounds "applied at once" by it).
-  var sample: Int?
-}
-
-/// One applied batch that changed layout or scrolled (the workload actually run).
-struct SpikeAppliedMutation: Codable, Sendable {
-  /// Batch sequence number in the seed.
-  let batch: Int
-  /// UI update the batch was applied in (probe update index) and the step and sample it landed on.
-  let frame: Int
-  let step: Int?
-  let sample: Int?
-  let inserted: [String]
-  let removed: [String]
-  /// Row id to points (`nil` = expand, amount not known up front).
-  let heightChanges: [String: Double?]
-  let scroll: Double
-  /// Ids of the tagged mutation requests this batch applied.
-  var requests: [Int] = []
 }
 
 struct SpikeSeedReport: Codable, Sendable {

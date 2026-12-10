@@ -172,7 +172,7 @@ class GateSummaryTests(unittest.TestCase):
         self.assertIn("- Modes: real data", text)
         self.assertNotIn("--strict-candidate", text)
         self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): PASS", text)
-        self.assertIn("| 1 | pass | 0.200 | 0 | 27/27 | 3 | 1 | 1 | 5 | 1 | 1 |", text)
+        self.assertIn("| 1 | pass | 0.200 | 0 | 27/27 | 3 | 1 | 1 | 5 | 1 | 1 | 3 (2) | 0.000 |", text)
         self.assertIn("| 3 | fling | 0.200 | 2 | 0 | 0 | 0 |", text)
         self.assertIn("Late pan begins (inconclusive, max 1): 0", text)
 

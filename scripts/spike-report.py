@@ -56,11 +56,19 @@ and dumped sample timestamps must strictly increase (one presentation per sample
 filter, exactly the given seeds, each with the home replay's steps in order (`HOME_PHASES`), every phase passed (none
 skipped or inconclusive) with every committed frame sampled and exactly its step's requirements listed and met
 (`HOME_STEP_REQUIREMENTS`: each reading phase applied batches of the trace, the drag applied one while it was
-sampled, the fling held a top insert of the trace), the sampling order verified while scrolling, and per seed a
-batch logged at the drag's step with a sample, and the whole trace replayed with top inserts, late inserts, removals
-and resolves applied on screen and a top insert held during the fling and released at its end. Each seed's counts
-must agree with its workload log (rows inserted and removed by the logged batches; the first page's rows are counted
-on their own, never as top inserts), and in the run late changes must have waited on screen. The evidence is
+sampled, the fling held a top insert of the trace, each gap step's tap asked for its row's range and got the trace's
+load of it, which ended as the step expects, the relaunch read the saved post back), the sampling order verified while
+scrolling, and per seed a batch logged at the drag's step with a sample, and the whole trace replayed with top
+inserts, late inserts, removals and resolves applied on screen, a top insert held during the fling and released at
+its end, every gap load of the trace delivered on a tap with posts applied, and the relaunch's first page shown. Each
+seed's counts must agree with its workload log (rows inserted and removed by the logged batches, gap rows apart; the
+first page's and the relaunch's rows are counted on their own, never as top inserts; the posts of gap loads are
+those the gap steps list), and in the run late changes must have waited on screen. Each gap step (UX-3) is
+re-derived from its evidence, samples and logged batches (`check_home_gap`: the gap row on screen at the start, never
+the top anchor, at one height; the load's posts presented in a sampled frame, none below the row, and exactly those
+inserted by the step's batches, which name the row; the middle gap's load applied posts, the bottom gap's first load
+failed with a reason and left its row on screen, the next one closed the gap), and the relaunch (UX-2) is re-judged
+against the seed's checkpoint like a cold restore. The evidence is
 re-derived as for the candidate gate: static phases from their dumped samples (the pinned anchor within 1 pt), the
 fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of the trace instead), and
 every drag and fling, earlier attempts included, by the Swift judge, with the same late pan begin rule.
@@ -154,14 +162,30 @@ RESTORE_STEP = len(EXPECTED_PHASES) - 1
 KNOWN_MODES = {"scenario", "restore", "soak"}
 # The home replay (the real-data mode of the local gate): its mode, and its steps in order (`HomeReplayStep.all`).
 HOME_MODE = "home-replay"
-HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves"]
+HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad", "gapLoad", "gapLoad",
+               "relaunchRestore"]
 # The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
-    "top inserts held during a fling and released at its end",
+    "top inserts held during a fling and released at its end", "every gap load of the trace delivered on a tap",
+    "posts of a gap load applied", "the relaunch showed its first page",
 ]
-# The home source's gap row (`HomeTimelineSource.gapRowID`): not a post.
-HOME_GAP_ROW = "gap-end"
+# The home source's rows that are not posts: the row closing the window (`HomeTimelineSource.gapRowID`) and the gap
+# rows of the sync's gaps (`HomeGap.rowID`), all named with this prefix.
+HOME_GAP_ROW_PREFIX = "gap-"
+# The gap steps of the home replay (UX-3) and how each load must end (`HomeReplayGapOutcome`): the middle gap's load
+# applies posts above its row, the bottom gap's load stalls while relay A drops, the next one closes the gap.
+HOME_GAP_STEPS = {5: "loaded", 6: "failed", 7: "closed"}
+HOME_GAP_TAP_REQUIREMENT = "the gap row's tap asked for its range and the trace's load of it was delivered"
+HOME_GAP_OUTCOME_REQUIREMENTS = {
+    "loaded": "the tapped gap row's load applied posts above it",
+    "failed": "the tapped gap row's stalled load left it tappable with its reason",
+    "closed": "the tapped gap row's load ended and its gap closed",
+}
+# The in-process relaunch (UX-2): the last step, judged against the seed's checkpoint.
+HOME_RESTORE_STEP = HOME_PHASES.index("relaunchRestore")
+# Points a gap row's height may differ by while it loads, fails or shows its range loaded (the same height).
+GAP_ROW_HEIGHT_TOLERANCE = 0.5
 # The requirements each home replay step registers, in order (`HomeReplayHarness+Phases.swift`): a reading phase
 # applies batches of the trace, the drag applies one while it is sampled, the fling holds a top insert of the trace.
 HOME_READING_REQUIREMENT = "batches of the trace applied in the phase"
@@ -171,6 +195,10 @@ HOME_STEP_REQUIREMENTS = [
     [HOME_READING_REQUIREMENT],
     ["a top insert of the trace held during the deceleration and released in the phase"],
     [HOME_READING_REQUIREMENT],
+    [HOME_GAP_TAP_REQUIREMENT, HOME_GAP_OUTCOME_REQUIREMENTS[HOME_GAP_STEPS[5]]],
+    [HOME_GAP_TAP_REQUIREMENT, HOME_GAP_OUTCOME_REQUIREMENTS[HOME_GAP_STEPS[6]]],
+    [HOME_GAP_TAP_REQUIREMENT, HOME_GAP_OUTCOME_REQUIREMENTS[HOME_GAP_STEPS[7]]],
+    ["the relaunch read the saved post back from the store"],
 ]
 HOME_DRAG_STEP = HOME_PHASES.index("drag")
 
@@ -1002,7 +1030,8 @@ def check_home_workload(seed, label, problems):
     with the seed's workload log. Returns the late changes that waited on screen (0 when unusable)."""
     home = seed.get("home")
     counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
-              "lateInserted", "appended", "removed", "resolved", "waitedOnScreen", "heldReleased")
+              "lateInserted", "appended", "removed", "resolved", "gapLoads", "filled", "restoredPage", "waitedOnScreen",
+              "heldReleased")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
         return 0
@@ -1020,24 +1049,37 @@ def check_home_workload(seed, label, problems):
                         f"{home['virtualMilliseconds']}/{home['duration']} ms")
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
-    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased"):
+    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
+    if home["gapLoads"] != len(HOME_GAP_STEPS):
+        problems.append(f"{label} delivered {home['gapLoads']} gap loads, {len(HOME_GAP_STEPS)} required")
+    evidence = [phase.get("gapLoad") for phase in seed.get("phases", []) if isinstance(phase, dict)]
+    filled = sum(len(item.get("filled")) for item in evidence
+                 if isinstance(item, dict) and isinstance(item.get("filled"), list))
+    if filled != home["filled"]:
+        problems.append(f"{label} counts {home['filled']} posts of gap loads, its gap steps show {filled}")
     applied = seed.get("appliedMutations")
     if not isinstance(applied, list) or not all(isinstance(entry, dict) for entry in applied):
         problems.append(f"{label} has no workload log")
         return home["waitedOnScreen"]
-    inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if row != HOME_GAP_ROW)
-    removed = sum(1 for entry in applied for row in entry.get("removed") or [] if row != HOME_GAP_ROW)
+    inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
+    removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \
-            or removed != home["removed"]:
+            + home["filled"] + home["restoredPage"] or removed != home["removed"]:
         problems.append(f"{label} counts first page {home['firstPage']} top {home['topInserted']} late "
-                        f"{home['lateInserted']} appended {home['appended']} removed {home['removed']}, its workload "
-                        f"log inserts {inserted} and removes {removed} rows")
+                        f"{home['lateInserted']} appended {home['appended']} filled {home['filled']} restored page "
+                        f"{home['restoredPage']} removed {home['removed']}, its workload log inserts {inserted} and "
+                        f"removes {removed} rows")
     return home["waitedOnScreen"]
 
 
-def check_home_seed(seed, problems):
+def home_gap_row(row):
+    """A row of the home source that is not a post (a gap row, or the row closing the window)."""
+    return not isinstance(row, str) or row.startswith(HOME_GAP_ROW_PREFIX)
+
+
+def check_home_seed(seed, problems, viewport=None):
     """One seed of the home replay; returns the late changes that waited on screen."""
     label = f"seed {seed.get('seed')}"
     if not seed.get("passed") or seed.get("setupError"):
@@ -1051,13 +1093,112 @@ def check_home_seed(seed, problems):
         step = f"{label} step {phase.get('stepIndex')} [{phase.get('kind')}]"
         check_measured(phase, step, problems)
         check_home_requirements(phase, step, problems)
-        check_static_geometry(phase, step, problems)
+        if phase.get("kind") == "relaunchRestore":
+            check_home_restore(seed, phase, step, viewport, problems)
+        else:
+            check_static_geometry(phase, step, problems)
+        if phase.get("stepIndex") in HOME_GAP_STEPS and phase.get("kind") == "gapLoad":
+            check_home_gap(seed, phase, step, HOME_GAP_STEPS[phase["stepIndex"]], problems)
         check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
                    exercises=False)
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
     check_home_drag_batch(seed, label, problems)
     return check_home_workload(seed, label, problems)
+
+
+def check_home_restore(seed, phase, step, viewport, problems):
+    """The in-process relaunch: re-judged from its dumped samples against the seed's checkpoint, as a cold restore of
+    the synthetic gate (blank frames first, then the saved post at its ruler plus the checkpoint's offset); the saved
+    row is a post."""
+    checkpoint = seed.get("checkpoint")
+    if home_gap_row(raw_id((checkpoint or {}).get("rowID"))):
+        problems.append(f"{step} has no checkpoint of a post to judge the relaunch against")
+        return
+    check_restore_geometry(phase, checkpoint, viewport, step, problems)
+
+
+def gap_load_evidence(phase, step, outcome, problems):
+    """The gap step's evidence when it is well formed and ended as `outcome` says, else None."""
+    evidence = phase.get("gapLoad")
+    if not isinstance(evidence, dict):
+        problems.append(f"{step} has no gap load evidence")
+        return None
+    lower, upper, row = evidence.get("lowerBound"), evidence.get("upperBound"), evidence.get("rowID")
+    if not count_of(lower) or not count_of(upper) or lower > upper or row != f"{HOME_GAP_ROW_PREFIX}{lower}":
+        problems.append(f"{step} gap load evidence names no gap row and range: {row!r} {lower!r}...{upper!r}")
+        return None
+    if evidence.get("requested") != [lower, upper] or evidence.get("delivered") is not True:
+        problems.append(f"{step} the tap on {row} asked for {evidence.get('requested')!r} (its range {[lower, upper]}),"
+                        f" delivered {evidence.get('delivered')!r}")
+    filled = evidence.get("filled")
+    if not isinstance(filled, list) or any(home_gap_row(item) for item in filled) or len(set(filled)) != len(filled):
+        problems.append(f"{step} gap load evidence lists no distinct posts it applied")
+        return None
+    failure, reason, closed, after = (evidence.get("failure"), evidence.get("reason"), evidence.get("gapClosed"),
+                                      evidence.get("rowAfter"))
+    if outcome == "loaded":
+        expected = ("removed", "loaded") if closed is True else ("idle",)
+        ended = failure is None and bool(filled) and closed in (True, False) and after in expected
+    elif outcome == "failed":
+        ended = (isinstance(failure, str) and bool(failure) and isinstance(reason, str) and bool(reason)
+                 and after == "failed" and not filled and closed is False)
+    else:
+        ended = failure is None and closed is True and after in ("removed", "loaded")
+    if not ended:
+        problems.append(f"{step} the load of {row} did not end as {outcome}: failure {failure!r} reason {reason!r} "
+                        f"closed {closed!r} row {after!r} posts {len(filled)}")
+    return evidence
+
+
+def check_home_gap(seed, phase, step, outcome, problems):
+    """A gap step (UX-3), re-derived from its evidence, its dumped samples and the seed's workload log: the tap asked
+    for the row's range and the trace's load of it was delivered; the load ended as the step expects; the gap row is on
+    screen when the phase starts, never the top anchor, at one height throughout; the posts the load applied were
+    presented in a sampled frame, none below the gap row; the step's logged batches inserted exactly those posts,
+    naming the gap row; a row that left was removed by one of them, one that stays was not; the row of a failed load
+    is on screen at the end."""
+    evidence = gap_load_evidence(phase, step, outcome, problems)
+    samples = [sample for sample in phase.get("samples") or [] if isinstance(sample, dict)]
+    if evidence is None or not samples:
+        return
+    row, filled, index = evidence["rowID"], set(evidence["filled"]), phase.get("stepIndex")
+    rows_of = lambda sample, wanted: [item for item in sample.get("rows") or []
+                                      if isinstance(item, dict) and raw_id(item.get("rowID")) in wanted]
+    if not any(item.get("visible") is True for item in rows_of(samples[0], {row})):
+        problems.append(f"{step} the gap row {row} is not on screen when the phase starts")
+    if any(raw_id((sample.get("topAnchor") or {}).get("rowID")) == row for sample in samples):
+        problems.append(f"{step} the gap row {row} is the top anchor")
+    heights = [item.get("height") for sample in samples for item in rows_of(sample, {row})]
+    if any(not number(height) for height in heights) or (
+            heights and max(heights) - min(heights) > GAP_ROW_HEIGHT_TOLERANCE):
+        problems.append(f"{step} the gap row {row} changed its height: {sorted(set(heights))[:4]}")
+    presented = {raw_id(changed) for sample in samples for changed in sample.get("changedRows") or []}
+    if filled - presented:
+        problems.append(f"{step} posts of the load are in no sampled frame: {sorted(filled - presented)[:3]}")
+    for number_, sample in enumerate(samples):
+        gaps = rows_of(sample, {row})
+        if not gaps or not number(gaps[0].get("minY")):
+            continue
+        below = [raw_id(item.get("rowID")) for item in rows_of(sample, filled)
+                 if not number(item.get("minY")) or item["minY"] >= gaps[0]["minY"]]
+        if below:
+            problems.append(f"{step} sample {number_}: posts of the load below the gap row {row}: {below[:3]}")
+            break
+    entries = [entry for entry in seed.get("appliedMutations") or []
+               if isinstance(entry, dict) and entry.get("step") == index]
+    logged = {item for entry in entries for item in entry.get("inserted") or [] if not home_gap_row(item)}
+    if logged != filled or any(entry.get("filledGap") != row for entry in entries
+                               if any(not home_gap_row(item) for item in entry.get("inserted") or [])):
+        problems.append(f"{step} the step's logged batches insert {len(logged)} posts, not the {len(filled)} of the "
+                        f"load of {row}")
+    removed = any(row in (entry.get("removed") or []) for entry in entries)
+    if evidence.get("rowAfter") == "removed" and not removed:
+        problems.append(f"{step} the gap row {row} left without a logged removal")
+    if evidence.get("rowAfter") != "removed" and removed:
+        problems.append(f"{step} the gap row {row} was removed, its evidence keeps it")
+    if outcome == "failed" and not any(item.get("visible") is True for item in rows_of(samples[-1], {row})):
+        problems.append(f"{step} the gap row {row} of the failed load is not on screen at the phase end")
 
 
 def check_home_requirements(phase, step, problems):
@@ -1104,7 +1245,7 @@ def strict_home(seeds, reports, rejudge=None):
     order = report.get("observerOrder") or {}
     if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
         problems.append("sampling order not verified while scrolling")
-    waited = sum(check_home_seed(seed, problems) for seed in report.get("seeds", []))
+    waited = sum(check_home_seed(seed, problems, report.get("viewport")) for seed in report.get("seeds", []))
     if waited == 0:
         problems.append("no late change waited on screen in the run")
     judged = check_rejudged(report, rejudge, problems)
