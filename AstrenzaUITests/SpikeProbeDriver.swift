@@ -82,6 +82,7 @@ struct SpikeStatus: Decodable {
   struct HomeWorkload: Decodable {
     let traceBatches: Int
     let replayedBatches: Int
+    let firstPage: Int
     let topInserted: Int
     let lateInserted: Int
     let appended: Int

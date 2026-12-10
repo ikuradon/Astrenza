@@ -33,6 +33,9 @@ def home_phase(index, kind, requested, applied):
 def home_seed(seed):
     requested, applied = [], []
     phases = [home_phase(index, kind, requested, applied) for index, kind in enumerate(report_module.HOME_PHASES)]
+    # The first page, shown before the trace replays (no step, no sample; numbered apart from the fixture's batches).
+    applied.insert(0, {"batch": 90, "frame": 1, "step": None, "sample": None, "inserted": ["p0001", "p0002"],
+                       "removed": [], "heightChanges": {}, "scroll": 0, "requests": []})
     # A batch of the first phase: a top insert and a late insert, and a removal.
     applied.append({"batch": 2, "frame": 3, "step": 0, "sample": 3, "inserted": ["t0001", "l0001"],
                     "removed": ["e00009"], "heightChanges": {}, "scroll": 0, "requests": []})
@@ -40,7 +43,7 @@ def home_seed(seed):
     applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
-            "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5, "waitedOnScreen": 1,
+            "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5, "waitedOnScreen": 1,
             "heldReleased": 1, "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
@@ -214,11 +217,18 @@ class StrictHomeTests(unittest.TestCase):
         def none(reports):
             seed = self.seed(reports)
             seed["home"]["removed"] = 0
-            seed["appliedMutations"][-1]["removed"] = []
+            next(entry for entry in seed["appliedMutations"] if entry["removed"])["removed"] = []
         self.fails_with(none, "applied no removed")
 
     def test_counts_disagreeing_with_the_log_fail(self):
-        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 4")
+        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 6")
+
+    def test_first_page_counted_as_top_inserts_fails(self):
+        def counted(reports):
+            home = self.seed(reports)["home"]
+            home["topInserted"] += home["firstPage"]
+            home["firstPage"] = 0
+        self.fails_with(counted, "seed 1 showed no first page")
 
     def test_no_late_change_waiting_on_screen_fails(self):
         def none(reports):

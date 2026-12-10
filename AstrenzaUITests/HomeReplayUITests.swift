@@ -75,8 +75,8 @@ final class HomeReplayUITests: XCTestCase {
         continue
       }
       print(
-        "home replay \(label): batches \(home.replayedBatches)/\(home.traceBatches) top \(home.topInserted) late "
-          + "\(home.lateInserted) appended \(home.appended) removed \(home.removed) resolved \(home.resolved) waited "
+        "home replay \(label): batches \(home.replayedBatches)/\(home.traceBatches) first page \(home.firstPage) top "
+          + "\(home.topInserted) late \(home.lateInserted) appended \(home.appended) removed \(home.removed) resolved \(home.resolved) waited "
           + "on screen \(home.waitedOnScreen) held and released \(home.heldReleased)")
       XCTAssertTrue(home.problems.isEmpty, "\(label): \(home.problems)")
       let unmet = home.requirements.filter { !$0.met }.map(\.name)

@@ -59,11 +59,11 @@ skipped or inconclusive) with every committed frame sampled and exactly its step
 sampled, the fling held a top insert of the trace), the sampling order verified while scrolling, and per seed a
 batch logged at the drag's step with a sample, and the whole trace replayed with top inserts, late inserts, removals
 and resolves applied on screen and a top insert held during the fling and released at its end. Each seed's counts
-must agree with its workload log (rows inserted and removed by the logged batches), and in the run late changes must
-have waited on screen. The evidence is re-derived as for the candidate gate: static phases from their dumped samples (the pinned
-anchor within 1 pt), the fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of
-the trace instead), and every drag and fling, earlier attempts included, by the Swift judge, with the same late pan
-begin rule.
+must agree with its workload log (rows inserted and removed by the logged batches; the first page's rows are counted
+on their own, never as top inserts), and in the run late changes must have waited on screen. The evidence is
+re-derived as for the candidate gate: static phases from their dumped samples (the pinned anchor within 1 pt), the
+fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of the trace instead), and
+every drag and fling, earlier attempts included, by the Swift judge, with the same late pan begin rule.
 
 Earlier attempts of a repeated drag or fling are judged again too: none may fail. A late UIKit pan begin
 (decision 0002, gate tooling; `LatePanBegin` in the Swift judge) is the one inconclusive interaction the run
@@ -1001,8 +1001,8 @@ def check_home_workload(seed, label, problems):
     """The seed's home workload: the whole trace replayed, every kind of change applied, and its counts in agreement
     with the seed's workload log. Returns the late changes that waited on screen (0 when unusable)."""
     home = seed.get("home")
-    counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "topInserted", "lateInserted",
-              "appended", "removed", "resolved", "waitedOnScreen", "heldReleased")
+    counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
+              "lateInserted", "appended", "removed", "resolved", "waitedOnScreen", "heldReleased")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
         return 0
@@ -1018,6 +1018,8 @@ def check_home_workload(seed, label, problems):
             or home["duration"] == 0 or home["virtualMilliseconds"] < home["duration"]:
         problems.append(f"{label} replayed {home['replayedBatches']}/{home['traceBatches']} batches, "
                         f"{home['virtualMilliseconds']}/{home['duration']} ms")
+    if home["firstPage"] == 0:
+        problems.append(f"{label} showed no first page")
     for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
@@ -1027,10 +1029,11 @@ def check_home_workload(seed, label, problems):
         return home["waitedOnScreen"]
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if row != HOME_GAP_ROW)
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if row != HOME_GAP_ROW)
-    if inserted != home["topInserted"] + home["lateInserted"] + home["appended"] or removed != home["removed"]:
-        problems.append(f"{label} counts top {home['topInserted']} late {home['lateInserted']} appended "
-                        f"{home['appended']} removed {home['removed']}, its workload log inserts {inserted} and "
-                        f"removes {removed} rows")
+    if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \
+            or removed != home["removed"]:
+        problems.append(f"{label} counts first page {home['firstPage']} top {home['topInserted']} late "
+                        f"{home['lateInserted']} appended {home['appended']} removed {home['removed']}, its workload "
+                        f"log inserts {inserted} and removes {removed} rows")
     return home["waitedOnScreen"]
 
 

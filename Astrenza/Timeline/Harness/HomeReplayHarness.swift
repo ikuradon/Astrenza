@@ -55,6 +55,9 @@
     @ObservationIgnored var nextBatchAt: Int64?
     /// Batches (any, content-only resolves included) applied while a phase was measured, in the run.
     @ObservationIgnored var phaseBatches = 0
+    /// The seed's first page is being shown: the trace replays only after the set-up, so every batch applied until
+    /// the list shows rows is the first page's, not a change the trace brought.
+    @ObservationIgnored var showingFirstPage = false
     let evaluator = DeviationEvaluator()
 
     init(configuration: HomeReplayConfiguration) {
@@ -151,6 +154,8 @@
       }
       let source = HomeTimelineSource(authors: Set(feed.authors), diagnosticsName: "home-replay-\(seed)")
       source.start(page.events, context: page.context, cut: page.cut)
+      showingFirstPage = true
+      defer { showingFirstPage = false }
       show(source)
       return await waitForList(source)
     }
@@ -265,11 +270,16 @@
       }
     }
 
-    /// What a batch applied, by kind (as the unit test workload counts it): late inserts are the rows a late insert
-    /// brought, appends the rows below every row the batch kept, top inserts the rest.
+    /// What a batch applied, by kind (as the unit test workload counts it): the first page's rows on their own, then
+    /// late inserts are the rows a late insert brought, appends the rows below every row the batch kept, top inserts
+    /// the rest.
     private func count(_ batch: TimelineApplyBatch) {
       guard let source else { return }
       let gap = HomeTimelineSource.gapRowID
+      if showingFirstPage {
+        workload.firstPage += batch.insertedIDs.filter { $0 != gap }.count
+        return
+      }
       let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
       let inserted = Set(batch.insertedIDs)
       let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
@@ -280,7 +290,6 @@
       workload.removed += batch.removedIDs.filter { $0 != gap }.count
       workload.resolved += batch.updatedIDs.count
     }
-
   }
 
   // MARK: Frames, waiting and the report
@@ -374,7 +383,8 @@
     /// Virtual milliseconds the trace covers, and those replayed.
     var duration: Int64 = 0
     var virtualMilliseconds: Int64 = 0
-    /// Rows applied, by kind.
+    /// Rows of the first page (shown before the trace replays), then rows the trace's batches applied, by kind.
+    var firstPage = 0
     var topInserted = 0
     var lateInserted = 0
     var appended = 0

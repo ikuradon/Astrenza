@@ -291,7 +291,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       tagged exercises. Rows inserted or removed outside a release are judged up to the stop release, because after
       it the list is at rest and an off-screen late change applies at once;
     - per seed, the whole trace is replayed, with top inserts, late inserts, removals and resolves applied, and the
-      counts agree with the workload log;
+      counts agree with the workload log (the first page's rows are counted on their own, so only the trace's batches
+      count as top inserts);
     - in the run, late changes waited on screen.
 
 ### Assumptions made for M2b
