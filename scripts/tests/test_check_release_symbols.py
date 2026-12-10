@@ -397,11 +397,11 @@ class ArtifactTests(unittest.TestCase):
         self.artifact.write_link_list("")
         self.assertFailsClosed(self.artifact.check(), "empty link file list")
 
-    def unreadable(self, path):
+    def unreadable(self, path, mode=0):
         """Makes a file or directory unreadable for this test (restored for the cleanup)."""
         if os.geteuid() == 0:
             self.skipTest("root reads every directory")
-        os.chmod(path, 0)
+        os.chmod(path, mode)
         self.addCleanup(os.chmod, path, 0o755)
 
     def harness_link_list(self, directory):
@@ -432,6 +432,18 @@ class ArtifactTests(unittest.TestCase):
         self.harness_link_list(directory)
         self.unreadable(directory)
         self.assertFailsClosed(self.artifact.check(), "Objects-normal/x86_64: cannot read")
+
+    def test_an_entry_that_cannot_be_read_fails_closed(self):
+        # A directory that can be listed but not searched (mode 0400): the walk sees its entries but cannot `lstat`
+        # them. Skipping them would leave a link file list or a bundle file that names a harness module unread.
+        build_directory = os.path.join(self.artifact.build, "Objects-normal", "x86_64")
+        self.harness_link_list(build_directory)
+        self.unreadable(build_directory, 0o400)
+        self.assertFailsClosed(self.artifact.check(), "Objects-normal/x86_64/Astrenza.LinkFileList: cannot read")
+        os.chmod(build_directory, 0o755)
+        bundle_directory = os.path.dirname(self.artifact.write("Resources/notes.txt", b"FakeRelay"))
+        self.unreadable(bundle_directory, 0o400)
+        self.assertFailsClosed(self.artifact.check(), "Resources/notes.txt: cannot read")
 
     def test_any_symbolic_link_or_special_file_in_the_build_directory_fails_closed(self):
         for relative, make, reason in [

@@ -66,7 +66,7 @@ jobs:
       - name: Build app
         run: make build DESTINATION="$DESTINATION"
 
-      - name: Release build holds no debug harness symbol
+      - name: Release artifacts name no debug harness module
         # The test signer, the fake relays and the world loop are linked by the unit test bundle only (decision 0002,
         # M2b-6b). The check searches the Release app bundle and the app's link file lists for the four module names
         # and fails closed when it cannot inspect them in full; a pass means it finds no artifact that names the four
