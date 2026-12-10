@@ -30,12 +30,22 @@
       if let missing = events.first(where: { !inserted.contains($0.id) }) { throw .notInserted(missing.id.hex) }
     }
 
-    private func insertVerified(_ events: [Event]) throws(Failure) -> InsertResult {
+    /// Checks every event's id and signature without storing it.
+    static func verify(_ events: [Event]) throws(Failure) {
+      _ = try verified(events)
+    }
+
+    private static func verified(_ events: [Event]) throws(Failure) -> [VerifiedEvent] {
       var verified: [VerifiedEvent] = []
       for event in events {
         guard let checked = VerifiedEvent(verifying: event) else { throw .unverified(event.id.hex) }
         verified.append(checked)
       }
+      return verified
+    }
+
+    private func insertVerified(_ events: [Event]) throws(Failure) -> InsertResult {
+      let verified = try Self.verified(events)
       return base.withLock { $0.insert(verified, from: nil) }
     }
 
@@ -81,7 +91,8 @@
 
     /// Reads the seed's trace from `directory` and opens its feed. A file that cannot be read or decoded, a trace of
     /// another seed, times out of bounds (`HomeReplayTrace.checkTimes()`), and an event that does not parse or verify
-    /// are each a problem, never a trap.
+    /// are each a problem, never a trap. Every event is verified here, the scheduled batches' included, so an
+    /// unverified trace fails at set-up, before any phase runs.
     nonisolated static func open(seed: UInt64, directory: String) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
@@ -100,6 +111,8 @@
       frames = trace.frames
       batchCount = trace.frames.count
       try store.preload(trace.initial)
+      // The scheduled batches are verified now as well; playback stores them as before.
+      for frame in trace.frames { try HomeReplayStore.verify(frame.events) }
       feed = HomeFeed(store: store, authors: trace.authors)
     }
 

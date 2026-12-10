@@ -133,6 +133,30 @@ struct HomeReplayTests {
     }
   }
 
+  /// A trace with a valid first page and an event in a scheduled batch altered after signing is the seed's set-up
+  /// problem: `open` verifies every batch before it returns a feed, so no phase runs on it.
+  @Test func aTraceWithAnUnverifiedScheduledBatchIsAProblem() throws {
+    let recorded = try HomeReplayTrace.record(seed: 1).decoded()
+    try #require(recorded.frames.count >= 3)
+    let index = recorded.frames.count / 2
+    let event = try #require(recorded.frames[index].events.last)
+    let altered = Event(
+      id: event.id, pubkey: event.pubkey, createdAt: event.createdAt, kind: event.kind, tags: event.tags,
+      content: event.content + " (altered)", sig: event.sig)
+    var frames = recorded.frames
+    frames[index].events[frames[index].events.count - 1] = altered
+    // The first page alone is valid: the store takes it.
+    try HomeReplayStore().preload(recorded.initial)
+    let trace = HomeReplayTrace(
+      seed: 1, authors: recorded.authors, initial: recorded.initial, frames: frames, duration: recorded.duration)
+    guard case .problem(let problem) = try Self.open(trace, seed: 1) else {
+      Issue.record("a trace with an unverified event in batch \(index) opened")
+      return
+    }
+    let failure = HomeReplayStore.Failure.unverified(event.id.hex)
+    #expect(problem == "the trace for seed 1 could not be read: \(failure)", "\(problem)")
+  }
+
   /// The replay's clock saturates, so no time it is given traps it; within a trace's bounds it is the plain
   /// arithmetic it replaced.
   @Test func theReplayClockSaturates() {
