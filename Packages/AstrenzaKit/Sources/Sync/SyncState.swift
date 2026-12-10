@@ -12,7 +12,7 @@ public struct SyncState: Hashable, Sendable {
   public var plan: PlanSummary?
   public var relays: [RelayURL: RelayDiagnostics] = [:]
   /// The gap rows of the home timeline (UX-3) from where the timeline starts to now, merged. The time since a relay's
-  /// last resume counts as covered while its live stream runs on an open connection (`Sync.gaps`).
+  /// last resume counts as covered while its live stream runs on an open connection (`SyncMachine.homeGaps`).
   public var gaps: [ClosedRange<Int64>] = []
   /// Followed authors with at least one gap.
   public var authorsWithGaps = 0
@@ -26,6 +26,8 @@ public struct SyncState: Hashable, Sendable {
   public var mobileData = false
   /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
   public var resuming = false
+  /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.
+  public var fillingGap = false
 
   public init() {}
 

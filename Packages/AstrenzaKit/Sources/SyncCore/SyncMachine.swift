@@ -68,6 +68,8 @@ public struct SyncMachine: Hashable, Sendable {
   var retention = RetentionPhase.idle
   var resumeQueue: [RelayURL] = []
   var held: [RangePlan] = []
+  /// How gap fills stopped (UX-3).
+  public internal(set) var gapStops = GapStopLog()
   var owners: [RequestID: RequestOwner] = [:]
   var pageEvents: [RequestID: [Event]] = [:]
   var nextRange = 0
@@ -88,11 +90,6 @@ public struct SyncMachine: Hashable, Sendable {
   /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
   public var isResuming: Bool {
     ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
-  }
-
-  /// The gaps of the home timeline in the window, from the coverage this machine holds.
-  public func gaps(in window: ClosedRange<Int64>) -> GapReport {
-    GapReport.compute(plan: plan, routes: routes, coverage: coverage, window: window)
   }
 
   /// `unixTime` is the wall time (Unix seconds) at `now`: ranges end there and live streams start from it.

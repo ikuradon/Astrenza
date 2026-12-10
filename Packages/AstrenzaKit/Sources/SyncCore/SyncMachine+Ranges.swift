@@ -77,32 +77,6 @@ extension SyncMachine {
     return groups
   }
 
-  // MARK: - Gap fill
-
-  /// Pages the range on every relay of the plan for the authors it has not completed there (UX-3: loaded on demand).
-  /// The window ends at now at the latest: nothing after now can have been fetched.
-  mutating func fillGap(_ requested: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
-    guard pathAvailable, foreground else {
-      output.append(.report(.paused(pathAvailable ? .background : .networkPathDown)))
-      return
-    }
-    guard requested.lowerBound <= unixNow else { return }
-    let window = requested.lowerBound...min(requested.upperBound, unixNow)
-    for relay in plan.relays {
-      var authors: [PublicKey] = []
-      var top = window.lowerBound
-      for author in relays[relay]?.authors ?? [] {
-        guard let missing = GapReport.subtract(coverage.covered(author, on: relay), from: window).last else { continue }
-        authors.append(author)
-        top = max(top, missing.upperBound)
-      }
-      guard !authors.isEmpty else { continue }
-      // From the newest second still missing: what earlier fills recorded is not fetched again.
-      startRange(
-        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: top), &output)
-    }
-  }
-
   // MARK: - Ranges
 
   /// Starts a pager for the authors on the relay, or holds it while retention waits or runs.
@@ -144,6 +118,7 @@ extension SyncMachine {
   mutating func dropHeld(_ stop: RangeStop, _ output: inout [SyncCommand], where matches: (RangePlan) -> Bool) {
     for plan in held where matches(plan) {
       output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
+      if plan.purpose == .gap { gapStops.append(stop) }
       if plan.purpose == .resume { output.append(.report(.resumed(plan.relay, .incomplete(stop)))) }
     }
     held.removeAll(where: matches)
@@ -204,8 +179,23 @@ extension SyncMachine {
     case .stalled(.saturatedSecond(let second)):
       // A second holding more than a page stays a gap; what was fetched above it is recorded.
       partial(range, .stalled(.saturatedSecond(second)), &output)
+    case .stalled(let reason) where range.purpose == .gap && Self.keepsFetchedTop(.stalled(reason)):
+      partial(range, .stalled(reason), &output)
+    case .stopped(let stop) where range.purpose == .gap && Self.keepsFetchedTop(stop):
+      partial(range, stop, &output)
     case .stalled(let reason): stopped(range, .stalled(reason), &output)
     case .stopped(let stop): stopped(range, stop, &output)
+    }
+  }
+
+  /// A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE (decision 0002, "Gap load"): the
+  /// relay went away or went silent, or the app paused, which says nothing against what those pages showed. A refusal,
+  /// AUTH, a replan or a relay that cannot serve keeps the conservative rule (nothing recorded), and so does a resume:
+  /// the next resume pages again from the coverage.
+  static func keepsFetchedTop(_ stop: RangeStop) -> Bool {
+    switch stop {
+    case .stalled(.unreachable), .stalled(.silent), .paused: true
+    default: false
     }
   }
 
@@ -239,6 +229,7 @@ extension SyncMachine {
   /// it fetched is recorded, and the rest below is a gap (S2, UX-3).
   private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
+    if range.purpose == .gap { gapStops.append(stop) }
     let kept = Self.fetchedTop(of: range).flatMap { record($0, of: range, &output) }
     guard range.purpose == .resume else { return }
     let lower = kept?.since ?? range.until + 1
@@ -271,6 +262,7 @@ extension SyncMachine {
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
+    if range.purpose == .gap { gapStops.append(stop) }
     guard range.purpose == .resume else { return }
     output.append(.report(.resumed(range.relay, .incomplete(stop))))
   }

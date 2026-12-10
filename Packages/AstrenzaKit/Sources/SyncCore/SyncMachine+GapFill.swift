@@ -1,0 +1,81 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+
+// Gap rows and loading them on demand (UX-3).
+extension SyncMachine {
+  /// Pages the range on every relay of the plan for the authors it has not completed there (UX-3: loaded on demand).
+  /// The window ends at now at the latest: nothing after now can have been fetched.
+  mutating func fillGap(_ requested: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
+    guard pathAvailable, foreground else {
+      let reason: PauseReason = pathAvailable ? .background : .networkPathDown
+      output.append(.report(.paused(reason)))
+      gapStops.append(.paused(reason))
+      return
+    }
+    guard requested.lowerBound <= unixNow else { return }
+    let window = requested.lowerBound...min(requested.upperBound, unixNow)
+    for relay in plan.relays {
+      var authors: [PublicKey] = []
+      var top = window.lowerBound
+      for author in relays[relay]?.authors ?? [] {
+        guard let missing = GapReport.subtract(coverage.covered(author, on: relay), from: window).last else { continue }
+        authors.append(author)
+        top = max(top, missing.upperBound)
+      }
+      guard !authors.isEmpty else { continue }
+      // From the newest second still missing: what earlier fills recorded is not fetched again.
+      startRange(
+        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: top), &output)
+    }
+  }
+
+  /// A gap fill runs: gap ranges page, or wait for retention while the path is up and the app is in the foreground.
+  /// The gap row shows its loading state while it does (`Sync.fillGap`).
+  public var isFillingGap: Bool {
+    ranges.values.contains { $0.purpose == .gap }
+      || (held.contains { $0.purpose == .gap } && pathAvailable && foreground)
+  }
+
+  /// The gaps of the home timeline in the window, from the coverage this machine holds.
+  public func gaps(in window: ClosedRange<Int64>) -> GapReport {
+    GapReport.compute(plan: plan, routes: routes, coverage: coverage, window: window)
+  }
+
+  /// The gaps of the home timeline from where it starts to `unixNow`. Coverage is recorded by pages only, never by a
+  /// live stream, so the time since a relay's last resume counts as covered for its authors while its live stream runs
+  /// on an open connection (from the stream's `since`); a relay that is down keeps that time as a gap until it resumes.
+  public func homeGaps(unixNow: Int64) -> GapReport {
+    var coverage = coverage
+    for (relay, state) in relays where state.live != nil && statuses[relay]?.link == .open {
+      guard let since = state.liveSince, since <= unixNow, !state.authors.isEmpty else { continue }
+      let shape = Filter(authors: state.authors, kinds: config.kinds).shape
+      coverage.record(CoverageInterval(relay: relay, shape: shape, since: since, until: unixNow))
+    }
+    let window = windowStart...max(windowStart, unixNow)
+    return GapReport.compute(plan: plan, routes: routes, coverage: coverage, window: window)
+  }
+}
+
+/// How gap fills stopped before they completed, in order (UX-3: the gap row shows why its load failed). A shell reads
+/// `count` when a fill starts and `stops(since:)` when it ended. Only the newest `limit` stops are kept.
+public struct GapStopLog: Hashable, Sendable {
+  /// Stops logged since the machine started.
+  public private(set) var count = 0
+  private var recent: [RangeStop] = []
+
+  public static let limit = 64
+
+  public init() {}
+
+  mutating func append(_ stop: RangeStop) {
+    count += 1
+    recent.append(stop)
+    if recent.count > Self.limit { recent.removeFirst(recent.count - Self.limit) }
+  }
+
+  /// The stops logged after the log held `count` of them (the newest `limit` at most).
+  public func stops(since count: Int) -> [RangeStop] {
+    Array(recent.suffix(min(max(self.count - count, 0), recent.count)))
+  }
+}

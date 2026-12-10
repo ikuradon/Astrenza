@@ -1,6 +1,8 @@
 import NostrKit
+import SyncCore
 
-// Pull-to-refresh (decision 0002, M2b-6b part 2): the resume, and waiting for it to end.
+// Pull-to-refresh (decision 0002, M2b-6b part 2) and a gap row's load (UX-3): the resume or the fill, and waiting
+// for it to end.
 extension Sync {
   /// Every route fetches its newest page (S2).
   public func resume() async {
@@ -22,6 +24,22 @@ extension Sync {
     await writer.markRefreshEnded()
   }
 
+  /// The user tapped a gap row (UX-3): pages the range (`SyncInput.fillGap`), then returns once that fill has ended
+  /// (`state.fillingGap` is false after it was handled), with how its ranges stopped before they completed. Paging held
+  /// (no path, the background) ends it at once with that pause. Like `refresh()`, every `storedEvents()` subscriber
+  /// gets an empty batch after the batches the fill stored before it returns.
+  @discardableResult public func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
+    let logged = machine?.gapStops.count ?? 0
+    gapFillsAsked += 1
+    let asked = gapFillsAsked
+    await enqueue(.sync(.fillGap(range)))
+    while !stopped, gapFillsHandled < asked || state.fillingGap {
+      await withCheckedContinuation { refreshWaiters.append($0) }
+    }
+    await writer.markRefreshEnded()
+    return GapFillResult(stops: machine?.gapStops.stops(since: logged) ?? [])
+  }
+
   /// The authors of the home timeline (the follows discovery found), once discovery finished.
   public func homeAuthors() -> [PublicKey]? {
     discoveryResult?.follows
@@ -32,5 +50,21 @@ extension Sync {
     let waiters = refreshWaiters
     refreshWaiters = []
     for waiter in waiters { waiter.resume() }
+  }
+}
+
+/// How a gap fill (`Sync.fillGap`) ended (UX-3).
+public struct GapFillResult: Hashable, Sendable {
+  /// How the fill's ranges stopped before they completed, in order; empty when every one completed. A page budget
+  /// (`.stalled(.pageBudget)`) only says more remains below what was loaded.
+  public var stops: [RangeStop]
+
+  public init(stops: [RangeStop]) {
+    self.stops = stops
+  }
+
+  /// The stop that failed the load (any stop but the page budget), for the gap row's reason.
+  public var failure: RangeStop? {
+    stops.first { $0 != .stalled(.pageBudget) }
   }
 }

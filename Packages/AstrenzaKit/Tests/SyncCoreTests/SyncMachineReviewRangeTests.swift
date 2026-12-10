@@ -63,6 +63,47 @@ struct SyncMachineReviewRangeTests {
     }
   }
 
+  /// A gap fill that stops in the middle (the relay goes away or goes silent, or the app goes to the background) keeps
+  /// the pages that ended with EOSE: their top is recorded and the gap shrinks to the rest (decision 0002, "Gap load").
+  /// Before, nothing was recorded and the next tap fetched the same pages again.
+  @Test(arguments: [GapStop.interrupted, .timedOut, .background])
+  func aGapFillThatStopsMidwayKeepsWhatItFetched(_ stop: GapStop) throws {
+    var driver = Self.busyResume()
+    let window = Self.previous.lowerBound...Fix.now
+    let before = try #require(driver.machine.gaps(in: window).rows.first)
+    let recordedBefore = driver.recorded.count
+    driver.autoAnswer = false
+    driver.send(.fillGap(window))
+    let first = try #require(driver.pending.keys.first)
+    driver.answer(first)
+    let second = try #require(driver.pending.keys.first, "the fill did not ask for a second page")
+    switch stop {
+    case .interrupted: driver.answer(second, ends: [.interrupted])
+    case .timedOut: driver.answer(second, ends: [.timedOut])
+    case .background: driver.send(.background)
+    }
+    #expect(driver.machine.ranges.isEmpty)
+    let fill = Array(driver.recorded.dropFirst(recordedBefore))
+    #expect(fill.count == 1 && fill.first?.until == before.upperBound, "\(fill)")
+    let after = try #require(driver.machine.gaps(in: window).rows.first)
+    #expect(after.lowerBound == before.lowerBound && after.upperBound < before.upperBound, "\(before) -> \(after)")
+  }
+
+  /// A refused page keeps the conservative rule: nothing of the fill is recorded.
+  @Test func aRefusedGapFillRecordsNothing() throws {
+    var driver = Self.busyResume()
+    let window = Self.previous.lowerBound...Fix.now
+    let recordedBefore = driver.recorded.count
+    driver.autoAnswer = false
+    driver.send(.fillGap(window))
+    driver.answer(try #require(driver.pending.keys.first))
+    driver.answer(try #require(driver.pending.keys.first), ends: [.refused("blocked")])
+    #expect(driver.machine.ranges.isEmpty)
+    #expect(driver.recorded.count == recordedBefore)
+  }
+
+  enum GapStop: Sendable { case interrupted, timedOut, background }
+
   @Test func aPieceThatNeverAnsweredClaimsNothing() throws {
     var driver = SyncDriver()
     driver.autoAnswer = false
