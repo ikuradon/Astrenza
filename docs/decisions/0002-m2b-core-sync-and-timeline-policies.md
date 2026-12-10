@@ -260,9 +260,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     the store held before the sync started, and every batch the store inserted with its virtual time (50 ms steps
     through the plan's 60 s and 3 s after), each event as its signed JSON. `HomeReplayTrace.record(seed:)` (in
     `DebugTimelineWorld`) runs the plan the way the unit test workload feeds it, without the reader's exercises, which
-    depend on the screen. Since M2b-6c it also records the sync's gaps whenever they changed and, after the plan, the
-    gap loads the workload's gap exercises run (see "Gap load"), each with the batches the fill stored, its failure
-    and the gaps after it.
+    depend on the screen. It also records the sync's gaps whenever they changed and, after the plan, the gap loads the
+    workload's gap exercises run (see "Gap load"), each with the batches the fill stored, its failure and the gaps
+    after it.
   - *Replay.* A debug build on the simulator launched with `-AstrenzaHomeReplay <dir>` shows the home replay
     (`HomeReplayScreen`) instead of the app. It creates no account session, opens no database, reads no keychain and
     writes no defaults: the store is an `InMemoryStore` that verifies every event before storing it and requires every
@@ -272,8 +272,14 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     times within it), and its clock arithmetic saturates. Its gaps are checked too (`checkGaps()`): gap frames at
     increasing times within the duration; at most 64 gaps a frame, each ordered, the gaps in order and apart; at most
     8 gap loads, each for a row among the gaps of its time, with at most 256 batches and 4000 events, every event
-    inside the load's range and verified before playback. A trace out of those bounds, like one that cannot be read or
-    does not verify, fails its seed with the reason.
+    inside the load's range and verified before playback. The trace file is read only up to 32 MiB before anything of
+    it is decoded, and the whole trace is inserted once into a scratch store in the order playback stores it (the
+    first page, every batch, then the gap loads in order), so an event playback would not insert (already stored, or
+    superseded) is found before playback. A trace out of those bounds, like one that cannot be read or does not
+    verify, fails its seed with the reason. In playback, batch reads and gap loads run in turn, in the order they were
+    asked for. A gap load is delivered only after every batch was replayed, in the trace's order, and only for the
+    first tap, in the gap step that expects it, on a row whose range is exactly the load's (both bounds). Any other tap
+    is refused: the replay records it as a problem and the row's load ends at once.
   - *Pinned.* A CI unit test (`HomeReplayTests`, seeds 1-20) records each trace, encodes and decodes it, and replays it
     through the replay store and `HomeFeed`. Frame by frame, the replay must feed the materializer exactly what the
     in-process workload feeds it: the same first page, the same updates (top, late, appended, removed, resolved), and
@@ -281,6 +287,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     and resolves. `HomeReplayGapTests` (seeds 1-20) does the same for the gaps and gap loads: the same gap frames, and
     for each load, delivered only on a tap of its row, the same range, updates, failure and gaps after it; every gap
     row stays below the posts of its range. A load delivered below its row (the `fillBelowGap` mutant) fails it.
+    `HomeReplayTests` also fails at set-up a trace file over the byte budget and a trace with an event stored twice
+    (a gap load holding an event of the first page or of a batch, a batch holding one of an earlier batch);
+    `HomeReplayFeedTests` refuses a tap for the same lower bound with another upper bound, and makes a tap that
+    arrives while a batch read waits for its context take its turn.
   - *Phases.* Per seed, the virtual time advances only while a phase lets it:
     - a reading phase at rest through the first 12 s (the first pages, relay C's history as late inserts, profiles);
     - a real drag down the list, replaying where the synthetic gate lets growth apply;
@@ -288,7 +298,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - a real fling, replaying one batch a frame from 0.25 s after the lift while the list decelerates fast, until the
       list holds a top insert;
     - a reading phase through the rest of the trace;
-    - since M2b-6c, three gap steps and the relaunch (see "Gap load" and "Reading position and unread badge").
+    - three gap steps and the relaunch (see "Gap load" and "Reading position and unread badge").
 
     The sync's gaps of the trace reach the source as the virtual time passes them. Between phases the late changes
     waiting on screen apply, as a tap on the pill applies them. Each phase is judged by the anchor probe and the
@@ -307,9 +317,15 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       counts agree with the workload log (the first page's rows are counted on their own, so only the trace's batches
       count as top inserts);
     - in the run, late changes waited on screen;
-    - since M2b-6c, each gap step and the relaunch are re-derived as "Gap load" and "Reading position and unread
-      badge" describe, the posts of the gap loads and the relaunch's first page are counted on their own, and every
-      gap load of the trace must have been delivered on a tap.
+    - each gap step is re-derived as "Gap load" describes. Every post of the load must have a layout position, which
+      the replay logs whether the post is on screen or not, above the gap row (or, once the row left, above the first
+      row below the gap's range), and every position on screen at the step's end must be where its last sample shows
+      that row;
+    - the relaunch is judged as "Reading position and unread badge" describes, and its first page is the posts the
+      relaunch step's logged batches insert, the saved post among them, so no insert of an earlier phase can stand in
+      for it;
+    - the posts of the gap loads and the relaunch's first page are counted on their own, and every gap load of the
+      trace must have been delivered on a tap.
 
 ### Reading position and unread badge (M2b-6c, UX-2)
 
@@ -365,10 +381,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     with `fresh` instead, it fails.
   - The rules in every frame: the real-data workload's in-process relaunch (above), in CI.
   - TL-1 on screen: the real-data mode of `gate-local` ends each seed with an in-process relaunch. After the gap
-    steps, the reader rests on a post in the middle of the list; what the probe sees of the post the app saves is the
-    checkpoint. The list goes away, a new source shows the first page a launch reads with that position from the same
-    store (`HomeFeed`), and the phase is judged like the synthetic gate's cold restore: every presented sample shows
-    the saved post at its ruler plus the checkpoint's offset, within 1 pt.
+    steps, the reader rests on a post in the middle of the list; the source computes the position to save
+    (`savedPosition`), and what the probe sees of that post is the checkpoint. The list goes away. The replay passes
+    the computed position to an in-memory position store (`MemoryHomePosition`) and rebuilds the source over the same
+    in-memory event store: a new source shows the first page `HomeFeed` reads with that position. The phase is judged
+    like the synthetic gate's cold restore: every presented sample shows the saved post at its ruler plus the
+    checkpoint's offset, within 1 pt. It does not exercise saving to the store file and reading it back, which the
+    GRDB reopen test and the fixture UI relaunch above cover.
   - A gap row as the reading position: `HomeGapAnchorTests` rests with a gap row on the ruler and checks that the
     saved post is the post below it, at its offset in the layout then (the `gapAnchorStale` mutant, which keeps the
     post and offset of an earlier report, fails it); with the window's last row as the position, the post above it is
@@ -428,7 +447,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     re-derives each step from its evidence, its dumped samples and the workload log: the tap asked for the row's
     range and got the trace's load of it; the load ended as the step expects; the gap row is on screen at the start,
     never the top anchor, at one height; the load's posts were presented in a sampled frame, none below the row, and
-    exactly those were inserted by the step's batches, which name the row. In these traces relay B's posts are newer
+    exactly those were inserted by the step's batches, which name the row; every one of them has a layout position at
+    the step's end, logged on screen or not, above the gap row or, once the row left, above the first row below the
+    gap's range, and each position on screen is where the step's last sample shows it. In these traces relay B's posts
+    are newer
     than the stored posts just above its gap, so most of them land above the screen, compensated; loads landing on
     screen are covered by the workload.
 
@@ -514,9 +536,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - A quiet filter piece whose empty EOSE page is not confirmed yet makes a partial range record nothing (a piece that
     has not shown its oldest event claims nothing).
 
-  Done in M2b-6c for gap fills (see "Gap load"): a fill that stops because a relay went away or silent, or because the
-  app paused, records the top its pages fetched. A resume keeps the conservative rule, and the quiet filter piece rule
-  is unchanged.
+  For gap fills (see "Gap load"), a fill that stops because a relay went away or silent, or because the app paused,
+  records the top its pages fetched. A resume keeps the conservative rule, and the quiet filter piece rule is
+  unchanged.
 - M2b-5b diagnostics: `.resumed` and `.rangeStopped` come once per resume group (up to four per relay), without the
   authors named, so diagnostics must not read one as the relay's single result. Done in M2b-5b:
   `RelayDiagnostics.resumeResults` keeps one entry per group of the relay's latest resume round (also when every group
@@ -553,17 +575,17 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     in M2b-5b: it is listed as `SyncNote.undecodableCoverageShape` in the sync state, also when the sweep or the read
     back after eviction failed; a relay whose stored coverage cannot be read, at start or in that read back, gets none
     and is noted.
-- M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then). Done in M2b-6c: the real-data workload's relaunch pins the restored post (not the R6 pick) through a top insert and resolves until the first touch (see "Reading position and unread badge").
-- M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`). Done in M2b-6c: jump to newest uses a restore that holds nothing.
+- M2b-6c: any restore-then-resolve probe or simulation case must pin the saved row until the first touch or scroll (the probe's R6 pick and the container's restored reference differ until then). The real-data workload's relaunch pins the restored post (not the R6 pick) through a top insert and resolves until the first touch, and the gate's relaunch step judges every presented sample against the saved post (see "Reading position and unread badge").
+- M2b-6c: a future "jump to post" must not use a holding restore (`requestRestore(_:holdsPosition: false)`). Jump to newest uses a restore that holds nothing.
 - M2b-6a/M4: a mute that arrives while a top insert is held must also dim the held rows (confirmed in the spike: the held rows stay undimmed). Done in M2b-6a: rows by a muted author are dimmed when they are inserted (`MomentumInsertHoldTests.muteWhileAnInsertIsHeldDimsTheHeldRows`).
 - M2b-6a: a gap load must keep the anchored post within 1 pt for every on-screen gap position. When the post below the gap is the anchor, it stays; when the R6 anchor is above the gap, it stays and the rows below may move down, as the gap row decision below allows. Today the newly filled rows are measured against a different reference than the one the batch holds (up to 424 pt in the spike; already on main before M2b-1a). Fix with a simulation sweep over gap positions, ahead of gap load-more on real data in M2b-6c. Done in M2b-6a: the rows a batch inserts are measured against the post it holds; `GapLoadSweepTests` sweeps the post below the gap from -60 to 700 pt over seeds 1-5 at rest, during a drag and at a momentum release.
 - M2b-6a: the `gate-local` probe step gets a `wrongPick` negative control, so a harness jump that holds the restored reference cannot blind the static phases again. Done in M2b-6a: `TimelineProbeUITests.testWrongPickFailsStaticPhases`.
 - M2b-6a: the soak can fail falsely when the momentum hold defers every height change of a run; make its "growth applied while scrolling" requirement robust to that. Done in M2b-6a: the first frame of every drag also enqueues one growth of a visible row, which applies under the finger.
-- M2b-6c: "N new" falls as the user reads up, built together with the UX-2 unread badge from one count source; until then it resets only on the pill tap (decided 2026-12-08 in M2b-6a). Done in M2b-6c: both come from the read marker (see "Reading position and unread badge").
-- M2b-6c: when the gap row itself is the R6 anchor, the partly visible post above the gap must stay; loads come from the newer side and go above the gap row. Today the post below is held and the post above is pushed off screen (decided 2026-12-08 in M2b-6a). Done in M2b-6c: a load's batches name the gap row, and the list keeps the row above it in place (see "Gap load"); a container test with crafted data fails the `gapRowHeld` mutant.
+- M2b-6c: "N new" falls as the user reads up, built together with the UX-2 unread badge from one count source; (decided 2026-12-08 in M2b-6a). Both come from the read marker (see "Reading position and unread badge").
+- M2b-6c: when the gap row itself is the R6 anchor, the partly visible post above the gap must stay; loads come from the newer side and go above the gap row (decided 2026-12-08 in M2b-6a). A load's batches name the gap row, and the list keeps the row above it in place (see "Gap load"); a container test with crafted data fails the `gapRowHeld` mutant.
 - M2b-6b: `TimelineSource` carries real author identities (pubkeys) for the pill avatars and a diagnostics id that is not the synthetic seed; `refresh()` gets a "still refreshing" signal so a real fetch keeps the control spinning; the R11 and hold owner is extracted from the `TimelineStore` extensions so a real source reuses it instead of copying it (decided 2026-12-08 in M2b-6a). Done in M2b-6b: `TimelineChangeOwner` holds the held changes, the waiting late changes and "N new" for any source; the pill takes author identities (an author number or a public key); the diagnostics log is named by the source; `isRefreshing` keeps the control spinning while a fetch runs.
 - M2b-6b: a deletion of a post that is still inside a waiting late insert removes it from that insert's payload instead of being dropped (with real identities, a kind 5 can follow its kind 1 from a slower relay). Done in M2b-6b for the home source: a waiting late insert carries one post, and a deletion of it ends the insert; a deletion of a post in a held top insert leaves the post out.
-- M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only. Done in M2b-6b for the home source: every tick, a waiting insert is placed below the shown row right above where its order puts it; gap loads on real data come with UX-3 (M2b-6c). Done in M2b-6c: waiting late inserts stay placed by order through a gap load, checked in every frame of the real-data workload's gap loads.
+- M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only. Done in M2b-6b for the home source: every tick, a waiting insert is placed below the shown row right above where its order puts it; waiting late inserts also stay placed by order through a gap load on real data, checked in every frame of the real-data workload's gap loads.
 - Gate tooling, before the M2b-6b gate (adopted: owner approval 2026-12-08; done in the gate tooling change): a late UIKit pan begin becomes a capped inconclusive interaction, at most one per `gate-local` run. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run if more than one occurs. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed. Implemented as the judge's `latePanBegin` inconclusive (`LatePanBegin`), repeated like other inconclusive interactions. The conditions show that nothing in the app changed and that frames were on time between touch-down and pan begin; they do not show that UIKit was the cause. As implemented: no store batch at all, content-only resolves included, from the commit before the touch-down through the pan's sample; that commit is the frame right before the first sample, on time; the pan began at most 15 frames (250 ms at 60 Hz) after the finger passed the pan hysteresis, and longer stays a failure; the content follows in at least 3 finger-down samples after the pan's sample; the phase has no other failure and no other inconclusive reason. The strict checker re-derives these from the dumps of every attempt of the candidate run and of every attempt the probe tests' reports state as a late pan begin (a stated one that cannot be re-derived fails the run), and fails a late pan begin that does not qualify; the gate summary prints "Late pan begins (inconclusive, max 1): N" with the seed, step, attempt and pan delay in frames of each.
 
 ### Outside design note (checked 2026-12-08)
