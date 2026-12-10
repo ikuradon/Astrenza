@@ -6,6 +6,7 @@
   import RelayCore
   import StoreCore
   import Synchronization
+  import TimelineSpikeKit
 
   /// The replay mode's store: an `InMemoryStore` behind a lock. Every event is verified before it is stored, the way
   /// the sync stores what relays sent, so the replay shows only signed events. Nothing is written to disk.
@@ -66,6 +67,15 @@
     let context: [Event]
   }
 
+  /// A replayed gap load (UX-3): the batches the sync's fill stored, each with its context, why it failed or stalled,
+  /// and the sync's gaps after it.
+  struct HomeReplayFill: Sendable {
+    let range: ClosedRange<Int64>
+    let batches: [HomeReplayBatch]
+    let failure: HomeGapFailure?
+    let gapsAfter: [ClosedRange<Int64>]
+  }
+
   /// Replays a `HomeReplayTrace` the way the app's sync feeds the home timeline (`HomeTimelineModel`). The store
   /// starts with the trace's initial events and `HomeFeed` reads the first page from it. Each later batch goes into
   /// the store, and `HomeFeed` reads its context off the main actor. The caller (the replay harness, or the unit test
@@ -76,11 +86,16 @@
     nonisolated let duration: Int64
     /// Batches in the trace.
     nonisolated let batchCount: Int
+    /// The sync's gaps at each frame where they changed, and the gap loads recorded after the plan (UX-3).
+    nonisolated let gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])]
+    nonisolated let fills: [HomeReplayTrace.Fill]
     private let frames: [(at: Int64, events: [Event])]
     private let store = HomeReplayStore()
     private let feed: HomeFeed
     private var next = 0
     private var reading = false
+    /// Gap loads delivered so far.
+    private(set) var delivered = 0
 
     /// The outcome of opening a seed's trace file.
     enum Opened {
@@ -90,9 +105,10 @@
     }
 
     /// Reads the seed's trace from `directory` and opens its feed. A file that cannot be read or decoded, a trace of
-    /// another seed, times out of bounds (`HomeReplayTrace.checkTimes()`), and an event that does not parse or verify
-    /// are each a problem, never a trap. Every event is verified here, the scheduled batches' included, so an
-    /// unverified trace fails at set-up, before any phase runs.
+    /// another seed, times or gaps out of bounds (`HomeReplayTrace.checkTimes()`, `checkGaps()`), a gap load's event
+    /// outside its gap, and an event that does not parse or verify are each a problem, never a trap. Every event is
+    /// verified here, the scheduled batches' and the gap loads' included, so an unverified trace fails at set-up,
+    /// before any phase runs.
     nonisolated static func open(seed: UInt64, directory: String) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
@@ -110,9 +126,14 @@
       duration = trace.duration
       frames = trace.frames
       batchCount = trace.frames.count
+      gapFrames = trace.gapFrames
+      fills = trace.fills
       try store.preload(trace.initial)
-      // The scheduled batches are verified now as well; playback stores them as before.
+      // The scheduled batches and the gap loads' are verified now as well; playback stores them as before.
       for frame in trace.frames { try HomeReplayStore.verify(frame.events) }
+      for fill in trace.fills {
+        for batch in fill.batches { try HomeReplayStore.verify(batch) }
+      }
       feed = HomeFeed(store: store, authors: trace.authors)
     }
 
@@ -125,6 +146,29 @@
 
     /// The virtual time of the next batch, or `nil` when every batch was replayed.
     var nextBatchTime: Int64? { next < frames.count ? frames[next].at : nil }
+
+    /// The first page of a relaunch that restores `saved`, as the app's launch reads it (`HomeFeed`, the position from
+    /// a position store): the in-process relaunch of the replay's restore phase.
+    func restoringFirstPage(_ saved: HomeSavedPosition) async throws -> (page: HomeStorePage, restore: HomeRestore?) {
+      try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved)).restoringFirstPage()
+    }
+
+    /// The next recorded load of the gap row whose range starts at `lowerBound`, its batches stored and read with their
+    /// context, as the sync's fill stores them; `nil` when no load of that row is left. Only a tap on that row asks.
+    func fill(lowerBound: Int64) async throws -> HomeReplayFill? {
+      precondition(!reading, "HomeReplayFeed: overlapping reads")
+      guard delivered < fills.count, fills[delivered].range.lowerBound == lowerBound else { return nil }
+      reading = true
+      defer { reading = false }
+      let fill = fills[delivered]
+      delivered += 1
+      var batches: [HomeReplayBatch] = []
+      for events in fill.batches {
+        try store.add(events)
+        batches.append(HomeReplayBatch(at: -1, events: events, context: try await feed.context(for: events)))
+      }
+      return HomeReplayFill(range: fill.range, batches: batches, failure: fill.failure, gapsAfter: fill.gapsAfter)
+    }
 
     /// The batches due by `milliseconds`, in order, each stored and read with its context.
     func batches(through milliseconds: Int64) async throws -> [HomeReplayBatch] {
@@ -140,6 +184,15 @@
         batches.append(HomeReplayBatch(at: frame.at, events: frame.events, context: context))
       }
       return batches
+    }
+  }
+
+  extension HomeTimelineSource {
+    /// A replayed gap load reaches the source as the app's does (`HomeTimelineModel`): the batches the fill stored, then
+    /// the load's end, with its failure and the sync's gaps after it.
+    func receiveReplayed(_ fill: HomeReplayFill, for id: TimelineRowID) {
+      for batch in fill.batches { receive(batch.events, context: batch.context) }
+      gapLoadEnded(id, failure: fill.failure.map(HomeGapReason.text), gaps: fill.gapsAfter)
     }
   }
 

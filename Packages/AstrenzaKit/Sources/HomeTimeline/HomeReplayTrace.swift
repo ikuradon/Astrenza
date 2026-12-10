@@ -5,7 +5,9 @@ import NostrKit
   /// What the world loop's store held and inserted for one seed of the home workload. The UI test runner writes it and
   /// the app's debug replay mode reads it, so the app shows real-data batches without linking the world loop, the fake
   /// relays or the test signer. It is plain data: what the store held before the sync started, then every batch the
-  /// store inserted, with its virtual time. Events are kept as their JSON, exactly as signed.
+  /// store inserted, with its virtual time, the sync's gaps whenever they changed, and the gap loads run after the
+  /// plan (UX-3), each with the batches it stored, delivered only when the replay taps that gap row. Events are kept
+  /// as their JSON, exactly as signed.
   public struct HomeReplayTrace: Codable, Sendable, Equatable {
     public struct Frame: Codable, Sendable, Equatable {
       /// Virtual milliseconds from the start.
@@ -34,15 +36,22 @@ import NostrKit
     public let frames: [Frame]
     /// Virtual milliseconds the trace covers.
     public let duration: Int64
+    /// The sync's gaps, at each frame where they changed (UX-3).
+    public let gapFrames: [GapFrame]
+    /// The gap loads run after the plan, in order.
+    public let fills: [GapFill]
 
     public init(
-      seed: UInt64, authors: [PublicKey], initial: [Event], frames: [(at: Int64, events: [Event])], duration: Int64
+      seed: UInt64, authors: [PublicKey], initial: [Event], frames: [(at: Int64, events: [Event])], duration: Int64,
+      gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])] = [], fills: [Fill] = []
     ) {
       self.seed = seed
       self.authors = authors.map(\.hex)
       self.initial = initial.map(Self.json)
       self.frames = frames.map { Frame(at: $0.at, events: $0.events.map(Self.json)) }
       self.duration = duration
+      self.gapFrames = gapFrames.map { GapFrame(at: $0.at, gaps: Self.pairs($0.gaps)) }
+      self.fills = fills.map(GapFill.init)
     }
 
     /// The event's JSON as received or signed (a parsed event's bytes are UTF-8; anything else is written empty, which
@@ -56,6 +65,8 @@ import NostrKit
       public let initial: [Event]
       public let frames: [(at: Int64, events: [Event])]
       public let duration: Int64
+      public let gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])]
+      public let fills: [Fill]
     }
 
     public enum DecodingError: Error, Equatable {
@@ -65,12 +76,17 @@ import NostrKit
       case duration(Int64)
       /// The frame at `index` is at a negative time, not after the frame before it, or after the duration.
       case frameTime(index: Int, at: Int64)
+      /// The gap frame at `index` is out of bounds (`checkGaps()`).
+      case gapFrame(index: Int, String)
+      /// The gap load at `index` is out of bounds (`checkGaps()`).
+      case fill(index: Int, String)
     }
 
-    /// The trace with its events parsed; times out of bounds (`checkTimes()`), or an author or an event that does not
-    /// parse, are an error.
+    /// The trace with its events parsed; times or gaps out of bounds (`checkTimes()`, `checkGaps()`), or an author or
+    /// an event that does not parse, are an error.
     public func decoded() throws(DecodingError) -> Decoded {
       try checkTimes()
+      try checkGaps()
       var keys: [PublicKey] = []
       for hex in authors {
         guard let key = PublicKey(hex: hex) else { throw .author(hex) }
@@ -78,7 +94,9 @@ import NostrKit
       }
       var parsed: [(at: Int64, events: [Event])] = []
       for frame in frames { parsed.append((frame.at, try Self.parse(frame.events))) }
-      return Decoded(seed: seed, authors: keys, initial: try Self.parse(initial), frames: parsed, duration: duration)
+      return Decoded(
+        seed: seed, authors: keys, initial: try Self.parse(initial), frames: parsed, duration: duration,
+        gapFrames: gapFrames.map { ($0.at, Self.ranges($0.gaps)) }, fills: try decodedFills())
     }
 
     /// The times the replay plays by: a duration from 0 to `maximumDuration`, and frames at increasing times from 0
@@ -92,7 +110,7 @@ import NostrKit
       }
     }
 
-    private static func parse(_ texts: [String]) throws(DecodingError) -> [Event] {
+    static func parse(_ texts: [String]) throws(DecodingError) -> [Event] {
       var events: [Event] = []
       for text in texts {
         guard let event = try? Event(json: text) else { throw .event(String(text.prefix(80))) }
