@@ -1,6 +1,8 @@
 import DebugTimelineWorld
+import Foundation
 import HomeTimeline
 import NostrKit
+import Store
 import StoreCore
 import Testing
 import TimelineSpikeKit
@@ -31,6 +33,28 @@ struct HomeRestoreTests {
     let source = source(page, restore: HomeRestore(saved: saved, order: order(page[2])))
     #expect(source.pendingRestore == TimelineAnchor(rowID: HomeTimelineSource.rowID(page[2].id), offset: -37.5))
     #expect(source.pendingRestoreHolds)
+  }
+
+  /// The real relaunch path (decision 0002, UX-2): the position saved in the account's store reads back from the store
+  /// file opened again, as a new process opens it, and restores the same post at the same offset. (The fixture UI test
+  /// `testARelaunchRestoresTheReadingPosition` relaunches the app over such a file.)
+  @Test func aPositionSavedInTheStoreReadsBackWhenTheFileIsOpenedAgain() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "home-position-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "account.sqlite").path(percentEncoded: false)
+    let page = (1...5).map { Fix.event(alice, Int64($0) * 100) }
+    let saved = HomeSavedPosition(post: page[2].id, offset: -37.5, marker: order(page[4]))
+    do {
+      let store = try GRDBStore(path: file)
+      try StoredHomePosition(store: store, account: alice).saveHomePosition(saved)
+    }
+    let reopened = try GRDBStore(path: file)
+    let read = try StoredHomePosition(store: reopened, account: alice).homePosition()
+    #expect(read == saved)
+    #expect(try StoredHomePosition(store: reopened, account: bob).homePosition() == nil)
+    let source = source(page, restore: HomeRestore(saved: try #require(read), order: order(page[2])))
+    #expect(source.pendingRestore == TimelineAnchor(rowID: HomeTimelineSource.rowID(page[2].id), offset: -37.5))
   }
 
   /// A deletion stored while the app was closed removed the saved post: the nearest older post shown takes its place,

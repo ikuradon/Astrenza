@@ -4,6 +4,7 @@
   import Synchronization
   import RelayCore
   import RelayPool
+  import Store
   import StoreCore
   import Sync
   import SyncCore
@@ -15,10 +16,13 @@
   /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network) or
   /// `-AstrenzaAccountFixture account-split-refresh` (one confirmed, and a refresh stores its posts in two batches,
   /// newer first, as two relays answering apart do).
+  /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
+  /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
   final class FixtureAccountBackend: AccountBackend {
     static let launchArgument = "-AstrenzaAccountFixture"
+    static let positionsArgument = "-AstrenzaFixturePositions"
     nonisolated static let address = "reader@example.com"
 
     var currentAccount: PublicKey?
@@ -29,12 +33,19 @@
     private let splitRefresh: Bool
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
+    /// The file positions are kept in across launches (`-AstrenzaFixturePositions`), and its store once opened.
+    private let positionFile: URL?
+    private var positionDatabase: GRDBStore?
 
-    init(confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false) {
+    init(
+      confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false,
+      positionFile: URL? = nil
+    ) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
       self.splitRefresh = splitRefresh
+      self.positionFile = positionFile
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?
@@ -45,7 +56,22 @@
       let mode = arguments[index + 1]
       return FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
-        offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh")
+        offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
+        positionFile: positionFile(arguments))
+    }
+
+    /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
+    private static func positionFile(_ arguments: [String]) -> URL? {
+      guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      else { return nil }
+      let file = caches.appending(path: "fixture-positions.sqlite", directoryHint: .notDirectory)
+      if arguments[index + 1] == "fresh" {
+        for suffix in ["", "-wal", "-shm"] {
+          try? FileManager.default.removeItem(at: URL(filePath: file.path(percentEncoded: false) + suffix))
+        }
+      }
+      return file
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -64,8 +90,13 @@
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
 
-    /// In memory: a relaunch of the UI test app starts without a saved position.
+    /// In memory (a relaunch of the UI test app starts without a saved position), or in the positions file.
     func positionStore(for account: PublicKey) throws -> any HomePositionStore {
+      if let positionFile {
+        let database = try positionDatabase ?? GRDBStore(path: positionFile.path(percentEncoded: false))
+        positionDatabase = database
+        return StoredHomePosition(store: database, account: account)
+      }
       if let position = positions[account] { return position }
       let position = MemoryHomePosition()
       positions[account] = position
