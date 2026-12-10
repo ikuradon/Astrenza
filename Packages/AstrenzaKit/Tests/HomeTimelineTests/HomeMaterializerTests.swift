@@ -292,7 +292,7 @@ struct HomeMaterializerTests {
   }
 }
 
-/// Context (the stored deletions, profiles and repost targets read for a page or a batch) is never a post (review N1):
+/// Context (the stored deletions, profiles and repost targets read for a page or a batch) is never a post:
 /// a repost's target by a followed author can be far older than the window.
 struct HomeMaterializerContextTests {
   /// Scenario 1: a cut first page holds Alice's repost of Bob's old note (Bob is followed). The note comes as context:
