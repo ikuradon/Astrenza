@@ -176,7 +176,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - live notes, own deletions, a forged foreign deletion, and kind 0 updates;
     - a live repost of a note that is stored only seconds later, and one of a note its author deletes.
   - The plan has its own derived generator, with fingerprints pinned per seed.
-  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill (at least once per seed), and sometimes deletes a post on screen or one that a waiting late insert brings. Each seed also scrolls to the top, deletes the newest post (its removal waits on screen) and stores an older post between it and the next post, as a slow relay's page would. The exercise starts only with the newest row on screen and is tried again (up to five times) until both changes waited; a seed where they never did fails.
+  - What the store inserts reaches the home source through the materializer, frame by frame, and the real container shows it. A seeded reader reads, drags, flings and taps the pill (at least once per seed), and sometimes deletes a post on screen or one that a waiting late insert brings. Each seed also scrolls to the top, deletes the newest post (its removal waits on screen) and stores an older post between it and the next post, as a slow relay's page would. The exercise starts only with the newest row on screen: until the two newest shown posts allow it (up to five times), a home author first posts a newer note and the reader scrolls to the top again. It then runs once; a change that did not wait on screen is a violation, and a seed where the exercise did not run fails.
   - Every frame is checked:
     - the anchor stays within 1 pt;
     - no height or structure change during momentum except an append below the last row;
@@ -194,9 +194,14 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Home.** The Home tab shows the home timeline from the account's store through `HomeTimelineSource`, with "N new"
   and pull-to-refresh. A refresh runs `Sync.refresh()`: it resumes and returns once that resume has ended
   (`SyncState.resuming`: a resume range is running, or a queued resume can start because the path is available and
-  the app is in the foreground). The control
-  spins until then and until nothing waits under R11. A refresh without a network path, or before the home sync started,
-  returns once its input is handled. A restart with new settings starts another home sync, and Home builds the timeline
+  the app is in the foreground). Before it returns, it hands the timeline an empty batch after every batch the resume
+  stored (the pool reports a page's end only after it stored the page's events), and Home reads up to it. The control
+  spins until then, and until what waited when the user pulled is shown. A post the refresh brings that waits under R11
+  (an older post landing on screen, as two relays answering apart bring it) does not keep the control spinning: it
+  stays waiting, counted in the pill. A control that ends with the list away from its top (a top insert's
+  compensation scrolled it there) is replaced by a new one: UIKit keeps an ended control's spinner turning out of view
+  until it shows again. A refresh without a network path, or before the home sync started, returns once its input is
+  handled. A restart with new settings starts another home sync, and Home builds the timeline
   again for it from the first page.
 - **Threads.** The store reads (the first page and each batch's context) run on `HomeFeed`, an actor on the cooperative
   pool, never on the main actor. A first page takes about 4 ms and up to 133 ms in the measured worst cases (see "Store
