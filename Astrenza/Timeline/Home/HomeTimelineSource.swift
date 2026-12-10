@@ -42,6 +42,8 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored private var displayLinkTarget: DisplayLinkTarget?
   @ObservationIgnored private(set) var currentTime: Double
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
+  /// Top posts counted in "N new" and not shown yet: a deletion of one before it shows takes it out of the count.
+  @ObservationIgnored private var countedUnshown: Set<EventID> = []
 
   static let gapRowID = TimelineRowID("gap-end")
 
@@ -125,7 +127,10 @@ final class HomeTimelineSource: TimelineSource {
   var newPostsCount: Int { changes.newPostsCount }
   var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
   var waitingLateCount: Int { changes.waitingLateCount }
-  func acknowledgeNewPosts() { changes.acknowledgeNewPosts() }
+  func acknowledgeNewPosts() {
+    countedUnshown.removeAll()
+    changes.acknowledgeNewPosts()
+  }
   func showWaitingChanges() { changes.showWaitingChanges() }
 
   /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
@@ -171,9 +176,9 @@ final class HomeTimelineSource: TimelineSource {
     var resolved = Set<EventID>()
     var removedAtOnce: [HomeLateChange] = []
     for update in pending {
-      // A held top post a deletion removed is never shown: it no longer counts as new.
-      let held = Set(changes.held.flatMap(\.work.ids))
-      changes.uncountNewPosts(update.removed.filter(held.contains).count)
+      // A counted top post a deletion removed before it showed (held, or released in this tick) is never shown: it no
+      // longer counts as new.
+      changes.uncountNewPosts(update.removed.filter { countedUnshown.remove($0) != nil }.count)
       top += queueTop(update.top, now: now)
       for id in update.late { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
       for id in update.removed where indexByID[Self.rowID(id)] != nil {
@@ -205,10 +210,12 @@ final class HomeTimelineSource: TimelineSource {
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 
-  /// Counts new top posts in "N new"; returns them when they apply now, or holds them during a momentum.
+  /// Counts new top posts in "N new"; returns them when they apply now, or holds them during a momentum. A post a
+  /// deletion already removed (both arrived since the last tick) is never shown and not counted.
   private func queueTop(_ ids: [EventID], now: Double) -> [EventID] {
     guard !ids.isEmpty else { return [] }
-    changes.countNewPosts(ids.count)
+    let shown = ids.filter { materializer.post($0) != nil && countedUnshown.insert($0).inserted }
+    changes.countNewPosts(shown.count)
     if let hold = growthHold, hold.holdsStructure() {
       changes.hold(HomeHeldWork(ids: ids), time: now)
       return []
@@ -269,7 +276,10 @@ final class HomeTimelineSource: TimelineSource {
   private func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {
     let posts = ids.compactMap { materializer.post($0) }
     guard !posts.isEmpty else { return }
-    for post in posts { insert(post, at: landingIndex(post.order, from: 0), &builder) }
+    for post in posts {
+      insert(post, at: landingIndex(post.order, from: 0), &builder)
+      countedUnshown.remove(post.id)
+    }
     if newPostsCount > 0 {
       changes.noteNewPostAuthors(posts.sorted { $0.order < $1.order }.map { .publicKey($0.author) })
     }

@@ -162,6 +162,43 @@ struct HomeTimelineSourceTests {
     #expect(source.newPostsCount == 1)
   }
 
+  /// A held top post whose deletion arrives in the tick that releases the hold is never shown: "N new" leaves it out.
+  @Test func aDeletionInTheReleasingTickLeavesAHeldPostUncounted() {
+    let (source, recorder) = makeSource([Fix.event(alice, 100)])
+    let hold = FakeHold()
+    source.growthHold = hold
+    hold.decelerating = true
+    recorder.tick(source)
+    let newer = Fix.event(bob, 300)
+    source.receive([newer])
+    recorder.tick(source)
+    #expect(source.newPostsCount == 1)
+    hold.decelerating = false
+    source.receive([Fix.deletion(bob, 500, of: [newer.id])])
+    recorder.tick(source)
+    #expect(source.rowIDs == ids([Fix.event(alice, 100)]))
+    #expect(source.newPostsCount == 0)
+  }
+
+  /// A post and its deletion received before one tick: the post never shows and is not counted.
+  @Test func aPostDeletedBeforeItsTickIsNotCounted() {
+    let (source, recorder) = makeSource([Fix.event(alice, 100)])
+    let newer = Fix.event(bob, 300)
+    source.receive([newer])
+    source.receive([Fix.deletion(bob, 500, of: [newer.id])])
+    recorder.tick(source)
+    #expect(source.rowIDs == ids([Fix.event(alice, 100)]))
+    #expect(source.newPostsCount == 0)
+    // A shown new post stays counted when it is deleted later: it was shown.
+    let shown = Fix.event(bob, 400)
+    source.receive([shown])
+    recorder.tick(source)
+    #expect(source.newPostsCount == 1)
+    source.receive([Fix.deletion(bob, 600, of: [shown.id])])
+    recorder.tick(source)
+    #expect(source.newPostsCount == 1)
+  }
+
   @Test func aProfileIsAContentOnlyResolve() {
     let post = Fix.event(alice, 100)
     let (source, recorder) = makeSource([post])
