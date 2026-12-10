@@ -16,9 +16,17 @@
       case unverified(String)
       /// The trace's batch held an event this store did not insert: the trace does not match its own store.
       case notInserted(String)
+      /// The trace's batch `batch` holds the event `event`, which the store would not insert where playback stores it
+      /// (already stored by the first page, an earlier batch or an earlier gap load, or older than the stored event of
+      /// its replaceable key): found at set-up (`HomeReplayFeed.init`), before any phase runs.
+      case notInsertable(event: String, batch: String)
     }
 
-    private let base = Mutex(InMemoryStore())
+    private let base: Mutex<InMemoryStore>
+
+    init(_ base: InMemoryStore = InMemoryStore()) {
+      self.base = Mutex(base)
+    }
 
     /// What the store held before the sync started.
     func preload(_ events: [Event]) throws(Failure) {
@@ -36,7 +44,7 @@
       _ = try verified(events)
     }
 
-    private static func verified(_ events: [Event]) throws(Failure) -> [VerifiedEvent] {
+    static func verified(_ events: [Event]) throws(Failure) -> [VerifiedEvent] {
       var verified: [VerifiedEvent] = []
       for event in events {
         guard let checked = VerifiedEvent(verifying: event) else { throw .unverified(event.id.hex) }
@@ -90,7 +98,7 @@
     nonisolated let gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])]
     nonisolated let fills: [HomeReplayTrace.Fill]
     private let frames: [(at: Int64, events: [Event])]
-    private let store = HomeReplayStore()
+    private let store: HomeReplayStore
     private let feed: HomeFeed
     private var next = 0
     private var reading = false
@@ -107,8 +115,9 @@
     /// Reads the seed's trace from `directory` and opens its feed. A file that cannot be read or decoded, a trace of
     /// another seed, times or gaps out of bounds (`HomeReplayTrace.checkTimes()`, `checkGaps()`), a gap load's event
     /// outside its gap, and an event that does not parse or verify are each a problem, never a trap. Every event is
-    /// verified here, the scheduled batches' and the gap loads' included, so an unverified trace fails at set-up,
-    /// before any phase runs.
+    /// verified here, the scheduled batches' and the gap loads' included, and the whole trace is inserted once in the
+    /// order playback stores it, so an unverified trace, or one with an event playback would not insert, fails at
+    /// set-up, before any phase runs.
     nonisolated static func open(seed: UInt64, directory: String) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
@@ -128,13 +137,32 @@
       batchCount = trace.frames.count
       gapFrames = trace.gapFrames
       fills = trace.fills
-      try store.preload(trace.initial)
-      // The scheduled batches and the gap loads' are verified now as well; playback stores them as before.
-      for frame in trace.frames { try HomeReplayStore.verify(frame.events) }
-      for fill in trace.fills {
-        for batch in fill.batches { try HomeReplayStore.verify(batch) }
+      // Every event is verified now, and the whole trace is inserted once into a scratch store in the order playback
+      // stores it: the first page, every batch, then the gap loads in order (playback delivers a load only after every
+      // batch, and the loads in their order). An event playback would not insert fails here, at set-up.
+      var scratch = InMemoryStore()
+      _ = scratch.insert(try HomeReplayStore.verified(trace.initial), from: nil)
+      store = HomeReplayStore(scratch)
+      for (index, frame) in trace.frames.enumerated() {
+        try Self.insert(frame.events, into: &scratch, batch: "batch \(index)")
+      }
+      for (index, fill) in trace.fills.enumerated() {
+        for (number, batch) in fill.batches.enumerated() {
+          try Self.insert(batch, into: &scratch, batch: "gap load \(index) batch \(number)")
+        }
       }
       feed = HomeFeed(store: store, authors: trace.authors)
+    }
+
+    /// Inserts a batch into the set-up's scratch store; every event of it must be inserted, as `HomeReplayStore.add`
+    /// requires in playback.
+    private static func insert(
+      _ events: [Event], into scratch: inout InMemoryStore, batch: String
+    ) throws(HomeReplayStore.Failure) {
+      let inserted = Set(scratch.insert(try HomeReplayStore.verified(events), from: nil).inserted)
+      if let missing = events.first(where: { !inserted.contains($0.id) }) {
+        throw .notInsertable(event: missing.id.hex, batch: batch)
+      }
     }
 
     func firstPage() async throws -> HomeStorePage {

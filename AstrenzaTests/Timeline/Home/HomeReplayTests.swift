@@ -157,6 +157,58 @@ struct HomeReplayTests {
     #expect(problem == "the trace for seed 1 could not be read: \(failure)", "\(problem)")
   }
 
+  /// A trace with an event playback would not insert is the seed's set-up problem, not a failure at playback: a gap
+  /// load holding an event of the first page or of a scheduled batch (inside its gap, so every other check accepts
+  /// it), and a batch holding an event of an earlier batch. `open` inserts the whole trace once, in playback's order.
+  @Test func aTraceWithAnEventStoredTwiceIsAProblem() throws {
+    let recorded = try HomeReplayTrace.record(seed: 1).decoded()
+    try #require(recorded.fills.count == 3 && recorded.frames.count >= 3)
+    let scheduled = recorded.frames.flatMap(\.events)
+    struct Case {
+      let name: String
+      var frames: [(at: Int64, events: [Event])]
+      var fills: [HomeReplayTrace.Fill]
+    }
+    var cases: [Case] = []
+    for (index, fill) in recorded.fills.enumerated() {
+      let stored = [
+        ("the first page", recorded.initial.first { fill.range.contains($0.createdAt) }),
+        ("a batch", scheduled.first { fill.range.contains($0.createdAt) }),
+      ]
+      for case (let source, let event?) in stored {
+        var fills = recorded.fills
+        fills[index] = HomeReplayTrace.Fill(
+          gaps: fill.gaps, range: fill.range, batches: fill.batches + [[event]], failure: fill.failure,
+          gapsAfter: fill.gapsAfter)
+        cases.append(
+          Case(name: "gap load \(index) holding an event of \(source)", frames: recorded.frames, fills: fills))
+      }
+    }
+    try #require(cases.contains { $0.name.hasSuffix("a batch") }, "no gap load holds the time of a scheduled event")
+    var frames = recorded.frames
+    let last = frames.count - 1
+    frames[last].events.append(try #require(recorded.frames[1].events.first))
+    cases.append(Case(name: "the last batch holding an event of batch 1", frames: frames, fills: recorded.fills))
+    for item in cases {
+      let trace = HomeReplayTrace(
+        seed: 1, authors: recorded.authors, initial: recorded.initial, frames: item.frames,
+        duration: recorded.duration, gapFrames: recorded.gapFrames, fills: item.fills)
+      guard case .problem(let problem) = try Self.open(trace, seed: 1) else {
+        Issue.record("\(item.name): the trace opened")
+        continue
+      }
+      #expect(problem.contains("notInsertable"), "\(item.name): \(problem)")
+    }
+    // The recorded trace itself opens.
+    let trace = HomeReplayTrace(
+      seed: 1, authors: recorded.authors, initial: recorded.initial, frames: recorded.frames,
+      duration: recorded.duration, gapFrames: recorded.gapFrames, fills: recorded.fills)
+    guard case .feed = try Self.open(trace, seed: 1) else {
+      Issue.record("the recorded trace did not open")
+      return
+    }
+  }
+
   /// The replay's clock saturates, so no time it is given traps it; within a trace's bounds it is the plain
   /// arithmetic it replaced.
   @Test func theReplayClockSaturates() {
