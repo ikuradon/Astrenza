@@ -54,11 +54,13 @@ and dumped sample timestamps must strictly increase (one presentation per sample
 --strict-home is the real-data mode of the local gate (decision 0002, M2b-6b part 2): one home replay report
 (`HomeReplayUITests`), the collection list, mode `home-replay`, scenario `home`, done and passed, without a phase
 filter, exactly the given seeds, each with the home replay's steps in order (`HOME_PHASES`), every phase passed (none
-skipped or inconclusive) with every committed frame sampled and every requirement met, the sampling order verified
-while scrolling, and per seed the whole trace replayed with top inserts, late inserts, removals and resolves applied
-on screen and a top insert held during the fling and released at its end. Each seed's counts must agree with its
-workload log (rows inserted and removed by the logged batches), and in the run late changes must have waited on
-screen. The evidence is re-derived as for the candidate gate: static phases from their dumped samples (the pinned
+skipped or inconclusive) with every committed frame sampled and exactly its step's requirements listed and met
+(`HOME_STEP_REQUIREMENTS`: each reading phase applied batches of the trace, the drag applied one while it was
+sampled, the fling held a top insert of the trace), the sampling order verified while scrolling, and per seed a
+batch logged at the drag's step with a sample, and the whole trace replayed with top inserts, late inserts, removals
+and resolves applied on screen and a top insert held during the fling and released at its end. Each seed's counts
+must agree with its workload log (rows inserted and removed by the logged batches), and in the run late changes must
+have waited on screen. The evidence is re-derived as for the candidate gate: static phases from their dumped samples (the pinned
 anchor within 1 pt), the fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of
 the trace instead), and every drag and fling, earlier attempts included, by the Swift judge, with the same late pan
 begin rule.
@@ -160,6 +162,17 @@ HOME_REQUIREMENTS = [
 ]
 # The home source's gap row (`HomeTimelineSource.gapRowID`): not a post.
 HOME_GAP_ROW = "gap-end"
+# The requirements each home replay step registers, in order (`HomeReplayHarness+Phases.swift`): a reading phase
+# applies batches of the trace, the drag applies one while it is sampled, the fling holds a top insert of the trace.
+HOME_READING_REQUIREMENT = "batches of the trace applied in the phase"
+HOME_STEP_REQUIREMENTS = [
+    [HOME_READING_REQUIREMENT],
+    ["a batch of the trace applied while the drag was sampled"],
+    [HOME_READING_REQUIREMENT],
+    ["a top insert of the trace held during the deceleration and released in the phase"],
+    [HOME_READING_REQUIREMENT],
+]
+HOME_DRAG_STEP = HOME_PHASES.index("drag")
 
 # Requirement kinds: name pattern (first group = request id where tagged) and the requested mutation kind.
 EVIDENCE_KINDS = {
@@ -1034,12 +1047,36 @@ def check_home_seed(seed, problems):
     for phase in seed.get("phases", []):
         step = f"{label} step {phase.get('stepIndex')} [{phase.get('kind')}]"
         check_measured(phase, step, problems)
+        check_home_requirements(phase, step, problems)
         check_static_geometry(phase, step, problems)
         check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
                    exercises=False)
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
+    check_home_drag_batch(seed, label, problems)
     return check_home_workload(seed, label, problems)
+
+
+def check_home_requirements(phase, step, problems):
+    """The phase lists exactly the requirements its step registers (`HOME_STEP_REQUIREMENTS`), so a phase that
+    registered none, or another one, fails as well as one whose requirement is unmet (`check_measured`)."""
+    index = phase.get("stepIndex")
+    known = isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(HOME_STEP_REQUIREMENTS)
+    expected = HOME_STEP_REQUIREMENTS[index] if known else None
+    listed = phase.get("requirements")
+    names = [item.get("name") for item in listed if isinstance(item, dict)] if isinstance(listed, list) else None
+    if expected is None or names != expected:
+        problems.append(f"{step} lists requirements {names!r}, expected {expected!r}")
+
+
+def check_home_drag_batch(seed, label, problems):
+    """The seed's workload log holds a batch applied while the drag was sampled: an entry of the drag's step with a
+    sample (the harness logs every batch that changed the layout)."""
+    applied = seed.get("appliedMutations")
+    entries = applied if isinstance(applied, list) else []
+    if not any(isinstance(entry, dict) and entry.get("step") == HOME_DRAG_STEP and count_of(entry.get("sample"))
+               and entry["sample"] > 0 for entry in entries):
+        problems.append(f"{label} logged no batch applied while the drag (step {HOME_DRAG_STEP}) was sampled")
 
 
 def strict_home(seeds, reports, rejudge=None):

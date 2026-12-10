@@ -16,16 +16,17 @@ import check_hold as hold_module  # noqa: E402  (on the path: spike-report.py ad
 report_module = base.report_module
 SEEDS = [1, 2]
 FLING = report_module.HOME_PHASES.index("fling")
+DRAG = report_module.HOME_PHASES.index("drag")
 
 
 def home_phase(index, kind, requested, applied):
-    """A measured phase of the home replay, built like the candidate's; the fling's hold has no tagged exercises."""
+    """A measured phase of the home replay, built like the candidate's, with its step's requirements; the fling's hold
+    has no tagged exercises."""
     phase = base.measured_phase(index, kind, iter(range(100 * (index + 1), 100 * (index + 2))), requested, applied)
     if kind == "fling":
         del phase["hold"]["exercise"]
         del phase["hold"]["insertExercise"]
-        phase["requirements"] = [{"name": "a top insert of the trace held during the deceleration and released in "
-                                          "the phase", "met": True}]
+    phase["requirements"] = [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]
     return phase
 
 
@@ -35,6 +36,9 @@ def home_seed(seed):
     # A batch of the first phase: a top insert and a late insert, and a removal.
     applied.append({"batch": 2, "frame": 3, "step": 0, "sample": 3, "inserted": ["t0001", "l0001"],
                     "removed": ["e00009"], "heightChanges": {}, "scroll": 0, "requests": []})
+    # A batch applied while the drag was sampled: a profile resolve that grows a row.
+    applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
+                    "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5, "waitedOnScreen": 1,
             "heldReleased": 1, "problems": [],
@@ -108,6 +112,32 @@ class StrictHomeTests(unittest.TestCase):
         def unmet(reports):
             self.seed(reports)["phases"][FLING]["requirements"][0]["met"] = False
         self.fails_with(unmet, "required but not observed")
+
+    def test_phases_without_requirements_fail(self):
+        def none(reports):
+            for seed in reports[0]["seeds"]:
+                for phase in seed["phases"]:
+                    phase["requirements"] = []
+        self.fails_with(none, "step 1 [drag] lists requirements [], expected ['a batch of the trace applied while "
+                              "the drag was sampled']")
+
+    def test_another_requirement_than_the_steps_fails(self):
+        def other(reports):
+            self.seed(reports)["phases"][0]["requirements"][0]["name"] = "something else"
+        self.fails_with(other, "step 0 [topInserts] lists requirements ['something else']")
+
+    def test_drag_without_a_logged_batch_fails(self):
+        def none(reports):
+            seed = self.seed(reports)
+            seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry["step"] != DRAG]
+        self.fails_with(none, "seed 1 logged no batch applied while the drag (step 1) was sampled")
+
+    def test_drag_batch_before_the_first_sample_fails(self):
+        def unsampled(reports):
+            for entry in self.seed(reports)["appliedMutations"]:
+                if entry["step"] == DRAG:
+                    entry["sample"] = None
+        self.fails_with(unsampled, "seed 1 logged no batch applied while the drag (step 1) was sampled")
 
     def test_static_anchor_moving_in_the_samples_fails(self):
         def move(reports):

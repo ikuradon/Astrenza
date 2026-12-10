@@ -281,6 +281,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     Between phases the late changes waiting on screen apply, as a tap on the pill applies them. Each phase is judged by
     the anchor probe and the evaluator of the synthetic gate, and the fling's hold by the same evidence.
   - *Strict.* `spike-report.py --strict-home` reads the report like `--strict-candidate`:
+    - every phase lists exactly the requirements its step registers, all met: each reading phase applied batches of
+      the trace, the drag applied one while it was sampled (and the workload log holds that batch at the drag's step
+      with a sample), and the fling held a top insert of the trace;
     - static phases are re-judged from their dumped samples (within 1 pt);
     - every drag and fling, earlier attempts included, is judged again by the Swift judge, with the same late pan
       begin rule;

@@ -153,6 +153,13 @@
         return failedPhase(step, reason: "\(request.kind.rawValue) was not performed within 120 s")
       }
       feedRate = { [weak self] in self?.interactionFeedRate(request, times: times, recorder: recorder) ?? 0 }
+      if request.kind == .drag {
+        // A logged batch (one that changed the layout) applied after the drag's first sample: anchoring under a drag
+        // is exercised on real data.
+        phaseWorkload.require("a batch of the trace applied while the drag was sampled") { [weak phaseWorkload] _ in
+          phaseWorkload?.applied.contains { ($0.sample ?? 0) > 0 } ?? false
+        }
+      }
       if let recorder {
         phaseWorkload.require("a top insert of the trace held during the deceleration and released in the phase") {
           _ in recorder.releasedHeldInsert
