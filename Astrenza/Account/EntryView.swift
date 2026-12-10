@@ -65,7 +65,7 @@ struct EntryView: View {
 }
 
 /// A status line of the entry: a spinner (or an icon) above its text, centered in the row as one group, the text
-/// wrapping centered at any text size.
+/// wrapping centered at any text size. It is one accessibility element that reads the text.
 struct EntryStatusCard: View {
   let text: String
   let systemImage: String?
@@ -86,19 +86,20 @@ struct EntryStatusCard: View {
         label
       } else {
         ProgressView()
-          .accessibilityIdentifier("\(identifier).spinner")
         label.foregroundStyle(.secondary)
       }
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 8)
+    // One element for VoiceOver that reads the text, not a nameless spinner before it.
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier(identifier)
   }
 
   private var label: some View {
     Text(text)
       .multilineTextAlignment(.center)
       .fixedSize(horizontal: false, vertical: true)
-      .accessibilityIdentifier(identifier)
   }
 }
 
