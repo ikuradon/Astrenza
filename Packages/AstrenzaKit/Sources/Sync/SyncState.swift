@@ -12,7 +12,8 @@ public struct SyncState: Hashable, Sendable {
   public var plan: PlanSummary?
   public var relays: [RelayURL: RelayDiagnostics] = [:]
   /// The gap rows of the home timeline (UX-3) from where the timeline starts to now, merged. The time since a relay's
-  /// last resume counts as covered while its live stream runs on an open connection (`SyncMachine.homeGaps`).
+  /// live stream went out counts as covered while it runs on an open connection; the seconds before, back to its
+  /// resume, are paged (`SyncMachine.homeGaps`, `pageUpToLive`).
   public var gaps: [ClosedRange<Int64>] = []
   /// Followed authors with at least one gap.
   public var authorsWithGaps = 0

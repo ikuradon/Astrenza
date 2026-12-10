@@ -48,6 +48,8 @@ extension SyncMachine {
   private mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
     let until = unixNow
+    relays[relay]?.pagedUntil = until
+    relays[relay]?.followUps = 0
     let groups = resumeGroups(state.authors, on: relay).filter { $0.since <= until }
     if groups.isEmpty {
       // Covered up to now already.

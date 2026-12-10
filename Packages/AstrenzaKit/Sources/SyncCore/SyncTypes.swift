@@ -26,6 +26,9 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a gap fill range may page.
   public var gapTimeLimit = Interval.seconds(120)
+  /// Pages a relay may get after its resume for the seconds before its live stream went out (`pageUpToLive`). On a
+  /// one-slot relay each of them makes the stream wait again, so they stop here; what is left stays a gap.
+  public var liveFollowUps = 3
   /// New pagers a range may get after the relay's limits changed under it.
   public var limitsRestarts = 3
   public var budget = OutboxBudget()
@@ -230,6 +233,11 @@ public struct RelaySync: Hashable, Sendable {
   /// The live stream was cancelled when the connection went away: it is sent again, with a new `since`, when it
   /// returns.
   var liveWanted = false
+  /// Where the relay's resume, or the last page after it, pages up to (Unix seconds): the live stream counts from when
+  /// it went out, and the seconds between are paged (`pageUpToLive`).
+  var pagedUntil: Int64?
+  /// Pages for those seconds since the relay's resume started.
+  var followUps = 0
 
   init(authors: [PublicKey]) {
     self.authors = authors
