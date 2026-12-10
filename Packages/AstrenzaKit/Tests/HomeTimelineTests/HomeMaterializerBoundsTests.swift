@@ -22,8 +22,8 @@ struct HomeMaterializerBoundsTests {
     HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
   }
 
-  /// The newest bound holds a removed post until its removal applied (review N3), then goes back to the newest post
-  /// that can still be shown.
+  /// The newest bound holds a removed post until its removal applied, then goes back to the newest post that can
+  /// still be shown.
   @Test func theNewestBoundRecoversOnceTheRemovalApplied() {
     var home = materializer()
     _ = home.start([note(alice, 300), note(alice, 200)], cut: false)
@@ -41,5 +41,20 @@ struct HomeMaterializerBoundsTests {
     #expect(home.ingest([top]).late == [top.id])
     let newer = note(bob, 600)
     #expect(home.ingest([newer]).top == [newer.id])
+  }
+
+  /// Every accepted post removed: the newest bound falls back to the oldest one, so a newer post is a top insert (not
+  /// a late one judged on an empty list), and an older one is appended.
+  @Test func withEveryPostRemovedANewerPostIsATopInsert() {
+    var home = materializer()
+    let only = note(alice, 300)
+    _ = home.start([only], cut: false)
+    #expect(home.ingest([deletion(alice, 301, of: [only.id])]).removed == [only.id])
+    home.removalApplied(only.id)
+    let newer = note(bob, 400)
+    let update = home.ingest([newer])
+    #expect(update.top == [newer.id] && update.late.isEmpty, "\(update)")
+    let older = note(bob, 200)
+    #expect(home.ingest([older]).appended == [older.id])
   }
 }

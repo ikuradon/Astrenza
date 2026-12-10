@@ -93,10 +93,11 @@ public struct HomeMaterializer: Sendable {
   public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
 
   /// The source applied the removal of post `id` (its row left the list), or found it never had a row: the newest
-  /// bound no longer holds it.
+  /// bound no longer holds it. With no post left to hold it, it falls back to the oldest bound, so a newer post is
+  /// still a top insert.
   public mutating func removalApplied(_ id: EventID) {
     guard let key = lingering.removeValue(forKey: id), key == newestAccepted else { return }
-    newestAccepted = ([order.first].compactMap { $0 } + lingering.values).min()
+    newestAccepted = ([order.first].compactMap { $0 } + lingering.values).min() ?? oldestAccepted
   }
 
   /// The profile known for `author`.
