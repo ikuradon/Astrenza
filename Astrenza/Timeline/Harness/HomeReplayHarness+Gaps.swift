@@ -25,11 +25,21 @@
     /// The row at the phase end (`idle`, `loading`, `failed`, `loaded` or `removed`), and the reason a failed row shows.
     var rowAfter = "removed"
     var reason: String?
+    /// Where the list lays out each post of `filled` at the phase end, on screen or not (`TimelineRowPlacement`), and
+    /// the row they must all stay above: the gap row while it is shown, else the first row below the gap's range.
+    var placements: [SpikeGapPlacement] = []
+    var boundary: SpikeGapPlacement?
 
     init(rowID: TimelineRowID, range: ClosedRange<Int64>) {
       self.rowID = rowID.rawValue
       (lowerBound, upperBound) = (range.lowerBound, range.upperBound)
     }
+  }
+
+  /// A row's top minus the ruler in the list's layout (`TimelineAnchor.offset`), on screen or not.
+  struct SpikeGapPlacement: Codable, Sendable {
+    var rowID: String
+    var top: Double
   }
 
   /// What a gap step expects of its load.
@@ -156,6 +166,8 @@
       _ = await wait(frames: 2)
       var evidence = gapEvidence ?? SpikeGapLoadEvidence(rowID: id, range: range)
       (evidence.rowAfter, evidence.reason) = Self.gapRowState(source.row(id))
+      (evidence.placements, evidence.boundary) = Self.placements(
+        of: evidence.filled, gap: id, lowerBound: range.lowerBound, source: source)
       if !ended { phaseWorkload.inconclusive.append("the load of \(id.rawValue) did not end within 10 s") }
       let rows = source.rowIDs
       phaseWorkload.require(Self.gapTapRequirement) { [evidence] _ in
@@ -198,6 +210,26 @@
       }
       await waitForQuiet()
       _ = await wait(frames: 3)
+    }
+
+    /// Where the list lays out the posts of a load now, on screen or not, and the row they must stay above: the gap row
+    /// while it is shown, else the first row below the gap's range (a post older than its lower bound, the row of an
+    /// older gap, or the window's end).
+    static func placements(
+      of filled: [String], gap: TimelineRowID, lowerBound: Int64, source: HomeTimelineSource
+    ) -> ([SpikeGapPlacement], SpikeGapPlacement?) {
+      guard let layout = source.rowPlacement else { return ([], nil) }
+      let place = { (id: TimelineRowID) in
+        layout.rulerOffset(of: id).map { SpikeGapPlacement(rowID: id.rawValue, top: Double($0)) }
+      }
+      let boundary =
+        source.index(of: gap) != nil
+        ? gap
+        : source.rowIDs.first { id in
+          if let post = source.post(id) { return post.createdAt < lowerBound }
+          return id == HomeTimelineSource.gapRowID || (HomeGap.lowerBound(of: id).map { $0 < lowerBound } ?? false)
+        }
+      return (filled.compactMap { place(TimelineRowID($0)) }, boundary.flatMap(place))
     }
 
     /// A gap row's state for the evidence: its load, and the reason it shows when its load failed.

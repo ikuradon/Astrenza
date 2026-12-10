@@ -1063,6 +1063,13 @@ def check_home_workload(seed, label, problems):
     if not isinstance(applied, list) or not all(isinstance(entry, dict) for entry in applied):
         problems.append(f"{label} has no workload log")
         return home["waitedOnScreen"]
+    # The relaunch's first page is the posts the relaunch step's logged batches inserted, and only those: an insert
+    # logged in an earlier phase cannot stand in for it.
+    restored = sum(1 for entry in applied if entry.get("step") == HOME_RESTORE_STEP
+                   for row in entry.get("inserted") or [] if not home_gap_row(row))
+    if restored != home["restoredPage"]:
+        problems.append(f"{label} counts {home['restoredPage']} rows of the relaunch's first page, the relaunch step's "
+                        f"logged batches insert {restored}")
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \
@@ -1098,7 +1105,7 @@ def check_home_seed(seed, problems, viewport=None):
         else:
             check_static_geometry(phase, step, problems)
         if phase.get("stepIndex") in HOME_GAP_STEPS and phase.get("kind") == "gapLoad":
-            check_home_gap(seed, phase, step, HOME_GAP_STEPS[phase["stepIndex"]], problems)
+            check_home_gap(seed, phase, step, HOME_GAP_STEPS[phase["stepIndex"]], viewport, problems)
         check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
                    exercises=False)
         if phase.get("kind") in ("drag", "fling"):
@@ -1110,11 +1117,16 @@ def check_home_seed(seed, problems, viewport=None):
 def check_home_restore(seed, phase, step, viewport, problems):
     """The in-process relaunch: re-judged from its dumped samples against the seed's checkpoint, as a cold restore of
     the synthetic gate (blank frames first, then the saved post at its ruler plus the checkpoint's offset); the saved
-    row is a post."""
+    row is a post, and the relaunch step's logged batches (its first page) insert it."""
     checkpoint = seed.get("checkpoint")
-    if home_gap_row(raw_id((checkpoint or {}).get("rowID"))):
+    saved = raw_id((checkpoint or {}).get("rowID"))
+    if home_gap_row(saved):
         problems.append(f"{step} has no checkpoint of a post to judge the relaunch against")
         return
+    inserted = {row for entry in seed.get("appliedMutations") or [] if isinstance(entry, dict)
+                and entry.get("step") == phase.get("stepIndex") for row in entry.get("inserted") or []}
+    if saved not in inserted:
+        problems.append(f"{step} the relaunch's logged batches do not insert the saved post {saved}")
     check_restore_geometry(phase, checkpoint, viewport, step, problems)
 
 
@@ -1151,13 +1163,14 @@ def gap_load_evidence(phase, step, outcome, problems):
     return evidence
 
 
-def check_home_gap(seed, phase, step, outcome, problems):
+def check_home_gap(seed, phase, step, outcome, viewport, problems):
     """A gap step (UX-3), re-derived from its evidence, its dumped samples and the seed's workload log: the tap asked
     for the row's range and the trace's load of it was delivered; the load ended as the step expects; the gap row is on
     screen when the phase starts, never the top anchor, at one height throughout; the posts the load applied were
-    presented in a sampled frame, none below the gap row; the step's logged batches inserted exactly those posts,
-    naming the gap row; a row that left was removed by one of them, one that stays was not; the row of a failed load
-    is on screen at the end."""
+    presented in a sampled frame, none below the gap row; every one of them has a layout position at the phase end, on
+    screen or not, above the row they must stay above, and the last sample shows each position that is on screen
+    (`check_gap_placements`); the step's logged batches inserted exactly those posts, naming the gap row; a row that
+    left was removed by one of them, one that stays was not; the row of a failed load is on screen at the end."""
     evidence = gap_load_evidence(phase, step, outcome, problems)
     samples = [sample for sample in phase.get("samples") or [] if isinstance(sample, dict)]
     if evidence is None or not samples:
@@ -1185,6 +1198,7 @@ def check_home_gap(seed, phase, step, outcome, problems):
         if below:
             problems.append(f"{step} sample {number_}: posts of the load below the gap row {row}: {below[:3]}")
             break
+    check_gap_placements(evidence, samples[-1], step, viewport, problems)
     entries = [entry for entry in seed.get("appliedMutations") or []
                if isinstance(entry, dict) and entry.get("step") == index]
     logged = {item for entry in entries for item in entry.get("inserted") or [] if not home_gap_row(item)}
@@ -1199,6 +1213,45 @@ def check_home_gap(seed, phase, step, outcome, problems):
         problems.append(f"{step} the gap row {row} was removed, its evidence keeps it")
     if outcome == "failed" and not any(item.get("visible") is True for item in rows_of(samples[-1], {row})):
         problems.append(f"{step} the gap row {row} of the failed load is not on screen at the phase end")
+
+
+def check_gap_placements(evidence, last, step, viewport, problems):
+    """The layout evidence of a gap load (logged even for rows off screen): every post it applied has a position (its
+    top minus the ruler), and so does the row they must stay above (the gap row while it stays, else the first row
+    below the gap's range); every post lies above that row; a position on screen at the phase end is where the phase's
+    last sample shows that row, within 1 pt (the sample's ruler, else the report's)."""
+    row, filled = evidence["rowID"], evidence["filled"]
+    if not filled:
+        return
+    placed = lambda item: isinstance(item, dict) and isinstance(item.get("rowID"), str) and number(item.get("top"))
+    placements, boundary = evidence.get("placements"), evidence.get("boundary")
+    if not isinstance(placements, list) or not all(placed(item) for item in placements) \
+            or sorted(item["rowID"] for item in placements) != sorted(filled):
+        problems.append(f"{step} has no layout position for every post of the load of {row}")
+        return
+    if not placed(boundary) or boundary["rowID"] in filled or (
+            evidence.get("rowAfter") != "removed" and boundary["rowID"] != row):
+        problems.append(f"{step} has no layout position of the row the load of {row} must stay above: {boundary!r}")
+        return
+    below = [item["rowID"] for item in placements if item["top"] >= boundary["top"]]
+    if below:
+        problems.append(f"{step} posts of the load laid out below {boundary['rowID']}: {below[:3]}")
+    ruler, region = last.get("rulerY"), sample_viewport(last, viewport)
+    if not number(ruler) and isinstance(viewport, list) and len(viewport) == 3:
+        ruler = viewport[0]
+    if not number(ruler) or region is None:
+        problems.append(f"{step} the last sample has no ruler or viewport to place the load's posts in")
+        return
+    shown = {raw_id(item.get("rowID")): item for item in last.get("rows") or [] if isinstance(item, dict)}
+    for item in placements + [boundary]:
+        top = ruler + item["top"]
+        if not region[0] <= top < region[1]:
+            continue
+        seen = shown.get(item["rowID"])
+        if seen is None or not number(seen.get("minY")) or abs(seen["minY"] - top) > THRESHOLD:
+            problems.append(f"{step} {item['rowID']} is laid out on screen at {top:.2f}, the last sample shows it at "
+                            f"{(seen or {}).get('minY')!r}")
+            return
 
 
 def check_home_requirements(phase, step, problems):
