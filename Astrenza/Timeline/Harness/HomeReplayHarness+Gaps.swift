@@ -102,7 +102,7 @@
       guard let feed else { return }
       do {
         let fill: HomeReplayFill
-        switch try await feed.fill(lowerBound: range.lowerBound) {
+        switch try await feed.fill(range: range) {
         case .delivered(let delivered): fill = delivered
         case .refused(let reason):
           refuse(id, on: source, because: "the tap on \(id.rawValue) got no load of the trace: \(reason)")

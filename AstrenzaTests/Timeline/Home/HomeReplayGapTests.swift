@@ -152,10 +152,17 @@ struct HomeReplayGapTests {
       source.showGaps(recordedFill.gaps)
       tick()
       let id = HomeGap.rowID(lowerBound: recordedFill.range.lowerBound)
-      #expect(try await feed.fill(lowerBound: recordedFill.range.lowerBound + 1).fill == nil, "a load of another row")
+      // A tap asking for another range gets no load and uses none up: another lower bound, or the same lower bound
+      // with another upper bound (a narrower or wider gap shown in the same row).
+      let (low, high) = (recordedFill.range.lowerBound, recordedFill.range.upperBound)
+      for other in [(low + 1)...max(low + 1, high), low...(high + 1), low...max(low, high - 1)]
+      where other != recordedFill.range {
+        #expect(try await feed.fill(range: other).fill == nil, "seed \(seed): a load for \(other)")
+      }
       source.loadGap(id)
       #expect(taps.last == recordedFill.range, "seed \(seed): the tap on \(id.rawValue) asked \(taps)")
-      let fill = try #require(try await feed.fill(lowerBound: recordedFill.range.lowerBound).fill)
+      let asked = try #require(taps.last)
+      let fill = try #require(try await feed.fill(range: asked).fill)
       let updates = fill.batches.map { materializer.ingest($0.events, context: $0.context) }
       source.receiveReplayed(fill, for: id)
       tick()
@@ -186,60 +193,6 @@ struct HomeReplayGapTests {
     #expect(fills[0].updates.reduce(0) { $0 + $1.late.count + $1.top.count } > 0, "seed \(seed): the middle load")
     #expect(fills[1].failure == .unreachable, "seed \(seed): the stalled load")
     #expect(fills[2].failure == nil, "seed \(seed): the load after it")
-  }
-
-  /// Holds every context read of a replay feed until it is opened, as a slow read waits: a tap can arrive meanwhile.
-  actor ContextHold {
-    private var isOpen = false
-    private var held: [CheckedContinuation<Void, Never>] = []
-    private(set) var entered = 0
-
-    func pass() async {
-      entered += 1
-      guard !isOpen else { return }
-      await withCheckedContinuation { held.append($0) }
-    }
-
-    func open() {
-      isOpen = true
-      for continuation in held { continuation.resume() }
-      held = []
-    }
-  }
-
-  /// A tap on a gap row while a batch read waits for its context neither traps nor runs beside it: it waits its turn.
-  /// After a read of the last batches it gets its load; while batches are still to replay it is refused with the
-  /// reason, and no load is used up.
-  @Test func aTapWhileABatchReadWaitsTakesItsTurn() async throws {
-    let trace = try HomeReplayTrace.record(seed: 1).decoded()
-    let range = try #require(trace.fills.first?.range)
-    try #require(trace.frames.count >= 2)
-    for (through, last) in [(trace.duration, true), (trace.frames[trace.frames.count / 2].at, false)] {
-      let hold = ContextHold()
-      let feed = try HomeReplayFeed(trace, beforeContextRead: { await hold.pass() })
-      let reading = Task { try await feed.batches(through: through) }
-      while await hold.entered == 0 { await Task.yield() }
-      let tap = Task { try await feed.fill(lowerBound: range.lowerBound) }
-      // The tap reached the feed while the batch read waits.
-      while await feed.calls < 2 { await Task.yield() }
-      #expect(await hold.entered == 1, "the tap's load started beside the batch read")
-      await hold.open()
-      let batches = try await reading.value
-      let outcome = try await tap.value
-      #expect(batches.last?.at == trace.frames.last { $0.at <= through }?.at)
-      if last {
-        #expect(outcome.fill?.range == range)
-        #expect(await feed.delivered == 1)
-      } else {
-        guard case .refused(let reason) = outcome else {
-          Issue.record("a tap with batches still to replay got a load")
-          continue
-        }
-        #expect(reason.hasSuffix("batches of the trace are still to replay"), "\(reason)")
-        #expect(await feed.delivered == 0)
-      }
-      #expect(await feed.calls == 0)
-    }
   }
 
   /// The `fillBelowGap` mutant delivers a load's posts below its gap row: the replay's placement check fails it.

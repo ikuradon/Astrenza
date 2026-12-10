@@ -217,12 +217,13 @@
       try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved)).restoringFirstPage()
     }
 
-    /// The next recorded load, for a tap on the gap row whose range starts at `lowerBound`: its batches stored and read
-    /// with their context, as the sync's fill stores them. Refused (never a trap) while batches of the trace are still
-    /// to replay (the trace recorded its loads after every batch), when every load was delivered, or when the next load
-    /// is of another row. Only a tap on that row asks.
-    func fill(lowerBound: Int64) async throws -> FillOutcome {
-      try await inTurn { try await self.deliverFill(lowerBound: lowerBound) }
+    /// The next recorded load, for a tap on a gap row that asked for `range`: its batches stored and read with their
+    /// context, as the sync's fill stores them. Refused (never a trap) while batches of the trace are still to replay
+    /// (the trace recorded its loads after every batch), when every load was delivered, or when the next load is not of
+    /// exactly that range (a row keeps its lower bound when its range narrows, so both bounds must match). Only a tap on
+    /// that row asks.
+    func fill(range: ClosedRange<Int64>) async throws -> FillOutcome {
+      try await inTurn { try await self.deliverFill(range: range) }
     }
 
     /// The batches due by `milliseconds`, in order, each stored and read with its context.
@@ -243,14 +244,14 @@
       return try await call.value
     }
 
-    private func deliverFill(lowerBound: Int64) async throws -> FillOutcome {
+    private func deliverFill(range: ClosedRange<Int64>) async throws -> FillOutcome {
       guard next == frames.count else {
         return .refused("\(frames.count - next) batches of the trace are still to replay")
       }
       guard delivered < fills.count else { return .refused("every recorded gap load was delivered") }
       let fill = fills[delivered]
-      guard fill.range.lowerBound == lowerBound else {
-        return .refused("the next recorded gap load is of \(fill.range), not of the row at \(lowerBound)")
+      guard fill.range == range else {
+        return .refused("the next recorded gap load is of \(fill.range), not of \(range)")
       }
       delivered += 1
       var batches: [HomeReplayBatch] = []
