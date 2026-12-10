@@ -106,7 +106,7 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored:
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -211,18 +211,29 @@ extension CollectionTimelineController {
     }
   }
 
-  /// The compensation reference, or when it is removed in this batch the next surviving row below it (a removed
-  /// restored row ends the restored reference).
+  /// The compensation reference, or when this batch removes it (owner decision, decision 0002 "Removed anchor") the
+  /// next surviving row below it, anchored at the removed row's top, so the reader keeps reading at the same place;
+  /// with no surviving row below, the nearest surviving row above takes that place. A removed restored row ends the
+  /// restored reference. The `survivorStays` mutant keeps the survivor where it was (the rule before).
   private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
+    let reference = compensationReference()
     if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
-    guard let reference = compensationReference() else { return nil }
-    guard !removed.isEmpty, removed.contains(reference.id), var index = indexByID[reference.id] else {
+    guard let reference else { return nil }
+    guard !removed.isEmpty, removed.contains(reference.id), let index = indexByID[reference.id] else {
       return reference
     }
     let removedSet = Set(removed)
-    while index < ids.count && removedSet.contains(ids[index]) { index += 1 }
-    guard index < ids.count else { return nil }
-    return Reference(id: ids[index], offset: layout.top(of: index) - rulerY)
+    var below = index
+    while below < ids.count && removedSet.contains(ids[below]) { below += 1 }
+    if below < ids.count {
+      let offset = mutant == .survivorStays ? layout.top(of: below) - rulerY : reference.offset
+      return Reference(id: ids[below], offset: offset)
+    }
+    guard mutant != .survivorStays else { return nil }
+    var above = index - 1
+    while above >= 0 && removedSet.contains(ids[above]) { above -= 1 }
+    guard above >= 0 else { return nil }
+    return Reference(id: ids[above], offset: reference.offset)
   }
 
   // MARK: Measuring ahead

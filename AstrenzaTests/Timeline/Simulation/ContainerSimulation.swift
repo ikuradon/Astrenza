@@ -85,6 +85,8 @@ final class ContainerSimulation {
   private(set) var violations: [SimulationViolation] = []
   /// Largest anchor deviation per phase, in points.
   private(set) var maxDeviation: [String: Double] = [:]
+  /// Frames in which a batch removed the anchored row and another row took over (decision 0002, "Removed anchor").
+  private(set) var anchorRemovals = 0
   /// Batches applied in the current frame.
   private(set) var frameBatches: [TimelineApplyBatch] = []
   /// The anchored row, its window top when pinned, and the content motion expected since then.
@@ -288,7 +290,8 @@ final class ContainerSimulation {
       return
     }
     if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
-      // The container holds the survivor where it was before this frame.
+      // The container puts the survivor (below, else above) where the removed row was.
+      anchorRemovals += 1
       current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)
     }
     current.expected += expectedMotion

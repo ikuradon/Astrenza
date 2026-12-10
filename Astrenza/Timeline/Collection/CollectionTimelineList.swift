@@ -72,7 +72,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -97,12 +97,15 @@ enum CollectionTimelineMutant: String, Sendable {
   /// Rule R11 ignored: the list reports every late insert or removal as off screen, so one on screen applies at
   /// once (compensated against the anchor) and moves visible posts without a user action.
   case r11Ignored
+  /// When a batch removes the anchored row, the next surviving row below keeps its own position (the rule before
+  /// decision 0002 "Removed anchor") instead of taking the removed row's place.
+  case survivorStays
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored: nil
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays: nil
     }
   }
 

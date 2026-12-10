@@ -16,17 +16,20 @@ extension ContainerSimulation {
   /// The rows and their laid-out heights at the start of a frame.
   typealias RowsBefore = (ids: [TimelineRowID], heights: [CGFloat])
 
-  /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see), the next row below
-  /// it that survived, and how far below the removed row's top it was: the container holds that row where it was
-  /// (`referenceSurviving`).
+  /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see, or a loaded gap row),
+  /// the row that takes over and where it must be, relative to the removed row's top before the frame (decision
+  /// 0002, "Removed anchor"): the next surviving row below takes the removed row's place (0); with none below, the
+  /// nearest surviving row above does.
   func survivorBelow(removed id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, below: Double)? {
     let removed = Set(frameBatches.flatMap(\.removedIDs))
     guard removed.contains(id), rowsBefore.heights.count == rowsBefore.ids.count,
-      let index = rowsBefore.ids.firstIndex(of: id),
-      let survivor = rowsBefore.ids[(index + 1)...].firstIndex(where: { !removed.contains($0) })
+      let index = rowsBefore.ids.firstIndex(of: id)
     else { return nil }
-    let below = rowsBefore.heights[index..<survivor].reduce(0) { $0 + Double($1) }
-    return (rowsBefore.ids[survivor], below)
+    if let survivor = rowsBefore.ids[(index + 1)...].first(where: { !removed.contains($0) }) {
+      return (survivor, 0)
+    }
+    guard let above = rowsBefore.ids[..<index].last(where: { !removed.contains($0) }) else { return nil }
+    return (above, 0)
   }
 
   /// No measured row changed height in this frame unless one of its batches announced it for that row.

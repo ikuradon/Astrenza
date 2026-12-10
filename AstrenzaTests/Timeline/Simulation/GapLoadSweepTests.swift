@@ -9,9 +9,9 @@ import UIKit
 /// holds when the gap loads stays within 1 pt, wherever the gap is on screen. The post below the gap is placed
 /// from 60 pt above the ruler to 700 pt below it in 10 pt steps, and the gap loads at rest, during a drag and in
 /// the release batch of a momentum. The held post is the container's compensation reference when the batch
-/// applies, or, when that is the gap row the batch removes, the post below the gap. It must keep its offset from
-/// the ruler (plus the user's motion) in the batch's frame and every frame after it (resolves are off, so only
-/// the gap load and its measuring move rows). A short timeline (400 events) keeps the many fresh lists cheap.
+/// applies, or, when that is the gap row the batch removes, the post below the gap, which takes the gap row's place
+/// (decision 0002, "Removed anchor"). It must keep that offset from the ruler (plus the user's motion) in the batch's
+/// frame and every frame after it (resolves are off, so only the gap load and its measuring move rows). A short timeline (400 events) keeps the many fresh lists cheap.
 @MainActor
 @Suite(.serialized)
 struct GapLoadSweepTests {
@@ -127,16 +127,26 @@ final class HeldPostWatch {
   private(set) var worst = 0.0
   private(set) var firstFailure: String?
 
-  /// Before the container applies a batch that removes rows: its compensation reference, or the next row below
-  /// it that the batch keeps.
+  /// Before the container applies a batch that removes rows: its compensation reference, or, when the batch removes
+  /// it, the next row below it that the batch keeps, which takes the removed reference's place (decision 0002,
+  /// "Removed anchor").
   func batchWillApply(_ batch: TimelineApplyBatch) {
     guard held == nil, !batch.removedIDs.isEmpty, let controller,
       let reference = controller.compensationReference(), var index = controller.indexByID[reference.id]
     else { return }
     let removed = Set(batch.removedIDs)
+    guard removed.contains(reference.id) else {
+      held = (reference.id, reference.offset)
+      return
+    }
+    let anchored = index
     while index < controller.ids.count && removed.contains(controller.ids[index]) { index += 1 }
-    guard index < controller.ids.count else { return }
-    held = (controller.ids[index], controller.layout.top(of: index) - controller.rulerY)
+    if index == controller.ids.count {
+      index = anchored - 1
+      while index >= 0 && removed.contains(controller.ids[index]) { index -= 1 }
+      guard index >= 0 else { return }
+    }
+    held = (controller.ids[index], reference.offset)
   }
 
   /// After a frame in which the user moved the content by `scroll` (applied before the batch, so not in the
