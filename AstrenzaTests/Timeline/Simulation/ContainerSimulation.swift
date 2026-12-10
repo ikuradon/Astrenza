@@ -100,17 +100,26 @@ final class ContainerSimulation {
     finishSetUp()
   }
 
-  /// The home timeline's source (`HomeTimelineSource`), already given its first page; ticked once here.
-  init(home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil) {
+  /// The home timeline's source (`HomeTimelineSource`), already given its first page; ticked once here. `listFirst`:
+  /// the list is built and laid out before that first tick, so the first page (and a relaunch's restore) reaches it as
+  /// a batch, as when the app's list appears before the source's first display frame; otherwise the tick comes first.
+  init(
+    home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil, listFirst: Bool = false
+  ) {
     self.seed = seed
     time = Self.startTime
     source = home
     tickSource = { home.tick(now: $0) }
-    home.tick(now: time)
+    if !listFirst { home.tick(now: time) }
     controller = CollectionTimelineController(
       source: home, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum
     window = Self.makeWindow(controller)
+    if listFirst {
+      controller.stopMeasuringAhead()
+      window.layoutIfNeeded()
+      home.tick(now: time)
+    }
     finishSetUp()
   }
 

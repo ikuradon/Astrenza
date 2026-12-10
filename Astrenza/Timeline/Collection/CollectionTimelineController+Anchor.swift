@@ -151,11 +151,12 @@ extension CollectionTimelineController {
     // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
     // scroll request moved the content on purpose, so the pick is fresh then.
     ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
+    // A restore whose row this batch brought (a relaunch whose first page applies in the source's first tick), or a
+    // jump the source requested with this batch (jump to newest), lands before the frame that shows it, and before
+    // the reading position is reported: the list not restored yet is no reading position.
+    if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
     reportReadingAnchor()
     endRefreshingWhenShown()
-    // A restore whose row this batch brought (a relaunch whose first page applies in the source's first tick), or a
-    // jump the source requested with this batch (jump to newest), lands before the frame that shows it.
-    if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
   }
 
   /// New heights of the batch's updated rows that were measured before, by layout index.
@@ -334,9 +335,13 @@ extension CollectionTimelineController {
 
   /// Reports the compensation reference as the reading position: the restored row at its saved offset while
   /// it holds (so a relaunch before the user acts restores the same saved position, TL-1 b), else the top
-  /// anchor.
+  /// anchor. Nothing while a relaunch restore is still pending.
   func reportReadingAnchor() {
-    guard let reference = compensationReference() else { return }
+    // While a relaunch restore waits for its row, the list shows a position nobody read (its top, before the restore
+    // lands): reporting it would read every post above the saved one (UX-2).
+    guard !(source.pendingRestore != nil && source.pendingRestoreHolds),
+      let reference = compensationReference()
+    else { return }
     let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
     if source.readingAnchor != anchor { source.readingAnchor = anchor }
   }

@@ -73,6 +73,8 @@ final class HomeWorkloadSimulation {
     /// The relaunch restore: the restored post's distance from its saved offset, and the frames it stayed pinned.
     var restoreError: Double?
     var restorePinnedFrames = 0
+    /// The unread count right after the relaunch.
+    var restoredUnread = 0
     /// Gap loads (UX-3): taps, loads that ended failed (tappable with a reason), gap rows a load closed, and where the
     /// middle gap row was.
     var gapLoads = 0
@@ -87,7 +89,7 @@ final class HomeWorkloadSimulation {
         + "held top \(heldTop) in \(momentums) momentums, late waited \(lateWaited) (\(waitingFrames) frames), pill taps \(pillTaps), "
         + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
-        + "pinned \(restorePinnedFrames) frames, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
+        + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
         + "at \(gapPositions.joined(separator: "/"))"
     }
   }
@@ -351,7 +353,8 @@ extension HomeWorkloadSimulation {
   }
 
   /// Relaunch (the relaunch exercise): a new source given the first page `first` read from the same store, with its
-  /// restore, shown in a new container; what the container before recorded is kept.
+  /// restore, shown in a new container built before the source's first tick; what the container before recorded is
+  /// kept.
   func relaunch(_ first: (page: HomeStorePage, restore: HomeRestore?)) {
     retiredViolations += sim.violations
     retiredDeviation = max(retiredDeviation, sim.maxDeviation.values.max() ?? 0)
@@ -363,7 +366,9 @@ extension HomeWorkloadSimulation {
     home.start(first.page.events, context: first.page.context, cut: first.page.cut)
     if let restore = first.restore { home.restore(restore) }
     source = home
-    sim = ContainerSimulation(home: home, seed: seed, mutant: mutant)
+    // The list appears before the source's first frame, as it usually does in the app: the first page and the restore
+    // reach it as a batch.
+    sim = ContainerSimulation(home: home, seed: seed, mutant: mutant, listFirst: true)
     configure()
   }
 }

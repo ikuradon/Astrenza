@@ -90,7 +90,10 @@ extension HomeWorkloadSimulation {
     for _ in 0..<Int(motion.int64(in: 10...40)) { frame(scroll: 37) }
     sim.momentum.isTracking = false
     sim.begin("relaunch reader rests", moving: false)
+    // A post arrives while the reader rests down the list: at least one post is unread when the position is saved.
+    postNew("exercise relaunch unread")
     frames(10)
+    if source.unreadCount == 0 { sim.record(.workloadMissing, "no post unread before the relaunch") }
     guard let saved = source.savedPosition else {
       sim.record(.restoreMissed, "no reading position to save")
       return
@@ -106,7 +109,21 @@ extension HomeWorkloadSimulation {
     if abs(error) > Double(ContainerSimulation.threshold) {
       sim.record(.restoreMissed, "\(row.rawValue.prefix(8)) off by \(ContainerSimulation.format(error)) pt")
     }
+    checkRestoredUnread(saved)
     pinThroughChanges(row)
+  }
+
+  /// Right after the relaunch, the unread posts are exactly the shown posts above the saved read marker, or above the
+  /// saved post when it is shown higher (it was the reading position): no more, and no fewer (a list that reported its
+  /// top before the restore landed reads them all).
+  private func checkRestoredUnread(_ saved: HomeSavedPosition) {
+    let restored = source.post(HomeTimelineSource.rowID(saved.post))?.order
+    guard let marker = [saved.marker, restored].compactMap({ $0 }).min() else { return }
+    let expected = source.rowIDs.compactMap { source.post($0)?.order }.filter { $0 < marker }.count
+    tally.restoredUnread = source.unreadCount
+    if source.unreadCount != expected {
+      sim.record(.unreadMiscounted, "\(source.unreadCount) unread after the relaunch, \(expected) above the marker")
+    }
   }
 
   /// Restore, then a top insert and resolves: the restored row stays pinned (the container's restored reference, which

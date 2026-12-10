@@ -344,7 +344,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   page below it, at most the 500-row cap, so the saved post is shown; the window then closes with the gap row as
   before. The source restores the saved post at its saved offset (within 1 pt in the simulation), and the container
   holds it (the restored reference) until the first touch or scroll, also through top inserts and resolves that apply
-  before then. A restore whose row arrives in a batch lands in that batch, before the frame that shows it.
+  before then. A restore whose row arrives in a batch lands in that batch, before the frame that shows it and before
+  the list reports its reading position. While a relaunch restore waits for its row, the list reports no reading
+  position, so the saved read marker stays whether the list appears before the source's first frame or after it.
 - **Restore past the old content end.** A relaunch restore is placed in the first layout pass of the restored list,
   right after the heights of every row were set. UIKit holds the old content size until its next layout pass and adds
   a height change committed meanwhile to it, clamping the offset into the result; the layout therefore reports the
@@ -369,9 +371,12 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   `requestRestore(_:holdsPosition: false)`; a jump holds no restored row. Every post is read after it.
 - **Checks.** The real-data workload checks the counts in every frame (no more new than unread posts; with no restored
   row holding, no post at or below the reading position unread), taps the badge mid-fling with a held top insert, and
-  relaunches into a new source and container from the same store, read as the app reads it; the saved post must land
-  within 1 pt and stay pinned through a top insert and profile resolves until the first touch. The mutants
-  `unreadIgnoresReading` and `restoreOffByOne` fail it.
+  relaunches into a new source and container from the same store, read as the app reads it, with the container built
+  before the source's first frame and a post unread; the saved post must land within 1 pt and stay pinned through a
+  top insert and profile resolves until the first touch, and right after the relaunch the unread posts must be
+  exactly those above the saved marker. The mutants `unreadIgnoresReading` and `restoreOffByOne` fail it.
+  `HomeRelaunchUnreadTests` checks the exact unread count and the restored offset with the list built before and
+  after the source's first frame.
 - **Which check covers the relaunch.**
   - The store file: `HomeRestoreTests.aPositionSavedInTheStoreReadsBackWhenTheFileIsOpenedAgain` saves a position
     into a GRDB store file, opens the file again and reads the same position back.
