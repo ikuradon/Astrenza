@@ -7,7 +7,7 @@ import Testing
 
 @testable import SyncCore
 
-/// Two gap fills at once (M2b-6c review r1, M2): each range and stop carries its fill, so a fill waits for and reports
+/// Two gap fills at once: each range and stop carries its fill, so a fill waits for and reports
 /// only its own ranges.
 struct SyncMachineFillTagTests {
   typealias Fix = SyncFixtures

@@ -94,9 +94,8 @@ struct HomeGapStateTests {
     #expect(gapState(source, remainingID)?.load == .failed("A relay could not be reached"))
   }
 
-  /// A resume closed the gap while its row is on screen (M2b-6c review r1, M3): the row waits like a late removal and
-  /// shows its range loaded, disabled, in place; a tap loads nothing. Off screen it leaves; reported again, it is
-  /// tappable again.
+  /// A resume closed the gap while its row is on screen: the row waits like a late removal and shows its range loaded,
+  /// disabled, in place; a tap loads nothing. Off screen it leaves; reported again, it is tappable again.
   @Test(arguments: [false, true])
   func aGapTheSyncStoppedReportingShowsItsRangeLoadedInPlace(reportedAgain: Bool) {
     let hold = FakeHold()

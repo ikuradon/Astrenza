@@ -33,7 +33,7 @@ final class HeldHomePosition: HomePositionStore {
   }
 }
 
-/// What a run of the Home timeline's model waits for (M2b-6c review r1, L1, L2, L4): a request ends at its own refresh
+/// What a run of the Home timeline's model waits for: a request ends at its own refresh
 /// mark, a run cancelled before it shows its source shows nothing, and a restarted run reads the position the run
 /// before it saved.
 @MainActor

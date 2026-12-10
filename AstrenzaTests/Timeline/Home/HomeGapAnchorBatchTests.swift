@@ -6,9 +6,8 @@ import UIKit
 
 @testable import Astrenza
 
-/// The anchored gap row's rule in the container (decision 0002, "Gap load"; M2b-6c review r1, L3): the row kept in
-/// place instead of the gap row is the nearest one above it that stays in the batch, and every gap row a batch fills
-/// counts.
+/// The anchored gap row's rule in the container (decision 0002, "Gap load"): the row kept in place instead of the gap
+/// row is the nearest one above it that stays in the batch, and every gap row a batch fills counts.
 @MainActor
 struct HomeGapAnchorBatchTests {
   typealias Fix = HomeFixtures

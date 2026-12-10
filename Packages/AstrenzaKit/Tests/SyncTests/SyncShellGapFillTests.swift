@@ -67,7 +67,7 @@ struct SyncShellGapFillTests {
     #expect(await !bed.state.fillingGap)
   }
 
-  /// Two gap rows loading at once (M2b-6c review r1, M2): the fill of author 0's gap on relay A completes while the
+  /// Two gap rows loading at once: the fill of author 0's gap on relay A completes while the
   /// other fill waits for relay B, which went away. The first returns at once with no stop, and the second returns
   /// later with its own stop only.
   @Test func twoFillsAtOnceEachWaitForAndReportOnlyTheirOwnRanges() async throws {

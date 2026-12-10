@@ -96,7 +96,7 @@ struct SyncShellRefreshTests {
     #expect(await bed.sync.homeAuthors().map(Set.init) == Set(Fix.authors.map(\.publicKey)))
   }
 
-  /// Refresh marks are numbered over the sync's life, so a timeline waits for its own (M2b-6c review r1, L1): a pull
+  /// Refresh marks are numbered over the sync's life, so a timeline waits for its own: a pull
   /// and a gap load return the numbers of theirs, and a feed subscribed later says how many came before it.
   @Test func refreshMarksAreNumbered() async throws {
     let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 30)])
