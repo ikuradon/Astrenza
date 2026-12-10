@@ -343,6 +343,13 @@ extension CollectionTimelineController {
 
 }
 
+extension CollectionTimelineController: TimelineRowPlacement {
+  func rulerOffset(of id: TimelineRowID) -> CGFloat? {
+    guard let index = indexByID[id], index < layout.count else { return nil }
+    return layout.top(of: index) - rulerY
+  }
+}
+
 extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     defer { lastScrollOffsetY = scrollView.contentOffset.y }

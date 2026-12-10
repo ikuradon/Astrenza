@@ -104,6 +104,7 @@ final class CollectionTimelineController: UIViewController {
     rebuildIndex()
     applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
     source.growthHold = self
+    source.rowPlacement = self
     observeRestoreRequests()
     installRefreshControl()
     startMeasuringAhead()

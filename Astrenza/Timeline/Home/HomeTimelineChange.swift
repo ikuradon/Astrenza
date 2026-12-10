@@ -17,6 +17,8 @@ enum HomeTimelineMutant: String, Sendable {
   case unreadIgnoresReading
   /// A relaunch restores the post right below the saved one, at the saved offset.
   case restoreOffByOne
+  /// A reading position on a gap row saves the post an earlier report saved, at the offset it had then.
+  case gapAnchorStale
   /// A gap load puts the posts it brings right below the gap row instead of where their order puts them.
   case fillBelowGap
 }

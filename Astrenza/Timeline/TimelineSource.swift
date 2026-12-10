@@ -78,6 +78,9 @@ protocol TimelineSource: AnyObject {
   func didRestore()
   /// Current reading position, reported by the list.
   var readingAnchor: TimelineAnchor? { get set }
+  /// Set by the list: where it lays out a row now (`TimelineRowPlacement`). Weak in a source that keeps it; the
+  /// synthetic store does not.
+  var rowPlacement: (any TimelineRowPlacement)? { get set }
   /// The list applied the scroll request `id` (same UI update as its batch).
   func didApplyScroll(_ id: Int)
 
@@ -110,7 +113,20 @@ protocol TimelineSource: AnyObject {
   var isRefreshing: Bool { get }
 }
 
+/// Where the list lays out a row now, for a source that saves the reading position at a moment of its own (the home
+/// timeline, when the reading position is a row it does not save: UX-2).
+@MainActor
+protocol TimelineRowPlacement: AnyObject {
+  /// The row's top minus the ruler in the list's layout now (`TimelineAnchor.offset`), or `nil` for a row the list does
+  /// not show.
+  func rulerOffset(of id: TimelineRowID) -> CGFloat?
+}
+
 extension TimelineSource {
+  var rowPlacement: (any TimelineRowPlacement)? {
+    get { nil }
+    set {}  // swiftlint:disable:this unused_setter_value
+  }
   var unreadCount: Int { 0 }
   func jumpToNewest() {}
   func loadGap(_ id: TimelineRowID) {}

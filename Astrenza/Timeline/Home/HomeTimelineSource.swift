@@ -26,8 +26,13 @@ final class HomeTimelineSource: TimelineSource {
   var readingAnchor: TimelineAnchor? {
     didSet {
       // A shown post whose deletion waits under R11 is read too, but not saved (a relaunch would not show it).
-      guard let readingAnchor, let order = order(readingAnchor.rowID) else { return }
-      if materializer.post(order.id) != nil { readPost = (order.id, readingAnchor.offset) }
+      guard let readingAnchor else { return }
+      if let post = savablePost(readingAnchor.rowID) {
+        readPost = (post, readingAnchor.offset)
+      } else if mutant != .gapAnchorStale, let placed = placedPost(near: readingAnchor.rowID) {
+        readPost = placed
+      }
+      guard let order = order(readingAnchor.rowID) else { return }
       if mutant != .unreadIgnoresReading {
         unread.read(order)
         recount()
@@ -42,8 +47,11 @@ final class HomeTimelineSource: TimelineSource {
   private(set) var newPostsCount = 0
   /// The unread badge was tapped: the next tick that holds no top insert jumps to the newest post.
   @ObservationIgnored var jumpRequested = false
-  /// The last post the list reported as the reading position (a gap row is never saved as one).
+  /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
+  /// (a gap row) the post `placedPost(near:)` picked then.
   @ObservationIgnored private(set) var readPost: (id: EventID, offset: CGFloat)?
+  /// Where the list lays out a row now: the offset of the post saved for a reading position that is not saved itself.
+  @ObservationIgnored weak var rowPlacement: (any TimelineRowPlacement)?
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
   private(set) var pendingRestore: TimelineAnchor?
   @ObservationIgnored private(set) var pendingRestoreHolds = false

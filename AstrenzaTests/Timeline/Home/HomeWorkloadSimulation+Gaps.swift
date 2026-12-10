@@ -83,7 +83,7 @@ extension HomeWorkloadSimulation {
   }
 
   /// The gap row of relay B's outage: below the posts made since, above the history.
-  private func middleGap() -> TimelineRowID? {
+  func middleGap() -> TimelineRowID? {
     source.rowIDs.first { HomeGap.lowerBound(of: $0).map { $0 > World.epoch } ?? false }
   }
 
@@ -152,7 +152,7 @@ extension HomeWorkloadSimulation {
   }
 
   /// Moves the content in finger frames until the gap row is at `position` (rows measured on the way can move it).
-  private func scroll(_ id: TimelineRowID, to position: GapPosition) {
+  func scroll(_ id: TimelineRowID, to position: GapPosition) {
     let view = sim.collectionView
     for _ in 0..<80 {
       guard let index = sim.controller.indexByID[id], index < sim.controller.layout.count else { return }

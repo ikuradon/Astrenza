@@ -1,5 +1,7 @@
 import CoreGraphics
 import HomeTimeline
+import NostrKit
+import TimelineSpikeKit
 
 /// The reading position (decision 0002, UX-2 "Reading position and unread badge"): the relaunch restore, the position
 /// to save, and the unread badge's jump to the newest post.
@@ -13,10 +15,35 @@ extension HomeTimelineSource {
     requestRestore(anchor, holdsPosition: true)
   }
 
-  /// The position to save: the last post the list reported as the reading position (`nil` before it reported one),
-  /// with the read marker.
+  /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
+  /// reported, at its reported offset; or, when the reading position is a row that is not saved (a gap row, or a post
+  /// whose deletion waits under R11), the post next to it at its offset in the list's layout now (`placedPost(near:)`).
   var savedPosition: HomeSavedPosition? {
-    readPost.map { HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker) }
+    let anchor = readingAnchor
+    let current =
+      anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
+    return (current ?? readPost).map {
+      HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker)
+    }
+  }
+
+  /// The post a row shows, if it is saved as a reading position: shown and still stored (not a gap row, nor a post
+  /// whose deletion waits under R11, which a relaunch would not show).
+  func savablePost(_ id: TimelineRowID) -> EventID? {
+    guard let order = order(id), materializer.post(order.id) != nil else { return nil }
+    return order.id
+  }
+
+  /// The post saved for the row `id`, which is not saved itself: the nearest savable post below it, else (the row
+  /// closes the loaded window) the nearest above it; at its offset in the list's layout now, never one reported
+  /// earlier. `nil` without a list or a savable post.
+  func placedPost(near id: TimelineRowID) -> (id: EventID, offset: CGFloat)? {
+    guard let rowPlacement, let index = index(of: id) else { return nil }
+    let ids = rowIDs
+    let below = ids[(index + 1)...].lazy.compactMap { row in self.savablePost(row).map { (row, $0) } }.first
+    let above = ids[..<index].reversed().lazy.compactMap { row in self.savablePost(row).map { (row, $0) } }.first
+    guard let (row, post) = below ?? above, let offset = rowPlacement.rulerOffset(of: row) else { return nil }
+    return (post, offset)
   }
 
   /// The unread badge's tap: acknowledges "N new", ends a deceleration, and asks the next tick for the jump (after the
