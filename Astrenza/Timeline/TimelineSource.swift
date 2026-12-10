@@ -1,15 +1,18 @@
 import Foundation
+import HomeTimeline
 import Observation
 import TimelineSpikeKit
 
 /// What a timeline row shows. The container never reads it: it measures and draws `TimelineRowView`, which renders
-/// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`) today; the
-/// materializer on real data (M2b-6b) adds its own case.
+/// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`), and the home
+/// timeline's materializer on real data (`HomeTimelineSource`).
 enum TimelineRowContent: Sendable {
   /// A range not loaded yet, loaded on demand (a fixed-height row).
   case gap
   /// A post of the spike's synthetic generator.
   case synthetic(SyntheticEvent)
+  /// A post of the home timeline (a note, a note with media, or a repost), with what is stored about it now.
+  case post(HomePost)
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
@@ -18,13 +21,20 @@ enum TimelineRowContent: Sendable {
 @MainActor @Observable
 final class TimelineRowModel: Identifiable {
   nonisolated let id: TimelineRowID
-  let content: TimelineRowContent
+  /// Replaced only by a resolve that keeps the row's height (`resolve(_:)`).
+  private(set) var content: TimelineRowContent
   private(set) var state: RowResolveState
 
   init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
     self.id = id
     self.content = content
     self.state = state
+  }
+
+  /// A content-only resolve of a real row (an author's profile, a repost's stored target): every part it changes has
+  /// a reserved size (decision 0002, M2b-6b layout policy), so the row keeps its height.
+  func resolve(_ content: TimelineRowContent) {
+    self.content = content
   }
 
   /// Changes the state in place; assigns only when something changed, so unchanged rows do not re-render.
@@ -46,8 +56,9 @@ protocol TimelineSource: AnyObject {
   func row(_ id: TimelineRowID) -> TimelineRowModel?
   /// Timestamp of the latest batch tick (diagnostics).
   var currentTime: Double { get }
-  /// The number the container's diagnostics log is named after (the synthetic source's seed).
-  var diagnosticsID: UInt64 { get }
+  /// The name the container's diagnostics log is written under (the synthetic source's seed, or the real timeline's
+  /// name).
+  var diagnosticsName: String { get }
 
   /// Registers a handler called synchronously inside every batch, after the rows changed and before the frame is
   /// committed; returns a token for `removeApplyObserver(_:)`.
@@ -72,7 +83,7 @@ protocol TimelineSource: AnyObject {
   var newPostsCount: Int { get }
   /// Authors of the new posts counted by `newPostsCount` that are shown, newest first, each once (the pill's
   /// avatars).
-  var newPostAuthors: [Int] { get }
+  var newPostAuthors: [TimelineAuthorIdentity] { get }
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
   var waitingLateCount: Int { get }
   func acknowledgeNewPosts()
@@ -80,4 +91,7 @@ protocol TimelineSource: AnyObject {
   func showWaitingChanges()
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
+  /// A refresh is still running (a real source's fetch): the refresh control keeps spinning until it ends and nothing
+  /// waits.
+  var isRefreshing: Bool { get }
 }

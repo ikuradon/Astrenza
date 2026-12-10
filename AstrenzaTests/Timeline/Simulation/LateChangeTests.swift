@@ -100,6 +100,24 @@ struct LateChangeTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
+  /// A source whose refresh is still running (a real fetch) keeps the control spinning after nothing waits any more;
+  /// it ends in the first tick after the refresh ended, without a batch.
+  @Test func refreshKeepsSpinningWhileTheSourceRefreshes() throws {
+    let sim = Self.placed(Self.anchor, offset: 0)
+    defer { sim.tearDown() }
+    let store = sim.store
+    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
+    store.isRefreshing = true
+    control.beginRefreshing()
+    sim.controller.refreshControlDidTrigger()
+    sim.idle(5)
+    #expect(store.waitingLateCount == 0 && control.isRefreshing, "the control ended while the source refreshed")
+    store.isRefreshing = false
+    sim.idle(1)
+    #expect(!control.isRefreshing, "the control kept spinning after the refresh ended")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
   /// The refresh control's own inset: while it refreshes UIKit adds the control's height (60 pt) to the content
   /// inset. The ruler leaves that inset out (`barInsets`), so the inset change moves no anchor: a top insert
   /// applied while the control refreshes is compensated against the same ruler, the reading position the list

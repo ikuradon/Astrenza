@@ -1,14 +1,14 @@
 import TimelineSpikeKit
 
-/// The pill's avatars: authors of the new posts shown above the reading position since the user last acknowledged
-/// them.
+/// The "N new" count and the pill's avatars: authors of the new posts shown above the reading position since the user
+/// last acknowledged them (kept by the change owner).
 extension TimelineStore {
-  /// Authors of posts just inserted above all others, newest first: they go before the ones noted earlier; each
-  /// author once, at most `TimelinePendingPill.maximumAvatars`.
-  func noteNewPostAuthors(_ authors: [Int]) {
-    var seen = Set<Int>()
-    let merged = (authors + newPostAuthors).filter { seen.insert($0).inserted }
-    newPostAuthors = Array(merged.prefix(TimelinePendingPill.maximumAvatars))
+  var newPostsCount: Int { changes.newPostsCount }
+
+  var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
+
+  func acknowledgeNewPosts() {
+    changes.acknowledgeNewPosts()
   }
 }
 

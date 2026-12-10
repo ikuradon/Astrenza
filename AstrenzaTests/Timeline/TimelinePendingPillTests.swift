@@ -29,8 +29,8 @@ struct TimelinePendingPillTests {
     #expect(store.newPostAuthors.isEmpty && store.newPostsCount == 0)
   }
 
-  static func unique(_ authors: [Int]) -> [Int] {
+  static func unique(_ authors: [Int]) -> [TimelineAuthorIdentity] {
     var seen = Set<Int>()
-    return authors.filter { seen.insert($0).inserted }
+    return authors.filter { seen.insert($0).inserted }.map(TimelineAuthorIdentity.synthetic)
   }
 }

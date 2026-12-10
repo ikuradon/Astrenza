@@ -175,6 +175,10 @@ struct LatePanBeginTests {
     Self.expectFailure(evaluate(TestGesture(movingFrames: 30, lift: false, panDelayFrames: 16), .drag), "16 frames")
     // A fling whose pan begins 18 frames into 20 moving frames (one more finger-down sample, then the lift).
     Self.expectFailure(evaluate(TestGesture(movingFrames: 20, panDelayFrames: 18), .fling), "18 into 20 frames")
+    // A fling whose pan begins 10 frames late, with 2 finger-down samples after the pan's sample and the
+    // deceleration after the lift: samples without a finger never count towards the follow samples.
+    Self.expectFailure(
+      evaluate(TestGesture(movingFrames: 13, panDelayFrames: 10), .fling), "2 finger-down samples, then the lift")
     // The pan 10 frames late, then 2 or 3 finger-down samples after the pan's sample.
     Self.expectFailure(
       evaluate(TestGesture(movingFrames: 13, lift: false, panDelayFrames: 10), .drag), "2 samples after the pan")

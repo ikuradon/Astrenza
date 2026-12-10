@@ -1,4 +1,7 @@
 /// The coordinate of an addressable or replaceable event, `<kind>:<pubkey>:<d tag>` (NIP-01 `a` tags).
+///
+/// The `d` identifier compares by its UTF-8 bytes, as relays, `Filter.matches` and the store's addressable key compare
+/// it, not by Swift's canonical string equivalence: "café" precomposed and decomposed are two coordinates.
 public struct EventCoordinate: Hashable, Sendable, CustomStringConvertible {
   public var kind: Int
   public var pubkey: PublicKey
@@ -22,6 +25,17 @@ public struct EventCoordinate: Hashable, Sendable, CustomStringConvertible {
   }
 
   public var description: String { "\(kind):\(pubkey.hex):\(identifier)" }
+
+  public static func == (lhs: EventCoordinate, rhs: EventCoordinate) -> Bool {
+    lhs.kind == rhs.kind && lhs.pubkey == rhs.pubkey && lhs.identifier.utf8.elementsEqual(rhs.identifier.utf8)
+  }
+
+  public func hash(into hasher: inout Hasher) {
+    hasher.combine(kind)
+    hasher.combine(pubkey)
+    hasher.combine(identifier.utf8.count)
+    for byte in identifier.utf8 { hasher.combine(byte) }
+  }
 }
 
 /// `nprofile`: a public key with relays where the profile is likely found.

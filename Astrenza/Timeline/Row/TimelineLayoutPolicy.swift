@@ -18,6 +18,9 @@ enum TimelineLayoutPolicy {
   static let gapRowHeight: CGFloat = 48
   /// Lines of a long text body before "show more".
   static let collapsedLineLimit = 6
+  /// Lines of a home post's text (decision 0002, M2b-6b layout policy): measured once, at first layout, and never
+  /// expanded in the timeline (the full note opens in its thread, M2b-7).
+  static let postLineLimit = 12
 
   /// Default aspect (width / height) for media without `imeta dim` (owner decision, plan 4.5 a).
   static let defaultVideoAspect: CGFloat = 16.0 / 9.0

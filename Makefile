@@ -40,7 +40,8 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   CODE_SIGNING_ALLOWED=NO
 
-.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync
+.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync \
+  check-release-symbols
 
 format:
 	$(SWIFT_FORMAT) format --in-place --recursive $(FORMAT_PATHS)
@@ -54,6 +55,21 @@ build:
 	$(XCODEBUILD) build
 
 test: test-package test-app
+
+# The debug timeline harness (the world loop, the fake relays, the throwaway-key test signer; decision 0002, M2b-6b) is
+# linked by the unit test bundle only. This builds Release, then searches the Release app bundle and the app's link file
+# lists for the four module names and fails closed when it cannot inspect them in full; a pass means it finds no
+# artifact that names the four modules. The platform follows DESTINATION (a simulator, or a device such as
+# DESTINATION='generic/platform=iOS'). The bundle and the app target's build directory are removed first, so a
+# build that puts them elsewhere fails the check instead of passing a stale artifact.
+RELEASE_PLATFORM = $(if $(findstring Simulator,$(DESTINATION)),iphonesimulator,iphoneos)
+RELEASE_APP = $(DERIVED_DATA)/Build/Products/Release-$(RELEASE_PLATFORM)/Astrenza.app
+RELEASE_APP_BUILD = $(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Release-$(RELEASE_PLATFORM)/Astrenza.build
+
+check-release-symbols:
+	rm -rf '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
+	$(XCODEBUILD) -configuration Release build
+	python3 scripts/check_release_symbols.py '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
 
 # UI tests drive one simulator and read the app's container afterwards, so tests run serially.
 test-app:

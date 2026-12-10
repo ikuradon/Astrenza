@@ -13,11 +13,11 @@ extension TimelineStore {
     }
   }
 
-  var pendingResolveCount: Int { coalescer.pendingCount + heldGrowth.filter(\.isResolve).count }
+  var pendingResolveCount: Int { coalescer.pendingCount + changes.held.filter(\.isResolve).count }
 
   /// A top insert or gap load is applying in this tick (`structural`) or held: a late change whose row does not
   /// exist yet waits for it (`releaseLateChanges(now:structurePending:)`).
   func structurePending(_ structural: [(mutation: TimelineMutation, request: Int?)]) -> Bool {
-    structural.contains { $0.mutation.changesStructure } || heldGrowth.contains { $0.changesStructure }
+    structural.contains { $0.mutation.changesStructure } || changes.holdsStructure
   }
 }

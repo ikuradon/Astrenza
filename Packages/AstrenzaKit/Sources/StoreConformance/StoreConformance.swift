@@ -65,6 +65,7 @@ public enum StoreConformance {
       Case(name: "relays seen are recorded for duplicates", run: relaysSeen),
       Case(name: "query is newest first with limit and id ties", run: newestFirst),
       Case(name: "query applies every filter condition", run: filterConditions),
+      Case(name: "a timeline read lists what the query lists", run: timelineRead),
       Case(name: "replaceable kinds keep the newest", run: replaceableKinds),
       Case(name: "addressable kinds keep the newest per d tag", run: addressableKinds),
       Case(name: "d tags compare by their bytes", run: dTagBytes),
@@ -115,6 +116,28 @@ public enum StoreConformance {
     try check(store.events(matching: Filter(kinds: [7])).count == 1, "kinds")
     try check(store.events(matching: Filter(kinds: [1], since: 101, until: 150)).count == 2, "since and until")
     try check(store.events(matching: Filter(kinds: [1], tagValues: ["t": ["synthetic"]])) == [tagged.event], "tags")
+  }
+
+  /// `timelineEvents(matching:)` may read in time order, but lists exactly what `events(matching:)` lists.
+  private static func timelineRead(_ store: inout any SyncStore) throws {
+    var events: [VerifiedEvent] = []
+    for second in [100, 200, 200, 300, 300, 300, 400] as [Int64] {
+      events.append(try note(second, "author \(second) \(events.count)"))
+      events.append(try note(second, "other \(second) \(events.count)", by: other))
+      events.append(try verified(author.sign(createdAt: second, kind: 6, content: "")))
+      events.append(try verified(other.sign(createdAt: second, kind: 7, content: "+")))
+    }
+    _ = try store.insert(events, from: relayA)
+    let filters = [
+      Filter(authors: [author.publicKey], kinds: [1, 6], limit: 4),
+      Filter(authors: [author.publicKey, other.publicKey], kinds: [1, 6], limit: 5),
+      Filter(authors: [author.publicKey, other.publicKey], kinds: [1, 6], until: 300, limit: 3),
+      Filter(authors: [other.publicKey], kinds: [1, 7], since: 200, until: 300),
+      Filter(authors: [author.publicKey], kinds: [1], limit: 100),
+    ]
+    for filter in filters {
+      try check(try store.timelineEvents(matching: filter) == store.events(matching: filter), "timeline read \(filter)")
+    }
   }
 
   private static func replaceableKinds(_ store: inout any SyncStore) throws {

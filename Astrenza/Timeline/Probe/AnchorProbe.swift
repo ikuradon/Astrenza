@@ -66,7 +66,8 @@ final class AnchorProbe {
 
   /// The active phase (internal for the sampling extension, `AnchorProbe+Sampling`).
   var phase: ActivePhase?
-  private var pending = PendingChanges()
+  /// Changes of the frame being built, tagged on its sample (readable by tests).
+  private(set) var pending = PendingChanges()
   /// Commits seen since attach (post-commit and backstop), and the one the latest layout change was
   /// tagged on.
   private(set) var commitCount = 0

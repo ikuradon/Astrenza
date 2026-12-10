@@ -2,7 +2,8 @@ import UIKit
 
 /// Pull-to-refresh with the standard iOS refresh control (decision 0002, owner's M2b-0u look). Pulling the list
 /// down past the control's threshold refreshes the source, which shows what waits under rule R11 (a real source
-/// also fetches the newest page); the control stops refreshing once nothing waits. While it refreshes, UIKit adds
+/// also fetches the newest page); the control stops refreshing once nothing waits and the source's refresh ended
+/// (`TimelineSource.isRefreshing`). While it refreshes, UIKit adds
 /// the control's height to the content inset; the ruler does not include that inset (`rulerY` reads
 /// `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like any
 /// batch: the post being read does not move.
@@ -25,9 +26,10 @@ extension CollectionTimelineController {
     endRefreshingWhenShown()
   }
 
-  /// Ends the refresh once the source shows nothing waiting (when it starts, and after every batch).
+  /// Ends the refresh once the source shows nothing waiting and its refresh ended (when it starts, after every batch,
+  /// and in every tick's momentum poll).
   func endRefreshingWhenShown() {
-    guard refreshPending, source.waitingLateCount == 0 else { return }
+    guard refreshPending, source.waitingLateCount == 0, !source.isRefreshing else { return }
     refreshPending = false
     collectionView?.refreshControl?.endRefreshing()
   }

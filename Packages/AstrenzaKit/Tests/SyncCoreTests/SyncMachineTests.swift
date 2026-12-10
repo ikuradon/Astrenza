@@ -12,10 +12,11 @@ struct SyncMachineTests {
   typealias Fix = SyncFixtures
 
   static func coverage(_ relay: RelayURL, _ authors: [Int], _ range: ClosedRange<Int64>) -> CoverageSnapshot {
-    var snapshot = CoverageSnapshot(kinds: [1, 6])
+    var snapshot = CoverageSnapshot(kinds: SyncConfig().kinds)
     snapshot.record(
       CoverageInterval(
-        relay: relay, shape: Filter(authors: authors.map { Fix.authors[$0].publicKey }, kinds: [1, 6]).shape,
+        relay: relay,
+        shape: Filter(authors: authors.map { Fix.authors[$0].publicKey }, kinds: SyncConfig().kinds).shape,
         since: range.lowerBound, until: range.upperBound))
     return snapshot
   }
@@ -29,7 +30,7 @@ struct SyncMachineTests {
     #expect(live.count == 2)
     for (_, spec) in live {
       #expect(spec.filters.first?.since == Fix.now - 60, "no coverage: the stream starts 60 s before now")
-      #expect(spec.filters.first?.kinds == [1, 6])
+      #expect(spec.filters.first?.kinds == [1, 5, 6])
     }
     let pages = driver.submitted(.fetch)
     #expect(pages.count == 2)
@@ -215,7 +216,7 @@ struct SyncMachineTests {
     let fetches = driver.submitted(.fetch).count
     driver.send(.fillGap((Fix.now - 7200)...(Fix.now - 3601)))
     #expect(driver.submitted(.fetch).count == fetches, "held while retention runs")
-    var shrunk = CoverageSnapshot(kinds: [1, 6])
+    var shrunk = CoverageSnapshot(kinds: SyncConfig().kinds)
     shrunk.record(
       CoverageInterval(
         relay: Fix.relayA, shape: Filter(authors: [Fix.authors[0].publicKey], kinds: [1]).shape, since: 1, until: 2))

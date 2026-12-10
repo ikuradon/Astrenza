@@ -1,0 +1,270 @@
+import NostrKit
+
+/// A row of the materialized home timeline.
+public enum HomeRow: Hashable, Sendable {
+  case post(EventID)
+  /// The end of the materialized window: older posts stay in the store, loaded on demand later (UX-3). A fixed-height
+  /// row with no action yet.
+  case gap
+}
+
+/// What one ingest changed. The timeline source applies each part under the timeline's rules (decision 0002):
+/// top inserts are held during a momentum and counted in "N new", late inserts and removals wait under R11, an append
+/// below the last row applies at once, and a resolve changes no height.
+public struct HomeUpdate: Hashable, Sendable {
+  /// Posts newer than every accepted post, newest first.
+  public var top: [EventID] = []
+  /// Posts landing between accepted posts, newest first.
+  public var late: [EventID] = []
+  /// Posts older than every accepted post, appended below the last row, newest first.
+  public var appended: [EventID] = []
+  /// The window reached its row cap in this update: a gap row goes below the last row, and older posts are left out.
+  public var appendsGap = false
+  /// Accepted posts a deletion (kind 5) removed: shown ones, and ones still waiting to be shown.
+  public var removed: [EventID] = []
+  /// Accepted posts whose content changed without a change of height (an author's profile, a repost's stored target).
+  public var resolved: [EventID] = []
+
+  public init() {}
+
+  public var isEmpty: Bool {
+    top.isEmpty && late.isEmpty && appended.isEmpty && !appendsGap && removed.isEmpty && resolved.isEmpty
+  }
+}
+
+/// Turns stored events into the home timeline's rows (decision 0002, M2b-6b): notes and reposts (kinds 1 and 6) of the
+/// home authors, newest first in a stable order (`HomeOrder`). Pure: the caller reads the store and feeds what the
+/// sync stored.
+///
+/// - A post newer than every accepted post is a top insert; one between accepted posts is a late insert; one older
+///   than every accepted post is appended while the window is open (it closes with a gap row at `rowCap` rows, or at
+///   once when the first page was cut by its limit). "Accepted" covers posts shown and posts still waiting to be shown,
+///   so the order holds whatever applies first. The bounds a post is classified against are the newest and oldest
+///   posts ever accepted: a deletion never moves them, since a removed post's row stays on screen while its removal
+///   waits (R11), and a post landing next to it must wait too instead of moving shown rows.
+/// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
+///   here, and a deletion stored before its post keeps that post out.
+/// - A profile (kind 0) newer than the one known resolves every post of its author and every repost card of a note by
+///   them. A repost's target, once stored, resolves the repost.
+public struct HomeMaterializer: Sendable {
+  public let authors: Set<PublicKey>
+  /// Rows of the window before it closes with a gap row.
+  public let rowCap: Int
+  /// Accepted posts, in timeline order.
+  public private(set) var order: [HomeOrder] = []
+  /// The window is closed: older posts are left out, below the gap row.
+  public private(set) var closed = false
+  /// The newest and oldest posts ever accepted, removed ones included: the classification bounds.
+  private var newestAccepted: HomeOrder?
+  private var oldestAccepted: HomeOrder?
+  #if DEBUG
+    /// A deliberate break for the real-data workload: the bounds follow deletions (the removed post's row may still
+    /// be shown).
+    public var boundsFollowDeletions = false
+  #endif
+  private var posts: [EventID: HomePost] = [:]
+  /// Authors of stored deletion requests, by the id they name.
+  private var deletions: [EventID: Set<PublicKey>] = [:]
+  private var removed: Set<EventID> = []
+  private var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
+  /// Accepted reposts by the target they wait for.
+  private var waitingTargets: [EventID: Set<EventID>] = [:]
+  /// Stored notes that reposts show, by id.
+  private var targets: [EventID: HomeRepostedNote] = [:]
+
+  public static let defaultRowCap = 500
+
+  public init(authors: Set<PublicKey>, rowCap: Int = Self.defaultRowCap) {
+    self.authors = authors
+    self.rowCap = rowCap
+  }
+
+  /// The post as shown now (its latest profile and repost card); `nil` when it was never accepted or was removed.
+  public func post(_ id: EventID) -> HomePost? {
+    removed.contains(id) ? nil : posts[id]
+  }
+
+  public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
+
+  /// The profile known for `author`.
+  public func profile(_ author: PublicKey) -> HomeProfile? { profiles[author]?.profile }
+
+  /// The first page: `events` holds the stored page (newest first, as the store lists it), the stored deletions and
+  /// profiles of its authors, and stored repost targets. `cut`: the page reached its limit, so older posts exist in the
+  /// store and the window closes below it. Returns the rows in order.
+  public mutating func start(_ events: [Event], cut: Bool) -> [HomeRow] {
+    let update = ingest(events)
+    if cut { closed = true }
+    let rows = (update.top + update.late + update.appended).sorted { order(of: $0) < order(of: $1) }
+    return rows.map(HomeRow.post) + (closed ? [.gap] : [])
+  }
+
+  /// Stored events (any kinds; others are ignored), in any order. Deletions apply first, then profiles, then posts.
+  public mutating func ingest(_ events: [Event]) -> HomeUpdate {
+    var update = HomeUpdate()
+    var resolved = Set<EventID>()
+    for event in events where event.kind == 5 { applyDeletion(event, &update, &resolved) }
+    for event in events where event.kind == 0 { applyProfile(event, &resolved) }
+    let wanted = Set(events.lazy.filter { $0.kind == 6 }.compactMap { Repost(event: $0)?.target?.id })
+    for event in events where event.kind == 1 && (wanted.contains(event.id) || waitingTargets[event.id] != nil) {
+      applyTarget(event, &resolved)
+    }
+    let bounds = classificationBounds()
+    let sorted = events.sorted {
+      HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
+    }
+    for event in sorted where (event.kind == 1 || event.kind == 6) && authors.contains(event.pubkey) {
+      accept(event, bounds: bounds, &update)
+    }
+    let inserted = Set(update.top + update.late + update.appended)
+    update.resolved = resolved.filter { !inserted.contains($0) && !removed.contains($0) && posts[$0] != nil }
+      .sorted { order(of: $0) < order(of: $1) }
+    return update
+  }
+
+  private func classificationBounds() -> Bounds {
+    #if DEBUG
+      if boundsFollowDeletions { return Bounds(newest: order.first, oldest: order.last) }
+    #endif
+    return Bounds(newest: newestAccepted, oldest: oldestAccepted)
+  }
+
+  private func order(of id: EventID) -> HomeOrder {
+    posts[id].map(\.order) ?? HomeOrder(createdAt: .min, id: id)
+  }
+
+  // MARK: Posts
+
+  /// The newest and oldest accepted posts before an ingest, removed ones included: a post is classified against them,
+  /// not against posts of the same ingest, so a batch newer than every shown post is one top insert whatever its
+  /// order.
+  private struct Bounds {
+    let newest: HomeOrder?
+    let oldest: HomeOrder?
+  }
+
+  private mutating func accept(_ event: Event, bounds: Bounds, _ update: inout HomeUpdate) {
+    guard posts[event.id] == nil, !removed.contains(event.id), var post = HomePost(event: event) else { return }
+    if deletions[event.id]?.contains(event.pubkey) == true {
+      removed.insert(event.id)
+      return
+    }
+    let key = post.order
+    let kind: WritableKeyPath<HomeUpdate, [EventID]>
+    if let newest = bounds.newest, key < newest {
+      kind = \.top
+    } else if let oldest = bounds.oldest, key < oldest {
+      kind = \.late
+    } else {
+      guard !closed else { return }
+      guard order.count < rowCap else {
+        closed = true
+        update.appendsGap = true
+        return
+      }
+      kind = \.appended
+    }
+    post.profile = profiles[post.author]?.profile
+    if case .repost(let target?, let targetAuthor, _) = post.body {
+      if let note = targets[target] {
+        post.body = .repost(target: target, targetAuthor: targetAuthor, note: withProfile(note))
+      } else {
+        waitingTargets[target, default: []].insert(post.id)
+      }
+    }
+    posts[post.id] = post
+    order.insert(key, at: insertionIndex(key))
+    if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
+    if oldestAccepted.map({ $0 < key }) ?? true { oldestAccepted = key }
+    update[keyPath: kind].append(post.id)
+  }
+
+  /// Where `key` goes in `order` (binary search).
+  private func insertionIndex(_ key: HomeOrder) -> Int {
+    var low = 0
+    var high = order.count
+    while low < high {
+      let middle = (low + high) / 2
+      if order[middle] < key { low = middle + 1 } else { high = middle }
+    }
+    return low
+  }
+
+  // MARK: Deletions
+
+  private mutating func applyDeletion(_ event: Event, _ update: inout HomeUpdate, _ resolved: inout Set<EventID>) {
+    for tag in event.tags where tag.name == "e" {
+      guard let id = tag.value.flatMap(EventID.init(hex:)) else { continue }
+      deletions[id, default: []].insert(event.pubkey)
+      deleteTarget(id, by: event.pubkey, &resolved)
+      guard let post = posts[id], post.author == event.pubkey, !removed.contains(id) else { continue }
+      removed.insert(id)
+      if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
+      update.removed.append(id)
+    }
+  }
+
+  /// A stored note that reposts show, deleted by its author: the cards of every repost of it show that instead of
+  /// the text (a content-only resolve: the card keeps its height).
+  private mutating func deleteTarget(_ id: EventID, by author: PublicKey, _ resolved: inout Set<EventID>) {
+    guard let note = targets[id], note.author == author, !note.isDeleted else { return }
+    let deleted = HomeRepostedNote.deleted(by: author, profile: note.profile)
+    targets[id] = deleted
+    let shown = withProfile(deleted)
+    let reposts = posts.compactMap { postID, post -> (EventID, PublicKey?)? in
+      guard !removed.contains(postID), case .repost(let target, let targetAuthor, .some) = post.body, target == id
+      else { return nil }
+      return (postID, targetAuthor)
+    }
+    for (postID, targetAuthor) in reposts {
+      posts[postID]?.body = .repost(target: id, targetAuthor: targetAuthor, note: shown)
+      resolved.insert(postID)
+    }
+  }
+
+  // MARK: Resolves
+
+  private mutating func applyProfile(_ event: Event, _ resolved: inout Set<EventID>) {
+    let key = HomeOrder(createdAt: event.createdAt, id: event.id)
+    if let known = profiles[event.pubkey], !(key < known.order) { return }
+    guard let metadata = ProfileMetadata(event: event) else { return }
+    let profile = HomeProfile(metadata)
+    profiles[event.pubkey] = (key, profile)
+    for (id, post) in posts where !removed.contains(id) {
+      if post.author == event.pubkey {
+        posts[id]?.profile = profile
+        resolved.insert(id)
+      }
+      if case .repost(let target, let targetAuthor, var note?) = post.body, note.author == event.pubkey {
+        note.profile = profile
+        posts[id]?.body = .repost(target: target, targetAuthor: targetAuthor, note: note)
+        resolved.insert(id)
+      }
+    }
+    for (id, note) in targets where note.author == event.pubkey { targets[id]?.profile = profile }
+  }
+
+  /// A stored note that reposts show (accepted ones waiting for it, or ones in the same ingest).
+  private mutating func applyTarget(_ event: Event, _ resolved: inout Set<EventID>) {
+    guard targets[event.id] == nil else { return }
+    targets[event.id] =
+      deletions[event.id]?.contains(event.pubkey) == true
+      ? .deleted(by: event.pubkey)
+      : HomeRepostedNote(
+        author: event.pubkey, text: HomeText(event: event).text,
+        contentWarning: event.contentWarning.map { $0.reason ?? "" })
+    guard let note = targets[event.id], let waiting = waitingTargets.removeValue(forKey: event.id) else { return }
+    for id in waiting {
+      guard case .repost(let target, let targetAuthor, nil)? = posts[id]?.body else { continue }
+      let shown = withProfile(note)
+      posts[id]?.body = .repost(target: target, targetAuthor: targetAuthor, note: shown)
+      resolved.insert(id)
+    }
+  }
+
+  private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {
+    var note = note
+    note.profile = profiles[note.author]?.profile
+    return note
+  }
+}

@@ -100,7 +100,7 @@ struct SyncShellRetentionTests {
     #expect(try bed.store.event(id: old.id) == nil)
     let after = try #require(await bed.sync.machine?.coverage)
     let stored = try CoverageSnapshot.load(
-      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: [1, 6])
+      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: SyncConfig().kinds)
     #expect(after.covered(author, on: Fix.relayA) == stored.covered(author, on: Fix.relayA))
     #expect(!after.covered(author, on: Fix.relayA).contains { $0.contains(old.createdAt) })
     #expect(after.covered(author, on: Fix.relayB).isEmpty, "an unreadable relay gets no coverage")
@@ -214,7 +214,7 @@ struct SyncShellRetentionTests {
     #expect(try bed.store.event(id: old.id) == nil, "eviction committed")
     let during = try #require(await bed.sync.machine?.coverage)
     let stored = try CoverageSnapshot.load(
-      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: [1, 6])
+      from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayA], kinds: SyncConfig().kinds)
     #expect(!during.covered(author, on: Fix.relayA).contains { $0.contains(old.createdAt) })
     #expect(during.covered(author, on: Fix.relayA) == stored.covered(author, on: Fix.relayA))
     await gate.release()

@@ -89,7 +89,8 @@ struct SyncMachineReview2Tests {
     var coverage = SyncMachineTests.coverage(Fix.relayA, [0], (Fix.now - 3600)...(Fix.now - 2001))
     coverage.record(
       CoverageInterval(
-        relay: Fix.relayA, shape: Filter(authors: [author.publicKey], kinds: [1, 6]).shape, since: Fix.now - 499,
+        relay: Fix.relayA, shape: Filter(authors: [author.publicKey], kinds: SyncConfig().kinds).shape,
+        since: Fix.now - 499,
         until: Fix.now))
     driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))
     let window = (Fix.now - 3600)...Fix.now

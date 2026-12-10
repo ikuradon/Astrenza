@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
@@ -48,6 +49,55 @@ struct TimelineGestureTests {
         #expect(!Self.isAppObject(delegate), "\(type(of: recognizer)) delegate \(type(of: delegate))")
       }
     }
+  }
+
+  /// A cell of every row kind adds nothing either: the synthetic note, repost and gap rows, and the home timeline's
+  /// text, media (one box, a grid), link, quote, content-warning, repost and gap rows. Each is scrolled into view and
+  /// compared with the plain cell.
+  @Test func aCellOfEveryRowKindAddsNoGestureRecognizer() throws {
+    let plain = PlainList()
+    defer { plain.tearDown() }
+    let plainCell = Self.subtreeSignature(try #require(plain.collectionView.visibleCells.first))
+
+    let synthetic = ContainerSimulation(seed: 1)
+    defer { synthetic.tearDown() }
+    var syntheticKinds: [String: TimelineRowID] = [:]
+    for id in synthetic.store.rowIDs {
+      guard let event = synthetic.store.event(id) else { continue }
+      let kind: String
+      switch event.kind {
+      case .note: kind = "note"
+      case .repost: kind = "repost"
+      case .gap: kind = "gap"
+      }
+      if syntheticKinds[kind] == nil { syntheticKinds[kind] = id }
+    }
+    #expect(Set(syntheticKinds.keys) == ["note", "repost", "gap"])
+
+    let author = HomeFixtures.key(1)
+    let home = HomeTimelineSource(authors: [author])
+    let events = HomeFixtures.everyKind(author, from: 10_000)
+    home.start(events, cut: true)
+    let real = ContainerSimulation(home: home)
+    defer { real.tearDown() }
+    let homeRows = events.filter { $0.pubkey == author }.map { HomeTimelineSource.rowID($0.id) }
+    #expect(real.source.rowIDs == homeRows + [HomeTimelineSource.gapRowID])
+
+    for (simulation, rows) in [(synthetic, Array(syntheticKinds.values)), (real, real.source.rowIDs)] {
+      for id in rows {
+        let cell = try #require(Self.cell(showing: id, in: simulation), "\(id)")
+        #expect(Self.subtreeSignature(cell) == plainCell, "\(id)")
+      }
+    }
+  }
+
+  /// Scrolls the row's cell into view and returns it.
+  private static func cell(showing id: TimelineRowID, in simulation: ContainerSimulation) -> UICollectionViewCell? {
+    guard let index = simulation.controller.indexByID[id] else { return nil }
+    let indexPath = IndexPath(item: index, section: 0)
+    simulation.collectionView.scrollToItem(at: indexPath, at: .top, animated: false)
+    simulation.window.layoutIfNeeded()
+    return simulation.collectionView.cellForItem(at: indexPath)
   }
 
   /// The probe's window recognizer (only in probe runs) observes the finger and holds nothing back.
