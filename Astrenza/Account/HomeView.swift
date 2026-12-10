@@ -12,7 +12,9 @@ struct HomeView: View {
     let status = HomeStatus(session.state)
     Group {
       if let source = model.source {
+        // A restarted sync's source is another list: the list never keeps a stopped source.
         CollectionTimelineList(source: source)
+          .id(ObjectIdentifier(source))
           .overlay {
             if source.rows.isEmpty {
               Text("No posts stored yet. Pull to refresh.")
