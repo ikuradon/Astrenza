@@ -74,6 +74,37 @@ final class AccountScreensUITests: XCTestCase {
     attach(app, "entry-problem")
   }
 
+  /// The entry's loading card while discovery reads the account's lists (the fixture holds it there): the spinner and
+  /// its text are centered in the row as one group, at the default text size and at an accessibility size, and the text
+  /// stays inside the screen.
+  @MainActor
+  func testTheLoadingCardIsCentered() {
+    for size in ["default", "UICTContentSizeCategoryAccessibilityXL"] {
+      let app = XCUIApplication()
+      app.launchArguments += ["-AstrenzaAccountFixture", "entry-pending"]
+      if size != "default" { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+      app.launch()
+      let field = app.textFields["entry.field"]
+      XCTAssertTrue(field.waitForExistence(timeout: 10))
+      field.tap()
+      // Return submits the lookup and puts the keyboard away.
+      field.typeText("reader@example.com\n")
+      let reading = element(app, containing: "Reading the account")
+      XCTAssertTrue(reading.waitForExistence(timeout: 10))
+      scroll(app, to: reading)
+      attach(app, "entry-loading-\(size)")
+      let text = app.staticTexts["entry.status"]
+      let spinner = app.activityIndicators["entry.status.spinner"]
+      XCTAssertTrue(text.exists)
+      XCTAssertTrue(spinner.exists)
+      let screen = app.windows.firstMatch.frame
+      XCTAssertEqual(spinner.frame.midX, screen.midX, accuracy: 2)
+      XCTAssertEqual(text.frame.midX, screen.midX, accuracy: 2)
+      XCTAssertLessThan(spinner.frame.maxY, text.frame.minY)
+      XCTAssertTrue(screen.contains(text.frame))
+    }
+  }
+
   @MainActor
   func testSettingsValidateTheBootstrapRelaysAndDiagnosticsOpen() {
     let app = launch("account")

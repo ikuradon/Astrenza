@@ -7,7 +7,9 @@
   import SyncCore
 
   /// Synthetic accounts for the UI tests (debug builds only): no network, no store. Launched with
-  /// `-AstrenzaAccountFixture entry` (no account yet) or `-AstrenzaAccountFixture account` (one already confirmed).
+  /// `-AstrenzaAccountFixture entry` (no account yet), `-AstrenzaAccountFixture entry-pending` (no account yet, and
+  /// discovery stays on the account's lists, so the entry's loading card stays up) or `-AstrenzaAccountFixture account`
+  /// (one already confirmed).
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
   final class FixtureAccountBackend: AccountBackend {
@@ -17,9 +19,11 @@
     var currentAccount: PublicKey?
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
+    private let holdsDiscovery: Bool
 
-    init(confirmed: Bool) {
+    init(confirmed: Bool, holdsDiscovery: Bool = false) {
       currentAccount = confirmed ? FixtureData.account : nil
+      self.holdsDiscovery = holdsDiscovery
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?
@@ -27,7 +31,8 @@
       guard let index = arguments.firstIndex(of: launchArgument), arguments.indices.contains(index + 1) else {
         return nil
       }
-      return FixtureAccountBackend(confirmed: arguments[index + 1] == "account")
+      let mode = arguments[index + 1]
+      return FixtureAccountBackend(confirmed: mode == "account", holdsDiscovery: mode == "entry-pending")
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -39,7 +44,7 @@
     func save(_ settings: SyncSettings, for account: PublicKey) throws { saved[account] = settings }
 
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
-      FixtureSync(account: account)
+      FixtureSync(account: account, holdsDiscovery: holdsDiscovery)
     }
 
     func discardUnconfirmed(_ account: PublicKey) {}
@@ -63,19 +68,26 @@
     }
   }
 
-  /// A sync that answers at once with the synthetic states of `FixtureData`.
+  /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
+  /// lists.
   actor FixtureSync: AccountSync {
     private let account: PublicKey
+    private let holdsDiscovery: Bool
     private var state = SyncState()
     private var subscribers: [AsyncStream<SyncState>.Continuation] = []
 
-    init(account: PublicKey) {
+    init(account: PublicKey, holdsDiscovery: Bool = false) {
       self.account = account
+      self.holdsDiscovery = holdsDiscovery
     }
 
     func discover() {
-      state.discovery.phase = .finished
-      state.discovery.account = FixtureData.summary(account)
+      if holdsDiscovery {
+        state.discovery.phase = .running(.account)
+      } else {
+        state.discovery.phase = .finished
+        state.discovery.account = FixtureData.summary(account)
+      }
       publish()
     }
 
