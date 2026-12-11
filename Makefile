@@ -101,6 +101,12 @@ SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARD
 test-app-shard:
 	$(SHARD_CHECK)$(call APP_TESTS,$(SHARD_ONLY_$(SHARD)),$(SHARD_SKIP_$(SHARD)))
 
+# Resolves the app's package dependencies the way the build and test actions do: the same resolver, SwiftPM's shared
+# repository cache and DERIVED_DATA's checkouts. Run on its own, a failed fetch can be retried before a test run.
+.PHONY: resolve-packages
+resolve-packages:
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED_DATA) -resolvePackageDependencies
+
 test-ui:
 	$(MAKE) test-app TEST_ONLY=AstrenzaUITests
 

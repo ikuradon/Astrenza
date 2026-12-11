@@ -91,6 +91,20 @@ jobs:
       - name: Pick simulator destination
         run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
 
+      - name: Resolve packages
+        # Each shard starts with an empty SwiftPM cache, and xcodebuild's own fetch can stall and fail the test step
+        # before anything builds. This runs the same resolution on its own (`make resolve-packages`: xcodebuild's
+        # resolver, SwiftPM's shared repository cache and the DerivedData checkouts the test action reuses), so a failed
+        # fetch is retried instead of failing the shard. Three attempts at most; a third failure fails the job.
+        timeout-minutes: 15
+        run: |
+          for attempt in 1 2 3; do
+            if make resolve-packages; then exit 0; fi
+            echo "::warning::Package resolution failed (attempt $attempt of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
+          done
+          exit 1
+
       - name: Test app (unit tests, ${{ matrix.shard }} shard)
         # Each shard takes about 5 minutes to build and 5 to 9 minutes of tests on a hosted runner; the limit leaves
         # room for a slow runner and only stops a hung run.
