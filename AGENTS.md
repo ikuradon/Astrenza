@@ -20,7 +20,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 | Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
 | Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
-| Timeline spike and tools | `TimelineSpikeKit` (synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | macOS only |
+| Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit`; the three tools run on macOS |
 
 The app (`Astrenza/`) links `AstrenzaCore`, `NostrKit`, `RelayCore`, `RelayPool`, `Store`, `SyncCore`, `Sync`,
 `HomeTimeline` and `TimelineSpikeKit`:
@@ -31,13 +31,14 @@ The app (`Astrenza/`) links `AstrenzaCore`, `NostrKit`, `RelayCore`, `RelayPool`
   `CollectionTimelineController` with its anchor, hold, prefetch and refresh parts) with SwiftUI cells.
 - `Timeline/Row/`: the rows and `TimelineLayoutPolicy` (the reserved sizes).
 - `Timeline/Home/`: `HomeTimelineSource` (the store's rows into the container), reading position, unread badge, gaps.
-- `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, debug-only and
-  started by launch arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`).
+- `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
+  arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). Only the home replay (and the
+  fixture account the UI tests use) is `#if DEBUG`; the spike harness and the probe compile into Release too.
   `Timeline/Naive/` and `Timeline/SwiftUI/` are the other lists the spike compared (`TimelineImplementation`); the
   naive one is the probe's negative control.
 
-Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, recorded relay traces in
-`RelayPoolTests/Traces`), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
+Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, hand-written relay traces in
+`RelayPoolTests/Traces`, never captured from a real relay), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
 `Timeline/Simulation` and the home workload in `Timeline/Home`), `AstrenzaUITests/` (screen tests and the live probe),
 `scripts/` (gate runner, strict checkers, release symbol check, fixture scrub; their tests in `scripts/tests`).
 
