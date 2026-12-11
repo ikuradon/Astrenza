@@ -3,7 +3,8 @@ import Synchronization
 
 /// WebSockets on `URLSessionWebSocketTask` (decision 0002, "Transport"): one ephemeral session per connection (no
 /// cookies or cache shared between accounts or relays), the app's `User-Agent` on the upgrade, a raised maximum message
-/// size, and every event funnelled through one serial stream so the receiver sees them in wire order.
+/// size, every redirect of the upgrade refused, and every event funnelled through one serial stream so the receiver sees
+/// them in wire order.
 public struct URLSessionTransport: WebSocketTransport {
   public init() {}
 
@@ -37,12 +38,7 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
   }
 
   func start() {
-    let stream = stream
-    let events = events
-    // The one consumer: each event is awaited before the next, so the receiver sees the wire order.
-    Task {
-      for await event in stream { await events(event) }
-    }
+    deliverEvents()
     var urlRequest = URLRequest(url: request.url)
     urlRequest.setValue(request.userAgent, forHTTPHeaderField: "User-Agent")
     let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
@@ -54,6 +50,15 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
     }
     task.resume()
     receiveNext(task)
+  }
+
+  /// Starts the one consumer: each event is awaited before the next, so the receiver sees the wire order.
+  func deliverEvents() {
+    let stream = stream
+    let events = events
+    Task {
+      for await event in stream { await events(event) }
+    }
   }
 
   private func receiveNext(_ task: URLSessionWebSocketTask) {
@@ -133,6 +138,17 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
   }
 
   // MARK: - URLSessionWebSocketDelegate
+
+  /// Refuses every redirect of the upgrade: the task then fails, which closes the connection like any failed attempt
+  /// (and the connection machine backs off). A relay list names the relay, and a redirect could send the upgrade and
+  /// the REQs after it to any address, an IP literal on the local network included, which the name check never sees.
+  /// The cost is that a relay that redirects its upgrade does not connect.
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest
+  ) async -> URLRequest? {
+    nil
+  }
 
   func urlSession(
     _ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?

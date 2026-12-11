@@ -18,9 +18,9 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 | Layer | Targets | Notes |
 | --- | --- | --- |
 | Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
-| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings) | Apple-only |
+| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
-| Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit`; the three tools run on macOS |
+| Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
 
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
@@ -29,10 +29,12 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
   `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
-  arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). Only the home replay (and the
-  fixture account the UI tests use) is `#if DEBUG`; the spike harness and the probe compile into Release too.
-  `Timeline/Naive/` and `Timeline/SwiftUI/` are the other lists the spike compared; the naive one is the probe's
-  negative control.
+  arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
+  `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
+  spike screen are Debug only: the Release configuration excludes their sources (`EXCLUDED_SOURCE_FILE_NAMES`), and
+  the list's mutant and diagnostics arguments are read only under `#if DEBUG`. The synthetic `TimelineStore` still
+  compiles into Release (it shares files with the hold types), unreachable. The fixture account the UI tests use is
+  `#if DEBUG`.
 
 Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, hand-written relay traces in
 `RelayPoolTests/Traces`), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
@@ -208,9 +210,29 @@ The testing rule, verbatim:
 - **The app target never links a test or debug module,** in any configuration. `#if DEBUG` alone is not a boundary,
   because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols`
   searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice) and the app target's
-  link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and fails closed when it
-  cannot inspect them in full. A pass does not show that no harness code reaches the app under another name, and it
-  does not cover `TimelineSpikeKit`, the spike harness or the probe, which ship in Release.
+  link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
+  harness, probe and home replay names, and fails closed when it cannot inspect them in full. Release leaves out the
+  sources its `EXCLUDED_SOURCE_FILE_NAMES` names (`Timeline/Harness`, `Timeline/Probe`, `Timeline/Naive`,
+  `Timeline/SwiftUI`, `TimelineSpikeScreen`, `TimelineListView`, `TimelineImplementation`, `HomeReplayFeed`); in the
+  other app sources only `DEBUG` reads the launch arguments of the list's mutants and diagnostics log (their types and
+  logging code still compile into Release and stay off there) and compiles the measurement check, the fixture account
+  and the synthetic store's growth gate; in `TimelineSpikeKit`, which the app links, every file but the six kept in
+  Release (the anchor picker with `RowFrame` and `ProbeViewport`, `Resolve`, `ResolveCoalescer`, `SeededGenerator`,
+  `SyntheticEvent`, `SyntheticTimeline`) is wholly `#if DEBUG`: the probe's judges, samples and results, the decay
+  calibration and the spike scenarios. Harness code goes in an excluded file (`Timeline/Harness`, `Timeline/Probe` or
+  a file the Release `EXCLUDED_SOURCE_FILE_NAMES` names). A script test derives the names and fails when the check
+  misses one: every top-level type and file name of the excluded sources; every key longer than 15 bytes they read
+  with `forKey:` (a string literal without escapes or interpolation, dots allowed, or a `let` constant set to one) or
+  as a `"-Name"` literal, and every such key the `#if DEBUG` code of the other app sources reads; every top-level type
+  of the `#if DEBUG` files of `TimelineSpikeKit` but `LateChange` (a word of the product's mangled late change names).
+  It also fails when a key is read through another name or an interpolated literal (outside the exclusions, unless the
+  test lists it as made at run time), when a long key read outside `#if DEBUG` is not listed in the test as a Release
+  key, when a `TimelineSpikeKit` file is neither wholly `#if DEBUG` nor one of the six or the first file by name is
+  not one of the six (the Release debug map names the module after it), and when an app source outside the exclusions
+  has `Spike`, `Probe`, `Replay` or `Harness` in its file name or in a type it declares. Not derived: a key a call
+  makes, a key of at most 15 bytes (a Swift small string; the check finds the type that reads it) and the types the
+  `#if DEBUG` code of other app sources declares; harness code outside the exclusions named otherwise is not detected.
+  A pass does not show that no harness code reaches the app under another name.
 
 ### Nostr and relays
 
@@ -219,10 +241,14 @@ The testing rule, verbatim:
   normalised and validated, malformed content ignored.
 - **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
-- **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and avatar URLs pass the
-  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name. It
-  checks the name as written and does not resolve it, so a public name that resolves to a local address still passes.
-  A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
+- **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and image URLs pass the
+  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name.
+  Everything fetched over HTTP from such a name (NIP-05 and NIP-11 documents, avatars, images) goes through
+  `PublicHTTPSLoader`, never `AsyncImage` or a shared session: it also resolves the name and refuses it when any
+  address is not public (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again,
+  so a name whose answer changes in between (DNS rebinding) is a known limit. Relay sockets check the name only and
+  refuse every redirect of the upgrade (a relay that redirects does not connect); a `ws` relay gets no NIP-11 document
+  (HTTPS only). A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
   require AUTH to read are skipped and listed in diagnostics.

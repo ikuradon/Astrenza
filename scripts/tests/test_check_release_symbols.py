@@ -2,7 +2,9 @@
 import contextlib
 import io
 import os
+import glob
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -120,6 +122,466 @@ class FindingTests(unittest.TestCase):
     def test_a_debug_map_row_is_found(self):
         symbols = "0000 - 00 0000    OSO /build/Objects-normal/arm64/FakeRelay.o\n"
         self.assertEqual(len(check.line_findings(symbols)), 1)
+
+
+class HarnessNameTests(unittest.TestCase):
+    def test_each_harness_name_is_found_in_the_bytes_and_in_tool_output(self):
+        for name in check.HARNESS_NAMES:
+            self.assertEqual(check.byte_findings(b"\x00" + name.encode() + b"\x00"), [name], name)
+            mangled = f"0000 T _$s8Astrenza{len(name)}{name}C5startyyF"
+            self.assertEqual(check.line_findings(mangled), [mangled], name)
+            self.assertEqual(len(check.line_findings(f"/build/Objects-normal/arm64/{name}.o\n")), 1, name)
+
+    def test_the_spike_kit_and_identifiers_that_end_with_a_harness_name_are_not_findings(self):
+        # TimelineSpikeKit ships in Release (the anchor picker), and a mangled name may abbreviate it to `TimelineSpike`
+        # followed by a substitution; `HomeTimelineSource` and `MyHoldRecorder` only contain harness-like words.
+        data = (b"$s16TimelineSpikeKit12AnchorPickerO 013TimelineSpikeB00e3RowD0V TimelineSpikeKitMXM "
+                b"$s8Astrenza18HomeTimelineSourceC 14MyHoldRecorderV")
+        self.assertEqual(check.byte_findings(data), [])
+        self.assertEqual(check.line_findings(data.decode()), [])
+
+    def test_the_planted_harness_leaks_fail(self):
+        # Positive controls: the probe's type descriptor, a spike harness object file, a long launch argument key.
+        for plant, finding in [
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00AnchorProbe\x00"), "Astrenza: bytes: AnchorProbe"),
+            (lambda artifact: artifact.write_link_list("/build/Astrenza.o\n/build/TimelineSpikeHarness+Faults.o\n"),
+             "TimelineSpikeHarness+Faults.o"),
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00TimelineCollectionMutant\x00"),
+             "Astrenza: bytes: TimelineCollectionMutant"),
+            # The probe's judges, which the spike kit compiles only in debug builds.
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00ProbeJudgeInput\x00"),
+             "Astrenza: bytes: ProbeJudgeInput"),
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00$s16TimelineSpikeKit18DeviationEvaluatorV\x00"),
+             "Astrenza: bytes: DeviationEvaluator"),
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x0010FlingJudgeO\x00"),
+             "Astrenza: bytes: FlingJudge"),
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00AstrenzaAccountFixture\x00"),
+             "Astrenza: bytes: AstrenzaAccountFixture"),
+        ]:
+            with self.subTest(finding=finding):
+                directory = tempfile.TemporaryDirectory()
+                self.addCleanup(directory.cleanup)
+                artifact = Artifact(directory.name)
+                plant(artifact)
+                status, error = artifact.check()
+                self.assertEqual(status, 1, error)
+                self.assertIn(finding, error)
+
+    def test_a_harness_symbol_in_nm_fails(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        tools = FakeTools(nm=CLEAN_NM + "0000 T _$s8Astrenza20TimelineSpikeHarnessC3runyyYaF\n")
+        status, error = Artifact(directory.name).check(tools)
+        self.assertEqual(status, 1)
+        self.assertIn("TimelineSpikeHarnessC3runyyYaF", error)
+
+
+# A top-level type declaration, its indentation and its name.
+DECLARATION = re.compile(
+    r"^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|package|open|private|fileprivate|internal|final|nonisolated|indirect)\s+)*"
+    r"(?:class|struct|enum|actor|protocol|typealias)\s+([A-Z]\w*)")
+# A string literal without escapes or interpolation, as a constant's value or a key.
+LITERAL = r'"([^"\\\n]*)"'
+# A `let` constant set to a string literal, at any level (`let key = "..."`, `static let key: String = "..."`).
+STRING_CONSTANT = re.compile(r"\blet\s+(\w+)\s*(?::\s*String\s*)?=\s*" + LITERAL)
+# A key read with `forKey:`: a string literal (with escapes or interpolation in it, the literal is a key made at run
+# time), or a name (bare, `Self.name` or `Type.name`) that is not called. A coding key (`forKey: .name`) and a key made
+# by a call (`forKey: key(seed: 1)`) are not matched.
+KEY_READ = re.compile(r'forKey:\s*(?:"((?:[^"\\\n]|\\.)*)"|(?:\w+\.)?(\w+)\b(?!\s*[(.]))')
+# A dictionary's `forKey:` (`removeValue(forKey:)`, `updateValue(_:forKey:)`, `index(forKey:)`), which is no defaults key.
+DICTIONARY_CALL = re.compile(r"\b(?:removeValue|updateValue|index)\([^()]*$")
+# A launch argument the app reads from its arguments itself (`"-AstrenzaAccountFixture"`), not through the defaults.
+LAUNCH_ARGUMENT = re.compile(r'"-([A-Za-z][\w.]*)"')
+# The words the harness, the probe and the home replay put in their file and type names.
+HARNESS_WORD = re.compile(r"Spike|Probe|Replay|Harness")
+# Long keys the Release app reads (outside `#if DEBUG`): the accounts it opened. Such a key ships, so it cannot be a
+# harness name; a new one is listed here only once it is known to be no debug switch.
+RELEASE_KEYS = ["confirmedAccounts"]
+# Names read with `forKey:` outside `#if DEBUG` whose key is made at run time, so the test cannot derive it: the
+# synthetic timeline's reading position (`timeline.readingAnchor.<scope>.<seed>`), a persistence key.
+RELEASE_MADE_KEYS = ["anchorDefaultsKey"]
+# The files of `TimelineSpikeKit` that a Release app keeps: the anchor picker and its viewport type, which the product
+# list uses, and the synthetic rows of the synthetic timeline store. Every other file is wholly `#if DEBUG`.
+RELEASE_SPIKE_KIT_FILES = [
+    "AnchorPicker.swift", "Resolve.swift", "ResolveCoalescer.swift", "SeededGenerator.swift", "SyntheticEvent.swift",
+    "SyntheticTimeline.swift",
+]
+
+
+def excluded_files(root, patterns):
+    """The Swift files under `root` that the Release exclusion patterns (relative to the project) match."""
+    files = {path for pattern in patterns for path in glob.glob(os.path.join(root, pattern))}
+    return sorted(os.path.relpath(path, root) for path in files if path.endswith(".swift"))
+
+
+def read_sources(root, files):
+    texts = {}
+    for relative in files:
+        with open(os.path.join(root, relative), encoding="utf-8") as handle:
+            texts[relative] = handle.read()
+    return texts
+
+
+def top_level_types(text):
+    """The types `text` declares at top level, inside `#if` blocks or not."""
+    types, depth = set(), 0
+    for line in text.splitlines():
+        # Top level: indented only by the `#if` blocks around it (swift-format indents their contents), and so is an
+        # `#if` block at top level.
+        directive = line.lstrip()
+        indent = len(line) - len(directive)
+        if directive.startswith("#if") and indent == 2 * depth:
+            depth += 1
+        elif directive.startswith("#endif") and indent == 2 * (depth - 1):
+            depth -= 1
+        match = DECLARATION.match(line)
+        if match and len(match.group(1)) == 2 * depth:
+            types.add(match.group(2))
+    return types
+
+
+def debug_lines(text):
+    """Per line of `text`, whether only Debug builds compile it: inside an `#if DEBUG` branch (not its `#else`)."""
+    branches, flags = [], []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#if"):
+            condition = stripped[len("#if"):]
+            branches.append("debug" if re.search(r"(?<!!)\bDEBUG\b", condition)
+                            else "release" if "!DEBUG" in condition else "other")
+        elif stripped.startswith(("#else", "#elseif")) and branches:
+            branches[-1] = {"debug": "release", "release": "debug"}.get(branches[-1], "other")
+        elif stripped.startswith("#endif") and branches:
+            branches.pop()
+        flags.append("debug" in branches)
+    return flags
+
+
+def key_reads(text, constants):
+    """The keys `text` reads, as (line index, key or None, name): a `forKey:` literal or a `let` constant of the app
+    set to one (`None` and the name when the name is no such constant or the literal is made at run time), and every
+    launch argument literal."""
+    reads = []
+    for match in KEY_READ.finditer(text):
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        if DICTIONARY_CALL.search(text[line_start:match.start()]):
+            continue
+        line = text.count("\n", 0, match.start())
+        literal, name = match.group(1), match.group(2)
+        if literal is not None and "\\" not in literal:
+            reads.append((line, literal, literal))
+        elif literal is not None:
+            reads.append((line, None, literal))
+        else:
+            reads.append((line, constants.get(name), name))
+    for match in LAUNCH_ARGUMENT.finditer(text):
+        reads.append((text.count("\n", 0, match.start()), match.group(1), match.group(1)))
+    return reads
+
+
+def long_key(key):
+    return len(key.encode()) > 15
+
+
+def harness_names(root, files):
+    """What `files` (the excluded sources) declare and read: their top-level types, their file names, the launch
+    argument keys longer than 15 bytes they read with `forKey:` (a literal, or a `let` constant of these files set to a
+    literal) or as a launch argument literal, and the names read with `forKey:` that are no such constant (a key made
+    at run time is not derived)."""
+    types, stems, keys, unresolved = set(), set(), set(), set()
+    texts = read_sources(root, files)
+    constants = {name: value for text in texts.values() for name, value in STRING_CONSTANT.findall(text)}
+    for relative, text in texts.items():
+        types |= top_level_types(text)
+        stems.add(os.path.basename(relative)[:-len(".swift")].split("+")[0])
+        for _, key, name in key_reads(text, constants):
+            if key is None:
+                unresolved.add(name)
+            elif long_key(key):
+                keys.add(key)
+    return types, stems, keys, unresolved
+
+
+def app_sources(root):
+    return sorted(os.path.relpath(path, root)
+                  for path in glob.glob(os.path.join(root, "Astrenza", "**", "*.swift"), recursive=True))
+
+
+def product_keys(root, excluded):
+    """The keys the app sources outside `excluded` read: the long keys read in `#if DEBUG` code, the long keys read
+    elsewhere (they ship in Release), and the names whose key is made at run time, each with where it is read."""
+    texts = read_sources(root, app_sources(root))
+    constants = {name: value for text in texts.values() for name, value in STRING_CONSTANT.findall(text)}
+    debug, release, unresolved = {}, {}, {}
+    for relative, text in texts.items():
+        if relative in excluded:
+            continue
+        flags = debug_lines(text)
+        for line, key, name in key_reads(text, constants):
+            where = f"{relative}:{line + 1}"
+            if key is None:
+                unresolved.setdefault(name, []).append(where)
+            elif long_key(key):
+                (debug if flags[line] else release).setdefault(key, []).append(where)
+    return debug, release, unresolved
+
+
+def unexcluded_harness_sources(root, excluded):
+    """The app sources outside `excluded` whose file name, or the name of a type they declare at any level, has a
+    harness word in it: the harness, the probe or the home replay compiled into Release."""
+    findings = []
+    for relative in app_sources(root):
+        if relative in excluded:
+            continue
+        if HARNESS_WORD.search(os.path.basename(relative)):
+            findings.append(relative + ": file name")
+        with open(os.path.join(root, relative), encoding="utf-8") as handle:
+            for line in handle:
+                match = DECLARATION.match(line)
+                if match and HARNESS_WORD.search(match.group(2)):
+                    findings.append(relative + ": " + match.group(2))
+    return findings
+
+
+def wholly_debug(text):
+    """Whether everything `text` declares is inside one `#if DEBUG` block without an `#else`: only imports, comments
+    and blank lines before it, nothing after its `#endif`."""
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith(("import ", "//"))]
+    if not lines or lines[0] != "#if DEBUG" or lines[-1] != "#endif":
+        return False
+    depth = 0
+    for index, line in enumerate(lines):
+        if line.startswith("#if"):
+            depth += 1
+        elif line.startswith("#endif"):
+            depth -= 1
+        elif line.startswith("#else") and depth == 1:
+            return False
+        if depth == 0 and index < len(lines) - 1:
+            return False
+    return True
+
+
+def spike_kit_debug_types(directory):
+    """The top-level types of the files of `directory` (the package's `TimelineSpikeKit`) that are wholly `#if DEBUG`,
+    and the other files."""
+    types, others = set(), []
+    for path in sorted(glob.glob(os.path.join(directory, "*.swift"))):
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        if wholly_debug(text):
+            types |= top_level_types(text)
+        else:
+            others.append(os.path.basename(path))
+    return types, others
+
+
+class HarnessSourceTests(unittest.TestCase):
+    """The names the check searches for come from the sources the Release configuration excludes, and every app source
+    named like the harness is one of them."""
+
+    ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
+
+    def app_target_settings(self, configuration):
+        """The app target's build settings block of one configuration, from the project file."""
+        with open(os.path.join(self.ROOT, "Astrenza.xcodeproj", "project.pbxproj"), encoding="utf-8") as handle:
+            text = handle.read()
+        blocks = re.findall(r"/\* " + configuration + r" \*/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{"
+                            r"(.*?)\n\t\t\t\};", text, re.S)
+        app = [block for block in blocks if "PRODUCT_BUNDLE_IDENTIFIER = io.github.ikuradon.astrenza;" in block]
+        self.assertEqual(len(app), 1, configuration)
+        return app[0]
+
+    def excluded_sources(self):
+        block = self.app_target_settings("Release")
+        match = re.search(r"EXCLUDED_SOURCE_FILE_NAMES = \((.*?)\);", block, re.S)
+        self.assertIsNotNone(match, "the Release configuration excludes the harness sources")
+        patterns = re.findall(r'"\$\(SRCROOT\)/([^"]+)"', match.group(1))
+        return patterns, excluded_files(self.ROOT, patterns)
+
+    def test_release_excludes_the_spike_harness_the_probe_and_the_home_replay(self):
+        patterns, files = self.excluded_sources()
+        for required in ["Astrenza/Timeline/Harness/*", "Astrenza/Timeline/Probe/*",
+                         "Astrenza/Timeline/TimelineSpikeScreen.swift", "Astrenza/Timeline/Home/HomeReplayFeed.swift"]:
+            self.assertIn(required, patterns)
+        self.assertIn("Astrenza/Timeline/Harness/TimelineSpikeConfiguration.swift", files)
+        self.assertIn("Astrenza/Timeline/Probe/AnchorProbe.swift", files)
+        self.assertNotIn("EXCLUDED_SOURCE_FILE_NAMES", self.app_target_settings("Debug"))
+
+    def test_every_name_the_excluded_sources_declare_is_searched_for(self):
+        _, files = self.excluded_sources()
+        types, stems, keys, unresolved = harness_names(self.ROOT, files)
+        self.assertGreater(len(types), 50)
+        self.assertEqual(sorted(types - set(check.HARNESS_TYPES)), [])
+        self.assertEqual(sorted(stems - set(check.HARNESS_NAMES)), [])
+        self.assertEqual(sorted(keys - set(check.HARNESS_KEYS)), [])
+        self.assertEqual(sorted(unresolved), [], "a key read through a name that is no string constant")
+
+    def test_the_first_spike_kit_file_by_name_is_kept_in_release(self):
+        # A Release build's debug map names the module after its first source file (the whole module compiles as
+        # one unit), even when that file compiles to nothing, so a Debug-only file first by name ships its name.
+        directory = os.path.join(self.ROOT, "Packages", "AstrenzaKit", "Sources", "TimelineSpikeKit")
+        first = sorted(os.path.basename(path) for path in glob.glob(os.path.join(directory, "*.swift")))[0]
+        self.assertIn(first, RELEASE_SPIKE_KIT_FILES)
+
+    def test_every_app_source_named_like_the_harness_is_excluded_from_release(self):
+        _, files = self.excluded_sources()
+        self.assertEqual(unexcluded_harness_sources(self.ROOT, files), [])
+
+    def test_every_long_key_the_debug_code_of_the_other_app_sources_reads_is_searched_for(self):
+        _, files = self.excluded_sources()
+        debug, release, unresolved = product_keys(self.ROOT, files)
+        for key in ["TimelineCollectionMutant", "TimelineCollectionDiagnostics", "TimelineCollectionVerifyMeasurements",
+                    "AstrenzaAccountFixture"]:
+            self.assertIn(key, debug)
+        self.assertEqual(sorted(set(debug) - set(check.HARNESS_KEYS)), [])
+        self.assertEqual(sorted(set(release) - set(RELEASE_KEYS)), [], "a long key read in Release code")
+        self.assertEqual(sorted(set(release) & set(check.HARNESS_NAMES)), [])
+        self.assertEqual(sorted(set(unresolved) - set(RELEASE_MADE_KEYS)), [],
+                         "a key read through a name that is no string constant")
+
+    def test_every_type_of_the_debug_only_spike_kit_files_is_searched_for(self):
+        types, others = spike_kit_debug_types(
+            os.path.join(self.ROOT, "Packages", "AstrenzaKit", "Sources", "TimelineSpikeKit"))
+        for name in ["DeviationEvaluator", "FlingJudge", "ProbeJudgeInput", "ProbePhaseKind", "DecayCalibration"]:
+            self.assertIn(name, types)
+        self.assertEqual(sorted(types - set(check.PROBE_JUDGE_TYPES) - set(check.UNSEARCHED_PROBE_JUDGE_TYPES)), [])
+        self.assertEqual(sorted(set(check.UNSEARCHED_PROBE_JUDGE_TYPES) - types), [])
+        self.assertEqual(sorted(set(others) - set(RELEASE_SPIKE_KIT_FILES)), [], "a file neither Debug only nor kept")
+        kept = set()
+        for name in others:
+            with open(os.path.join(self.ROOT, "Packages", "AstrenzaKit", "Sources", "TimelineSpikeKit", name),
+                      encoding="utf-8") as handle:
+                kept |= top_level_types(handle.read())
+        self.assertIn("AnchorPicker", kept)
+        self.assertEqual(sorted(kept & set(check.HARNESS_NAMES)), [])
+
+
+class PlantedHarnessSourceTests(unittest.TestCase):
+    """The source rules on a synthetic app tree: what they catch, and what they do not look at."""
+
+    PATTERNS = ["Astrenza/Timeline/Harness/*"]
+
+    def tree(self, sources):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for relative, text in sources.items():
+            path = os.path.join(directory.name, relative)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        return directory.name
+
+    def test_a_harness_source_outside_the_excluded_folders_is_found(self):
+        root = self.tree({
+            "Astrenza/Timeline/TimelineStressHarness.swift":
+                'struct TimelineStress {\n  let on = UserDefaults.standard.bool(forKey: "TimelineStressEnabled")\n}\n',
+            "Astrenza/Timeline/Stress.swift": "package struct StressProbe {}\n",
+            "Astrenza/Timeline/Home/Feed.swift": "struct HomeFeed {\n  enum ReplayMode { case off }\n}\n",
+            "Astrenza/Timeline/Harness/Excluded.swift": "struct ExcludedHarness {}\n",
+            "Astrenza/Timeline/Row/NoteRow.swift":
+                "import TimelineSpikeKit\n\nstruct NoteRow { let pick = AnchorPicker() }\n",
+        })
+        self.assertEqual(unexcluded_harness_sources(root, excluded_files(root, self.PATTERNS)), [
+            "Astrenza/Timeline/Home/Feed.swift: ReplayMode", "Astrenza/Timeline/Stress.swift: StressProbe",
+            "Astrenza/Timeline/TimelineStressHarness.swift: file name",
+        ])
+
+    def test_package_and_open_types_and_keys_read_through_a_constant_are_derived(self):
+        root = self.tree({
+            "Astrenza/Timeline/Harness/Planted.swift": (
+                "package struct PlantedPackageType {}\n"
+                "open class PlantedOpenType {}\n"
+                "#if DEBUG\n  public final class PlantedDebugType {}\n#endif\n"
+                "enum PlantedKeys {\n"
+                '  static let stress: String = "PlantedStaticLaunchKey"\n'
+                "}\n"
+                "struct PlantedReader {\n"
+                '  let plantedKey = "PlantedLongLaunchKey"\n'
+                "  func read(_ defaults: UserDefaults) {\n"
+                "    _ = defaults.bool(forKey: plantedKey)\n"
+                "    _ = defaults.bool(forKey: PlantedKeys.stress)\n"
+                '    _ = defaults.bool(forKey: "ShortKey")\n'
+                "    _ = defaults.data(forKey: key(seed: 1))\n"
+                "    _ = defaults.data(forKey: Self.key(seed: 1))\n"
+                "    _ = try container.decode(Int.self, forKey: .seed)\n"
+                "    _ = defaults.bool(forKey: unknownKey)\n"
+                "  }\n"
+                "}\n"),
+        })
+        types, stems, keys, unresolved = harness_names(root, excluded_files(root, self.PATTERNS))
+        self.assertEqual(sorted(types), [
+            "PlantedDebugType", "PlantedKeys", "PlantedOpenType", "PlantedPackageType", "PlantedReader"])
+        self.assertEqual(sorted(stems), ["Planted"])
+        self.assertEqual(sorted(keys), ["PlantedLongLaunchKey", "PlantedStaticLaunchKey"])
+        self.assertEqual(sorted(unresolved), ["unknownKey"])
+
+    def test_keys_with_punctuation_are_derived_as_literals_and_through_constants(self):
+        root = self.tree({
+            "Astrenza/Timeline/Harness/Dotted.swift": (
+                "struct DottedReader {\n"
+                '  static let exportKey = "Timeline.Probe.ExportPath"\n'
+                "  func read(_ defaults: UserDefaults) {\n"
+                '    _ = defaults.string(forKey: "Timeline.Probe.ExportDirectory")\n'
+                "    _ = defaults.string(forKey: Self.exportKey)\n"
+                '    _ = defaults.string(forKey: "Timeline-Probe/Export Name")\n'
+                '    _ = defaults.string(forKey: "Timeline.Probe.\\(seed).Export")\n'
+                "  }\n"
+                "}\n"),
+        })
+        _, _, keys, unresolved = harness_names(root, excluded_files(root, self.PATTERNS))
+        self.assertEqual(sorted(keys), [
+            "Timeline-Probe/Export Name", "Timeline.Probe.ExportDirectory", "Timeline.Probe.ExportPath"])
+        self.assertEqual(sorted(unresolved), ["Timeline.Probe.\\(seed).Export"])
+
+    def test_long_keys_of_product_sources_are_derived_by_where_they_are_compiled(self):
+        root = self.tree({
+            "Astrenza/Timeline/Collection/RowHeightCache.swift": (
+                "struct RowHeightCache {\n"
+                "  #if DEBUG\n"
+                '    static let exports = UserDefaults.standard.bool(forKey: "TimelineCollectionProbeExport")\n'
+                '    static let dotted = UserDefaults.standard.bool(forKey: "Timeline.Collection.Export")\n'
+                "  #else\n"
+                '    static let shipped = UserDefaults.standard.bool(forKey: "TimelineCollectionShipped")\n'
+                "  #endif\n"
+                '  static let alsoShipped = UserDefaults.standard.bool(forKey: "TimelineCollectionAlsoShipped")\n'
+                '  static let short = UserDefaults.standard.bool(forKey: "ShortKey")\n'
+                "  func drop(_ heights: inout [Int: Double], lower: Int) { heights.removeValue(forKey: lower) }\n"
+                "  func made(_ defaults: UserDefaults) { _ = defaults.data(forKey: madeKey) }\n"
+                "}\n"),
+            "Astrenza/Account/Fixture.swift": (
+                "#if DEBUG\n"
+                "  struct Fixture {\n"
+                '    static let launchArgument = "-AstrenzaPlantedFixture"\n'
+                '    static let suffixes = ["-wal", "-shm"]\n'
+                "  }\n"
+                "#endif\n"),
+            "Astrenza/Timeline/Harness/Excluded.swift": 'let key = "TimelineExcludedOnlyKey"\n',
+        })
+        debug, release, unresolved = product_keys(root, excluded_files(root, self.PATTERNS))
+        self.assertEqual(sorted(debug), [
+            "AstrenzaPlantedFixture", "Timeline.Collection.Export", "TimelineCollectionProbeExport"])
+        self.assertEqual(sorted(release), ["TimelineCollectionAlsoShipped", "TimelineCollectionShipped"])
+        self.assertEqual(debug["TimelineCollectionProbeExport"], ["Astrenza/Timeline/Collection/RowHeightCache.swift:3"])
+        self.assertEqual(sorted(unresolved), ["madeKey"])
+
+    def test_a_spike_kit_file_is_debug_only_when_one_debug_block_holds_all_it_declares(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for name, text in {
+            "Judge.swift": "import Foundation\n\n// Why.\n#if DEBUG\n  public struct PlantedJudge {}\n  #if os(iOS)\n"
+                           "    struct PlantedNested {}\n  #endif\n#endif\n",
+            "Kept.swift": "import Foundation\n\npublic struct PlantedKept {}\n",
+            "Tail.swift": "#if DEBUG\n  struct PlantedTail {}\n#endif\nstruct PlantedAfter {}\n",
+            "Else.swift": "#if DEBUG\n  struct PlantedDebug {}\n#else\n  struct PlantedRelease {}\n#endif\n",
+            "Release.swift": "#if !DEBUG\n  struct PlantedReleaseOnly {}\n#endif\n",
+        }.items():
+            with open(os.path.join(directory.name, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        types, others = spike_kit_debug_types(directory.name)
+        self.assertEqual(sorted(types), ["PlantedJudge", "PlantedNested"])
+        self.assertEqual(others, ["Else.swift", "Kept.swift", "Release.swift", "Tail.swift"])
 
 
 class ArtifactTests(unittest.TestCase):
@@ -544,6 +1006,8 @@ class RealBinaryTests(unittest.TestCase):
             "clean.c": "int main(void) { return 0; }\n",
             "marker.c": "int NostrTestSupportGateMarker(void) { return 0; }\n"
                         "int main(void) { return NostrTestSupportGateMarker(); }\n",
+            "harness.c": "const char *key = \"TimelineReportCopyDirectory\";\n"
+                         "int main(void) { return key[0] == 0; }\n",
             "helper.c": "int helper(void) { return 0; }\n",
             "empty.c": "",
         }
@@ -552,6 +1016,7 @@ class RealBinaryTests(unittest.TestCase):
                 handle.write(text)
         cls.clean = cls.compile("clean.c", "arm64")
         cls.marker = cls.compile("marker.c", "arm64")
+        cls.harness = cls.compile("harness.c", "arm64")
         cls.object = cls.compile("clean.c", "arm64", kind="object")
         cls.executable_and_object = cls.lipo(
             "executable-and-object", cls.clean, cls.compile("clean.c", "x86_64", kind="object"))
@@ -610,6 +1075,12 @@ class RealBinaryTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("Astrenza: nm (arm64):", error)
         self.assertIn("_NostrTestSupportGateMarker", error)
+
+    def test_a_harness_launch_argument_in_the_main_executable_fails(self):
+        shutil.copyfile(self.harness, os.path.join(self.artifact.bundle, "Astrenza"))
+        status, error = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("Astrenza: bytes: TimelineReportCopyDirectory", error)
 
     def test_a_symlinked_main_executable_reaching_the_marker_fails_closed(self):
         executable = os.path.join(self.artifact.bundle, "Astrenza")

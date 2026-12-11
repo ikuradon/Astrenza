@@ -23,8 +23,13 @@ final class CollectionDiagnostics {
     var detail: String?
   }
 
+  /// Debug builds only (decision 0002: debug builds keep the jump log).
   static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> CollectionDiagnostics? {
-    defaults.bool(forKey: "TimelineCollectionDiagnostics") ? CollectionDiagnostics() : nil
+    #if DEBUG
+      defaults.bool(forKey: "TimelineCollectionDiagnostics") ? CollectionDiagnostics() : nil
+    #else
+      nil
+    #endif
   }
 
   private var events: [Event] = []

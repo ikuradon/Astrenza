@@ -108,15 +108,17 @@ var targets: [Target] = [
     .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
   ]
   targets += [
-    .target(name: "RelayPool", dependencies: ["AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore"]),
-    .executableTarget(name: "RelayProbe", dependencies: ["NostrKit", "RelayCore", "RelayPool"]),
+    .target(
+      name: "RelayPool",
+      dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore"]),
+    .executableTarget(name: "RelayProbe", dependencies: ["HTTPFetch", "NostrKit", "RelayCore", "RelayPool"]),
     // Fake transport, manual clocks and timer host for the shell's tests. In no product.
     .target(name: "RelayPoolTestSupport", dependencies: ["RelayPool", "AstrenzaCore"]),
     .testTarget(
       name: "RelayPoolTests",
       dependencies: [
-        "RelayPool", "RelayPoolTestSupport", "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
-        "NostrTestSupport",
+        "RelayPool", "RelayPoolTestSupport", "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore",
+        "StoreCore", "SyncCore", "NostrTestSupport",
       ],
       // Hand-written relay traces, read from the source tree by the replay test.
       exclude: ["Traces"]),
@@ -170,6 +172,20 @@ var targets: [Target] = [
   ]
 #endif
 
+// The loader for untrusted URLs (avatars, images, NIP-05 and NIP-11 documents) runs on URLSession and decodes with ImageIO, so it
+// is Apple-only (R2); the rules it applies (public host names and addresses) are pure, in SyncCore.
+#if !os(Linux)
+  products += [
+    // HTTPS loads from public hosts only, every redirect refused, capped, no cookies or shared cache (decision 0002,
+    // "Loads from untrusted URLs").
+    .library(name: "HTTPFetch", targets: ["HTTPFetch"])
+  ]
+  targets += [
+    .target(name: "HTTPFetch", dependencies: ["SyncCore"]),
+    .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "SyncCore"]),
+  ]
+#endif
+
 // The sync shell runs SyncCore over RelayPool and the GRDB store, so it is Apple-only like both (R2).
 #if !os(Linux)
   products += [
@@ -183,13 +199,15 @@ var targets: [Target] = [
     .target(
       name: "Sync",
       dependencies: [
-        "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool", "StoreCore", "Store", "SyncCore",
+        "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool", "StoreCore", "Store",
+        "SyncCore",
       ]),
     .executableTarget(name: "SyncProbe", dependencies: ["NostrKit", "RelayCore", "Store", "Sync", "SyncCore"]),
     .testTarget(
       name: "SyncTests",
       dependencies: [
-        "Sync", "AstrenzaCore", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore", "Store",
+        "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore",
+        "Store",
         "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
   ]

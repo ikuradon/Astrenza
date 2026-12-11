@@ -1,6 +1,8 @@
 import Foundation
+import HTTPFetch
 import NostrKit
 import NostrTestSupport
+import SyncCore
 import Synchronization
 import Testing
 
@@ -13,7 +15,8 @@ struct NIP05ResolverTests {
   static let other = TestSigner(label: "nip05-other").publicKey
 
   static func resolver() -> URLSessionNIP05Resolver {
-    URLSessionNIP05Resolver(userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubNIP05.self])
+    URLSessionNIP05Resolver(
+      userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubNIP05.self], resolver: NIP05ExampleResolver())
   }
 
   static func address(_ text: String) throws -> NIP05Address {
@@ -47,18 +50,6 @@ struct NIP05ResolverTests {
     }
     #expect(resolver.refusal.refused == 1, "the session delegate saw the redirect and refused it")
     #expect(StubNIP05.requests.map { $0.url?.host } == ["redirect.example.com"], "the target was never asked")
-  }
-
-  @Test func theDelegateAnswersEveryRedirectWithNoRequest() async throws {
-    let refusal = RedirectRefusal()
-    let from = try #require(URL(string: "https://a.example.com"))
-    let target = try #require(URL(string: "https://b.example.com"))
-    let task = URLSession.shared.dataTask(with: URLRequest(url: from))
-    let response = try #require(
-      HTTPURLResponse(url: from, statusCode: 301, httpVersion: nil, headerFields: ["Location": target.absoluteString]))
-    let next = await refusal.urlSession(
-      URLSession.shared, task: task, willPerformHTTPRedirection: response, newRequest: URLRequest(url: target))
-    #expect(next == nil && refusal.refused == 1)
   }
 
   @Test func anEndlessBodyStopsAtTheCap() async throws {
@@ -130,12 +121,38 @@ struct NIP05ResolverTests {
     #expect(StubNIP05.requests.isEmpty)
   }
 
+  /// The domain's addresses are checked too: one that is not public refuses the lookup before anything is asked.
+  @Test func aDomainThatResolvesToALocalAddressIsNeverAsked() async throws {
+    StubNIP05.reset()
+    await #expect(throws: NIP05LookupError.notAPublicHost) {
+      _ = try await Self.resolver().resolve(try Self.address("alice@rebound.example.com"))
+    }
+    await #expect(throws: NIP05LookupError.network) {
+      _ = try await Self.resolver().resolve(try Self.address("alice@nowhere.example.com"))
+    }
+    #expect(StubNIP05.requests.isEmpty)
+  }
+
   @Test func theSessionUsesHTTPSTheTimeoutAndNoCookies() throws {
     let address = try Self.address("alice@ok.example.com")
     #expect(URLSessionNIP05Resolver.documentURL(address)?.scheme == "https")
     let configuration = URLSessionNIP05Resolver(userAgent: "Astrenza/0.1").sessionConfiguration
     #expect(configuration.timeoutIntervalForRequest == 10 && configuration.timeoutIntervalForResource == 10)
     #expect(configuration.httpCookieAcceptPolicy == .never && !configuration.httpShouldSetCookies)
+  }
+}
+
+/// Every `*.example.com` name resolves to a documentation address, except `rebound.example.com` (a public name with
+/// a private address) and `nowhere.example.com` (no address).
+struct NIP05ExampleResolver: HostResolving {
+  struct NotFound: Error {}
+
+  func addresses(of host: String) async throws -> [HostAddress] {
+    switch host {
+    case "rebound.example.com": return [.v4([203, 0, 113, 10]), .v4([10, 0, 0, 1])]
+    case "nowhere.example.com": throw NotFound()
+    default: return host.hasSuffix(".example.com") ? [.v4([203, 0, 113, 10])] : []
+    }
   }
 }
 

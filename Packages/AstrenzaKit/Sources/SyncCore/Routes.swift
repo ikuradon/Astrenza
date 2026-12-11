@@ -187,8 +187,8 @@ public enum RouteDiscovery {
     return relay
   }
 
-  /// Whether `host` is a public host name by the rule of `usableRelay(_:)`. The NIP-05 lookups and the avatars use it,
-  /// so a profile or an address cannot point the app at the local network either.
+  /// Whether `host` is a public host name by the rule of `usableRelay(_:)`, as written: the name is not resolved. Loads
+  /// over HTTP (NIP-05 documents, images) also check the addresses it resolves to (`verdict(forHost:resolver:)`).
   public static func isPublicHost(_ host: String) -> Bool {
     usableRelay("wss://" + host) != nil
   }
