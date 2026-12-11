@@ -61,7 +61,7 @@ struct SettingsView: View {
       Text(
         "The most relays the home timeline reads from: your follows' relays and your own read relays. Defaults: "
           + "\(SettingsModel.defaults.outboxBudget), and \(SettingsModel.defaults.mobileDataBudget) in mobile data "
-          + "mode.")
+          + "mode. The mobile data budget cannot exceed the relay budget.")
     }
   }
 

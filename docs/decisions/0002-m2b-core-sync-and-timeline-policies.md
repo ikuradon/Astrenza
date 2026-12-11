@@ -546,7 +546,7 @@ on the profile, which draw resolved rows and so follow the resolvers.
   Edit button. The customization edits the iPad sidebar, and its tab order cannot be set by the app
   (`SectionCustomization.tabOrder` is read-only). So reordering on an iPhone takes an order editor of the app's own,
   with the tabs built in the stored order. Decided by the owner: that editor comes with the Mentions, DMs and Search
-  tabs, when there are enough tabs to order, and stores one order for the whole app, not one per account. Until then
+  tabs and stores one order for the whole app, not one per account. Until then
   the order is fixed and none is stored.
 - **Switching tabs.** The tabs keep their content: the Home and Settings models and Home's run live in one object
   owned by the account's tabs (`AccountTabsModel`), and Home's run restarts only with the home sync, never with the tab

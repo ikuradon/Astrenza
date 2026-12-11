@@ -46,6 +46,7 @@ struct AccountTabs: View {
       }
     }
     // Each home sync gets its timeline: a restart with new settings starts another, and the timeline is built again.
+    // The key is `homeRunKey` alone: adding the selection would restart Home's run on every tab switch.
     .task(id: tabs.homeRunKey) { await tabs.runHome() }
   }
 }

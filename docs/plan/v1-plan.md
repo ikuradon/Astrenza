@@ -122,7 +122,7 @@ UIKit exception (confirmed by the M1 spike; owner decision 2026-12-07, `docs/dec
 
 Decided (owner): swipe actions on posts (UX-1), long-press quick actions (UX-7), user-reorderable bottom tabs (UX-6), fast account switching (UX-5). The items below are **PROPOSED, pending owner**:
 
-- Default tabs: Home, Mentions, DMs, Search (if D14 keeps search in v1), Profile; the order is stored per account and edited in Settings. Each tab has a `NavigationStack` with typed routes (event id, pubkey, hashtag, naddr). A reorderable tab bar may need a custom tab bar instead of `TabView` customization; the M2 work checks iOS 26 `TabView` tab customization first and records any UIKit use in `docs/decisions/`.
+- Default tabs: Home, Mentions, DMs, Search (if D14 keeps search in v1), Profile; the order is stored once for the whole app and edited in an editor of the app's own (decided, see decision 0002, "Tabs and settings (M2b-7a)"). Each tab has a `NavigationStack` with typed routes (event id, pubkey, hashtag, naddr). A reorderable tab bar may need a custom tab bar instead of `TabView` customization; the M2 work checks iOS 26 `TabView` tab customization first and records any UIKit use in `docs/decisions/`.
 - Swipe mapping: swipe right = reply; swipe left = repost; a full or second swipe stage = open conversation. Implemented as a SwiftUI gesture on the row (or `UIContextualAction`-style swipe actions if the timeline ends up in UIKit, section 4.3).
 - Long-press quick actions: reply, repost, quote, react, zap, copy link, mute author/thread, share (SwiftUI `contextMenu` with preview).
 - Account switcher: long-press on the Profile tab plus a switcher in the Profile header.
