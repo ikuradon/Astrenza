@@ -159,7 +159,9 @@ struct HomeTimelineModelRequestTests {
     let secondTask = Task { await model.run() }
     defer { secondTask.cancel() }
     await eventually { positions.log.contains("saving") }
-    // The new run saves the position before anything else, so while the save is held it still shows the old source.
+    // The new run waits for the save before it reads the position, or it read it already.
+    await eventually { model.waitsForSave || positions.log.filter { $0 == "read" }.count > reads }
+    #expect(positions.log.filter { $0 == "read" }.count == reads, "the position was read before it was saved")
     #expect(model.source === first, "the new run went on before the position was saved")
     positions.setHolding(false)
     await eventually { model.source.map { $0 !== first } ?? false }

@@ -27,6 +27,9 @@ final class HomeTimelineModel {
   /// The refresh marks of the latest run. Only tests read it: they wait until a request waits for its mark instead of
   /// waiting for some time.
   @ObservationIgnored private(set) var marks: HomeFeedMarks?
+  /// A run is waiting for the reading position to be saved. Only tests read it: they wait until a new run waits for the
+  /// save instead of waiting for some time.
+  @ObservationIgnored private(set) var waitsForSave = false
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
@@ -146,6 +149,8 @@ final class HomeTimelineModel {
   /// `savePosition()`, returning once it is saved.
   private func savePositionNow() async {
     guard let feed, let position = source?.savedPosition else { return }
+    waitsForSave = true
+    defer { waitsForSave = false }
     await feed.save(position)
   }
 }
