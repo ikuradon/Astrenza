@@ -170,6 +170,20 @@ var targets: [Target] = [
   ]
 #endif
 
+// The loader for untrusted URLs (avatars, images, NIP-05 documents) runs on URLSession and decodes with ImageIO, so it
+// is Apple-only (R2); the rules it applies (public host names and addresses) are pure, in SyncCore.
+#if !os(Linux)
+  products += [
+    // HTTPS loads from public hosts only, every redirect refused, capped, no cookies or shared cache (decision 0002,
+    // "Loads from untrusted URLs").
+    .library(name: "HTTPFetch", targets: ["HTTPFetch"])
+  ]
+  targets += [
+    .target(name: "HTTPFetch", dependencies: ["SyncCore"]),
+    .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "SyncCore"]),
+  ]
+#endif
+
 // The sync shell runs SyncCore over RelayPool and the GRDB store, so it is Apple-only like both (R2).
 #if !os(Linux)
   products += [
@@ -183,13 +197,15 @@ var targets: [Target] = [
     .target(
       name: "Sync",
       dependencies: [
-        "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool", "StoreCore", "Store", "SyncCore",
+        "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool", "StoreCore", "Store",
+        "SyncCore",
       ]),
     .executableTarget(name: "SyncProbe", dependencies: ["NostrKit", "RelayCore", "Store", "Sync", "SyncCore"]),
     .testTarget(
       name: "SyncTests",
       dependencies: [
-        "Sync", "AstrenzaCore", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore", "Store",
+        "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore",
+        "Store",
         "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
   ]

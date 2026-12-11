@@ -1,7 +1,7 @@
+import HTTPFetch
 import NostrKit
 import SwiftUI
 import Sync
-import SyncCore
 
 /// The read-only entry: an npub or a NIP-05 address, the account it names, and the confirmation. No QR code.
 struct EntryView: View {
@@ -125,12 +125,10 @@ struct AccountPreview: View {
   }
 
   /// Only an HTTPS avatar on a public host is loaded, by the rule the NIP-05 lookup uses: a profile must not point the
-  /// device at the local network. The host is checked as written, so a percent escape in it is refused too.
+  /// device at the local network. The host is checked as written, so a percent escape in it is refused too; the loader
+  /// checks it again and refuses every redirect.
   nonisolated static func avatarURL(_ text: String) -> URL? {
-    guard let url = URL(string: text), url.scheme?.lowercased() == "https",
-      let host = url.host(percentEncoded: true), RouteDiscovery.isPublicHost(host)
-    else { return nil }
-    return url
+    URL(string: text).flatMap(PublicHTTPSLoader.loadableURL)
   }
 
   /// The npub, shortened to its start and end.
@@ -145,9 +143,7 @@ struct Avatar: View {
   let name: String?
 
   var body: some View {
-    AsyncImage(url: url) { image in
-      image.resizable().scaledToFill()
-    } placeholder: {
+    PublicImage(url: url, side: 56) {
       ZStack {
         Circle().fill(.quaternary)
         Text(name?.first.map(String.init) ?? "?").font(.title2)

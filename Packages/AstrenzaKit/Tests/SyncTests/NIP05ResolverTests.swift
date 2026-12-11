@@ -1,4 +1,5 @@
 import Foundation
+import HTTPFetch
 import NostrKit
 import NostrTestSupport
 import Synchronization
@@ -47,18 +48,6 @@ struct NIP05ResolverTests {
     }
     #expect(resolver.refusal.refused == 1, "the session delegate saw the redirect and refused it")
     #expect(StubNIP05.requests.map { $0.url?.host } == ["redirect.example.com"], "the target was never asked")
-  }
-
-  @Test func theDelegateAnswersEveryRedirectWithNoRequest() async throws {
-    let refusal = RedirectRefusal()
-    let from = try #require(URL(string: "https://a.example.com"))
-    let target = try #require(URL(string: "https://b.example.com"))
-    let task = URLSession.shared.dataTask(with: URLRequest(url: from))
-    let response = try #require(
-      HTTPURLResponse(url: from, statusCode: 301, httpVersion: nil, headerFields: ["Location": target.absoluteString]))
-    let next = await refusal.urlSession(
-      URLSession.shared, task: task, willPerformHTTPRedirection: response, newRequest: URLRequest(url: target))
-    #expect(next == nil && refusal.refused == 1)
   }
 
   @Test func anEndlessBodyStopsAtTheCap() async throws {

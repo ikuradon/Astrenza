@@ -1,8 +1,8 @@
 import Foundation
+import HTTPFetch
 import NostrKit
 import RelayCore
 import SyncCore
-import Synchronization
 
 /// A NIP-05 address that resolved: the key its document names and that key's relays (as written; the router validates
 /// them).
@@ -57,19 +57,15 @@ extension NIP05Resolving {
   }
 }
 
-/// NIP-05 over HTTPS (decision 0002, M2b-5; plan 5.2): `https://<domain>/.well-known/nostr.json?name=<name>` on an
-/// ephemeral session without cookies or cache, with the app's `User-Agent`, a 10 s timeout, a size cap while the body
-/// streams, and the strict JSON reader. Redirects are refused by the session's delegate (`RedirectRefusal`), and a
-/// redirect response fails the lookup. The domain must be a public host name (the route rule: no IP literal,
-/// `localhost` or local-use name); the check does not resolve names.
+/// NIP-05 over HTTPS (decision 0002, M2b-5; plan 5.2): `https://<domain>/.well-known/nostr.json?name=<name>` through a
+/// `PublicHTTPSLoader` (its own ephemeral session without cookies or cache, every redirect refused, the public host
+/// rule) with the app's `User-Agent`, a 10 s timeout, a 64 KiB cap while the body streams, and the strict JSON reader.
 public struct URLSessionNIP05Resolver: NIP05Resolving {
   /// Documents larger than this are refused (a document filtered by `?name=` is a few hundred bytes).
   public static let maximumSize = 64 * 1024
   public static let timeout: TimeInterval = 10
 
-  private let userAgent: String
-  private let session: URLSession
-  let refusal: RedirectRefusal
+  let loader: PublicHTTPSLoader
 
   public init(userAgent: String) {
     self.init(userAgent: userAgent, timeout: Self.timeout, protocolClasses: nil)
@@ -77,21 +73,14 @@ public struct URLSessionNIP05Resolver: NIP05Resolving {
 
   /// `protocolClasses` serve test responses.
   init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?) {
-    self.userAgent = userAgent
-    let configuration = URLSessionConfiguration.ephemeral
-    if let protocolClasses { configuration.protocolClasses = protocolClasses }
-    configuration.httpCookieAcceptPolicy = .never
-    configuration.httpShouldSetCookies = false
-    configuration.urlCache = nil
-    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-    configuration.timeoutIntervalForRequest = timeout
-    configuration.timeoutIntervalForResource = timeout
-    refusal = RedirectRefusal()
-    session = URLSession(configuration: configuration, delegate: refusal, delegateQueue: nil)
+    loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout, protocolClasses: protocolClasses)
   }
 
+  /// The redirects the loader's session refused (tests).
+  var refusal: RedirectRefusal { loader.refusal }
+
   /// The session's configuration (tests check the timeout and cookie policy).
-  var sessionConfiguration: URLSessionConfiguration { session.configuration }
+  var sessionConfiguration: URLSessionConfiguration { loader.sessionConfiguration }
 
   /// The document URL, or nil when the domain is not a public host name.
   public static func documentURL(_ address: NIP05Address) -> URL? {
@@ -101,77 +90,33 @@ public struct URLSessionNIP05Resolver: NIP05Resolving {
 
   public func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
     guard let url = Self.documentURL(address) else { throw .notAPublicHost }
-    var request = URLRequest(url: url)
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-    let body: [UInt8]
+    let body: Data
     do {
-      body = try await read(request)
-    } catch let error as NIP05LookupError {
-      throw error
-    } catch let error as URLError where error.code == .timedOut {
-      throw .timedOut
+      body = try await loader.load(url, accept: "application/json", maximumSize: Self.maximumSize).body
     } catch {
-      // Never the transport error's text: it names the URL.
-      throw .network
+      throw NIP05LookupError(error)
     }
     let document: NIP05Document
     do {
-      document = try NIP05Document(json: body)
+      document = try NIP05Document(json: Array(body))
     } catch {
       throw .invalidDocument("\(error)")
     }
     guard let resolved = document.resolve(address) else { throw .nameNotFound }
     return NIP05Resolution(address: address, publicKey: resolved.publicKey, relays: resolved.relays)
   }
-
-  /// The body of a 200 HTTPS response, streamed and stopped at the cap.
-  private func read(_ request: URLRequest) async throws -> [UInt8] {
-    let (bytes, response) = try await session.bytes(for: request)
-    guard let http = response as? HTTPURLResponse else {
-      bytes.task.cancel()
-      throw NIP05LookupError.status(0)
-    }
-    guard !(300..<400).contains(http.statusCode) else {
-      bytes.task.cancel()
-      throw NIP05LookupError.redirectRefused
-    }
-    guard http.statusCode == 200 else {
-      bytes.task.cancel()
-      throw NIP05LookupError.status(http.statusCode)
-    }
-    guard http.url?.scheme == "https" else {
-      bytes.task.cancel()
-      throw NIP05LookupError.notHTTPS
-    }
-    guard response.expectedContentLength <= Int64(Self.maximumSize) else {
-      bytes.task.cancel()
-      throw NIP05LookupError.tooLarge
-    }
-    var body: [UInt8] = []
-    for try await byte in bytes {
-      guard body.count < Self.maximumSize else {
-        bytes.task.cancel()
-        throw NIP05LookupError.tooLarge
-      }
-      body.append(byte)
-    }
-    return body
-  }
 }
 
-/// The session delegate that refuses every redirect: it answers each with no request, so the session never follows
-/// it and hands back the redirect response, which the lookup then fails. It counts the redirects it refused.
-final class RedirectRefusal: NSObject, URLSessionTaskDelegate, Sendable {
-  private let count = Mutex(0)
-
-  var refused: Int { count.withLock { $0 } }
-
-  func urlSession(
-    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-    newRequest request: URLRequest
-  ) async -> URLRequest? {
-    count.withLock { $0 += 1 }
-    return nil
+extension NIP05LookupError {
+  init(_ error: HTTPSLoadError) {
+    switch error {
+    case .notHTTPS: self = .notHTTPS
+    case .notAPublicHost: self = .notAPublicHost
+    case .redirectRefused: self = .redirectRefused
+    case .network: self = .network
+    case .timedOut: self = .timedOut
+    case .status(let code): self = .status(code)
+    case .tooLarge: self = .tooLarge
+    }
   }
 }

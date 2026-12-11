@@ -91,7 +91,18 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 - **NIP-05 lookup (M2b-5b).** HTTPS to a public host only, redirects refused by the session delegate, at most 64 KiB, a
   10 s timeout, no cookies or cache, a strict JSON document, and the name must map to the expected public key. A
   transport failure is `network` or `timedOut` and carries no text, since a transport error's text names the URL and
-  so the address.
+  so the address. Since M2b-R the lookup runs on the loader below, with these limits.
+- **Loads from untrusted URLs (M2b-R).** Avatars, images and NIP-05 documents load through `PublicHTTPSLoader`
+  (package target `HTTPFetch`), never through `AsyncImage` or a shared session, which follow redirects without the
+  host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host a
+  public host name by the route rule, checked before anything is asked, every redirect refused by the session's
+  delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
+  streams (8 MiB for an image, 64 KiB for a NIP-05 document) and on a declared `Content-Length`, a 10 s timeout, no
+  cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
+  the local network is what the rule exists to stop, and the cost is that an image behind a redirect does not load.
+  Errors carry no text. Images decode as thumbnails no larger than the box that shows them (ImageIO), and an image that
+  declares more than 64 megapixels is refused before it is decoded. The image cache (M2b-R part 2) is built over this
+  loader. The app keeps one image loader for every image from a profile or a note.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
   user defaults; the next launch opens it without the entry screen, runs discovery again from the stored lists, then
   starts the home sync. The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the
