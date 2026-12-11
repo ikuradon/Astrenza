@@ -739,6 +739,8 @@ the row reserved; a resolve changes content, never a height.
 
 ### Recorded for later milestones
 
+- Image compression proxy (owner decision 2026-12-12, nothing built): the planned image compression proxy
+  (user-hostable) gets a compression strength setting that differs for Wi-Fi and mobile data.
 - Writes (M3): yabu.me accepts most kinds only from Japanese IP addresses (kinds 0, 3, 5, 7 and ephemeral events from anywhere), 100 events per minute per pubkey, and rejects events more than 15 minutes in the future; `OK false` messages are shown to the user.
 - M3 UX proposal: whether height changes and inserts should also wait while a long-press preview or a swipe action is open (UX-1, UX-7).
 - M3 (AUTH and publishes, found in M2b-2):
