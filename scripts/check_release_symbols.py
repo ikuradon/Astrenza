@@ -1,5 +1,5 @@
 """Searches the Release app bundle and the app's link file lists for the four module names and for the spike harness and
-probe names (decision 0002, M2b-6b and "Debug harness").
+probe names (decision 0002, "Debug harness" for the modules, "Release harness" for the harness names).
 
 The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
 linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app target does not link it. The app's own

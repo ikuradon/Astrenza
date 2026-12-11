@@ -3,7 +3,7 @@ import SwiftUI
 struct ContentView: View {
   #if DEBUG
     /// The spike harness and the anchor probe: debug builds only. A Release build does not compile their sources
-    /// (`EXCLUDED_SOURCE_FILE_NAMES`), so no launch argument can open them there (decision 0002, "Debug harness").
+    /// (`EXCLUDED_SOURCE_FILE_NAMES`), so no launch argument can open them there (decision 0002, "Release harness").
     private let spike = TimelineSpikeConfiguration.fromLaunchArguments()
     /// The real-data mode of the local gate: no account session, store or keychain (decision 0002, M2b-6b part 2).
     private let homeReplay = HomeReplayConfiguration.fromLaunchArguments()
