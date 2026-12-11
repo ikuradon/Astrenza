@@ -63,6 +63,8 @@ final class ContainerSimulation {
   }
 
   private var pin: Pin?
+  /// The row the phase keeps in place now (the R6 pick when the phase began, or the row that took its place).
+  var pinnedRow: TimelineRowID? { pin?.id }
   private var checking = false
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
   /// removal but a gap row's by default; the home source says which of its inserts were late.

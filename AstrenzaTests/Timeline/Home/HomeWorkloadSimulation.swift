@@ -44,6 +44,8 @@ final class HomeWorkloadSimulation {
   /// Frames the reader waits at the start, before the newest removal exercise (timing differs between devices; a test
   /// varies it).
   private let warmUpFrames: Int
+  /// The first pill tap removes the row the list keeps in place (`removeAnchoredRows()`).
+  let removesAnchorAtPill: Bool
   /// What applied on screen, for the coverage checks and the summary line.
   var tally = Tally()
   /// The gap load the world runs (`HomeWorkloadSimulation+Gaps.swift`), and the gaps the source was last given.
@@ -96,10 +98,11 @@ final class HomeWorkloadSimulation {
 
   init(
     seed: UInt64, mutant: CollectionTimelineMutant? = nil, homeMutant: HomeTimelineMutant? = nil,
-    warmUpFrames: Int = 30
+    warmUpFrames: Int = 30, removesAnchorAtPill: Bool = false
   ) throws {
     self.seed = seed
     self.warmUpFrames = warmUpFrames
+    self.removesAnchorAtPill = removesAnchorAtPill
     self.mutant = mutant
     self.homeMutant = homeMutant
     motion = SeededRandom(seed: seed).fork(0x6B_0D0F)
@@ -278,6 +281,7 @@ final class HomeWorkloadSimulation {
   /// The pill's tap: every waiting late change applies now (a user action), and "N new" is acknowledged.
   private func tapPill() {
     sim.begin("pill", moving: false)
+    if removesAnchorAtPill, tally.pillTaps == 0 { removeAnchoredRows() }
     guard source.waitingLateCount > 0 || source.newPostsCount > 0 else {
       frames(10)
       return

@@ -65,15 +65,17 @@ struct HomeWorkloadTests {
   /// Decision 0002, "Removed anchor": at seed 6 with a 90-frame warm-up, the pill's tap removes the anchored row
   /// (with the row right below it), and the next surviving row takes the removed row's place, on screen, so the static
   /// phase keeps its anchor. Under the rule before (the `survivorStays` mutant) that row stays where it was, below the
-  /// viewport, and the phase loses its anchor.
+  /// viewport, and the phase loses its anchor. The authors delete the anchored post and the one below it right before
+  /// the tap, picked from the live list (`removeAnchoredRows()`), so the case runs whatever the text layout.
   @Test func theSurvivorOfARemovedAnchoredRowTakesItsPlace() throws {
-    let workload = try HomeWorkloadSimulation(seed: 6, warmUpFrames: 90)
+    let workload = try HomeWorkloadSimulation(seed: 6, warmUpFrames: 90, removesAnchorAtPill: true)
     defer { workload.tearDown() }
     try workload.run()
     #expect(workload.anchorRemovals > 0, "the pill's tap removed no anchored row")
     #expect(workload.violations.isEmpty, "\(workload.violations.prefix(5))")
 
-    let mutant = try HomeWorkloadSimulation(seed: 6, mutant: .survivorStays, warmUpFrames: 90)
+    let mutant = try HomeWorkloadSimulation(
+      seed: 6, mutant: .survivorStays, warmUpFrames: 90, removesAnchorAtPill: true)
     defer { mutant.tearDown() }
     try mutant.run()
     let kinds = Set(mutant.violations.map(\.kind))
