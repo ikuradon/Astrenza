@@ -33,6 +33,28 @@ struct ImageThumbnailTests {
     #expect(small.pixelWidth <= 100 && small.pixelHeight <= 100)
   }
 
+  /// A box drawn with `scaledToFill` gets a thumbnail whose shorter side covers it, so nothing is scaled up: a 2:1
+  /// image fitted into the box instead would be drawn at twice its decoded size.
+  @Test func aThumbnailThatFillsABoxCoversItWithItsShorterSide() throws {
+    let wide = try #require(ImageThumbnail.decode(try Self.png(width: 400, height: 200), filling: 100))
+    #expect(wide.pixelWidth == 200 && wide.pixelHeight == 100)
+    let tall = try #require(ImageThumbnail.decode(try Self.png(width: 150, height: 450), filling: 100))
+    #expect(tall.pixelWidth == 100 && tall.pixelHeight == 300)
+    let square = try #require(ImageThumbnail.decode(try Self.png(width: 300, height: 300), filling: 100))
+    #expect(square.pixelWidth == 100 && square.pixelHeight == 100)
+  }
+
+  /// The longer side stays within `maximumFillAspect` times the box, and a thumbnail is never larger than the image.
+  @Test func aThumbnailThatFillsABoxIsBounded() throws {
+    let panorama = try #require(ImageThumbnail.decode(try Self.png(width: 2000, height: 100), filling: 100))
+    #expect(panorama.pixelWidth == 100 * ImageThumbnail.maximumFillAspect && panorama.pixelHeight == 20)
+    let small = try #require(ImageThumbnail.decode(try Self.png(width: 40, height: 30), filling: 100))
+    #expect(small.pixelWidth == 40 && small.pixelHeight == 30)
+    #expect(ImageThumbnail.decode(try Self.png(width: 40, height: 30), filling: 0) == nil)
+    let data = try Self.png(width: 400, height: 200)
+    #expect(ImageThumbnail.decode(data, filling: 100, maximumPixels: 400 * 200 - 1) == nil)
+  }
+
   @Test func whatIsNotAnImageIsUndecodable() {
     #expect(ImageThumbnail.decode(Data("<html>not an image</html>".utf8), maximumPixelSize: 100) == nil)
     #expect(ImageThumbnail.decode(Data(), maximumPixelSize: 100) == nil)
@@ -56,13 +78,13 @@ extension PublicHTTPSLoaderTests {
     let images = PublicImageLoader(
       loader: PublicHTTPSLoader(
         userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self], resolver: StubResolver()))
-    let image = try await images.image(at: try #require(URL(string: "https://img.example.com/a")), maximumPixelSize: 32)
+    let image = try await images.image(at: try #require(URL(string: "https://img.example.com/a")), filling: 32)
     #expect(image.pixelWidth == 32)
     await #expect(throws: ImageLoadError.undecodable) {
-      _ = try await images.image(at: try #require(URL(string: "https://page.example.com/a")), maximumPixelSize: 32)
+      _ = try await images.image(at: try #require(URL(string: "https://page.example.com/a")), filling: 32)
     }
     await #expect(throws: ImageLoadError.load(.notAPublicHost)) {
-      _ = try await images.image(at: try #require(URL(string: "https://printer.local/a")), maximumPixelSize: 32)
+      _ = try await images.image(at: try #require(URL(string: "https://printer.local/a")), filling: 32)
     }
     #expect(StubHTTPS.requests.compactMap { $0.url?.host } == ["img.example.com", "page.example.com"])
   }

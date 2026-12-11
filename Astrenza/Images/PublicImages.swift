@@ -17,7 +17,7 @@ extension EnvironmentValues {
 /// shows until the image has loaded, and stays when it cannot load.
 struct PublicImage<Placeholder: View>: View {
   let url: URL?
-  /// The longer side of the box the image fills, in points.
+  /// The side of the square box the image fills, in points.
   let side: CGFloat
   @ViewBuilder let placeholder: () -> Placeholder
 
@@ -35,8 +35,8 @@ struct PublicImage<Placeholder: View>: View {
     }
     .task(id: url) {
       guard let url else { return }
-      let maximumPixelSize = Int((side * displayScale).rounded(.up))
-      guard let image = try? await images.image(at: url, maximumPixelSize: maximumPixelSize), !Task.isCancelled
+      let pixels = Int((side * displayScale).rounded(.up))
+      guard let image = try? await images.image(at: url, filling: pixels), !Task.isCancelled
       else { return }
       loaded = (url, image)
     }

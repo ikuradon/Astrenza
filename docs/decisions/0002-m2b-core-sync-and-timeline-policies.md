@@ -103,8 +103,11 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   then fails as `timedOut`, in either step; the session's own 10 s timeouts for the request stay as a second bound), no
   cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
   the local network is what the rule exists to stop, and the cost is that an image behind a redirect does not load.
-  Errors carry no text. Images decode as thumbnails no larger than the box that shows them (ImageIO), and an image that
-  declares more than 64 megapixels is refused before it is decoded. The image cache (M2b-R part 2) is built over this
+  Errors carry no text. Images decode as thumbnails sized for the box that shows them (ImageIO), never the full image:
+  an image drawn to fill a square box (an avatar) is decoded so that its shorter side covers the box, since fitting
+  its longer side into the box would leave filling to scale it up, and its longer side is at most 4 times the box's
+  side and never more than the image's. An image that declares more than 64 megapixels is refused before it is
+  decoded. The image cache (M2b-R part 2) is built over this
   loader. The app keeps one image loader for every image from a profile or a note.
 - **Host rule for loads (M2b-R).** The name as written must be a public host name (the route rule: no IP literal,
   `localhost` or local-use name). Then the system resolver (`getaddrinfo`, injected so tests answer from a table)
