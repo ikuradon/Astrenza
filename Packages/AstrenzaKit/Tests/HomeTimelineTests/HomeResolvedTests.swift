@@ -189,6 +189,22 @@ struct HomeResolvedTests {
     #expect(shown.resolveJobs(ready: none, loadable: all).contains(.profile(bob.publicKey)))
   }
 
+  /// The cover of a content warning hides the text, the media and the link card, so nothing is fetched for them; the
+  /// name line still shows.
+  @Test func aCoveredPostAsksOnlyForItsNameLine() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let covered = note(
+      alice, 100, "hi :blob: https://example.com/0.jpg \(page)",
+      tags: [["emoji", "blob", blob], ["content-warning", "spoiler"]])
+    _ = home.start([covered], cut: false)
+    let all = { (_: String) in true }
+    let none = { (_: String, _: ImageUse) in false }
+    let post = try #require(home.post(covered.id))
+    #expect(post.contentWarning == "spoiler")
+    #expect(post.link == page)
+    #expect(post.resolveJobs(ready: none, loadable: all) == [.profile(alice.publicKey)])
+  }
+
   /// A tap could never load a video or a picture the loader refuses, so the box offers no button for them.
   @Test func theLoadButtonAsksOnlyForPicturesThatCanLoad() {
     let media = [

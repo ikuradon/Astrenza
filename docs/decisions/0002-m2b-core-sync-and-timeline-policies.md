@@ -610,11 +610,12 @@ the row reserved; a resolve changes content, never a height.
 
 - **Layering (R1).** `ResolverCore` (pure, also built on Linux) decides: `ResolveScheduler` (what starts when),
   `NIP05Verdicts` (verdicts with their expiry), `OpenGraph` (a page's title and image), and the results.
-  `HomePost.resolveJobs` lists a row's jobs, and `HomeMaterializer.apply` puts results into the posts. The `Resolvers`
-  actor runs the jobs: profiles through the sync, NIP-05 documents and pictures through `PublicHTTPSLoader` (see
-  "Loads from untrusted URLs"), link pages through `LinkPreviewLoader`. The home source sends it the rows' jobs, the
-  list's motion and mobile data mode, and applies what comes back in its next tick, with every other change, as one
-  content-only resolve of the posts it reaches (one snapshot per frame, plan 4.5 c).
+  `HomePost.resolveJobs` lists a row's jobs (under a content warning only the name line's: the cover hides the text, the
+  media and the link card), and `HomeMaterializer.apply` puts results into the posts. The `Resolvers` actor runs the
+  jobs: profiles through the sync, NIP-05 documents and pictures through `PublicHTTPSLoader` (see "Loads from untrusted
+  URLs"), link pages through `LinkPreviewLoader`. The home source sends it the rows' jobs, the list's motion and mobile
+  data mode, and applies what comes back in its next tick, with every other change, as one content-only resolve of the
+  posts it reaches (one snapshot per frame, plan 4.5 c).
 - **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows, and the notes
   repost cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
   authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
