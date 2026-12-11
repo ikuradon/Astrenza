@@ -333,17 +333,16 @@ enum SyncWorld {
   }
 }
 
-/// Yields until `condition` holds, and says whether it did. A regression that never meets it fails here: after `limit`
-/// of wall time (a generous cap, so a hang fails instead of stalling the run; decision 0002, harness rules) or when the
-/// suite's time limit cancels the test, instead of spinning on.
+/// Yields until `condition` holds, and says whether it did. It has no deadline, so how fast the machine runs decides
+/// nothing: a regression that never meets the condition runs into the suite's time limit, which cancels the test and
+/// ends the wait with an issue (`comment`, if given). The test then returns: an await on the work that never came
+/// would not end, and the time limit cancels the test but does not end it.
 func spin(
-  until condition: () async -> Bool, limit: Duration = .seconds(30), sourceLocation: SourceLocation = #_sourceLocation
+  until condition: () async -> Bool, _ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation
 ) async -> Bool {
-  let clock = ContinuousClock()
-  let deadline = clock.now + limit
   while !(await condition()) {
-    guard !Task.isCancelled, clock.now < deadline else {
-      Issue.record("the condition was not met in \(limit)", sourceLocation: sourceLocation)
+    guard !Task.isCancelled else {
+      Issue.record(comment ?? "the test was stopped before the condition held", sourceLocation: sourceLocation)
       return false
     }
     await Task.yield()
