@@ -121,12 +121,12 @@ jobs:
           if-no-files-found: ignore
 
   build-test:
-    # Branch protection requires this check by its name; the macOS test jobs report under their own names. It passes
-    # only when every job in `needs` succeeded (a failed, cancelled or skipped job fails it), so a new test job goes
-    # into `needs`.
+    # Branch protection requires this check by its name; the test jobs report under their own names. It passes only
+    # when every job in `needs` succeeded (a failed, cancelled or skipped job fails it), so a new test job goes into
+    # `needs`. The Linux job is in it because the pure targets' Linux build is blocking (decision 0002, R2).
     name: Build and test
     if: always()
-    needs: [package, app-tests]
+    needs: [package, app-tests, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
