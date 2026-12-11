@@ -75,6 +75,36 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertEqual(restored.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved across the relaunch")
   }
 
+  /// Another tab and back: the post being read is at the same place within 1 pt, each time, and the badge counts the
+  /// same unread posts. A list rebuilt on the same source fails here; a Home model rebuilt with its run would restore
+  /// the same place, so `AccountTabsModelTests` checks that the tabs keep the model and start no run.
+  @MainActor
+  func testSwitchingTabsKeepsTheReadingPosition() throws {
+    let app = launch("account")
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    list.swipeUp(velocity: .slow)
+    list.swipeUp(velocity: .slow)
+    sleep(2)
+    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
+    let badge = app.descendants(matching: .any)["timeline.unreadBadge"]
+    let unread = badge.exists ? badge.label : nil
+    attach(app, "tabs-before")
+    for round in 1...3 {
+      app.tabBars.buttons["Settings"].tap()
+      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+      XCTAssertFalse(list.exists && list.isHittable, "round \(round): Home stayed on screen")
+      app.tabBars.buttons["Home"].tap()
+      XCTAssertTrue(list.waitForExistence(timeout: 10))
+      let shown = element(app, containing: read.prefix)
+      XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
+      XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
+      XCTAssertEqual(badge.exists ? badge.label : nil, unread, "round \(round): the unread count changed")
+    }
+    attach(app, "tabs-after")
+  }
+
   @MainActor
   func testHomeShowsTheTimelineAndARefreshBringsNewPosts() {
     let app = launch("account")

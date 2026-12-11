@@ -2,32 +2,16 @@ import SwiftUI
 import Sync
 
 /// The sync settings: the two budgets, the read mode, mobile data mode and the bootstrap relays, checked as they are
-/// edited. Saving restarts the sync, except for a changed mobile data mode, which applies at once.
+/// edited (`SettingsModel`). Saving goes through the session, which decides what a change restarts.
 struct SettingsView: View {
   @Bindable var model: SettingsModel
   let useAnotherAccount: () async -> Void
 
   var body: some View {
     Form {
-      Section("Relays read") {
-        Stepper("Relay budget: \(model.draft.outboxBudget)", value: $model.draft.outboxBudget, in: 1...64)
-          .accessibilityIdentifier("settings.outboxBudget")
-        Stepper(
-          "Mobile data budget: \(model.draft.mobileDataBudget)", value: $model.draft.mobileDataBudget, in: 1...64)
-        Picker("Read from", selection: $model.draft.mode) {
-          Text("Follows' relays (outbox)").tag(SyncSettings.Mode.outbox)
-          Text("My relays only").tag(SyncSettings.Mode.ownRelays)
-        }
-      }
-      Section {
-        Picker("Mobile data mode", selection: $model.draft.mobileDataMode) {
-          Text("Automatic").tag(SyncSettings.MobileDataMode.automatic)
-          Text("On").tag(SyncSettings.MobileDataMode.on)
-          Text("Off").tag(SyncSettings.MobileDataMode.off)
-        }
-      } footer: {
-        Text("Automatic uses the mobile data budget on cellular, a hotspot or Low Data Mode.")
-      }
+      budgetSection
+      modeSection
+      mobileDataSection
       bootstrapSection
       if !model.problems.isEmpty {
         Section("Cannot save yet") {
@@ -50,36 +34,159 @@ struct SettingsView: View {
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { await model.save() } }
           .disabled(!model.canSave)
+          .accessibilityHint(model.saveHint ?? "")
           .accessibilityIdentifier("settings.save")
       }
       ToolbarItem(placement: .cancellationAction) {
-        Button("Revert") { model.revert() }.disabled(!model.hasChanges)
+        Button("Revert") { model.revert() }
+          .disabled(!model.hasChanges)
+          .accessibilityIdentifier("settings.revert")
+      }
+    }
+  }
+
+  private var budgetSection: some View {
+    Section {
+      Stepper(value: $model.draft.outboxBudget, in: model.outboxBudgetRange) {
+        LabeledContent("Relay budget", value: "\(model.draft.outboxBudget)")
+      }
+      .accessibilityIdentifier("settings.outboxBudget")
+      Stepper(value: $model.draft.mobileDataBudget, in: model.mobileDataBudgetRange) {
+        LabeledContent("Mobile data budget", value: "\(model.draft.mobileDataBudget)")
+      }
+      .accessibilityIdentifier("settings.mobileDataBudget")
+    } header: {
+      Text("Relays read")
+    } footer: {
+      Text(
+        "The most relays the home timeline reads from: your follows' relays and your own read relays. Defaults: "
+          + "\(SettingsModel.defaults.outboxBudget), and \(SettingsModel.defaults.mobileDataBudget) in mobile data "
+          + "mode. The mobile data budget cannot exceed the relay budget.")
+    }
+  }
+
+  private var modeSection: some View {
+    Section {
+      Picker("Read from", selection: $model.draft.mode) {
+        Text("Follows' relays").tag(SyncSettings.Mode.outbox)
+        Text("My relays only").tag(SyncSettings.Mode.ownRelays)
+      }
+      .accessibilityIdentifier("settings.mode")
+    } footer: {
+      switch model.draft.mode {
+      case .outbox:
+        Text("Reads each follow from the relays they publish to, within the relay budget.")
+      case .ownRelays:
+        Text(
+          "Reads only from your own read relays. Follows who never publish to those relays are not shown; relay "
+            + "diagnostics lists them.")
+      }
+    }
+  }
+
+  private var mobileDataSection: some View {
+    Section {
+      Picker("Mobile data mode", selection: $model.draft.mobileDataMode) {
+        Text("Automatic").tag(SyncSettings.MobileDataMode.automatic)
+        Text("On").tag(SyncSettings.MobileDataMode.on)
+        Text("Off").tag(SyncSettings.MobileDataMode.off)
+      }
+      .accessibilityIdentifier("settings.mobileDataMode")
+    } footer: {
+      let normal = model.draft.outboxBudget
+      let mobile = model.draft.mobileDataBudget
+      switch model.draft.mobileDataMode {
+      case .automatic:
+        Text(
+          "Reads from at most \(mobile) relays on cellular, a hotspot or in Low Data Mode, and up to \(normal) "
+            + "elsewhere.")
+      case .on:
+        Text("Always reads from at most \(mobile) relays, on every network.")
+      case .off:
+        Text("Reads from up to \(normal) relays on every network, cellular included.")
       }
     }
   }
 
   private var bootstrapSection: some View {
     Section {
-      ForEach(Array(model.draft.bootstrapRelays.enumerated()), id: \.offset) { _, relay in
-        Text(relay).font(.callout.monospaced())
+      ForEach(Array(model.draft.bootstrapRelays.enumerated()), id: \.offset) { index, relay in
+        BootstrapRelayRow(relay: relay, canRemove: model.canRemoveRelays) { model.removeRelay(at: index) }
       }
-      .onDelete { model.removeRelays(at: $0) }
-      HStack {
-        TextField("wss://relay.example.com", text: $model.newRelay)
-          .textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
-          .keyboardType(.URL)
-          .onSubmit { model.addRelay() }
-          .accessibilityIdentifier("settings.newRelay")
-        Button("Add") { model.addRelay() }
-          .disabled(model.newRelay.trimmingCharacters(in: .whitespaces).isEmpty)
-          .accessibilityIdentifier("settings.addRelay")
+      // Above the field: the keyboard stays up for the entry to be corrected, and on a short screen it covers the rows
+      // below the field.
+      if let refusal = model.relayRefusal {
+        Label(refusal, systemImage: "xmark.octagon")
+          .foregroundStyle(.red)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("settings.relayRefusal")
       }
+      NewRelayField(model: model)
       Button("Restore the default relays") { model.restoreDefaultRelays() }
+        .disabled(model.draft.bootstrapRelays == SettingsModel.defaults.bootstrapRelays)
+        .accessibilityIdentifier("settings.restoreRelays")
     } header: {
       Text("Bootstrap relays")
     } footer: {
-      Text("Used to find the account and as the route for follows without a relay list.")
+      Text(
+        "Used to find accounts and relay lists, and to read follows who have no relay list. Index relays only answer "
+          + "lookups. At least one relay stays in the list.")
+    }
+  }
+}
+
+/// One bootstrap relay with its remove button, which is off for the last relay left.
+private struct BootstrapRelayRow: View {
+  let relay: String
+  let canRemove: Bool
+  let remove: () -> Void
+
+  var body: some View {
+    let index = SettingsModel.isIndexRelay(relay)
+    HStack(alignment: .firstTextBaseline) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(relay).font(.callout.monospaced())
+        if index {
+          Text("Index relay").font(.caption).foregroundStyle(.secondary)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("settings.relay")
+      // A borderless button: in a form, a plain one makes the whole row its tap target.
+      Button(role: .destructive, action: remove) {
+        Label("Remove \(relay)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+      }
+      .buttonStyle(.borderless)
+      .disabled(!canRemove)
+      .accessibilityIdentifier("settings.removeRelay")
+    }
+  }
+}
+
+/// The field a relay is typed into, with its add button: side by side, or one above the other at an accessibility
+/// text size, where the two do not fit on one line of a phone.
+private struct NewRelayField: View {
+  @Bindable var model: SettingsModel
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    let layout =
+      dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+    layout {
+      TextField("wss://relay.example.com", text: $model.newRelay)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .keyboardType(.URL)
+        .submitLabel(.done)
+        .onSubmit { model.addRelay() }
+        .accessibilityLabel("New bootstrap relay")
+        .accessibilityIdentifier("settings.newRelay")
+      Button("Add") { model.addRelay() }
+        .buttonStyle(.borderless)
+        .disabled(model.newRelay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .accessibilityIdentifier("settings.addRelay")
     }
   }
 }

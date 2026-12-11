@@ -531,6 +531,52 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     than the stored posts just above its gap, so most of them land above the screen, compensated; loads landing on
     screen are covered by the workload.
 
+### Tabs and settings (M2b-7a)
+
+M2b-7 is done in two steps: M2b-7a, the tabs and the settings screens; M2b-7b, profiles, threads and the NIP-05 badge
+on the profile, which draw resolved rows and so follow the resolvers.
+
+- **Tabs.** A SwiftUI `TabView` with the working tabs, Home then Settings. Profile is not a tab yet: a header of the
+  account's own profile needs its kind 0 and avatar from the resolvers, and a header without the posts list would not
+  be the working tab UX-6 asks for. M2b-7b adds it between Home and Settings.
+- **Reordering (UX-6).** The iOS 26 customization was tried on iPhone simulators on iOS 26.5 and iOS 27.3
+  (`.sidebarAdaptable`, `.tabViewCustomization` with a stored `TabViewCustomization`, a `customizationID` per tab).
+  On an iPhone it offers no
+  way to reorder: a long press on the tab bar does nothing, and with more than five tabs the system's "More" list has no
+  Edit button. The customization edits the iPad sidebar, and its tab order cannot be set by the app
+  (`SectionCustomization.tabOrder` is read-only). So reordering on an iPhone takes an order editor of the app's own,
+  with the tabs built in the stored order. Decided by the owner: that editor comes with the Mentions, DMs and Search
+  tabs and stores one order for the whole app, not one per account. Until then
+  the order is fixed and none is stored.
+- **Switching tabs.** The tabs keep their content: the Home and Settings models and Home's run live in one object
+  owned by the account's tabs (`AccountTabsModel`), and Home's run restarts only with the home sync, never with the tab
+  shown. Leaving Home pauses the per-frame applies and saves the reading position; coming back resumes them. The sync
+  and the list are untouched: the post being read stays within 1 pt (UI test), and the tabs keep the same models,
+  source and single run and start no sync (unit test). A sync restarted while Home is hidden (settings saved) runs
+  Home again from the position saved on leaving.
+- **Settings screen.** Per account, over the M2b-5b settings (`SyncSettings`; no schema change). It shows the relay
+  budget and the mobile data budget with their defaults (20 and 8, S1 and R7); each stepper offers only what the save
+  takes (the mobile data budget from 1 to the relay budget, the relay budget from the mobile data budget to the socket
+  cap, which the screen does not edit); the read mode with the R8/R9 note that follows who never publish to the account's own read
+  relays are not shown; mobile data mode (automatic, on, off) with the number of relays each option reads from, which
+  is what mobile data mode lowers today (R7's "cost of each option"; its other savings come with M2c). The bootstrap
+  relays are listed with the index relays marked; an entry is checked by the save's own rule (`SyncSettings.problems`):
+  one that adds an unusable relay, a relay listed already or one past the limit is refused, stays in the field and the
+  reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen) and spoken
+  to VoiceOver. The reason repeats the entry cut to 80 characters, and editing the field clears it. "Listed
+  already" is the route rule's sameness (`RouteDiscovery.usableRelay`): it folds the case of the scheme and the host,
+  trailing slashes and surrounding spaces, and nothing else, so a default port written out or `ws` beside `wss` is
+  another relay. An entry taken is stored in that normalised form. A problem of the whole list (none left, only index
+  relays, none outside Japan) refuses no entry, since the list may be on its way to a usable one; it keeps Save off,
+  with the reason listed under the relays and given as Save's VoiceOver hint. The last
+  relay cannot be removed. "Restore the default relays" sets the R10 list. Saving goes through
+  `AccountSession.apply`, whose rule decides what restarts (a changed mobile data mode alone does not); Revert drops
+  the draft. Each relay has a remove button rather than swipe to delete: it shows, VoiceOver names its relay, and the
+  app has no swipe gestures.
+- **Layout.** SwiftUI forms only, no UIKit. At an accessibility text size the relay field and its add button stack;
+  a refusal is one VoiceOver element. The relay editing must work at an accessibility text size on the smallest
+  supported screen with the keyboard up: the reason, the field and the rows it changes stay reachable.
+
 ### Assumptions made for M2b
 
 - Not held during momentum (accepted by the owner 2026-12-08): an older page appended below the last row (holding it would end a downward fling at a false end of the list; it moves no shown row), the "N new" count (no layout), and a row measured for the first time just before it scrolls into view (it must have its height before it shows, so its estimate-to-measured change is compensated at once; measuring ahead keeps this rare).
@@ -567,7 +613,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - Entry screen: one field ("npub or NIP-05 (name@example.com)") and a paste button. Once found, it shows name, avatar and follow count, and "Start read-only with this account" confirms. No QR code for now. (M2b-5)
 - Profile: a 3:1 header image, avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
 - Thread: the opened post is highlighted and placed near the centre, parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
-- Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7)
+- Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7) It cannot reorder on an iPhone, so the app builds its own order editor later, when the Mentions, DMs and Search tabs arrive, and stores one order for the whole app, not per account; M2b-7a keeps the fixed order. (Later answer; "Tabs and settings (M2b-7a)")
 
 ### Recorded for later milestones
 
@@ -708,7 +754,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6b | `Timeline` materializer on real data; layout policy on real events; deletions (kind 5) removed under R11; a real-data workload from the world loop in the simulation, and a `gate-local` mode that feeds the container from the fake relay pipeline | 1 pt and hold invariants with the real-data workload; `gate-local` 20/20 in both modes |
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
-| M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
+| M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
 | M2c | NIP-77, mobile data mode, own-relays mode | same store with and without NIP-77 in world-loop scenarios |
 
 V1-1 (cold start and hitches on the owner's iPhone) is measured by hand when M2b closes, not per pull request.

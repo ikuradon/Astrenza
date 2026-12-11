@@ -28,31 +28,25 @@ struct AppRootView: View {
 }
 
 struct AccountTabs: View {
-  let session: AccountSession
   let useAnotherAccount: () async -> Void
-  @State private var settings: SettingsModel
-  @State private var home: HomeTimelineModel
+  @State private var tabs: AccountTabsModel
 
   init(session: AccountSession, useAnotherAccount: @escaping () async -> Void) {
-    self.session = session
     self.useAnotherAccount = useAnotherAccount
-    _settings = State(initialValue: SettingsModel(session: session))
-    _home = State(initialValue: HomeTimelineModel(session: session))
+    _tabs = State(initialValue: AccountTabsModel(session: session))
   }
 
   var body: some View {
-    TabView {
-      Tab("Home", systemImage: "house") {
-        NavigationStack { HomeView(session: session, model: home) }
+    TabView(selection: $tabs.selection) {
+      Tab("Home", systemImage: "house", value: AccountTabsModel.Tab.home) {
+        NavigationStack { HomeView(session: tabs.session, model: tabs.home) }
       }
-      Tab("Settings", systemImage: "gearshape") {
-        NavigationStack { SettingsView(model: settings, useAnotherAccount: useAnotherAccount) }
+      Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
+        NavigationStack { SettingsView(model: tabs.settings, useAnotherAccount: useAnotherAccount) }
       }
     }
     // Each home sync gets its timeline: a restart with new settings starts another, and the timeline is built again.
-    .task(id: session.homeStarts) {
-      guard session.homeStarts > 0 else { return }
-      await home.run()
-    }
+    // The key is `homeRunKey` alone: adding the selection would restart Home's run on every tab switch.
+    .task(id: tabs.homeRunKey) { await tabs.runHome() }
   }
 }

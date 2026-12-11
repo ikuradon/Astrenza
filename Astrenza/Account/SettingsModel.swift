@@ -1,43 +1,104 @@
+import Accessibility
 import Foundation
 import Observation
 import Sync
+import SyncCore
 
 /// The settings screen: a draft of the account's sync settings, its problems as the user edits it, and saving it.
 @MainActor @Observable
 final class SettingsModel {
   var draft: SyncSettings
-  /// The relay being typed into the bootstrap list.
-  var newRelay = ""
+  /// The relay being typed into the bootstrap list. Editing it clears a refusal, which spoke of the entry before.
+  var newRelay = "" {
+    didSet { if newRelay != oldValue { relayRefusal = nil } }
+  }
+  /// Why the relay last typed was not added, as the settings word it; cleared once the list or the field changes.
+  private(set) var relayRefusal: String?
   private(set) var saveError: String?
   @ObservationIgnored let session: AccountSession
+  /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
+  @ObservationIgnored private let announce: @MainActor (String) -> Void
 
-  init(session: AccountSession) {
+  init(
+    session: AccountSession,
+    announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+  ) {
     self.session = session
+    self.announce = announce
     draft = session.settings
   }
+
+  /// The defaults the screen shows beside the budgets (S1, R7).
+  static let defaults = SyncSettings()
 
   /// What keeps the draft from being saved, as the settings word it.
   var problems: [String] { draft.problems.map(\.description) }
   var hasChanges: Bool { draft != session.settings }
   var canSave: Bool { hasChanges && draft.problems.isEmpty }
+  /// Why Save is off although the draft changed, for VoiceOver at the Save button (the problems are listed at the end
+  /// of the form).
+  var saveHint: String? {
+    hasChanges && !problems.isEmpty ? "Cannot save yet: " + problems.joined(separator: "; ") + "." : nil
+  }
+  /// The relay budget the stepper offers: from the mobile data budget up to the socket cap, which the screen does not
+  /// edit. The save's rule stays the authority; the bounds only keep the stepper from offering a value it refuses.
+  var outboxBudgetRange: ClosedRange<Int> {
+    let upper = max(1, draft.socketCap)
+    return min(max(1, draft.mobileDataBudget), upper)...upper
+  }
+  /// The mobile data budget the stepper offers: up to the relay budget (and the socket cap).
+  var mobileDataBudgetRange: ClosedRange<Int> { 1...max(1, min(draft.outboxBudget, draft.socketCap)) }
+  /// At least one bootstrap relay stays: the last one cannot be removed.
+  var canRemoveRelays: Bool { draft.bootstrapRelays.count > 1 }
 
+  /// Adds the typed relay when the save's own rule takes it. A relay the rule refuses (not a usable relay, listed
+  /// already, or one past the limit) is not added and stays in the field, with the reason. A problem of the whole list
+  /// (only index relays, none outside Japan) does not refuse an entry: the list may still be on its way there, and the
+  /// problems below the list say it.
   func addRelay() {
     let relay = newRelay.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !relay.isEmpty else { return }
-    draft.bootstrapRelays.append(relay)
+    var candidate = draft
+    candidate.bootstrapRelays.append(relay)
+    // Counted, not compared as a set: the same unusable entry typed twice is a second problem.
+    var before = draft.problems
+    let introduced = candidate.problems.filter { problem in
+      guard let index = before.firstIndex(of: problem) else { return true }
+      before.remove(at: index)
+      return false
+    }
+    if let refusal = introduced.lazy.compactMap(Self.refusal).first {
+      relayRefusal = refusal
+      announce(refusal)
+      return
+    }
+    // The form the sync uses, so the list shows what is read (an entry taken is a usable relay).
+    candidate.bootstrapRelays[candidate.bootstrapRelays.count - 1] = RouteDiscovery.usableRelay(relay)?.string ?? relay
+    draft = candidate
     newRelay = ""
+    relayRefusal = nil
   }
 
-  func removeRelays(at offsets: IndexSet) {
-    draft.bootstrapRelays.remove(atOffsets: offsets)
+  func removeRelay(at index: Int) {
+    guard canRemoveRelays, draft.bootstrapRelays.indices.contains(index) else { return }
+    draft.bootstrapRelays.remove(at: index)
+    relayRefusal = nil
   }
 
   func restoreDefaultRelays() {
-    draft.bootstrapRelays = SyncSettings().bootstrapRelays
+    draft.bootstrapRelays = Self.defaults.bootstrapRelays
+    relayRefusal = nil
+  }
+
+  /// An index relay answers lookups only and is never read from (R10).
+  static func isIndexRelay(_ text: String) -> Bool {
+    RouteDiscovery.usableRelay(text).map(BootstrapRelays.isIndex) ?? false
   }
 
   func revert() {
     draft = session.settings
+    newRelay = ""
+    relayRefusal = nil
     saveError = nil
   }
 
@@ -48,6 +109,26 @@ final class SettingsModel {
       saveError = nil
     } catch {
       saveError = "The settings could not be saved."
+    }
+  }
+
+  /// The longest entry a refusal repeats whole: a pasted page would make a tall row and a long announcement.
+  static let echoLimit = 80
+
+  /// The entry as a refusal repeats it: cut to `echoLimit` characters, the cut marked with an ellipsis.
+  static func echo(_ text: String) -> String {
+    text.count > echoLimit ? String(text.prefix(echoLimit - 1)) + "…" : text
+  }
+
+  /// Why an entry is refused, for the problems that refuse one.
+  private static func refusal(_ problem: SyncSettings.Problem) -> String? {
+    switch problem {
+    case .unusableRelay(let text):
+      "Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// or ws:// and names a public "
+        + "host; IP addresses and local names are refused."
+    case .duplicateRelay(let text): "Not added: \(echo(text)) is in the list already."
+    case .tooManyBootstrapRelays: "Not added: the list holds at most \(SyncSettings.maximumBootstrapRelays) relays."
+    default: nil
     }
   }
 }
