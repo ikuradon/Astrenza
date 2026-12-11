@@ -1,0 +1,228 @@
+# AGENTS.md
+
+The entry point for anyone, person or coding agent, starting work on this repository. Code, comments, docs, commits
+and pull requests are in English.
+
+Astrenza is a [Nostr](https://nostr.com) client for iPhone (iOS 26 and later, SwiftUI first, Swift 6 with complete
+strict concurrency), MIT licensed. Today it opens a read-only account (an npub or a NIP-05 address) and shows its home
+timeline from real relays. Start with [README.md](README.md) (build, signing), then the parts of
+[docs/plan/v1-plan.md](docs/plan/v1-plan.md) and [docs/decisions/](docs/decisions/) that your change touches. Where a
+decision and the plan differ, the decision wins.
+
+## Structure
+
+The app project `Astrenza.xcodeproj` and one local package, `Packages/AstrenzaKit`. The package splits every decision
+from every side effect: pure cores are sans-I/O state machines (`(state, input, now) -> (state, [command])`), and thin
+actor shells own the sockets, the database and the timers, feed inputs in arrival order and run the commands.
+
+| Layer | Targets | Notes |
+| --- | --- | --- |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings) | Apple-only |
+| Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
+| Timeline spike and tools | `TimelineSpikeKit` (synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | macOS only |
+
+The app (`Astrenza/`) links `AstrenzaCore`, `NostrKit`, `RelayCore`, `RelayPool`, `Store`, `SyncCore`, `Sync`,
+`HomeTimeline` and `TimelineSpikeKit`:
+
+- `Account/`: the app model, the account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, settings and
+  diagnostics screens.
+- `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
+  `CollectionTimelineController` with its anchor, hold, prefetch and refresh parts) with SwiftUI cells.
+- `Timeline/Row/`: the rows and `TimelineLayoutPolicy` (the reserved sizes).
+- `Timeline/Home/`: `HomeTimelineSource` (the store's rows into the container), reading position, unread badge, gaps.
+- `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, debug-only and
+  started by launch arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`).
+  `Timeline/Naive/` and `Timeline/SwiftUI/` are the other lists the spike compared (`TimelineImplementation`); the
+  naive one is the probe's negative control.
+
+Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, recorded relay traces in
+`RelayPoolTests/Traces`), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
+`Timeline/Simulation` and the home workload in `Timeline/Home`), `AstrenzaUITests/` (screen tests and the live probe),
+`scripts/` (gate runner, strict checkers, release symbol check, fixture scrub; their tests in `scripts/tests`).
+
+## Decisions and plan
+
+Read these instead of asking; this file does not repeat them.
+
+- [v1-plan.md](docs/plan/v1-plan.md): scope, architecture, the SwiftUI/UIKit line, TL-1 (section 4.5), working
+  agreements.
+- [0001](docs/decisions/0001-timeline-row-stability-spike.md): the timeline list is a `UICollectionView` container
+  with offset compensation and SwiftUI cells (the SwiftUI lists failed anchoring), the momentum hold, how the probe
+  judges, the three test tiers.
+- [0002](docs/decisions/0002-m2b-core-sync-and-timeline-policies.md): sans-I/O cores in actor shells, the Linux job,
+  synthetic data; transport, AUTH, sync, coverage and gaps, outbox and bootstrap relays; the timeline rules (R6, R11,
+  hold, removed anchor), home on real data, reading position, gap load; the debug harness boundary.
+- [0003](docs/decisions/0003-crypto-dependencies.md): swift-secp256k1 and swift-crypto for `NostrCrypto`, pins,
+  version policy, event id serialization.
+- [0004](docs/decisions/0004-grdb.md): GRDB for `Store`, version policy, schema changes after release.
+
+A new dependency or a new use of UIKit gets a record in `docs/decisions/`. A change to a decided rule updates its
+document in the same pull request.
+
+## Where to write what
+
+| Place | What it says |
+| --- | --- |
+| Code | How |
+| Tests | What is protected. The test name states the behaviour (`theSurvivorOfARemovedAnchoredRowTakesItsPlace`) |
+| Commit message | Why the change was made |
+| Comment | Why not: the alternative a reader would expect, and why it was rejected (a hidden constraint, a relay's or UIKit's behaviour) |
+
+- Do not comment what the code already says; use names and types.
+- No review ids, finding ids, issue numbers, milestone status or history in comments, tests or docs. They belong in
+  the commit message and the pull request.
+- The repository is public: no local paths, host names, IP addresses, simulator ids, team ids, secrets or real
+  accounts anywhere, commits and pull requests included.
+
+## Verify
+
+```sh
+make lint                       # SwiftLint and swift-format, both strict (make format applies fixes)
+make test-scripts               # checker, gate summary, release symbol check and fixture scrub tests
+make test-package               # swift test in Packages/AstrenzaKit (macOS)
+make build                      # app for the simulator, signing off
+make test-app TEST_ONLY=AstrenzaTests                       # app unit tests, as CI runs them
+make test-app TEST_ONLY=AstrenzaUITests/HomeTimelineUITests # one UI test class; TEST_SKIP excludes one
+make test-ui                    # all UI tests (screen tests and the live probe)
+make check-release-symbols                                  # Release app names no test/debug module (simulator)
+make check-release-symbols DESTINATION='generic/platform=iOS'   # the same for a device build
+python3 scripts/scrub_fixtures.py                           # committed test data is synthetic (also in test-scripts)
+make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'  # the live timeline gate, local only
+```
+
+The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; override it with `DESTINATION`.
+
+`make gate-local` runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`)
+for the pull request body. Every pull request that touches the timeline runs it and pastes the summary.
+
+```sh
+make gate-local GATE_MODE=synthetic ...   # candidate UI test over the seeds with a cold restore per seed, the strict
+                                          # checker on its reports, probe controls (negative control, static scenario,
+                                          # fault matrix, restore control)
+make gate-local GATE_MODE=real ...        # each seed's world-loop trace replayed into the home timeline, strict checker
+make gate-local ...                       # both (default); the smoothness soak runs in every mode
+make gate-local GATE_SEEDS=1-20 GATE_IMPL=collection ...   # defaults
+```
+
+It proves, on that simulator, that the read post stays within 1 pt through resolves, top and late inserts, removals,
+gap loads, drags and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict
+checker judges every drag and fling again from the raw samples instead of trusting the app's verdict. An inconclusive
+attempt is repeated up to three times, a failure never. A failed run is a failure: fix it and run the whole gate again;
+never drop seeds or loosen a checker to pass.
+
+Live probes against public relays are local only, read-only and small: `make probe-relays`, and
+`PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs only deterministic checks, on every pull request and on
+`main`:
+
+- Lint: `make lint`, `make test-scripts`.
+- Build and test (macOS runner): the newest Xcode 27 if installed, else the newest Xcode there (older than a current
+  local setup), and an iPhone simulator on the newest iOS 26 runtime; `make test-package`, `make build`,
+  `make check-release-symbols` (simulator only), `make test-app TEST_ONLY=AstrenzaTests` (about 20 to 25 minutes).
+- Linux: `swift test` of the pure targets in a pinned Swift image.
+
+CI runs no UI test, no `gate-local`, no device symbol check and no probe. `gate-local` stays local because it measures
+live frame timing, which differs from runner to runner. Smoothness and fling feel are checked by hand on a device.
+
+## Pitfalls
+
+### Timeline rows change height after they are shown (TL-1)
+
+The owner's requirement, verbatim:
+
+> HARD requirement: timeline rows change height after async resolve. Owner, with emphasis: in the previous attempt this failed 10+ times. Timeline row heights change after the row is shown, because data resolves later (author profile/name/avatar, NIP-05, custom emoji, images and video, link previews, quoted/referenced notes, reactions/zap counts, mute evaluation). Treat this as a first-class architecture concern, not polish. Required in the plan and proven early: (a) layout policy that reserves space up front where possible (fixed avatar/name line; media boxes sized from NIP-92 imeta dim or a fixed aspect before load; fixed-height link-preview and quote placeholders) and states which parts can still grow; (b) scroll anchoring: when any row above or inside the viewport changes height, the post the user is reading must not move (and reading-position restore must land exactly); also while new posts are inserted at the top and during gap load-more; (c) batching of resolves so heights settle without visible jumping or scroll stutter. (d) A spike milestone BEFORE feature work: a timeline prototype with synthetic delayed resolves (random delays, random height growth, inserts at top) plus an automated check that the anchored post stays within 1pt and scrolling stays smooth. Evaluate SwiftUI (ScrollView/List with scrollPosition anchoring) against UICollectionView with offset compensation in this spike; if SwiftUI cannot pass, that is the justified UIKit exception the owner allowed.
+
+Every change that moves rows goes through the container's batches. The rules (details in 0001 and 0002):
+
+- **Reserve the size up front.** A row's size is fixed from its first frame (`TimelineLayoutPolicy`); a resolve
+  changes text, never height, and a loaded image never resizes its box. A row that grows after it is shown moves the
+  reader's post.
+- **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
+  offset compensation in the same layout update, because a correction one frame later is a visible jump.
+- **The anchor is R6, from the shared picker.** A home-grown "first visible row" rule lets a post taller than the
+  screen move when a sliver of the next row shows.
+- **R11: nothing on screen moves without a user action.** An insert or removal whose position is on screen waits until
+  it is off screen, a pull to refresh or a tap on the indicator.
+- **Hold during momentum.** Every change that moves rows (except an older page appended below the last row) waits
+  while the list decelerates and applies, compensated, in one batch when it stops or a touch begins. The decision is latched per momentum: deciding per frame releases held
+  growth mid-fling, which stutters.
+- **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top; with none below,
+  the nearest one above. Keeping the survivor at its own position can push it off screen.
+- **Restore before reporting the reading position.** Apply the saved position before the first presented frame and
+  before the list reports a position; a report from the unrestored list overwrites the saved one. A gap row or a post
+  whose deletion waits is not savable: save the nearest post below it (else above) with its offset read from the
+  layout at that moment.
+- **Keep UIKit's content size in step after a full height reset.** UIKit keeps the old `contentSize` until its next
+  layout pass and clamps the offset into it, so a commit reports the difference between the layout's height and
+  `collectionView.contentSize`, not only the pending change.
+- **Invalidate every index the layout handed out,** not only those near the visible bounds: UIKit keeps cached
+  attributes of far items and draws them at stale positions after a scroll back.
+- **No undeclared height change.** A batch that updates a row without declaring a height change marks it stale for a
+  compensated re-measure; the height cache stays pixel-exact, since float noise of a fraction of a point becomes a
+  one-pixel change outside any batch.
+- **Key caches of drawn content by what they draw,** not by an identity that can draw differently.
+- **No gesture recognizers inside rows** (`.textSelection`, a nested `ScrollView`, `VideoPlayer`, `UITextView`): they
+  can hold the list's pan back. A source scan test fails on them.
+- **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
+  stalled after height changes (0001).
+
+### Tests
+
+The testing rule, verbatim:
+
+> "a test that is flaky depending on performance is not a test. CI = deterministic only; local simulator = live probes; device = smoothness by hand."
+
+- Deterministic tests never wait on wall time. Time is an input, multi-component scenarios run in the world loop,
+  quiescence is explicit, and a hang fails at a generous cap.
+- Iterate in a stable order wherever a result is compared: `Set` and `Dictionary` order changes between runs.
+- Pass only on what the test sets up. CI uses an older Xcode and simulator runtime: it is stricter on actor isolation
+  (check the isolation of everything a nonisolated test touches) and lays text out differently, so row heights and
+  positions differ. Pick rows from the live list (for example the current R6 anchor), never by a seed's fixed frame or
+  index, and set up a seeded exercise's precondition instead of hoping the seed reaches it, then assert that it ran.
+- A regression test must fail on the code before the fix. The simulation and the checkers keep mutants (uncompensated,
+  per-frame hold, stale anchor, ...) that must fail; a new rule gets one.
+
+### Build and environment
+
+- **Signing only through `Config/Local.xcconfig`** (git-ignored; copy the example). Setting a team in Xcode's Signing
+  & Capabilities tab writes it into `project.pbxproj`; never commit a team or a profile. `make` and CI build with
+  signing off.
+- **One DerivedData per workspace, reused** (`make` uses `./DerivedData`). Each fresh one costs several GB. After a
+  branch switch, a build that fails in code you did not touch has stale module products: delete that DerivedData
+  once and rebuild.
+- **A global git `core.fsmonitor` can hang the SwiftPM checkouts of a fresh build.** Turn it off for the command:
+  `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false make build`.
+- **The app target never links a test or debug module,** in any configuration. `#if DEBUG` alone is not a boundary,
+  because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols` fails
+  closed when it cannot inspect the Release build in full.
+
+### Nostr and relays
+
+- **Old relay lists live inside kind 3 contents.** Use them only when an author has no kind 10002: the entries with
+  `write` true (missing flags mean read and write), URLs normalised and validated, malformed content ignored.
+- **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They
+  hold relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
+- **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
+  signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
+  require AUTH to read are skipped and listed in diagnostics.
+- **EOSE and partial coverage.** Fewer events than `limit` does not prove a range complete. A range is complete only
+  on a NIP-67 `finish` hint or when paging comes back empty twice (0002); coverage is recorded only after EOSE, never
+  after CLOSED or a timeout, and a timed-out page is partial.
+- **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
+  assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
+- **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.
+- **Compare ids, tag values and identifiers by UTF-8 bytes.** Swift's `String ==` treats canonically equivalent
+  strings (NFC and NFD) as equal, so two distinct `d` tags would collide.
+- **An id counts as seen only after its signature verifies,** or a forged copy that arrives first drops the genuine
+  event.
+
+### Test data and traces
+
+- **Synthetic data only.** Fixtures and recorded traces use throwaway `TestSigner` identities and synthetic,
+  re-signed content; relay URLs are example domains or the bootstrap relays. Never a real account, key, public key or
+  follow graph, not even in a commit message or a probe's output. `scripts/scrub_fixtures.py` fails on anything else.
+- **The replay trace is plain data, checked before playback.** `HomeReplayFeed.open` checks the size, seed, times and
+  gaps and verifies every event before any phase runs; a bad trace is a set-up problem, never a trap, because a trap
+  ends the debug process without a report. A new trace field gets its check there.
