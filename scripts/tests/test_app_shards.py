@@ -1,5 +1,6 @@
 """`make test-app` takes lists of test filters, and `make test-app-shard` splits AstrenzaTests so that every suite runs
-in exactly one shard (run with `make test-scripts`). Both are read from make's dry run, which does not run xcodebuild."""
+in exactly one shard, and CI runs every shard (run with `make test-scripts`). The Makefile is read from make's dry run,
+which does not run xcodebuild."""
 import glob
 import os
 import re
@@ -7,6 +8,7 @@ import subprocess
 import unittest
 
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
+WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 
 
 def dry_run(*arguments):
@@ -57,7 +59,9 @@ class AppShardTests(unittest.TestCase):
         self.assertGreater(len(others), 0)
         for name in names:
             if name != "rest":
-                self.assertEqual(shard_filters(name)[1], [], f"shard {name} skips tests")
+                only, skip = shard_filters(name)
+                self.assertNotEqual(only, [], f"shard {name} names no suite, so it would run every test")
+                self.assertEqual(skip, [], f"shard {name} skips tests")
         self.assertEqual(len(others), len(set(others)), "a suite is listed in two shards")
         self.assertTrue(all(entry.startswith("AstrenzaTests/") for entry in others), others)
         only, skip = shard_filters("rest")
@@ -76,6 +80,15 @@ class AppShardTests(unittest.TestCase):
                 suite = entry.split("/", 1)[1]
                 self.assertRegex(sources, rf"\b(struct|class|enum|actor) {re.escape(suite)}\b",
                                  f"shard {name} names {suite}, which no test file declares")
+
+    def test_ci_runs_every_shard_once(self):
+        with open(WORKFLOW, encoding="utf-8") as workflow:
+            text = workflow.read()
+        matrices = re.findall(r"^\s*shard: \[([^\]]*)\]\s*$", text, re.MULTILINE)
+        self.assertEqual(len(matrices), 1, "one shard matrix in ci.yml")
+        self.assertEqual([name.strip() for name in matrices[0].split(",")], shard_names())
+        runs = re.findall(r"make test-app-shard (\S*\$\{\{[^}]*\}\}|\S+)", text)
+        self.assertEqual(runs, ["SHARD=${{ matrix.shard }}"], "the shard job passes the matrix value as SHARD")
 
     def test_an_unknown_or_missing_shard_fails(self):
         for arguments in (["SHARD=unknown"], [], ["SHARD=rest container"]):
