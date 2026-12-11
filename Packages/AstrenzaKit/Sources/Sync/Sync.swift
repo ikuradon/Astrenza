@@ -97,8 +97,12 @@ public actor Sync {
   var commandLists = 0
   /// Tests: awaited after a session open, before the pool is asked whether it kept the session.
   var beforeSessionCheck: (@Sendable () async -> Void)?
-  /// Tests: awaited after the sync machine took a pause (the path down, the background), before the pool hears of it.
-  var beforePoolPause: (@Sendable () async -> Void)?
+  /// The last path or lifecycle change asked for: the next one starts when it has ended (`Sync+Lifecycle`).
+  var lastLifecycleChange: Task<Void, Never>?
+  /// Path and lifecycle changes asked for so far (tests).
+  var lifecycleChangesAsked = 0
+  /// Tests: awaited between the two steps of a path or lifecycle change.
+  var betweenLifecycleSteps: (@Sendable () async -> Void)?
 
   /// Adjusts the sync machine's configuration beyond the settings (tests: smaller pages and window).
   let adjustConfig: @Sendable (inout SyncConfig) -> Void

@@ -60,7 +60,7 @@ struct SyncShellGapFillTests {
   /// test delivers them all before the shell's next step, so only the order the shell keeps decides the result.
   @Test func aFillThePathStopsReturnsWithThePause() async throws {
     let (bed, gap) = try await Self.gapped()
-    await bed.sync.holdPoolPauses { await bed.settle() }
+    await bed.sync.holdLifecycleSteps { await bed.settle() }
     let fill = Task { await bed.sync.fillGap(gap) }
     guard await spin(until: { await bed.state.fillingGap }) else { return }
     await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
@@ -73,7 +73,7 @@ struct SyncShellGapFillTests {
   /// The same for the app going to the background in the middle of a fill.
   @Test func aFillTheBackgroundStopsReturnsWithThePause() async throws {
     let (bed, gap) = try await Self.gapped()
-    await bed.sync.holdPoolPauses { await bed.settle() }
+    await bed.sync.holdLifecycleSteps { await bed.settle() }
     let fill = Task { await bed.sync.fillGap(gap) }
     guard await spin(until: { await bed.state.fillingGap }) else { return }
     await bed.sync.setForeground(false)

@@ -6,13 +6,16 @@ extension Sync {
   /// The app entered the foreground (true) or the background (false). Going to the background, the sync machine
   /// pauses before the pool closes the sessions (see `setNetworkPath`).
   public func setForeground(_ value: Bool) async {
-    if value {
-      await pool.setForeground(true)
-      await enqueue(.sync(.foreground))
-    } else {
-      await enqueue(.sync(.background))
-      if let beforePoolPause { await beforePoolPause() }
-      await pool.setForeground(false)
+    await inTurn {
+      if value {
+        await $0.pool.setForeground(true)
+        await $0.betweenLifecycleSteps?()
+        await $0.enqueue(.sync(.foreground))
+      } else {
+        await $0.enqueue(.sync(.background))
+        await $0.betweenLifecycleSteps?()
+        await $0.pool.setForeground(false)
+      }
     }
   }
 
@@ -23,14 +26,34 @@ extension Sync {
   /// ignored. A path that comes back reaches the pool first, so the paging the machine resumes finds sessions that
   /// may connect.
   public func setNetworkPath(_ status: NetworkPathStatus) async {
-    if status.available {
-      await pool.setNetworkPath(status)
-      await enqueue(.sync(.networkPath(available: true)))
-    } else {
-      await enqueue(.sync(.networkPath(available: false)))
-      if let beforePoolPause { await beforePoolPause() }
-      await pool.setNetworkPath(status)
+    await inTurn {
+      if status.available {
+        await $0.pool.setNetworkPath(status)
+        await $0.betweenLifecycleSteps?()
+        await $0.enqueue(.sync(.networkPath(available: true)))
+      } else {
+        await $0.enqueue(.sync(.networkPath(available: false)))
+        await $0.betweenLifecycleSteps?()
+        await $0.pool.setNetworkPath(status)
+      }
     }
+  }
+
+  /// Runs a path or lifecycle change once the one asked for before it has ended, so the pool and the machine both end
+  /// at the last change. The two directions take their steps in opposite orders across an await: a change that came
+  /// while an older one was between its steps would otherwise finish first, and the older one's last step would leave
+  /// the pool offline or in the background while the machine follows the newer one, with no pause shown. Skipping the
+  /// older change's last step instead would still rely on the pool running the two changes' calls in the order they
+  /// were made, which actor scheduling does not promise across tasks.
+  private func inTurn(_ change: @escaping @Sendable (isolated Sync) async -> Void) async {
+    lifecycleChangesAsked += 1
+    let previous = lastLifecycleChange
+    let current = Task {
+      await previous?.value
+      await change(self)
+    }
+    lastLifecycleChange = current
+    await current.value
   }
 
   /// Follows the app's lifecycle until the returned task is cancelled. It subscribes first, then reads the snapshot and
@@ -55,7 +78,7 @@ extension Sync {
     }
   }
 
-  func holdPoolPauses(with hook: @escaping @Sendable () async -> Void) {
-    beforePoolPause = hook
+  func holdLifecycleSteps(with hook: @escaping @Sendable () async -> Void) {
+    betweenLifecycleSteps = hook
   }
 }
