@@ -124,6 +124,30 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   names itself can still reach a local address. Connecting to the checked address would need an HTTPS transport of
   our own (TLS with the name for SNI and certificate checks over a socket to the address), which is not built; it is
   a known limit.
+- **Relay names.** One relay has one name, `RelayURL(normalizing:)`, which the pool, the store (coverage, filter shapes,
+  learned limits, the relays an event was seen on) and the settings all use; the route rule
+  (`RouteDiscovery.usableRelay`) takes that name and adds the host rule, the length and the port range. The name is `ws`
+  or `wss`, the scheme and the host lower-cased, without user information, query, fragment or a trailing slash, and with
+  the port written without leading zeros and left out when it is the scheme's default (443 for `wss`, 80 for `ws`):
+  `wss://host:443` and `wss://host:0443` name the relay `wss://host` names, which is where the socket connects, so
+  keeping them apart would open a second socket to one relay and split its coverage. A port that is not one number of
+  one to five ASCII digits is not folded, so a refused address never folds into a usable one. `ws` and `wss` of one host
+  stay two relays: they differ in transport security, and a list that names one does not vouch for the other. An address
+  with a control character (C0, DEL, C1), a line or paragraph separator (U+2028, U+2029) or a bidi control (U+061C,
+  U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) anywhere, raw or percent-encoded in the path, is refused: in the
+  settings or diagnostics a bidi control makes one relay's name read as another's, and a control character or a
+  separator breaks the line it is shown or logged on. Refusing is not enough where a name is shown: a refusal repeats
+  what was typed, and a stored list can hold an entry the rule now refuses, so the settings show and speak a relay name
+  in its display form (`RelayURL.displayForm(of:)`), every refused character replaced with U+FFFD. Other escapes stay as
+  written, since relays name paths with them; an escape that cannot be read (a `%` without two hex digits, or bytes that
+  are not UTF-8) refuses the address, since the check cannot tell what it decodes to. The folds give some relays a new
+  name; there is no released build, and nothing is migrated: rows under an old name (coverage, filter shapes, learned
+  limits, seen relays) stay and are not read for the relay's new name, so its coverage claims nothing and its history is
+  paged again, which coverage allows, and its limits are learned again. Relay lists are stored as events and read
+  through the rule each time. A bootstrap list with both spellings of one relay (`wss://host` and `wss://host:443`)
+  loads with each relay once, the first spelling kept, since the second would be a duplicate the save refuses and the
+  screen could save nothing until it was removed by hand; the stored JSON changes only at the next save. An entry the
+  rule now refuses stays in the loaded list with its reason, and the sync leaves it out.
 - **Relay WebSockets (M2b-R).** A relay's socket checks the name only (`usableRelay`), not the addresses it resolves
   to, and refuses every redirect of the upgrade: `URLSessionWebSocketTask` follows a redirect by default, so a relay
   answering its upgrade with a redirect could send the upgrade, and the REQs after it, to any address, an IP literal
@@ -563,16 +587,16 @@ on the profile, which draw resolved rows and so follow the resolvers.
   relays are listed with the index relays marked; an entry is checked by the save's own rule (`SyncSettings.problems`):
   one that adds an unusable relay, a relay listed already or one past the limit is refused, stays in the field and the
   reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen) and spoken
-  to VoiceOver. The reason repeats the entry cut to 80 characters, and editing the field clears it. "Listed
-  already" is the route rule's sameness (`RouteDiscovery.usableRelay`): it folds the case of the scheme and the host,
-  trailing slashes and surrounding spaces, and nothing else, so a default port written out or `ws` beside `wss` is
-  another relay. An entry taken is stored in that normalised form. A problem of the whole list (none left, only index
-  relays, none outside Japan) refuses no entry, since the list may be on its way to a usable one; it keeps Save off,
-  with the reason listed under the relays and given as Save's VoiceOver hint. The last
-  relay cannot be removed. "Restore the default relays" sets the R10 list. Saving goes through
-  `AccountSession.apply`, whose rule decides what restarts (a changed mobile data mode alone does not); Revert drops
-  the draft. Each relay has a remove button rather than swipe to delete: it shows, VoiceOver names its relay, and the
-  app has no swipe gestures.
+  to VoiceOver. The reason repeats the entry in its display form ("Relay names" above), cut to 80 characters, and
+  editing the field clears it. "Listed already" is the route rule's sameness (`RouteDiscovery.usableRelay`, "Relay
+  names" above): it folds the case of the scheme and the host, trailing slashes, surrounding spaces and a port's leading
+  zeros, and a default port written out, and nothing else, so `ws` beside `wss` of one host is another relay. An entry
+  taken is stored in that normalised form. A problem of the whole list (none left, only index relays, none outside
+  Japan) refuses no entry, since the list may be on its way to a usable one; it keeps Save off, with the reason listed
+  under the relays and given as Save's VoiceOver hint. The last relay cannot be removed. "Restore the default relays"
+  sets the R10 list. Saving goes through `AccountSession.apply`, whose rule decides what restarts (a changed mobile data
+  mode alone does not); Revert drops the draft. Each relay has a remove button rather than swipe to delete: it shows,
+  VoiceOver names its relay, and the app has no swipe gestures.
 - **Layout.** SwiftUI forms only, no UIKit. At an accessibility text size the relay field and its add button stack;
   a refusal is one VoiceOver element. The relay editing must work at an accessibility text size on the smallest
   supported screen with the keyboard up: the reason, the field and the rows it changes stay reachable.

@@ -1,3 +1,4 @@
+import RelayCore
 import Sync
 import SyncCore
 import Testing
@@ -106,7 +107,7 @@ struct SettingsModelTests {
   /// An entry the save's relay rule refuses is not added: it stays in the field and the reason names it.
   @Test(arguments: [
     "https://relay.example.com", refused("192.0.2.1"), refused("localhost"), refused("relay.local"),
-    "wss://relay.example.com:0", "relay.example.com",
+    "wss://relay.example.com:0", "relay.example.com", "wss://relay.example.com/%00",
   ])
   func anUnusableRelayIsRefusedWithTheReason(_ entry: String) async throws {
     let model = try await model()
@@ -122,8 +123,12 @@ struct SettingsModelTests {
     #expect(!model.canSave)
   }
 
-  /// The route rule's sameness: the case of the scheme and the host, trailing slashes and surrounding spaces.
-  @Test(arguments: ["WSS://Relay.Damus.io/", "  wss://relay.damus.io// ", "wss://RELAY.DAMUS.IO"])
+  /// The route rule's sameness: the case of the scheme and the host, trailing slashes, surrounding spaces and a
+  /// written-out default port.
+  @Test(arguments: [
+    "WSS://Relay.Damus.io/", "  wss://relay.damus.io// ", "wss://RELAY.DAMUS.IO", "wss://relay.damus.io:443",
+    "WSS://relay.damus.io:0443/",
+  ])
   func aRelayListedAlreadyIsRefusedInAnotherCaseOrWithSlashes(_ entry: String) async throws {
     let model = try await model()
     model.newRelay = entry
@@ -132,9 +137,20 @@ struct SettingsModelTests {
     #expect(model.relayRefusal?.contains("in the list already") == true)
   }
 
-  @Test func anAddedRelayIsStoredInTheFormTheSyncUses() async throws {
+  /// `ws` beside `wss` of one host is another relay (another transport security), and so is another port.
+  @Test(arguments: ["ws://relay.damus.io", "wss://relay.damus.io:8443"])
+  func anotherSchemeOrPortOfAListedHostIsAdded(_ entry: String) async throws {
     let model = try await model()
-    model.newRelay = "WSS://Relay.Example.COM/"
+    model.newRelay = entry
+    model.addRelay()
+    #expect(model.relayRefusal == nil)
+    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays + [entry])
+  }
+
+  @Test(arguments: ["WSS://Relay.Example.COM/", "wss://relay.example.com:443/", "wss://relay.example.com:00443"])
+  func anAddedRelayIsStoredInTheFormTheSyncUses(_ entry: String) async throws {
+    let model = try await model()
+    model.newRelay = entry
     model.addRelay()
     #expect(model.relayRefusal == nil)
     #expect(model.draft.bootstrapRelays.last == "wss://relay.example.com")
@@ -280,5 +296,35 @@ struct SettingsModelTests {
     #expect(model.saveError == nil)
     #expect(model.relayRefusal == nil)
     #expect(model.newRelay.isEmpty)
+  }
+}
+
+/// Relay names as the screen shows and speaks them.
+extension SettingsModelTests {
+  /// A refused entry with a bidi control is repeated in its display form: shown or spoken as typed, the control would
+  /// reorder the rest of the refusal.
+  @Test(arguments: ["wss://relay.example.com/\u{202E}moc.elpmaxe", "wss://relay.example.com/a\u{2067}b\u{2028}c"])
+  func aRefusalRepeatsAnEntryWithABidiControlInItsDisplayForm(_ entry: String) async throws {
+    let model = try await model()
+    model.newRelay = entry
+    model.addRelay()
+    #expect(model.newRelay == entry)
+    let refusal = try #require(model.relayRefusal)
+    #expect(announced.texts == [refusal])
+    #expect(refusal.contains(RelayURL.displayForm(of: entry)))
+    #expect(refusal.contains("\u{FFFD}"))
+    #expect(!refusal.unicodeScalars.contains { [0x202E, 0x2067, 0x2028].contains($0.value) })
+  }
+
+  /// A stored entry the rule refuses is listed among the problems in its display form.
+  @Test func aStoredEntryWithABidiControlIsListedInItsDisplayForm() async throws {
+    let entry = "wss://relay.example.com/\u{202E}"
+    backend.saved[FixtureData.account] = {
+      var settings = SyncSettings()
+      settings.bootstrapRelays.append(entry)
+      return settings
+    }()
+    let model = try await model()
+    #expect(model.problems == ["not a usable relay: wss://relay.example.com/\u{FFFD}"])
   }
 }

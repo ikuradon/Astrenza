@@ -94,6 +94,38 @@ struct SyncSettingsTests {
     #expect(settings.problems == [.tooManyBootstrapRelays])
   }
 
+  /// A default port written out names a relay the list holds already; `ws` beside `wss` of one host is another relay.
+  @Test func aDefaultPortIsADuplicateAndWSBesideWSSIsNot() {
+    var settings = SyncSettings()
+    settings.bootstrapRelays = ["wss://nos.lol", "wss://nos.lol:443", "wss://NOS.lol:0443/"]
+    #expect(settings.problems == [.duplicateRelay("wss://nos.lol:443"), .duplicateRelay("wss://NOS.lol:0443/")])
+    settings.bootstrapRelays = ["wss://nos.lol", "ws://nos.lol", "ws://nos.lol:80"]
+    #expect(settings.problems == [.duplicateRelay("ws://nos.lol:80")])
+    settings.bootstrapRelays = ["wss://nos.lol", "ws://nos.lol", "wss://nos.lol:8443"]
+    #expect(settings.problems.isEmpty)
+    #expect(settings.bootstrap.map(\.string) == ["wss://nos.lol", "ws://nos.lol", "wss://nos.lol:8443"])
+  }
+
+  /// A problem names its entry in the display form: a bidi control would reorder the problem's text.
+  @Test func aProblemNamesItsEntryInTheDisplayForm() {
+    #expect(
+      SyncSettings.Problem.unusableRelay("wss://relay.example.com/\u{202E}x").description
+        == "not a usable relay: wss://relay.example.com/\u{FFFD}x")
+    #expect(
+      SyncSettings.Problem.duplicateRelay("wss://relay.example.com/\u{2066}").description
+        == "listed twice: wss://relay.example.com/\u{FFFD}")
+    #expect(SyncSettings.Problem.duplicateRelay("wss://nos.lol:443").description == "listed twice: wss://nos.lol:443")
+  }
+
+  @Test func aRelayWithAControlOrBidiCharacterIsUnusable() {
+    var settings = SyncSettings()
+    let entries = [
+      "wss://relay.example.com/\u{202E}moc", "wss://relay.example.com/%00", "wss://relay.example.com/\u{9B}",
+    ]
+    settings.bootstrapRelays = ["wss://nos.lol"] + entries
+    #expect(settings.problems == entries.map { .unusableRelay($0) })
+  }
+
   @Test func budgetsAreValidated() {
     var settings = SyncSettings()
     settings.redundancy = 0
@@ -174,6 +206,52 @@ struct SyncSettingsTests {
     let both = #"{"mobileData":false,"mobileDataMode":"off"}"#
     try store.saveAccountSettings(Data(both.utf8), name: "sync", account: Self.account)
     #expect(try store.syncSettings(account: Self.account).mobileDataMode == .off, "the newer field wins")
+  }
+
+  /// A stored list with both spellings of one relay (a default port written out and left out) loads with each relay
+  /// once (the first spelling kept), so it has no duplicate to fix before a save, and the sync reads the same relays.
+  /// An entry the rule refuses stays in the list, with its reason, and the sync leaves it out.
+  @Test func aListSavedWithBothSpellingsOfARelayLoadsWithEachRelayOnce() throws {
+    let store = try GRDBStore()
+    let refusedNow = "wss://relay.example.com/\u{202E}"
+    let stored = [
+      "wss://nos.lol", "wss://relay.example.com:443/nostr", "wss://nos.lol:443", "wss://relay.example.com/nostr/",
+      refusedNow, refusedNow,
+    ]
+    let json = try JSONEncoder().encode(["bootstrapRelays": stored])
+    try store.saveAccountSettings(json, name: "sync", account: Self.account)
+    let loaded = try store.syncSettings(account: Self.account)
+    #expect(loaded.bootstrapRelays == ["wss://nos.lol", "wss://relay.example.com:443/nostr", refusedNow, refusedNow])
+    #expect(loaded.bootstrap.map(\.string) == ["wss://nos.lol", "wss://relay.example.com/nostr"])
+    #expect(loaded.problems == [.unusableRelay(refusedNow), .unusableRelay(refusedNow)])
+    var edited = loaded
+    edited.bootstrapRelays.removeAll { $0 == refusedNow }
+    try store.save(edited, account: Self.account)
+    #expect(try store.syncSettings(account: Self.account) == edited)
+  }
+
+  /// Rows stored under a relay name with a default port written out (coverage, filter shapes, learned limits) stay
+  /// readable under that name; the relay's folded name has none of them, so its coverage claims nothing and its history
+  /// is paged again, its limits learned again. No row is rewritten.
+  @Test func storedRowsUnderAFoldedNameStayButClaimNothingForTheRelay() throws {
+    let store = try GRDBStore()
+    let written = RelayURL("wss://relay.example.com:443")
+    let relay = try #require(RouteDiscovery.usableRelay(written.string))
+    #expect(relay == RelayURL("wss://relay.example.com"))
+    let shape = Filter(kinds: [1]).shape
+    try store.recordFilterShape(shape, relay: written, account: Self.account)
+    try store.recordCompleted(
+      CoverageInterval(relay: written, shape: shape, since: 10, until: 20), account: Self.account)
+    var learned = LearnedLimits()
+    learned.concurrencyCap = 2
+    learned.learnedAt = [.concurrencyCap: .seconds(5)]
+    try store.saveLearnedLimits(learned, relay: written) { 1_000 + $0.milliseconds / 1000 }
+    #expect(try store.completedIntervals(relay: written, shape: shape, account: Self.account) == [10...20])
+    #expect(try store.filterShapes(relay: written, account: Self.account) == [shape])
+    #expect(try store.learnedLimits(relay: written) { .seconds($0) }?.concurrencyCap == 2)
+    #expect(try store.completedIntervals(relay: relay, shape: shape, account: Self.account).isEmpty)
+    #expect(try store.filterShapes(relay: relay, account: Self.account).isEmpty)
+    #expect(try store.learnedLimits(relay: relay) { .seconds($0) } == nil)
   }
 
   /// A setting added in a later version is absent from what an older version saved: it reads as its default.

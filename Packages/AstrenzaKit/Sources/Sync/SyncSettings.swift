@@ -91,8 +91,8 @@ public struct SyncSettings: Hashable, Sendable, Codable {
       case .budgetsOutOfOrder: "the mobile data budget must not exceed the relay budget, nor either the socket cap"
       case .noBootstrapRelays: "at least one bootstrap relay is needed"
       case .tooManyBootstrapRelays: "at most \(SyncSettings.maximumBootstrapRelays) bootstrap relays"
-      case .unusableRelay(let text): "not a usable relay: \(text)"
-      case .duplicateRelay(let text): "listed twice: \(text)"
+      case .unusableRelay(let text): "not a usable relay: \(RelayURL.displayForm(of: text))"
+      case .duplicateRelay(let text): "listed twice: \(RelayURL.displayForm(of: text))"
       case .onlyIndexRelays: "keep at least one relay that is not an index relay (index relays only answer lookups)"
       case .noNonJapaneseRelay: "keep at least one relay outside Japan, other than an index relay"
       }
@@ -205,6 +205,17 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.mobileDataMode, into: &mobileDataMode)
     try read(.mode, into: &mode)
     try read(.bootstrapRelays, into: &bootstrapRelays)
+    bootstrapRelays = Self.droppingRepeats(bootstrapRelays)
+  }
+
+  /// The stored list without an entry that names a relay an earlier entry names. A stored list with both spellings of
+  /// one relay (a default port written out and left out) would hold a duplicate the save refuses, so the settings
+  /// screen could save nothing until it was removed by hand. Dropping it loses no relay, and the stored list itself is
+  /// rewritten only by the next save. An entry the rule refuses stays, so the screen shows it with its reason; the sync
+  /// leaves it out (`bootstrap`).
+  static func droppingRepeats(_ entries: [String]) -> [String] {
+    var seen: Set<RelayURL> = []
+    return entries.filter { entry in RouteDiscovery.usableRelay(entry).map { seen.insert($0).inserted } ?? true }
   }
 
   public func encode(to encoder: any Encoder) throws {
