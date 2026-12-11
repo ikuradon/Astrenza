@@ -476,6 +476,16 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SRCROOT)/Astrenza/Timeline/Harness/*",
+					"$(SRCROOT)/Astrenza/Timeline/Probe/*",
+					"$(SRCROOT)/Astrenza/Timeline/Naive/*",
+					"$(SRCROOT)/Astrenza/Timeline/SwiftUI/*",
+					"$(SRCROOT)/Astrenza/Timeline/Home/HomeReplayFeed.swift",
+					"$(SRCROOT)/Astrenza/Timeline/TimelineImplementation.swift",
+					"$(SRCROOT)/Astrenza/Timeline/TimelineListView.swift",
+					"$(SRCROOT)/Astrenza/Timeline/TimelineSpikeScreen.swift",
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Astrenza;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

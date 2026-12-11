@@ -2,7 +2,9 @@
 import contextlib
 import io
 import os
+import glob
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -120,6 +122,112 @@ class FindingTests(unittest.TestCase):
     def test_a_debug_map_row_is_found(self):
         symbols = "0000 - 00 0000    OSO /build/Objects-normal/arm64/FakeRelay.o\n"
         self.assertEqual(len(check.line_findings(symbols)), 1)
+
+
+class HarnessNameTests(unittest.TestCase):
+    def test_each_harness_name_is_found_in_the_bytes_and_in_tool_output(self):
+        for name in check.HARNESS_NAMES:
+            self.assertEqual(check.byte_findings(b"\x00" + name.encode() + b"\x00"), [name], name)
+            mangled = f"0000 T _$s8Astrenza{len(name)}{name}C5startyyF"
+            self.assertEqual(check.line_findings(mangled), [mangled], name)
+            self.assertEqual(len(check.line_findings(f"/build/Objects-normal/arm64/{name}.o\n")), 1, name)
+
+    def test_the_spike_kit_and_identifiers_that_end_with_a_harness_name_are_not_findings(self):
+        # TimelineSpikeKit ships in Release (the anchor picker), and a mangled name may abbreviate it to `TimelineSpike`
+        # followed by a substitution; `HomeTimelineSource` and `MyHoldRecorder` only contain harness-like words.
+        data = (b"$s16TimelineSpikeKit12AnchorPickerO 013TimelineSpikeB00e3RowD0V TimelineSpikeKitMXM "
+                b"$s8Astrenza18HomeTimelineSourceC 14MyHoldRecorderV")
+        self.assertEqual(check.byte_findings(data), [])
+        self.assertEqual(check.line_findings(data.decode()), [])
+
+    def test_the_planted_harness_leaks_fail(self):
+        # Positive controls: the probe's type descriptor, a spike harness object file, a long launch argument key.
+        for plant, finding in [
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00AnchorProbe\x00"), "Astrenza: bytes: AnchorProbe"),
+            (lambda artifact: artifact.write_link_list("/build/Astrenza.o\n/build/TimelineSpikeHarness+Faults.o\n"),
+             "TimelineSpikeHarness+Faults.o"),
+            (lambda artifact: artifact.write("Astrenza", MACHO + b"\x00TimelineCollectionMutant\x00"),
+             "Astrenza: bytes: TimelineCollectionMutant"),
+        ]:
+            with self.subTest(finding=finding):
+                directory = tempfile.TemporaryDirectory()
+                self.addCleanup(directory.cleanup)
+                artifact = Artifact(directory.name)
+                plant(artifact)
+                status, error = artifact.check()
+                self.assertEqual(status, 1, error)
+                self.assertIn(finding, error)
+
+    def test_a_harness_symbol_in_nm_fails(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        tools = FakeTools(nm=CLEAN_NM + "0000 T _$s8Astrenza20TimelineSpikeHarnessC3runyyYaF\n")
+        status, error = Artifact(directory.name).check(tools)
+        self.assertEqual(status, 1)
+        self.assertIn("TimelineSpikeHarnessC3runyyYaF", error)
+
+
+class HarnessSourceTests(unittest.TestCase):
+    """The names the check searches for come from the sources the Release configuration excludes."""
+
+    ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
+    DECLARATION = re.compile(
+        r"^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|final|nonisolated|indirect)\s+)*"
+        r"(?:class|struct|enum|actor|protocol|typealias)\s+([A-Z]\w*)")
+
+    def app_target_settings(self, configuration):
+        """The app target's build settings block of one configuration, from the project file."""
+        with open(os.path.join(self.ROOT, "Astrenza.xcodeproj", "project.pbxproj"), encoding="utf-8") as handle:
+            text = handle.read()
+        blocks = re.findall(r"/\* " + configuration + r" \*/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{"
+                            r"(.*?)\n\t\t\t\};", text, re.S)
+        app = [block for block in blocks if "PRODUCT_BUNDLE_IDENTIFIER = io.github.ikuradon.astrenza;" in block]
+        self.assertEqual(len(app), 1, configuration)
+        return app[0]
+
+    def excluded_sources(self):
+        block = self.app_target_settings("Release")
+        match = re.search(r"EXCLUDED_SOURCE_FILE_NAMES = \((.*?)\);", block, re.S)
+        self.assertIsNotNone(match, "the Release configuration excludes the harness sources")
+        patterns = re.findall(r'"\$\(SRCROOT\)/([^"]+)"', match.group(1))
+        files = sorted({path for pattern in patterns for path in glob.glob(os.path.join(self.ROOT, pattern))})
+        return patterns, [os.path.relpath(path, self.ROOT) for path in files if path.endswith(".swift")]
+
+    def test_release_excludes_the_spike_harness_the_probe_and_the_home_replay(self):
+        patterns, files = self.excluded_sources()
+        for required in ["Astrenza/Timeline/Harness/*", "Astrenza/Timeline/Probe/*",
+                         "Astrenza/Timeline/TimelineSpikeScreen.swift", "Astrenza/Timeline/Home/HomeReplayFeed.swift"]:
+            self.assertIn(required, patterns)
+        self.assertIn("Astrenza/Timeline/Harness/TimelineSpikeConfiguration.swift", files)
+        self.assertIn("Astrenza/Timeline/Probe/AnchorProbe.swift", files)
+        self.assertNotIn("EXCLUDED_SOURCE_FILE_NAMES", self.app_target_settings("Debug"))
+
+    def test_every_name_the_excluded_sources_declare_is_searched_for(self):
+        _, files = self.excluded_sources()
+        types, stems, keys = set(), set(), set()
+        for relative in files:
+            depth = 0
+            with open(os.path.join(self.ROOT, relative), encoding="utf-8") as handle:
+                text = handle.read()
+            for line in text.splitlines():
+                if line.startswith("#if"):
+                    depth += 1
+                elif line.startswith("#endif"):
+                    depth -= 1
+                # Top level: indented only by the `#if` blocks around it (swift-format indents their contents).
+                match = self.DECLARATION.match(line)
+                if match and len(match.group(1)) == 2 * depth:
+                    types.add(match.group(2))
+            stems.add(os.path.basename(relative)[:-len(".swift")].split("+")[0])
+            keys.update(key for key in re.findall(r'forKey: "(\w+)"', text) if len(key.encode()) > 15)
+        self.assertGreater(len(types), 50)
+        self.assertEqual(sorted(types - set(check.HARNESS_TYPES)), [])
+        self.assertEqual(sorted(stems - set(check.HARNESS_NAMES)), [])
+        self.assertEqual(sorted(keys - set(check.HARNESS_KEYS)), [])
+
+    def test_the_debug_only_switches_of_the_product_list_are_searched_for(self):
+        for key in ["TimelineCollectionMutant", "TimelineCollectionDiagnostics", "TimelineCollectionVerifyMeasurements"]:
+            self.assertIn(key, check.HARNESS_KEYS)
 
 
 class ArtifactTests(unittest.TestCase):
@@ -544,6 +652,8 @@ class RealBinaryTests(unittest.TestCase):
             "clean.c": "int main(void) { return 0; }\n",
             "marker.c": "int NostrTestSupportGateMarker(void) { return 0; }\n"
                         "int main(void) { return NostrTestSupportGateMarker(); }\n",
+            "harness.c": "const char *key = \"TimelineReportCopyDirectory\";\n"
+                         "int main(void) { return key[0] == 0; }\n",
             "helper.c": "int helper(void) { return 0; }\n",
             "empty.c": "",
         }
@@ -552,6 +662,7 @@ class RealBinaryTests(unittest.TestCase):
                 handle.write(text)
         cls.clean = cls.compile("clean.c", "arm64")
         cls.marker = cls.compile("marker.c", "arm64")
+        cls.harness = cls.compile("harness.c", "arm64")
         cls.object = cls.compile("clean.c", "arm64", kind="object")
         cls.executable_and_object = cls.lipo(
             "executable-and-object", cls.clean, cls.compile("clean.c", "x86_64", kind="object"))
@@ -610,6 +721,12 @@ class RealBinaryTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("Astrenza: nm (arm64):", error)
         self.assertIn("_NostrTestSupportGateMarker", error)
+
+    def test_a_harness_launch_argument_in_the_main_executable_fails(self):
+        shutil.copyfile(self.harness, os.path.join(self.artifact.bundle, "Astrenza"))
+        status, error = self.check()
+        self.assertEqual(status, 1)
+        self.assertIn("Astrenza: bytes: TimelineReportCopyDirectory", error)
 
     def test_a_symlinked_main_executable_reaching_the_marker_fails_closed(self):
         executable = os.path.join(self.artifact.bundle, "Astrenza")

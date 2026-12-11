@@ -123,7 +123,13 @@ enum CollectionTimelineMutant: String, Sendable {
     }
   }
 
+  /// Debug builds only: the mutants are the probe's negative controls, so a Release app has no argument that breaks
+  /// the list.
   static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> CollectionTimelineMutant? {
-    defaults.string(forKey: "TimelineCollectionMutant").flatMap(CollectionTimelineMutant.init(rawValue:))
+    #if DEBUG
+      defaults.string(forKey: "TimelineCollectionMutant").flatMap(CollectionTimelineMutant.init(rawValue:))
+    #else
+      nil
+    #endif
   }
 }

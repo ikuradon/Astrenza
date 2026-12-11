@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct ContentView: View {
-  private let spike = TimelineSpikeConfiguration.fromLaunchArguments()
   #if DEBUG
+    /// The spike harness and the anchor probe: debug builds only. A Release build does not compile their sources
+    /// (`EXCLUDED_SOURCE_FILE_NAMES`), so no launch argument can open them there (decision 0002, "Debug harness").
+    private let spike = TimelineSpikeConfiguration.fromLaunchArguments()
     /// The real-data mode of the local gate: no account session, store or keychain (decision 0002, M2b-6b part 2).
     private let homeReplay = HomeReplayConfiguration.fromLaunchArguments()
   #endif
@@ -11,6 +13,8 @@ struct ContentView: View {
     #if DEBUG
       if let homeReplay {
         HomeReplayScreen(configuration: homeReplay)
+      } else if let spike {
+        TimelineSpikeScreen(configuration: spike)
       } else {
         app
       }
@@ -19,12 +23,8 @@ struct ContentView: View {
     #endif
   }
 
-  @ViewBuilder private var app: some View {
-    if let spike {
-      TimelineSpikeScreen(configuration: spike)
-    } else {
-      AppRootView(makeBackend: Self.makeBackend)
-    }
+  private var app: some View {
+    AppRootView(makeBackend: Self.makeBackend)
   }
 
   /// The live accounts, or in a debug build the synthetic fixture the UI tests launch with.

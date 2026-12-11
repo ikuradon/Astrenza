@@ -1,9 +1,13 @@
-"""Searches the Release app bundle and the app's link file lists for the four module names (decision 0002, M2b-6b).
+"""Searches the Release app bundle and the app's link file lists for the four module names and for the spike harness and
+probe names (decision 0002, M2b-6b and "Debug harness").
 
 The debug timeline harness (`DebugTimelineWorld`: the world loop, the fake relays and the throwaway-key test signer) is
-linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app target does not link it. This searches a
-built app for the four module names (`NostrTestSupport`, `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and inspects
-these, and nothing else:
+linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app target does not link it. The app's own
+spike harness, anchor probe and home replay are compiled into Debug builds only: the Release configuration excludes
+their sources (`EXCLUDED_SOURCE_FILE_NAMES`). This searches a built app for the four module names (`NostrTestSupport`,
+`FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and for the harness names (`HARNESS_NAMES`: every type those sources
+declare at top level and every file name they compile to, and the launch argument keys longer than 15 bytes that only
+they read), and inspects these, and nothing else:
 
 - the bytes of every file of the app bundle (a name, bare or mangled: force-load symbols, debug-map rows, type metadata
   and reflection strings carry the bare module name, so a bare search covers the mangled forms too);
@@ -33,13 +37,21 @@ full:
   cannot be read does not fail the check;
 - any other error.
 
-A pass means it finds no artifact that names the four modules; it does not show that no harness code could reach the
-app under another name.
+A type's name is found in the bytes of any binary that holds the type: its nominal type descriptor carries the name as a
+plain string, whatever the mangling does to it elsewhere. A launch argument key of at most 15 bytes is a Swift small
+string, stored inside the instructions that use it rather than as bytes of its own, so it cannot be searched for; the
+short keys of the spike harness (`TimelineSpike`, `TimelineSeeds`, ...) are found through the configuration types that
+read them. The names are whole identifiers, never a prefix: `TimelineSpikeKit` ships in Release (it holds the anchor
+picker the product list uses), and a mangled name may abbreviate it to `TimelineSpike` followed by a substitution.
+
+A pass means it finds no artifact that names the four modules or a harness name; it does not show that no harness code
+could reach the app under another name.
 
 Run with `make check-release-symbols`.
 """
 import os
 import plistlib
+import re
 import stat
 import struct
 import subprocess
@@ -49,6 +61,44 @@ import traceback
 # The debug-only modules.
 MODULES = ["NostrTestSupport", "FakeRelay", "RelayWorld", "DebugTimelineWorld"]
 NAMES = [name.encode() for name in MODULES]
+
+# The spike harness, the anchor probe and the home replay, which only Debug builds compile: the types their sources
+# declare at top level, the file names that are not a type's (each source is an object file named after it), and the
+# launch argument keys longer than 15 bytes that only they or the debug-only switches of the product list read.
+# `scripts/tests/test_check_release_symbols.py` derives the same names from the sources the Release configuration
+# excludes and fails when one is missing here.
+HARNESS_TYPES = [
+    "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
+    "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayClock", "HomeReplayConfiguration", "HomeReplayFeed",
+    "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayHarness", "HomeReplayScreen", "HomeReplaySeedWorkload",
+    "HomeReplayStep", "HomeReplayStore", "InteractionTimes", "NaiveTimelineList", "ObserverOrderReport",
+    "PanGestureRecorder", "PendingChanges", "PhaseWorkload", "PostChangeStalls", "ProbeDisplayLinkTarget",
+    "ProbeGeometry", "ProbePhaseDiagnostics", "ProbePhaseSpec", "ProbeRunLoopOrder", "ProbeTopAnchor",
+    "ScriptedScroller", "ScrollTracker", "SoakDriver", "SpikeAppliedMutation", "SpikeCheckpoint",
+    "SpikeCheckpointSummary", "SpikeFault", "SpikeGapLoadEvidence", "SpikeGapPlacement", "SpikeHeldItem",
+    "SpikeHoldEvidence", "SpikeHoldExercise", "SpikeHoldFailure", "SpikeHoldRelease", "SpikeInsertExercise",
+    "SpikeInteractionRequest", "SpikeMutationRecord", "SpikePhaseFault", "SpikePhaseReport", "SpikePhaseStatus",
+    "SpikeReportWriter", "SpikeRequestedMutation", "SpikeRequirement", "SpikeRunReport", "SpikeRunState",
+    "SpikeSeedReport", "SpikeStatusElement", "SwiftUIListTimelineList", "SwiftUIScrollTimelineList", "TimedActions",
+    "TimelineImplementation", "TimelineListView", "TimelineNotImplementedView", "TimelineSpikeConfiguration",
+    "TimelineSpikeHarness", "TimelineSpikeScreen", "UpdateOrderCheck", "WindowReader", "WindowReaderView",
+]
+HARNESS_FILES = ["ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
+HARNESS_KEYS = [
+    "AstrenzaHomeReplay", "TimelineCollectionDiagnostics", "TimelineCollectionMutant",
+    "TimelineCollectionVerifyMeasurements", "TimelineDumpSamples", "TimelineHitchRetries", "TimelineImplementation",
+    "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName", "TimelineScenario",
+    "TimelineTimeScale",
+]
+HARNESS_NAMES = sorted(set(HARNESS_TYPES + HARNESS_FILES + HARNESS_KEYS))
+# A harness name where an identifier starts: no letter or underscore right before it (a mangled name puts the length of
+# an identifier before it, `11AnchorProbeC`, so a digit is a boundary), so `HoldRecorder` is not found inside another
+# identifier that ends with it. Anything may follow (`C` after a mangled class name, `.o` after an object file). The
+# longest names come first, so a finding names the longest one that matches.
+HARNESS_PATTERN = re.compile(
+    rb"(?<![A-Za-z_])("
+    + b"|".join(re.escape(name.encode()) for name in sorted(HARNESS_NAMES, key=lambda name: (-len(name), name)))
+    + rb")")
 
 # Mach-O magic numbers of a single-architecture file, and of a universal (fat) file, as its first four bytes. A fat
 # header is big-endian on disk; the swapped forms are listed as well so that no Mach-O is mistaken for a plain file.
@@ -63,13 +113,15 @@ class CheckError(Exception):
 
 
 def byte_findings(data):
-    """The debug-only module names found in a file's bytes."""
-    return sorted({name.decode() for name in NAMES if name in data})
+    """The debug-only module names and the harness names found in a file's bytes."""
+    modules = {name.decode() for name in NAMES if name in data}
+    return sorted(modules | {match.decode() for match in HARNESS_PATTERN.findall(data)})
 
 
 def line_findings(text):
-    """Lines of tool output (`nm`, `otool -L`, a link file list) that name a debug-only module."""
-    return sorted({line.strip() for line in text.splitlines() if any(name in line for name in MODULES)})
+    """Lines of tool output (`nm`, `otool -L`, a link file list) that name a debug-only module or a harness name."""
+    return sorted({line.strip() for line in text.splitlines()
+                   if any(name in line for name in MODULES) or HARNESS_PATTERN.search(line.encode())})
 
 
 def read_file(path, size=-1):
@@ -284,12 +336,13 @@ def main(argv):
         return 2
     findings += link_findings
     if findings:
-        print(f"{bundle}: debug-only modules in a Release build ({len(findings)} findings):", file=sys.stderr)
+        print(f"{bundle}: debug-only modules or harness names in a Release build ({len(findings)} findings):",
+              file=sys.stderr)
         for item in findings[:40]:
             print(f"  {item}", file=sys.stderr)
         return 1
-    print(f"{bundle}: no artifact names {', '.join(MODULES)}; inspected {machos} Mach-O file(s), every "
-          f"architecture, and {lists} link file list(s)")
+    print(f"{bundle}: no artifact names {', '.join(MODULES)} or one of the {len(HARNESS_NAMES)} harness names; "
+          f"inspected {machos} Mach-O file(s), every architecture, and {lists} link file list(s)")
     return 0
 
 

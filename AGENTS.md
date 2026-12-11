@@ -29,10 +29,12 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
   `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
-  arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). Only the home replay (and the
-  fixture account the UI tests use) is `#if DEBUG`; the spike harness and the probe compile into Release too.
-  `Timeline/Naive/` and `Timeline/SwiftUI/` are the other lists the spike compared; the naive one is the probe's
-  negative control.
+  arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
+  `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
+  spike screen are Debug only: the Release configuration excludes their sources (`EXCLUDED_SOURCE_FILE_NAMES`), and
+  the list's mutant and diagnostics arguments are read only under `#if DEBUG`. The synthetic `TimelineStore` still
+  compiles into Release (it shares files with the hold types), unreachable. The fixture account the UI tests use is
+  `#if DEBUG`.
 
 Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, hand-written relay traces in
 `RelayPoolTests/Traces`), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
@@ -196,9 +198,12 @@ The testing rule, verbatim:
 - **The app target never links a test or debug module,** in any configuration. `#if DEBUG` alone is not a boundary,
   because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols`
   searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice) and the app target's
-  link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and fails closed when it
-  cannot inspect them in full. A pass does not show that no harness code reaches the app under another name, and it
-  does not cover `TimelineSpikeKit`, the spike harness or the probe, which ship in Release.
+  link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
+  harness, probe and home replay names (every top-level type and file of the sources Release excludes, and their long
+  launch argument keys; a script test derives them from those sources), and fails closed when it cannot inspect them
+  in full. A new harness type or argument key goes in an excluded file, or the script test fails. A pass does not show
+  that no harness code reaches the app under another name, and it does not cover `TimelineSpikeKit`, which ships in
+  Release (the anchor picker the product list uses).
 
 ### Nostr and relays
 
