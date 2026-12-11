@@ -125,4 +125,24 @@ struct HomeGapAnchorBatchTests {
     let after = try #require(sim.offset(of: above))
     #expect(abs(after - before) <= ContainerSimulation.threshold, "the post above moved \(after - before) pt")
   }
+
+  /// The anchored gap row's oldest end moves without a load (the sync reports 1500...1800 for the row of 1001...1800):
+  /// the row of the gap left replaces it in one batch, and the post above stays where it is.
+  @Test func aGapRowReplacedWithoutALoadKeepsThePostAboveInPlace() throws {
+    let source = start([older])
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    let gap = row(older)
+    try anchor(gap, in: sim)
+    let above = source.rowIDs[try #require(source.index(of: gap)) - 1]
+    let before = try #require(sim.offset(of: above))
+    let left: ClosedRange<Int64> = 1_500...1_800
+    sim.begin("gap replaced", moving: false)
+    sim.step { source.showGaps([left]) }
+    sim.step()
+    #expect(source.index(of: gap) == nil)
+    #expect(source.index(of: row(left)) != nil)
+    let after = try #require(sim.offset(of: above))
+    #expect(abs(after - before) <= 1, "the post above moved \(after - before) pt")
+  }
 }
