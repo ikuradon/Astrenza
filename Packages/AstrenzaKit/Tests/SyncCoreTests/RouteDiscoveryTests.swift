@@ -252,8 +252,8 @@ struct RouteDiscoveryTests {
     #expect(RouteDiscovery.usableRelay(text) == nil)
   }
 
-  /// The relay list as an older build stored it: two spellings of one relay are one route, and `ws` beside `wss` of
-  /// one host are two (they differ in transport security).
+  /// A stored relay list with both spellings of one relay: they are one route, and `ws` beside `wss` of one host are
+  /// two (they differ in transport security).
   @Test func aStoredListNamesARelayOnceInAnySpellingOfItsPortAndKeepsWSBesideWSS() {
     let list = Self.relayList([
       ["r", "wss://out.example:443"], ["r", "wss://out.example"], ["r", "wss://OUT.example:0443/"],
