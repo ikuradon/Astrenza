@@ -120,6 +120,22 @@ check: lint test-package test-app
 test-timeline:
 	$(call APP_TESTS,$(TIMELINE_SUITES),)
 
+# The app tests on the iOS version and iPhone model CI tests on, to reproduce locally a failure that only CI's text
+# layout shows. CI takes the first iPhone on the newest iOS 26 runtime of its runner image
+# (.github/scripts/pick-simulator.sh); the model and version here are what it picked. This uses an existing simulator
+# of that model and version and fails, printing the command that creates one, when there is none: a device created on
+# every run would pile up. Without TEST_ONLY it runs AstrenzaTests.
+#   make test-app-ci-runtime TEST_ONLY=AstrenzaTests/HomeWorkloadTests
+CI_SIMULATOR_MODEL ?= iPhone 17 Pro
+CI_SIMULATOR_OS    ?= 26.5
+CI_DESTINATION = $(shell python3 scripts/ci_simulator.py '$(CI_SIMULATOR_MODEL)' '$(CI_SIMULATOR_OS)')
+
+.PHONY: test-app-ci-runtime
+test-app-ci-runtime: DESTINATION = $(CI_DESTINATION)
+test-app-ci-runtime:
+	$(if $(DESTINATION),,$(error No $(CI_SIMULATOR_MODEL) simulator on iOS $(CI_SIMULATOR_OS); see above))$(call \
+	  APP_TESTS,$(or $(TEST_ONLY),AstrenzaTests),$(TEST_SKIP))
+
 # Resolves the app's package dependencies the way the build and test actions do: the same resolver, SwiftPM's shared
 # repository cache and DERIVED_DATA's checkouts. Run on its own, a failed fetch can be retried before a test run.
 .PHONY: resolve-packages
