@@ -272,7 +272,9 @@ extension Sync {
   }
 
   private func finished(_ id: RequestID, relay: RelayURL, outcome: RequestOutcome) async {
-    if id.isDiscovery {
+    if ProfileLookups.isLookup(id) {
+      profileRequestFinished(id)
+    } else if id.isDiscovery {
       // Only an answer (EOSE on every filter) says what the relay holds; any other end leaves its authors to the next
       // step (decision 0002, cheap refetch).
       await feedDiscovery(outcome.allEOSE ? .finished(id) : .failed(id))
@@ -284,6 +286,8 @@ extension Sync {
   /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
   private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
+    // A profile lookup's events are in the store already; no machine reads them.
+    guard !ProfileLookups.isLookup(id) else { return updateRelay(relay) { $0.events += events.count } }
     // Every request that delivers a failed id learns it: two relays, or two ranges on one relay, may bring the same
     // event in one batch.
     let failed = events.map(\.id).filter { unstored.contains($0) }
@@ -354,7 +358,8 @@ extension PoolEvent {
 }
 
 extension RequestID {
-  /// The discovery machine numbers its requests `discovery-n`; the sync machine's never start so.
+  /// The discovery machine numbers its requests `discovery-n`; the sync machine's and the profile lookups' never start
+  /// so.
   var isDiscovery: Bool { raw.hasPrefix("discovery-") }
 }
 

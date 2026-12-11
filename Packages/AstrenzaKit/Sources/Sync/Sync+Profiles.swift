@@ -1,0 +1,57 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import StoreCore
+import SyncCore
+
+// The resolvers' kind 0 lookups (decision 0002, "Resolvers"): `ProfileLookups` decides the relays; the shell submits
+// the requests on sessions that are open already and returns when every request ended. What the relays send goes
+// through the pool's verification into the store, and from there to the timeline like every stored event.
+extension Sync {
+  /// Looks up the newest kind 0 of `authors` and returns the authors whose kind 0 the store holds once it ended. Returns
+  /// at once after `stop()`, or when no open relay can be asked.
+  public func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey> {
+    guard !stopped, !authors.isEmpty else { return [] }
+    let assignment = ProfileLookups.assign(
+      authors, plan: machine?.plan, ownReadRelays: discoveryResult?.ownReadRelays ?? [], open: Set(sessions.keys))
+    let (lookup, requests) = profileLookups.start(assignment)
+    for (relay, spec) in requests {
+      // A session that went away meanwhile (a replan, `stop()`) takes no request: it ends without an answer.
+      var submitted = false
+      if !stopped, sessions[relay] != nil { submitted = await pool.submit(spec, to: key(relay)) }
+      if !submitted { _ = profileLookups.finished(spec.id) }
+    }
+    if profileLookups.isRunning(lookup), !stopped {
+      timers.schedule(.profileLookup(lookup), at: now + ProfileLookups.deadline)
+      await withCheckedContinuation { profileWaiters[lookup] = $0 }
+    }
+    return storedProfiles(of: authors)
+  }
+
+  /// A lookup request ended, however it ended.
+  func profileRequestFinished(_ id: RequestID) {
+    guard let lookup = profileLookups.finished(id) else { return }
+    timers.cancel(.profileLookup(lookup))
+    profileWaiters.removeValue(forKey: lookup)?.resume()
+  }
+
+  /// A lookup reached its deadline: its requests still running are cancelled, and it ends.
+  func profileLookupExpired(_ lookup: Int) async {
+    let waiter = profileWaiters.removeValue(forKey: lookup)
+    for (relay, id) in profileLookups.expire(lookup) { await pool.cancel(id, on: key(relay)) }
+    waiter?.resume()
+  }
+
+  func wakeProfileWaiters() {
+    let waiters = profileWaiters
+    profileWaiters = [:]
+    for lookup in profileLookups.running.keys { timers.cancel(.profileLookup(lookup)) }
+    profileLookups = ProfileLookups()
+    for waiter in waiters.values { waiter.resume() }
+  }
+
+  private func storedProfiles(of authors: [PublicKey]) -> Set<PublicKey> {
+    guard let stored = try? store.events(matching: Filter(authors: authors, kinds: [0])) else { return [] }
+    return Set(stored.map(\.pubkey))
+  }
+}
