@@ -97,7 +97,9 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host
   checked before anything is asked (the host rule below), every redirect refused by the session's
   delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
-  streams (8 MiB for an image, 64 KiB for a NIP-05 document) and on a declared `Content-Length`, a 10 s timeout, no
+  streams (8 MiB for an image, 64 KiB for a NIP-05 document) and on a declared `Content-Length`, one 10 s deadline
+  for the host check and the request together (a load that has not finished by then fails as `timedOut`, in either
+  step; the session's own 10 s timeouts for the request stay as a second bound), no
   cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
   the local network is what the rule exists to stop, and the cost is that an image behind a redirect does not load.
   Errors carry no text. Images decode as thumbnails no larger than the box that shows them (ImageIO), and an image that

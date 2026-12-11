@@ -75,7 +75,8 @@ struct PublicHTTPSLoaderTests {
     #expect(StubHTTPS.requests.isEmpty)
   }
 
-  /// A name that does not resolve, or whose resolver does not answer in time, fails as a network failure unasked.
+  /// A name that does not resolve fails as a network failure, and one whose resolver does not answer before the
+  /// deadline as a timeout, both unasked.
   @Test func aNameThatDoesNotResolveIsNeverAsked() async throws {
     StubHTTPS.reset(["img.example.com": Self.png, "empty.example.com": Self.png])
     let empty = Self.loader(StubResolver(overrides: ["empty.example.com": []]))
@@ -84,11 +85,56 @@ struct PublicHTTPSLoaderTests {
     }
     let silent = PublicHTTPSLoader(
       userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self], resolver: SilentResolver(),
-      resolveDeadline: {})
-    await #expect(throws: HTTPSLoadError.network) {
-      _ = try await silent.load(try Self.url("https://img.example.com/a.png"), accept: "*/*", maximumSize: 1024)
-    }
+      deadline: {})
+    #expect(
+      await value(of: Self.loading(try Self.url("https://img.example.com/a.png"), with: silent), within: 20)
+        == .timedOut)
     #expect(StubHTTPS.requests.isEmpty)
+  }
+
+  /// A load in its own task, and the error it ends with (nil when it loaded).
+  static func loading(_ url: URL, with loader: PublicHTTPSLoader) -> Task<HTTPSLoadError?, Never> {
+    Task {
+      do throws(HTTPSLoadError) {
+        _ = try await loader.load(url, accept: "*/*", maximumSize: 1024)
+        return nil
+      } catch {
+        return error
+      }
+    }
+  }
+
+  /// A load cancelled while its name resolves (a view that went away) ends at once as a network failure: it does not
+  /// wait for the resolver or the deadline, neither of which ever comes here.
+  @Test func cancellingALoadWhileItsNameResolvesEndsItAtOnce() async throws {
+    StubHTTPS.reset(["img.example.com": Self.png])
+    let (asked, resolverAsked) = AsyncStream<Void>.makeStream()
+    let loader = PublicHTTPSLoader(
+      userAgent: "Astrenza/0.1", timeout: 3600, protocolClasses: [StubHTTPS.self],
+      resolver: AskedResolver(asked: resolverAsked), deadline: { try? await Task.sleep(for: .seconds(3600)) })
+    let load = Self.loading(try Self.url("https://img.example.com/a.png"), with: loader)
+    var iterator = asked.makeAsyncIterator()
+    await iterator.next()
+    load.cancel()
+    #expect(await value(of: load, within: 20) == .network)
+    #expect(StubHTTPS.requests.isEmpty)
+  }
+
+  /// The host check and the request share one deadline: a request that gets no answer times out when the deadline the
+  /// load started with runs out, not after a second one of its own (the session's timeouts are far longer here).
+  @Test func theHostCheckAndTheRequestShareOneDeadline() async throws {
+    StubHTTPS.reset(["quiet.example.com": .silent])
+    let deadlines = Calls()
+    let loader = PublicHTTPSLoader(
+      userAgent: "Astrenza/0.1", timeout: 3600, protocolClasses: [StubHTTPS.self], resolver: StubResolver(),
+      deadline: {
+        deadlines.count()
+        while StubHTTPS.requests.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+      })
+    let load = Self.loading(try Self.url("https://quiet.example.com/a"), with: loader)
+    #expect(await value(of: load, within: 20) == .timedOut)
+    #expect(deadlines.total == 1)
+    #expect(StubHTTPS.requests.map { $0.url?.host } == ["quiet.example.com"])
   }
 
   /// The delegate refuses the redirect: the target is never asked, and the redirect response fails the load.

@@ -11,6 +11,8 @@ final class StubHTTPS: URLProtocol, @unchecked Sendable {
     case failure(URLError.Code)
     /// 200 and a body that never ends.
     case endless
+    /// No answer at all.
+    case silent
   }
 
   private static let asked = Mutex<[URLRequest]>([])
@@ -53,6 +55,8 @@ final class StubHTTPS: URLProtocol, @unchecked Sendable {
         NSURLErrorFailingURLErrorKey: url, NSURLErrorFailingURLStringErrorKey: url.absoluteString,
       ]
       client?.urlProtocol(self, didFailWithError: URLError(code, userInfo: info))
+    case .silent:
+      break
     case .endless:
       respond(url, status: 200, headers: [:])
       DispatchQueue.global().async { [self] in
@@ -94,4 +98,39 @@ struct SilentResolver: HostResolving {
     try await Task.sleep(for: .seconds(3600))
     return []
   }
+}
+
+/// A resolver that never answers and says each time it is asked.
+struct AskedResolver: HostResolving {
+  let asked: AsyncStream<Void>.Continuation
+
+  func addresses(of host: String) async throws -> [HostAddress] {
+    asked.yield()
+    try await Task.sleep(for: .seconds(3600))
+    return []
+  }
+}
+
+/// Counts calls from any task.
+final class Calls: Sendable {
+  private let calls = Mutex(0)
+
+  var total: Int { calls.withLock { $0 } }
+
+  func count() {
+    calls.withLock { $0 += 1 }
+  }
+}
+
+/// The value of `task`, or nil when it has not finished within `seconds`: a hang fails the test at this generous cap
+/// instead of stopping the run (the task is not awaited past it).
+func value<T: Sendable>(of task: Task<T, Never>, within seconds: Double) async -> T? {
+  let (values, continuation) = AsyncStream<T?>.makeStream()
+  Task { continuation.yield(await task.value) }
+  Task {
+    try? await Task.sleep(for: .seconds(seconds))
+    continuation.yield(nil)
+  }
+  for await value in values { return value }
+  return nil
 }

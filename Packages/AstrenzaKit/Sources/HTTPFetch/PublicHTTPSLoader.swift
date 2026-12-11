@@ -37,8 +37,8 @@ public struct HTTPSResource: Sendable, Hashable {
 /// Loads untrusted URLs (avatars, images, NIP-05 documents; decision 0002, "Loads from untrusted URLs") on its own
 /// session: HTTPS only, a public host checked before anything is asked (the name by the route rule, then every address
 /// it resolves to, `RouteDiscovery.verdict(forHost:resolver:)`), every redirect refused by the session's delegate, a
-/// size cap per load while the body streams, a timeout, no cookies and no URL cache, so nothing is shared with another
-/// session and nothing is kept on disk.
+/// size cap per load while the body streams, one deadline for the host check and the request together, no cookies and
+/// no URL cache, so nothing is shared with another session and nothing is kept on disk.
 ///
 /// Redirects are refused rather than checked and followed: the delegate would have to check the next host in its
 /// callback, and a public host that redirects to the local network is exactly what this loader exists to refuse.
@@ -49,23 +49,24 @@ public final class PublicHTTPSLoader: Sendable {
   private let userAgent: String
   private let session: URLSession
   private let resolver: any HostResolving
-  /// Returns when the host check has run out of time (by default after the timeout).
-  private let resolveDeadline: @Sendable () async -> Void
+  /// Returns when a load has run out of time (by default after the timeout), counted from the start of its host check.
+  /// It returns early when it is cancelled, which is when the load ended first.
+  private let deadline: @Sendable () async -> Void
   package let refusal: RedirectRefusal
 
   public convenience init(userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout) {
     self.init(userAgent: userAgent, timeout: timeout, protocolClasses: nil, resolver: SystemHostResolver())
   }
 
-  /// `protocolClasses` serve test responses and `resolver` answers host names (no network in tests);
-  /// `resolveDeadline` replaces the wait for a resolver that does not answer.
+  /// `protocolClasses` serve test responses and `resolver` answers host names (no network in tests); `deadline`
+  /// replaces the wait for the timeout.
   package init(
     userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?, resolver: any HostResolving,
-    resolveDeadline: (@Sendable () async -> Void)? = nil
+    deadline: (@Sendable () async -> Void)? = nil
   ) {
     self.userAgent = userAgent
     self.resolver = resolver
-    self.resolveDeadline = resolveDeadline ?? { try? await Task.sleep(for: .seconds(timeout)) }
+    self.deadline = deadline ?? { try? await Task.sleep(for: .seconds(timeout)) }
     let configuration = URLSessionConfiguration.ephemeral
     if let protocolClasses { configuration.protocolClasses = protocolClasses }
     configuration.httpCookieAcceptPolicy = .never
@@ -96,10 +97,44 @@ public final class PublicHTTPSLoader: Sendable {
     return url
   }
 
-  /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header.
+  /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header. The host check and the
+  /// request share one deadline: a load that has not finished by then fails with `.timedOut`, whichever step it is in.
+  /// The session's own timeouts (the same length, for the request alone) stay as a second bound.
   public func load(_ url: URL, accept: String, maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource {
     guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { throw .notHTTPS }
     guard Self.loadableURL(url) != nil, let host = url.host(percentEncoded: true) else { throw .notAPublicHost }
+    let deadline = deadline
+    let outcome = await withTaskGroup(of: Result<HTTPSResource, HTTPSLoadError>?.self) { group in
+      group.addTask { await self.checkedLoad(url, host: host, accept: accept, maximumSize: maximumSize) }
+      group.addTask {
+        await deadline()
+        // Cancelled: the load ended first, or the caller cancelled it, and the load's own answer counts.
+        return Task.isCancelled ? nil : .failure(.timedOut)
+      }
+      var first: Result<HTTPSResource, HTTPSLoadError>?
+      for await answer in group where first == nil {
+        first = answer
+        if answer != nil { group.cancelAll() }
+      }
+      return first ?? .failure(.network)
+    }
+    return try outcome.get()
+  }
+
+  private func checkedLoad(_ url: URL, host: String, accept: String, maximumSize: Int) async -> Result<
+    HTTPSResource, HTTPSLoadError
+  > {
+    do throws(HTTPSLoadError) {
+      return .success(try await checkedRead(url, host: host, accept: accept, maximumSize: maximumSize))
+    } catch {
+      return .failure(error)
+    }
+  }
+
+  /// The host check, then the request. Cancelling it (the deadline, or the caller) ends either step at once.
+  private func checkedRead(_ url: URL, host: String, accept: String, maximumSize: Int) async throws(HTTPSLoadError)
+    -> HTTPSResource
+  {
     switch await checkHost(host) {
     case .publicHost: break
     case .notAPublicName, .resolvesToALocalAddress: throw .notAPublicHost
@@ -120,23 +155,15 @@ public final class PublicHTTPSLoader: Sendable {
     }
   }
 
-  /// The host rule's verdict, or `.unresolved` when the resolver does not answer before the deadline or the load is
-  /// cancelled. The resolver is not awaited past that: the system resolver cannot be cancelled.
+  /// The host rule's verdict, or `.unresolved` when the load is cancelled (by the caller or the deadline) before the
+  /// resolver answers. The resolver is not awaited past that: the system resolver cannot be cancelled.
   private func checkHost(_ host: String) async -> PublicHostVerdict {
     let first = FirstAnswer<PublicHostVerdict>()
     let resolver = resolver
-    let deadline = resolveDeadline
     return await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         first.start(continuation)
-        let timer = Task {
-          await deadline()
-          first.answer(.unresolved)
-        }
-        Task {
-          first.answer(await RouteDiscovery.verdict(forHost: host, resolver: resolver))
-          timer.cancel()
-        }
+        Task { first.answer(await RouteDiscovery.verdict(forHost: host, resolver: resolver)) }
       }
     } onCancel: {
       first.answer(.unresolved)
