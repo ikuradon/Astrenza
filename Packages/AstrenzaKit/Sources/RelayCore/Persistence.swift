@@ -128,6 +128,16 @@ extension RelayURL {
     }
   }
 
+  /// A relay address as text to show or speak: every character the rule refuses (control characters, line and
+  /// paragraph separators, bidi controls) replaced with U+FFFD. Refusing such an address is not enough once it is
+  /// shown: a refusal that repeats it as typed, or a stored list entry the rule now refuses, would reorder or break the
+  /// text around it.
+  public static func displayForm(of text: String) -> String {
+    var shown = String.UnicodeScalarView()
+    for scalar in text.unicodeScalars { shown.append(isRefused(scalar) ? "\u{FFFD}" : scalar) }
+    return String(shown)
+  }
+
   /// Control characters (C0, DEL, C1), the line and paragraph separators and bidi controls.
   static func isRefused(_ scalar: Unicode.Scalar) -> Bool {
     switch scalar.value {

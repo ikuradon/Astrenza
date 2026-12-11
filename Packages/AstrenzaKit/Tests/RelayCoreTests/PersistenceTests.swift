@@ -156,6 +156,19 @@ struct PersistenceTests {
     #expect(RelayURL(normalizing: "wss://relay.example.com" + path) == RelayURL("wss://relay.example.com" + path))
   }
 
+  /// The display form replaces every refused character with U+FFFD and leaves everything else as it is.
+  @Test func theDisplayFormReplacesEveryRefusedCharacter() {
+    for scalar in Self.refusedScalars {
+      let text = "wss://relay.example.com/a\(String(Character(scalar)))b"
+      #expect(
+        RelayURL.displayForm(of: text) == "wss://relay.example.com/a\u{FFFD}b", "U+\(String(scalar.value, radix: 16))")
+    }
+    #expect(RelayURL.displayForm(of: "\u{202E}\u{202E}") == "\u{FFFD}\u{FFFD}")
+    let kept = "wss://Relay.Example.com:0443/caf\u{E9}/%E2%80%AE/\u{200B}\u{200D}\u{FEFF}e\u{301}"
+    #expect(RelayURL.displayForm(of: kept) == kept)
+    #expect(RelayURL.displayForm(of: "") == "")
+  }
+
   @Test func aDocumentGivesTheRelayInformation() {
     let document = RelayInformationDocument(maxSubscriptions: 5, maxFilters: 3, maxLimit: 100, maxMessageLength: 1000)
     #expect(

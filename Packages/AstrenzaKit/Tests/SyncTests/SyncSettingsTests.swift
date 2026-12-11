@@ -106,6 +106,17 @@ struct SyncSettingsTests {
     #expect(settings.bootstrap.map(\.string) == ["wss://nos.lol", "ws://nos.lol", "wss://nos.lol:8443"])
   }
 
+  /// A problem names its entry in the display form: a bidi control would reorder the problem's text.
+  @Test func aProblemNamesItsEntryInTheDisplayForm() {
+    #expect(
+      SyncSettings.Problem.unusableRelay("wss://relay.example.com/\u{202E}x").description
+        == "not a usable relay: wss://relay.example.com/\u{FFFD}x")
+    #expect(
+      SyncSettings.Problem.duplicateRelay("wss://relay.example.com/\u{2066}").description
+        == "listed twice: wss://relay.example.com/\u{FFFD}")
+    #expect(SyncSettings.Problem.duplicateRelay("wss://nos.lol:443").description == "listed twice: wss://nos.lol:443")
+  }
+
   @Test func aRelayWithAControlOrBidiCharacterIsUnusable() {
     var settings = SyncSettings()
     let entries = [

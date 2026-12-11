@@ -136,7 +136,10 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   the other. An address with a control character (C0, DEL, C1), a line or paragraph separator (U+2028, U+2029) or a
   bidi control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) anywhere, raw or percent-encoded in the
   path, is refused: in the settings or diagnostics a bidi control makes one relay's name read as another's, and a
-  control character or a separator breaks the line it is shown or logged on. Other escapes stay as written, since relays name paths with them; an escape that cannot be read (a `%` without
+  control character or a separator breaks the line it is shown or logged on. Refusing is not enough where a name is
+  shown: a refusal repeats what was typed, and a stored list can hold an entry the rule now refuses, so the settings
+  show and speak a relay name in its display form (`RelayURL.displayForm(of:)`), every refused character replaced
+  with U+FFFD. Other escapes stay as written, since relays name paths with them; an escape that cannot be read (a `%` without
   two hex digits, or bytes that are not UTF-8) refuses the address, since the check cannot tell what it decodes to.
   The folds changed the names of some relays an earlier build stored; there is no released build, and nothing is
   migrated: rows under an old name (coverage, filter shapes, learned limits, seen relays) stay and are not read for the
@@ -585,8 +588,8 @@ on the profile, which draw resolved rows and so follow the resolvers.
   relays are listed with the index relays marked; an entry is checked by the save's own rule (`SyncSettings.problems`):
   one that adds an unusable relay, a relay listed already or one past the limit is refused, stays in the field and the
   reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen) and spoken
-  to VoiceOver. The reason repeats the entry cut to 80 characters, and editing the field clears it. "Listed
-  already" is the route rule's sameness (`RouteDiscovery.usableRelay`, "Relay names" above): it folds the case of the
+  to VoiceOver. The reason repeats the entry in its display form ("Relay names" above), cut to 80 characters, and
+  editing the field clears it. "Listed already" is the route rule's sameness (`RouteDiscovery.usableRelay`, "Relay names" above): it folds the case of the
   scheme and the host, trailing slashes, surrounding spaces and a port's leading zeros, and a default port written
   out, and nothing else, so `ws` beside `wss` of one host is another relay. An entry taken is stored in that
   normalised form. A problem of the whole list (none left, only index

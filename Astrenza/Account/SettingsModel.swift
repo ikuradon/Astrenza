@@ -1,6 +1,7 @@
 import Accessibility
 import Foundation
 import Observation
+import RelayCore
 import Sync
 import SyncCore
 
@@ -115,9 +116,11 @@ final class SettingsModel {
   /// The longest entry a refusal repeats whole: a pasted page would make a tall row and a long announcement.
   static let echoLimit = 80
 
-  /// The entry as a refusal repeats it: cut to `echoLimit` characters, the cut marked with an ellipsis.
+  /// The entry as a refusal repeats it: in its display form (`RelayURL.displayForm(of:)`), cut to `echoLimit`
+  /// characters, the cut marked with an ellipsis.
   static func echo(_ text: String) -> String {
-    text.count > echoLimit ? String(text.prefix(echoLimit - 1)) + "…" : text
+    let shown = RelayURL.displayForm(of: text)
+    return shown.count > echoLimit ? String(shown.prefix(echoLimit - 1)) + "…" : shown
   }
 
   /// Why an entry is refused, for the problems that refuse one.

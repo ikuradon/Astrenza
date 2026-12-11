@@ -1,3 +1,4 @@
+import RelayCore
 import SwiftUI
 import Sync
 
@@ -143,9 +144,11 @@ private struct BootstrapRelayRow: View {
 
   var body: some View {
     let index = SettingsModel.isIndexRelay(relay)
+    // A stored entry the relay rule refuses can hold a bidi control, which would reorder the row's text.
+    let shown = RelayURL.displayForm(of: relay)
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(relay).font(.callout.monospaced())
+        Text(shown).font(.callout.monospaced())
         if index {
           Text("Index relay").font(.caption).foregroundStyle(.secondary)
         }
@@ -155,7 +158,7 @@ private struct BootstrapRelayRow: View {
       .accessibilityIdentifier("settings.relay")
       // A borderless button: in a form, a plain one makes the whole row its tap target.
       Button(role: .destructive, action: remove) {
-        Label("Remove \(relay)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+        Label("Remove \(shown)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
       }
       .buttonStyle(.borderless)
       .disabled(!canRemove)

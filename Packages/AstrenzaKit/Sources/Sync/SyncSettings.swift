@@ -91,8 +91,8 @@ public struct SyncSettings: Hashable, Sendable, Codable {
       case .budgetsOutOfOrder: "the mobile data budget must not exceed the relay budget, nor either the socket cap"
       case .noBootstrapRelays: "at least one bootstrap relay is needed"
       case .tooManyBootstrapRelays: "at most \(SyncSettings.maximumBootstrapRelays) bootstrap relays"
-      case .unusableRelay(let text): "not a usable relay: \(text)"
-      case .duplicateRelay(let text): "listed twice: \(text)"
+      case .unusableRelay(let text): "not a usable relay: \(RelayURL.displayForm(of: text))"
+      case .duplicateRelay(let text): "listed twice: \(RelayURL.displayForm(of: text))"
       case .onlyIndexRelays: "keep at least one relay that is not an index relay (index relays only answer lookups)"
       case .noNonJapaneseRelay: "keep at least one relay outside Japan, other than an index relay"
       }
