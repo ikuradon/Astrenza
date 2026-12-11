@@ -75,6 +75,21 @@ final class RecordingStore: EventStore, Sendable {
 /// The Home tab's timeline on the session's sync (decision 0002, M2b-6b): the store reads run off the main actor, each
 /// batch carries its stored context, pull-to-refresh spins until the sync's resume ends, a store that cannot be read
 /// is said, and a restarted sync gets its own timeline.
+/// The task a pull's refresh action runs in.
+@MainActor
+final class PullTask {
+  private(set) var id: Int?
+
+  /// Wraps the source's refresh action so that it records the task it runs in.
+  func record(_ source: HomeTimelineSource) {
+    guard let refresh = source.refreshAction else { return }
+    source.refreshAction = { [self] in
+      id = currentTaskID()
+      await refresh()
+    }
+  }
+}
+
 @MainActor @Suite(.hangCap)
 struct HomeTimelineModelTests {
   let backend = FakeBackend()
@@ -164,10 +179,12 @@ struct HomeTimelineModelTests {
     defer { task.cancel() }
     let source = try #require(started)
     await sync.setHoldRefreshes(true)
+    let pull = PullTask()
+    pull.record(source)
     source.refresh()
     #expect(source.isRefreshing)
-    await eventually { await sync.heldRefreshCount == 1 }
-    // The resume is held now, so nothing but a refresh that does not wait for it can end the spinning.
+    // The pull's own task now waits in the held resume, or the pull ended without waiting for it.
+    await eventually { await sync.heldRefreshCallers.contains(pull.id ?? 0) || !source.isRefreshing }
     #expect(source.isRefreshing, "the control stopped spinning while the resume ran")
     await sync.finishRefresh()
     await eventually { !source.isRefreshing }

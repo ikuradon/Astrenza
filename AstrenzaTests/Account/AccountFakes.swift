@@ -27,6 +27,8 @@ actor FakeSync: AccountSync {
   var holdRefreshes = false
   private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
   var heldRefreshCount: Int { heldRefreshes.count }
+  /// The tasks (`currentTaskID()`) that called each refresh held so far.
+  private(set) var heldRefreshCallers: [Int] = []
   /// When set, each gap fill waits for `finishFills()` before it marks its end.
   var holdFills = false
   private var heldFills: [CheckedContinuation<Void, Never>] = []
@@ -41,7 +43,10 @@ actor FakeSync: AccountSync {
   /// As the sync's: once the resume ended, an empty batch marks the end of what it stored; returns its number.
   func refresh() async -> Int {
     calls.append("refresh")
-    if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
+    if holdRefreshes {
+      heldRefreshCallers.append(currentTaskID())
+      await withCheckedContinuation { heldRefreshes.append($0) }
+    }
     store([])
     return marks
   }
@@ -309,6 +314,12 @@ func eventually(
     }
     await Task.yield()
   }
+}
+
+/// Names the task that runs the caller, the same across actor hops. A task-local value would not do: a `Task {}` made
+/// inside the task inherits it, so a call from that other task would look like the caller's own.
+func currentTaskID() -> Int {
+  withUnsafeCurrentTask { $0?.hashValue } ?? 0
 }
 
 extension Trait where Self == TimeLimitTrait {
