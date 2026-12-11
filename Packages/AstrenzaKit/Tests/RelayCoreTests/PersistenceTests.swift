@@ -97,14 +97,15 @@ struct PersistenceTests {
     #expect(RelayURL(normalizing: "WS://relay.example.com/") == RelayURL("ws://relay.example.com"))
   }
 
-  /// Every control character (C0, DEL, C1) and every bidi control, in the host or in the path.
+  /// Every control character (C0, DEL, C1), the line and paragraph separators and every bidi control, in the host or
+  /// in the path.
   static let refusedScalars: [Unicode.Scalar] =
-    (Array(0x00...0x1F) + Array(0x7F...0x9F) + [
+    (Array(0x00...0x1F) + Array(0x7F...0x9F) + [0x2028, 0x2029] + [
       0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069,
     ]).compactMap { Unicode.Scalar(UInt32($0)) }
 
   @Test func controlAndBidiCharactersAreRefusedAnywhere() {
-    #expect(Self.refusedScalars.count == 65 + 12)
+    #expect(Self.refusedScalars.count == 65 + 2 + 12)
     for scalar in Self.refusedScalars {
       let character = String(Character(scalar))
       for text in [
@@ -133,6 +134,8 @@ struct PersistenceTests {
     #expect(RelayURL(normalizing: "wss://relay.example.com/%1F") == nil)
     #expect(RelayURL(normalizing: "wss://relay.example.com/%7f") == nil)
     #expect(RelayURL(normalizing: "wss://relay.example.com/%E2%80%AE") == nil)
+    #expect(RelayURL(normalizing: "wss://relay.example.com/%E2%80%A8") == nil)
+    #expect(RelayURL(normalizing: "wss://relay.example.com/a\u{2029}b") == nil)
   }
 
   /// An escape whose text the check cannot read refuses the address: a `%` without two hex digits, or bytes that are

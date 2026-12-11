@@ -133,10 +133,10 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   so keeping them apart would open a second socket to one relay and split its coverage. A port that is not one
   number of one to five ASCII digits is not folded, so a refused address never folds into a usable one. `ws` and
   `wss` of one host stay two relays: they differ in transport security, and a list that names one does not vouch for
-  the other. An address with a control character (C0, DEL, C1) or a bidi control (U+061C, U+200E, U+200F, U+202A to
-  U+202E, U+2066 to U+2069) anywhere, raw or percent-encoded in the path, is refused: in the settings or diagnostics a
-  bidi control makes one relay's name read as another's, and a control character breaks the line it is shown or logged
-  on. Other escapes stay as written, since relays name paths with them; an escape that cannot be read (a `%` without
+  the other. An address with a control character (C0, DEL, C1), a line or paragraph separator (U+2028, U+2029) or a
+  bidi control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) anywhere, raw or percent-encoded in the
+  path, is refused: in the settings or diagnostics a bidi control makes one relay's name read as another's, and a
+  control character or a separator breaks the line it is shown or logged on. Other escapes stay as written, since relays name paths with them; an escape that cannot be read (a `%` without
   two hex digits, or bytes that are not UTF-8) refuses the address, since the check cannot tell what it decodes to.
   The folds changed the names of some relays an earlier build stored; there is no released build, and nothing is
   migrated: rows under an old name (coverage, filter shapes, learned limits, seen relays) stay and are not read for the

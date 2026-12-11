@@ -60,10 +60,10 @@ extension RelayURL {
   /// stay two: they differ in transport security, and folding them would let a list that names one connect to the
   /// other. Nil for anything else.
   ///
-  /// Also nil for an address with a control character (C0, DEL, C1) or a bidi control (U+061C, U+200E, U+200F, U+202A
-  /// to U+202E, U+2066 to U+2069) anywhere, raw or percent-encoded in the path: shown in the settings or diagnostics, a
-  /// bidi control makes one relay's name read as another's, and a control character breaks the line it is shown or
-  /// logged on. Other escapes stay, as relays name paths with them; an escape the check cannot read (a `%` without two
+  /// Also nil for an address with a control character (C0, DEL, C1), a line or paragraph separator (U+2028, U+2029)
+  /// or a bidi control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) anywhere, raw or percent-encoded in
+  /// the path: shown in the settings or diagnostics, a bidi control makes one relay's name read as another's, and a
+  /// control character or a separator breaks the line it is shown or logged on. Other escapes stay, as relays name paths with them; an escape the check cannot read (a `%` without two
   /// hex digits, or bytes that are not UTF-8) refuses the address, since what it decodes to is unknown.
   public init?(normalizing text: String) {
     let trimmed = text.trimmingCharacters(in: " \t\r\n")
@@ -128,10 +128,10 @@ extension RelayURL {
     }
   }
 
-  /// Control characters (C0, DEL, C1) and bidi controls.
+  /// Control characters (C0, DEL, C1), the line and paragraph separators and bidi controls.
   static func isRefused(_ scalar: Unicode.Scalar) -> Bool {
     switch scalar.value {
-    case 0x00...0x1F, 0x7F...0x9F, 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: true
+    case 0x00...0x1F, 0x7F...0x9F, 0x2028, 0x2029, 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: true
     default: false
     }
   }
