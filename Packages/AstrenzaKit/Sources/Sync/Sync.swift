@@ -97,6 +97,8 @@ public actor Sync {
   var commandLists = 0
   /// Tests: awaited after a session open, before the pool is asked whether it kept the session.
   var beforeSessionCheck: (@Sendable () async -> Void)?
+  /// Tests: awaited after the sync machine took a pause (the path down, the background), before the pool hears of it.
+  var beforePoolPause: (@Sendable () async -> Void)?
 
   /// Adjusts the sync machine's configuration beyond the settings (tests: smaller pages and window).
   let adjustConfig: @Sendable (inout SyncConfig) -> Void
@@ -157,17 +159,6 @@ public actor Sync {
     await enqueue(.startHome)
   }
 
-  /// The app entered the foreground (true) or the background (false).
-  public func setForeground(_ value: Bool) async {
-    await pool.setForeground(value)
-    await enqueue(.sync(value ? .foreground : .background))
-  }
-
-  public func setNetworkPath(_ status: NetworkPathStatus) async {
-    await pool.setNetworkPath(status)
-    await enqueue(.sync(.networkPath(available: status.available)))
-  }
-
   /// Asks for a retention pass with this policy: it runs once no range is paging.
   public func requestRetention(_ policy: RetentionPolicy) async {
     retentionPolicy = policy
@@ -224,30 +215,6 @@ public actor Sync {
     state.fillingGap = machine?.isFillingGap ?? false
     for continuation in subscribers.values { continuation.yield(state) }
     wakeRefreshWaiters()
-  }
-
-  // MARK: - Lifecycle and path sources
-
-  /// Follows the app's lifecycle until the returned task is cancelled. It subscribes first, then reads the snapshot and
-  /// applies it, then applies only the changes numbered after the snapshot (decision 0002, M2b-5 shell line: the
-  /// production caller subscribes before reading the snapshot).
-  public func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never> {
-    let subscription = source.subscribe()
-    let snapshot = await subscription.snapshot()
-    await setForeground(snapshot.isForeground)
-    return Task { [weak self] in
-      for await change in subscription.changes where change.number > snapshot.after {
-        await self?.setForeground(change.isForeground)
-      }
-    }
-  }
-
-  /// Follows a network path source until the returned task is cancelled.
-  public func follow(paths source: some NetworkPathSource) -> Task<Void, Never> {
-    let statuses = source.statuses()
-    return Task { [weak self] in
-      for await status in statuses { await self?.setNetworkPath(status) }
-    }
   }
 
   // MARK: - Quiescence

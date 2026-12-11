@@ -55,15 +55,31 @@ struct SyncShellGapFillTests {
     #expect(await bed.state.gaps == [gap])
   }
 
-  /// The path going away in the middle of a fill ends it, failed with the pause.
+  /// The path going away in the middle of a fill ends it, failed with the pause, not with the relay the path took away.
+  /// The pool's reports of the sessions it closes may reach the shell at any time after the pool heard of the path; the
+  /// test delivers them all before the shell's next step, so only the order the shell keeps decides the result.
   @Test func aFillThePathStopsReturnsWithThePause() async throws {
     let (bed, gap) = try await Self.gapped()
+    await bed.sync.holdPoolPauses { await bed.settle() }
     let fill = Task { await bed.sync.fillGap(gap) }
     #expect(await spin(until: { await bed.state.fillingGap }))
     await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
     await bed.settle()
     let result = await fill.value
     #expect(result.failure == .paused(.networkPathDown), "\(result)")
+    #expect(await !bed.state.fillingGap)
+  }
+
+  /// The same for the app going to the background in the middle of a fill.
+  @Test func aFillTheBackgroundStopsReturnsWithThePause() async throws {
+    let (bed, gap) = try await Self.gapped()
+    await bed.sync.holdPoolPauses { await bed.settle() }
+    let fill = Task { await bed.sync.fillGap(gap) }
+    #expect(await spin(until: { await bed.state.fillingGap }))
+    await bed.sync.setForeground(false)
+    await bed.settle()
+    let result = await fill.value
+    #expect(result.failure == .paused(.background), "\(result)")
     #expect(await !bed.state.fillingGap)
   }
 
