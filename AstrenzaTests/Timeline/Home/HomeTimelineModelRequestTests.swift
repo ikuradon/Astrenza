@@ -67,7 +67,7 @@ struct HomeTimelineModelRequestTests {
     return (task, source)
   }
 
-  /// L1: a pull that ends while a gap load runs reads its own mark; the load still waits for its own, after the batch
+  /// A pull that ends while a gap load runs reads its own mark; the load still waits for its own, after the batch
   /// it stored, so the posts it brought reach the source before it ends.
   @Test func aRefreshMarkDoesNotEndAGapLoadsWait() async throws {
     let store = RecordingStore([note(alice, 1_000), note(bob, 100)])
@@ -108,7 +108,7 @@ struct HomeTimelineModelRequestTests {
     #expect(source.waitingLateCount == 0, "the loaded post waited as a late insert")
   }
 
-  /// L2: a run cancelled while it waits for the sync's first state assigns no source.
+  /// A run cancelled while it waits for the sync's first state assigns no source.
   @Test func aRunCancelledWhileItWaitsForTheSyncsStateShowsNothing() async throws {
     backend.timelineStore = RecordingStore([note(alice, 1_000)])
     let (session, sync) = try await homeSession()
@@ -121,7 +121,7 @@ struct HomeTimelineModelRequestTests {
     #expect(model.source == nil)
   }
 
-  /// L2, L4: a restarted run reads its position only once the run before it saved where the reader was.
+  /// A restarted run reads its position only once the run before it saved where the reader was.
   @Test func aRestartedRunReadsThePositionTheRunBeforeSaved() async throws {
     let positions = HeldHomePosition()
     backend.positions = positions
