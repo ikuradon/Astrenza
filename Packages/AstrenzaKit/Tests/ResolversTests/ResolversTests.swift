@@ -29,7 +29,7 @@ func png(width: Int, height: Int) throws -> Data {
   return data as Data
 }
 
-/// Serves bytes by URL and counts the downloads.
+/// Serves bytes by URL, refuses a body over the download's limit like the loader, and counts the downloads.
 final class FakeDownloads: Sendable {
   private let state = Mutex<(bodies: [String: Data], asked: [String])>(([:], []))
 
@@ -39,10 +39,10 @@ final class FakeDownloads: Sendable {
 
   var asked: [String] { state.withLock { $0.asked } }
 
-  func fetch(_ url: URL) -> Data? {
+  func fetch(_ url: URL, _ maximumSize: Int) -> Data? {
     state.withLock {
       $0.asked.append(url.absoluteString)
-      return $0.bodies[url.absoluteString]
+      return $0.bodies[url.absoluteString].flatMap { $0.count <= maximumSize ? $0 : nil }
     }
   }
 }
@@ -59,7 +59,7 @@ struct ImageCacheTests {
 
   @Test func aPictureIsDownloadedOnceThenServedFromMemoryAtItsUsesSize() async throws {
     let downloads = FakeDownloads([Self.avatar: try png(width: 200, height: 100)])
-    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0, $1) }
     #expect(cache.image(Self.avatar, .avatar) == nil)
     #expect(await cache.load(Self.avatar, .avatar))
     #expect(await cache.load(Self.avatar, .avatar))
@@ -74,7 +74,7 @@ struct ImageCacheTests {
   /// whole, a media box takes the image's aspect and a grid cell's picture fits too, so they fit their longer side.
   @Test func eachUseIsDecodedForHowItsBoxDrawsIt() async throws {
     let downloads = FakeDownloads([Self.avatar: try png(width: 400, height: 200)])
-    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0, $1) }
     let expected: [ImageUse: (width: Int, height: Int)] = [
       .avatar: (40, 20), .preview: (60, 30), .emoji: (10, 5), .media: (100, 50), .mediaCell: (80, 40),
     ]
@@ -85,13 +85,26 @@ struct ImageCacheTests {
     }
   }
 
+  /// Avatars and emoji load without a tap in mobile data mode, so their downloads are capped far below a media
+  /// picture's.
+  @Test func anAvatarOrAnEmojiDownloadsAtMostOneMebibyte() async throws {
+    let large = try png(width: 40, height: 40) + Data(count: 1 << 20)
+    let downloads = FakeDownloads([Self.avatar: large])
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0, $1) }
+    #expect(await !cache.load(Self.avatar, .avatar))
+    #expect(await !cache.load(Self.avatar, .emoji))
+    #expect(await cache.load(Self.avatar, .media))
+    #expect(ImageCache.maximumDownload(.avatar) == 1 << 20 && ImageCache.maximumDownload(.emoji) == 1 << 20)
+    #expect(ImageCache.maximumDownload(.preview) == PublicImageLoader.maximumSize)
+  }
+
   @Test func theDiskServesANewCacheWithoutADownload() async throws {
     let directory = scratchDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let downloads = FakeDownloads([Self.avatar: try png(width: 40, height: 40)])
-    let first = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0) }
+    let first = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0, $1) }
     #expect(await first.load(Self.avatar, .avatar))
-    let second = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0) }
+    let second = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0, $1) }
     #expect(await second.load(Self.avatar, .media))
     #expect(downloads.asked == [Self.avatar])
   }
@@ -100,7 +113,7 @@ struct ImageCacheTests {
     let directory = scratchDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let downloads = FakeDownloads([Self.avatar: Data("<html>".utf8)])
-    let cache = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0) }
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0, $1) }
     #expect(await !cache.load(Self.avatar, .avatar))
     let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     #expect(files.isEmpty)
@@ -108,7 +121,7 @@ struct ImageCacheTests {
 
   @Test func aURLTheLoaderWouldRefuseIsNeverAsked() async throws {
     let downloads = FakeDownloads()
-    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0, $1) }
     for url in ["http://img.example.com/a.png", "https://127.0.0.1/a.png", "https://localhost/a.png", "not a url"] {
       #expect(await !cache.load(url, .avatar), "\(url)")
     }
@@ -223,7 +236,7 @@ struct ResolversShellTests {
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: lookUp, nip05: nip05,
-      images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.fetch($0) },
+      images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.fetch($0, $1) },
       previews: LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network }, memory: memory,
       now: { .seconds(1000) })
   }

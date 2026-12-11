@@ -24,14 +24,14 @@ public final class ImageCache: Sendable {
   private let pixelSizes: [ImageUse: Int]
   private let memory: Mutex<CostLRU<Key, DecodedImage>>
   private let disk: ImageDiskCache?
-  private let fetch: @Sendable (URL) async -> Data?
+  private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Data?
 
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
   /// `directory`: the disk cache, or none.
-  /// `fetch`: the downloaded bytes of a URL, or `nil` when the download failed.
+  /// `fetch`: the downloaded bytes of a URL, at most `maximumSize` of them, or `nil` when the download failed.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
-    fetch: @escaping @Sendable (URL) async -> Data?
+    fetch: @escaping @Sendable (URL, _ maximumSize: Int) async -> Data?
   ) {
     self.pixelSizes = pixelSizes
     self.memoryCapacity = memoryCapacity
@@ -40,13 +40,23 @@ public final class ImageCache: Sendable {
     self.fetch = fetch
   }
 
-  /// The cache the app uses: downloads through `loader` (images only, 8 MiB at most), the disk cache in the caches
-  /// directory.
+  /// The cache the app uses: downloads through `loader` (images only, `maximumDownload(_:)` at most), the disk cache in
+  /// the caches directory.
   public static func standard(loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int]) -> ImageCache {
     let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
-    return ImageCache(pixelSizes: pixelSizes, directory: directory) { url in
-      try? await loader.load(url, accept: "image/*", maximumSize: PublicImageLoader.maximumSize).body
+    return ImageCache(pixelSizes: pixelSizes, directory: directory) { url, maximumSize in
+      try? await loader.load(url, accept: "image/*", maximumSize: maximumSize).body
+    }
+  }
+
+  /// The largest download for a picture of `use`. An avatar and a custom emoji load in mobile data mode too, without a
+  /// tap, and become small thumbnails, so they get 1 MiB; a media or link preview picture, which waits for a tap there,
+  /// gets the image loader's 8 MiB.
+  public static func maximumDownload(_ use: ImageUse) -> Int {
+    switch use {
+    case .avatar, .emoji: 1 << 20
+    case .media, .mediaCell, .preview: PublicImageLoader.maximumSize
     }
   }
 
@@ -66,7 +76,8 @@ public final class ImageCache: Sendable {
       keep(image, key)
       return true
     }
-    guard let data = await fetch(loadable), let image = Self.decode(data, use, side: size) else {
+    guard let data = await fetch(loadable, Self.maximumDownload(use)), let image = Self.decode(data, use, side: size)
+    else {
       return false
     }
     await disk?.store(data, for: url)

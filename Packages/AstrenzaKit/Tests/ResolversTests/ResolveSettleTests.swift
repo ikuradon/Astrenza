@@ -19,7 +19,7 @@ struct ResolveSettleTests {
   @Test func theResolversSettleWhenTheWindowsPicturesExceedTheMemory() throws {
     let picture = try #require(ImageCache.decode(try png(width: 400, height: 300), .media, side: 400))
     let cost = picture.pixelWidth * picture.pixelHeight * 4
-    let cache = ImageCache(pixelSizes: [.media: 400], directory: nil, memoryCapacity: 4 * cost + 1) { _ in nil }
+    let cache = ImageCache(pixelSizes: [.media: 400], directory: nil, memoryCapacity: 4 * cost + 1) { _, _ in nil }
     let events = Self.pictures.enumerated().map { index, url in
       Self.author.sign(createdAt: 200 - Int64(index), kind: 1, content: url)
     }

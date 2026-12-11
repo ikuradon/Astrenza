@@ -99,11 +99,12 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host
   checked before anything is asked (the host rule below), every redirect refused by the session's
   delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
-  streams (8 MiB for an image, 64 KiB for a NIP-05 document, 256 KiB for a NIP-11 document) and on a declared
-  `Content-Length`, one 10 s deadline for the host check and the request together (a load that has not finished by
-  then fails as `timedOut`, in either step; the session's own 10 s timeouts for the request stay as a second bound), no
-  cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
-  the local network is what the rule exists to stop, and the cost is that an image behind a redirect does not load.
+  streams (8 MiB for an image, 1 MiB for an avatar or a custom emoji, 64 KiB for a NIP-05 document, 256 KiB for a
+  NIP-11 document) and on a declared `Content-Length`, one 10 s deadline for the host check and the request together
+  (a load that has not finished by then fails as `timedOut`, in either step; the session's own 10 s timeouts for the
+  request stay as a second bound), no cookies, credentials or URL cache. Redirects are refused, not checked and
+  followed: a public host that redirects into the local network is what the rule exists to stop, and the cost is that
+  an image behind a redirect does not load.
   Errors carry no text. Images decode as thumbnails sized for the box that shows them (ImageIO), never the full image:
   an image drawn to fill a square box (an avatar) is decoded so that its shorter side covers the box, since fitting
   its longer side into the box would leave filling to scale it up, and its longer side is at most 4 times the box's
@@ -651,8 +652,8 @@ the row reserved; a resolve changes content, never a height.
 - **Custom emoji (NIP-30).** A shortcode with an `emoji` tag, in a name or a note, is drawn as one inline image of a
   fixed square (the style's line height), with a placeholder until its picture loads. One glyph of one size in both
   states keeps line breaks the same (the reason inline mentions are images). A shortcode without a tag stays text, and
-  so does every shortcode past the first 50 of a text: a row draws its text as one paragraph of runs, and an author
-  can repeat a shortcode thousands of times. The runs are joined as a balanced tree, since joining them one after the
+  so does every shortcode past the first 50 of a text or past its first 20 different ones: a row draws its text as one
+  paragraph of runs, an author can repeat a shortcode thousands of times, and each different one is a download. The runs are joined as a balanced tree, since joining them one after the
   other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
   the main thread's stack).
 - **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page
@@ -666,7 +667,10 @@ the row reserved; a resolve changes content, never a height.
   Read pages are kept in memory for 1 hour (500 at most); a failure that may pass (network, timeout, 5xx, 429) is not
   kept.
 - **Mobile data mode (R7).** Media pictures and link previews do not load on their own: their box shows a load button
-  at the same size, and its tap starts the load first. Avatars and custom emoji still load (small thumbnails).
+  at the same size, and its tap starts the load first. Avatars and custom emoji count as part of the text and still
+  load: a name or a note without them reads wrong, and they are bounded. A row has one avatar and at most 20 different
+  emoji in its name and 20 in its text, and an avatar or emoji download is refused past 1 MiB (a media or preview
+  picture's past 8 MiB).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs

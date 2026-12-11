@@ -50,6 +50,17 @@ struct HomeEmojiTextTests {
     #expect(runs.last == .text(" " + String(repeating: ":a: ", count: 3_000 - HomeEmojiText.maximumDrawn)))
   }
 
+  @Test func aTextDrawsAtMostTheLimitOfDifferentEmoji() {
+    let shortcodes = (0..<30).map { "e\($0)" }
+    let emoji = Dictionary(uniqueKeysWithValues: shortcodes.map { ($0, "https://example.com/\($0).png") })
+    let text = shortcodes.map { ":\($0):" }.joined() + " :e0: :e25:"
+    let drawn = HomeEmojiText.runs(text, emoji: emoji).compactMap { run -> String? in
+      if case .emoji(let shortcode, _) = run { shortcode } else { nil }
+    }
+    #expect(drawn == Array(shortcodes.prefix(HomeEmojiText.maximumDistinct)) + ["e0"])
+    #expect(HomeEmojiText.used(in: text, emoji: emoji).count == HomeEmojiText.maximumDistinct)
+  }
+
   @Test func usedListsEachEmojiOnceInOrder() {
     let used = HomeEmojiText.used(in: ":b: :a: :b:", emoji: ["a": "https://example.com/a", "b": blob])
     #expect(used.map(\.shortcode) == ["b", "a"])
@@ -159,6 +170,21 @@ struct HomeResolvedTests {
       if case .image(_, .mediaCell) = $0 { true } else { false }
     }
     #expect(images == pictures.map { .image($0, .mediaCell) })
+  }
+
+  @Test func aNoteAndANameWithThousandsOfDifferentEmojiAskForTheLimitEach() throws {
+    let shortcodes = (0..<3_000).map { "e\($0)" }
+    let tags: [NostrKit.Tag] = shortcodes.map { ["emoji", $0, "https://example.com/\($0).png"] }
+    let text = shortcodes.map { ":\($0):" }.joined(separator: " ")
+    let name = alice.sign(createdAt: 50, kind: 0, tags: tags, content: #"{"display_name":"\#(text)"}"#)
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let post = note(alice, 100, text, tags: tags)
+    _ = home.start([post], context: [name], cut: false)
+    let shown = try #require(home.post(post.id))
+    let emoji = shown.resolveJobs(ready: { _, _ in false }, loadable: { _ in true }).filter {
+      if case .image(_, .emoji) = $0 { true } else { false }
+    }
+    #expect(emoji.count == 2 * HomeEmojiText.maximumDistinct)
   }
 }
 

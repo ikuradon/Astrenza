@@ -100,7 +100,7 @@ struct HomeResolverLayoutTests {
 
   /// The app's display with every picture in its cache: tall, wide and tiny ones.
   static func display() -> ImageCache {
-    let cache = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _ in nil }
+    let cache = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
     cache.keep(picture(width: 40, height: 2000), for: avatar, .avatar)
     cache.keep(picture(width: 3000, height: 20), for: blob, .emoji)
     cache.keep(picture(width: 2, height: 2), for: wave, .emoji)

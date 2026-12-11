@@ -37,7 +37,7 @@ final class WorkloadResolvers: HomeResolverFeed {
   private(set) var scheduler = ResolveScheduler()
   private(set) var tally = Tally()
   /// The pictures the rows draw (set on `ResolverDisplay.shared` while the workload runs).
-  let images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _ in nil }
+  let images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
   /// Whether the list moves now and moved at the end of the frame before (set by the simulation each frame).
   var listMoves = false
   private var random: SeededRandom
