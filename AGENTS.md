@@ -104,10 +104,14 @@ Live probes against public relays are local only, read-only and small: `make pro
 `PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs only deterministic checks, on pull requests and `main`:
-`make lint` and `make test-scripts`; on a macOS runner (the newest Xcode 27 if installed, else the newest Xcode there,
-older than a current local setup; an iPhone on the newest iOS 26 runtime) `make test-package`, `make build`,
-`make check-release-symbols` (simulator only) and `make test-app TEST_ONLY=AstrenzaTests` (20 to 25 minutes); on Linux,
-`swift test` of the pure targets. No UI test, `gate-local`, device symbol check or probe runs in CI: `gate-local`
+`make lint` and `make test-scripts`; on macOS runners (the newest Xcode 27 if installed, else the newest Xcode there,
+older than a current local setup; an iPhone on the newest iOS 26 runtime) one job runs `make test-package` and
+`make check-release-symbols` (simulator only), and three jobs run the app unit tests in parallel,
+`make test-app-shard SHARD=container|gap-replay|rest`, each after `make resolve-packages` with retries; on Linux,
+`swift test` of the pure targets. The shards are named once in the Makefile and `rest` runs every suite the others do
+not, so a new suite needs no CI change; a new shard goes into the CI matrix too (the script tests compare them). There
+is no separate build step: each shard's test action builds the Debug app. The required `Build and test` check passes
+only when all of these jobs passed. No UI test, `gate-local`, device symbol check or probe runs in CI: `gate-local`
 measures live frame timing, which differs between runners. Smoothness and fling feel are checked by hand on a device.
 
 ## Pitfalls
