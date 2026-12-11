@@ -24,6 +24,9 @@ final class HomeTimelineModel {
   @ObservationIgnored private var visible = false
   /// The store reads of the run shown now; it also saves the reading position.
   @ObservationIgnored private var feed: HomeFeed?
+  /// The refresh marks of the latest run. Only tests read it: they wait until a request waits for its mark instead of
+  /// waiting for some time.
+  @ObservationIgnored private(set) var marks: HomeFeedMarks?
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
@@ -50,6 +53,7 @@ final class HomeTimelineModel {
     let (page, restore) = await firstPage(feed)
     guard !Task.isCancelled else { return }
     let marks = HomeFeedMarks(before: inputs.marksBefore)
+    self.marks = marks
     let source = Self.source(inputs, marks: marks)
     // The gaps the sync knows now show with the first page. A run cancelled while it waited for them shows nothing
     // (the next run shows its own).
@@ -186,6 +190,8 @@ final class HomeFeedMarks {
   /// The number of the last mark read: the feed lists the marks after `before`.
   private(set) var read: Int
   private var waiters: [(mark: Int, continuation: CheckedContinuation<Void, Never>)] = []
+  /// The requests waiting for their mark now.
+  var waitingCount: Int { waiters.count }
   /// The feed ended (the run was cancelled or the sync stopped): no mark comes any more.
   private var ended = false
 

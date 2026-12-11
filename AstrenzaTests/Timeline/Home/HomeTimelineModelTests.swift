@@ -22,6 +22,7 @@ final class RecordingStore: EventStore, Sendable {
   private let recorded = Mutex<[Read]>([])
   private let failing = Mutex(false)
   private let holding = Mutex<(@Sendable (Filter) -> Bool)?>(nil)
+  private let released = NSCondition()
 
   init(_ events: [Event]) {
     var store = InMemoryStore()
@@ -37,24 +38,31 @@ final class RecordingStore: EventStore, Sendable {
 
   func setFailing(_ fail: Bool) { failing.withLock { $0 = fail } }
 
-  /// While set, every read waits (off the main thread: the feed's reads), at most ten seconds.
+  /// While set, every read waits (off the main thread: the feed's reads) until it is unset. There is no deadline, so a
+  /// test that holds also unsets it in a `defer`.
   func setHolding(_ hold: Bool) {
     if hold {
       setHolding { _ in true }
     } else {
-      holding.withLock { $0 = nil }
+      setHolding(where: nil)
     }
   }
 
   /// While set, every read whose filter it matches waits.
-  func setHolding(where held: @escaping @Sendable (Filter) -> Bool) { holding.withLock { $0 = held } }
+  func setHolding(where held: (@Sendable (Filter) -> Bool)?) {
+    released.lock()
+    holding.withLock { $0 = held }
+    released.broadcast()
+    released.unlock()
+  }
 
   func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
 
   func events(matching filter: Filter) throws -> [Event] {
     recorded.withLock { $0.append(Read(filter: filter, onMain: Thread.isMainThread)) }
-    let deadline = ContinuousClock.now + .seconds(10)
-    while holding.withLock({ $0?(filter) ?? false }) && ContinuousClock.now < deadline { usleep(1_000) }
+    released.lock()
+    while holding.withLock({ $0?(filter) ?? false }) { released.wait() }
+    released.unlock()
     if failing.withLock({ $0 }) { throw CocoaError(.fileReadUnknown) }
     return base.withLock { $0.events(matching: filter) }
   }
@@ -159,7 +167,7 @@ struct HomeTimelineModelTests {
     source.refresh()
     #expect(source.isRefreshing)
     await eventually { await sync.heldRefreshCount == 1 }
-    try await Task.sleep(for: .milliseconds(50))
+    // The resume is held now, so nothing but a refresh that does not wait for it can end the spinning.
     #expect(source.isRefreshing, "the control stopped spinning while the resume ran")
     await sync.finishRefresh()
     await eventually { !source.isRefreshing }
@@ -225,9 +233,11 @@ struct HomeTimelineModelTests {
     await sync.store([newer])
     await eventually { source.materializer.post(newer.id) != nil }
     store.setHolding(true)
+    defer { store.setHolding(false) }
     await sync.store([older])
     await sync.finishRefresh()
-    try await Task.sleep(for: .milliseconds(100))
+    // The resume returned: the refresh now waits for its mark, behind the held batch, or it already ended.
+    await eventually { model.marks?.waitingCount == 1 || !source.isRefreshing }
     #expect(source.isRefreshing, "the refresh ended before its last batch reached the source")
     #expect(source.materializer.post(older.id) == nil)
     store.setHolding(false)
@@ -272,6 +282,7 @@ struct HomeTimelineModelTests {
     let bobsProfile: @Sendable (Filter) -> Bool = { $0.kinds == [0] && $0.authors?.contains(bobKey) == true }
     // The first run reads the context of bob's post (his profile) when it is cancelled.
     store.setHolding(where: bobsProfile)
+    defer { store.setHolding(false) }
     await sync.store([note(bob, 200)])
     await eventually { store.reads.contains { bobsProfile($0.filter) } }
     firstTask.cancel()
@@ -290,7 +301,8 @@ struct HomeTimelineModelTests {
     await sync.store([later])
     await eventually { store.reads.filter { bobsProfile($0.filter) }.count == 2 }
     await sync.finishRefresh()
-    try await Task.sleep(for: .milliseconds(100))
+    // The resume returned: the refresh now waits for its mark, behind the held batch, or it already ended.
+    await eventually { model.marks?.waitingCount == 1 || !source.isRefreshing }
     #expect(source.isRefreshing, "the refresh ended before its batch reached the source")
     store.setHolding(false)
     await eventually { !source.isRefreshing }
