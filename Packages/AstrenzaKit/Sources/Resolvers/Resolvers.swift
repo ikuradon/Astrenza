@@ -123,6 +123,18 @@ public actor Resolvers {
     guard !stopped else { return }
     if !results.isEmpty { continuation?.yield(results) }
     send(input)
+    for image in Self.picturesOfTappedPreviews(results, allowed: scheduler.allowed) { send(.tapped(image)) }
+  }
+
+  /// The pictures of read previews whose card the user tapped: the tap asked for the card with its picture, which waits
+  /// for a tap in mobile data mode too and has no button of its own.
+  static func picturesOfTappedPreviews(_ results: [ResolveResult], allowed: Set<ResolveJob>) -> [ResolveJob] {
+    results.compactMap { result in
+      guard case .preview(let url, let preview) = result, allowed.contains(.preview(url)),
+        let image = preview?.image
+      else { return nil }
+      return .image(image, .preview)
+    }
   }
 
   /// Runs one job: whether it succeeded, and what it brought.

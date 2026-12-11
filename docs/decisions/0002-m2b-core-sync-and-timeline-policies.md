@@ -666,11 +666,11 @@ the row reserved; a resolve changes content, never a height.
   title (two lines at most), the host and the picture cropped into its square. A page that names neither keeps the URL.
   Read pages are kept in memory for 1 hour (500 at most); a failure that may pass (network, timeout, 5xx, 429) is not
   kept.
-- **Mobile data mode (R7).** Media pictures and link previews do not load on their own: their box shows a load button
-  at the same size, and its tap starts the load first. Avatars and custom emoji count as part of the text and still
-  load: a name or a note without them reads wrong, and they are bounded. A row has one avatar and at most 20 different
-  emoji in its name and 20 in its text, and an avatar or emoji download is refused past 1 MiB (a media or preview
-  picture's past 8 MiB).
+- **Mobile data mode (R7).** Media pictures and link previews do not load on their own: their box shows a load button at
+  the same size, and its tap starts the load first (a link card's tap loads its picture too, once the page names one).
+  Avatars and custom emoji count as part of the text and still load: a name or a note without them reads wrong, and they
+  are bounded. A row has one avatar and at most 20 different emoji in its name and 20 in its text, and an avatar or
+  emoji download is refused past 1 MiB (a media or preview picture's past 8 MiB).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs

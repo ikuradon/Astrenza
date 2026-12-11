@@ -232,13 +232,13 @@ struct ResolversShellTests {
 
   static func environment(
     nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
+    previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
     lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] }
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: lookUp, nip05: nip05,
       images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.fetch($0, $1) },
-      previews: LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network }, memory: memory,
-      now: { .seconds(1000) })
+      previews: previews, memory: memory, now: { .seconds(1000) })
   }
 
   /// Collects results until `count` arrived.
@@ -260,6 +260,29 @@ struct ResolversShellTests {
       .window(visible: [.nip05(Self.author, address: Self.address), .image(Self.avatar, .avatar)], ahead: []))
     let results = await Self.collect(stream, count: 2)
     #expect(Set(results) == [.nip05(Self.author, Self.address, .verified), .image(Self.avatar, .avatar)])
+  }
+
+  /// In mobile data mode the picture of a link preview waits for a tap, and its card offers only one: the tap on the
+  /// card asks for the picture too.
+  @Test func aTappedPreviewInMobileDataModeLoadsItsPicture() async throws {
+    let page = "https://example.com/page"
+    let picture = "https://img.example.com/p.png"
+    let html = #"<meta property="og:title" content="T"><meta property="og:image" content="\#(picture)">"#
+    let previews = LinkPreviewLoader { _ throws(HTTPSLoadError) in
+      HTTPSResource(body: Data(html.utf8), mediaType: "text/html")
+    }
+    let downloads = FakeDownloads([picture: try png(width: 40, height: 40)])
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, previews: previews))
+    let stream = await resolvers.results()
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(.window(visible: [.preview(page)], ahead: []))
+    #expect(await resolvers.scheduler.running.isEmpty)
+    await resolvers.send(.tapped(.preview(page)))
+    let preview = LinkPreview(title: "T", image: picture)
+    #expect(await Self.collect(stream, count: 2) == [.preview(page, preview), .image(picture, .preview)])
+    // A preview read without a tap leaves its picture to the window.
+    #expect(Resolvers.picturesOfTappedPreviews([.preview(page, preview)], allowed: []).isEmpty)
   }
 
   @Test func aKnownVerdictIsNotAskedAgainWhileItHolds() async throws {

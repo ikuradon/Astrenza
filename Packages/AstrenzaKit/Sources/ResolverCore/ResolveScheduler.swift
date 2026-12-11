@@ -12,7 +12,8 @@ public enum ImageUse: Hashable, Sendable {
   /// A picture in one cell of a post's media grid of two to four (waits for a tap in mobile data mode). A cell is at
   /// most half the box's width, so its thumbnail is smaller than a single box's.
   case mediaCell
-  /// The picture of a link preview (waits for a tap in mobile data mode, with its preview).
+  /// The picture of a link preview (waits for a tap in mobile data mode: the tap on the card allows its preview, and the
+  /// resolver shell allows the picture when the read preview names one).
   case preview
 }
 
