@@ -223,14 +223,21 @@ extension CoverageSnapshot {
 
 /// Forwards the pool's output to the shell, which is created after the pool it owns.
 final class PoolOutputForwarder: RelayPoolOutput {
-  private let target = Mutex<(@Sendable ([PoolEvent]) async -> Void)?>(nil)
+  /// The closure sits in a struct, not bare in the mutex: a function value read through the mutex's `inout` comes back
+  /// wrapped in more reabstraction thunks on every read, so each batch would lengthen the chain until releasing the
+  /// forwarder overflowed the stack.
+  private struct Target {
+    let receive: @Sendable ([PoolEvent]) async -> Void
+  }
+
+  private let target = Mutex<Target?>(nil)
 
   func connect(_ receive: @escaping @Sendable ([PoolEvent]) async -> Void) {
-    target.withLock { $0 = receive }
+    target.withLock { $0 = Target(receive: receive) }
   }
 
   func receive(_ events: [PoolEvent]) async {
-    let receive = target.withLock { $0 }
-    await receive?(events)
+    let target = target.withLock { $0 }
+    await target?.receive(events)
   }
 }

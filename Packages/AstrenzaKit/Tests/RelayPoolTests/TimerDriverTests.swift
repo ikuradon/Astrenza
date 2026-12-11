@@ -2,6 +2,7 @@ import AstrenzaCore
 import Foundation
 import RelayPool
 import RelayPoolTestSupport
+import Synchronization
 import Testing
 
 /// Owns a hosted driver like the pool does and records the wake-ups the driver let through.
@@ -33,6 +34,16 @@ actor DriverOwner {
 struct TimerDriverTests {
   /// Decision 0002, M2b-3 shell line: a fired timer that was moved or cancelled meanwhile is dropped (for example a
   /// stale AUTH timeout). The manual host fires cancelled wake-ups too, as a late real sleeper would.
+  /// A forwarder that passed on many wake-ups is released like any other.
+  @Test func aWakeForwarderUsedManyTimesIsReleased() async {
+    let wakes = Mutex(0)
+    var forwarder: WakeForwarder<Int>? = WakeForwarder()
+    forwarder?.connect { _, _ in wakes.withLock { $0 += 1 } }
+    for key in 0..<100_000 { await forwarder?.wake(key, TimerToken(0)) }
+    forwarder = nil
+    #expect(wakes.withLock { $0 } == 100_000)
+  }
+
   @Test func movedAndCancelledWakeUpsAreDropped() async {
     let clock = ManualMonotonicClock()
     let host = ManualTimerHost(clock: clock)
