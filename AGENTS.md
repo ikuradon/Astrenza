@@ -215,9 +215,9 @@ The testing rule, verbatim:
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a
   NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage records only what pages that ended
   with EOSE showed and the store wrote (never after CLOSED or a timeout, never over a batch that failed to store or
-  over evicted events). A range cut short records the top it fetched and leaves the rest as a gap. After a resume page
-  that recorded nothing up to its upper end, nothing newer is paged for that relay until the next resume: coverage
-  there would make the next resume start above the hole and never fill it.
+  over evicted events). A range cut short records at most the top it fetched and leaves the rest as a gap. After a
+  resume page that recorded nothing up to its upper end, nothing newer is paged for that relay until the next resume:
+  coverage there would make the next resume start above the hole and never fill it.
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
   assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
 - **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.
