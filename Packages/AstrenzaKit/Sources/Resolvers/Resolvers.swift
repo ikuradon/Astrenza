@@ -1,0 +1,169 @@
+import AstrenzaCore
+import Foundation
+import HTTPFetch
+import NostrKit
+import ResolverCore
+import Sync
+
+/// What the resolvers keep across home timelines of the app's run (decision 0002, "Resolvers"), in memory only: NIP-05
+/// verdicts with their expiry (`NIP05Verdicts`), and read link pages for `previewFor`, at most `previewCapacity`.
+public actor ResolverMemory {
+  public static let previewFor: Interval = .hours(1)
+  public static let previewCapacity = 500
+
+  private var verdicts = NIP05Verdicts()
+  private var previews: [String: (preview: LinkPreview?, until: Instant)] = [:]
+
+  public init() {}
+
+  func verdict(_ key: NIP05Verdicts.Key, now: Instant) -> NIP05Verdict? { verdicts.verdict(key, now: now) }
+
+  func record(_ verdict: NIP05Verdict, for key: NIP05Verdicts.Key, now: Instant) {
+    verdicts.record(verdict, for: key, now: now)
+  }
+
+  func preview(_ url: String, now: Instant) -> LinkPreview?? {
+    guard let entry = previews[url], now < entry.until else { return nil }
+    return .some(entry.preview)
+  }
+
+  func record(_ preview: LinkPreview?, for url: String, now: Instant) {
+    previews[url] = (preview, now + Self.previewFor)
+    guard previews.count > Self.previewCapacity else { return }
+    previews = previews.filter { now < $0.value.until }
+    while previews.count > Self.previewCapacity {
+      guard let first = previews.min(by: { ($0.value.until, $0.key) < ($1.value.until, $1.key) }) else { break }
+      previews[first.key] = nil
+    }
+  }
+}
+
+/// The resolver shell of one home timeline (decision 0002, "Resolvers"; R1): it feeds `ResolveScheduler` the rows'
+/// needs, the list's motion and mobile data mode, runs the jobs the scheduler starts, and sends what they bring to the
+/// timeline (`results()`), which applies it once per display frame. Profiles are looked up through the sync and reach
+/// the timeline from the store; everything else is cached here (`ImageCache`, `ResolverMemory`).
+public actor Resolvers {
+  public struct Environment: Sendable {
+    /// The kind 0 lookup of the account's sync (`Sync.lookUpProfiles`): the authors it found.
+    public var lookUpProfiles: @Sendable ([PublicKey]) async -> Set<PublicKey>
+    public var nip05: any NIP05Resolving
+    public var images: ImageCache
+    public var previews: LinkPreviewLoader
+    public var memory: ResolverMemory
+    /// The monotonic clock (expiries, retries).
+    public var now: @Sendable () -> Instant
+
+    public init(
+      lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey>, nip05: any NIP05Resolving,
+      images: ImageCache, previews: LinkPreviewLoader, memory: ResolverMemory, now: @escaping @Sendable () -> Instant
+    ) {
+      self.lookUpProfiles = lookUpProfiles
+      self.nip05 = nip05
+      self.images = images
+      self.previews = previews
+      self.memory = memory
+      self.now = now
+    }
+  }
+
+  private let environment: Environment
+  public private(set) var scheduler: ResolveScheduler
+  private var continuation: AsyncStream<[ResolveResult]>.Continuation?
+  private var stopped = false
+  private var tasks: [Int: Task<Void, Never>] = [:]
+  private var nextTask = 0
+
+  public init(environment: Environment, config: ResolveScheduler.Config = ResolveScheduler.Config()) {
+    self.environment = environment
+    scheduler = ResolveScheduler(config: config)
+  }
+
+  /// What the jobs bring, as they bring it. One reader: a new call ends the stream before it.
+  public func results() -> AsyncStream<[ResolveResult]> {
+    continuation?.finish()
+    let (stream, continuation) = AsyncStream.makeStream(of: [ResolveResult].self)
+    self.continuation = continuation
+    if stopped { continuation.finish() }
+    return stream
+  }
+
+  public func send(_ input: ResolveScheduler.Input) {
+    guard !stopped else { return }
+    run(scheduler.handle(input, now: environment.now()))
+  }
+
+  /// Ends every job and the results; nothing starts after it.
+  public func stop() {
+    stopped = true
+    for task in tasks.values { task.cancel() }
+    tasks = [:]
+    continuation?.finish()
+  }
+
+  private func run(_ commands: [ResolveScheduler.Command]) {
+    for command in commands {
+      nextTask += 1
+      let number = nextTask
+      let environment = environment
+      tasks[number] = Task {
+        switch command {
+        case .start(let job):
+          let (succeeded, results) = await Self.perform(job, environment)
+          await self.ended(number, results, .finished(job, succeeded: succeeded))
+        case .lookUpProfiles(let authors):
+          let found = await environment.lookUpProfiles(authors)
+          await self.ended(number, [], .profilesFinished(authors, found: found))
+        }
+      }
+    }
+  }
+
+  private func ended(_ task: Int, _ results: [ResolveResult], _ input: ResolveScheduler.Input) {
+    tasks[task] = nil
+    guard !stopped else { return }
+    if !results.isEmpty { continuation?.yield(results) }
+    send(input)
+  }
+
+  /// Runs one job: whether it succeeded, and what it brought.
+  static func perform(_ job: ResolveJob, _ environment: Environment) async -> (Bool, [ResolveResult]) {
+    switch job {
+    case .profile:
+      // Profiles go out in batches (`lookUpProfiles`), never one by one.
+      return (false, [])
+    case .nip05(let author, let address):
+      let key = NIP05Verdicts.Key(author: author, address: address)
+      if let known = await environment.memory.verdict(key, now: environment.now()) {
+        return (true, [.nip05(author, address, known)])
+      }
+      let result: Result<NIP05Resolution, NIP05LookupError>
+      do {
+        result = .success(try await environment.nip05.resolve(address))
+      } catch {
+        result = .failure(error)
+      }
+      guard let verdict = NIP05Check.verdict(for: author, result) else { return (false, []) }
+      await environment.memory.record(verdict, for: key, now: environment.now())
+      return (true, [.nip05(author, address, verdict)])
+    case .image(let url, let use):
+      guard await environment.images.load(url, use) else { return (false, []) }
+      return (true, [.image(url, use)])
+    case .preview(let url):
+      return await preview(url, environment)
+    }
+  }
+
+  /// A link page's preview: from memory while it holds, else read.
+  private static func preview(_ url: String, _ environment: Environment) async -> (Bool, [ResolveResult]) {
+    if let known = await environment.memory.preview(url, now: environment.now()) {
+      return (true, [.preview(url, known)])
+    }
+    switch await environment.previews.preview(url) {
+    case .read(let preview):
+      await environment.memory.record(preview, for: url, now: environment.now())
+      return (true, [.preview(url, preview)])
+    case .failed:
+      return (false, [])
+    }
+  }
+}

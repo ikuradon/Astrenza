@@ -1,0 +1,274 @@
+import AstrenzaCore
+import CoreGraphics
+import Foundation
+import HTTPFetch
+import ImageIO
+import NostrKit
+import NostrTestSupport
+import ResolverCore
+import Sync
+import Synchronization
+import Testing
+import UniformTypeIdentifiers
+
+@testable import Resolvers
+
+/// A PNG of `width` x `height` pixels made here (no network).
+func png(width: Int, height: Int) throws -> Data {
+  let context = try #require(
+    CGContext(
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+  context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1))
+  context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+  let image = try #require(context.makeImage())
+  let data = NSMutableData()
+  let destination = try #require(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+  CGImageDestinationAddImage(destination, image, nil)
+  #expect(CGImageDestinationFinalize(destination))
+  return data as Data
+}
+
+/// Serves bytes by URL and counts the downloads.
+final class FakeDownloads: Sendable {
+  private let state = Mutex<(bodies: [String: Data], asked: [String])>(([:], []))
+
+  init(_ bodies: [String: Data] = [:]) {
+    state.withLock { $0.bodies = bodies }
+  }
+
+  var asked: [String] { state.withLock { $0.asked } }
+
+  func fetch(_ url: URL) -> Data? {
+    state.withLock {
+      $0.asked.append(url.absoluteString)
+      return $0.bodies[url.absoluteString]
+    }
+  }
+}
+
+func scratchDirectory() -> URL {
+  FileManager.default.temporaryDirectory.appending(
+    path: "resolver-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct ImageCacheTests {
+  static let sizes: [ImageUse: Int] = [.avatar: 20, .media: 100, .emoji: 10, .preview: 30]
+  static let avatar = "https://img.example.com/a.png"
+
+  @Test func aPictureIsDownloadedOnceThenServedFromMemoryAtItsUsesSize() async throws {
+    let downloads = FakeDownloads([Self.avatar: try png(width: 200, height: 100)])
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
+    #expect(cache.image(Self.avatar, .avatar) == nil)
+    #expect(await cache.load(Self.avatar, .avatar))
+    #expect(await cache.load(Self.avatar, .avatar))
+    #expect(downloads.asked == [Self.avatar])
+    let image = try #require(cache.image(Self.avatar, .avatar))
+    #expect(image.pixelWidth == 20 && image.pixelHeight == 10)
+    // Keyed by what it draws: the same URL as media is another thumbnail.
+    #expect(cache.image(Self.avatar, .media) == nil)
+  }
+
+  @Test func theDiskServesANewCacheWithoutADownload() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let downloads = FakeDownloads([Self.avatar: try png(width: 40, height: 40)])
+    let first = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0) }
+    #expect(await first.load(Self.avatar, .avatar))
+    let second = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0) }
+    #expect(await second.load(Self.avatar, .media))
+    #expect(downloads.asked == [Self.avatar])
+  }
+
+  @Test func bytesThatAreNotAPictureAreNeitherKeptNorWritten() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let downloads = FakeDownloads([Self.avatar: Data("<html>".utf8)])
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0) }
+    #expect(await !cache.load(Self.avatar, .avatar))
+    let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    #expect(files.isEmpty)
+  }
+
+  @Test func aURLTheLoaderWouldRefuseIsNeverAsked() async throws {
+    let downloads = FakeDownloads()
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
+    for url in ["http://img.example.com/a.png", "https://127.0.0.1/a.png", "https://localhost/a.png", "not a url"] {
+      #expect(await !cache.load(url, .avatar), "\(url)")
+    }
+    #expect(downloads.asked.isEmpty)
+  }
+
+  @Test func memoryIsBoundedLeastRecentlyUsedFirst() {
+    var lru = CostLRU<String, Int>(capacity: 10)
+    lru.insert(1, for: "a", cost: 4)
+    lru.insert(2, for: "b", cost: 4)
+    _ = lru.value(for: "a")
+    lru.insert(3, for: "c", cost: 4)
+    #expect(lru.value(for: "b") == nil)
+    #expect(lru.value(for: "a") == 1 && lru.value(for: "c") == 3)
+    #expect(lru.totalCost == 8)
+  }
+
+  @Test func theDiskIsTrimmedOldestUsedFirst() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let disk = ImageDiskCache(directory: directory, capacity: 1000)
+    await disk.store(Data(count: 400), for: "https://img.example.com/1")
+    await disk.store(Data(count: 400), for: "https://img.example.com/2")
+    // Used later than the first (file dates have a coarse resolution, so set them).
+    let manager = FileManager.default
+    try manager.setAttributes(
+      [.modificationDate: Date(timeIntervalSince1970: 1)],
+      ofItemAtPath: directory.appending(path: ImageDiskCache.fileName("https://img.example.com/1")).path)
+    await disk.store(Data(count: 400), for: "https://img.example.com/3")
+    #expect(await disk.data(for: "https://img.example.com/1") == nil)
+    #expect(await disk.data(for: "https://img.example.com/3")?.count == 400)
+  }
+}
+
+struct LinkPreviewLoaderTests {
+  static let page = "https://example.com/page"
+
+  static func loader(_ answer: Result<HTTPSResource, HTTPSLoadError>) -> LinkPreviewLoader {
+    LinkPreviewLoader { _ throws(HTTPSLoadError) in try answer.get() }
+  }
+
+  @Test func anHTMLPageGivesItsOpenGraphPreview() async {
+    let html = #"<head><meta property="og:title" content="Title"><meta property="og:image" content="/i.png"></head>"#
+    let loader = Self.loader(.success(HTTPSResource(body: Data(html.utf8), mediaType: "text/html")))
+    #expect(
+      await loader.preview(Self.page) == .read(LinkPreview(title: "Title", image: "https://example.com/i.png")))
+  }
+
+  @Test func whatIsNotHTMLHasNoPreview() async {
+    let loader = Self.loader(.success(HTTPSResource(body: Data("<title>x</title>".utf8), mediaType: "image/png")))
+    #expect(await loader.preview(Self.page) == .read(nil))
+    #expect(await Self.loader(.failure(.network)).preview("http://example.com/page") == .read(nil))
+  }
+
+  @Test func onlyAMissingAnswerIsAskedAgain() async {
+    for error in [HTTPSLoadError.network, .timedOut, .status(503), .status(429)] {
+      #expect(await Self.loader(.failure(error)).preview(Self.page) == .failed, "\(error)")
+    }
+    for error in [HTTPSLoadError.redirectRefused, .notAPublicHost, .status(404), .tooLarge, .notHTTPS] {
+      #expect(await Self.loader(.failure(error)).preview(Self.page) == .read(nil), "\(error)")
+    }
+  }
+}
+
+struct NIP05CheckTests {
+  static let author = TestSigner(label: "nip05-check-author").publicKey
+  static let other = TestSigner(label: "nip05-check-other").publicKey
+  static let address = NIP05Address.valid("alice@example.com")
+
+  @Test func onlyADocumentNamingTheAuthorVerifies() {
+    let named = NIP05Resolution(address: Self.address, publicKey: Self.author, relays: [])
+    let otherKey = NIP05Resolution(address: Self.address, publicKey: Self.other, relays: [])
+    #expect(NIP05Check.verdict(for: Self.author, .success(named)) == .verified)
+    #expect(NIP05Check.verdict(for: Self.author, .success(otherKey)) == .notVerified)
+    for error in [NIP05LookupError.nameNotFound, .redirectRefused, .notAPublicHost, .status(404), .invalidDocument("")]
+    {
+      #expect(NIP05Check.verdict(for: Self.author, .failure(error)) == .notVerified, "\(error)")
+    }
+    for error in [NIP05LookupError.network, .timedOut, .status(500)] {
+      #expect(NIP05Check.verdict(for: Self.author, .failure(error)) == nil, "\(error)")
+    }
+  }
+}
+
+/// Answers NIP-05 lookups from a table and counts them.
+final class TableNIP05: NIP05Resolving, Sendable {
+  private let table: [NIP05Address: PublicKey]
+  private let count = Mutex(0)
+
+  init(_ table: [NIP05Address: PublicKey]) {
+    self.table = table
+  }
+
+  var lookups: Int { count.withLock { $0 } }
+
+  func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
+    count.withLock { $0 += 1 }
+    guard let key = table[address] else { throw .nameNotFound }
+    return NIP05Resolution(address: address, publicKey: key, relays: [])
+  }
+}
+
+@Suite(.timeLimit(.minutes(1)))
+struct ResolversShellTests {
+  static let author = TestSigner(label: "resolvers-author").publicKey
+  static let address = NIP05Address.valid("alice@example.com")
+  static let avatar = "https://img.example.com/a.png"
+
+  static func environment(
+    nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
+    lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] }
+  ) -> Resolvers.Environment {
+    Resolvers.Environment(
+      lookUpProfiles: lookUp, nip05: nip05,
+      images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.fetch($0) },
+      previews: LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network }, memory: memory,
+      now: { .seconds(1000) })
+  }
+
+  /// Collects results until `count` arrived.
+  static func collect(_ stream: AsyncStream<[ResolveResult]>, count: Int) async -> [ResolveResult] {
+    var all: [ResolveResult] = []
+    for await batch in stream {
+      all += batch
+      if all.count >= count { break }
+    }
+    return all
+  }
+
+  @Test func theJobsOfAWindowBringTheirResults() async throws {
+    let nip05 = TableNIP05([Self.address: Self.author])
+    let downloads = FakeDownloads([Self.avatar: try png(width: 40, height: 40)])
+    let resolvers = Resolvers(environment: Self.environment(nip05: nip05, downloads: downloads))
+    let stream = await resolvers.results()
+    await resolvers.send(
+      .window(visible: [.nip05(Self.author, address: Self.address), .image(Self.avatar, .avatar)], ahead: []))
+    let results = await Self.collect(stream, count: 2)
+    #expect(Set(results) == [.nip05(Self.author, Self.address, .verified), .image(Self.avatar, .avatar)])
+  }
+
+  @Test func aKnownVerdictIsNotAskedAgainWhileItHolds() async throws {
+    let nip05 = TableNIP05([Self.address: Self.author])
+    let memory = ResolverMemory()
+    for _ in 0..<2 {
+      let resolvers = Resolvers(environment: Self.environment(nip05: nip05, downloads: FakeDownloads(), memory: memory))
+      let stream = await resolvers.results()
+      await resolvers.send(.window(visible: [.nip05(Self.author, address: Self.address)], ahead: []))
+      #expect(await Self.collect(stream, count: 1) == [.nip05(Self.author, Self.address, .verified)])
+    }
+    #expect(nip05.lookups == 1)
+  }
+
+  @Test func profilesAreLookedUpInBatchesThroughTheSync() async throws {
+    let asked = Mutex<[[PublicKey]]>([])
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: FakeDownloads()) { authors in
+        asked.withLock { $0.append(authors) }
+        return Set(authors)
+      })
+    await resolvers.send(.window(visible: [.profile(Self.author)], ahead: []))
+    for _ in 0..<1000 where await !(resolvers.scheduler.profileBatches.isEmpty && !asked.withLock({ $0.isEmpty })) {
+      await Task.yield()
+    }
+    #expect(asked.withLock { $0 } == [[Self.author]])
+    #expect(await resolvers.scheduler.profileBatches.isEmpty)
+  }
+
+  @Test func nothingIsSentAfterStop() async throws {
+    let resolvers = Resolvers(environment: Self.environment(nip05: TableNIP05([:]), downloads: FakeDownloads()))
+    let stream = await resolvers.results()
+    await resolvers.stop()
+    await resolvers.send(.window(visible: [.image(Self.avatar, .avatar)], ahead: []))
+    var batches = 0
+    for await _ in stream { batches += 1 }
+    #expect(batches == 0)
+    #expect(await resolvers.scheduler.running.isEmpty)
+  }
+}

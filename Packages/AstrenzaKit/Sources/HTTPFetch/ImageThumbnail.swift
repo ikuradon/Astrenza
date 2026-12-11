@@ -6,6 +6,10 @@ import ImageIO
 public struct DecodedImage: @unchecked Sendable {
   public let cgImage: CGImage
 
+  public init(cgImage: CGImage) {
+    self.cgImage = cgImage
+  }
+
   public var pixelWidth: Int { cgImage.width }
   public var pixelHeight: Int { cgImage.height }
 }

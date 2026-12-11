@@ -108,12 +108,18 @@ public struct ProfileMetadata: Hashable, Sendable {
   public var displayName: String?
   /// The avatar URL as written (not fetched or validated here).
   public var picture: String?
+  /// The profile's header image URL as written (not fetched or validated here).
+  public var banner: String?
   public var nip05: String?
 
-  public init(name: String? = nil, displayName: String? = nil, picture: String? = nil, nip05: String? = nil) {
+  public init(
+    name: String? = nil, displayName: String? = nil, picture: String? = nil, banner: String? = nil,
+    nip05: String? = nil
+  ) {
     self.name = name
     self.displayName = displayName
     self.picture = picture
+    self.banner = banner
     self.nip05 = nip05
   }
 
@@ -129,6 +135,7 @@ public struct ProfileMetadata: Hashable, Sendable {
       case "name": name = text
       case "display_name": displayName = text
       case "picture": picture = text
+      case "banner": banner = text
       case "nip05": nip05 = text
       default: continue
       }

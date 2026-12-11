@@ -1,0 +1,142 @@
+import NostrKit
+import NostrTestSupport
+import ResolverCore
+import Testing
+
+@testable import HomeTimeline
+
+private let alice = TestSigner(label: "resolved-alice")
+private let bob = TestSigner(label: "resolved-bob")
+private let avatar = "https://example.com/alice.png"
+private let blob = "https://example.com/blob.png"
+private let page = "https://example.com/page"
+
+private func profile(_ signer: TestSigner, _ second: Int64, nip05: String, tags: [NostrKit.Tag] = []) -> Event {
+  signer.sign(
+    createdAt: second, kind: 0, tags: tags,
+    content:
+      #"{"display_name":"Alice :blob:","picture":"\#(avatar)","banner":"https://example.com/b.png","nip05":"\#(nip05)"}"#
+  )
+}
+
+private func note(_ signer: TestSigner, _ second: Int64, _ content: String, tags: [NostrKit.Tag] = []) -> Event {
+  signer.sign(createdAt: second, kind: 1, tags: tags, content: content)
+}
+
+private let alicesAddress = NIP05Address.valid("alice@example.com")
+
+struct HomeEmojiTextTests {
+  @Test func shortcodesTheEventNamesBecomeEmojiRuns() {
+    let runs = HomeEmojiText.runs(
+      "hi :blob: and :blob::wave: :unknown: 10:30 :", emoji: ["blob": blob, "wave": avatar])
+    #expect(
+      runs == [
+        .text("hi "), .emoji(shortcode: "blob", url: blob), .text(" and "), .emoji(shortcode: "blob", url: blob),
+        .emoji(shortcode: "wave", url: avatar), .text(" :unknown: 10:30 :"),
+      ])
+  }
+
+  @Test func withoutEmojiTheTextIsOneRun() {
+    #expect(HomeEmojiText.runs(":blob:", emoji: [:]) == [.text(":blob:")])
+    #expect(HomeEmojiText.runs("", emoji: ["blob": blob]).isEmpty)
+  }
+
+  @Test func usedListsEachEmojiOnceInOrder() {
+    let used = HomeEmojiText.used(in: ":b: :a: :b:", emoji: ["a": "https://example.com/a", "b": blob])
+    #expect(used.map(\.shortcode) == ["b", "a"])
+  }
+}
+
+struct HomeResolvedTests {
+  @Test func aProfileCarriesItsAddressEmojiAndBanner() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    _ = home.start(
+      [note(alice, 100, "hello")],
+      context: [profile(alice, 50, nip05: "Alice@Example.com", tags: [["emoji", "blob", blob]])], cut: false)
+    let shown = try #require(home.profile(alice.publicKey))
+    #expect(shown.name == "Alice :blob:")
+    #expect(shown.nip05 == alicesAddress)
+    #expect(shown.emoji == ["blob": blob])
+    #expect(shown.banner == "https://example.com/b.png")
+  }
+
+  @Test func aVerdictReachesThePostsOfItsAddressAndLaterOnes() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
+    let first = note(alice, 100, "one")
+    let other = note(bob, 110, "bob")
+    _ = home.start([first, other], context: [profile(alice, 50, nip05: "alice@example.com")], cut: false)
+    let changed = home.apply([.nip05(alice.publicKey, alicesAddress, .verified)])
+    #expect(changed == [first.id])
+    #expect(home.post(first.id)?.resolved.nip05 == .verified)
+    let later = note(alice, 200, "two")
+    _ = home.ingest([later])
+    #expect(home.post(later.id)?.resolved.nip05 == .verified)
+    // The same verdict again changes nothing.
+    #expect(home.apply([.nip05(alice.publicKey, alicesAddress, .verified)]).isEmpty)
+  }
+
+  @Test func aNewAddressDropsTheVerdictOfTheOldOne() {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let post = note(alice, 100, "one")
+    _ = home.start([post], context: [profile(alice, 50, nip05: "alice@example.com")], cut: false)
+    _ = home.apply([.nip05(alice.publicKey, alicesAddress, .verified)])
+    let update = home.ingest([profile(alice, 60, nip05: "alice@other.example.com")])
+    #expect(update.resolved == [post.id])
+    #expect(home.post(post.id)?.resolved.nip05 == nil)
+    // A verdict for the old address no longer applies.
+    #expect(home.apply([.nip05(alice.publicKey, alicesAddress, .verified)]).isEmpty)
+  }
+
+  @Test func aReadPageReachesEveryPostLinkingItAndLaterOnes() {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let first = note(alice, 100, "see \(page)")
+    _ = home.start([first], cut: false)
+    let preview = LinkPreview(title: "A page", image: blob)
+    #expect(home.apply([.preview(page, preview)]) == [first.id])
+    #expect(home.post(first.id)?.resolved.linkRead == true)
+    #expect(home.post(first.id)?.resolved.linkPreview == preview)
+    let later = note(alice, 200, "again \(page)")
+    _ = home.ingest([later])
+    #expect(home.post(later.id)?.resolved.linkPreview == preview)
+  }
+
+  @Test func aReadyPictureRedrawsEveryPostThatDrawsItEachTime() {
+    var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
+    let withEmoji = note(bob, 120, "hi :blob:", tags: [["emoji", "blob", blob]])
+    let alicePost = note(alice, 100, "one")
+    _ = home.start(
+      [alicePost, withEmoji, note(bob, 90, "plain")], context: [profile(alice, 50, nip05: "a@example.com")], cut: false)
+    #expect(home.apply([.image(avatar, .avatar)]) == [alicePost.id])
+    #expect(home.apply([.image(blob, .emoji)]) == [withEmoji.id])
+    // Loaded again after an eviction: drawn again.
+    #expect(home.apply([.image(blob, .emoji)]) == [withEmoji.id])
+    #expect(home.post(withEmoji.id)?.resolved.picturesReady == 2)
+  }
+
+  @Test func theJobsOfARowFollowWhatItStillLacks() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let media = "https://example.com/photo.jpg"
+    let post = note(alice, 100, "look :blob: \(media) \(page)", tags: [["emoji", "blob", blob]])
+    _ = home.start([post], cut: false)
+    let all: (String) -> Bool = { _ in true }
+    let none: (String, ImageUse) -> Bool = { _, _ in false }
+    var shown = try #require(home.post(post.id))
+    #expect(
+      shown.resolveJobs(ready: none, loadable: all) == [
+        .profile(alice.publicKey), .image(blob, .emoji), .image(media, .media), .preview(page),
+      ])
+    _ = home.ingest([profile(alice, 50, nip05: "alice@example.com", tags: [["emoji", "blob", blob]])])
+    _ = home.apply([.preview(page, LinkPreview(title: "t", image: "https://example.com/og.png"))])
+    shown = try #require(home.post(post.id))
+    #expect(
+      shown.resolveJobs(ready: none, loadable: all) == [
+        .nip05(alice.publicKey, address: alicesAddress), .image(avatar, .avatar), .image(blob, .emoji),
+        .image(blob, .emoji), .image(media, .media), .image("https://example.com/og.png", .preview),
+      ])
+    let ready: (String, ImageUse) -> Bool = { url, _ in url != media }
+    _ = home.apply([.nip05(alice.publicKey, alicesAddress, .notVerified)])
+    shown = try #require(home.post(post.id))
+    #expect(shown.resolveJobs(ready: ready, loadable: all) == [.image(media, .media)])
+    #expect(shown.resolveJobs(ready: none, loadable: { $0 != media }).contains(.image(media, .media)) == false)
+  }
+}

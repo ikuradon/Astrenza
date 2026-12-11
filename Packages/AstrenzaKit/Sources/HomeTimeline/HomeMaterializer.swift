@@ -1,4 +1,5 @@
 import NostrKit
+import ResolverCore
 
 /// A row of the materialized home timeline.
 public enum HomeRow: Hashable, Sendable {
@@ -68,7 +69,11 @@ public struct HomeMaterializer: Sendable {
     /// be shown).
     public var boundsFollowDeletions = false
   #endif
-  private var posts: [EventID: HomePost] = [:]
+  var posts: [EventID: HomePost] = [:]
+  /// Resolver results kept for posts accepted later (`HomeResolved.swift`): the last badge verdict per author with its
+  /// address, and every link page read.
+  var nip05Verdicts: [PublicKey: (address: NIP05Address, verdict: NIP05Verdict)] = [:]
+  var previews: [String: LinkPreview?] = [:]
   /// Authors of stored deletion requests, by the id they name.
   private var deletions: [EventID: Set<PublicKey>] = [:]
   private var removed: Set<EventID> = []
@@ -185,6 +190,7 @@ public struct HomeMaterializer: Sendable {
       kind = \.appended
     }
     post.profile = profiles[post.author]?.profile
+    post = withKnownResults(post)
     if case .repost(let target?, let targetAuthor, _) = post.body {
       if let note = targets[target] {
         post.body = .repost(target: target, targetAuthor: targetAuthor, note: withProfile(note))
@@ -249,11 +255,13 @@ public struct HomeMaterializer: Sendable {
     let key = HomeOrder(createdAt: event.createdAt, id: event.id)
     if let known = profiles[event.pubkey], !(key < known.order) { return }
     guard let metadata = ProfileMetadata(event: event) else { return }
-    let profile = HomeProfile(metadata)
+    let profile = HomeProfile(metadata, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
     profiles[event.pubkey] = (key, profile)
     for (id, post) in posts where !removed.contains(id) {
       if post.author == event.pubkey {
-        posts[id]?.profile = profile
+        var updated = post
+        updated.profile = profile
+        posts[id] = withKnownResults(updated)
         resolved.insert(id)
       }
       if case .repost(let target, let targetAuthor, var note?) = post.body, note.author == event.pubkey {

@@ -1,0 +1,293 @@
+/// What a link card shows once its page was read (decision 0002, "Resolvers"): the Open Graph title and image, nothing
+/// else. Neither changes the card's size: the title is clamped to the card's lines, the image cropped into its square.
+public struct LinkPreview: Hashable, Sendable {
+  /// `og:title`, else the page's `<title>`; whitespace collapsed, at most `maximumTitleLength` characters.
+  public let title: String?
+  /// `og:image` as an absolute HTTPS URL; any other form is left out (the loader would refuse it).
+  public let image: String?
+
+  public static let maximumTitleLength = 300
+
+  public init(title: String?, image: String?) {
+    self.title = title
+    self.image = image
+  }
+
+  public var isEmpty: Bool { title == nil && image == nil }
+}
+
+/// Reads the Open Graph tags of an HTML page (decision 0002, "Resolvers"): a byte scanner over the head, no script,
+/// no DOM, no rendering. It stops at `</head>` or `<body>`, skips comments, scripts and styles, and reads `<meta>`
+/// tags whose `property` or `name` is `og:title`, `og:image` or `og:image:secure_url`, and the `<title>` element.
+/// Values are decoded as UTF-8 (invalid bytes replaced) with the common character references.
+public enum OpenGraph {
+  /// The preview of a page at `pageURL` (to resolve a root-relative or scheme-relative image); `nil` when the page
+  /// names neither a title nor a usable image.
+  public static func preview(html bytes: [UInt8], pageURL: String) -> LinkPreview? {
+    var scanner = HTMLHeadScanner(bytes)
+    var ogTitle: String?
+    var title: String?
+    var images: [String] = []
+    while let tag = scanner.nextTag() {
+      switch tag {
+      case .meta(let attributes):
+        let key = (attributes["property"] ?? attributes["name"])?.lowercased()
+        guard let key, let content = attributes["content"] else { continue }
+        switch key {
+        case "og:title" where ogTitle == nil: ogTitle = content
+        case "og:image", "og:image:secure_url", "og:image:url": images.append(content)
+        default: break
+        }
+      case .title(let text):
+        if title == nil { title = text }
+      }
+    }
+    let shownTitle = (ogTitle.flatMap(cleanTitle) ?? title.flatMap(cleanTitle))
+    let image = images.lazy.compactMap { absoluteHTTPS($0.trimmingASCIIWhitespace(), pageURL: pageURL) }.first
+    let preview = LinkPreview(title: shownTitle, image: image)
+    return preview.isEmpty ? nil : preview
+  }
+
+  static func cleanTitle(_ text: String) -> String? {
+    let words = text.split(whereSeparator: { $0.isWhitespace })
+    guard !words.isEmpty else { return nil }
+    let joined = words.joined(separator: " ")
+    guard joined.count > LinkPreview.maximumTitleLength else { return joined }
+    return String(joined.prefix(LinkPreview.maximumTitleLength))
+  }
+
+  /// `url` as an absolute HTTPS URL: as written, or scheme-relative (`//host/path`) or root-relative (`/path`) against
+  /// the page's HTTPS origin.
+  static func absoluteHTTPS(_ url: String, pageURL: String) -> String? {
+    guard !url.isEmpty, !url.contains(where: { $0.isWhitespace }) else { return nil }
+    if url.lowercased().hasPrefix("https://") { return url }
+    guard pageURL.lowercased().hasPrefix("https://") else { return nil }
+    if url.hasPrefix("//") { return "https:" + url }
+    guard url.hasPrefix("/") else { return nil }
+    let rest = pageURL.dropFirst("https://".count)
+    let host = rest.prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+    guard !host.isEmpty else { return nil }
+    return "https://" + host + url
+  }
+}
+
+/// The tags of an HTML head that a preview reads.
+enum HTMLHeadTag: Equatable {
+  /// A `<meta>` tag's attributes, names lower-cased, values decoded.
+  case meta([String: String])
+  /// The text of a `<title>` element, decoded.
+  case title(String)
+}
+
+/// Walks the tags of an HTML document's head in order. Ends at `</head>`, `<body>` or the end of the bytes.
+struct HTMLHeadScanner {
+  private let bytes: [UInt8]
+  private var index = 0
+  private var ended = false
+
+  init(_ bytes: [UInt8]) {
+    self.bytes = bytes
+  }
+
+  mutating func nextTag() -> HTMLHeadTag? {
+    while !ended, let open = find(UInt8(ascii: "<"), from: index) {
+      index = open + 1
+      if starts(with: "!--", at: index) {
+        index = find("-->", from: index + 3).map { $0 + 3 } ?? bytes.count
+        continue
+      }
+      let name = tagName(at: index)
+      // A tag or element the bytes cut short (a capped load) is left out.
+      switch name {
+      case "meta":
+        guard let (attributes, end) = self.attributes(from: index + name.utf8.count) else { break }
+        index = end
+        return .meta(attributes)
+      case "title":
+        guard let (_, start) = attributes(from: index + name.utf8.count),
+          let end = findIgnoringCase("</title", from: start)
+        else { break }
+        index = end
+        return .title(HTMLText.decode(bytes[start..<end]))
+      case "script", "style":
+        // Nothing after a script or style that does not end is read: it may hold markup-like text.
+        guard let (_, start) = attributes(from: index + name.utf8.count),
+          let end = findIgnoringCase("</" + name, from: start)
+        else {
+          ended = true
+          break
+        }
+        index = end
+      case "/head", "body":
+        ended = true
+      default:
+        break
+      }
+    }
+    ended = true
+    return nil
+  }
+
+  /// The tag name at `start`, lower-cased (with a leading `/` for an end tag).
+  private func tagName(at start: Int) -> String {
+    var end = start
+    if end < bytes.count, bytes[end] == UInt8(ascii: "/") { end += 1 }
+    while end < bytes.count, Self.isNameByte(bytes[end]) { end += 1 }
+    return HTMLText.utf8(bytes[start..<end]).lowercased()
+  }
+
+  /// The attributes from `start` to the tag's `>`, and the index after it; `nil` when the tag does not end.
+  private func attributes(from start: Int) -> ([String: String], Int)? {
+    var attributes: [String: String] = [:]
+    var position = start
+    while position < bytes.count {
+      let byte = bytes[position]
+      if byte == UInt8(ascii: ">") { return (attributes, position + 1) }
+      guard Self.isNameByte(byte) else {
+        position += 1
+        continue
+      }
+      let nameStart = position
+      while position < bytes.count, Self.isNameByte(bytes[position]) { position += 1 }
+      let name = HTMLText.utf8(bytes[nameStart..<position]).lowercased()
+      position = skipSpaces(position)
+      guard position < bytes.count, bytes[position] == UInt8(ascii: "=") else {
+        if attributes[name] == nil { attributes[name] = "" }
+        continue
+      }
+      guard let (value, end) = attributeValue(at: skipSpaces(position + 1)) else { return nil }
+      position = end
+      if attributes[name] == nil { attributes[name] = HTMLText.decode(value) }
+    }
+    return nil
+  }
+
+  /// A quoted or bare attribute value at `start`, and the index after it; `nil` when a quote does not end.
+  private func attributeValue(at start: Int) -> (ArraySlice<UInt8>, Int)? {
+    guard start < bytes.count else { return nil }
+    let quote = bytes[start]
+    if quote == UInt8(ascii: "\"") || quote == UInt8(ascii: "'") {
+      guard let end = find(quote, from: start + 1) else { return nil }
+      return (bytes[(start + 1)..<end], end + 1)
+    }
+    var end = start
+    while end < bytes.count, !Self.isSpace(bytes[end]), bytes[end] != UInt8(ascii: ">") { end += 1 }
+    return (bytes[start..<end], end)
+  }
+
+  private func skipSpaces(_ start: Int) -> Int {
+    var position = start
+    while position < bytes.count, Self.isSpace(bytes[position]) { position += 1 }
+    return position
+  }
+
+  private func find(_ byte: UInt8, from start: Int) -> Int? {
+    guard start < bytes.count else { return nil }
+    return bytes[start...].firstIndex(of: byte)
+  }
+
+  private func find(_ text: String, from start: Int) -> Int? {
+    let needle = Array(text.utf8)
+    var position = start
+    while position + needle.count <= bytes.count {
+      if bytes[position..<(position + needle.count)].elementsEqual(needle) { return position }
+      position += 1
+    }
+    return nil
+  }
+
+  private func findIgnoringCase(_ text: String, from start: Int) -> Int? {
+    let needle = Array(text.utf8)
+    var position = start
+    while position + needle.count <= bytes.count {
+      if zip(bytes[position..<(position + needle.count)], needle).allSatisfy({ Self.lowered($0) == $1 }) {
+        return position
+      }
+      position += 1
+    }
+    return nil
+  }
+
+  private func starts(with text: String, at start: Int) -> Bool {
+    let needle = Array(text.utf8)
+    return start + needle.count <= bytes.count && bytes[start..<(start + needle.count)].elementsEqual(needle)
+  }
+
+  private static func lowered(_ byte: UInt8) -> UInt8 {
+    (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte) ? byte + 32 : byte
+  }
+
+  private static func isSpace(_ byte: UInt8) -> Bool {
+    byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0C || byte == 0x0D
+  }
+
+  private static func isNameByte(_ byte: UInt8) -> Bool {
+    !isSpace(byte) && byte != UInt8(ascii: ">") && byte != UInt8(ascii: "=") && byte != UInt8(ascii: "/")
+      && byte != UInt8(ascii: "\"") && byte != UInt8(ascii: "'") && byte != UInt8(ascii: "<")
+  }
+}
+
+/// Text of an HTML attribute or element: UTF-8 (invalid bytes replaced), with numeric character references and the
+/// common named ones decoded.
+enum HTMLText {
+  static let named: [String: String] = [
+    "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}", "ndash": "–", "mdash": "—",
+    "hellip": "…", "laquo": "«", "raquo": "»", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",
+  ]
+
+  /// The bytes as UTF-8, each invalid byte replaced by U+FFFD (a page's bytes are untrusted; nothing traps).
+  static func utf8(_ bytes: ArraySlice<UInt8>) -> String {
+    var scalars = String.UnicodeScalarView()
+    var decoder = UTF8()
+    var iterator = bytes.makeIterator()
+    while true {
+      switch decoder.decode(&iterator) {
+      case .scalarValue(let scalar): scalars.append(scalar)
+      case .error: scalars.append("\u{FFFD}")
+      case .emptyInput: return String(scalars)
+      }
+    }
+  }
+
+  static func decode(_ bytes: ArraySlice<UInt8>) -> String {
+    let text = utf8(bytes)
+    guard text.contains("&") else { return text }
+    var result = ""
+    var rest = text[...]
+    while let amp = rest.firstIndex(of: "&") {
+      result += rest[..<amp]
+      let after = rest[rest.index(after: amp)...]
+      if let semicolon = after.prefix(12).firstIndex(of: ";"), let decoded = reference(after[..<semicolon]) {
+        result += decoded
+        rest = after[after.index(after: semicolon)...]
+      } else {
+        result += "&"
+        rest = after
+      }
+    }
+    return result + rest
+  }
+
+  private static func reference(_ name: Substring) -> String? {
+    if name.hasPrefix("#x") || name.hasPrefix("#X") {
+      return UInt32(name.dropFirst(2), radix: 16).flatMap(scalar)
+    }
+    if name.hasPrefix("#") { return UInt32(name.dropFirst(), radix: 10).flatMap(scalar) }
+    return named[String(name)]
+  }
+
+  private static func scalar(_ value: UInt32) -> String? {
+    guard value != 0, let scalar = Unicode.Scalar(value) else { return nil }
+    return String(Character(scalar))
+  }
+}
+
+extension String {
+  func trimmingASCIIWhitespace() -> String {
+    let isSpace: (Character) -> Bool = { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }
+    guard let first = firstIndex(where: { !isSpace($0) }), let last = lastIndex(where: { !isSpace($0) }) else {
+      return ""
+    }
+    return String(self[first...last])
+  }
+}

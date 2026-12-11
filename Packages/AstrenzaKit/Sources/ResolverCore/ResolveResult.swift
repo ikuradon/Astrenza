@@ -1,0 +1,12 @@
+import NostrKit
+
+/// What a resolver job brought, for the timeline (decision 0002, "Resolvers"). Profiles are not here: a looked-up
+/// kind 0 is written to the store and reaches the timeline with the stored events.
+public enum ResolveResult: Hashable, Sendable {
+  /// The badge verdict for an author's address.
+  case nip05(PublicKey, NIP05Address, NIP05Verdict)
+  /// A picture is ready in the image cache's memory for this use (again, after an eviction).
+  case image(String, ImageUse)
+  /// A link's page was read: its preview, or `nil` when it names none (the card keeps the URL).
+  case preview(String, LinkPreview?)
+}
