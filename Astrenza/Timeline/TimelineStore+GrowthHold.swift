@@ -37,7 +37,11 @@ extension TimelineStore {
 
   /// Due resolves the harness gate lets through; growth the list holds moves to the held list.
   func dueResolves(now: Double) -> [ScheduledResolve] {
-    let gate = growthGate
+    #if DEBUG
+      let gate = growthGate
+    #else
+      let gate: ((TimelineRowID) -> Bool)? = nil
+    #endif
     var due: [ScheduledResolve] = []
     let offered = coalescer.tick(now: now) { !$0.effect.isGrowth || (gate?($0.rowID) ?? true) }?.items ?? []
     for resolve in offered {

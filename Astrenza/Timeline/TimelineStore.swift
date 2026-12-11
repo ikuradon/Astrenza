@@ -29,9 +29,12 @@ final class TimelineStore: TimelineSource {
   /// Visible region and ruler in window coordinates, measured by `TimelineListView`.
   var viewport = TimelineViewport.zero
 
-  /// Decides whether an unclamped growth for a row may apply now (scenario growth placement).
-  /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
-  @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
+  #if DEBUG
+    /// Decides whether an unclamped growth for a row may apply now (scenario growth placement).
+    /// `nil` allows all growth. Held growth stays pending and is offered again every frame.
+    /// Debug only: the spike harness sets it, and a Release app must not carry a harness hook.
+    @ObservationIgnored var growthGate: (@MainActor (TimelineRowID) -> Bool)?
+  #endif
   /// Set by the list implementation: its momentum hold (plan 4.5 c, `TimelineGrowthHold`). Every change that
   /// resizes a row or inserts or removes rows and that it holds (growth resolves, growth and expand mutations,
   /// top inserts and gap loads) waits in the change owner and applies, as one batch, in the first tick after the
