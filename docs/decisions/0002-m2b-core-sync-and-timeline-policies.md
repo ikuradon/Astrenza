@@ -634,7 +634,9 @@ the row reserved; a resolve changes content, never a height.
   first. A network failure or a timeout records no verdict and is retried after 5 minutes. Not on disk: a verdict is
   cheap to check again and would otherwise outlive a changed document.
 - **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
-  (each use's box at 3x: avatar 240 px, emoji 160, media 1,320, preview 320), least recently used out first past
+  (each use's box at 3x: avatar 240 px, emoji 160, media 1,320, preview 320; an avatar and a preview picture fill
+  their square box, so their shorter side covers it, while an emoji, shown whole, and a media picture, in a box of its
+  own aspect, fit their longer side into it), least recently used out first past
   48 MB. Disk: the downloaded bytes in `Caches/ResolverImages` (never backed up, and the system may purge it), named by
   the SHA-256 of the URL, at most 100 MB, trimmed to 80 % by oldest use. No store table and no schema change: pictures
   are not timeline data, and the system may reclaim them like any cache. A picture is ready in memory before its result

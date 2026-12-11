@@ -65,9 +65,24 @@ struct ImageCacheTests {
     #expect(await cache.load(Self.avatar, .avatar))
     #expect(downloads.asked == [Self.avatar])
     let image = try #require(cache.image(Self.avatar, .avatar))
-    #expect(image.pixelWidth == 20 && image.pixelHeight == 10)
+    #expect(image.pixelWidth == 40 && image.pixelHeight == 20)
     // Keyed by what it draws: the same URL as media is another thumbnail.
     #expect(cache.image(Self.avatar, .media) == nil)
+  }
+
+  /// An avatar and a link preview picture fill a square box, so their shorter side covers it; a custom emoji shows
+  /// whole and a media box takes the image's aspect, so both fit their longer side into the box.
+  @Test func eachUseIsDecodedForHowItsBoxDrawsIt() async throws {
+    let downloads = FakeDownloads([Self.avatar: try png(width: 400, height: 200)])
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
+    let expected: [ImageUse: (width: Int, height: Int)] = [
+      .avatar: (40, 20), .preview: (60, 30), .emoji: (10, 5), .media: (100, 50),
+    ]
+    for use in [ImageUse.avatar, .preview, .emoji, .media] {
+      #expect(await cache.load(Self.avatar, use))
+      let image = try #require(cache.image(Self.avatar, use))
+      #expect(image.pixelWidth == expected[use]?.width && image.pixelHeight == expected[use]?.height, "\(use)")
+    }
   }
 
   @Test func theDiskServesANewCacheWithoutADownload() async throws {

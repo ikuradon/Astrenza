@@ -26,7 +26,8 @@ public final class ImageCache: Sendable {
   private let disk: ImageDiskCache?
   private let fetch: @Sendable (URL) async -> Data?
 
-  /// `pixelSizes`: the longer side of each use's thumbnail, in pixels. `directory`: the disk cache, or none.
+  /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
+  /// `directory`: the disk cache, or none.
   /// `fetch`: the downloaded bytes of a URL, or `nil` when the download failed.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
@@ -61,16 +62,28 @@ public final class ImageCache: Sendable {
     if memory.withLock({ $0.value(for: key) }) != nil { return true }
     guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return false }
     let size = pixelSizes[use] ?? 256
-    if let data = await disk?.data(for: url), let image = ImageThumbnail.decode(data, maximumPixelSize: size) {
+    if let data = await disk?.data(for: url), let image = Self.decode(data, use, side: size) {
       keep(image, key)
       return true
     }
-    guard let data = await fetch(loadable), let image = ImageThumbnail.decode(data, maximumPixelSize: size) else {
+    guard let data = await fetch(loadable), let image = Self.decode(data, use, side: size) else {
       return false
     }
     await disk?.store(data, for: url)
     keep(image, key)
     return true
+  }
+
+  /// The thumbnail of `data` for `use`. An avatar and a link preview picture fill a square box (`scaledToFill`), so
+  /// their shorter side covers it (`ImageThumbnail.decode(_:filling:)`); fitting the longer side instead would leave
+  /// the fill to scale them up. A custom emoji shows whole, and a media box takes the image's own aspect when the post
+  /// gives it (`imeta dim`), so both fit their longer side into the box, which also keeps a wide media thumbnail at
+  /// the box's width rather than several times it.
+  static func decode(_ data: Data, _ use: ImageUse, side: Int) -> DecodedImage? {
+    switch use {
+    case .avatar, .preview: ImageThumbnail.decode(data, filling: side)
+    case .emoji, .media: ImageThumbnail.decode(data, maximumPixelSize: side)
+    }
   }
 
   /// Puts a decoded thumbnail in memory as the picture of `url` for `use` (pictures made on the device: tests, the
