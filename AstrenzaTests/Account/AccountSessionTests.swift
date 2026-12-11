@@ -79,7 +79,7 @@ struct AccountSessionTests {
     await second.finishDiscovery()
     await eventually { await second.count("startHome") == 1 }
     await first.publish { $0.outage = true }
-    try await Task.sleep(for: .milliseconds(50))
+    await first.statesSettled()
     #expect(!session.state.outage)
   }
 
@@ -99,7 +99,7 @@ struct AccountSessionTests {
     await session.stop()
     #expect(await sync.count("stop") == 1)
     await sync.finishDiscovery()
-    try await Task.sleep(for: .milliseconds(50))
+    await sync.statesSettled()
     #expect(session.state.discovery.phase == .idle)
   }
 }

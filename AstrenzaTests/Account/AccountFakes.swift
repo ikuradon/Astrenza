@@ -15,7 +15,9 @@ actor FakeSync: AccountSync {
   /// Mobile data and path calls in the order they came.
   private(set) var linkCalls: [String] = []
   private var state = SyncState()
-  private var subscribers: [AsyncStream<SyncState>.Continuation] = []
+  private var stateSubscribers: [Int: StateSubscriber] = [:]
+  private var lastStateSubscriber = 0
+  private var settleWaiters: [CheckedContinuation<Void, Never>] = []
   private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
   /// Refresh marks sent (empty batches): the number of the last one.
   private(set) var marks = 0
@@ -94,16 +96,70 @@ actor FakeSync: AccountSync {
     linkCalls.append("mobile data \(on)")
   }
 
+  /// Like the sync's stream, it keeps only the newest state a consumer has not taken. It also knows how far each
+  /// consumer got: a `for await` loop asks for the next state only after its body finished with the one before, so
+  /// `statesSettled()` can wait until every state sent was dealt with, instead of waiting for some time.
   func states() -> AsyncStream<SyncState> {
-    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
-    subscribers.append(continuation)
+    lastStateSubscriber += 1
+    let id = lastStateSubscriber
+    var subscriber = StateSubscriber()
     if holdNextStates {
       holdNextStates = false
       heldStates += 1
     } else {
-      continuation.yield(state)
+      subscriber.pending = state
     }
-    return stream
+    stateSubscribers[id] = subscriber
+    // A consumer that drops the stream without ending it (a loop that returns) never asks again.
+    let dropped = Dropped { Task { await self.endStateSubscriber(id) } }
+    return AsyncStream {
+      withExtendedLifetime(dropped) {}
+      return await withTaskCancellationHandler {
+        await self.nextState(for: id)
+      } onCancel: {
+        Task { await self.endStateSubscriber(id) }
+      }
+    }
+  }
+
+  /// Returns once every `states()` consumer took the last state published and asks for the next one, or ended: what
+  /// the states published so far can change has changed.
+  func statesSettled() async {
+    guard !statesAreSettled else { return }
+    await withCheckedContinuation { settleWaiters.append($0) }
+  }
+
+  private var statesAreSettled: Bool {
+    stateSubscribers.values.allSatisfy { $0.ended || $0.waiter != nil }
+  }
+
+  private func nextState(for id: Int) async -> SyncState? {
+    guard let subscriber = stateSubscribers[id], !subscriber.ended, !Task.isCancelled else {
+      endStateSubscriber(id)
+      return nil
+    }
+    if let pending = subscriber.pending {
+      stateSubscribers[id]?.pending = nil
+      return pending
+    }
+    return await withCheckedContinuation { continuation in
+      stateSubscribers[id]?.waiter = continuation
+      resumeSettleWaiters()
+    }
+  }
+
+  private func endStateSubscriber(_ id: Int) {
+    guard let subscriber = stateSubscribers[id], !subscriber.ended else { return }
+    stateSubscribers[id] = StateSubscriber(ended: true)
+    subscriber.waiter?.resume(returning: nil)
+    resumeSettleWaiters()
+  }
+
+  private func resumeSettleWaiters() {
+    guard statesAreSettled else { return }
+    let waiters = settleWaiters
+    settleWaiters = []
+    for waiter in waiters { waiter.resume() }
   }
 
   func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> {
@@ -113,7 +169,15 @@ actor FakeSync: AccountSync {
 
   func publish(_ change: @Sendable (inout SyncState) -> Void) {
     change(&state)
-    for subscriber in subscribers { subscriber.yield(state) }
+    for id in stateSubscribers.keys.sorted() {
+      guard let subscriber = stateSubscribers[id], !subscriber.ended else { continue }
+      if let waiter = subscriber.waiter {
+        stateSubscribers[id]?.waiter = nil
+        waiter.resume(returning: state)
+      } else {
+        stateSubscribers[id]?.pending = state
+      }
+    }
   }
 
   /// Discovery finished with the fixture's account summary.
@@ -125,6 +189,22 @@ actor FakeSync: AccountSync {
   }
 
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
+}
+
+/// A `states()` consumer: the newest state it has not taken, and its request for the next one while it waits.
+private struct StateSubscriber {
+  var pending: SyncState?
+  var waiter: CheckedContinuation<SyncState?, Never>?
+  var ended = false
+}
+
+/// Runs `action` when the stream that holds it is released.
+private final class Dropped: Sendable {
+  let action: @Sendable () -> Void
+
+  init(_ action: @escaping @Sendable () -> Void) { self.action = action }
+
+  deinit { action() }
 }
 
 struct FakeNIP05: NIP05Resolving {
