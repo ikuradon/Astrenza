@@ -43,7 +43,7 @@ final class HeldHomePosition: HomePositionStore {
 
 /// What a run of the Home timeline's model waits for: a request ends at its own refresh
 /// mark, a run cancelled before it shows its source shows nothing, and a restarted run reads the position the run
-/// before it saved.
+/// before it saved. Another tab shown in between neither ends the run nor restarts the sync.
 @MainActor @Suite(.hangCap)
 struct HomeTimelineModelRequestTests {
   let backend = FakeBackend()
@@ -169,5 +169,37 @@ struct HomeTimelineModelRequestTests {
     #expect(log.filter { $0 == "read" }.count == reads + 1)
     #expect(Array(log.suffix(2)) == ["saved", "read"], "the new run read the position before it was saved: \(log)")
     #expect(try positions.homePosition() == saved)
+  }
+
+  /// Another tab shown and Home shown again: the timeline keeps its source, so the list and its reading position stay,
+  /// and the sync is neither restarted nor asked to start again. Leaving saves the reading position.
+  @Test func leavingHomeForAnotherTabKeepsTheTimelineAndTheSync() async throws {
+    let read = note(alice, 100)
+    let store = RecordingStore([read, note(bob, 200)])
+    backend.timelineStore = store
+    let positions = MemoryHomePosition()
+    backend.positions = positions
+    let (session, sync) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    model.appeared()
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    source.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(read.id), offset: -12)
+    let saved = try #require(source.savedPosition)
+    model.disappeared()
+    await eventually { (try? positions.homePosition()) == saved }
+    model.appeared()
+    #expect(model.source === source)
+    #expect(session.homeStarts == 1)
+    #expect(backend.syncs.count == 1)
+    #expect(await sync.count("discover") == 1)
+    #expect(await sync.count("startHome") == 1)
+    #expect(await sync.count("stop") == 0)
+    let later = note(alice, 300)
+    store.add([later])
+    await eventually { await sync.storedSubscriberCount == 1 }
+    await sync.store([later])
+    await eventually { source.materializer.post(later.id) != nil }
   }
 }
