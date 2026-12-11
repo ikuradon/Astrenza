@@ -544,9 +544,10 @@ on the profile, which draw resolved rows and so follow the resolvers.
   On an iPhone it offers no
   way to reorder: a long press on the tab bar does nothing, and with more than five tabs the system's "More" list has no
   Edit button. The customization edits the iPad sidebar, and its tab order cannot be set by the app
-  (`SectionCustomization.tabOrder` is read-only). So M2b-7a keeps a fixed order and stores none. Reordering on an
-  iPhone needs an order editor of the app's own (for example in Settings) with the tabs built in the stored order:
-  whether to build one, its form and whether the order is kept per account wait for the owner.
+  (`SectionCustomization.tabOrder` is read-only). So reordering on an iPhone takes an order editor of the app's own,
+  with the tabs built in the stored order. Decided by the owner: that editor comes with the Mentions, DMs and Search
+  tabs, when there are enough tabs to order, and stores one order for the whole app, not one per account. Until then
+  the order is fixed and none is stored.
 - **Switching tabs.** The tabs keep their content: the Home and Settings models and Home's run live in one object
   owned by the account's tabs (`AccountTabsModel`), and Home's run restarts only with the home sync, never with the tab
   shown. Leaving Home pauses the per-frame applies and saves the reading position; coming back resumes them. The sync
@@ -612,7 +613,7 @@ on the profile, which draw resolved rows and so follow the resolvers.
 - Entry screen: one field ("npub or NIP-05 (name@example.com)") and a paste button. Once found, it shows name, avatar and follow count, and "Start read-only with this account" confirms. No QR code for now. (M2b-5)
 - Profile: a 3:1 header image, avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
 - Thread: the opened post is highlighted and placed near the centre, parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
-- Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7)
+- Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7) It cannot reorder on an iPhone, so the app builds its own order editor later, when the Mentions, DMs and Search tabs arrive, and stores one order for the whole app, not per account; M2b-7a keeps the fixed order. (Later answer; "Tabs and settings (M2b-7a)")
 
 ### Recorded for later milestones
 
@@ -753,7 +754,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6b | `Timeline` materializer on real data; layout policy on real events; deletions (kind 5) removed under R11; a real-data workload from the world loop in the simulation, and a `gate-local` mode that feeds the container from the fake relay pipeline | 1 pt and hold invariants with the real-data workload; `gate-local` 20/20 in both modes |
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
-| M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering on an iPhone needs an order editor of the app's own and waits for the owner | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
+| M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
 | M2c | NIP-77, mobile data mode, own-relays mode | same store with and without NIP-77 in world-loop scenarios |
 
 V1-1 (cold start and hitches on the owner's iPhone) is measured by hand when M2b closes, not per pull request.
