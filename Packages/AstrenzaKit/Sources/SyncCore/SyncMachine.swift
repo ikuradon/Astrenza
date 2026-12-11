@@ -323,5 +323,7 @@ public struct SyncMachine: Hashable, Sendable {
     held = []
     for range in waiting { startRange(range, &output) }
     pumpResume(&output)
+    // Pages up to a stream that could not start while retention ran (`canPage`) start now.
+    for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
   }
 }

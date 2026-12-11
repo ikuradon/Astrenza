@@ -230,4 +230,25 @@ struct SyncMachineLiveGapTests {
     driver.send(.foreground)
     #expect(Self.resumeStart(driver) == covered + 1, "the next resume starts at the old coverage")
   }
+
+  /// The connection opens 5 s late while retention waits for the resume's page: the seconds up to the stream cannot be
+  /// paged when the resume ends (retention runs), so they are paged when retention finishes.
+  @Test func theSecondsUpToALateStreamArePagedAfterRetention() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 3)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    driver.unix += 5
+    driver.send(.requestRetention)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    Self.answerAll(&driver)
+    #expect(driver.commands.contains(.runRetention))
+    #expect(driver.machine.ranges.isEmpty)
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    Self.answerAll(&driver)
+    #expect(driver.machine.ranges.isEmpty)
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil)
+    #expect(Self.rows(driver).isEmpty, "the seconds before the connection opened were paged")
+  }
 }
