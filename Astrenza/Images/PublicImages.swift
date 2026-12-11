@@ -1,5 +1,7 @@
 import HTTPFetch
 import RelayPool
+import ResolverCore
+import Resolvers
 import SwiftUI
 
 extension PublicImageLoader {
@@ -41,4 +43,35 @@ struct PublicImage<Placeholder: View>: View {
       loaded = (url, image)
     }
   }
+}
+
+/// What timeline rows draw resolved pictures from, and how a box offers its load in mobile data mode (decision 0002,
+/// "Resolvers"). One for the app: a row reads it while it draws and while the container measures it, so both see the
+/// same state.
+@MainActor @Observable
+final class ResolverDisplay {
+  static let shared = ResolverDisplay()
+
+  /// The app's picture cache; `nil` (placeholders only) until an account's resolvers run, and for the fixture account.
+  @ObservationIgnored var images: ImageCache?
+  /// Mobile data mode (R7): media pictures and link previews wait for a tap on their box.
+  var mobileData = false
+  /// The box's tap in mobile data mode: its load starts (the home timeline's resolvers).
+  @ObservationIgnored var tap: (@MainActor (ResolveJob) -> Void)?
+
+  func image(_ url: String, _ use: ImageUse) -> DecodedImage? { images?.image(url, use) }
+}
+
+extension ImageCache {
+  /// Each use's thumbnail, sized for its largest box at a 3x display scale (the avatar and the emoji at the largest
+  /// Dynamic Type sizes, a media box at the widest screen), so one thumbnail serves every row.
+  static let appPixelSizes: [ImageUse: Int] = [.avatar: 240, .emoji: 160, .media: 1320, .preview: 320]
+
+  /// The app's picture cache, over the app's one image loader.
+  static let app = ImageCache.standard(loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes)
+}
+
+extension ResolverMemory {
+  /// The app's NIP-05 verdicts and read link pages, kept across home timelines.
+  static let app = ResolverMemory()
 }

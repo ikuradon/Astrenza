@@ -1,6 +1,7 @@
 import NostrKit
 import Observation
 import RelayPool
+import Resolvers
 import StoreCore
 import Sync
 
@@ -73,7 +74,7 @@ final class AccountSession {
     return HomeTimelineInputs(
       sync: sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
       store: try backend.timelineStore(for: account),
-      positions: try backend.positionStore(for: account))
+      positions: try backend.positionStore(for: account), resolvers: backend.makeResolvers(for: sync))
   }
 
   func stop() async {
@@ -171,4 +172,6 @@ struct HomeTimelineInputs: Sendable {
   let store: any EventStore & Sendable
   /// Where the account's reading position is kept (UX-2).
   let positions: any HomePositionStore
+  /// The run's resolvers (decision 0002, "Resolvers"); nil: rows show stored profiles only.
+  var resolvers: Resolvers?
 }

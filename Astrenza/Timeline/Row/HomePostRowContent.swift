@@ -1,51 +1,75 @@
+import HTTPFetch
 import HomeTimeline
 import NostrKit
+import ResolverCore
 import SwiftUI
 import TimelineSpikeKit
 
-/// A home post's row (decision 0002, M2b-6b layout policy). What has a fixed size from the first frame: the avatar and
-/// the name line (a stored profile later changes their text and colour only), the repost header and card, the
-/// content-warning cover, the media boxes (from `imeta dim`, else a fixed aspect; nothing loads yet), and the link and
-/// quote placeholders. The text is measured once, at first layout, clamped to `postLineLimit` lines, and never changes.
+/// A home post's row (decision 0002, M2b-6b layout policy and "Resolvers"). What has a fixed size from the first frame:
+/// the avatar and the name line with its NIP-05 badge slot (a stored profile, a verdict or a loaded picture later
+/// changes what they draw, never their size), the repost header and card, the content-warning cover, the media boxes
+/// (from `imeta dim`, else a fixed aspect; a loaded picture is cropped into its box), the link card (its title and
+/// picture are clamped into it) and the quote card. The text is measured once, at first layout, clamped to
+/// `postLineLimit` lines, and never changes: its custom emoji are glyphs of one fixed size, loaded or not.
 struct HomePostRowContent: View {
   let post: HomePost
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
-      HomeAvatar(author: post.author, known: post.profile != nil)
+      HomeAvatar(author: post.author, profile: post.profile)
       VStack(alignment: .leading, spacing: 6) {
-        HomeNameLine(author: post.author, profile: post.profile, createdAt: post.createdAt)
+        HomeNameLine(
+          author: post.author, profile: post.profile, verified: post.resolved.nip05 == .verified,
+          createdAt: post.createdAt)
         HomePostBody(post: post)
       }
     }
   }
 }
 
-/// The author's avatar: a placeholder of a fixed size (pictures load with the resolvers, M2b-R).
-private struct HomeAvatar: View {
+/// The author's avatar: the loaded picture cropped into a fixed circle, else a placeholder of the same size.
+struct HomeAvatar: View {
   let author: PublicKey
-  let known: Bool
+  let profile: HomeProfile?
   @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
 
   var body: some View {
+    let picture = profile?.picture.flatMap { ResolverDisplay.shared.image($0, .avatar) }
     Circle()
-      .fill(known ? TimelineAuthorIdentity.publicKey(author).placeholderColor : Color.gray.opacity(0.25))
+      .fill(profile != nil ? TimelineAuthorIdentity.publicKey(author).placeholderColor : Color.gray.opacity(0.25))
+      .overlay {
+        if let picture {
+          Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+        }
+      }
       .frame(width: size, height: size)
+      .clipShape(Circle())
   }
 }
 
-/// The fixed-height name line: the stored profile's name, else the short key.
+/// The fixed-height name line: the stored profile's name (its custom emoji as fixed glyphs), else the short key; the
+/// NIP-05 badge in a slot of a fixed width, empty until the address is verified; the time.
 private struct HomeNameLine: View {
   let author: PublicKey
   let profile: HomeProfile?
+  let verified: Bool
   let createdAt: Int64
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
+  @ScaledMetric(relativeTo: .subheadline) private var badgeWidth = TimelineLayoutPolicy.nip05SlotWidth
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     HStack(spacing: 4) {
-      Text(verbatim: profile?.name ?? HomeKeyLabel.short(author))
+      name
         .font(.subheadline.weight(.semibold))
         .lineLimit(1)
+      ZStack {
+        if verified {
+          Image(systemName: "checkmark.seal.fill").font(.footnote).foregroundStyle(.tint)
+            .accessibilityLabel("Verified address")
+        }
+      }
+      .frame(width: badgeWidth)
       Spacer(minLength: 4)
       Text(Date(timeIntervalSince1970: TimeInterval(createdAt)), format: .relative(presentation: .numeric))
         .font(.footnote)
@@ -53,6 +77,13 @@ private struct HomeNameLine: View {
         .lineLimit(1)
     }
     .frame(height: height)
+  }
+
+  private var name: Text {
+    guard let profile, let shown = profile.name else { return Text(verbatim: HomeKeyLabel.short(author)) }
+    return HomeRichText.text(
+      HomeEmojiText.runs(shown, emoji: profile.emoji), style: .subheadline, size: dynamicTypeSize
+    ) { ResolverDisplay.shared.image($0, .emoji) }
   }
 }
 
@@ -68,6 +99,7 @@ private struct HomePostBody: View {
   let post: HomePost
   @ScaledMetric(relativeTo: .footnote) private var headerHeight = TimelineLayoutPolicy.repostHeaderHeight
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -111,20 +143,46 @@ private struct HomePostBody: View {
 
   @ViewBuilder private var content: some View {
     if !post.text.isEmpty {
-      Text(verbatim: post.text)
-        .font(.body)
-        .lineLimit(TimelineLayoutPolicy.postLineLimit)
-        .fixedSize(horizontal: false, vertical: true)
+      HomeRichText.text(HomeEmojiText.runs(post.text, emoji: post.emoji), style: .body, size: dynamicTypeSize) {
+        ResolverDisplay.shared.image($0, .emoji)
+      }
+      .font(.body)
+      .lineLimit(TimelineLayoutPolicy.postLineLimit)
+      .fixedSize(horizontal: false, vertical: true)
     }
     if case .media(let media) = post.body {
-      MediaBox(media: Self.box(media), resolved: false)
+      HomeMediaBox(media: media)
     }
     if let link = post.link {
-      HomeLinkCard(url: link)
+      HomeLinkCard(url: link, resolved: post.resolved)
     }
     if post.quote != nil {
       HomeNoteCard(title: nil, text: nil, placeholder: "Quoted note")
     }
+  }
+}
+
+/// The media box of a post: the fixed box (`MediaBox`), its loaded pictures cropped into its cells, and in mobile data
+/// mode a button over it that loads them (R7).
+private struct HomeMediaBox: View {
+  let media: [HomeMedia]
+
+  var body: some View {
+    let display = ResolverDisplay.shared
+    let cells = Array(media.prefix(4))
+    let pictures = cells.map { $0.isVideo ? nil : display.image($0.url, .media) }
+    let waiting = cells.filter { !$0.isVideo && display.image($0.url, .media) == nil }
+    MediaBox(media: Self.box(media), resolved: false, pictures: pictures)
+      .overlay {
+        if display.mobileData, !waiting.isEmpty {
+          Button {
+            for item in waiting { display.tap?(.image(item.url, .media)) }
+          } label: {
+            Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+          }
+          .buttonStyle(.bordered)
+        }
+      }
   }
 
   /// One box for one item, a fixed grid for several (at most four cells).
@@ -135,16 +193,42 @@ private struct HomePostBody: View {
   }
 }
 
-/// The fixed-height link card: the URL until previews are fetched.
+/// The fixed-height link card: the URL until its page is read; then the page's title (two lines at most) and host,
+/// with its picture cropped into the square; a page that names nothing, or cannot be read, keeps the URL. In mobile
+/// data mode a page not read yet waits for a tap on the card's button (R7).
 private struct HomeLinkCard: View {
   let url: String
+  let resolved: HomeResolved
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.linkPreviewHeight
 
   var body: some View {
+    let display = ResolverDisplay.shared
+    let preview = resolved.linkPreview
+    let picture = preview?.image.flatMap { display.image($0, .preview) }
     HStack(spacing: 10) {
       Rectangle().fill(Color.gray.opacity(0.2)).aspectRatio(1, contentMode: .fit)
-      Text(verbatim: url).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+        .overlay {
+          if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
+        }
+        .clipped()
+      VStack(alignment: .leading, spacing: 2) {
+        if let title = preview?.title {
+          Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(2)
+          Text(verbatim: URL(string: url)?.host() ?? url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        } else {
+          Text(verbatim: url).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+        }
+      }
       Spacer(minLength: 0)
+      if display.mobileData, !resolved.linkRead {
+        Button {
+          display.tap?(.preview(url))
+        } label: {
+          Image(systemName: "arrow.down.circle").accessibilityLabel("Load preview")
+        }
+        .buttonStyle(.borderless)
+        .padding(.trailing, 10)
+      }
     }
     .frame(height: height)
     .clipped()

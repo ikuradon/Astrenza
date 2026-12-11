@@ -1,16 +1,19 @@
+import HTTPFetch
 import SwiftUI
 import TimelineSpikeKit
 
 /// Media boxes sized before anything loads: one box from `imeta dim` or a fixed aspect, or a fixed grid (also the home
-/// timeline's media placeholders).
+/// timeline's media boxes). A loaded picture is cropped into its cell: it never sizes the box.
 struct MediaBox: View {
   let media: MediaAttachment
   let resolved: Bool
+  /// The loaded pictures, by cell (the home timeline's); a cell without one draws the placeholder.
+  var pictures: [DecodedImage?] = []
 
   var body: some View {
     switch media {
     case .single(let kind, let dim):
-      cell(symbol: kind == .video ? "play.rectangle.fill" : "photo.fill")
+      cell(symbol: kind == .video ? "play.rectangle.fill" : "photo.fill", index: 0)
         .aspectRatio(TimelineLayoutPolicy.mediaAspect(kind: kind, dim: dim), contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -24,11 +27,14 @@ struct MediaBox: View {
   }
 
   /// A media cell: the box never depends on the loaded content, which is cropped to fit.
-  private func cell(symbol: String) -> some View {
-    Rectangle()
+  private func cell(symbol: String, index: Int) -> some View {
+    let picture = index < pictures.count ? pictures[index] : nil
+    return Rectangle()
       .fill(resolved ? Color.teal.opacity(0.35) : Color.gray.opacity(0.2))
       .overlay {
-        if resolved {
+        if let picture {
+          Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+        } else if resolved {
           Image(systemName: symbol).resizable().scaledToFill().padding(24).foregroundStyle(.white.opacity(0.8))
         }
       }
@@ -41,26 +47,26 @@ struct MediaBox: View {
     switch count {
     case 2:
       HStack(spacing: 2) {
-        cell(symbol: symbol)
-        cell(symbol: symbol)
+        cell(symbol: symbol, index: 0)
+        cell(symbol: symbol, index: 1)
       }
     case 3:
       HStack(spacing: 2) {
-        cell(symbol: symbol)
+        cell(symbol: symbol, index: 0)
         VStack(spacing: 2) {
-          cell(symbol: symbol)
-          cell(symbol: symbol)
+          cell(symbol: symbol, index: 1)
+          cell(symbol: symbol, index: 2)
         }
       }
     default:
       VStack(spacing: 2) {
         HStack(spacing: 2) {
-          cell(symbol: symbol)
-          cell(symbol: symbol)
+          cell(symbol: symbol, index: 0)
+          cell(symbol: symbol, index: 1)
         }
         HStack(spacing: 2) {
-          cell(symbol: symbol)
-          cell(symbol: symbol)
+          cell(symbol: symbol, index: 2)
+          cell(symbol: symbol, index: 3)
         }
       }
     }

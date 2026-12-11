@@ -36,6 +36,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     case gapMisplaced
     /// A gap row's load did not end as UX-3 requires: it stayed loading, or ended neither gone nor tappable again.
     case gapLoadMissed
+    /// A resolver job started while the list moved (plan 4.5 c: nothing starts during a drag or a momentum; the home
+    /// workload).
+    case resolvedWhileMoving
   }
 
   let frame: Int

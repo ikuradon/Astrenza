@@ -1,0 +1,75 @@
+import Foundation
+import HTTPFetch
+import HomeTimeline
+import NostrKit
+import ResolverCore
+import TimelineSpikeKit
+
+/// Where the home timeline sends the resolvers' inputs (decision 0002, "Resolvers"): the app's `Resolvers`, or a
+/// workload's scripted resolvers.
+@MainActor
+protocol HomeResolverFeed: AnyObject {
+  func send(_ input: ResolveScheduler.Input)
+}
+
+/// What the timeline told the resolvers last, so it tells them only what changed.
+struct HomeResolverState {
+  var moving = false
+  var window: TimelineResolveWindow?
+  /// Rows of the window changed (inserted, resolved) since the window was sent: send it again at rest.
+  var stale = true
+  /// Posts a picture result reached in this tick (the `pictureGrowsRow` mutant grows them).
+  var pictureResolved: Set<EventID> = []
+}
+
+// MARK: Resolvers
+extension HomeTimelineSource {
+  /// What resolvers brought (`Resolvers.results()`); it applies in the next tick, with the other changes, as a
+  /// content-only resolve of the posts it reaches.
+  func receive(resolved results: [ResolveResult]) {
+    var update = HomeUpdate()
+    update.resolved = materializer.apply(results)
+    if mutant == .pictureGrowsRow, results.contains(where: { if case .image = $0 { true } else { false } }) {
+      resolverState.pictureResolved.formUnion(update.resolved)
+    }
+    if !update.isEmpty { pending.append(update) }
+  }
+
+  /// Mobile data mode changed (R7): the resolvers hold media and previews back, and the rows offer their loads.
+  func setMobileData(_ on: Bool) {
+    resolverFeed?.send(.mobileData(on))
+  }
+
+  /// Once per tick, after the batch: the list's motion, and at rest the rows' jobs when the window or its rows changed
+  /// (plan 4.5 c: the visible rows first, then the rows within a few screens; nothing starts while the list moves).
+  func feedResolvers(changed batch: TimelineApplyBatch?) {
+    guard let feed = resolverFeed else { return }
+    if let batch, !batch.insertedIDs.isEmpty || !batch.updatedIDs.isEmpty || !batch.removedIDs.isEmpty {
+      resolverState.stale = true
+    }
+    let state = growthHold?.scrollState ?? .atRest
+    let moving = mutant == .resolvesWhileMoving ? false : state.tracking || state.decelerating
+    if moving != resolverState.moving {
+      resolverState.moving = moving
+      feed.send(.moving(moving))
+    }
+    guard !moving, let window = growthHold?.resolveWindow() else { return }
+    guard resolverState.stale || window != resolverState.window else { return }
+    resolverState.window = window
+    resolverState.stale = false
+    feed.send(.window(visible: jobs(window.visible), ahead: jobs(window.ahead)))
+  }
+
+  /// The jobs of the rows, in their order (each post's own order: `HomePost.resolveJobs`).
+  func jobs(_ rows: [TimelineRowID]) -> [ResolveJob] {
+    rows.flatMap { id -> [ResolveJob] in
+      guard let post = post(id) else { return [] }
+      return post.resolveJobs(ready: pictureReady, loadable: Self.isLoadable)
+    }
+  }
+
+  /// HTTPS and a public host as written: what the public loader may ask for.
+  nonisolated static func isLoadable(_ url: String) -> Bool {
+    URL(string: url).flatMap(PublicHTTPSLoader.loadableURL) != nil
+  }
+}

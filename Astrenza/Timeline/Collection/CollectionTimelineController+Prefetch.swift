@@ -1,4 +1,5 @@
 import QuartzCore
+import TimelineSpikeKit
 import UIKit
 
 /// Measures rows ahead of time, one row per frame (plan 4.5 c, prefetch), so a scroll rarely
@@ -64,6 +65,32 @@ extension CollectionTimelineController {
       above -= 1
     }
     return nil
+  }
+
+  /// Rows up to this many viewport heights away are resolved ahead (decision 0002, "Resolvers").
+  static let resolveAheadScreens: CGFloat = 2
+
+  /// The rows the resolvers serve: the visible rows from the top, then the rows within `resolveAheadScreens` below
+  /// and above, alternately, nearest first (the order `measureAhead` measures in).
+  func resolveWindow() -> TimelineResolveWindow? {
+    guard let collectionView, collectionView.bounds.height > 0, layout.count == ids.count, !ids.isEmpty else {
+      return nil
+    }
+    let offset = collectionView.contentOffset.y
+    let height = collectionView.bounds.height
+    let reach = height * Self.resolveAheadScreens
+    let visible = layout.indices(from: offset, to: offset + height)
+    let ahead = layout.indices(from: offset - reach, to: offset + height + reach)
+    var aheadIDs: [TimelineRowID] = []
+    var below = visible.upperBound
+    var above = visible.lowerBound - 1
+    while below < ahead.upperBound || above >= ahead.lowerBound {
+      if ahead.contains(below) { aheadIDs.append(ids[below]) }
+      if ahead.contains(above) { aheadIDs.append(ids[above]) }
+      below += 1
+      above -= 1
+    }
+    return TimelineResolveWindow(visible: visible.map { ids[$0] }, ahead: aheadIDs)
   }
 
   /// Order in which stale rows are re-checked: distance in rows from the visible rows (0 inside them),

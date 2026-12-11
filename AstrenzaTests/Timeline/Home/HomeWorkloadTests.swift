@@ -6,7 +6,8 @@ import Testing
 /// materializer, with top inserts, late inserts, deletions and profile resolves while the list is read, dragged and
 /// flung. The anchored post stays within 1 pt, nothing moves rows during a momentum except an append below the last
 /// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, and no
-/// resolve changes a row's height. Gap rows load at every position (UX-3), and a relaunch restores the reading
+/// resolve changes a row's height: neither a stored profile nor what the resolvers bring (pictures, NIP-05 verdicts,
+/// link previews, mobile data mode's load buttons), and no resolver job starts while the list moves. Gap rows load at every position (UX-3), and a relaunch restores the reading
 /// position (UX-2).
 @MainActor
 @Suite(.serialized)
@@ -15,6 +16,7 @@ struct HomeWorkloadTests {
 
   @Test func theRealDataWorkloadHoldsTheAnchorAndTheHoldRules() throws {
     var totals = HomeWorkloadSimulation.Tally()
+    var resolverTotals = WorkloadResolvers.Tally()
     for seed in Self.seeds {
       let workload = try HomeWorkloadSimulation(seed: seed)
       defer { workload.tearDown() }
@@ -32,6 +34,13 @@ struct HomeWorkloadTests {
       #expect(
         tally.gapLoads == 3 && tally.filled > 0 && tally.gapFailures == 1 && tally.gapRowsClosed == 1,
         "seed \(seed): \(tally)")
+      // The resolvers ran in every seed: profiles stored, verdicts, pictures.
+      let resolved = workload.resolvers.tally
+      #expect(
+        resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0 && resolved.failed > 0,
+        "seed \(seed): \(resolved)")
+      resolverTotals.previews += resolved.previews
+      resolverTotals.tapped += resolved.tapped
       totals.gapPositions += tally.gapPositions
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
@@ -43,6 +52,8 @@ struct HomeWorkloadTests {
     #expect(totals.heldTop > 0, "no top insert was held during a momentum")
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
+    #expect(resolverTotals.previews > 0, "no link preview resolved")
+    #expect(resolverTotals.tapped > 0, "no box was tapped in mobile data mode")
     // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row.
     #expect(
       Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
@@ -89,6 +100,8 @@ struct HomeWorkloadTests {
     MutantCase(container: .uncompensated, expected: .anchorMoved),
     MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
     MutantCase(home: .repostCardGrows, expected: .undeclaredHeightChange),
+    MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
+    MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
     MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
