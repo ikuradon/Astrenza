@@ -106,7 +106,8 @@ struct SettingsModelTests {
   /// An entry the save's relay rule refuses is not added: it stays in the field and the reason names it.
   @Test(arguments: [
     "https://relay.example.com", refused("192.0.2.1"), refused("localhost"), refused("relay.local"),
-    "wss://relay.example.com:0", "relay.example.com",
+    "wss://relay.example.com:0", "relay.example.com", "wss://relay.example.com/%00",
+    "wss://relay.example.com/a\u{2067}",
   ])
   func anUnusableRelayIsRefusedWithTheReason(_ entry: String) async throws {
     let model = try await model()
@@ -122,8 +123,12 @@ struct SettingsModelTests {
     #expect(!model.canSave)
   }
 
-  /// The route rule's sameness: the case of the scheme and the host, trailing slashes and surrounding spaces.
-  @Test(arguments: ["WSS://Relay.Damus.io/", "  wss://relay.damus.io// ", "wss://RELAY.DAMUS.IO"])
+  /// The route rule's sameness: the case of the scheme and the host, trailing slashes, surrounding spaces and a
+  /// written-out default port.
+  @Test(arguments: [
+    "WSS://Relay.Damus.io/", "  wss://relay.damus.io// ", "wss://RELAY.DAMUS.IO", "wss://relay.damus.io:443",
+    "WSS://relay.damus.io:0443/",
+  ])
   func aRelayListedAlreadyIsRefusedInAnotherCaseOrWithSlashes(_ entry: String) async throws {
     let model = try await model()
     model.newRelay = entry
@@ -132,9 +137,20 @@ struct SettingsModelTests {
     #expect(model.relayRefusal?.contains("in the list already") == true)
   }
 
-  @Test func anAddedRelayIsStoredInTheFormTheSyncUses() async throws {
+  /// `ws` beside `wss` of one host is another relay (another transport security), and so is another port.
+  @Test(arguments: ["ws://relay.damus.io", "wss://relay.damus.io:8443"])
+  func anotherSchemeOrPortOfAListedHostIsAdded(_ entry: String) async throws {
     let model = try await model()
-    model.newRelay = "WSS://Relay.Example.COM/"
+    model.newRelay = entry
+    model.addRelay()
+    #expect(model.relayRefusal == nil)
+    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays + [entry])
+  }
+
+  @Test(arguments: ["WSS://Relay.Example.COM/", "wss://relay.example.com:443/", "wss://relay.example.com:00443"])
+  func anAddedRelayIsStoredInTheFormTheSyncUses(_ entry: String) async throws {
+    let model = try await model()
+    model.newRelay = entry
     model.addRelay()
     #expect(model.relayRefusal == nil)
     #expect(model.draft.bootstrapRelays.last == "wss://relay.example.com")

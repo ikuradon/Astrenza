@@ -230,9 +230,50 @@ struct RouteDiscoveryTests {
     #expect(RouteDiscovery.usableRelay(text) == nil)
   }
 
-  @Test(arguments: ["wss://relay.example:1", "wss://relay.example:443", "wss://relay.example:65535/path"])
+  @Test(arguments: [
+    "wss://relay.example:1", "wss://relay.example:8443", "wss://relay.example:65535/path", "wss://relay.example:80",
+    "ws://relay.example:443",
+  ])
   func portsInTheRangeStayUsable(_ text: String) {
     #expect(RouteDiscovery.usableRelay(text) == RelayURL(text))
+  }
+
+  /// A written-out default port names the relay without it; a port of six digits stays refused, folded or not.
+  @Test(arguments: [
+    ("wss://relay.example:443", "wss://relay.example"), ("wss://relay.example:00443/path/", "wss://relay.example/path"),
+    ("ws://relay.example:80", "ws://relay.example"), ("wss://relay.example:08443", "wss://relay.example:8443"),
+  ])
+  func defaultPortsAreFolded(_ text: String, _ expected: String) {
+    #expect(RouteDiscovery.usableRelay(text) == RelayURL(expected))
+  }
+
+  @Test(arguments: ["wss://relay.example:000443", "wss://relay.example:1:443", "wss://relay.example:443:443"])
+  func aRefusedPortIsNotFoldedIntoAUsableOne(_ text: String) {
+    #expect(RouteDiscovery.usableRelay(text) == nil)
+  }
+
+  /// The relay list as an older build stored it: two spellings of one relay are one route, and `ws` beside `wss` of
+  /// one host are two (they differ in transport security).
+  @Test func aStoredListNamesARelayOnceInAnySpellingOfItsPortAndKeepsWSBesideWSS() {
+    let list = Self.relayList([
+      ["r", "wss://out.example:443"], ["r", "wss://out.example"], ["r", "wss://OUT.example:0443/"],
+      ["r", "ws://out.example:80"], ["r", "ws://out.example"],
+    ])
+    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://out.example", "ws://out.example"])
+    let legacy = Self.contactList(#"{"wss://legacy.example:443":{},"wss://legacy.example":{}}"#)
+    #expect(Self.route(RouteInputs(contactLists: [legacy]))?.relays == ["wss://legacy.example"])
+  }
+
+  /// A list entry with a control or bidi character, raw or percent-encoded, is not a route.
+  @Test func controlAndBidiCharactersMakeAnEntryUnusable() {
+    for entry in [
+      "wss://out.example/\u{202E}", "wss://out.example/a\u{0}", "wss://out.example/%E2%81%A6", "wss://out.example/%0A",
+      "wss://out.example/\u{85}", "wss://out.example/%c2%9f",
+    ] {
+      #expect(RouteDiscovery.usableRelay(entry) == nil, "\(entry.unicodeScalars.map(\.value))")
+    }
+    let list = Self.relayList([["r", "wss://out.example/\u{202E}"], ["r", "wss://kept.example"]])
+    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://kept.example"])
   }
 
   @Test(arguments: [
