@@ -22,7 +22,8 @@ public enum HostAddress: Hashable, Sendable {
   ///   240/4 and the broadcast address (reserved).
   /// - IPv6: `::` and `::1`, fe80::/10 (link-local), fec0::/10 (the old site-local), fc00::/7 (unique local), ff00::/8
   ///   (multicast), 64:ff9b:1::/48 (NAT64 for local use); and the forms that carry an IPv4 address, judged by it:
-  ///   ::ffff:0:0/96 (IPv4-mapped), ::/96 (IPv4-compatible), 64:ff9b::/96 (NAT64) and 2002::/16 (6to4).
+  ///   ::ffff:0:0/96 (IPv4-mapped), ::ffff:0:0:0/96 (IPv4-translated, SIIT), ::/96 (IPv4-compatible), 64:ff9b::/96
+  ///   (NAT64) and 2002::/16 (6to4).
   ///
   /// Documentation and benchmarking ranges (192.0.2/24, 198.18/15, 2001:db8::/32, ...) are not refused: they reach no
   /// local host, and proxies that answer every name with an address of their own (198.18/15 in "fake IP" setups) would
@@ -57,6 +58,8 @@ public enum HostAddress: Hashable, Sendable {
     {
       return isPublicV4(embedded)
     }
+    // ::ffff:0:0:0/96 (IPv4-translated): a stateless translator in the path delivers it to the IPv4 address.
+    if bytes[0..<8].allSatisfy({ $0 == 0 }) && bytes[8..<12] == [0xFF, 0xFF, 0, 0] { return isPublicV4(embedded) }
     // 64:ff9b::/96, the well-known NAT64 prefix: the IPv4 address it translates to.
     if bytes[0..<12] == [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0] { return isPublicV4(embedded) }
     // 64:ff9b:1::/48, NAT64 for local use.

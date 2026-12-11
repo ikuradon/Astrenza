@@ -109,7 +109,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   address it resolves to is not public (`HostAddress.isPublic`): loopback, unspecified, private (10/8, 172.16/12,
   192.168/16), CGNAT (100.64/10), link-local (169.254/16, fe80::/10), the old site-local (fec0::/10), unique local
   (fc00::/7), multicast, reserved IPv4 (240/4, broadcast) and local-use NAT64 (64:ff9b:1::/48), and the IPv4-mapped,
-  IPv4-compatible, NAT64 (64:ff9b::/96) and 6to4 forms of a refused IPv4 address. One refused address refuses the
+  IPv4-translated (::ffff:0:0:0/96), IPv4-compatible, NAT64 (64:ff9b::/96) and 6to4 forms of a refused IPv4 address. One refused address refuses the
   name, since the connection may pick any of them. Documentation and benchmarking ranges are allowed: they reach no
   local host, and proxies that answer every name with an address of their own (198.18/15) would otherwise stop every
   load. What it does not cover: resolving and connecting are separate steps, and `URLSession` resolves the name again

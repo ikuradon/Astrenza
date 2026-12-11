@@ -41,12 +41,13 @@ struct PublicAddressTests {
     "fec0:0000:0000:0000:0000:0000:0000:0001", "fc00:0000:0000:0000:0000:0000:0000:0001",
     "fd12:3456:789a:0000:0000:0000:0000:0001", "ff02:0000:0000:0000:0000:0000:0000:00fb",
     "0064:ff9b:0001:0000:0000:0000:0a00:0001",
-    // IPv4-mapped, IPv4-compatible, NAT64 and 6to4 forms of local IPv4 addresses.
+    // IPv4-mapped, IPv4-translated, IPv4-compatible, NAT64 and 6to4 forms of local IPv4 addresses.
     "0000:0000:0000:0000:0000:ffff:7f00:0001", "0000:0000:0000:0000:0000:ffff:c0a8:0101",
     "0000:0000:0000:0000:0000:ffff:a9fe:a9fe", "0000:0000:0000:0000:0000:ffff:6440:0001",
     "0000:0000:0000:0000:0000:0000:0a00:0001", "0064:ff9b:0000:0000:0000:0000:7f00:0001",
     "0064:ff9b:0000:0000:0000:0000:ac10:0001", "2002:c0a8:0101:0000:0000:0000:0000:0001",
-    "2002:7f00:0001:0000:0000:0000:0000:0001",
+    "2002:7f00:0001:0000:0000:0000:0000:0001", "0000:0000:0000:0000:ffff:0000:7f00:0001",
+    "0000:0000:0000:0000:ffff:0000:c0a8:0101",
   ])
   func aLocalIPv6AddressOrAnEmbeddedLocalIPv4AddressIsRefused(text: String) throws {
     #expect(try !Self.v6(text).isPublic)
@@ -56,6 +57,7 @@ struct PublicAddressTests {
     "2001:0db8:0000:0000:0000:0000:0000:0001", "2606:4700:0000:0000:0000:0000:0000:1111",
     "fe00:0000:0000:0000:0000:0000:0000:0001", "0000:0000:0000:0000:0000:ffff:cb00:710a",
     "0064:ff9b:0000:0000:0000:0000:cb00:710a", "2002:cb00:710a:0000:0000:0000:0000:0001",
+    "0000:0000:0000:0000:ffff:0000:cb00:710a",
   ])
   func aPublicIPv6AddressOrAnEmbeddedPublicIPv4AddressIsAllowed(text: String) throws {
     #expect(try Self.v6(text).isPublic)
