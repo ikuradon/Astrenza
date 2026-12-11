@@ -5,7 +5,7 @@ import Testing
 @testable import Astrenza
 
 /// Lookups that overlap: only the latest one for the entry on screen decides what the screen shows.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct EntryModelLookupTests {
   let backend = FakeBackend()
 

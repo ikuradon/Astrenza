@@ -67,7 +67,7 @@ final class RecordingStore: EventStore, Sendable {
 /// The Home tab's timeline on the session's sync (decision 0002, M2b-6b): the store reads run off the main actor, each
 /// batch carries its stored context, pull-to-refresh spins until the sync's resume ends, a store that cannot be read
 /// is said, and a restarted sync gets its own timeline.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct HomeTimelineModelTests {
   let backend = FakeBackend()
   let alice = TestSigner(label: "model-alice")

@@ -5,7 +5,7 @@ import Testing
 @testable import Astrenza
 
 /// What a lookup leaves on the device: a store kept only for a confirmed account.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct EntryModelStoreTests {
   let backend = FakeBackend()
 

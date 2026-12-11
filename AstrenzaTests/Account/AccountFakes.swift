@@ -214,17 +214,26 @@ final class FakeBackend: AccountBackend {
   var lastSync: FakeSync? { syncs.last }
 }
 
-/// Waits until the condition holds, at most two seconds (the models hop through tasks on the main actor).
+/// Waits until the condition holds, checking it again each time the other ready tasks had their turn (the models hop
+/// through tasks on the main actor and the fakes' actors). It has no deadline, so how fast the machine runs decides
+/// nothing; a condition that never holds runs into the suite's `hangCap`. Only for a condition that, once it holds,
+/// keeps holding until the test acts again.
 @MainActor
 func eventually(
   _ condition: @MainActor () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation
 ) async {
-  let deadline = ContinuousClock.now + .seconds(2)
-  while ContinuousClock.now < deadline {
-    if await condition() { return }
-    try? await Task.sleep(for: .milliseconds(5))
+  while !(await condition()) {
+    if Task.isCancelled {
+      Issue.record("the test was stopped before the condition held", sourceLocation: sourceLocation)
+      return
+    }
+    await Task.yield()
   }
-  Issue.record("the condition did not hold within two seconds", sourceLocation: sourceLocation)
+}
+
+extension Trait where Self == TimeLimitTrait {
+  /// Stops a test that hangs (a wait whose condition never holds); it never decides a result that ends.
+  static var hangCap: Self { .timeLimit(.minutes(1)) }
 }
 
 extension NetworkPathStatus {

@@ -36,7 +36,7 @@ final class HeldHomePosition: HomePositionStore {
 /// What a run of the Home timeline's model waits for: a request ends at its own refresh
 /// mark, a run cancelled before it shows its source shows nothing, and a restarted run reads the position the run
 /// before it saved.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct HomeTimelineModelRequestTests {
   let backend = FakeBackend()
   let alice = TestSigner(label: "request-alice")
