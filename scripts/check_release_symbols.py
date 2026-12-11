@@ -6,8 +6,9 @@ linked by the test bundles only (`AstrenzaTests`, `AstrenzaUITests`); the app ta
 spike harness, anchor probe and home replay are compiled into Debug builds only: the Release configuration excludes
 their sources (`EXCLUDED_SOURCE_FILE_NAMES`). This searches a built app for the four module names (`NostrTestSupport`,
 `FakeRelay`, `RelayWorld`, `DebugTimelineWorld`) and for the harness names (`HARNESS_NAMES`: every type those sources
-declare at top level and every file name they compile to, and the launch argument keys longer than 15 bytes that only
-they read), and inspects these, and nothing else:
+declare at top level and every file name they compile to, the launch argument keys longer than 15 bytes that they or
+the Debug-only code of the other app sources read, and every type of the probe's judges and scenarios, which
+`TimelineSpikeKit` compiles only in debug builds), and inspects these, and nothing else:
 
 - the bytes of every file of the app bundle (a name, bare or mangled: force-load symbols, debug-map rows, type metadata
   and reflection strings carry the bare module name, so a bare search covers the mangled forms too);
@@ -42,7 +43,8 @@ plain string, whatever the mangling does to it elsewhere. A launch argument key 
 string, stored inside the instructions that use it rather than as bytes of its own, so it cannot be searched for; the
 short keys of the spike harness (`TimelineSpike`, `TimelineSeeds`, ...) are found through the configuration types that
 read them. The names are whole identifiers, never a prefix: `TimelineSpikeKit` ships in Release (it holds the anchor
-picker the product list uses), and a mangled name may abbreviate it to `TimelineSpike` followed by a substitution.
+picker and the viewport type the product list uses, and the synthetic rows), and a mangled name may abbreviate it to
+`TimelineSpike` followed by a substitution.
 
 A pass means it finds no artifact that names the four modules or a harness name; it does not show that no harness code
 could reach the app under another name.
@@ -64,9 +66,10 @@ NAMES = [name.encode() for name in MODULES]
 
 # The spike harness, the anchor probe and the home replay, which only Debug builds compile: the types their sources
 # declare at top level, the file names that are not a type's (each source is an object file named after it), and the
-# launch argument keys longer than 15 bytes that only they or the debug-only switches of the product list read.
-# `scripts/tests/test_check_release_symbols.py` derives the same names from the sources the Release configuration
-# excludes and fails when one is missing here, and fails when an app source outside them is named like the harness.
+# launch argument keys longer than 15 bytes that they or the `#if DEBUG` code of the other app sources read (the
+# product list's debug switches, the fixture account). `scripts/tests/test_check_release_symbols.py` derives the same
+# names from the sources the Release configuration excludes and from the `#if DEBUG` code of the others, and fails when
+# one is missing here, and fails when an app source outside the exclusions is named like the harness.
 HARNESS_TYPES = [
     "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
     "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayClock", "HomeReplayConfiguration", "HomeReplayFeed",
@@ -85,12 +88,31 @@ HARNESS_TYPES = [
 ]
 HARNESS_FILES = ["ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
 HARNESS_KEYS = [
-    "AstrenzaHomeReplay", "TimelineCollectionDiagnostics", "TimelineCollectionMutant",
-    "TimelineCollectionVerifyMeasurements", "TimelineDumpSamples", "TimelineHitchRetries", "TimelineImplementation",
-    "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName", "TimelineScenario",
-    "TimelineTimeScale",
+    "AstrenzaAccountFixture", "AstrenzaFixturePositions", "AstrenzaHomeReplay", "TimelineCollectionDiagnostics",
+    "TimelineCollectionMutant", "TimelineCollectionVerifyMeasurements", "TimelineDumpSamples", "TimelineHitchRetries",
+    "TimelineImplementation", "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName",
+    "TimelineScenario", "TimelineTimeScale",
 ]
-HARNESS_NAMES = sorted(set(HARNESS_TYPES + HARNESS_FILES + HARNESS_KEYS))
+# The probe's judges and the spike scenarios in `TimelineSpikeKit`, compiled only in debug builds (`#if DEBUG` around
+# each of their files): the types those files declare at top level, except `UNSEARCHED_PROBE_JUDGE_TYPES`. The source
+# test derives them and fails when one is missing here, and when a file of the package is neither wholly `#if DEBUG`
+# nor one it names as kept in Release.
+PROBE_JUDGE_TYPES = [
+    "AnchorChain", "AnchorHandoff", "AnchorObservation", "AtTopPolicy", "DecayCalibration", "DeviationEvaluator",
+    "FingerLock", "FlingJudge", "FlingOnset", "FlingPoint", "FlingSampleClasses", "FlingState", "FlingWalker",
+    "GestureRecord", "GrowthInjection", "GrowthPlacement", "LatePanBegin", "MutationOverlap",
+    "MutationWindows", "PhaseContext", "ProbeEvaluationReport", "ProbeFailure", "ProbeFailureReason", "ProbeJudgeInput",
+    "ProbePhaseKind", "ProbePhaseRecord", "ProbePhaseResult", "ProbeSample", "ProbeVerdict", "RejudgedPhase",
+    "RejudgedReport", "RejudgedSeed", "RelativeRowTarget", "ReportRejudge", "RowObservation", "RowOrder",
+    "ScenarioAction", "ScenarioKind", "ScenarioStep", "SpikeDynamicTypeSize", "SpikeScenario", "StepBuilder",
+    "TopInsert",
+]
+# Not searched: the product's own late change types (`TimelineLateChange`, `HomeLateChange`, `LateChangeLog`) put
+# `LateChange` where an identifier starts, as a word their mangled names repeat (`0B10LateChangeO`), so the spike
+# scenarios' `LateChange` cannot be told from them. Its file declares nothing else, and the scenarios it extends are
+# searched for.
+UNSEARCHED_PROBE_JUDGE_TYPES = ["LateChange"]
+HARNESS_NAMES = sorted(set(HARNESS_TYPES + HARNESS_FILES + HARNESS_KEYS + PROBE_JUDGE_TYPES))
 # A harness name where an identifier starts: no letter or underscore right before it (a mangled name puts the length of
 # an identifier before it, `11AnchorProbeC`, so a digit is a boundary), so `HoldRecorder` is not found inside another
 # identifier that ends with it. Anything may follow (`C` after a mangled class name, `.o` after an object file). The
