@@ -26,7 +26,8 @@ public struct HomeProfile: Hashable, Sendable {
   public let banner: String?
   /// The NIP-05 address, when it parses (`NIP05Address`); the badge shows once it is verified for this author.
   public let nip05: NIP05Address?
-  /// The kind 0's custom emoji (NIP-30), by shortcode: they draw in the name.
+  /// The kind 0's custom emoji (NIP-30) that the name draws, by shortcode (`HomeEmojiText.drawn`): an event can tag
+  /// thousands, and every picture that becomes ready is matched against them.
   public let emoji: [String: String]
 
   public init(
@@ -36,7 +37,7 @@ public struct HomeProfile: Hashable, Sendable {
     self.picture = picture
     self.banner = banner
     self.nip05 = nip05
-    self.emoji = emoji
+    self.emoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
   }
 
   public init(_ metadata: ProfileMetadata, emoji: [String: String] = [:]) {
@@ -119,7 +120,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let quote: EventID?
   /// The author's stored profile; `nil` until one is stored (the name line shows the short key, same height).
   public var profile: HomeProfile?
-  /// The post's custom emoji (NIP-30), by shortcode: `:shortcode:` in the text draws as a picture the size of a glyph.
+  /// The post's custom emoji (NIP-30) that the text draws, by shortcode (`HomeEmojiText.drawn`): `:shortcode:` in the
+  /// text draws as a picture the size of a glyph.
   public let emoji: [String: String]
   /// What the resolvers brought for the row (decision 0002, "Resolvers"): content only, never a height.
   public var resolved = HomeResolved()
@@ -139,7 +141,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     self.link = link
     self.quote = quote
     self.profile = profile
-    self.emoji = emoji
+    self.emoji = HomeEmojiText.drawn(in: text, emoji: emoji)
   }
 
   /// The row of a kind 1 or kind 6 event; `nil` for any other kind.

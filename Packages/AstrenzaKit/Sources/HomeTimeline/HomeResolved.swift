@@ -64,6 +64,13 @@ public enum HomeEmojiText {
     return runs
   }
 
+  /// The part of `emoji` that `text` draws (`runs`), at most `maximumDistinct` entries whatever the event tagged. The
+  /// runs of `text` are the same with it as with all of `emoji`.
+  public static func drawn(in text: String, emoji: [String: String]) -> [String: String] {
+    guard !emoji.isEmpty else { return [:] }
+    return Dictionary(used(in: text, emoji: emoji).map { ($0.shortcode, $0.url) }) { first, _ in first }
+  }
+
   /// The emoji of `text` that `emoji` names, in order, each once.
   public static func used(in text: String, emoji: [String: String]) -> [(shortcode: String, url: String)] {
     var seen = Set<String>()
@@ -137,7 +144,8 @@ extension HomePost {
     HomeEmojiText.used(in: text, emoji: emoji).map(\.url)
   }
 
-  /// Every picture URL the row may draw, for matching a picture that became ready.
+  /// Every picture URL the row may draw, for matching a picture that became ready: a few dozen at most, since the
+  /// emoji are only those the name and the text draw.
   func pictureURLs() -> Set<String> {
     var urls = Set<String>()
     if let profile {

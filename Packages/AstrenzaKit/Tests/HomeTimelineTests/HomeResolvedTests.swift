@@ -234,6 +234,26 @@ struct HomeResolvedTests {
     }
     #expect(emoji.count == 2 * HomeEmojiText.maximumDistinct)
   }
+
+  /// A post and a name keep only the emoji they draw, so matching a picture that became ready reads a few entries per
+  /// row, not every tag; a picture of an emoji tagged but never drawn changes no row, and the runs stay the same.
+  @Test func aPostAndANameKeepOnlyTheEmojiTheyDraw() throws {
+    let shortcodes = (0..<3_000).map { "e\($0)" }
+    let tags: [NostrKit.Tag] = shortcodes.map { ["emoji", $0, "https://example.com/\($0).png"] }
+    let all = Dictionary(uniqueKeysWithValues: shortcodes.map { ($0, "https://example.com/\($0).png") })
+    let text = "hi :e1: :e2: :e1: :nope:"
+    let name = alice.sign(createdAt: 50, kind: 0, tags: tags, content: #"{"display_name":"Alice :e7:"}"#)
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let post = note(alice, 100, text, tags: tags)
+    _ = home.start([post], context: [name], cut: false)
+    let shown = try #require(home.post(post.id))
+    #expect(shown.emoji == ["e1": "https://example.com/e1.png", "e2": "https://example.com/e2.png"])
+    #expect(shown.profile?.emoji == ["e7": "https://example.com/e7.png"])
+    #expect(HomeEmojiText.runs(text, emoji: shown.emoji) == HomeEmojiText.runs(text, emoji: all))
+    #expect(home.apply([.image("https://example.com/e9.png", .emoji)]).isEmpty)
+    #expect(home.apply([.image("https://example.com/e7.png", .emoji)]) == [post.id])
+    #expect(home.apply([.image("https://example.com/e2.png", .emoji)]) == [post.id])
+  }
 }
 
 /// The window's jobs settle: a job that succeeded is asked for again only when a row that draws it comes on screen or
