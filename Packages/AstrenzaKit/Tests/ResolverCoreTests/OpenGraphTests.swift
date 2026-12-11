@@ -58,6 +58,22 @@ struct OpenGraphTests {
     #expect(preview("<head><meta property=\"og:title\" content=\"unterminated") == nil)
   }
 
+  /// An unterminated tag or title runs to the end of the bytes: what follows is its content, never a tag.
+  @Test func anUnterminatedTagOrTitleEndsTheScan() {
+    #expect(preview("<head><title>no end <meta property=\"og:title\" content=\"inside the title\">") == nil)
+    #expect(preview("<head><meta name=\"description\" <meta property=og:title content=late") == nil)
+  }
+
+  /// The loader's whole 256 KiB of unterminated tags is scanned once, not once per tag (the time limit is a hang cap).
+  @Test(.timeLimit(.minutes(1)))
+  func aLargePageOfUnterminatedTagsIsScannedOnce() {
+    let size = 256 << 10
+    for piece in ["<meta ", "<title>", "<meta content=\"", "<meta a=b "] {
+      let html = String(repeating: piece, count: size / piece.utf8.count)
+      #expect(preview("<head>" + html) == nil, "\(piece)")
+    }
+  }
+
   @Test func clampsALongTitle() {
     let long = String(repeating: "word ", count: 200)
     let title = preview("<head><title>\(long)</title></head>")?.title

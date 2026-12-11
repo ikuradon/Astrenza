@@ -658,7 +658,10 @@ the row reserved; a resolve changes content, never a height.
 - **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page
   is read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`) and
-  `og:image` (an absolute HTTPS URL, or one relative to the page), the title cut at 300 characters. The card shows the
+  `og:image` (an absolute HTTPS URL, or one relative to the page), the title cut at 300 characters. A tag, title,
+  script or style that does not end runs to the end of the bytes and ends the scan, so a page is scanned once: the
+  parse is synchronous, and neither the deadline nor a cancellation would stop a scan that went over the rest of the
+  page again for each such tag. The card shows the
   title (two lines at most), the host and the picture cropped into its square. A page that names neither keeps the URL.
   Read pages are kept in memory for 1 hour (500 at most); a failure that may pass (network, timeout, 5xx, 429) is not
   kept.

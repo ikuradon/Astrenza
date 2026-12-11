@@ -97,16 +97,24 @@ struct HTMLHeadScanner {
         continue
       }
       let name = tagName(at: index)
-      // A tag or element the bytes cut short (a capped load) is left out.
+      // A tag or element the bytes cut short (a capped load) is left out, and so is everything after it: it runs to the
+      // end of the bytes, so nothing after it can end either. Scanning on from the next `<` instead would scan to the
+      // end again for each such tag, which a page of unterminated tags turns into minutes.
       switch name {
       case "meta":
-        guard let (attributes, end) = self.attributes(from: index + name.utf8.count) else { break }
+        guard let (attributes, end) = self.attributes(from: index + name.utf8.count) else {
+          ended = true
+          break
+        }
         index = end
         return .meta(attributes)
       case "title":
         guard let (_, start) = attributes(from: index + name.utf8.count),
           let end = findIgnoringCase("</title", from: start)
-        else { break }
+        else {
+          ended = true
+          break
+        }
         index = end
         return .title(HTMLText.decode(bytes[start..<end]))
       case "script", "style":
