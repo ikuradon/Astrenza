@@ -201,9 +201,14 @@ The testing rule, verbatim:
   link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
   harness, probe and home replay names (every top-level type and file of the sources Release excludes, and their long
   launch argument keys; a script test derives them from those sources), and fails closed when it cannot inspect them
-  in full. A new harness type or argument key goes in an excluded file, or the script test fails. A pass does not show
-  that no harness code reaches the app under another name, and it does not cover `TimelineSpikeKit`, which ships in
-  Release (the anchor picker the product list uses).
+  in full. Harness code goes in an excluded file (`Timeline/Harness`, `Timeline/Probe` or a file the Release
+  `EXCLUDED_SOURCE_FILE_NAMES` names). The script test fails when a top-level type, file name or long key of an
+  excluded file is missing from the check (a key read with `forKey:` as a literal or a string `let` constant; a key
+  read through another name fails it too, a key a call makes is not derived), and when an app source outside the
+  exclusions has `Spike`, `Probe`, `Replay` or `Harness` in its file name or in a type it declares. Harness code
+  outside the exclusions named otherwise is not detected. A pass does not show that no harness code reaches the app
+  under another name, and it does not cover `TimelineSpikeKit`, which ships in Release (the anchor picker the product
+  list uses).
 
 ### Nostr and relays
 

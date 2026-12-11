@@ -66,7 +66,7 @@ NAMES = [name.encode() for name in MODULES]
 # declare at top level, the file names that are not a type's (each source is an object file named after it), and the
 # launch argument keys longer than 15 bytes that only they or the debug-only switches of the product list read.
 # `scripts/tests/test_check_release_symbols.py` derives the same names from the sources the Release configuration
-# excludes and fails when one is missing here.
+# excludes and fails when one is missing here, and fails when an app source outside them is named like the harness.
 HARNESS_TYPES = [
     "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
     "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayClock", "HomeReplayConfiguration", "HomeReplayFeed",

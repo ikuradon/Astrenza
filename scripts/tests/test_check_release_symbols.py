@@ -167,13 +167,80 @@ class HarnessNameTests(unittest.TestCase):
         self.assertIn("TimelineSpikeHarnessC3runyyYaF", error)
 
 
+# A top-level type declaration, its indentation and its name.
+DECLARATION = re.compile(
+    r"^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|package|open|private|fileprivate|internal|final|nonisolated|indirect)\s+)*"
+    r"(?:class|struct|enum|actor|protocol|typealias)\s+([A-Z]\w*)")
+# A `let` constant set to a string literal, at any level (`let key = "..."`, `static let key: String = "..."`).
+STRING_CONSTANT = re.compile(r'\blet\s+(\w+)\s*(?::\s*String\s*)?=\s*"(\w+)"')
+# A key read with `forKey:`: a string literal, or a name (bare, `Self.name` or `Type.name`) that is not called. A
+# coding key (`forKey: .name`) and a key made by a call (`forKey: key(seed: 1)`) are not matched.
+KEY_READ = re.compile(r'forKey:\s*(?:"(\w+)"|(?:\w+\.)?(\w+)\b(?!\s*[(.]))')
+# The words the harness, the probe and the home replay put in their file and type names.
+HARNESS_WORD = re.compile(r"Spike|Probe|Replay|Harness")
+
+
+def excluded_files(root, patterns):
+    """The Swift files under `root` that the Release exclusion patterns (relative to the project) match."""
+    files = {path for pattern in patterns for path in glob.glob(os.path.join(root, pattern))}
+    return sorted(os.path.relpath(path, root) for path in files if path.endswith(".swift"))
+
+
+def harness_names(root, files):
+    """What `files` (the excluded sources) declare and read: their top-level types, their file names, the launch
+    argument keys longer than 15 bytes they read with `forKey:` (a literal, or a `let` constant of these files set to a
+    literal), and the names read with `forKey:` that are no such constant (a key made at run time is not derived)."""
+    types, stems, keys, unresolved = set(), set(), set(), set()
+    texts = {}
+    for relative in files:
+        with open(os.path.join(root, relative), encoding="utf-8") as handle:
+            texts[relative] = handle.read()
+    constants = {name: value for text in texts.values() for name, value in STRING_CONSTANT.findall(text)}
+    for relative, text in texts.items():
+        depth = 0
+        for line in text.splitlines():
+            if line.startswith("#if"):
+                depth += 1
+            elif line.startswith("#endif"):
+                depth -= 1
+            # Top level: indented only by the `#if` blocks around it (swift-format indents their contents).
+            match = DECLARATION.match(line)
+            if match and len(match.group(1)) == 2 * depth:
+                types.add(match.group(2))
+        stems.add(os.path.basename(relative)[:-len(".swift")].split("+")[0])
+        for literal, name in KEY_READ.findall(text):
+            key = literal or constants.get(name)
+            if key is None:
+                unresolved.add(name)
+            elif len(key.encode()) > 15:
+                keys.add(key)
+    return types, stems, keys, unresolved
+
+
+def unexcluded_harness_sources(root, excluded):
+    """The app sources outside `excluded` whose file name, or the name of a type they declare at any level, has a
+    harness word in it: the harness, the probe or the home replay compiled into Release."""
+    findings = []
+    for path in sorted(glob.glob(os.path.join(root, "Astrenza", "**", "*.swift"), recursive=True)):
+        relative = os.path.relpath(path, root)
+        if relative in excluded:
+            continue
+        if HARNESS_WORD.search(os.path.basename(relative)):
+            findings.append(relative + ": file name")
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                match = DECLARATION.match(line)
+                if match and HARNESS_WORD.search(match.group(2)):
+                    findings.append(relative + ": " + match.group(2))
+    return findings
+
+
 class HarnessSourceTests(unittest.TestCase):
-    """The names the check searches for come from the sources the Release configuration excludes."""
+    """The names the check searches for come from the sources the Release configuration excludes, and every app source
+    named like the harness is one of them."""
 
     ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
-    DECLARATION = re.compile(
-        r"^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|final|nonisolated|indirect)\s+)*"
-        r"(?:class|struct|enum|actor|protocol|typealias)\s+([A-Z]\w*)")
 
     def app_target_settings(self, configuration):
         """The app target's build settings block of one configuration, from the project file."""
@@ -190,8 +257,7 @@ class HarnessSourceTests(unittest.TestCase):
         match = re.search(r"EXCLUDED_SOURCE_FILE_NAMES = \((.*?)\);", block, re.S)
         self.assertIsNotNone(match, "the Release configuration excludes the harness sources")
         patterns = re.findall(r'"\$\(SRCROOT\)/([^"]+)"', match.group(1))
-        files = sorted({path for pattern in patterns for path in glob.glob(os.path.join(self.ROOT, pattern))})
-        return patterns, [os.path.relpath(path, self.ROOT) for path in files if path.endswith(".swift")]
+        return patterns, excluded_files(self.ROOT, patterns)
 
     def test_release_excludes_the_spike_harness_the_probe_and_the_home_replay(self):
         patterns, files = self.excluded_sources()
@@ -204,30 +270,80 @@ class HarnessSourceTests(unittest.TestCase):
 
     def test_every_name_the_excluded_sources_declare_is_searched_for(self):
         _, files = self.excluded_sources()
-        types, stems, keys = set(), set(), set()
-        for relative in files:
-            depth = 0
-            with open(os.path.join(self.ROOT, relative), encoding="utf-8") as handle:
-                text = handle.read()
-            for line in text.splitlines():
-                if line.startswith("#if"):
-                    depth += 1
-                elif line.startswith("#endif"):
-                    depth -= 1
-                # Top level: indented only by the `#if` blocks around it (swift-format indents their contents).
-                match = self.DECLARATION.match(line)
-                if match and len(match.group(1)) == 2 * depth:
-                    types.add(match.group(2))
-            stems.add(os.path.basename(relative)[:-len(".swift")].split("+")[0])
-            keys.update(key for key in re.findall(r'forKey: "(\w+)"', text) if len(key.encode()) > 15)
+        types, stems, keys, unresolved = harness_names(self.ROOT, files)
         self.assertGreater(len(types), 50)
         self.assertEqual(sorted(types - set(check.HARNESS_TYPES)), [])
         self.assertEqual(sorted(stems - set(check.HARNESS_NAMES)), [])
         self.assertEqual(sorted(keys - set(check.HARNESS_KEYS)), [])
+        self.assertEqual(sorted(unresolved), [], "a key read through a name that is no string constant")
+
+    def test_every_app_source_named_like_the_harness_is_excluded_from_release(self):
+        _, files = self.excluded_sources()
+        self.assertEqual(unexcluded_harness_sources(self.ROOT, files), [])
 
     def test_the_debug_only_switches_of_the_product_list_are_searched_for(self):
         for key in ["TimelineCollectionMutant", "TimelineCollectionDiagnostics", "TimelineCollectionVerifyMeasurements"]:
             self.assertIn(key, check.HARNESS_KEYS)
+
+
+class PlantedHarnessSourceTests(unittest.TestCase):
+    """The source rules on a synthetic app tree: what they catch, and what they do not look at."""
+
+    PATTERNS = ["Astrenza/Timeline/Harness/*"]
+
+    def tree(self, sources):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for relative, text in sources.items():
+            path = os.path.join(directory.name, relative)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        return directory.name
+
+    def test_a_harness_source_outside_the_excluded_folders_is_found(self):
+        root = self.tree({
+            "Astrenza/Timeline/TimelineStressHarness.swift":
+                'struct TimelineStress {\n  let on = UserDefaults.standard.bool(forKey: "TimelineStressEnabled")\n}\n',
+            "Astrenza/Timeline/Stress.swift": "package struct StressProbe {}\n",
+            "Astrenza/Timeline/Home/Feed.swift": "struct HomeFeed {\n  enum ReplayMode { case off }\n}\n",
+            "Astrenza/Timeline/Harness/Excluded.swift": "struct ExcludedHarness {}\n",
+            "Astrenza/Timeline/Row/NoteRow.swift":
+                "import TimelineSpikeKit\n\nstruct NoteRow { let pick = AnchorPicker() }\n",
+        })
+        self.assertEqual(unexcluded_harness_sources(root, excluded_files(root, self.PATTERNS)), [
+            "Astrenza/Timeline/Home/Feed.swift: ReplayMode", "Astrenza/Timeline/Stress.swift: StressProbe",
+            "Astrenza/Timeline/TimelineStressHarness.swift: file name",
+        ])
+
+    def test_package_and_open_types_and_keys_read_through_a_constant_are_derived(self):
+        root = self.tree({
+            "Astrenza/Timeline/Harness/Planted.swift": (
+                "package struct PlantedPackageType {}\n"
+                "open class PlantedOpenType {}\n"
+                "#if DEBUG\n  public final class PlantedDebugType {}\n#endif\n"
+                "enum PlantedKeys {\n"
+                '  static let stress: String = "PlantedStaticLaunchKey"\n'
+                "}\n"
+                "struct PlantedReader {\n"
+                '  let plantedKey = "PlantedLongLaunchKey"\n'
+                "  func read(_ defaults: UserDefaults) {\n"
+                "    _ = defaults.bool(forKey: plantedKey)\n"
+                "    _ = defaults.bool(forKey: PlantedKeys.stress)\n"
+                '    _ = defaults.bool(forKey: "ShortKey")\n'
+                "    _ = defaults.data(forKey: key(seed: 1))\n"
+                "    _ = defaults.data(forKey: Self.key(seed: 1))\n"
+                "    _ = try container.decode(Int.self, forKey: .seed)\n"
+                "    _ = defaults.bool(forKey: unknownKey)\n"
+                "  }\n"
+                "}\n"),
+        })
+        types, stems, keys, unresolved = harness_names(root, excluded_files(root, self.PATTERNS))
+        self.assertEqual(sorted(types), [
+            "PlantedDebugType", "PlantedKeys", "PlantedOpenType", "PlantedPackageType", "PlantedReader"])
+        self.assertEqual(sorted(stems), ["Planted"])
+        self.assertEqual(sorted(keys), ["PlantedLongLaunchKey", "PlantedStaticLaunchKey"])
+        self.assertEqual(sorted(unresolved), ["unknownKey"])
 
 
 class ArtifactTests(unittest.TestCase):
