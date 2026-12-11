@@ -146,8 +146,8 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **R11: nothing on screen moves without a user action.** An insert or removal whose position is on screen waits until
   it is off screen, a pull to refresh or a tap on the indicator.
 - **Hold during momentum.** Every change that moves rows (except an older page appended below the last row) waits
-  while the list decelerates and applies, compensated, in one batch when it stops or a touch begins. The decision is latched per momentum: deciding per frame releases held
-  growth mid-fling, which stutters.
+  while the list decelerates and applies, compensated, in one batch when it stops or a touch begins. The decision is
+  latched per momentum: deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top; with none below,
   the nearest one above. Keeping the survivor at its own position can push it off screen.
 - **Restore before reporting the reading position.** Apply the saved position before the first presented frame and
