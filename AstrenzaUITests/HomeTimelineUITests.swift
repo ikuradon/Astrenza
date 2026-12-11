@@ -76,8 +76,8 @@ final class HomeTimelineUITests: XCTestCase {
   }
 
   /// Another tab and back: the post being read is at the same place within 1 pt, each time, and the badge counts the
-  /// same unread posts (a restarted sync or a rebuilt list would start from its restore, the badge from the sync's
-  /// first page).
+  /// same unread posts. A list rebuilt on the same source fails here; a Home model rebuilt with its run would restore
+  /// the same place, so `AccountTabsModelTests` checks that the tabs keep the model and start no run.
   @MainActor
   func testSwitchingTabsKeepsTheReadingPosition() throws {
     let app = launch("account")
