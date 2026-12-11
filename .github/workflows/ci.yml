@@ -46,11 +46,12 @@ jobs:
       - name: Report checker and gate summary tests
         run: make test-scripts
 
-  build-test:
-    name: Build and test
+  package:
+    name: Package tests and release check
     runs-on: macos-26
-    # Room for the app unit test step below; the job limit only stops a hung run.
-    timeout-minutes: 55
+    # About 10 minutes on a hosted runner (package tests 4 to 6, Release build and check 3 to 6); the limit only stops a
+    # hung run.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -63,9 +64,6 @@ jobs:
       - name: Test AstrenzaKit (swift test)
         run: make test-package
 
-      - name: Build app
-        run: make build DESTINATION="$DESTINATION"
-
       - name: Release artifacts name no debug harness module
         # The test signer, the fake relays and the world loop are linked by the test bundles only (AstrenzaTests,
         # AstrenzaUITests), never the app target (decision 0002, M2b-6b). The check searches the Release app bundle and
@@ -73,21 +71,57 @@ jobs:
         # pass means it finds no artifact that names the four modules.
         run: make check-release-symbols DESTINATION="$DESTINATION"
 
-      - name: Test app (unit tests)
-        # AstrenzaTests only (including the frame-stepped timeline container simulation); the UI tests are
-        # the live gate (`make gate-local`). The timeline simulation and the home workload take about 20 to 25
-        # minutes on a hosted runner, so the limit leaves room for a slow runner and only stops a hung run.
-        timeout-minutes: 40
-        run: make test-app DESTINATION="$DESTINATION" TEST_ONLY=AstrenzaTests RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
+  app-tests:
+    # AstrenzaTests only (including the frame-stepped timeline container simulation); the UI tests are the live gate
+    # (`make gate-local`). The shards are defined in the Makefile (`make test-app-shard`): `rest` runs every suite the
+    # other shards do not, so a new suite is never left out. The test action builds the Debug app with the tests.
+    name: App tests (${{ matrix.shard }})
+    runs-on: macos-26
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [container, gap-replay, rest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select Xcode
+        run: .github/scripts/select-xcode.sh
+
+      - name: Pick simulator destination
+        run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
+
+      - name: Test app (unit tests, ${{ matrix.shard }} shard)
+        # Each shard takes about 5 minutes to build and 5 to 9 minutes of tests on a hosted runner; the limit leaves
+        # room for a slow runner and only stops a hung run.
+        timeout-minutes: 35
+        run: make test-app-shard SHARD=${{ matrix.shard }} DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
 
       - name: Upload test results on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: TestResults
-          path: ${{ runner.temp }}/TestResults-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
+          name: TestResults-${{ matrix.shard }}
+          path: ${{ runner.temp }}/TestResults-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           retention-days: 7
           if-no-files-found: ignore
+
+  build-test:
+    # Branch protection requires this check by its name; the macOS test jobs report under their own names. It passes
+    # only when every job in `needs` succeeded (a failed, cancelled or skipped job fails it), so a new test job goes
+    # into `needs`.
+    name: Build and test
+    if: always()
+    needs: [package, app-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every test job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null
 
   linux:
     # The pure targets (NostrKit, NostrCrypto and their tests) on Linux, blocking (decision 0002, R2): an Apple-only
