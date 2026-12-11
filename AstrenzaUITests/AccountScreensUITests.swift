@@ -202,7 +202,13 @@ final class AccountScreensUITests: XCTestCase {
     XCTAssertTrue(problem.waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["settings.save"].isEnabled)
     attach(app, "settings-problem")
-    app.buttons["Relay diagnostics"].tap()
+    // The keyboard stays up for the entry to be corrected, and the reason is not under it.
+    XCTAssertTrue(problem.isHittable, "the keyboard covers the reason")
+    // Return puts the keyboard away (the entry is refused again); on a short screen the diagnostics link is below.
+    newRelay.typeText("\n")
+    let diagnostics = app.buttons["Relay diagnostics"]
+    scroll(app, to: diagnostics)
+    diagnostics.tap()
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").exists)
     attach(app, "diagnostics")

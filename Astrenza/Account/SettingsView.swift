@@ -113,13 +113,15 @@ struct SettingsView: View {
       ForEach(Array(model.draft.bootstrapRelays.enumerated()), id: \.offset) { index, relay in
         BootstrapRelayRow(relay: relay, canRemove: model.canRemoveRelays) { model.removeRelay(at: index) }
       }
-      NewRelayField(model: model)
+      // Above the field: the keyboard stays up for the entry to be corrected, and on a short screen it covers the rows
+      // below the field.
       if let refusal = model.relayRefusal {
         Label(refusal, systemImage: "xmark.octagon")
           .foregroundStyle(.red)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("settings.relayRefusal")
       }
+      NewRelayField(model: model)
       Button("Restore the default relays") { model.restoreDefaultRelays() }
         .disabled(model.draft.bootstrapRelays == SettingsModel.defaults.bootstrapRelays)
         .accessibilityIdentifier("settings.restoreRelays")
