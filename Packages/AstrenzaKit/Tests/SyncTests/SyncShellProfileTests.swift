@@ -30,6 +30,19 @@ struct SyncShellProfileTests {
     }
   }
 
+  /// A stored kind 0 that is no profile gives the rows nothing, so the author is not found: found authors are not asked
+  /// for again soon, and the rows would ask again at every window.
+  @Test func aKindZeroThatIsNoProfileIsNotFound() async throws {
+    let profile = Fix.authors[0].sign(createdAt: Fix.now - 100, kind: 0, content: "not a profile")
+    let bed = try SyncWorld.make(notes: [0: [profile]])
+    await bed.discoverAndStart()
+    let lookup = Task { await bed.sync.lookUpProfiles([Fix.authors[0].publicKey]) }
+    #expect(await spin(until: { await !bed.sync.profileLookups.running.isEmpty }))
+    await bed.settle()
+    #expect(await lookup.value.isEmpty)
+    #expect(try bed.store.events(matching: Filter(ids: [profile.id], kinds: [0])).map(\.id) == [profile.id])
+  }
+
   /// On a one-slot relay the live stream holds the slot, and a lookup waits behind it until the deadline cancels it.
   @Test func aLookupWaitingForTheSlotOfAOneSlotRelayEndsAtItsDeadline() async throws {
     let bed = try SyncWorld.make()

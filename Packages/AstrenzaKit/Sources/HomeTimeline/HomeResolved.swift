@@ -115,12 +115,13 @@ extension HomePost {
     return jobs + Self.emojiURLs(in: profile.name ?? "", profile.emoji).compactMap { wanted($0, .emoji) }
   }
 
-  /// A repost card's author's profile; the text's emoji and the media pictures (no video, four at most).
+  /// A repost card's note's author's profile; the text's emoji and the media pictures (no video, four at most).
   private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
     switch body {
-    case .repost(_, let targetAuthor, let note):
-      guard let author = note?.author ?? targetAuthor, note?.profile == nil else { return [] }
-      return [.profile(author)]
+    case .repost(_, _, let note):
+      // A card without its note shows no author: a profile that arrived would have no note to reach.
+      guard let note, note.profile == nil else { return [] }
+      return [.profile(note.author)]
     case .media(let media):
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
         + media.prefix(4).filter { !$0.isVideo }.compactMap { wanted($0.url, HomeMedia.use(count: media.count)) }

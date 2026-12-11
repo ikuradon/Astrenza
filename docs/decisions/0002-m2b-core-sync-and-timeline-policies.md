@@ -615,12 +615,14 @@ the row reserved; a resolve changes content, never a height.
   "Loads from untrusted URLs"), link pages through `LinkPreviewLoader`. The home source sends it the rows' jobs, the
   list's motion and mobile data mode, and applies what comes back in its next tick, with every other change, as one
   content-only resolve of the posts it reaches (one snapshot per frame, plan 4.5 c).
-- **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows and repost cards).
-  `Sync.lookUpProfiles` asks in batches of 50 authors (`ProfileLookups`): one request per relay, kind 0 and a limit of
-  the batch size, on the relays the home plan reads each author from that are open now (two at most), else the
-  account's open read relays. It never opens a session (the relay budget stays the sync's), never asks an index relay,
-  and ends after 15 s with its requests cancelled, so a one-slot relay busy with a page cannot hold it. What it brings is
-  stored like any kind 0 and reaches the row from the store, through the materializer.
+- **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows, and the notes
+  repost cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
+  authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
+  reads each author from that are open now (two at most), else the account's open read relays. It never opens a session
+  (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
+  one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
+  store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
+  one that is not shows nothing, and is asked for again only after the wait of a failed job.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.

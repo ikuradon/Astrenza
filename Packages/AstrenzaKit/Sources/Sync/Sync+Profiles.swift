@@ -8,8 +8,8 @@ import SyncCore
 // the requests on sessions that are open already and returns when every request ended. What the relays send goes
 // through the pool's verification into the store, and from there to the timeline like every stored event.
 extension Sync {
-  /// Looks up the newest kind 0 of `authors` and returns the authors whose kind 0 the store holds once it ended. Returns
-  /// at once after `stop()`, or when no open relay can be asked.
+  /// Looks up the newest kind 0 of `authors` and returns the authors whose stored kind 0 is a profile once it ended.
+  /// Returns at once after `stop()`, or when no open relay can be asked.
   public func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey> {
     guard !stopped, !authors.isEmpty else { return [] }
     let assignment = ProfileLookups.assign(
@@ -50,8 +50,9 @@ extension Sync {
     for waiter in waiters.values { waiter.resume() }
   }
 
+  /// The authors whose stored kind 0 is a profile: one that is not gives the rows nothing to show.
   private func storedProfiles(of authors: [PublicKey]) -> Set<PublicKey> {
     guard let stored = try? store.events(matching: Filter(authors: authors, kinds: [0])) else { return [] }
-    return Set(stored.map(\.pubkey))
+    return Set(stored.filter { ProfileMetadata(event: $0) != nil }.map(\.pubkey))
   }
 }

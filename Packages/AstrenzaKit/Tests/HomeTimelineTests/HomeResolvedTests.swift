@@ -172,6 +172,23 @@ struct HomeResolvedTests {
     #expect(images == pictures.map { .image($0, .mediaCell) })
   }
 
+  /// A repost card whose note is not stored shows no author, so it asks for no profile: one that arrived would reach
+  /// nothing, and the card would ask for it at every window. A card that shows its note asks for that note's author.
+  @Test func aRepostCardAsksForItsNotesAuthorOnlyWhenItShowsTheNote() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let target = note(bob, 100, "target")
+    let shared = alice.sign(
+      createdAt: 200, kind: 6, tags: [["e", target.id.hex], ["p", bob.publicKey.hex]], content: "")
+    _ = home.start([shared], context: [profile(alice, 50, nip05: "")], cut: false)
+    let all = { (_: String) in true }
+    let none = { (_: String, _: ImageUse) in false }
+    let waiting = try #require(home.post(shared.id))
+    #expect(!waiting.resolveJobs(ready: none, loadable: all).contains(.profile(bob.publicKey)))
+    _ = home.ingest([target])
+    let shown = try #require(home.post(shared.id))
+    #expect(shown.resolveJobs(ready: none, loadable: all).contains(.profile(bob.publicKey)))
+  }
+
   /// A tap could never load a video or a picture the loader refuses, so the box offers no button for them.
   @Test func theLoadButtonAsksOnlyForPicturesThatCanLoad() {
     let media = [
