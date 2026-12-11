@@ -70,6 +70,8 @@ final class SettingsModel {
       announce(refusal)
       return
     }
+    // The form the sync uses, so the list shows what is read (an entry taken is a usable relay).
+    candidate.bootstrapRelays[candidate.bootstrapRelays.count - 1] = RouteDiscovery.usableRelay(relay)?.string ?? relay
     draft = candidate
     newRelay = ""
     relayRefusal = nil

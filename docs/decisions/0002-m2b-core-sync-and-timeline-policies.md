@@ -556,9 +556,11 @@ on the profile, which draw resolved rows and so follow the resolvers.
   relays are not shown; mobile data mode (automatic, on, off) with the number of relays each option reads from, which
   is what mobile data mode lowers today (R7's "cost of each option"; its other savings come with M2c). The bootstrap
   relays are listed with the index relays marked; an entry is checked by the save's own rule (`SyncSettings.problems`):
-  one that adds an unusable relay, a relay listed already (any spelling) or one past the limit is refused, stays in
-  the field and the reason is shown above the field (the keyboard stays up and covers the rows below it on a short
-  screen); a problem of the whole list (none left, only index relays, none outside Japan)
+  one that adds an unusable relay, a relay listed already or one past the limit is refused, stays in the field and the
+  reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen). "Listed
+  already" is the route rule's sameness (`RouteDiscovery.usableRelay`): it folds the case of the scheme and the host,
+  trailing slashes and surrounding spaces, and nothing else, so a default port written out or `ws` beside `wss` is
+  another relay. An entry taken is stored in that normalised form; a problem of the whole list (none left, only index relays, none outside Japan)
   refuses no entry, since the list may be on its way to a usable one, and keeps Save off with the reason. The last
   relay cannot be removed. "Restore the default relays" sets the R10 list. Saving goes through
   `AccountSession.apply`, whose rule decides what restarts (a changed mobile data mode alone does not); Revert drops

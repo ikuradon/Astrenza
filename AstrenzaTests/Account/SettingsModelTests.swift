@@ -122,12 +122,22 @@ struct SettingsModelTests {
     #expect(!model.canSave)
   }
 
-  @Test func aRelayListedAlreadyIsRefusedInAnySpelling() async throws {
+  /// The route rule's sameness: the case of the scheme and the host, trailing slashes and surrounding spaces.
+  @Test(arguments: ["WSS://Relay.Damus.io/", "  wss://relay.damus.io// ", "wss://RELAY.DAMUS.IO"])
+  func aRelayListedAlreadyIsRefusedInAnotherCaseOrWithSlashes(_ entry: String) async throws {
     let model = try await model()
-    model.newRelay = "WSS://Relay.Damus.io/"
+    model.newRelay = entry
     model.addRelay()
     #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays)
     #expect(model.relayRefusal?.contains("in the list already") == true)
+  }
+
+  @Test func anAddedRelayIsStoredInTheFormTheSyncUses() async throws {
+    let model = try await model()
+    model.newRelay = "WSS://Relay.Example.COM/"
+    model.addRelay()
+    #expect(model.relayRefusal == nil)
+    #expect(model.draft.bootstrapRelays.last == "wss://relay.example.com")
   }
 
   @Test func theSameUnusableEntryIsRefusedAgainWhenTheListHoldsItAlready() async throws {
