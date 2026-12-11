@@ -287,12 +287,15 @@ public enum OutboxPlanner {
     var reached: Set<PublicKey> = []
     while first.count < max(0, budget) {
       let candidates = plan.relays.filter { !first.contains($0) }
-      let best = candidates.map { relay in
+      let gains: [(relay: RelayURL, newAuthors: Int)] = candidates.map { relay in
         (relay, (plan.authorsByRelay[relay] ?? []).filter { !reached.contains($0) }.count)
-      }.min { lhs, rhs in lhs.1 != rhs.1 ? lhs.1 > rhs.1 : lhs.0 < rhs.0 }
-      guard let best, best.1 > 0 else { break }
-      first.append(best.0)
-      reached.formUnion(plan.authorsByRelay[best.0] ?? [])
+      }
+      let best = gains.min { lhs, rhs in
+        lhs.newAuthors != rhs.newAuthors ? lhs.newAuthors > rhs.newAuthors : lhs.relay < rhs.relay
+      }
+      guard let best, best.newAuthors > 0 else { break }
+      first.append(best.relay)
+      reached.formUnion(plan.authorsByRelay[best.relay] ?? [])
     }
     return first + plan.relays.filter { !first.contains($0) }
   }
