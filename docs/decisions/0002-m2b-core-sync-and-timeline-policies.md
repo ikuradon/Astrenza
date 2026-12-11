@@ -360,8 +360,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   post when the store still holds it, else from the read marker. With no older post shown, the oldest post shown takes
   its place. With no time at all (neither the post nor a marker is known), the timeline opens at its newest post. A
   deletion that reaches the list before the restored post's row showed (a batch stored while the first page was read)
-  moves the restore the same way once rows applied, or drops it when no post is shown, so the restore never waits for
-  a row that will not come and the reading position is reported from then on. A position that cannot be read or saved
+  moves the restore once the first page applied to the nearest older post that has a row (a post still waiting as a
+  late insert has none), else the oldest post shown, and drops it only when no post has a row, so the restore never
+  waits for a row that will not come and the reading position is reported from then on. A position that cannot be read or saved
   is no position.
 - **Unread badge and "N new" from one count.** The read marker is the newest post that has been the reading position
   (the newest post of the first page on a first launch, the saved marker on a relaunch). Every post newer than the

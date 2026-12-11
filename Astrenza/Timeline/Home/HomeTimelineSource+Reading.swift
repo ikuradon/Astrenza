@@ -17,18 +17,26 @@ extension HomeTimelineSource {
   }
 
   /// A relaunch restore whose post a deletion removed before its row showed (it never will, and the list reports no
-  /// reading position while the restore waits): once rows applied, it moves to the post the restore picks now (the
-  /// nearest older post shown, at the ruler), or is dropped when no shown post is left to pick.
+  /// reading position while the restore waits): once the first page applied (`restore(_:)` follows `start`, so every
+  /// tick after it), it moves to the nearest older post that has a row, at the ruler (`HomeRestore`'s fallback, among
+  /// the posts shown: one still waiting as a late insert has no row), else the oldest post shown; it is dropped only
+  /// when no post has a row.
   func retargetGoneRestore() {
-    guard let anchor = pendingRestore, pendingRestoreHolds, !rows.isEmpty, index(of: anchor.rowID) == nil,
+    guard let anchor = pendingRestore, pendingRestoreHolds, index(of: anchor.rowID) == nil,
       let id = EventID(hex: anchor.rowID.rawValue), materializer.post(id) == nil
     else { return }
-    if let restore = restoreRequest, let moved = restore.anchor(in: materializer), index(of: moved.rowID) != nil {
-      requestRestore(moved, holdsPosition: true)
-      restoreRequest = restore
-    } else {
-      didRestore()
+    let shown = rows.compactMap { row in
+      savablePost(row.id) != nil ? order(row.id).map { (id: row.id, order: $0) } : nil
     }
+    let through = restoreRequest?.through
+    guard let row = shown.first(where: { post in through.map { $0 < post.order } ?? false })?.id ?? shown.last?.id
+    else {
+      didRestore()
+      return
+    }
+    let restore = restoreRequest
+    requestRestore(TimelineAnchor(rowID: row, offset: 0), holdsPosition: true)
+    restoreRequest = restore
   }
 
   /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list

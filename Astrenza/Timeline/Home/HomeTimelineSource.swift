@@ -262,6 +262,7 @@ final class HomeTimelineSource: TimelineSource {
       ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
     let jumps = jumpRequested && !changes.holdsStructure
     guard !work.isEmpty || !late.isEmpty || jumps else {
+      retargetGoneRestore()
       recount()
       return
     }

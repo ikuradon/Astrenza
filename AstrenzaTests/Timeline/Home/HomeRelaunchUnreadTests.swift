@@ -71,4 +71,53 @@ struct HomeRelaunchUnreadTests {
     #expect(source.unreadCount == 0, "the posts above were read")
     #expect(source.savedPosition?.post == page[29].id)
   }
+
+  /// The batches the first page's read held bring the saved post's deletion and a post just older than it, which waits
+  /// as a late insert (its place is on screen): the restore moves to the nearest older post that has a row, not to the
+  /// waiting one, and the saved read marker stays.
+  @Test func aRestoreMovesPastAPostThatWaitsAsALateInsert() throws {
+    let alice = Fix.key(1)
+    let page = (1...30).map { Fix.event(alice, Int64($0) * 100) }
+    let saved = page[15]
+    let marker = page[19]
+    let waiting = Fix.event(alice, saved.createdAt - 50)
+    let order = { (event: Event) in HomeOrder(createdAt: event.createdAt, id: event.id) }
+    let source = HomeTimelineSource(authors: [alice])
+    let hold = FakeHold()
+    hold.onScreen = true
+    source.growthHold = hold
+    source.start(page, cut: false)
+    source.restore(
+      HomeRestore(
+        saved: HomeSavedPosition(post: saved.id, offset: -5, marker: order(marker)), order: order(saved)))
+    source.receive([Fix.deletion(alice, 3_100, of: [saved.id]), waiting])
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    #expect(source.index(of: HomeTimelineSource.rowID(waiting.id)) == nil, "the older post waits")
+    sim.step()
+    sim.step()
+    #expect(source.pendingRestore == nil)
+    let older = HomeTimelineSource.rowID(page[14].id)
+    let offset = try #require(sim.offset(of: older))
+    #expect(abs(offset) <= ContainerSimulation.threshold, "restored at \(offset)")
+    #expect(source.unreadCount == 10, "the read marker moved: \(source.unread.marker.map { $0.createdAt } ?? -1)")
+    #expect(source.unread.marker == order(marker))
+    #expect(source.savedPosition?.marker == order(marker))
+  }
+
+  /// The deletion removed the only post of the first page: no post has a row, so the restore is dropped instead of
+  /// waiting for good.
+  @Test func aRestoreWithNoPostLeftIsDropped() {
+    let alice = Fix.key(1)
+    let saved = Fix.event(alice, 1_000)
+    let order = HomeOrder(createdAt: saved.createdAt, id: saved.id)
+    let source = HomeTimelineSource(authors: [alice])
+    source.start([saved], cut: false)
+    source.restore(HomeRestore(saved: HomeSavedPosition(post: saved.id, offset: 0, marker: order), order: order))
+    #expect(source.pendingRestore != nil)
+    source.receive([Fix.deletion(alice, 1_100, of: [saved.id])])
+    source.tick(now: 1)
+    #expect(source.rowIDs.allSatisfy { source.savablePost($0) == nil })
+    #expect(source.pendingRestore == nil)
+  }
 }
