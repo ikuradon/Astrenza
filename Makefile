@@ -131,7 +131,9 @@ CI_SIMULATOR_OS    ?= 26.5
 CI_DESTINATION = $(shell python3 scripts/ci_simulator.py '$(CI_SIMULATOR_MODEL)' '$(CI_SIMULATOR_OS)')
 
 .PHONY: test-app-ci-runtime
-test-app-ci-runtime: DESTINATION = $(CI_DESTINATION)
+# `override`: a DESTINATION given on the command line would otherwise win over the target's own and run the tests on
+# another runtime, which would look like a pass on CI's.
+test-app-ci-runtime: override DESTINATION = $(CI_DESTINATION)
 test-app-ci-runtime:
 	$(if $(DESTINATION),,$(error No $(CI_SIMULATOR_MODEL) simulator on iOS $(CI_SIMULATOR_OS); see above))$(call \
 	  APP_TESTS,$(or $(TEST_ONLY),AstrenzaTests),$(TEST_SKIP))

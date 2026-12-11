@@ -85,12 +85,18 @@ class LocalLoopTests(unittest.TestCase):
                          destination="CI_DESTINATION=found")
         self.assertEqual(filters(output, "only-testing"), ["AstrenzaTests/HomeWorkloadTests"])
 
+    def test_a_destination_on_the_command_line_does_not_replace_the_simulator_found(self):
+        output = dry_run("test-app-ci-runtime", "CI_DESTINATION=found", destination="DESTINATION=another")
+        self.assertIn("-destination 'found'", output)
+        self.assertNotIn("another", output)
+
     def test_the_ci_runtime_target_stops_without_a_simulator(self):
-        result = subprocess.run(["make", "-n", "-C", ROOT, "test-app-ci-runtime", "CI_DESTINATION="],
-                                capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn("xcodebuild", result.stdout)
-        self.assertIn("No iPhone 17 Pro simulator on iOS 26.5", result.stderr)
+        for given in ([], ["DESTINATION=another"]):
+            result = subprocess.run(["make", "-n", "-C", ROOT, "test-app-ci-runtime", "CI_DESTINATION=", *given],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0, given)
+            self.assertNotIn("xcodebuild", result.stdout, given)
+            self.assertIn("No iPhone 17 Pro simulator on iOS 26.5", result.stderr, given)
 
 
 def device(udid, model, available=True):
