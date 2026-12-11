@@ -5,9 +5,9 @@ It aims for a fast, gesture-driven timeline, multiple accounts and fine-grained 
 
 ## Status
 
-Early development. The repository holds the app skeleton and the v1 plan
-([`docs/plan/v1-plan.md`](docs/plan/v1-plan.md)); there are no user-facing features yet and no
-released builds.
+Early development. The app opens a read-only account (an npub or a NIP-05 address) and shows its home
+timeline from real relays; the rest of the v1 plan ([`docs/plan/v1-plan.md`](docs/plan/v1-plan.md)) is not
+built yet, and there are no released builds.
 
 ## Build
 
