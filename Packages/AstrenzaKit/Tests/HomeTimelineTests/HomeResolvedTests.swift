@@ -148,4 +148,64 @@ struct HomeResolvedTests {
     #expect(shown.resolveJobs(ready: ready, loadable: all) == [.image(media, .media)])
     #expect(shown.resolveJobs(ready: none, loadable: { $0 != media }).contains(.image(media, .media)) == false)
   }
+
+  @Test func theCellsOfAGridAskForCellPictures() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let pictures = (0..<2).map { "https://example.com/\($0).jpg" }
+    let post = note(alice, 100, pictures.joined(separator: " "))
+    _ = home.start([post], context: [profile(alice, 50, nip05: "")], cut: false)
+    let shown = try #require(home.post(post.id))
+    let images = shown.resolveJobs(ready: { url, _ in url == avatar }, loadable: { _ in true }).filter {
+      if case .image(_, .mediaCell) = $0 { true } else { false }
+    }
+    #expect(images == pictures.map { .image($0, .mediaCell) })
+  }
+}
+
+/// The window's jobs settle: a job that succeeded is asked for again only when a row that draws it comes on screen or
+/// after it left the window, never because the cache evicted its picture while its row stayed.
+struct HomeResolveWindowTests {
+  static let pictures = (0..<6).map { "https://example.com/\($0).jpg" }
+
+  static func posts() throws -> (HomeMaterializer, [HomePost]) {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let events = pictures.enumerated().map { note(alice, 100 + Int64($0.offset), "\($0.element)") }
+    _ = home.start(events, context: [profile(alice, 50, nip05: "")], cut: false)
+    return (home, try events.map { try #require(home.post($0.id)) })
+  }
+
+  static func ready(_ url: String, _ use: ImageUse) -> Bool { url == avatar }
+
+  @Test func aDeliveredPictureIsNotAskedForAgainWhileItsRowStays() throws {
+    let (_, posts) = try Self.posts()
+    var window = HomeResolveWindow()
+    let first = window.jobs(visible: [posts[0]], ahead: Array(posts[1...]), ready: Self.ready, loadable: { _ in true })
+    #expect(first.visible == [.image(Self.pictures[0], .media)])
+    #expect(first.ahead == Self.pictures.dropFirst().map { .image($0, .media) })
+    window.received(Self.pictures.map { .image($0, .media) })
+    // Every picture was evicted again (none is ready): still nothing to ask for.
+    let again = window.jobs(visible: [posts[0]], ahead: Array(posts[1...]), ready: Self.ready, loadable: { _ in true })
+    #expect(again.visible.isEmpty && again.ahead.isEmpty)
+  }
+
+  @Test func aRowThatComesOnScreenAsksAgainForWhatWasEvicted() throws {
+    let (_, posts) = try Self.posts()
+    var window = HomeResolveWindow()
+    _ = window.jobs(visible: [posts[0]], ahead: Array(posts[1...]), ready: Self.ready, loadable: { _ in true })
+    window.received(Self.pictures.map { .image($0, .media) })
+    let scrolled = window.jobs(
+      visible: [posts[0], posts[1]], ahead: Array(posts[2...]), ready: Self.ready, loadable: { _ in true })
+    #expect(scrolled.visible == [.image(Self.pictures[1], .media)])
+    #expect(scrolled.ahead.isEmpty)
+  }
+
+  @Test func aRowThatLeftTheWindowAsksAgainWhenItComesBack() throws {
+    let (_, posts) = try Self.posts()
+    var window = HomeResolveWindow()
+    _ = window.jobs(visible: [posts[0]], ahead: [posts[1]], ready: Self.ready, loadable: { _ in true })
+    window.received([.image(Self.pictures[1], .media)])
+    _ = window.jobs(visible: [posts[0]], ahead: [], ready: Self.ready, loadable: { _ in true })
+    let back = window.jobs(visible: [posts[0]], ahead: [posts[1]], ready: Self.ready, loadable: { _ in true })
+    #expect(back.ahead == [.image(Self.pictures[1], .media)])
+  }
 }

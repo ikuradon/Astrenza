@@ -66,6 +66,11 @@ public enum HomeEmojiText {
   }
 }
 
+extension HomeMedia {
+  /// The picture use of a post's media of `count` items: one box, or the cells of a grid.
+  public static func use(count: Int) -> ImageUse { count == 1 ? .media : .mediaCell }
+}
+
 extension HomePost {
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
   /// repost card's author's), the badge, the avatar, the name's and the text's emoji, the media pictures, the link's
@@ -101,7 +106,7 @@ extension HomePost {
       return [.profile(author)]
     case .media(let media):
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
-        + media.prefix(4).filter { !$0.isVideo }.compactMap { wanted($0.url, .media) }
+        + media.prefix(4).filter { !$0.isVideo }.compactMap { wanted($0.url, HomeMedia.use(count: media.count)) }
     case .text:
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
     }

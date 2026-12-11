@@ -18,6 +18,8 @@ struct HomeResolverState {
   var window: TimelineResolveWindow?
   /// Rows of the window changed (inserted, resolved) since the window was sent: send it again at rest.
   var stale = true
+  /// The jobs the window's rows want, less what was delivered to rows that stayed in it.
+  var requests = HomeResolveWindow()
   /// Posts a picture result reached in this tick (the `pictureGrowsRow` mutant grows them).
   var pictureResolved: Set<EventID> = []
 }
@@ -27,6 +29,7 @@ extension HomeTimelineSource {
   /// What resolvers brought (`Resolvers.results()`); it applies in the next tick, with the other changes, as a
   /// content-only resolve of the posts it reaches.
   func receive(resolved results: [ResolveResult]) {
+    resolverState.requests.received(results)
     var update = HomeUpdate()
     update.resolved = materializer.apply(results)
     if mutant == .pictureGrowsRow, results.contains(where: { if case .image = $0 { true } else { false } }) {
@@ -57,15 +60,10 @@ extension HomeTimelineSource {
     guard resolverState.stale || window != resolverState.window else { return }
     resolverState.window = window
     resolverState.stale = false
-    feed.send(.window(visible: jobs(window.visible), ahead: jobs(window.ahead)))
-  }
-
-  /// The jobs of the rows, in their order (each post's own order: `HomePost.resolveJobs`).
-  func jobs(_ rows: [TimelineRowID]) -> [ResolveJob] {
-    rows.flatMap { id -> [ResolveJob] in
-      guard let post = post(id) else { return [] }
-      return post.resolveJobs(ready: pictureReady, loadable: Self.isLoadable)
-    }
+    let jobs = resolverState.requests.jobs(
+      visible: window.visible.compactMap(post), ahead: window.ahead.compactMap(post), ready: pictureReady,
+      loadable: Self.isLoadable)
+    feed.send(.window(visible: jobs.visible, ahead: jobs.ahead))
   }
 
   /// HTTPS and a public host as written: what the public loader may ask for.

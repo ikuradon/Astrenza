@@ -232,7 +232,10 @@ var targets: [Target] = [
     .target(name: "Resolvers", dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Sync"]),
     .testTarget(
       name: "ResolversTests",
-      dependencies: ["Resolvers", "AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Sync", "NostrTestSupport"]),
+      dependencies: [
+        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Sync",
+        "NostrTestSupport",
+      ]),
   ]
 #endif
 

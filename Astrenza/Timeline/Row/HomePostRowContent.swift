@@ -170,13 +170,14 @@ private struct HomeMediaBox: View {
   var body: some View {
     let display = ResolverDisplay.shared
     let cells = Array(media.prefix(4))
-    let pictures = cells.map { $0.isVideo ? nil : display.image($0.url, .media) }
-    let waiting = cells.filter { !$0.isVideo && display.image($0.url, .media) == nil }
+    let use = HomeMedia.use(count: media.count)
+    let pictures = cells.map { $0.isVideo ? nil : display.image($0.url, use) }
+    let waiting = cells.filter { !$0.isVideo && display.image($0.url, use) == nil }
     MediaBox(media: Self.box(media), resolved: false, pictures: pictures)
       .overlay {
         if display.mobileData, !waiting.isEmpty {
           Button {
-            for item in waiting { display.tap?(.image(item.url, .media)) }
+            for item in waiting { display.tap?(.image(item.url, use)) }
           } label: {
             Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
           }

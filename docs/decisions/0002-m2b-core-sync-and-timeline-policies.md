@@ -624,7 +624,12 @@ the row reserved; a resolve changes content, never a height.
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
   At most 2 profile batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
-  jobs. A failed job is not started again for 5 minutes. This replaces the outside note's "visible rows only, after
+  jobs. A failed job is not started again for 5 minutes. A job that succeeded is not asked for again while a row of
+  the window still draws its result: the rows ask again when a row that draws it comes on screen, or after it left
+  the window (`HomeResolveWindow`). Asking again whenever the memory cache evicted a picture never settled when the
+  window's pictures did not fit in it: each load evicted another wanted picture, its result changed a row, and the
+  changed row sent the window again. The window reads the cache for the rows on screen last, so the pictures a load
+  ahead evicts are theirs last. This replaces the outside note's "visible rows only, after
   scrolling stops" (see "Outside design note"): starts wait for rest, and the prefetch keeps the rows ahead resolved
   before they scroll in.
 - **NIP-05 badge.** The name line has a fixed slot for the badge, empty until the address the newest kind 0 names is
@@ -634,9 +639,11 @@ the row reserved; a resolve changes content, never a height.
   first. A network failure or a timeout records no verdict and is retried after 5 minutes. Not on disk: a verdict is
   cheap to check again and would otherwise outlive a changed document.
 - **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
-  (each use's box at 3x: avatar 240 px, emoji 160, media 1,320, preview 320; an avatar and a preview picture fill
-  their square box, so their shorter side covers it, while an emoji, shown whole, and a media picture, in a box of its
-  own aspect, fit their longer side into it), least recently used out first past
+  (each use's box at 3x: avatar 240 px, emoji 160, a single media box 1,320, a cell of a grid of two to four 880
+  (the tallest cell, the left of three, is two thirds of the box's width), preview 320; an avatar and a preview
+  picture fill their square box, so their shorter side covers it, while an emoji, shown whole, a media picture, in a
+  box of its own aspect, and a cell's picture fit their longer side into it, since filling a cell would make a
+  panorama several times its width), least recently used out first past
   48 MB. Disk: the downloaded bytes in `Caches/ResolverImages` (never backed up, and the system may purge it), named by
   the SHA-256 of the URL, at most 100 MB, trimmed to 80 % by oldest use. No store table and no schema change: pictures
   are not timeline data, and the system may reclaim them like any cache. A picture is ready in memory before its result

@@ -78,11 +78,12 @@ public final class ImageCache: Sendable {
   /// their shorter side covers it (`ImageThumbnail.decode(_:filling:)`); fitting the longer side instead would leave
   /// the fill to scale them up. A custom emoji shows whole, and a media box takes the image's own aspect when the post
   /// gives it (`imeta dim`), so both fit their longer side into the box, which also keeps a wide media thumbnail at
-  /// the box's width rather than several times it.
+  /// the box's width rather than several times it. A grid cell's picture fits too: filling its cell would make a
+  /// panorama several times the cell's width.
   static func decode(_ data: Data, _ use: ImageUse, side: Int) -> DecodedImage? {
     switch use {
     case .avatar, .preview: ImageThumbnail.decode(data, filling: side)
-    case .emoji, .media: ImageThumbnail.decode(data, maximumPixelSize: side)
+    case .emoji, .media, .mediaCell: ImageThumbnail.decode(data, maximumPixelSize: side)
     }
   }
 

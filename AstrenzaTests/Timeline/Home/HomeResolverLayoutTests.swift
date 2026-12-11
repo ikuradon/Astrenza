@@ -70,7 +70,9 @@ struct HomeResolverLayoutTests {
 
   /// Each resolver's results for the posts above (pictures are kept in the cache before they are announced).
   static func results(_ resolver: String) -> [ResolveResult] {
-    let media = (0..<4).map { ResolveResult.image("https://media.example.com/\($0).jpg", .media) }
+    let media = (0..<4).flatMap { index in
+      [ImageUse.media, .mediaCell].map { ResolveResult.image("https://media.example.com/\(index).jpg", $0) }
+    }
     switch resolver {
     case "nip05": return [.nip05(author, address, .verified)]
     case "avatar": return [.image(avatar, .avatar)]
@@ -104,7 +106,9 @@ struct HomeResolverLayoutTests {
     cache.keep(picture(width: 2, height: 2), for: wave, .emoji)
     cache.keep(picture(width: 4000, height: 30), for: pageImage, .preview)
     for (index, size) in [(10, 3000), (3000, 10), (1, 1), (800, 600)].enumerated() {
-      cache.keep(picture(width: size.0, height: size.1), for: "https://media.example.com/\(index).jpg", .media)
+      for use in [ImageUse.media, .mediaCell] {
+        cache.keep(picture(width: size.0, height: size.1), for: "https://media.example.com/\(index).jpg", use)
+      }
     }
     return cache
   }

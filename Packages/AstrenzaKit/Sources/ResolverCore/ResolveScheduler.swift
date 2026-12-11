@@ -7,8 +7,11 @@ public enum ImageUse: Hashable, Sendable {
   case avatar
   /// A NIP-30 custom emoji (a small thumbnail; loads in mobile data mode too).
   case emoji
-  /// A picture in a post's media box (waits for a tap in mobile data mode).
+  /// The picture of a post's single media box (waits for a tap in mobile data mode).
   case media
+  /// A picture in one cell of a post's media grid of two to four (waits for a tap in mobile data mode). A cell is at
+  /// most half the box's width, so its thumbnail is smaller than a single box's.
+  case mediaCell
   /// The picture of a link preview (waits for a tap in mobile data mode, with its preview).
   case preview
 }
@@ -41,7 +44,7 @@ public enum ResolveJob: Hashable, Sendable {
   /// Mobile data mode does not start it without a tap (R7): media pictures and link previews.
   public var waitsForTapOnMobileData: Bool {
     switch self {
-    case .image(_, .media), .image(_, .preview), .preview: true
+    case .image(_, .media), .image(_, .mediaCell), .image(_, .preview), .preview: true
     case .image, .profile, .nip05: false
     }
   }

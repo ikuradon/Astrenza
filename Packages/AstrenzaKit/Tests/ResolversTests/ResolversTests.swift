@@ -54,7 +54,7 @@ func scratchDirectory() -> URL {
 
 @Suite(.timeLimit(.minutes(1)))
 struct ImageCacheTests {
-  static let sizes: [ImageUse: Int] = [.avatar: 20, .media: 100, .emoji: 10, .preview: 30]
+  static let sizes: [ImageUse: Int] = [.avatar: 20, .media: 100, .mediaCell: 80, .emoji: 10, .preview: 30]
   static let avatar = "https://img.example.com/a.png"
 
   @Test func aPictureIsDownloadedOnceThenServedFromMemoryAtItsUsesSize() async throws {
@@ -71,14 +71,14 @@ struct ImageCacheTests {
   }
 
   /// An avatar and a link preview picture fill a square box, so their shorter side covers it; a custom emoji shows
-  /// whole and a media box takes the image's aspect, so both fit their longer side into the box.
+  /// whole, a media box takes the image's aspect and a grid cell's picture fits too, so they fit their longer side.
   @Test func eachUseIsDecodedForHowItsBoxDrawsIt() async throws {
     let downloads = FakeDownloads([Self.avatar: try png(width: 400, height: 200)])
     let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0) }
     let expected: [ImageUse: (width: Int, height: Int)] = [
-      .avatar: (40, 20), .preview: (60, 30), .emoji: (10, 5), .media: (100, 50),
+      .avatar: (40, 20), .preview: (60, 30), .emoji: (10, 5), .media: (100, 50), .mediaCell: (80, 40),
     ]
-    for use in [ImageUse.avatar, .preview, .emoji, .media] {
+    for use in [ImageUse.avatar, .preview, .emoji, .media, .mediaCell] {
       #expect(await cache.load(Self.avatar, use))
       let image = try #require(cache.image(Self.avatar, use))
       #expect(image.pixelWidth == expected[use]?.width && image.pixelHeight == expected[use]?.height, "\(use)")

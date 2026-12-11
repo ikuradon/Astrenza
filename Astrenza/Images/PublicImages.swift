@@ -64,8 +64,9 @@ final class ResolverDisplay {
 
 extension ImageCache {
   /// Each use's thumbnail, sized for its largest box at a 3x display scale (the avatar and the emoji at the largest
-  /// Dynamic Type sizes, a media box at the widest screen), so one thumbnail serves every row.
-  static let appPixelSizes: [ImageUse: Int] = [.avatar: 240, .emoji: 160, .media: 1320, .preview: 320]
+  /// Dynamic Type sizes, a media box at the widest screen, a grid cell at the tallest: the left one of three, two
+  /// thirds of the box's width), so one thumbnail serves every row.
+  static let appPixelSizes: [ImageUse: Int] = [.avatar: 240, .emoji: 160, .media: 1320, .mediaCell: 880, .preview: 320]
 
   /// The app's picture cache, over the app's one image loader.
   static let app = ImageCache.standard(loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes)

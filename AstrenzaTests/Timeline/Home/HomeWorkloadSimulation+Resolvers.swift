@@ -1,5 +1,6 @@
 import DebugTimelineWorld
 import Foundation
+import HomeTimeline
 import ResolverCore
 
 @testable import Astrenza
@@ -55,7 +56,10 @@ extension HomeWorkloadSimulation {
     }
     guard on, resolvers.tally.tapped == 0 else { return }
     let rows = sim.visibleRows().map(\.rowID)
-    let waiting = source.jobs(rows).first { job in
+    let jobs = rows.compactMap(source.post).flatMap {
+      $0.resolveJobs(ready: source.pictureReady, loadable: HomeTimelineSource.isLoadable)
+    }
+    let waiting = jobs.first { job in
       guard job.waitsForTapOnMobileData else { return false }
       if case .image(let url, let use) = job { return resolvers.images.image(url, use) == nil }
       return true
