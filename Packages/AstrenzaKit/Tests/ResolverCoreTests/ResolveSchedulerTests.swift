@@ -74,6 +74,16 @@ struct ResolveSchedulerTests {
     #expect(started(later) == [preview])
   }
 
+  /// The wait after a failure is for the window's own retries; a user who taps again asks now.
+  @Test func aTapAfterAFailureStartsAtOnce() {
+    var scheduler = ResolveScheduler()
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let media = image(1, .media)
+    #expect(started(scheduler.handle(.tapped(media), now: now)) == [media])
+    _ = scheduler.handle(.finished(media, succeeded: false), now: now)
+    #expect(started(scheduler.handle(.tapped(media), now: now + .seconds(8))) == [media])
+  }
+
   @Test func aTapStartsFirst() {
     var config = ResolveScheduler.Config()
     config.limits[.image] = 1

@@ -62,7 +62,8 @@ public enum ResolveJob: Hashable, Sendable {
 ///   its result is cached). A job that ended leaves the window, so it starts again only when a later window wants it.
 /// - Mobile data mode (R7) starts media pictures and link previews only after the user tapped their box.
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch).
-/// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back).
+/// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
+///   user taps it.
 public struct ResolveScheduler: Sendable {
   public struct Config: Hashable, Sendable {
     /// Jobs running at a time, by kind (a profile batch counts as one).
@@ -81,7 +82,8 @@ public struct ResolveScheduler: Sendable {
     /// The list started (true) or stopped (false) moving: a drag, or a momentum.
     case moving(Bool)
     case mobileData(Bool)
-    /// The user tapped a box whose load waits in mobile data mode: it starts first, in any mode.
+    /// The user tapped a box whose load waits in mobile data mode: it starts first, in any mode, even within the wait
+    /// after a failure.
     case tapped(ResolveJob)
     /// A job ended. `succeeded` false: it is not started again before `retryAfterFailure`.
     case finished(ResolveJob, succeeded: Bool)
@@ -126,6 +128,7 @@ public struct ResolveScheduler: Sendable {
       mobileData = on
     case .tapped(let job):
       allowed.insert(job)
+      failedUntil[job] = nil
       if !tapped.contains(job) { tapped.append(job) }
     case .finished(let job, let succeeded):
       ended(job, succeeded: succeeded, now: now)

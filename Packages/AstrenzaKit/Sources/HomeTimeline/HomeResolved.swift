@@ -77,6 +77,15 @@ public enum HomeEmojiText {
 extension HomeMedia {
   /// The picture use of a post's media of `count` items: one box, or the cells of a grid.
   public static func use(count: Int) -> ImageUse { count == 1 ? .media : .mediaCell }
+
+  /// The pictures a tap on the media box's load button asks for in mobile data mode: those of its cells (no video, four
+  /// at most) that may be asked for at all and are not ready. None: the box offers no button.
+  public static func waitingForTap(
+    _ media: [HomeMedia], ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool
+  ) -> [ResolveJob] {
+    let use = use(count: media.count)
+    return media.prefix(4).filter { !$0.isVideo && loadable($0.url) && !ready($0.url, use) }.map { .image($0.url, use) }
+  }
 }
 
 extension HomePost {

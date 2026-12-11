@@ -625,14 +625,14 @@ the row reserved; a resolve changes content, never a height.
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
   At most 2 profile batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
-  jobs. A failed job is not started again for 5 minutes. A job that succeeded is not asked for again while a row of
-  the window still draws its result: the rows ask again when a row that draws it comes on screen, or after it left
-  the window (`HomeResolveWindow`). Asking again whenever the memory cache evicted a picture never settled when the
-  window's pictures did not fit in it: each load evicted another wanted picture, its result changed a row, and the
-  changed row sent the window again. The window reads the cache for the rows on screen last, so the pictures a load
-  ahead evicts are theirs last. This replaces the outside note's "visible rows only, after
-  scrolling stops" (see "Outside design note"): starts wait for rest, and the prefetch keeps the rows ahead resolved
-  before they scroll in.
+  jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A job that
+  succeeded is not asked for again while a row of the window still draws its result: the rows ask again when a row that
+  draws it comes on screen, or after it left the window (`HomeResolveWindow`). Asking again whenever the memory cache
+  evicted a picture never settled when the window's pictures did not fit in it: each load evicted another wanted
+  picture, its result changed a row, and the changed row sent the window again. The window reads the cache for the rows
+  on screen last, so the pictures a load ahead evicts are theirs last. This replaces the outside note's "visible rows
+  only, after scrolling stops" (see "Outside design note"): starts wait for rest, and the prefetch keeps the rows ahead
+  resolved before they scroll in.
 - **NIP-05 badge.** The name line has a fixed slot for the badge, empty until the address the newest kind 0 names is
   verified for that author (the lookup of "Loads from untrusted URLs": redirects refused, the host rule, 64 KiB).
   Verdicts are kept in memory for the app's run, keyed by author and address: "verified" for 24 hours, "not verified"
@@ -667,10 +667,11 @@ the row reserved; a resolve changes content, never a height.
   Read pages are kept in memory for 1 hour (500 at most); a failure that may pass (network, timeout, 5xx, 429) is not
   kept.
 - **Mobile data mode (R7).** Media pictures and link previews do not load on their own: their box shows a load button at
-  the same size, and its tap starts the load first (a link card's tap loads its picture too, once the page names one).
-  Avatars and custom emoji count as part of the text and still load: a name or a note without them reads wrong, and they
-  are bounded. A row has one avatar and at most 20 different emoji in its name and 20 in its text, and an avatar or
-  emoji download is refused past 1 MiB (a media or preview picture's past 8 MiB).
+  the same size, and its tap starts the load first (a link card's tap loads its picture too, once the page names one). A
+  video or a URL the public loader refuses gets no button. Avatars and custom emoji count as part of the text and still
+  load: a name or a note without them reads wrong, and they are bounded. A row has one avatar and at most 20 different
+  emoji in its name and 20 in its text, and an avatar or emoji download is refused past 1 MiB (a media or preview
+  picture's past 8 MiB).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs

@@ -172,6 +172,21 @@ struct HomeResolvedTests {
     #expect(images == pictures.map { .image($0, .mediaCell) })
   }
 
+  /// A tap could never load a video or a picture the loader refuses, so the box offers no button for them.
+  @Test func theLoadButtonAsksOnlyForPicturesThatCanLoad() {
+    let media = [
+      HomeMedia(url: "https://example.com/0.jpg", isVideo: false),
+      HomeMedia(url: "http://example.com/1.jpg", isVideo: false),
+      HomeMedia(url: "https://example.com/2.mp4", isVideo: true),
+      HomeMedia(url: "https://example.com/3.jpg", isVideo: false),
+    ]
+    let loadable = { (url: String) in url.hasPrefix("https://") }
+    let waiting = HomeMedia.waitingForTap(media, ready: { url, _ in url.hasSuffix("3.jpg") }, loadable: loadable)
+    #expect(waiting == [.image("https://example.com/0.jpg", .mediaCell)])
+    let plain = [HomeMedia(url: "http://example.com/1.jpg", isVideo: false)]
+    #expect(HomeMedia.waitingForTap(plain, ready: { _, _ in false }, loadable: loadable).isEmpty)
+  }
+
   @Test func aNoteAndANameWithThousandsOfDifferentEmojiAskForTheLimitEach() throws {
     let shortcodes = (0..<3_000).map { "e\($0)" }
     let tags: [NostrKit.Tag] = shortcodes.map { ["emoji", $0, "https://example.com/\($0).png"] }
