@@ -546,29 +546,35 @@ on the profile, which draw resolved rows and so follow the resolvers.
   Edit button. The customization edits the iPad sidebar, and its tab order cannot be set by the app
   (`SectionCustomization.tabOrder` is read-only). So M2b-7a keeps a fixed order and stores none. Reordering on an
   iPhone needs an order editor of the app's own (for example in Settings) with the tabs built in the stored order:
-  not built in M2b-7a, and its form and whether the order is kept per account wait for the owner.
-- **Switching tabs.** The tabs keep their content: the Home timeline's model lives with the account's tabs, so leaving
-  Home only pauses the per-frame applies and saves the reading position, and coming back resumes them. The sync and
-  the list are untouched; the post being read stays within 1 pt (UI test) and no sync is started again (unit test).
+  whether to build one, its form and whether the order is kept per account wait for the owner.
+- **Switching tabs.** The tabs keep their content: the Home and Settings models and Home's run live in one object
+  owned by the account's tabs (`AccountTabsModel`), and Home's run restarts only with the home sync, never with the tab
+  shown. Leaving Home pauses the per-frame applies and saves the reading position; coming back resumes them. The sync
+  and the list are untouched: the post being read stays within 1 pt (UI test), and the tabs keep the same models,
+  source and single run and start no sync (unit test). A sync restarted while Home is hidden (settings saved) runs
+  Home again from the position saved on leaving.
 - **Settings screen.** Per account, over the M2b-5b settings (`SyncSettings`; no schema change). It shows the relay
-  budget and the mobile data budget with their defaults (20 and 8, S1 and R7), both bounded by the socket cap, which
-  the screen does not edit; the read mode with the R8/R9 note that follows who never publish to the account's own read
+  budget and the mobile data budget with their defaults (20 and 8, S1 and R7); each stepper offers only what the save
+  takes (the mobile data budget from 1 to the relay budget, the relay budget from the mobile data budget to the socket
+  cap, which the screen does not edit); the read mode with the R8/R9 note that follows who never publish to the account's own read
   relays are not shown; mobile data mode (automatic, on, off) with the number of relays each option reads from, which
   is what mobile data mode lowers today (R7's "cost of each option"; its other savings come with M2c). The bootstrap
   relays are listed with the index relays marked; an entry is checked by the save's own rule (`SyncSettings.problems`):
   one that adds an unusable relay, a relay listed already or one past the limit is refused, stays in the field and the
-  reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen). "Listed
+  reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen) and spoken
+  to VoiceOver. The reason repeats the entry cut to 80 characters, and editing the field clears it. "Listed
   already" is the route rule's sameness (`RouteDiscovery.usableRelay`): it folds the case of the scheme and the host,
   trailing slashes and surrounding spaces, and nothing else, so a default port written out or `ws` beside `wss` is
-  another relay. An entry taken is stored in that normalised form; a problem of the whole list (none left, only index relays, none outside Japan)
-  refuses no entry, since the list may be on its way to a usable one, and keeps Save off with the reason. The last
+  another relay. An entry taken is stored in that normalised form. A problem of the whole list (none left, only index
+  relays, none outside Japan) refuses no entry, since the list may be on its way to a usable one; it keeps Save off,
+  with the reason listed under the relays and given as Save's VoiceOver hint. The last
   relay cannot be removed. "Restore the default relays" sets the R10 list. Saving goes through
   `AccountSession.apply`, whose rule decides what restarts (a changed mobile data mode alone does not); Revert drops
   the draft. Each relay has a remove button rather than swipe to delete: it shows, VoiceOver names its relay, and the
   app has no swipe gestures.
 - **Layout.** SwiftUI forms only, no UIKit. At an accessibility text size the relay field and its add button stack;
-  a refusal is one VoiceOver element. UI tests edit the relays at the default size and at an accessibility size, on a
-  6.3-inch iPhone and on the 4.7-inch iPhone SE.
+  a refusal is one VoiceOver element. The relay editing must work at an accessibility text size on the smallest
+  supported screen with the keyboard up: the reason, the field and the rows it changes stay reachable.
 
 ### Assumptions made for M2b
 
@@ -747,7 +753,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6b | `Timeline` materializer on real data; layout policy on real events; deletions (kind 5) removed under R11; a real-data workload from the world loop in the simulation, and a `gate-local` mode that feeds the container from the fake relay pipeline | 1 pt and hold invariants with the real-data workload; `gate-local` 20/20 in both modes |
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
-| M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)") | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
+| M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering on an iPhone needs an order editor of the app's own and waits for the owner | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
 | M2c | NIP-77, mobile data mode, own-relays mode | same store with and without NIP-77 in world-loop scenarios |
 
 V1-1 (cold start and hitches on the owner's iPhone) is measured by hand when M2b closes, not per pull request.
