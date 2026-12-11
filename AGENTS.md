@@ -80,6 +80,9 @@ make test-package               # swift test in Packages/AstrenzaKit (macOS)
 make build                      # app for the simulator, signing off
 make test-app TEST_ONLY=AstrenzaTests                       # app unit tests, as CI runs them
 make test-app TEST_ONLY=AstrenzaUITests/HomeTimelineUITests # one UI test class; TEST_SKIP excludes one
+make check                      # while working: lint, package tests, app unit tests without the timeline suites
+make test-timeline              # the timeline suites make check leaves out
+make test-app-ci-runtime TEST_ONLY=AstrenzaTests/HomeWorkloadTests  # on CI's iOS 26.5 and iPhone model
 make test-ui                    # all UI tests (screen tests and the live probe)
 make check-release-symbols                                  # Release app names no test/debug module (simulator)
 make check-release-symbols DESTINATION='generic/platform=iOS'   # the same for a device build
@@ -88,6 +91,12 @@ make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'  # the live timel
 ```
 
 The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; override it with `DESTINATION`.
+
+`make check` is a local loop only. It leaves out the six suites that take most of an app test run (`TIMELINE_SUITES`
+in the Makefile), so before a pull request run the full `make test-app TEST_ONLY=AstrenzaTests` (or `make check`
+and `make test-timeline`), as CI does. `make test-app-ci-runtime` reproduces a failure that only CI's text layout
+shows: it runs on an existing iPhone 17 Pro simulator on iOS 26.5 (what CI picks) and, when there is none, fails and
+prints the `xcrun simctl create` command for one.
 
 `make gate-local` (`GATE_MODE=synthetic`, `real` or `both`, the default; `GATE_SEEDS=1-20`, `GATE_IMPL=collection`)
 runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`). Every pull
