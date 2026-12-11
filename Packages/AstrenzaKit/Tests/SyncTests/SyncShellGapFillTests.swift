@@ -30,7 +30,7 @@ struct SyncShellGapFillTests {
       ended.withLock { $0 = true }
       return result
     }
-    #expect(await spin(until: { await bed.state.fillingGap }))
+    guard await spin(until: { await bed.state.fillingGap }) else { return }
     await bed.sync.drain()
     #expect(!ended.withLock { $0 }, "the fill returned while it ran")
     await bed.settle()
@@ -55,15 +55,31 @@ struct SyncShellGapFillTests {
     #expect(await bed.state.gaps == [gap])
   }
 
-  /// The path going away in the middle of a fill ends it, failed with the pause.
+  /// The path going away in the middle of a fill ends it, failed with the pause, not with the relay the path took away.
+  /// The pool's reports of the sessions it closes may reach the shell at any time after the pool heard of the path; the
+  /// test delivers them all before the shell's next step, so only the order the shell keeps decides the result.
   @Test func aFillThePathStopsReturnsWithThePause() async throws {
     let (bed, gap) = try await Self.gapped()
+    await bed.sync.holdLifecycleSteps { await bed.settle() }
     let fill = Task { await bed.sync.fillGap(gap) }
-    #expect(await spin(until: { await bed.state.fillingGap }))
+    guard await spin(until: { await bed.state.fillingGap }) else { return }
     await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
     await bed.settle()
     let result = await fill.value
     #expect(result.failure == .paused(.networkPathDown), "\(result)")
+    #expect(await !bed.state.fillingGap)
+  }
+
+  /// The same for the app going to the background in the middle of a fill.
+  @Test func aFillTheBackgroundStopsReturnsWithThePause() async throws {
+    let (bed, gap) = try await Self.gapped()
+    await bed.sync.holdLifecycleSteps { await bed.settle() }
+    let fill = Task { await bed.sync.fillGap(gap) }
+    guard await spin(until: { await bed.state.fillingGap }) else { return }
+    await bed.sync.setForeground(false)
+    await bed.settle()
+    let result = await fill.value
+    #expect(result.failure == .paused(.background), "\(result)")
     #expect(await !bed.state.fillingGap)
   }
 
@@ -87,13 +103,16 @@ struct SyncShellGapFillTests {
     await bed.drop(Fix.relayB)
     let first = Mutex<GapFillResult?>(nil)
     let stalled = Task { await bed.sync.fillGap(both) }
-    #expect(await spin(until: { await bed.state.fillingGap }))
+    guard await spin(until: { await bed.state.fillingGap }) else { return }
+    let fills = await bed.sync.gapFillsAsked
     let quick = Task {
       let result = await bed.sync.fillGap(onlyA)
       first.withLock { $0 = result }
     }
+    // The second fill reaches the shell before the relays are settled, or its pages would wait for the next settle.
+    guard await spin(until: { await bed.sync.gapFillsAsked > fills }) else { return }
     await bed.settle()
-    #expect(await spin(until: { first.withLock { $0 } != nil }), "the fill on relay A waited for relay B")
+    guard await spin(until: { first.withLock { $0 } != nil }, "the fill on relay A waited for relay B") else { return }
     #expect(await bed.state.fillingGap, "relay B's fill still runs")
     let result = try #require(first.withLock { $0 })
     #expect(result.stops.isEmpty && result.failure == nil, "\(result)")
@@ -108,7 +127,7 @@ struct SyncShellGapFillTests {
   @Test func aFillEndsWhenTheSyncStops() async throws {
     let (bed, gap) = try await Self.gapped()
     let fill = Task { await bed.sync.fillGap(gap) }
-    #expect(await spin(until: { await bed.state.fillingGap }))
+    guard await spin(until: { await bed.state.fillingGap }) else { return }
     await bed.sync.stop()
     _ = await fill.value
   }

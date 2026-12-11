@@ -24,7 +24,7 @@ struct SyncShellRefreshTests {
       ended.withLock { $0 = true }
     }
     // The relays page their newest pages; none has answered yet.
-    #expect(await spin(until: { await bed.state.resuming }))
+    guard await spin(until: { await bed.state.resuming }) else { return }
     await bed.sync.drain()
     #expect(!ended.withLock { $0 }, "the refresh returned while its resume ran")
     await bed.settle()
@@ -44,7 +44,7 @@ struct SyncShellRefreshTests {
     let newer = Fix.authors[0].sign(createdAt: bed.unixNow - 5, kind: 1, content: "fetched by the refresh")
     bed.network.store([newer], on: Fix.relayA)
     let refresh = Task { await bed.sync.refresh() }
-    #expect(await spin(until: { await bed.state.resuming }))
+    guard await spin(until: { await bed.state.resuming }) else { return }
     await bed.settle()
     await refresh.value
     var beforeMark: [EventID] = []
@@ -73,7 +73,7 @@ struct SyncShellRefreshTests {
     await bed.advance(by: .seconds(100))
     var batches = await bed.sync.storedEvents().makeAsyncIterator()
     let refresh = Task { await bed.sync.refresh() }
-    #expect(await spin(until: { await bed.state.resuming }))
+    guard await spin(until: { await bed.state.resuming }) else { return }
     await bed.sync.stop()
     await refresh.value
     await bed.sync.refresh()
@@ -107,7 +107,11 @@ struct SyncShellRefreshTests {
     await bed.settle()
     #expect(await pull.value == 1)
     let gap = try #require(await bed.state.gaps.first)
+    let fills = await bed.sync.gapFillsAsked
     let fill = Task { await bed.sync.fillGap(gap) }
+    // The fill reaches the shell before the relays are settled: a settle that ran before the task did would leave the
+    // fill's pages unanswered, and the fill would wait for them for good.
+    guard await spin(until: { await bed.sync.gapFillsAsked > fills }) else { return }
     await bed.settle()
     #expect(await fill.value.mark == 2)
     let later = await bed.sync.storedEventsCountingMarks()

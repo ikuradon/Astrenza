@@ -108,7 +108,7 @@ struct SyncShellTests {
     #expect(state.gaps == [gap] && state.authorsWithGaps == 1)
     #expect(gap.lowerBound == Self.window.lowerBound)
     let fill = Task { await bed.sync.fillGap(gap) }
-    #expect(await spin(until: { await bed.state.fillingGap }))
+    guard await spin(until: { await bed.state.fillingGap }) else { return }
     await bed.settle()
     #expect(await fill.value.stops.isEmpty)
     state = await bed.state

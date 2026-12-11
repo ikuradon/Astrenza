@@ -51,10 +51,11 @@ struct SyncShellStopTests {
     /// Discovery reaches its NIP-05 step: lookups run (at most four at once) and hang.
     func discoverUntilLookupsRun() async throws {
       await sync.discover()
-      for _ in 0..<500 where resolver.asked < 4 {
-        await deliver()
-        try await Task.sleep(for: .milliseconds(5))
-      }
+      try #require(
+        await spin(until: {
+          await deliver()
+          return resolver.asked >= 4
+        }))
     }
   }
 
@@ -82,11 +83,8 @@ struct SyncShellStopTests {
     #expect(asked == 4)
     await sync.stop()
     let performed = await sync.performed
-    // The cancelled lookups end; none starts in their place.
-    for _ in 0..<100 where await !sync.tasks.isEmpty {
-      try await Task.sleep(for: .milliseconds(5))
-    }
-    #expect(await sync.tasks.isEmpty)
+    // The cancelled lookups end (a lookup that was not cancelled never ends); none starts in their place.
+    guard await spin(until: { await sync.tasks.isEmpty }) else { return }
     #expect(resolver.asked == asked, "no lookup starts after stop")
     #expect(await sync.nip05Queue.isEmpty)
     await sync.discover()
@@ -202,7 +200,11 @@ final class SlowNIP05Resolver: NIP05Resolving {
 
   func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
     count.withLock { $0 += 1 }
-    try? await Task.sleep(for: .seconds(30))
+    // A stream that never yields or finishes: iterating it ends only when the task is cancelled. A long sleep would
+    // also end on its own, and a lookup the shell failed to cancel would then look cancelled.
+    let (never, keep) = AsyncStream.makeStream(of: Never.self)
+    for await _ in never {}
+    withExtendedLifetime(keep) {}
     throw .nameNotFound
   }
 }
