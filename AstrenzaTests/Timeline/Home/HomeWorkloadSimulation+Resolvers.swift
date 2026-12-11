@@ -2,6 +2,7 @@ import DebugTimelineWorld
 import Foundation
 import HomeTimeline
 import ResolverCore
+import TimelineSpikeKit
 
 @testable import Astrenza
 
@@ -54,7 +55,13 @@ extension HomeWorkloadSimulation {
     return seed % 2 == 1 ? worldTime < third : worldTime > third && worldTime < third * 2
   }
 
-  /// R7: mobile data mode when `mobileDataNow`, and one tap on a box on screen that waits for it.
+  /// How long before mobile data mode ends, from the launch, the list scrolls to a box that waits for a tap.
+  static let waitingBoxLead: Int64 = 8_000
+
+  /// R7: mobile data mode when `mobileDataNow`, and one tap on a box on screen that waits for it. With the mode on from
+  /// the launch (odd seeds), when no such box came on screen by `waitingBoxLead` before the mode ends, the list
+  /// scrolls to the nearest row with one, picked from the live list, and taps it: which rows the reading shows follows
+  /// the OS's text layout.
   func followMobileData() {
     let on = mobileDataNow
     let display = ResolverDisplay.shared
@@ -63,15 +70,42 @@ extension HomeWorkloadSimulation {
       source.setMobileData(on)
     }
     guard on, resolvers.tally.tapped == 0 else { return }
-    let rows = sim.visibleRows().map(\.rowID)
+    if let waiting = waitingBox(in: sim.visibleRows().map(\.rowID)) {
+      display.tap?(waiting)
+      return
+    }
+    guard seed % 2 == 1, !scrolledToWaitingBox,
+      worldTime >= HomeWorldPlan.duration / 3 - Self.waitingBoxLead
+    else { return }
+    scrolledToWaitingBox = true
+    let ids = source.rowIDs
+    let shown = Set(sim.visibleRows().map(\.rowID))
+    let reading = ids.firstIndex { shown.contains($0) } ?? 0
+    let nearest = ids.indices.filter { waitingBox(in: [ids[$0]]) != nil }.min { abs($0 - reading) < abs($1 - reading) }
+    guard let nearest else {
+      sim.record(.workloadMissing, "no row has a box that waits for a tap in mobile data mode")
+      return
+    }
+    sim.begin("mobile-data-scroll", moving: true)
+    scroll(ids[nearest], to: .onScreen)
+    sim.begin("mobile-data-tap", moving: false)
+    frames(4)
+    if let waiting = waitingBox(in: sim.visibleRows().map(\.rowID)) {
+      display.tap?(waiting)
+    } else {
+      sim.record(.workloadMissing, "the row scrolled on screen has no box that waits for a tap")
+    }
+  }
+
+  /// The first job of `rows` that waits for a tap in mobile data mode and has not loaded.
+  private func waitingBox(in rows: [TimelineRowID]) -> ResolveJob? {
     let jobs = rows.compactMap(source.post).flatMap {
       $0.resolveJobs(ready: source.pictureReady, loadable: HomeTimelineSource.isLoadable)
     }
-    let waiting = jobs.first { job in
+    return jobs.first { job in
       guard job.waitsForTapOnMobileData else { return false }
       if case .image(let url, let use) = job { return resolvers.images.image(url, use) == nil }
       return true
     }
-    if let waiting { display.tap?(waiting) }
   }
 }

@@ -56,6 +56,8 @@ final class HomeWorkloadSimulation {
   /// The resolvers (`HomeWorkloadSimulation+Resolvers.swift`), and whether the list moved at the end of the last frame.
   let resolvers: WorkloadResolvers
   private var movedLastFrame = false
+  /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
+  var scrolledToWaitingBox = false
 
   struct Tally: CustomStringConvertible {
     var frames = 0

@@ -62,6 +62,20 @@ struct HomeWorkloadTests {
       "gap loads at \(totals.gapPositions)")
   }
 
+  /// The resolver exercises run whatever the frames before them, which stand in for the text layout of another OS
+  /// (with these warm-ups, chance left a seed without a failed job: the rows on screen, and so the jobs, differ). Every
+  /// seed has a failed job and a verdict, and an odd seed taps a box in mobile data mode.
+  @Test(arguments: [(seed: UInt64(4), warmUp: 45), (5, 0), (4, 60), (5, 45)])
+  func theResolverExercisesRunWhateverTheFramesBeforeThem(_ run: (seed: UInt64, warmUp: Int)) throws {
+    let workload = try HomeWorkloadSimulation(seed: run.seed, warmUpFrames: run.warmUp)
+    defer { workload.tearDown() }
+    try workload.run()
+    #expect(workload.violations.isEmpty, "seed \(run.seed): \(workload.violations.prefix(5))")
+    let resolved = workload.resolvers.tally
+    #expect(resolved.failed > 0 && resolved.verdicts > 0, "seed \(run.seed): \(resolved)")
+    #expect(run.seed % 2 == 0 || resolved.tapped > 0, "seed \(run.seed): no box was tapped in mobile data mode")
+  }
+
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in
   /// for timing differences between devices (with these, a top insert applied after the scroll to the top and the
   /// exercise ran off screen, where nothing waits). Only the exercise is judged here; the run above checks the rest.

@@ -681,8 +681,11 @@ the row reserved; a resolve changes content, never a height.
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
-  mode for a third of the run with a tap) through the real container. Its frame checks catch a result that changes a
-  height (the `pictureGrowsRow` mutant) and a start while the list moves (`resolvesWhileMoving`).
+  mode for a third of the run with a tap) through the real container. Which rows show, and so which jobs run, follows
+  the OS's text layout, so chance alone does not decide the exercises: the run's first picture always fails, its first
+  NIP-05 check always succeeds, and with the mode on from the launch the list scrolls to a box that waits for a tap
+  when none came on screen. Its frame checks catch a result that changes a height (the `pictureGrowsRow` mutant) and a
+  start while the list moves (`resolvesWhileMoving`).
 - **The replay stays as it was.** The home replay has no resolvers: no network, store or keychain is reached from it.
   Its rows show stored profiles and placeholders, which is what its trace judges.
 

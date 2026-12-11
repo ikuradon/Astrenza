@@ -44,6 +44,9 @@ final class WorkloadResolvers: HomeResolverFeed {
   private var now: Int64 = 0
   /// Started commands, each with the time it ends, in start order.
   private var running: [Running] = []
+  /// The run's first picture job failed, and its first NIP-05 check brought a verdict (`finish`).
+  private var forcedFailure = false
+  private var forcedVerdict = false
 
   private struct Running {
     let at: Int64
@@ -117,9 +120,22 @@ final class WorkloadResolvers: HomeResolverFeed {
     return found
   }
 
-  /// A job's result, or `nil` when it failed (one in eight).
+  /// A job's result, or `nil` when it failed: one in eight, the run's first picture always, its first NIP-05 check
+  /// never. The rows on screen, and so the jobs, follow the OS's text layout; a run that left these two to chance
+  /// could miss a failure or a verdict on another OS.
   private func finish(_ job: ResolveJob) -> ResolveResult? {
-    guard random.int64(in: 0...7) > 0 else { return nil }
+    var fails = random.int64(in: 0...7) == 0
+    switch job {
+    case .image where !forcedFailure:
+      forcedFailure = true
+      fails = true
+    case .nip05 where !forcedVerdict:
+      forcedVerdict = true
+      fails = false
+    default:
+      break
+    }
+    guard !fails else { return nil }
     switch job {
     case .profile:
       return nil
