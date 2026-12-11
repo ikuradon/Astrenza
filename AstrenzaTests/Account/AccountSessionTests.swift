@@ -28,7 +28,7 @@ struct AccountSessionTests {
     await sync.finishDiscovery()
     await eventually { await sync.count("startHome") == 1 }
     await sync.publish { $0.notes = [] }
-    await eventually { session.state.discovery.phase == .finished }
+    await sync.statesSettled()
     #expect(await sync.count("startHome") == 1)
   }
 
