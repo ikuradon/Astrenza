@@ -47,12 +47,11 @@ struct SettingsView: View {
 
   private var budgetSection: some View {
     Section {
-      // Bounded by the socket cap, which the screen does not edit: a larger budget could not be saved.
-      Stepper(value: $model.draft.outboxBudget, in: 1...max(1, model.draft.socketCap)) {
+      Stepper(value: $model.draft.outboxBudget, in: model.outboxBudgetRange) {
         LabeledContent("Relay budget", value: "\(model.draft.outboxBudget)")
       }
       .accessibilityIdentifier("settings.outboxBudget")
-      Stepper(value: $model.draft.mobileDataBudget, in: 1...max(1, model.draft.socketCap)) {
+      Stepper(value: $model.draft.mobileDataBudget, in: model.mobileDataBudgetRange) {
         LabeledContent("Mobile data budget", value: "\(model.draft.mobileDataBudget)")
       }
       .accessibilityIdentifier("settings.mobileDataBudget")

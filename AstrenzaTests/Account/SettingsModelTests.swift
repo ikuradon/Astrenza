@@ -54,6 +54,33 @@ struct SettingsModelTests {
     #expect(SettingsModel.defaults.bootstrapRelays == BootstrapRelays.defaults.map(\.string))
   }
 
+  /// Every value a budget stepper offers is one the save takes, with the other budget as it is.
+  @Test func theBudgetSteppersOfferOnlyValuesTheSaveTakes() async throws {
+    let model = try await model()
+    #expect(model.outboxBudgetRange == 8...24)
+    #expect(model.mobileDataBudgetRange == 1...20)
+    for budget in model.outboxBudgetRange {
+      var draft = model.draft
+      draft.outboxBudget = budget
+      #expect(draft.problems.isEmpty, "relay budget \(budget)")
+    }
+    for budget in model.mobileDataBudgetRange {
+      var draft = model.draft
+      draft.mobileDataBudget = budget
+      #expect(draft.problems.isEmpty, "mobile data budget \(budget)")
+    }
+    model.draft.outboxBudget = 8
+    #expect(model.mobileDataBudgetRange == 1...8)
+    model.draft.mobileDataBudget = 3
+    #expect(model.outboxBudgetRange == 3...24)
+    // Settings out of order (saved by an older rule) still give ranges a stepper can take.
+    model.draft.mobileDataBudget = 30
+    #expect(model.outboxBudgetRange == 24...24)
+    model.draft.socketCap = 0
+    #expect(model.outboxBudgetRange == 1...1)
+    #expect(model.mobileDataBudgetRange == 1...1)
+  }
+
   @Test func bootstrapRelaysAreAddedTrimmedRemovedAndRestored() async throws {
     let model = try await model()
     model.newRelay = "  wss://relay.example.com "
