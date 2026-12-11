@@ -21,13 +21,15 @@ env:
 # Deterministic checks only. The live timeline probe (candidate gate, probe controls, soak) depends on the
 # runner's frame timing and runs locally before a pull request instead: `make gate-local`.
 #
-# A pull request that changes only documentation (scripts/ci_changes.py) runs lint and the script tests only; the
-# macOS test jobs and the Linux job are skipped, and `Build and test` passes for that reason alone.
+# A pull request into main that changes only documentation (scripts/ci_changes.py) runs lint and the script tests
+# only; the macOS test jobs and the Linux job are skipped, and `Build and test` passes for that reason alone.
 
 jobs:
   changes:
-    # Whether the change is more than documentation. A pull request is compared with its base commit; a push to main,
-    # and any change whose diff cannot be computed, counts as code and runs everything.
+    # Whether the change is more than documentation. A pull request into main is compared with its base commit. A push
+    # to main, a pull request into another branch and any change whose diff cannot be computed count as code and run
+    # everything: a stacked pull request retargeted to main keeps its checks without a new run, and its diff to main
+    # then holds the code of the branch below it.
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -40,11 +42,12 @@ jobs:
         id: classify
         env:
           EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           result=code=true
           # --no-renames lists a moved file under its old path too, so moving code into docs/ is not docs-only.
-          if [ "$EVENT" = pull_request ] && [ -n "$BASE_SHA" ] \
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [ -n "$BASE_SHA" ] \
             && git fetch --no-tags --depth=1 origin "$BASE_SHA" \
             && paths="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA" HEAD)"; then
             printf '%s\n' "$paths"
