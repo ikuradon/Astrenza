@@ -56,7 +56,9 @@ import SyncCore
   /// Three relays hold the posts of nine throwaway authors from the last two hours (notes of varied length, media with
   /// and without `dim`, links, quotes, content warnings, reposts). The store already holds the older part of relay A's
   /// history (an earlier session), so the first page comes from the store. Relay C is unreachable at first, so its
-  /// history arrives between shown posts while the timeline is read. Meanwhile authors post new notes, delete some of
+  /// history arrives between shown posts while the timeline is read. Relay B goes away for a few seconds while its
+  /// authors post more than its resume fetches, which leaves a gap row in the middle of the timeline (UX-3); the oldest
+  /// hour of the window is a gap row below the history. Meanwhile authors post new notes, delete some of
   /// their posts (and one author tries to delete another's), and profiles are stored, some replacing older ones.
   public struct HomeWorldPlan: Sendable {
     public enum Action: Hashable, Sendable {
@@ -68,6 +70,8 @@ import SyncCore
       case storeTarget(Event)
       /// The relay becomes reachable.
       case reachable(RelayURL)
+      /// The relay becomes unreachable and drops its connection (an outage).
+      case outage(RelayURL)
     }
 
     public struct Timed: Hashable, Sendable {
@@ -122,6 +126,8 @@ import SyncCore
       }
       self.preloaded = preloaded
       Self.addLive(&timeline, posts: posts, &random)
+      var outageRandom = SeededRandom(seed: seed).fork(0x6C_6C)
+      Self.addOutage(&timeline, &outageRandom)
       timeline.append(
         Timed(at: random.int64(in: 2_000...6_000), action: .reachable(Self.relays[2])))
       self.timeline = timeline.sorted { ($0.at, "\($0.action)") < ($1.at, "\($1.action)") }
@@ -249,7 +255,7 @@ import SyncCore
       return author.sign(createdAt: createdAt, kind: 1, tags: tags, content: content)
     }
 
-    private static func text(lines: Int, label: String, _ random: inout SeededRandom) -> String {
+    static func text(lines: Int, label: String, _ random: inout SeededRandom) -> String {
       (0..<lines).map { line in
         let words = Int(random.int64(in: 2...14))
         return "\(label) line \(line) "
@@ -271,6 +277,7 @@ import SyncCore
         case .storeProfile(let event): text += "\(timed.at) profile \(event.id.hex)\n"
         case .storeTarget(let event): text += "\(timed.at) target \(event.id.hex)\n"
         case .reachable(let relay): text += "\(timed.at) reachable \(relay.string)\n"
+        case .outage(let relay): text += "\(timed.at) outage \(relay.string)\n"
         }
       }
       return text
@@ -282,13 +289,16 @@ import SyncCore
   /// returns what the store inserted meanwhile (the timeline's feed).
   public struct HomeWorld {
     public let plan: HomeWorldPlan
-    public private(set) var world: World
+    public internal(set) var world: World
     private var next = 0
     private var consumed = 0
 
     public static var config: SyncConfig {
       var config = SyncConfig()
       config.pageLimit = 40
+      // A gap row's load fetches two pages per relay (one per kind class): a gap larger than that stays below what it
+      // loaded (UX-3).
+      config.gapPages = 2
       config.initialWindow = 3 * 3_600
       return config
     }
@@ -339,6 +349,7 @@ import SyncCore
         case .publish(let event, let relays): for relay in relays { world.relayPublishes(event, on: relay) }
         case .storeProfile(let event), .storeTarget(let event): world.storeLookedUp([event])
         case .reachable(let relay): world.setUnreachable(false, relay: relay)
+        case .outage(let relay): outage(relay)
         }
       }
       world.run(until: Instant(milliseconds: milliseconds))

@@ -53,6 +53,8 @@ struct TimelineRowView: View {
       }
     case .post(let post):
       HomePostRowContent(post: post)
+    case .homeGap(let gap):
+      HomeGapRowContent(id: row.id, gap: gap)
     }
   }
 }

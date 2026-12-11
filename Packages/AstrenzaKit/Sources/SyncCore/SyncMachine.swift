@@ -68,6 +68,10 @@ public struct SyncMachine: Hashable, Sendable {
   var retention = RetentionPhase.idle
   var resumeQueue: [RelayURL] = []
   var held: [RangePlan] = []
+  /// How gap fills stopped (UX-3).
+  public internal(set) var gapStops = GapStopLog()
+  /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
+  public internal(set) var fills = 0
   var owners: [RequestID: RequestOwner] = [:]
   var pageEvents: [RequestID: [Event]] = [:]
   var nextRange = 0
@@ -88,11 +92,6 @@ public struct SyncMachine: Hashable, Sendable {
   /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
   public var isResuming: Bool {
     ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
-  }
-
-  /// The gaps of the home timeline in the window, from the coverage this machine holds.
-  public func gaps(in window: ClosedRange<Int64>) -> GapReport {
-    GapReport.compute(plan: plan, routes: routes, coverage: coverage, window: window)
   }
 
   /// `unixTime` is the wall time (Unix seconds) at `now`: ranges end there and live streams start from it.
@@ -237,9 +236,12 @@ public struct SyncMachine: Hashable, Sendable {
       // it waits keeps that demand; the resume when it opens replaces it with a new `since`.
       submitLive(relay, &output)
     }
+    // A stream queued while the relay was down goes out when it opens.
+    if isOpen, !wasOpen, relays[relay]?.live != nil { relays[relay]?.liveSent = unixNow }
     let questionClosed = (old?.authQuestionOpen ?? false) && !status.authQuestionOpen
     // Open again, or an AUTH question that stalled its ranges was answered: the relay resumes.
     if isOpen, !wasOpen || questionClosed { reconnected(relay, &output) }
+    if isOpen, !wasOpen { pageUpToLive(relay, &output) }
     yieldSlotsToPages(relay, &output)
     if status.authQuestionOpen, !(old?.authQuestionOpen ?? false) {
       for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
@@ -321,5 +323,7 @@ public struct SyncMachine: Hashable, Sendable {
     held = []
     for range in waiting { startRange(range, &output) }
     pumpResume(&output)
+    // Pages up to a stream that could not start while retention ran (`canPage`) start now.
+    for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
   }
 }

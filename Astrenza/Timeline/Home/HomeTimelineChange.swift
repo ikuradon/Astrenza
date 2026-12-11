@@ -1,0 +1,74 @@
+import HomeTimeline
+import NostrKit
+import TimelineSpikeKit
+
+/// A deliberate break of the home timeline's rules, which the real-data workload must catch.
+enum HomeTimelineMutant: String, Sendable {
+  /// A deletion removes a shown post at once, ignoring R11 and the momentum hold.
+  case deletionsAtOnce
+  /// A profile resolve grows its row by a name line, announced as content-only (the layout policy broken).
+  case resolveGrowsRow
+  /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
+  /// insert or an append and moves shown rows.
+  case boundsFollowDeletions
+  /// A repost's card grows by 40 pt when its note resolves, announced as content-only (the layout policy broken).
+  case repostCardGrows
+  /// The read marker does not follow the reading position: the unread badge and "N new" ignore reading up.
+  case unreadIgnoresReading
+  /// A relaunch restores the post right below the saved one, at the saved offset.
+  case restoreOffByOne
+  /// A reading position on a gap row saves the post an earlier report saved, at the offset it had then.
+  case gapAnchorStale
+  /// A gap load puts the posts it brings right below the gap row instead of where their order puts them.
+  case fillBelowGap
+}
+
+/// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
+/// released.
+struct HomeHeldWork: TimelineHeldWork {
+  var ids: [EventID]
+  /// The gap rows the gap loads whose posts these are fill (none for a top insert).
+  var gaps: [TimelineRowID] = []
+
+  var rowID: TimelineRowID { TimelineRowID("") }
+  var request: Int? { nil }
+  var kind: GrowthHoldItemKind { .insert }
+  var count: Int? { ids.count }
+  var points: Double? { nil }
+  var changesStructure: Bool { true }
+  var isResolve: Bool { false }
+}
+
+/// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a
+/// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it.
+enum HomeLateChange: TimelineLateChange, Hashable {
+  case insert(EventID, after: TimelineRowID?)
+  case remove(TimelineRowID)
+  /// A gap row (by the lower bound of its range) landing below a shown row.
+  case insertGap(Int64, after: TimelineRowID?)
+  case removeGap(TimelineRowID)
+
+  var latePosition: TimelineLatePosition? {
+    switch self {
+    case .insert(_, let after), .insertGap(_, let after): after.map { .below($0) } ?? .top
+    case .remove(let id), .removeGap(let id): .row(id)
+    }
+  }
+
+  /// Posts it brings, for "N waiting": a gap row is no post.
+  var insertedCount: Int? {
+    switch self {
+    case .insert: 1
+    case .insertGap, .removeGap: 0
+    case .remove: nil
+    }
+  }
+
+  func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
+    switch self {
+    case .insert(let id, let after) where after == removed: .insert(id, after: replacement)
+    case .insertGap(let lower, let after) where after == removed: .insertGap(lower, after: replacement)
+    default: nil
+    }
+  }
+}

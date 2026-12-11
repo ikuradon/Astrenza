@@ -21,6 +21,39 @@ enum HomeStoreReads {
     return HomeStorePage(events: page, context: context, cut: page.count == pageLimit)
   }
 
+  /// The first page of a launch with the saved reading position `saved` (`nil`: none), and the restore to request once
+  /// it applied: the saved post's order is read from the store (`nil` when the store no longer holds it).
+  static func restoringFirstPage(
+    _ store: any EventStore, authors: [PublicKey], saved: HomeSavedPosition?
+  ) throws -> (page: HomeStorePage, restore: HomeRestore?) {
+    let restore = saved.map { saved in
+      HomeRestore(
+        saved: saved,
+        order: (try? store.event(id: saved.post)).flatMap { $0 }.map { HomeOrder(createdAt: $0.createdAt, id: $0.id) })
+    }
+    return (try firstPage(store, authors: authors, through: restore?.through), restore)
+  }
+
+  /// The first page of a relaunch that restores a reading position (decision 0002, UX-2): every post down to the saved
+  /// one (its second included), then a page below it, at most `rowCap` posts; without a saved post, the first page.
+  /// `cut`: the read reached a limit, so older posts stay in the store below the gap row.
+  static func firstPage(
+    _ store: any EventStore, authors: [PublicKey], through saved: HomeOrder?,
+    rowCap: Int = HomeMaterializer.defaultRowCap
+  ) throws -> HomeStorePage {
+    guard let saved, !authors.isEmpty else { return try firstPage(store, authors: authors) }
+    let above = try store.timelineEvents(
+      matching: Filter(authors: authors, kinds: [1, 6], since: saved.createdAt, limit: rowCap))
+    let room = min(pageLimit, rowCap - above.count)
+    let below =
+      room > 0
+      ? try store.timelineEvents(
+        matching: Filter(authors: authors, kinds: [1, 6], until: max(saved.createdAt, .min + 1) - 1, limit: room)) : []
+    let page = above + below
+    let context = try context(for: page, in: store) { _ in false }
+    return HomeStorePage(events: page, context: context, cut: room <= 0 || below.count == room)
+  }
+
   /// What showing the notes and reposts among `events` (the first page, or a batch the sync stored) needs from the
   /// store, fed to the materializer as context, apart from the posts. `hasProfile`: the materializer already knows the
   /// author's profile (a newer one comes in a batch of its own). It reads the stored notes their reposts show,

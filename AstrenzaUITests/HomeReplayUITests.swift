@@ -10,11 +10,14 @@ import XCTest
 /// store, `HomeFeed`, `HomeTimelineSource` and the collection list, and the anchor probe judges every phase. Green only
 /// when every seed of `TIMELINE_SEEDS` (default `1-20`) ran its steps in order with every phase passed (none skipped
 /// or inconclusive) and every real interaction delivered, replayed its whole trace, and applied top inserts, late
-/// inserts, removals and resolves on screen, with a top insert held during the fling and released at its end; and when
+/// inserts, removals and resolves on screen, with a top insert held during the fling and released at its end, then
+/// delivered the trace's gap loads on taps of their rows and restored the reading position after a relaunch; and when
 /// late changes waited on screen in the run. `scripts/spike-report.py --strict-home` checks the same report file
 /// against its dumped evidence (`PROBE_REPORT_DIR`).
 final class HomeReplayUITests: XCTestCase {
-  static let expectedPhases = ["topInserts", "drag", "resolves", "fling", "resolves"]
+  static let expectedPhases = [
+    "topInserts", "drag", "resolves", "fling", "resolves", "gapLoad", "gapLoad", "gapLoad", "relaunchRestore",
+  ]
 
   override func setUp() {
     super.setUp()
@@ -30,6 +33,13 @@ final class HomeReplayUITests: XCTestCase {
       try encoder.encode(trace).write(
         to: directory.appendingPathComponent(HomeReplayTrace.fileName(seed: seed)), options: .atomic)
     }
+  }
+
+  static func describe(_ home: SpikeStatus.HomeWorkload) -> String {
+    "batches \(home.replayedBatches)/\(home.traceBatches) first page \(home.firstPage) top \(home.topInserted) late "
+      + "\(home.lateInserted) appended \(home.appended) removed \(home.removed) resolved \(home.resolved) waited on "
+      + "screen \(home.waitedOnScreen) held and released \(home.heldReleased) gap loads \(home.gapLoads) filled "
+      + "\(home.filled) restored page \(home.restoredPage)"
   }
 
   @MainActor
@@ -74,10 +84,7 @@ final class HomeReplayUITests: XCTestCase {
         XCTFail("\(label): no home workload")
         continue
       }
-      print(
-        "home replay \(label): batches \(home.replayedBatches)/\(home.traceBatches) first page \(home.firstPage) top "
-          + "\(home.topInserted) late \(home.lateInserted) appended \(home.appended) removed \(home.removed) resolved \(home.resolved) waited "
-          + "on screen \(home.waitedOnScreen) held and released \(home.heldReleased)")
+      print("home replay \(label): \(Self.describe(home))")
       XCTAssertTrue(home.problems.isEmpty, "\(label): \(home.problems)")
       let unmet = home.requirements.filter { !$0.met }.map(\.name)
       XCTAssertTrue(unmet.isEmpty, "\(label): \(unmet)")

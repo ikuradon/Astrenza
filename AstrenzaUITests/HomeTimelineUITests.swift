@@ -35,6 +35,46 @@ final class HomeTimelineUITests: XCTestCase {
     list.cells.allElementsBoundByIndex.map(\.frame.minY).min() ?? .infinity
   }
 
+  /// The topmost post wholly in the list: its "Synthetic note N:" and the top of its text.
+  @MainActor
+  func topPost(_ list: XCUIElement) -> (prefix: String, minY: CGFloat)? {
+    let texts = list.descendants(matching: .staticText)
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic note ")).allElementsBoundByIndex
+    let frame = list.frame
+    let inside = texts.map { ($0.label, $0.frame) }.filter { $0.1.minY >= frame.minY + 1 && $0.1.maxY <= frame.maxY }
+    guard let top = inside.min(by: { $0.1.minY < $1.1.minY }), let colon = top.0.firstIndex(of: ":") else { return nil }
+    return (String(top.0[...colon]), top.1.minY)
+  }
+
+  /// UX-2 across a real relaunch (decision 0002): the reader scrolls down; the app goes to the background, which saves
+  /// the position in the account store's tables (here the fixture's positions file, `-AstrenzaFixturePositions`), and
+  /// is terminated. Launched again, the same post is at the top of the list, at the same place within 1 pt.
+  @MainActor
+  func testARelaunchRestoresTheReadingPosition() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", "fresh"]
+    app.launch()
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    list.swipeUp(velocity: .slow)
+    list.swipeUp(velocity: .slow)
+    sleep(2)
+    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
+    attach(app, "relaunch-before")
+    XCUIDevice.shared.press(.home)
+    sleep(2)
+    app.terminate()
+
+    let relaunched = XCUIApplication()
+    relaunched.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", "kept"]
+    relaunched.launch()
+    let restored = element(relaunched, containing: read.prefix)
+    XCTAssertTrue(restored.waitForExistence(timeout: 10), "\(read.prefix) not shown after the relaunch")
+    attach(relaunched, "relaunch-after")
+    XCTAssertEqual(restored.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved across the relaunch")
+  }
+
   @MainActor
   func testHomeShowsTheTimelineAndARefreshBringsNewPosts() {
     let app = launch("account")

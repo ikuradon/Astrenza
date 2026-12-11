@@ -17,6 +17,8 @@ report_module = base.report_module
 SEEDS = [1, 2]
 FLING = report_module.HOME_PHASES.index("fling")
 DRAG = report_module.HOME_PHASES.index("drag")
+MIDDLE, STALLED, CLOSED = sorted(report_module.HOME_GAP_STEPS)
+RESTORE = report_module.HOME_RESTORE_STEP
 
 
 def home_phase(index, kind, requested, applied):
@@ -30,9 +32,70 @@ def home_phase(index, kind, requested, applied):
     return phase
 
 
+def gap_sample(frame, filled=(), changed=(), gap_height=76):
+    """A gap step's sample: the top anchor e00003, the gap row at 520 (gap-100, the middle gap, or gap-50 at the
+    bottom), and the posts of the load above it once applied."""
+    entry = base.sample(changed=changed, secondary=False)
+    entry.update(frame=frame, timestamp=frame / 60)
+    for offset, row_id in enumerate(filled):
+        entry["rows"].append(base.row(row_id, 100, 220 + 100 * offset))
+    return entry
+
+
+def home_gap_phase(index, applied):
+    """A gap step as the replay reports it: the middle gap's load applies two posts above its row (logged, naming the
+    row), the bottom gap's load stalls (the row stays with its reason), the next one closes it (the last row shows
+    its range loaded)."""
+    outcome = report_module.HOME_GAP_STEPS[index]
+    row, lower, upper = ("gap-100", 100, 200) if outcome == "loaded" else ("gap-50", 50, 90)
+    filled = ["f0001", "f0002"] if outcome == "loaded" else []
+    samples = [gap_sample(frame, filled if frame >= 2 else (), filled if frame == 2 else ()) for frame in range(4)]
+    for entry in samples:
+        entry["rows"].append(base.row(row, 76, 520))
+    if filled:
+        applied.append({"batch": 10 + index, "frame": 2, "step": index, "sample": 2, "inserted": list(filled),
+                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "filledGap": row})
+    evidence = {"rowID": row, "lowerBound": lower, "upperBound": upper, "requested": [lower, upper], "delivered": True,
+                "filled": list(filled), "gapClosed": outcome == "closed",
+                "rowAfter": {"loaded": "idle", "failed": "failed", "closed": "loaded"}[outcome]}
+    if filled:
+        # The layout positions at the phase end (top minus the ruler 100), as the samples show them.
+        evidence.update(placements=[{"rowID": item, "top": 120 + 100 * offset} for offset, item in enumerate(filled)],
+                        boundary={"rowID": row, "top": 420})
+    if outcome == "failed":
+        evidence.update(failure="unreachable", reason="A relay could not be reached")
+    return {"stepIndex": index, "kind": "gapLoad", "status": "passed", "maxDeviation": 0, "sampleCount": len(samples),
+            "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 0, "failures": [],
+            "inconclusive": [], "delivered": False, "attempts": [], "samples": samples, "gapLoad": evidence,
+            "requirements": [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]}
+
+
+def home_restore_phase(index, applied):
+    """The relaunch: a blank frame, then the saved post e00003 at the checkpoint (ruler 100, offset 20); the
+    relaunch's first page, with the saved post, is logged with the step, without a sample."""
+    samples = [{"frame": 0, "timestamp": 0, "appliedRequests": [], "changedRows": [], "rows": []}]
+    for frame in range(1, 4):
+        entry = base.sample(secondary=False)
+        entry.update(frame=frame, timestamp=frame / 60, listViewport={"minY": 100, "maxY": 800})
+        samples.append(entry)
+    applied.append({"batch": 30, "frame": 1, "step": index, "sample": None, "inserted": ["e00003", "r0002", "gap-50"],
+                    "removed": [], "heightChanges": {}, "scroll": 0, "requests": []})
+    return {"stepIndex": index, "kind": "relaunchRestore", "status": "passed", "maxDeviation": 0,
+            "sampleCount": len(samples), "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 0,
+            "failures": [], "inconclusive": [], "delivered": False, "attempts": [], "samples": samples,
+            "requirements": [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]}
+
+
 def home_seed(seed):
     requested, applied = [], []
-    phases = [home_phase(index, kind, requested, applied) for index, kind in enumerate(report_module.HOME_PHASES)]
+    phases = []
+    for index, kind in enumerate(report_module.HOME_PHASES):
+        if kind == "gapLoad":
+            phases.append(home_gap_phase(index, applied))
+        elif kind == "relaunchRestore":
+            phases.append(home_restore_phase(index, applied))
+        else:
+            phases.append(home_phase(index, kind, requested, applied))
     # The first page, shown before the trace replays (no step, no sample; numbered apart from the fixture's batches).
     applied.insert(0, {"batch": 90, "frame": 1, "step": None, "sample": None, "inserted": ["p0001", "p0002"],
                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": []})
@@ -43,12 +106,12 @@ def home_seed(seed):
     applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
-            "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5, "waitedOnScreen": 1,
-            "heldReleased": 1, "problems": [],
+            "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
+            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
             "restorePending": False, "coldLaunch": False, "seconds": 20, "requestedMutations": requested,
-            "appliedMutations": applied, "home": home}
+            "appliedMutations": applied, "home": home, "checkpoint": dict(base.CHECKPOINT)}
 
 
 def green():
@@ -235,7 +298,192 @@ class StrictHomeTests(unittest.TestCase):
         self.fails_with(none, "seed 1 applied no topInserted")
 
     def test_counts_disagreeing_with_the_log_fail(self):
-        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 6")
+        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 10")
+
+    def gap(self, reports, index=MIDDLE):
+        return self.seed(reports)["phases"][index]
+
+    def test_gap_step_without_evidence_fails(self):
+        self.fails_with(lambda r: self.gap(r).pop("gapLoad"), "step 5 [gapLoad] has no gap load evidence")
+
+    def test_gap_tap_asking_another_range_fails(self):
+        self.fails_with(lambda r: self.gap(r)["gapLoad"].update(requested=[100, 150]), "the tap on gap-100 asked")
+
+    def test_gap_load_not_delivered_fails(self):
+        self.fails_with(lambda r: self.gap(r)["gapLoad"].update(delivered=False), "delivered False")
+
+    def test_gap_evidence_naming_another_row_fails(self):
+        self.fails_with(lambda r: self.gap(r)["gapLoad"].update(rowID="gap-101"), "names no gap row and range")
+
+    def test_middle_load_without_posts_fails(self):
+        def none(reports):
+            seed = self.seed(reports)
+            self.gap(reports)["gapLoad"]["filled"] = []
+            seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry["step"] != MIDDLE]
+            seed["home"]["filled"] = 0
+            seed["home"]["topInserted"] += 2
+            for entry in self.gap(reports)["samples"]:
+                entry["rows"] = [item for item in entry["rows"] if item["rowID"]["rawValue"][0] != "f"]
+        self.fails_with(none, "did not end as loaded")
+
+    def test_stalled_load_without_a_reason_fails(self):
+        self.fails_with(lambda r: self.gap(r, STALLED)["gapLoad"].pop("reason"), "did not end as failed")
+
+    def test_stalled_load_with_its_gap_closed_fails(self):
+        self.fails_with(lambda r: self.gap(r, STALLED)["gapLoad"].update(gapClosed=True), "did not end as failed")
+
+    def test_closing_load_with_the_gap_still_reported_fails(self):
+        self.fails_with(lambda r: self.gap(r, CLOSED)["gapLoad"].update(gapClosed=False), "did not end as closed")
+
+    def test_closing_load_with_a_failure_fails(self):
+        self.fails_with(lambda r: self.gap(r, CLOSED)["gapLoad"].update(failure="silent"), "did not end as closed")
+
+    def test_gap_row_off_screen_at_the_start_fails(self):
+        def hidden(reports):
+            row = next(item for item in self.gap(reports)["samples"][0]["rows"]
+                       if item["rowID"]["rawValue"] == "gap-100")
+            row["visible"] = False
+        self.fails_with(hidden, "is not on screen when the phase starts")
+
+    def test_gap_row_as_the_top_anchor_fails(self):
+        def anchored(reports):
+            for entry in self.gap(reports, STALLED)["samples"]:
+                entry["rows"] = [base.row("gap-50", 76, 120)]
+                entry["topAnchor"] = {"rowID": {"rawValue": "gap-50"}, "minY": 120, "height": 76}
+        self.fails_with(anchored, "the gap row gap-50 is the top anchor")
+
+    def test_gap_row_changing_height_fails(self):
+        def grown(reports):
+            row = next(item for item in self.gap(reports, STALLED)["samples"][-1]["rows"]
+                       if item["rowID"]["rawValue"] == "gap-50")
+            row["height"] = 96
+        self.fails_with(grown, "the gap row gap-50 changed its height")
+
+    def test_posts_of_the_load_below_the_gap_row_fail(self):
+        def below(reports):
+            for entry in self.gap(reports)["samples"][2:]:
+                next(item for item in entry["rows"] if item["rowID"]["rawValue"] == "f0002")["minY"] = 600
+        self.fails_with(below, "posts of the load below the gap row gap-100")
+
+    def test_posts_of_the_load_in_no_sampled_frame_fail(self):
+        def unseen(reports):
+            self.gap(reports)["samples"][2]["changedRows"] = []
+        self.fails_with(unseen, "posts of the load are in no sampled frame")
+
+    def test_filled_posts_missing_from_the_row_observations_fail(self):
+        """The gap's control: the posts of the load removed from every row observation of the gap step, their
+        changedRows and logged inserts kept."""
+        def unobserved(reports):
+            for entry in self.gap(reports)["samples"]:
+                entry["rows"] = [item for item in entry["rows"] if item["rowID"]["rawValue"] not in ("f0001", "f0002")]
+        self.fails_with(unobserved, "f0001 is laid out on screen at 220.00, the last sample shows it at None")
+
+    def test_gap_load_without_layout_positions_fails(self):
+        self.fails_with(lambda r: self.gap(r)["gapLoad"].pop("placements"),
+                        "has no layout position for every post of the load of gap-100")
+        def partial(reports):
+            self.gap(reports)["gapLoad"]["placements"].pop()
+        self.fails_with(partial, "has no layout position for every post of the load of gap-100")
+
+    def test_gap_load_without_the_row_to_stay_above_fails(self):
+        self.fails_with(lambda r: self.gap(r)["gapLoad"].pop("boundary"),
+                        "has no layout position of the row the load of gap-100 must stay above")
+        self.fails_with(lambda r: self.gap(r)["gapLoad"]["boundary"].update(rowID="e00009"),
+                        "has no layout position of the row the load of gap-100 must stay above")
+
+    def test_post_of_the_load_laid_out_below_the_gap_row_fails(self):
+        """Off screen: a post laid out 2000 pt down, below the gap row, which no sample shows."""
+        self.fails_with(lambda r: self.gap(r)["gapLoad"]["placements"][1].update(top=2000),
+                        "posts of the load laid out below gap-100: ['f0002']")
+
+    def test_layout_position_away_from_the_sample_fails(self):
+        self.fails_with(lambda r: self.gap(r)["gapLoad"]["placements"][0].update(top=125),
+                        "f0001 is laid out on screen at 225.00, the last sample shows it at 220")
+
+    def test_logged_batch_without_the_gap_row_fails(self):
+        def unnamed(reports):
+            entry = next(item for item in self.seed(reports)["appliedMutations"] if item["step"] == MIDDLE)
+            entry.pop("filledGap")
+        self.fails_with(unnamed, "the step's logged batches insert 2 posts, not the 2 of the load of gap-100")
+
+    def test_logged_batch_inserting_other_posts_fails(self):
+        def other(reports):
+            entry = next(item for item in self.seed(reports)["appliedMutations"] if item["step"] == MIDDLE)
+            entry["inserted"].append("t0009")
+            self.seed(reports)["home"]["topInserted"] += 1
+        self.fails_with(other, "the step's logged batches insert 3 posts")
+
+    def test_filled_count_disagreeing_with_the_gap_steps_fails(self):
+        def counted(reports):
+            home = self.seed(reports)["home"]
+            home["filled"] += 1
+            home["topInserted"] -= 1
+        self.fails_with(counted, "counts 3 posts of gap loads, its gap steps show 2")
+
+    def test_missing_gap_load_fails(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(gapLoads=2), "delivered 2 gap loads, 3 required")
+
+    def test_removed_row_kept_by_its_evidence_fails(self):
+        def removed(reports):
+            self.seed(reports)["appliedMutations"].append({
+                "batch": 20, "frame": 3, "step": CLOSED, "sample": 3, "inserted": [], "removed": ["gap-50"],
+                "heightChanges": {}, "scroll": 0, "requests": []})
+        self.fails_with(removed, "the gap row gap-50 was removed, its evidence keeps it")
+
+    def test_row_left_without_a_removal_fails(self):
+        self.fails_with(lambda r: self.gap(r, CLOSED)["gapLoad"].update(rowAfter="removed"),
+                        "the gap row gap-50 left without a logged removal")
+
+    def test_failed_row_off_screen_at_the_end_fails(self):
+        def gone(reports):
+            entry = self.gap(reports, STALLED)["samples"][-1]
+            entry["rows"] = [item for item in entry["rows"] if item["rowID"]["rawValue"] != "gap-50"]
+        self.fails_with(gone, "of the failed load is not on screen at the phase end")
+
+    def test_relaunch_at_another_offset_fails(self):
+        def moved(reports):
+            for entry in self.seed(reports)["phases"][RESTORE]["samples"][1:]:
+                entry["topAnchor"]["minY"] += 1.5
+                entry["rows"][0]["minY"] += 1.5
+        self.fails_with(moved, "pt from the saved position")
+
+    def test_relaunch_showing_another_post_fails(self):
+        def other(reports):
+            entry = self.seed(reports)["phases"][RESTORE]["samples"][1]
+            entry["topAnchor"]["rowID"] = {"rawValue": "e00009"}
+            entry["rows"][0]["rowID"] = {"rawValue": "e00009"}
+        self.fails_with(other, "not the saved e00003")
+
+    def test_relaunch_without_a_checkpoint_fails(self):
+        self.fails_with(lambda r: self.seed(r).pop("checkpoint"), "has no checkpoint of a post")
+
+    def test_relaunch_checkpoint_on_a_gap_row_fails(self):
+        self.fails_with(lambda r: self.seed(r)["checkpoint"].update(rowID={"rawValue": "gap-50"}),
+                        "has no checkpoint of a post")
+
+    def test_relaunch_without_its_first_page_fails(self):
+        def none(reports):
+            seed = self.seed(reports)
+            seed["home"]["restoredPage"] = 0
+            seed["home"]["topInserted"] += 2
+        self.fails_with(none, "seed 1 applied no restoredPage")
+
+    def test_relaunch_first_page_from_an_earlier_phase_fails(self):
+        """The gate's control: every insert logged with the relaunch step removed, one row fewer counted for the
+        relaunch's first page and one fewer top insert, so the seed's totals still balance."""
+        def earlier(reports):
+            seed = self.seed(reports)
+            seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry["step"] != RESTORE]
+            seed["home"]["restoredPage"] = 1
+            seed["home"]["topInserted"] = 2
+        self.fails_with(earlier,
+                        "counts 1 rows of the relaunch's first page, the relaunch step's logged batches insert 0")
+
+    def test_relaunch_first_page_without_the_saved_post_fails(self):
+        def other(reports):
+            entry = next(item for item in self.seed(reports)["appliedMutations"] if item["step"] == RESTORE)
+            entry["inserted"][0] = "r0001"
+        self.fails_with(other, "the relaunch's logged batches do not insert the saved post e00003")
 
     def test_first_page_counted_as_top_inserts_fails(self):
         def counted(reports):

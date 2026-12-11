@@ -6,7 +6,8 @@ import Testing
 /// materializer, with top inserts, late inserts, deletions and profile resolves while the list is read, dragged and
 /// flung. The anchored post stays within 1 pt, nothing moves rows during a momentum except an append below the last
 /// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, and no
-/// resolve changes a row's height.
+/// resolve changes a row's height. Gap rows load at every position (UX-3), and a relaunch restores the reading
+/// position (UX-2).
 @MainActor
 @Suite(.serialized)
 struct HomeWorkloadTests {
@@ -24,14 +25,28 @@ struct HomeWorkloadTests {
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
       #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
+      #expect(
+        tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
+      // UX-3: the middle gap's load brought posts, the bottom gap's load relay A's drop stalled came back tappable
+      // with a reason, and the load after it closed the gap.
+      #expect(
+        tally.gapLoads == 3 && tally.filled > 0 && tally.gapFailures == 1 && tally.gapRowsClosed == 1,
+        "seed \(seed): \(tally)")
+      totals.gapPositions += tally.gapPositions
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
       totals.lateWaited += tally.lateWaited
+      totals.jumpHeld += tally.jumpHeld
     }
     // Across the seeds the rules were exercised, not only passed: top inserts held during a momentum, and late changes
     // that waited on screen under R11.
     #expect(totals.heldTop > 0, "no top insert was held during a momentum")
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
+    #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
+    // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row.
+    #expect(
+      Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
+      "gap loads at \(totals.gapPositions)")
   }
 
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in
@@ -47,6 +62,26 @@ struct HomeWorkloadTests {
     #expect(workload.tally.newestRemovalExercises == 1, "seed \(run.seed)")
   }
 
+  /// Decision 0002, "Removed anchor": at seed 6 with a 90-frame warm-up, the pill's tap removes the anchored row
+  /// (with the row right below it), and the next surviving row takes the removed row's place, on screen, so the static
+  /// phase keeps its anchor. Under the rule before (the `survivorStays` mutant) that row stays where it was, below the
+  /// viewport, and the phase loses its anchor. The authors delete the anchored post and the one below it right before
+  /// the tap, picked from the live list (`removeAnchoredRows()`), so the case runs whatever the text layout.
+  @Test func theSurvivorOfARemovedAnchoredRowTakesItsPlace() throws {
+    let workload = try HomeWorkloadSimulation(seed: 6, warmUpFrames: 90, removesAnchorAtPill: true)
+    defer { workload.tearDown() }
+    try workload.run()
+    #expect(workload.anchorRemovals > 0, "the pill's tap removed no anchored row")
+    #expect(workload.violations.isEmpty, "\(workload.violations.prefix(5))")
+
+    let mutant = try HomeWorkloadSimulation(
+      seed: 6, mutant: .survivorStays, warmUpFrames: 90, removesAnchorAtPill: true)
+    defer { mutant.tearDown() }
+    try mutant.run()
+    let kinds = Set(mutant.violations.map(\.kind))
+    #expect(!kinds.isDisjoint(with: [.anchorLost, .anchorMoved]), "survivorStays: \(mutant.violations.prefix(3))")
+  }
+
   /// Each mutant breaks one rule; the workload must catch it on some seed.
   @Test(arguments: [
     MutantCase(home: .deletionsAtOnce, expected: .lateChangeOnScreen),
@@ -56,6 +91,9 @@ struct HomeWorkloadTests {
     MutantCase(home: .repostCardGrows, expected: .undeclaredHeightChange),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
+    MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
+    MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
+    MutantCase(home: .fillBelowGap, expected: .gapMisplaced),
   ])
   func aMutantFailsTheWorkload(_ mutantCase: MutantCase) throws {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)

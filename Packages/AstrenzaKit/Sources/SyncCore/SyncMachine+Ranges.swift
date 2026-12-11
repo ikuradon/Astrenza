@@ -48,6 +48,9 @@ extension SyncMachine {
   private mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
     let until = unixNow
+    relays[relay]?.pagedUntil = until
+    relays[relay]?.followUps = 0
+    relays[relay]?.resumeShort = false
     let groups = resumeGroups(state.authors, on: relay).filter { $0.since <= until }
     if groups.isEmpty {
       // Covered up to now already.
@@ -77,32 +80,6 @@ extension SyncMachine {
     return groups
   }
 
-  // MARK: - Gap fill
-
-  /// Pages the range on every relay of the plan for the authors it has not completed there (UX-3: loaded on demand).
-  /// The window ends at now at the latest: nothing after now can have been fetched.
-  mutating func fillGap(_ requested: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
-    guard pathAvailable, foreground else {
-      output.append(.report(.paused(pathAvailable ? .background : .networkPathDown)))
-      return
-    }
-    guard requested.lowerBound <= unixNow else { return }
-    let window = requested.lowerBound...min(requested.upperBound, unixNow)
-    for relay in plan.relays {
-      var authors: [PublicKey] = []
-      var top = window.lowerBound
-      for author in relays[relay]?.authors ?? [] {
-        guard let missing = GapReport.subtract(coverage.covered(author, on: relay), from: window).last else { continue }
-        authors.append(author)
-        top = max(top, missing.upperBound)
-      }
-      guard !authors.isEmpty else { continue }
-      // From the newest second still missing: what earlier fills recorded is not fetched again.
-      startRange(
-        RangePlan(relay: relay, purpose: .gap, authors: authors, since: window.lowerBound, until: top), &output)
-    }
-  }
-
   // MARK: - Ranges
 
   /// Starts a pager for the authors on the relay, or holds it while retention waits or runs.
@@ -110,7 +87,12 @@ extension SyncMachine {
     let relay = plan.relay
     guard cannotServe[relay] == nil else { return }
     guard retention == .idle else {
-      if !held.contains(plan) { held.append(plan) }
+      // The same range asked for again while held pages once, for every fill that asked.
+      if let index = held.firstIndex(where: { $0.pages(as: plan) }) {
+        held[index].fills += plan.fills.filter { !held[index].fills.contains($0) }
+      } else {
+        held.append(plan)
+      }
       return
     }
     let status = statuses[relay]
@@ -123,7 +105,7 @@ extension SyncMachine {
     nextRange += 1
     var range = SyncRange(
       id: nextRange, relay: relay, purpose: plan.purpose, authors: plan.authors, since: plan.since, until: plan.until,
-      pager: pager)
+      pager: pager, fills: plan.fills)
     range.restarts = restarts
     ranges[range.id] = range
     output.append(.recordFilterShape(relay, pager.filter.shape))
@@ -144,7 +126,11 @@ extension SyncMachine {
   mutating func dropHeld(_ stop: RangeStop, _ output: inout [SyncCommand], where matches: (RangePlan) -> Bool) {
     for plan in held where matches(plan) {
       output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
-      if plan.purpose == .resume { output.append(.report(.resumed(plan.relay, .incomplete(stop)))) }
+      if plan.purpose == .gap { gapStops.append(stop, fills: plan.fills) }
+      if plan.purpose == .resume {
+        output.append(.report(.resumed(plan.relay, .incomplete(stop))))
+        relays[plan.relay]?.resumeShort = true
+      }
     }
     held.removeAll(where: matches)
   }
@@ -183,41 +169,74 @@ extension SyncMachine {
       // A pager's proof counts once, when it stops (`ObservedPageCaps`).
       pageCaps.record(cap, relay: range.relay, at: now)
     }
-    settle(range, how, &output)
+    let reachedTop = settle(range, how, &output)
+    // A resume page that recorded no coverage up to its upper end: nothing more is paged up to the stream for now.
+    if range.purpose == .resume, !reachedTop { relays[range.relay]?.resumeShort = true }
     liveAfterRanges(range.relay, &output)
-    if range.purpose == .resume { pumpResume(&output) }
+    if range.purpose == .resume {
+      // The relay's last resume page ended: the seconds up to its stream are paged.
+      pageUpToLive(range.relay, &output)
+      pumpResume(&output)
+    }
     startRetentionIfIdle(&output)
   }
 
-  /// What a range's end leaves: coverage, a restart with new limits, or a stop report.
-  private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) {
+  /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
+  /// range's upper end was recorded, or a new pager took the range over.
+  private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) -> Bool {
     switch how {
-    case .completed(let interval): completed(range, interval, &output)
+    case .completed(let interval): return completed(range, interval, &output)
     case .stalled(.limitsChanged) where range.restarts < config.limitsRestarts:
       // The relay's limits changed under the pager: a new pager plans with the new ones.
       startRange(
         RangePlan(
-          relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until),
+          relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
+          fills: range.fills),
         restarts: range.restarts + 1, &output)
-    case .stalled(.pageBudget): partial(range, .stalled(.pageBudget), &output)
-    case .stopped(.timeLimit): partial(range, .timeLimit, &output)
+      return true
+    case .stalled(.pageBudget): return partial(range, .stalled(.pageBudget), &output)
+    case .stopped(.timeLimit): return partial(range, .timeLimit, &output)
     case .stalled(.saturatedSecond(let second)):
       // A second holding more than a page stays a gap; what was fetched above it is recorded.
-      partial(range, .stalled(.saturatedSecond(second)), &output)
-    case .stalled(let reason): stopped(range, .stalled(reason), &output)
-    case .stopped(let stop): stopped(range, stop, &output)
+      return partial(range, .stalled(.saturatedSecond(second)), &output)
+    case .stalled(let reason) where range.purpose == .gap && Self.keepsFetchedTop(.stalled(reason)):
+      return partial(range, .stalled(reason), &output)
+    case .stopped(let stop) where range.purpose == .gap && Self.keepsFetchedTop(stop):
+      return partial(range, stop, &output)
+    case .stalled(let reason):
+      stopped(range, .stalled(reason), &output)
+      return false
+    case .stopped(let stop):
+      stopped(range, stop, &output)
+      return false
     }
   }
 
-  /// Records the completed interval, cut above the newest event that was not stored.
-  private mutating func completed(_ range: SyncRange, _ interval: CoverageInterval, _ output: inout [SyncCommand]) {
+  /// A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE (decision 0002, "Gap load"): the
+  /// relay went away or went silent, or the app paused, which says nothing against what those pages showed. A refusal,
+  /// AUTH, a replan or a relay that cannot serve keeps the conservative rule (nothing recorded), and so does a resume:
+  /// the next resume pages again from the coverage.
+  static func keepsFetchedTop(_ stop: RangeStop) -> Bool {
+    switch stop {
+    case .stalled(.unreachable), .stalled(.silent), .paused: true
+    default: false
+    }
+  }
+
+  /// Records the completed interval, cut above the newest event that was not stored; true when the recorded part
+  /// reaches the range's upper end.
+  private mutating func completed(
+    _ range: SyncRange, _ interval: CoverageInterval, _ output: inout [SyncCommand]
+  ) -> Bool {
     let kept = record(interval, of: range, &output)
-    guard range.purpose == .resume else { return }
+    let reachedTop = (kept?.until ?? range.since - 1) >= range.until
+    guard range.purpose == .resume else { return reachedTop }
     if let kept, kept.since == interval.since {
       output.append(.report(.resumed(range.relay, .complete)))
     } else {
       output.append(.report(.resumed(range.relay, .gap(interval.since...((kept?.since ?? interval.until + 1) - 1)))))
     }
+    return reachedTop
   }
 
   /// Records an interval of the range, cut above the newest event of it that was not stored; returns what was recorded.
@@ -236,14 +255,17 @@ extension SyncMachine {
   }
 
   /// A range that stopped with part of it fetched (out of pages, out of time, or at a second too busy to page): the top
-  /// it fetched is recorded, and the rest below is a gap (S2, UX-3).
-  private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
+  /// it fetched is recorded, and the rest below is a gap (S2, UX-3); true when that top reaches the range's upper end.
+  private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) -> Bool {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
+    if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     let kept = Self.fetchedTop(of: range).flatMap { record($0, of: range, &output) }
-    guard range.purpose == .resume else { return }
+    let reachedTop = (kept?.until ?? range.since - 1) >= range.until
+    guard range.purpose == .resume else { return reachedTop }
     let lower = kept?.since ?? range.until + 1
     output.append(
       .report(.resumed(range.relay, lower > range.since ? .gap(range.since...(lower - 1)) : .complete)))
+    return reachedTop
   }
 
   /// The top of the range every piece fetched, down to the newest of the pieces' oldest events (that second may be cut)
@@ -271,6 +293,7 @@ extension SyncMachine {
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
+    if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     guard range.purpose == .resume else { return }
     output.append(.report(.resumed(range.relay, .incomplete(stop))))
   }

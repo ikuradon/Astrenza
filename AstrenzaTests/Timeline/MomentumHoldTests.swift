@@ -330,6 +330,8 @@ final class FakeHold: TimelineGrowthHold {
   /// Rule R11: every late change's position is on screen (else off screen).
   var onScreen = false
   func isOnScreen(_ position: TimelineLatePosition) -> Bool { onScreen }
+  /// A jump ends the deceleration (the next poll reports the momentum's end).
+  func stopMomentum() { decelerating = false }
 }
 
 @MainActor

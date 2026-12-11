@@ -1,0 +1,80 @@
+import CoreGraphics
+import HomeTimeline
+import NostrKit
+import TimelineSpikeKit
+
+/// The reading position (decision 0002, UX-2 "Reading position and unread badge"): the relaunch restore, the position
+/// to save, and the unread badge's jump to the newest post.
+extension HomeTimelineSource {
+  /// Restores a saved reading position once the first page's rows apply (call after `start(_:context:cut:)`), holding
+  /// the restored post until the user first touches or scrolls the list (`HomeRestore.anchor(in:offByOne:)` picks the
+  /// post); the posts above the saved read marker are unread.
+  func restore(_ restore: HomeRestore) {
+    if let marker = restore.marker { unread.setMarker(marker) }
+    guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
+    requestRestore(anchor, holdsPosition: true)
+    restoreRequest = restore
+  }
+
+  /// A relaunch restore whose post a deletion removed before its row showed (it never will, and the list reports no
+  /// reading position while the restore waits): once the first page applied (`restore(_:)` follows `start`, so every
+  /// tick after it), it moves to the nearest older post that has a row, at the ruler (`HomeRestore`'s fallback, among
+  /// the posts shown: one still waiting as a late insert has no row), else the oldest post shown; it is dropped only
+  /// when no post has a row.
+  func retargetGoneRestore() {
+    guard let anchor = pendingRestore, pendingRestoreHolds, index(of: anchor.rowID) == nil,
+      let id = EventID(hex: anchor.rowID.rawValue), materializer.post(id) == nil
+    else { return }
+    let shown = rows.compactMap { row in
+      savablePost(row.id) != nil ? order(row.id).map { (id: row.id, order: $0) } : nil
+    }
+    let through = restoreRequest?.through
+    guard let row = shown.first(where: { post in through.map { $0 < post.order } ?? false })?.id ?? shown.last?.id
+    else {
+      didRestore()
+      return
+    }
+    let restore = restoreRequest
+    requestRestore(TimelineAnchor(rowID: row, offset: 0), holdsPosition: true)
+    restoreRequest = restore
+  }
+
+  /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
+  /// reported, at its reported offset; or, when the reading position is a row that is not saved (a gap row, or a post
+  /// whose deletion waits under R11), the post next to it at its offset in the list's layout now (`placedPost(near:)`).
+  var savedPosition: HomeSavedPosition? {
+    let anchor = readingAnchor
+    let current =
+      anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
+    return (current ?? readPost).map {
+      HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker)
+    }
+  }
+
+  /// The post a row shows, if it is saved as a reading position: shown and still stored (not a gap row, nor a post
+  /// whose deletion waits under R11, which a relaunch would not show).
+  func savablePost(_ id: TimelineRowID) -> EventID? {
+    guard let order = order(id), materializer.post(order.id) != nil else { return nil }
+    return order.id
+  }
+
+  /// The post saved for the row `id`, which is not saved itself: the nearest savable post below it, else (the row
+  /// closes the loaded window) the nearest above it; at its offset in the list's layout now, never one reported
+  /// earlier. `nil` without a list or a savable post.
+  func placedPost(near id: TimelineRowID) -> (id: EventID, offset: CGFloat)? {
+    guard let rowPlacement, let index = index(of: id) else { return nil }
+    let ids = rowIDs
+    let below = ids[(index + 1)...].lazy.compactMap { row in self.savablePost(row).map { (row, $0) } }.first
+    let above = ids[..<index].reversed().lazy.compactMap { row in self.savablePost(row).map { (row, $0) } }.first
+    guard let (row, post) = below ?? above, let offset = rowPlacement.rulerOffset(of: row) else { return nil }
+    return (post, offset)
+  }
+
+  /// The unread badge's tap: acknowledges "N new", ends a deceleration, and asks the next tick for the jump (after the
+  /// top posts the momentum held are shown).
+  func jumpToNewest() {
+    acknowledgeNewPosts()
+    jumpRequested = true
+    growthHold?.stopMomentum()
+  }
+}

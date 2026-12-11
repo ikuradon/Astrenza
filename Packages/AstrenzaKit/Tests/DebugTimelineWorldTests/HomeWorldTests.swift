@@ -2,7 +2,9 @@ import AstrenzaCore
 import DebugTimelineWorld
 import HomeTimeline
 import NostrKit
+import RelayWorld
 import StoreCore
+import SyncCore
 import Testing
 
 /// The real-data timeline workload's world (decision 0002, M2b-6b): a seeded plan run by the world loop, feeding the
@@ -61,8 +63,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0x4C17_7E22_5552_DBC3, 0xCE9D_5C0A_5AE4_BBEB, 0x290A_11F8_2724_6CDA, 0x289A_3A73_4B3A_05E0, 0x3C7D_48C3_B986_864F,
-    0xCC67_5AAC_B2CC_FE29,
+    0x5EB3_93E2_5F20_D464, 0x6370_05D1_C63D_E6C0, 0x2272_5114_004D_6E9F, 0xEE92_B2F1_B142_6E06, 0xB370_C00E_5F48_1F53,
+    0x859E_2992_287F_4219,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {
@@ -103,5 +105,34 @@ struct HomeWorldTests {
     let first = try Self.run(3).produced
     let second = try Self.run(3).produced
     #expect(first == second)
+  }
+
+  /// Relay B's outage leaves a gap row in the middle of the timeline (below the posts made since, above the history)
+  /// and the oldest hour a gap row below the history; a fill of the middle one loads one page from its newer side.
+  @Test(arguments: seeds)
+  func theOutageLeavesAGapInTheMiddleThatAFillLoads(seed: UInt64) throws {
+    var home = HomeWorld(plan: HomeWorldPlan(seed: seed))
+    home.start()
+    _ = home.advance(to: HomeWorldPlan.duration)
+    let gaps = home.gaps
+    #expect(gaps.count == 2, "seed \(seed): \(gaps)")
+    let (bottom, middle) = (try #require(gaps.first), try #require(gaps.last))
+    #expect(bottom.lowerBound == World.epoch - HomeWorld.config.initialWindow, "seed \(seed)")
+    #expect(middle.lowerBound > World.epoch && middle.upperBound < World.epoch + HomeWorldPlan.duration / 1000)
+    let stops = home.gapStops.count
+    home.fillGap(middle)
+    #expect(home.isFillingGap)
+    let loaded = home.advance(to: HomeWorldPlan.duration + 3_000)
+    #expect(!home.isFillingGap)
+    #expect(home.gapStops.stops(since: stops).allSatisfy { $0 == .stalled(.pageBudget) })
+    #expect(!loaded.isEmpty && loaded.allSatisfy { middle.contains($0.createdAt) }, "seed \(seed)")
+    let after = home.gaps
+    #expect(after.count <= 2 && after.first == bottom, "seed \(seed): \(after)")
+    if after.count == 2 { #expect(after[1].lowerBound == middle.lowerBound && after[1].upperBound < middle.upperBound) }
+    // The bottom gap loads too: it closes, or what is left of it ends lower.
+    home.fillGap(bottom)
+    _ = home.advance(to: HomeWorldPlan.duration + 6_000)
+    let left = home.gaps.first { $0.lowerBound == bottom.lowerBound }
+    #expect(left.map { $0.upperBound < bottom.upperBound } ?? true, "seed \(seed): \(home.gaps)")
   }
 }

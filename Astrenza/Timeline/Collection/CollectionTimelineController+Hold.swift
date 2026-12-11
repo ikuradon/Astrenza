@@ -99,6 +99,12 @@ extension CollectionTimelineController: TimelineGrowthHold {
 
   var releasesPerFrame: Bool { momentum.perFrame }
 
+  func stopMomentum() {
+    guard let collectionView else { return }
+    log("stopMomentum")
+    (momentumSource ?? collectionView).stopDecelerating()
+  }
+
   var scrollState: GrowthHoldScrollState {
     guard let motion = scrollMotion else { return .atRest }
     return GrowthHoldScrollState(decelerating: motion.decelerating, tracking: motion.tracking)
@@ -136,6 +142,13 @@ extension CollectionTimelineController: TimelineGrowthHold {
 protocol TimelineMomentumSource: AnyObject {
   var isDecelerating: Bool { get }
   var isTracking: Bool { get }
+  /// Ends a deceleration where the content is now.
+  func stopDecelerating()
 }
 
-extension UIScrollView: TimelineMomentumSource {}
+extension UIScrollView: TimelineMomentumSource {
+  func stopDecelerating() {
+    guard isDecelerating else { return }
+    setContentOffset(contentOffset, animated: false)
+  }
+}

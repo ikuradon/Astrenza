@@ -1,0 +1,35 @@
+/// The workload log of a probe report (F12): what a seed's script asked for and every batch it applied.
+
+/// A mutation the scenario asked for (seeded script), with the row it resolved to at run time.
+struct SpikeRequestedMutation: Codable, Sendable {
+  let step: Int
+  /// Seconds after the phase start (drag and fling: touch-down; others: first sample).
+  let offset: Double
+  let kind: String
+  let rowID: String?
+  let points: Double?
+  /// Id of the tagged request (`TimelineApplyBatch.requestIDs`); `nil` for Dynamic Type.
+  var request: Int?
+  /// Late changes: the phase's sample count when the change was queued, the index of the first sample that can
+  /// present it (the strict checker bounds "applied at once" by it).
+  var sample: Int?
+}
+
+/// One applied batch that changed layout or scrolled (the workload actually run).
+struct SpikeAppliedMutation: Codable, Sendable {
+  /// Batch sequence number in the seed.
+  let batch: Int
+  /// UI update the batch was applied in (probe update index) and the step and sample it landed on.
+  let frame: Int
+  let step: Int?
+  let sample: Int?
+  let inserted: [String]
+  let removed: [String]
+  /// Row id to points (`nil` = expand, amount not known up front).
+  let heightChanges: [String: Double?]
+  let scroll: Double
+  /// Ids of the tagged mutation requests this batch applied.
+  var requests: [Int] = []
+  /// The gap row whose load this batch applied (home replay, `TimelineApplyBatch.filledGap`).
+  var filledGap: String?
+}

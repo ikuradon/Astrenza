@@ -113,11 +113,17 @@ protocol TimelineGrowthHold: AnyObject {
   /// Rule R11 (decision 0002): whether the position of a late insert or removal is on screen now, inside the
   /// list's bounds (including the parts under translucent bars). Such a change waits; one off screen applies.
   func isOnScreen(_ position: TimelineLatePosition) -> Bool
+  /// Ends a deceleration where the content is now (the user asked for a jump); the next `pollMomentum()` then reports
+  /// the momentum's end.
+  func stopMomentum()
 }
 
 extension TimelineGrowthHold {
   /// A hold without a list geometry (test fakes): every position is off screen.
   func isOnScreen(_ position: TimelineLatePosition) -> Bool { false }
+
+  /// A hold without a list (test fakes) has no deceleration to end.
+  func stopMomentum() {}
 
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
   var isDecelerating: Bool { scrollState.isCoasting }

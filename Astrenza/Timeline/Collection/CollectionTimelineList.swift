@@ -13,7 +13,8 @@ import TimelineSpikeKit
 ///
 /// The new and waiting posts pill (`TimelinePendingPill`) overlays the list (no layout change): its tap acknowledges
 /// the new posts and shows the late inserts and removals waiting under rule R11, compensated so the post being read
-/// does not move. It hides while the user scrolls the list down.
+/// does not move. It hides while the user scrolls the list down. The unread badge (`TimelineUnreadBadge`) overlays the
+/// top right the same way; its tap jumps to the newest post.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -32,6 +33,14 @@ struct CollectionTimelineList: View {
       ) {
         source.acknowledgeNewPosts()
         source.showWaitingChanges()
+      }
+    }
+    .overlay(alignment: .topTrailing) {
+      TimelineUnreadBadge(
+        unread: TimelineUnreadBadge.shownCount(unread: source.unreadCount, new: source.newPostsCount),
+        hidden: scrollDirection.isScrollingDown
+      ) {
+        source.jumpToNewest()
       }
     }
   }
@@ -61,6 +70,7 @@ struct CollectionRowContent: View {
   let row: TimelineRowModel
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
+  var gapAction = TimelineGapAction.none
 
   var body: some View {
     TimelineRowView(row: row)
@@ -68,11 +78,12 @@ struct CollectionRowContent: View {
       .overlay(alignment: .bottom) { Divider() }
       .environment(\.dynamicTypeSize, dynamicTypeSize)
       .environment(\.timelineRowActivation, activation)
+      .environment(\.timelineGapAction, gapAction)
   }
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -97,12 +108,18 @@ enum CollectionTimelineMutant: String, Sendable {
   /// Rule R11 ignored: the list reports every late insert or removal as off screen, so one on screen applies at
   /// once (compensated against the anchor) and moves visible posts without a user action.
   case r11Ignored
+  /// When a batch removes the anchored row, the next surviving row below keeps its own position (the rule before
+  /// decision 0002 "Removed anchor") instead of taking the removed row's place.
+  case survivorStays
+  /// A gap load keeps the gap row in place when it is the anchor (the usual rule) instead of the row above it: the post
+  /// partly shown above the gap moves up by what the load inserts.
+  case gapRowHeld
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored: nil
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld: nil
     }
   }
 

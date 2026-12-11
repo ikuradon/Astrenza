@@ -16,6 +16,9 @@ final class TimelineStackLayout: UICollectionViewLayout {
   /// Whether `commitHeightChanges` invalidates the handed items it moves (`false` only for the
   /// `nearInvalidation` probe sensitivity mutant, which restores the earlier defect).
   var invalidatesHandedItems = true
+  /// Whether `commitHeightChanges` reports the content height to UIKit as the layout's own (`false` only in
+  /// `LayoutContentSizeTests`, which restores the earlier defect: only the pending change reported).
+  var reportsLayoutContentSize = true
 
   var count: Int { heights.count }
 
@@ -83,7 +86,15 @@ final class TimelineStackLayout: UICollectionViewLayout {
       if low <= high { context.invalidateItems(at: (low...high).map { IndexPath(item: $0, section: 0) }) }
     }
     context.contentOffsetAdjustment = CGPoint(x: 0, y: offsetAdjustment)
-    context.contentSizeAdjustment = CGSize(width: 0, height: pendingSizeAdjustment)
+    // UIKit adds the size adjustment to the content size it holds, and clamps the offset into the result. After a
+    // full `setHeights` that size is stale until UIKit's next layout pass (it re-reads `collectionViewContentSize`
+    // only then), so the pending change alone would clamp an offset already past the old end: a relaunch restore,
+    // placed in the first layout pass of 200 rows, was moved back near the top for a few frames (decision 0002,
+    // "Reading position and unread badge"). Reporting the difference to the layout's own height gives UIKit the
+    // layout's content size in every case.
+    let height =
+      reportsLayoutContentSize ? tops[heights.count] - collectionView.contentSize.height : pendingSizeAdjustment
+    context.contentSizeAdjustment = CGSize(width: 0, height: height)
     pendingSizeAdjustment = 0
     invalidateLayout(with: context)
   }

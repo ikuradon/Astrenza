@@ -88,6 +88,9 @@ struct SpikeStatus: Decodable {
     let appended: Int
     let removed: Int
     let resolved: Int
+    let gapLoads: Int
+    let filled: Int
+    let restoredPage: Int
     let waitedOnScreen: Int
     let heldReleased: Int
     let problems: [String]

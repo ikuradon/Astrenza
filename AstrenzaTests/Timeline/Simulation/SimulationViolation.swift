@@ -1,0 +1,47 @@
+/// A broken rule in one simulated frame.
+struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
+  enum Kind: String, Sendable {
+    /// The anchored row moved more than 1 pt from its expected position.
+    case anchorMoved
+    /// A static phase lost its anchored row.
+    case anchorLost
+    /// A cell on screen is not at its row's layout frame (stale attributes in UIKit).
+    case cellOffLayout
+    /// A measured row's laid-out height changed while the list decelerated.
+    case heightChangedWhileDecelerating
+    /// Rows were inserted or removed (top insert, gap load) while the list decelerated.
+    case structureChangedWhileDecelerating
+    /// Held growth was not applied in one batch at the end of the momentum.
+    case releaseNotOneBatch
+    /// The restored row did not land at its saved offset.
+    case restoreMissed
+    /// The simulation could not set up a scripted workload (no target row): the run proves nothing.
+    case workloadMissing
+    /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
+    /// action (a tap on the pill or pull-to-refresh).
+    case lateChangeOnScreen
+    /// A late change of the scenario's late exercise did not end as rule R11 requires: one off screen did not
+    /// apply in the frame it arrived, or one on screen did not wait to the end of its phase.
+    case lateChangeMisjudged
+    /// A measured row's laid-out height changed in a frame whose batches announced no height change for it (a
+    /// resolve that broke the layout policy, corrected later; the home workload checks it).
+    case undeclaredHeightChange
+    /// The unread count or "N new" broke the count rules (UX-2): more new than unread posts, or a post at or below the
+    /// reading position still unread (the home workload checks it).
+    case unreadMiscounted
+    /// The unread badge's tap did not show the newest post at the top, with nothing unread (the home workload).
+    case jumpMissed
+    /// A gap row is not where its range puts it (UX-3): a post above it older than its range, or one below it within
+    /// or newer than its range (the home workload).
+    case gapMisplaced
+    /// A gap row's load did not end as UX-3 requires: it stayed loading, or ended neither gone nor tappable again.
+    case gapLoadMissed
+  }
+
+  let frame: Int
+  let phase: String
+  let kind: Kind
+  let detail: String
+
+  var description: String { "frame \(frame) [\(phase)] \(kind.rawValue): \(detail)" }
+}

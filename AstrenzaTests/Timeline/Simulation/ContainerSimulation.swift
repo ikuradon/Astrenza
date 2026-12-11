@@ -12,44 +12,8 @@ final class ScriptedMomentum: TimelineMomentumSource {
 
   /// The list decelerates with no finger on it (a momentum).
   var isCoasting: Bool { isDecelerating && !isTracking }
-}
 
-/// A broken rule in one simulated frame.
-struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
-  enum Kind: String, Sendable {
-    /// The anchored row moved more than 1 pt from its expected position.
-    case anchorMoved
-    /// A static phase lost its anchored row.
-    case anchorLost
-    /// A cell on screen is not at its row's layout frame (stale attributes in UIKit).
-    case cellOffLayout
-    /// A measured row's laid-out height changed while the list decelerated.
-    case heightChangedWhileDecelerating
-    /// Rows were inserted or removed (top insert, gap load) while the list decelerated.
-    case structureChangedWhileDecelerating
-    /// Held growth was not applied in one batch at the end of the momentum.
-    case releaseNotOneBatch
-    /// The restored row did not land at its saved offset.
-    case restoreMissed
-    /// The simulation could not set up a scripted workload (no target row): the run proves nothing.
-    case workloadMissing
-    /// A late insert or removal (rule R11) applied while its position was on screen, in a frame without a user
-    /// action (a tap on the pill or pull-to-refresh).
-    case lateChangeOnScreen
-    /// A late change of the scenario's late exercise did not end as rule R11 requires: one off screen did not
-    /// apply in the frame it arrived, or one on screen did not wait to the end of its phase.
-    case lateChangeMisjudged
-    /// A measured row's laid-out height changed in a frame whose batches announced no height change for it (a
-    /// resolve that broke the layout policy, corrected later; the home workload checks it).
-    case undeclaredHeightChange
-  }
-
-  let frame: Int
-  let phase: String
-  let kind: Kind
-  let detail: String
-
-  var description: String { "frame \(frame) [\(phase)] \(kind.rawValue): \(detail)" }
+  func stopDecelerating() { isDecelerating = false }
 }
 
 /// The real collection container (`CollectionTimelineController` with its stack layout, height cache and
@@ -85,6 +49,10 @@ final class ContainerSimulation {
   private(set) var violations: [SimulationViolation] = []
   /// Largest anchor deviation per phase, in points.
   private(set) var maxDeviation: [String: Double] = [:]
+  /// Frames in which a batch removed the anchored row and another row took over (decision 0002, "Removed anchor").
+  private(set) var anchorRemovals = 0
+  /// Frames in which a gap load kept the row above its anchored gap row in place.
+  var gapAnchorHolds = 0
   /// Batches applied in the current frame.
   private(set) var frameBatches: [TimelineApplyBatch] = []
   /// The anchored row, its window top when pinned, and the content motion expected since then.
@@ -95,6 +63,8 @@ final class ContainerSimulation {
   }
 
   private var pin: Pin?
+  /// The row the phase keeps in place now (the R6 pick when the phase began, or the row that took its place).
+  var pinnedRow: TimelineRowID? { pin?.id }
   private var checking = false
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
   /// removal but a gap row's by default; the home source says which of its inserts were late.
@@ -102,6 +72,9 @@ final class ContainerSimulation {
   var isLateRemoval: (TimelineRowID) -> Bool = { !$0.rawValue.hasPrefix("gap") }
   /// Also judge as a late insert every row a batch inserted between rows it kept, whatever the source calls it.
   var judgesLateInsertsByPosition = false
+  /// A row a batch inserted or removed because the user asked for it, so it may apply on screen: what a tapped gap
+  /// row's load brought, and the row itself when the load closed its gap.
+  var isAskedChange: (TimelineApplyBatch, TimelineRowID) -> Bool = { _, _ in false }
   /// An older page appended below the last row may apply during a momentum (decision 0002 "Hold": not held).
   var allowsAppendsWhileDecelerating = false
   /// Checks `undeclaredHeightChange` in every frame.
@@ -129,17 +102,26 @@ final class ContainerSimulation {
     finishSetUp()
   }
 
-  /// The home timeline's source (`HomeTimelineSource`), already given its first page; ticked once here.
-  init(home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil) {
+  /// The home timeline's source (`HomeTimelineSource`), already given its first page; ticked once here. `listFirst`:
+  /// the list is built and laid out before that first tick, so the first page (and a relaunch's restore) reaches it as
+  /// a batch, as when the app's list appears before the source's first display frame; otherwise the tick comes first.
+  init(
+    home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil, listFirst: Bool = false
+  ) {
     self.seed = seed
     time = Self.startTime
     source = home
     tickSource = { home.tick(now: $0) }
-    home.tick(now: time)
+    if !listFirst { home.tick(now: time) }
     controller = CollectionTimelineController(
       source: home, dynamicTypeSize: .large, activation: .none, mutant: mutant)
     controller.momentumSource = momentum
     window = Self.makeWindow(controller)
+    if listFirst {
+      controller.stopMeasuringAhead()
+      window.layoutIfNeeded()
+      home.tick(now: time)
+    }
     finishSetUp()
   }
 
@@ -188,6 +170,22 @@ final class ContainerSimulation {
     pin = nil
     checking = true
     repin()
+  }
+
+  /// Starts a static phase pinning row `id` where it is now (a relaunch restore: the restored row, which the
+  /// container holds until the first touch or scroll, not the R6 pick).
+  func begin(_ name: String, pinning id: TimelineRowID) {
+    phase = name
+    isStaticPhase = true
+    checking = true
+    pin = visibleRows().first { $0.rowID == id }.map { Pin(id: id, minY: $0.minY, expected: 0) }
+    if pin == nil { record(.restoreMissed, "\(id.rawValue) not on screen to pin") }
+  }
+
+  /// The row's laid-out top minus the ruler (`nil`: no such row).
+  func offset(of id: TimelineRowID) -> CGFloat? {
+    guard let index = controller.indexByID[id], index < controller.layout.count else { return nil }
+    return controller.layout.top(of: index) - controller.rulerY
   }
 
   /// Unmeasured work (setup jumps, settling): no anchor checks.
@@ -287,8 +285,13 @@ final class ContainerSimulation {
       repin()
       return
     }
-    if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
-      // The container holds the survivor where it was before this frame.
+    if let above = rowAboveFilledGap(current.id, rowsBefore: rowsBefore) {
+      // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
+      gapAnchorHolds += 1
+      current = Pin(id: above.id, minY: current.minY + current.expected - above.height, expected: 0)
+    } else if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
+      // The container puts the survivor (below, else above) where the removed row was.
+      anchorRemovals += 1
       current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)
     }
     current.expected += expectedMotion

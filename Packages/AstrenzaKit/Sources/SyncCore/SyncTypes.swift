@@ -26,6 +26,9 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a gap fill range may page.
   public var gapTimeLimit = Interval.seconds(120)
+  /// Pages a relay may get after its resume for the seconds before its live stream went out (`pageUpToLive`). On a
+  /// one-slot relay each of them makes the stream wait again, so they stop here; what is left stays a gap.
+  public var liveFollowUps = 3
   /// New pagers a range may get after the relay's limits changed under it.
   public var limitsRestarts = 3
   public var budget = OutboxBudget()
@@ -222,11 +225,22 @@ public struct RelaySync: Hashable, Sendable {
   public internal(set) var authors: [PublicKey]
   public internal(set) var live: RequestID?
   public internal(set) var liveSince: Int64?
+  /// When the live stream was sent (Unix seconds): what it is sure to bring is what arrives from then on. What it
+  /// returns from `liveSince` up to then is only its newest page (the filter's limit).
+  public internal(set) var liveSent: Int64?
   /// The REQs the live stream went out as (its filter chunked by the relay's limits).
   var liveREQs = 0
   /// The live stream was cancelled when the connection went away: it is sent again, with a new `since`, when it
   /// returns.
   var liveWanted = false
+  /// Where the relay's resume, or the last page after it, pages up to (Unix seconds): the live stream counts from when
+  /// it went out, and the seconds between are paged (`pageUpToLive`).
+  var pagedUntil: Int64?
+  /// Pages for those seconds since the relay's resume started.
+  var followUps = 0
+  /// A page of the relay's resume, or of the seconds after it, ended without recording coverage up to its upper end:
+  /// nothing more is paged up to the stream until the next resume.
+  var resumeShort = false
 
   init(authors: [PublicKey]) {
     self.authors = authors
@@ -247,6 +261,8 @@ public struct SyncRange: Hashable, Sendable {
   public let since: Int64
   public let until: Int64
   public internal(set) var pager: RangePager
+  /// The gap fills the range pages for (`SyncMachine.fills`), none for a resume.
+  public internal(set) var fills: [Int] = []
   /// Page requests in flight, with the pager piece each one serves.
   var outstanding: [RequestID: Int] = [:]
   /// Events of this range the store did not store, and the newest second among them.
@@ -276,4 +292,12 @@ struct RangePlan: Hashable, Sendable {
   let authors: [PublicKey]
   let since: Int64
   let until: Int64
+  /// The gap fills it pages for (`SyncMachine.fills`), none for a resume.
+  var fills: [Int] = []
+
+  /// It pages what `other` pages (whatever fills asked for them).
+  func pages(as other: RangePlan) -> Bool {
+    relay == other.relay && purpose == other.purpose && authors == other.authors && since == other.since
+      && until == other.until
+  }
 }

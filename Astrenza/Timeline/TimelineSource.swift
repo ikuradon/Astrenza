@@ -13,6 +13,8 @@ enum TimelineRowContent: Sendable {
   case synthetic(SyntheticEvent)
   /// A post of the home timeline (a note, a note with media, or a repost), with what is stored about it now.
   case post(HomePost)
+  /// A gap row of the home timeline, which loads its range when tapped (UX-3); a fixed height whatever its state.
+  case homeGap(HomeGap)
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
@@ -76,11 +78,21 @@ protocol TimelineSource: AnyObject {
   func didRestore()
   /// Current reading position, reported by the list.
   var readingAnchor: TimelineAnchor? { get set }
+  /// Set by the list: where it lays out a row now (`TimelineRowPlacement`). Weak in a source that keeps it; the
+  /// synthetic store does not.
+  var rowPlacement: (any TimelineRowPlacement)? { get set }
   /// The list applied the scroll request `id` (same UI update as its batch).
   func didApplyScroll(_ id: Int)
 
-  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new").
+  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new"). The
+  /// home source counts them among its unread posts (`unreadCount`), so the count also falls as the user reads up.
   var newPostsCount: Int { get }
+  /// Posts above the newest post read, shown or held (the unread badge, "↑ N", UX-2); "N new" counts some of them, so
+  /// it is never larger. Zero for a source without a read marker (the synthetic store).
+  var unreadCount: Int { get }
+  /// The unread badge's tap: the newest post shows at the top (a jump, which holds no restored row), every post counts
+  /// as read, and "N new" is acknowledged.
+  func jumpToNewest()
   /// Authors of the new posts counted by `newPostsCount` that are shown, newest first, each once (the pill's
   /// avatars).
   var newPostAuthors: [TimelineAuthorIdentity] { get }
@@ -93,8 +105,29 @@ protocol TimelineSource: AnyObject {
   var showsWaitingRequested: Bool { get }
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
+  /// The user tapped the gap row `id`: a real source loads its range (UX-3); the synthetic one has no such tap.
+  func loadGap(_ id: TimelineRowID)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
   /// control keeps spinning until it ended and what waited when the user pulled is shown. A change that arrives
   /// meanwhile and waits under rule R11 does not keep it spinning; it stays counted in the pill.
   var isRefreshing: Bool { get }
+}
+
+/// Where the list lays out a row now, for a source that saves the reading position at a moment of its own (the home
+/// timeline, when the reading position is a row it does not save: UX-2).
+@MainActor
+protocol TimelineRowPlacement: AnyObject {
+  /// The row's top minus the ruler in the list's layout now (`TimelineAnchor.offset`), or `nil` for a row the list does
+  /// not show.
+  func rulerOffset(of id: TimelineRowID) -> CGFloat?
+}
+
+extension TimelineSource {
+  var rowPlacement: (any TimelineRowPlacement)? {
+    get { nil }
+    set {}  // swiftlint:disable:this unused_setter_value
+  }
+  var unreadCount: Int { 0 }
+  func jumpToNewest() {}
+  func loadGap(_ id: TimelineRowID) {}
 }

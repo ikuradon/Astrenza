@@ -1,13 +1,18 @@
 import Foundation
+import HomeTimeline
 import NostrKit
 import Observation
+import RelayCore
+import Sync
+import SyncCore
 
 /// The Home tab's timeline for the session's home sync (decision 0002, M2b-6b): `run()` builds a `HomeTimelineSource`
 /// for the sync running now, feeds it the first page and then every batch the store inserts, with the context
 /// `HomeFeed` reads off the main actor, and returns when the task is cancelled (a restart starts another home sync,
 /// and the view runs it again: `AccountSession.homeStarts`). Pull-to-refresh runs the resume of the sync the run lists
 /// (a restart may have stopped it) and ends once the batches it stored reached the source: the sync marks their end in the feed with an empty batch
-/// (`AccountSync.storedEvents()`), and the batches before it were handed to the source first, in order.
+/// (`AccountSync.storedEventsCountingMarks()`), numbered, and the batches before it were handed to the source first,
+/// in order.
 @MainActor @Observable
 final class HomeTimelineModel {
   /// `nil` until the first page is read.
@@ -17,6 +22,8 @@ final class HomeTimelineModel {
   @ObservationIgnored private let session: AccountSession
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
+  /// The store reads of the run shown now; it also saves the reading position.
+  @ObservationIgnored private var feed: HomeFeed?
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
@@ -25,8 +32,11 @@ final class HomeTimelineModel {
   }
 
   func run() async {
+    // The new run reads the position this one saves.
+    await savePositionNow()
     source?.stop()
     source = nil
+    feed = nil
     problem = nil
     let inputs: HomeTimelineInputs
     do {
@@ -36,27 +46,29 @@ final class HomeTimelineModel {
       problem = Self.readProblem
       return
     }
-    let feed = HomeFeed(store: inputs.store, authors: inputs.authors)
-    let page: HomeStorePage
-    do {
-      page = try await feed.firstPage()
-    } catch {
-      problem = Self.readProblem
-      page = HomeStorePage(events: [], context: [], cut: false)
-    }
+    let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
+    let (page, restore) = await firstPage(feed)
     guard !Task.isCancelled else { return }
-    let source = HomeTimelineSource(authors: Set(inputs.authors))
-    // A pull refreshes the sync this feed lists, and waits for its mark in this feed.
-    let marks = HomeFeedMarks()
-    source.refreshAction = { [sync = inputs.sync] in
-      let read = marks.read
-      await sync.refresh()
-      await marks.wait(pastMark: read)
-    }
+    let marks = HomeFeedMarks(before: inputs.marksBefore)
+    let source = Self.source(inputs, marks: marks)
+    // The gaps the sync knows now show with the first page. A run cancelled while it waited for them shows nothing
+    // (the next run shows its own).
+    let known = await Self.gapsNow(inputs.sync)
+    guard !Task.isCancelled else { return }
+    source.showGaps(known)
     source.start(page.events, context: page.context, cut: page.cut)
+    if let restore { source.restore(restore) }
     self.source = source
+    self.feed = feed
     if visible { source.start() }
-    defer { marks.end() }
+    // The gap rows follow the sync's gaps.
+    let gaps = Task { [sync = inputs.sync, weak source] in
+      for await state in await sync.states() { source?.showGaps(state.gaps) }
+    }
+    defer {
+      marks.end()
+      gaps.cancel()
+    }
     for await batch in inputs.events {
       if batch.isEmpty {
         marks.markRead()
@@ -74,6 +86,41 @@ final class HomeTimelineModel {
     source.stop()
   }
 
+  /// The source of a run: a pull refreshes the sync this feed lists and waits for its own mark in this feed; a gap
+  /// row's load runs the sync's fill, and the batches it stored reach the source before the load ends (its own mark:
+  /// another request's mark read meanwhile does not end the wait).
+  private static func source(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
+    let source = HomeTimelineSource(authors: Set(inputs.authors))
+    source.refreshAction = { [sync = inputs.sync] in
+      let mark = await sync.refresh()
+      await marks.wait(for: mark)
+    }
+    source.gapLoadRequested = { [sync = inputs.sync, weak source] id, range in
+      Task {
+        let result = await sync.fillGap(range)
+        await marks.wait(for: result.mark)
+        source?.gapLoadEnded(id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps)
+      }
+    }
+    return source
+  }
+
+  /// The sync's gaps now: its first state's.
+  private static func gapsNow(_ sync: any AccountSync) async -> [ClosedRange<Int64>] {
+    for await state in await sync.states() { return state.gaps }
+    return []
+  }
+
+  /// The first page with the saved reading position to restore; a page that cannot be read is empty.
+  private func firstPage(_ feed: HomeFeed) async -> (HomeStorePage, HomeRestore?) {
+    do {
+      return try await feed.restoringFirstPage()
+    } catch {
+      problem = Self.readProblem
+      return (HomeStorePage(events: [], context: [], cut: false), nil)
+    }
+  }
+
   func appeared() {
     visible = true
     source?.start()
@@ -82,29 +129,80 @@ final class HomeTimelineModel {
   func disappeared() {
     visible = false
     source?.stop()
+    savePosition()
+  }
+
+  /// Saves the reading position of the timeline shown now (decision 0002, UX-2), off the main actor: when Home leaves
+  /// the screen, when the app leaves the foreground, and before a restarted sync's timeline replaces it.
+  func savePosition() {
+    guard let feed, let position = source?.savedPosition else { return }
+    Task { await feed.save(position) }
+  }
+
+  /// `savePosition()`, returning once it is saved.
+  private func savePositionNow() async {
+    guard let feed, let position = source?.savedPosition else { return }
+    await feed.save(position)
+  }
+}
+
+/// Why a gap row's load failed, in a few words (UX-3).
+enum HomeGapReason {
+  static func text(_ stop: RangeStop) -> String { text(failure(stop)) }
+
+  /// The failure a stop shows (the real-data replay's recorder maps stops the same way).
+  static func failure(_ stop: RangeStop) -> HomeGapFailure {
+    switch stop {
+    case .paused(.networkPathDown): .noConnection
+    case .paused(.background): .background
+    case .stalled(.unreachable): .unreachable
+    case .stalled(.silent), .timeLimit: .silent
+    case .stalled(.auth): .auth
+    case .stalled(.refused), .cannotServe: .refused
+    case .stalled(.saturatedSecond): .saturated
+    case .stalled(.relayHasMore), .stalled(.pageBudget), .stalled(.limitsChanged), .replanned: .incomplete
+    }
+  }
+
+  static func text(_ failure: HomeGapFailure) -> String {
+    switch failure {
+    case .noConnection: String(localized: "No connection")
+    case .background: String(localized: "Paused in the background")
+    case .unreachable: String(localized: "A relay could not be reached")
+    case .silent: String(localized: "A relay did not answer in time")
+    case .auth: String(localized: "A relay asks to sign in")
+    case .refused: String(localized: "A relay refused to send them")
+    case .saturated: String(localized: "Too many posts at one time to load")
+    case .incomplete: String(localized: "Could not load all of them")
+    }
   }
 }
 
 /// The refresh marks one run of `HomeTimelineModel` read from its feed (every batch before one was handed to the
-/// source), and the refreshes waiting for the next one. Per run: a cancelled run that is still reading a batch's
-/// context when the next run starts ends only its own feed.
+/// source), by number (`StoredEvents`), and the requests waiting for theirs. Per run: a cancelled run that is still
+/// reading a batch's context when the next run starts ends only its own feed.
 @MainActor
-private final class HomeFeedMarks {
-  private(set) var read = 0
-  private var waiters: [(after: Int, continuation: CheckedContinuation<Void, Never>)] = []
+final class HomeFeedMarks {
+  /// The number of the last mark read: the feed lists the marks after `before`.
+  private(set) var read: Int
+  private var waiters: [(mark: Int, continuation: CheckedContinuation<Void, Never>)] = []
   /// The feed ended (the run was cancelled or the sync stopped): no mark comes any more.
   private var ended = false
 
-  /// Returns once the feed read a mark after the first `marks` (or ended).
-  func wait(pastMark marks: Int) async {
-    guard !ended, read <= marks else { return }
-    await withCheckedContinuation { waiters.append((marks, $0)) }
+  init(before: Int) {
+    read = before
+  }
+
+  /// Returns once the feed read mark `mark` (or ended).
+  func wait(for mark: Int) async {
+    guard !ended, read < mark else { return }
+    await withCheckedContinuation { waiters.append((mark, $0)) }
   }
 
   func markRead() {
     read += 1
-    let ready = waiters.filter { read > $0.after }
-    waiters.removeAll { read > $0.after }
+    let ready = waiters.filter { read >= $0.mark }
+    waiters.removeAll { read >= $0.mark }
     for waiter in ready { waiter.continuation.resume() }
   }
 

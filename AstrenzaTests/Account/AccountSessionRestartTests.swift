@@ -17,9 +17,10 @@ actor GatedSync: AccountSync {
 
   func discover() { calls.append("discover") }
   func startHome() { calls.append("startHome") }
-  func refresh() {}
+  func refresh() -> Int { 0 }
+  func fillGap(_ range: ClosedRange<Int64>) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }
-  func storedEvents() -> AsyncStream<[Event]> { AsyncStream { _ in } }
+  func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
 
   func stop() async {
     calls.append("stop")
@@ -62,6 +63,7 @@ final class GatedBackend: AccountBackend {
   func discardUnconfirmed(_ account: PublicKey) {}
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { InMemoryStore() }
+  func positionStore(for account: PublicKey) throws -> any HomePositionStore { MemoryHomePosition() }
 }
 
 @MainActor

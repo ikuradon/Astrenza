@@ -180,13 +180,13 @@ def summary(implementation, seeds_text, candidate_directory, commit, device, ste
 def home_seed_rows(report, seeds):
     """The home replay's seeds: verdict, largest deviation, repeated attempts and what the trace brought on screen."""
     lines = ["| Seed | Replay | Max deviation (pt) | Repeated attempts | Batches | Top | Late | Removed | Resolved | "
-             "Waited on screen | Held in a fling |",
-             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+             "Waited on screen | Held in a fling | Gap loads (posts) | Relaunch (pt) |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     measured = {seed.get("seed"): seed for seed in (report or {}).get("seeds", [])}
     for number_ in seeds:
         seed = measured.get(number_)
         if seed is None:
-            lines.append(f"| {number_} | missing | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |")
+            lines.append(f"| {number_} | missing | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |")
             continue
         result = "pass" if seed.get("passed") else "**FAIL**"
         if seed.get("setupError"):
@@ -196,8 +196,15 @@ def home_seed_rows(report, seeds):
         lines.append(f"| {number_} | {result} | {number(spike_report.max_deviation(seed))} | {interactions(seed)[0]} | "
                      f"{value('replayedBatches')}/{value('traceBatches')} | {value('topInserted')} | "
                      f"{value('lateInserted')} | {value('removed')} | {value('resolved')} | "
-                     f"{value('waitedOnScreen')} | {value('heldReleased')} |")
+                     f"{value('waitedOnScreen')} | {value('heldReleased')} | {value('gapLoads')} ({value('filled')}) | "
+                     f"{relaunch_deviation(seed)} |")
     return lines
+
+
+def relaunch_deviation(seed):
+    """The largest deviation of the seed's relaunch restore (the home replay's last step), or n/a."""
+    phase = next((phase for phase in seed.get("phases", []) if phase.get("kind") == "relaunchRestore"), None)
+    return number(phase.get("maxDeviation")) if phase and phase.get("maxDeviation") is not None else "n/a"
 
 
 def home_section(seeds_text, home_directory, rejudge):

@@ -1,0 +1,159 @@
+import DebugTimelineWorld
+import Foundation
+import HomeTimeline
+import NostrKit
+import Synchronization
+import Testing
+import TimelineSpikeKit
+
+@testable import Astrenza
+
+/// A position store whose saves can be held, logging when a save ended and when the position was read.
+final class HeldHomePosition: HomePositionStore {
+  private let base = MemoryHomePosition()
+  private let holding = Mutex(false)
+  private let logged = Mutex<[String]>([])
+
+  var log: [String] { logged.withLock { $0 } }
+
+  /// While set, a save waits (off the main thread: the feed's), at most ten seconds.
+  func setHolding(_ hold: Bool) { holding.withLock { $0 = hold } }
+
+  func homePosition() throws -> HomeSavedPosition? {
+    logged.withLock { $0.append("read") }
+    return try base.homePosition()
+  }
+
+  func saveHomePosition(_ position: HomeSavedPosition) throws {
+    logged.withLock { $0.append("saving") }
+    let deadline = ContinuousClock.now + .seconds(10)
+    while holding.withLock({ $0 }) && ContinuousClock.now < deadline { usleep(1_000) }
+    try base.saveHomePosition(position)
+    logged.withLock { $0.append("saved") }
+  }
+}
+
+/// What a run of the Home timeline's model waits for: a request ends at its own refresh
+/// mark, a run cancelled before it shows its source shows nothing, and a restarted run reads the position the run
+/// before it saved.
+@MainActor
+struct HomeTimelineModelRequestTests {
+  let backend = FakeBackend()
+  let alice = TestSigner(label: "request-alice")
+  let bob = TestSigner(label: "request-bob")
+
+  private func note(_ signer: TestSigner, _ second: Int64) -> Event {
+    signer.sign(createdAt: second, kind: 1, content: "note \(second)")
+  }
+
+  private func homeSession() async throws -> (AccountSession, FakeSync) {
+    let session = try AccountSession(account: FixtureData.account, backend: backend)
+    await session.start()
+    let sync = try #require(backend.lastSync)
+    await sync.setAuthors([alice.publicKey, bob.publicKey])
+    await sync.finishDiscovery()
+    await session.startHome()
+    await eventually { session.homeStarts == 1 }
+    return (session, sync)
+  }
+
+  private func running(_ model: HomeTimelineModel, after previous: HomeTimelineSource? = nil) async -> (
+    Task<Void, Never>, HomeTimelineSource?
+  ) {
+    let task = Task { await model.run() }
+    await eventually { model.source.map { $0 !== previous } ?? false }
+    guard let source = model.source else { return (task, nil) }
+    source.tick(now: 1)
+    return (task, source)
+  }
+
+  /// A pull that ends while a gap load runs reads its own mark; the load still waits for its own, after the batch
+  /// it stored, so the posts it brought reach the source before it ends.
+  @Test func aRefreshMarkDoesNotEndAGapLoadsWait() async throws {
+    let store = RecordingStore([note(alice, 1_000), note(bob, 100)])
+    backend.timelineStore = store
+    let (session, sync) = try await homeSession()
+    await sync.publish { $0.gaps = [200...900] }
+    let model = HomeTimelineModel(session: session)
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    await eventually { await sync.storedSubscriberCount == 1 }
+    let gap = HomeGap.rowID(lowerBound: 200)
+    let load = { () -> HomeGap.Load? in
+      guard case .homeGap(let shown) = source.row(gap)?.content else { return nil }
+      return shown.load
+    }
+    await sync.setHoldFills(true)
+    source.loadGap(gap)
+    source.tick(now: 2)
+    await eventually { await sync.heldFillCount == 1 }
+    // A pull ends meanwhile: its mark is read.
+    source.refresh()
+    await eventually { !source.isRefreshing }
+    // The fill stores a post, whose context read is slow, then ends.
+    let loaded = note(bob, 500)
+    store.setHolding(true)
+    await sync.store([loaded])
+    await sync.finishFills()
+    try await Task.sleep(for: .milliseconds(100))
+    source.tick(now: 3)
+    #expect(load() == .loading, "the load ended before the batch it stored reached the source")
+    store.setHolding(false)
+    await eventually {
+      source.tick(now: 4)
+      return load() == .idle
+    }
+    #expect(source.index(of: HomeTimelineSource.rowID(loaded.id)) != nil)
+    #expect(source.waitingLateCount == 0, "the loaded post waited as a late insert")
+  }
+
+  /// A run cancelled while it waits for the sync's first state assigns no source.
+  @Test func aRunCancelledWhileItWaitsForTheSyncsStateShowsNothing() async throws {
+    backend.timelineStore = RecordingStore([note(alice, 1_000)])
+    let (session, sync) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    await sync.setHoldNextStates(true)
+    let task = Task { await model.run() }
+    await eventually { await sync.heldStates == 1 }
+    task.cancel()
+    await task.value
+    #expect(model.source == nil)
+  }
+
+  /// A restarted run reads its position only once the run before it saved where the reader was.
+  @Test func aRestartedRunReadsThePositionTheRunBeforeSaved() async throws {
+    let positions = HeldHomePosition()
+    backend.positions = positions
+    let read = note(bob, 200)
+    backend.timelineStore = RecordingStore([note(alice, 300), read, note(alice, 100)])
+    let (session, _) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    let (firstTask, firstSource) = await running(model)
+    let first = try #require(firstSource)
+    first.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(read.id), offset: -12)
+    let saved = try #require(first.savedPosition)
+    #expect(saved.post == read.id)
+    var settings = session.settings
+    settings.outboxBudget = 12
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    await second.setAuthors([alice.publicKey, bob.publicKey])
+    await second.finishDiscovery()
+    await eventually { session.homeStarts == 2 }
+    firstTask.cancel()
+    await firstTask.value
+    positions.setHolding(true)
+    let reads = positions.log.filter { $0 == "read" }.count
+    let secondTask = Task { await model.run() }
+    defer { secondTask.cancel() }
+    await eventually { positions.log.last == "saving" }
+    try await Task.sleep(for: .milliseconds(200))
+    positions.setHolding(false)
+    await eventually { model.source.map { $0 !== first } ?? false }
+    let log = positions.log
+    #expect(log.filter { $0 == "read" }.count == reads + 1)
+    #expect(Array(log.suffix(2)) == ["saved", "read"], "the new run read the position before it was saved: \(log)")
+    #expect(try positions.homePosition() == saved)
+  }
+}

@@ -15,6 +15,10 @@
       case drag(distance: Double, duration: Double)
       /// A real fling down the list.
       case fling(distance: Double)
+      /// The reader taps the gap row of the trace's gap load `load` (UX-3), resting; the load ends as `outcome` says.
+      case loadGap(load: Int, outcome: HomeReplayGapOutcome)
+      /// The in-process relaunch restores the saved reading position (UX-2).
+      case relaunch
     }
 
     let index: Int
@@ -24,14 +28,20 @@
     var duration = 1.0
 
     /// The steps of every seed. The first phase covers the sync's first pages, relay C's history arriving as late
-    /// inserts, and the first profiles; the drag and the fling come while the live posts arrive; the last phase
-    /// replays the rest of the trace.
+    /// inserts, and the first profiles; the drag and the fling come while the live posts arrive; the fifth phase
+    /// replays the rest of the trace. Then the trace's gap loads, each on a tap of its row: relay B's gap in the middle
+    /// (posts apply above the row), the gap at the bottom while relay A drops (the load stalls), the same gap once
+    /// relay A is back (it closes); and the relaunch.
     static let all = [
       HomeReplayStep(index: 0, kind: .topInserts, action: .read(through: 12_000)),
       HomeReplayStep(index: 1, kind: .drag, action: .drag(distance: -260, duration: 1.0)),
       HomeReplayStep(index: 2, kind: .resolves, action: .read(through: 30_000)),
       HomeReplayStep(index: 3, kind: .fling, action: .fling(distance: -420), duration: 1.5),
       HomeReplayStep(index: 4, kind: .resolves, action: .read(through: nil)),
+      HomeReplayStep(index: 5, kind: .gapLoad, action: .loadGap(load: 0, outcome: .loaded)),
+      HomeReplayStep(index: 6, kind: .gapLoad, action: .loadGap(load: 1, outcome: .failed)),
+      HomeReplayStep(index: 7, kind: .gapLoad, action: .loadGap(load: 2, outcome: .closed)),
+      HomeReplayStep(index: 8, kind: .relaunchRestore, action: .relaunch, duration: 2),
     ]
   }
 
@@ -52,6 +62,10 @@
       case .fling(let distance):
         let request = interactionRequest(kind: .fling, distance: distance, duration: 0.15)
         return await runInteractionStep(step, seed: seed, source: source, request: request)
+      case .loadGap(let load, let outcome):
+        return await runGapLoad(step, seed: seed, load: load, outcome: outcome)
+      case .relaunch:
+        return await runRelaunch(step, seed: seed)
       }
     }
 
@@ -320,12 +334,15 @@
 
     // MARK: Finish
 
-    /// Judges the phase with the evaluator, as the synthetic gate does.
+    /// Judges the phase with the evaluator, as the synthetic gate does; `saved`: a restore's checkpoint.
     func finishPhase(
-      _ step: HomeReplayStep, seed: UInt64, startTime: Double, workload phaseWorkload: PhaseWorkload
+      _ step: HomeReplayStep, seed: UInt64, startTime: Double, workload phaseWorkload: PhaseWorkload,
+      saved: (minY: Double, offset: Double)? = nil
     ) async -> SpikePhaseReport {
       var phase = SpikePhaseReport(stepIndex: step.index, kind: step.kind)
-      guard let (record, diagnostics) = await probe.endPhase() else {
+      guard
+        let (record, diagnostics) = await probe.endPhase(savedAnchorMinY: saved?.minY, savedAnchorOffset: saved?.offset)
+      else {
         return failedPhase(step, reason: "probe phase was not active")
       }
       let result = evaluator.evaluate(seed: seed, phase: record)

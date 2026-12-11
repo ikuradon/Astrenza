@@ -74,6 +74,11 @@ final class LiveAccountBackend: AccountBackend {
     try store(for: account)
   }
 
+  /// The account's store: its `timeline_anchor` and `read_marker` rows.
+  func positionStore(for account: PublicKey) throws -> any HomePositionStore {
+    StoredHomePosition(store: try store(for: account), account: account)
+  }
+
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     SystemNetworkPathSource().statuses()
   }

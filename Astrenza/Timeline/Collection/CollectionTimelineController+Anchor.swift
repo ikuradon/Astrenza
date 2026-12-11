@@ -106,7 +106,7 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored:
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -134,7 +134,8 @@ extension CollectionTimelineController {
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
-    let reference = referenceSurviving(batch.removedIDs)
+    let aboveGap = referenceAboveFilledGap(batch)
+    let reference = aboveGap ?? referenceSurviving(batch.removedIDs)
     preservingAnchor(reference: reference, mutable: true) {
       let changes = updatedHeights(batch, heightCache)
       for id in batch.removedIDs { heightCache.forget(id) }
@@ -150,6 +151,10 @@ extension CollectionTimelineController {
     // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
     // scroll request moved the content on purpose, so the pick is fresh then.
     ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
+    // A restore whose row this batch brought (a relaunch whose first page applies in the source's first tick), or a
+    // jump the source requested with this batch (jump to newest), lands before the frame that shows it, and before
+    // the reading position is reported: the list not restored yet is no reading position.
+    if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
     reportReadingAnchor()
     endRefreshingWhenShown()
   }
@@ -211,18 +216,44 @@ extension CollectionTimelineController {
     }
   }
 
-  /// The compensation reference, or when it is removed in this batch the next surviving row below it (a removed
-  /// restored row ends the restored reference).
+  /// The compensation reference, or when this batch removes it (owner decision, decision 0002 "Removed anchor") the
+  /// next surviving row below it, anchored at the removed row's top, so the reader keeps reading at the same place;
+  /// with no surviving row below, the nearest surviving row above takes that place. A removed restored row ends the
+  /// restored reference. The `survivorStays` mutant keeps the survivor where it was (the rule before).
   private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
+    let reference = compensationReference()
     if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
-    guard let reference = compensationReference() else { return nil }
-    guard !removed.isEmpty, removed.contains(reference.id), var index = indexByID[reference.id] else {
+    guard let reference else { return nil }
+    guard !removed.isEmpty, removed.contains(reference.id), let index = indexByID[reference.id] else {
       return reference
     }
     let removedSet = Set(removed)
-    while index < ids.count && removedSet.contains(ids[index]) { index += 1 }
-    guard index < ids.count else { return nil }
-    return Reference(id: ids[index], offset: layout.top(of: index) - rulerY)
+    var below = index
+    while below < ids.count && removedSet.contains(ids[below]) { below += 1 }
+    if below < ids.count {
+      let offset = mutant == .survivorStays ? layout.top(of: below) - rulerY : reference.offset
+      return Reference(id: ids[below], offset: offset)
+    }
+    guard mutant != .survivorStays else { return nil }
+    var above = index - 1
+    while above >= 0 && removedSet.contains(ids[above]) { above -= 1 }
+    guard above >= 0 else { return nil }
+    return Reference(id: ids[above], offset: reference.offset)
+  }
+
+  /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the
+  /// gap that stays (not removed in this batch, nor another gap row it fills) keeps its place instead, so the post
+  /// partly shown above the gap does not move and the loaded posts push the gap row down. Every gap row the batch
+  /// fills counts. Any other anchor is kept by the usual rule.
+  private func referenceAboveFilledGap(_ batch: TimelineApplyBatch) -> Reference? {
+    guard !batch.filledGaps.isEmpty, mutant != .gapRowHeld, let reference = compensationReference(),
+      batch.filledGaps.contains(reference.id), let index = indexByID[reference.id]
+    else { return nil }
+    let skipped = Set(batch.removedIDs).union(batch.filledGaps)
+    var above = index - 1
+    while above >= 0 && skipped.contains(ids[above]) { above -= 1 }
+    guard above >= 0 else { return nil }
+    return Reference(id: ids[above], offset: layout.top(of: above) - rulerY)
   }
 
   // MARK: Measuring ahead
@@ -309,13 +340,24 @@ extension CollectionTimelineController {
 
   /// Reports the compensation reference as the reading position: the restored row at its saved offset while
   /// it holds (so a relaunch before the user acts restores the same saved position, TL-1 b), else the top
-  /// anchor.
+  /// anchor. Nothing while a relaunch restore is still pending.
   func reportReadingAnchor() {
-    guard let reference = compensationReference() else { return }
+    // While a relaunch restore waits for its row, the list shows a position nobody read (its top, before the restore
+    // lands): reporting it would read every post above the saved one (UX-2).
+    guard !(source.pendingRestore != nil && source.pendingRestoreHolds),
+      let reference = compensationReference()
+    else { return }
     let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
     if source.readingAnchor != anchor { source.readingAnchor = anchor }
   }
 
+}
+
+extension CollectionTimelineController: TimelineRowPlacement {
+  func rulerOffset(of id: TimelineRowID) -> CGFloat? {
+    guard let index = indexByID[id], index < layout.count else { return nil }
+    return layout.top(of: index) - rulerY
+  }
 }
 
 extension CollectionTimelineController: UICollectionViewDelegate {
