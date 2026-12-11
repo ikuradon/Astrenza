@@ -205,6 +205,17 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.mobileDataMode, into: &mobileDataMode)
     try read(.mode, into: &mode)
     try read(.bootstrapRelays, into: &bootstrapRelays)
+    bootstrapRelays = Self.droppingRepeats(bootstrapRelays)
+  }
+
+  /// The stored list without an entry that names a relay an earlier entry names. A list saved under an older relay
+  /// rule can hold two spellings that today's rule reads as one relay (a default port written out); the second one
+  /// would be a duplicate the save refuses, so the settings screen could save nothing until it was removed by hand.
+  /// Dropping it loses no relay, and the stored list itself is rewritten only by the next save. An entry today's rule
+  /// refuses stays, so the screen shows it with its reason; the sync leaves it out (`bootstrap`).
+  static func droppingRepeats(_ entries: [String]) -> [String] {
+    var seen: Set<RelayURL> = []
+    return entries.filter { entry in RouteDiscovery.usableRelay(entry).map { seen.insert($0).inserted } ?? true }
   }
 
   public func encode(to encoder: any Encoder) throws {

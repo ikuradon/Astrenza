@@ -141,7 +141,11 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   The folds changed the names of some relays an earlier build stored; there is no released build, and nothing is
   migrated: rows under an old name (coverage, filter shapes, learned limits, seen relays) stay and are not read for the
   relay's new name, so its coverage claims nothing and its history is paged again, which coverage allows, and its
-  limits are learned again. Relay lists are stored as events and read through the rule each time.
+  limits are learned again. Relay lists are stored as events and read through the rule each time. A bootstrap list
+  saved under the earlier rule can name one relay twice (`wss://host` and `wss://host:443`): it loads with each relay
+  once, the first spelling kept, since the second would be a duplicate the save refuses and the screen could save
+  nothing until it was removed by hand; the stored JSON changes only at the next save. An entry the rule now refuses
+  stays in the loaded list with its reason, and the sync leaves it out.
 - **Relay WebSockets (M2b-R).** A relay's socket checks the name only (`usableRelay`), not the addresses it resolves
   to, and refuses every redirect of the upgrade: `URLSessionWebSocketTask` follows a redirect by default, so a relay
   answering its upgrade with a redirect could send the upgrade, and the REQs after it, to any address, an IP literal

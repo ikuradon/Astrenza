@@ -197,6 +197,28 @@ struct SyncSettingsTests {
     #expect(try store.syncSettings(account: Self.account).mobileDataMode == .off, "the newer field wins")
   }
 
+  /// A list saved under the earlier relay rule, which kept a written-out default port as another relay: it loads with
+  /// each relay once (the first spelling kept), so it has no duplicate to fix before a save, and the sync reads the
+  /// same relays. An entry today's rule refuses stays in the list, with its reason, and the sync leaves it out.
+  @Test func aListSavedWithBothSpellingsOfARelayLoadsWithEachRelayOnce() throws {
+    let store = try GRDBStore()
+    let refusedNow = "wss://relay.example.com/\u{202E}"
+    let stored = [
+      "wss://nos.lol", "wss://relay.example.com:443/nostr", "wss://nos.lol:443", "wss://relay.example.com/nostr/",
+      refusedNow, refusedNow,
+    ]
+    let json = try JSONEncoder().encode(["bootstrapRelays": stored])
+    try store.saveAccountSettings(json, name: "sync", account: Self.account)
+    let loaded = try store.syncSettings(account: Self.account)
+    #expect(loaded.bootstrapRelays == ["wss://nos.lol", "wss://relay.example.com:443/nostr", refusedNow, refusedNow])
+    #expect(loaded.bootstrap.map(\.string) == ["wss://nos.lol", "wss://relay.example.com/nostr"])
+    #expect(loaded.problems == [.unusableRelay(refusedNow), .unusableRelay(refusedNow)])
+    var edited = loaded
+    edited.bootstrapRelays.removeAll { $0 == refusedNow }
+    try store.save(edited, account: Self.account)
+    #expect(try store.syncSettings(account: Self.account) == edited)
+  }
+
   /// The relay names an older build stored with a default port written out (coverage, filter shapes, learned limits)
   /// stay readable under their own name; the relay's name today has none of them, so its coverage claims nothing and
   /// its history is paged again, its limits learned again. No row is rewritten.
