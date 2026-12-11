@@ -101,6 +101,25 @@ SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARD
 test-app-shard:
 	$(SHARD_CHECK)$(call APP_TESTS,$(SHARD_ONLY_$(SHARD)),$(SHARD_SKIP_$(SHARD)))
 
+# The app unit test suites that drive the timeline container frame by frame or measure its rows: the container
+# simulation, the gap load sweep, the home workload, the row layout policy and the two home replays. They take most of
+# an app test run. `make test-timeline` runs only them, and `make check` runs the rest of AstrenzaTests.
+TIMELINE_SUITES := AstrenzaTests/ContainerSimulationTests AstrenzaTests/GapLoadSweepTests \
+  AstrenzaTests/HomeWorkloadTests AstrenzaTests/TimelineRowLayoutPolicyTests AstrenzaTests/HomeReplayTests \
+  AstrenzaTests/HomeReplayGapTests
+
+# A quicker local loop while working: lint, then the package tests, then the app unit tests without TIMELINE_SUITES
+# (in that order; it stops at the first failure). Local convenience only: CI and the checks before a pull request run
+# every app unit test (`make check` and `make test-timeline` together cover them). Prerequisites rather than nested
+# make calls, so a dry run (`make -n check`) prints the commands without running any.
+.PHONY: check test-timeline
+check: TEST_ONLY := AstrenzaTests
+check: TEST_SKIP := $(TIMELINE_SUITES)
+check: lint test-package test-app
+
+test-timeline:
+	$(call APP_TESTS,$(TIMELINE_SUITES),)
+
 # Resolves the app's package dependencies the way the build and test actions do: the same resolver, SwiftPM's shared
 # repository cache and DERIVED_DATA's checkouts. Run on its own, a failed fetch can be retried before a test run.
 .PHONY: resolve-packages
