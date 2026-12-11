@@ -97,16 +97,23 @@ public struct HostedTimerDriver<Key: Hashable & Sendable>: TimerDriver, Sendable
 /// Forwards wake-ups to an owner that is created after its driver: an actor cannot capture itself while its stored
 /// properties (the driver among them) are still being set, so the driver captures this and the owner connects later.
 public final class WakeForwarder<Key: Hashable & Sendable>: Sendable {
-  private let target = Mutex<(@Sendable (Key, TimerToken) async -> Void)?>(nil)
+  /// The closure sits in a struct, not bare in the mutex: a function value read through the mutex's `inout` comes back
+  /// wrapped in more reabstraction thunks on every read, so each wake-up would lengthen the chain until releasing the
+  /// forwarder overflowed the stack.
+  private struct Target {
+    let wake: @Sendable (Key, TimerToken) async -> Void
+  }
+
+  private let target = Mutex<Target?>(nil)
 
   public init() {}
 
   public func connect(_ wake: @escaping @Sendable (Key, TimerToken) async -> Void) {
-    target.withLock { $0 = wake }
+    target.withLock { $0 = Target(wake: wake) }
   }
 
   public func wake(_ key: Key, _ token: TimerToken) async {
-    let wake = target.withLock { $0 }
-    await wake?(key, token)
+    let target = target.withLock { $0 }
+    await target?.wake(key, token)
   }
 }
