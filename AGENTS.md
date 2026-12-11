@@ -93,11 +93,12 @@ The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; overr
 runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`). Every pull
 request that touches the timeline pastes it. Synthetic: the candidate UI test over the seeds with a cold restore per
 seed, the strict checker, the probe controls (negative control, static scenario, fault matrix, restore control). Real:
-each seed's world-loop trace replayed into the home timeline, the strict checker. Both: the smoothness soak. It
-proves, on that simulator, that the read post stays within 1 pt through resolves, inserts, removals, gap loads, drags
-and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict checker judges
-every drag and fling again from the raw samples. An inconclusive attempt is repeated up to three times, a failure
-never; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a checker.
+each seed's world-loop trace replayed into the home timeline, the strict checker. Every mode also runs the smoothness
+soak. It proves, on that simulator, that the read post stays within 1 pt through resolves, inserts, removals, gap
+loads, drags and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict
+checker judges every drag and fling again from the raw samples. An inconclusive attempt is repeated up to three
+times, a failure never; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a
+checker.
 
 Live probes against public relays are local only, read-only and small: `make probe-relays`, and
 `PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).
@@ -203,16 +204,20 @@ The testing rule, verbatim:
 - **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
 - **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and avatar URLs pass the
-  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`), so nothing can point the app at the local network.
+  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name. It
+  checks the name as written and does not resolve it, so a public name that resolves to a local address still passes.
   A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
   require AUTH to read are skipped and listed in diagnostics.
-- **No signer is wired to a session** until the "M3 entry blockers for signing" in 0002 are fixed.
+- **No signer is wired to a session** until the "M3 entry blockers for signing" in 0002 are fixed and an independent
+  check of the AUTH machine finds no blocking item.
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a
-  NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage is recorded only after EOSE (never
-  after CLOSED or a timeout; a timed-out page is partial), never over a batch that failed to store or over evicted
-  events, and never above an older range still unpaged, which would then never be fetched again.
+  NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage records only what pages that ended
+  with EOSE showed and the store wrote (never after CLOSED or a timeout, never over a batch that failed to store or
+  over evicted events). A range cut short records the top it fetched and leaves the rest as a gap. After a resume page
+  that recorded nothing up to its upper end, nothing newer is paged for that relay until the next resume: coverage
+  there would make the next resume start above the hole and never fill it.
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
   assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
 - **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.
