@@ -94,8 +94,8 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   so the address. Since M2b-R the lookup runs on the loader below, with these limits.
 - **Loads from untrusted URLs (M2b-R).** Avatars, images and NIP-05 documents load through `PublicHTTPSLoader`
   (package target `HTTPFetch`), never through `AsyncImage` or a shared session, which follow redirects without the
-  host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host a
-  public host name by the route rule, checked before anything is asked, every redirect refused by the session's
+  host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host
+  checked before anything is asked (the host rule below), every redirect refused by the session's
   delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
   streams (8 MiB for an image, 64 KiB for a NIP-05 document) and on a declared `Content-Length`, a 10 s timeout, no
   cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
@@ -103,6 +103,20 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   Errors carry no text. Images decode as thumbnails no larger than the box that shows them (ImageIO), and an image that
   declares more than 64 megapixels is refused before it is decoded. The image cache (M2b-R part 2) is built over this
   loader. The app keeps one image loader for every image from a profile or a note.
+- **Host rule for loads (M2b-R).** The name as written must be a public host name (the route rule: no IP literal,
+  `localhost` or local-use name). Then the system resolver (`getaddrinfo`, injected so tests answer from a table)
+  resolves it, and the load is refused, unasked, when it does not resolve within the load's timeout, or when any
+  address it resolves to is not public (`HostAddress.isPublic`): loopback, unspecified, private (10/8, 172.16/12,
+  192.168/16), CGNAT (100.64/10), link-local (169.254/16, fe80::/10), the old site-local (fec0::/10), unique local
+  (fc00::/7), multicast, reserved IPv4 (240/4, broadcast) and local-use NAT64 (64:ff9b:1::/48), and the IPv4-mapped,
+  IPv4-compatible, NAT64 (64:ff9b::/96) and 6to4 forms of a refused IPv4 address. One refused address refuses the
+  name, since the connection may pick any of them. Documentation and benchmarking ranges are allowed: they reach no
+  local host, and proxies that answer every name with an address of their own (198.18/15) would otherwise stop every
+  load. What it does not cover: resolving and connecting are separate steps, and `URLSession` resolves the name again
+  when it connects, so a name whose answer changes in between (DNS rebinding) or a configured proxy that resolves
+  names itself can still reach a local address. Connecting to the checked address would need an HTTPS transport of
+  our own (TLS with the name for SNI and certificate checks over a socket to the address), which is not built; it is
+  a known limit. Relay WebSockets check the name only, as before.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
   user defaults; the next launch opens it without the entry screen, runs discovery again from the stored lists, then
   starts the home sync. The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the

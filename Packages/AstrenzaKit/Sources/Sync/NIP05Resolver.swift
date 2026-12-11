@@ -20,7 +20,8 @@ public struct NIP05Resolution: Hashable, Sendable {
 
 /// Why a NIP-05 lookup failed.
 public enum NIP05LookupError: Error, Hashable, Sendable {
-  /// The domain is not a public host name (an IP literal, `localhost`, a local-use name): nothing was asked.
+  /// The domain is not a public host name (an IP literal, `localhost`, a local-use name), or it resolves to an
+  /// address that is not public: nothing was asked.
   case notAPublicHost
   /// The server answered with a redirect, which is never followed (decision 0002, M2b-5: redirects refused).
   case redirectRefused
@@ -68,12 +69,13 @@ public struct URLSessionNIP05Resolver: NIP05Resolving {
   let loader: PublicHTTPSLoader
 
   public init(userAgent: String) {
-    self.init(userAgent: userAgent, timeout: Self.timeout, protocolClasses: nil)
+    self.init(userAgent: userAgent, timeout: Self.timeout, protocolClasses: nil, resolver: SystemHostResolver())
   }
 
-  /// `protocolClasses` serve test responses.
-  init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?) {
-    loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout, protocolClasses: protocolClasses)
+  /// `protocolClasses` serve test responses and `resolver` answers host names.
+  init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?, resolver: any HostResolving) {
+    loader = PublicHTTPSLoader(
+      userAgent: userAgent, timeout: timeout, protocolClasses: protocolClasses, resolver: resolver)
   }
 
   /// The redirects the loader's session refused (tests).

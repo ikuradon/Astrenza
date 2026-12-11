@@ -1,4 +1,5 @@
 import Foundation
+import SyncCore
 import Testing
 
 @testable import HTTPFetch
@@ -6,8 +7,8 @@ import Testing
 /// The loader on a stub URL protocol (no network; every host is an example host).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct PublicHTTPSLoaderTests {
-  static func loader() -> PublicHTTPSLoader {
-    PublicHTTPSLoader(userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self])
+  static func loader(_ resolver: any HostResolving = StubResolver()) -> PublicHTTPSLoader {
+    PublicHTTPSLoader(userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self], resolver: resolver)
   }
 
   static func url(_ text: String) throws -> URL {
@@ -50,6 +51,42 @@ struct PublicHTTPSLoaderTests {
       await #expect(throws: HTTPSLoadError.notAPublicHost, "\(text)") {
         _ = try await loader.load(try Self.url(text), accept: "*/*", maximumSize: 1024)
       }
+    }
+    #expect(StubHTTPS.requests.isEmpty)
+  }
+
+  /// A public name that resolves to a local address, in any spelling, is refused before anything is asked.
+  @Test func aNameThatResolvesToALocalAddressIsNeverAsked() async throws {
+    let local: [String: [HostAddress]] = [
+      "loopback.example.com": [.v4([127, 0, 0, 1])],
+      "mixed.example.com": [.v4([203, 0, 113, 10]), .v4([192, 168, 1, 20])],
+      "mapped.example.com": [.v6([UInt8](repeating: 0, count: 10) + [0xFF, 0xFF, 10, 0, 0, 1])],
+      "metadata.example.com": [.v4([169, 254, 169, 254])],
+      "carrier.example.com": [.v4([100, 64, 0, 1])],
+      "ula.example.com": [.v6([0xFD] + [UInt8](repeating: 0, count: 14) + [1])],
+    ]
+    StubHTTPS.reset(Dictionary(uniqueKeysWithValues: local.keys.map { ($0, Self.png) }))
+    let loader = Self.loader(StubResolver(overrides: local))
+    for host in local.keys.sorted() {
+      await #expect(throws: HTTPSLoadError.notAPublicHost, "\(host)") {
+        _ = try await loader.load(try Self.url("https://\(host)/a.png"), accept: "*/*", maximumSize: 1024)
+      }
+    }
+    #expect(StubHTTPS.requests.isEmpty)
+  }
+
+  /// A name that does not resolve, or whose resolver does not answer in time, fails as a network failure unasked.
+  @Test func aNameThatDoesNotResolveIsNeverAsked() async throws {
+    StubHTTPS.reset(["img.example.com": Self.png, "empty.example.com": Self.png])
+    let empty = Self.loader(StubResolver(overrides: ["empty.example.com": []]))
+    await #expect(throws: HTTPSLoadError.network) {
+      _ = try await empty.load(try Self.url("https://empty.example.com/a.png"), accept: "*/*", maximumSize: 1024)
+    }
+    let silent = PublicHTTPSLoader(
+      userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self], resolver: SilentResolver(),
+      resolveDeadline: {})
+    await #expect(throws: HTTPSLoadError.network) {
+      _ = try await silent.load(try Self.url("https://img.example.com/a.png"), accept: "*/*", maximumSize: 1024)
     }
     #expect(StubHTTPS.requests.isEmpty)
   }

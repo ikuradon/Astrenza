@@ -7,7 +7,8 @@ import Synchronization
 public enum HTTPSLoadError: Error, Hashable, Sendable {
   /// Not an HTTPS URL, or one with user information.
   case notHTTPS
-  /// The host is not a public host name (an IP literal, `localhost`, a local-use name): nothing was asked.
+  /// The host is not a public host name (an IP literal, `localhost`, a local-use name), or it resolves to an address
+  /// that is not public (`HostAddress.isPublic`): nothing was asked.
   case notAPublicHost
   /// The server answered with a redirect, which is never followed.
   case redirectRefused
@@ -34,9 +35,10 @@ public struct HTTPSResource: Sendable, Hashable {
 }
 
 /// Loads untrusted URLs (avatars, images, NIP-05 documents; decision 0002, "Loads from untrusted URLs") on its own
-/// session: HTTPS only, a public host by the route rule (`RouteDiscovery.isPublicHost`) checked before anything is
-/// asked, every redirect refused by the session's delegate, a size cap per load while the body streams, a timeout, no
-/// cookies and no URL cache, so nothing is shared with another session and nothing is kept on disk.
+/// session: HTTPS only, a public host checked before anything is asked (the name by the route rule, then every address
+/// it resolves to, `RouteDiscovery.verdict(forHost:resolver:)`), every redirect refused by the session's delegate, a
+/// size cap per load while the body streams, a timeout, no cookies and no URL cache, so nothing is shared with another
+/// session and nothing is kept on disk.
 ///
 /// Redirects are refused rather than checked and followed: the delegate would have to check the next host in its
 /// callback, and a public host that redirects to the local network is exactly what this loader exists to refuse.
@@ -46,15 +48,24 @@ public final class PublicHTTPSLoader: Sendable {
 
   private let userAgent: String
   private let session: URLSession
+  private let resolver: any HostResolving
+  /// Returns when the host check has run out of time (by default after the timeout).
+  private let resolveDeadline: @Sendable () async -> Void
   package let refusal: RedirectRefusal
 
   public convenience init(userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout) {
-    self.init(userAgent: userAgent, timeout: timeout, protocolClasses: nil)
+    self.init(userAgent: userAgent, timeout: timeout, protocolClasses: nil, resolver: SystemHostResolver())
   }
 
-  /// `protocolClasses` serve test responses (no network in tests).
-  package init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?) {
+  /// `protocolClasses` serve test responses and `resolver` answers host names (no network in tests);
+  /// `resolveDeadline` replaces the wait for a resolver that does not answer.
+  package init(
+    userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?, resolver: any HostResolving,
+    resolveDeadline: (@Sendable () async -> Void)? = nil
+  ) {
     self.userAgent = userAgent
+    self.resolver = resolver
+    self.resolveDeadline = resolveDeadline ?? { try? await Task.sleep(for: .seconds(timeout)) }
     let configuration = URLSessionConfiguration.ephemeral
     if let protocolClasses { configuration.protocolClasses = protocolClasses }
     configuration.httpCookieAcceptPolicy = .never
@@ -88,7 +99,12 @@ public final class PublicHTTPSLoader: Sendable {
   /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header.
   public func load(_ url: URL, accept: String, maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource {
     guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { throw .notHTTPS }
-    guard Self.loadableURL(url) != nil else { throw .notAPublicHost }
+    guard Self.loadableURL(url) != nil, let host = url.host(percentEncoded: true) else { throw .notAPublicHost }
+    switch await checkHost(host) {
+    case .publicHost: break
+    case .notAPublicName, .resolvesToALocalAddress: throw .notAPublicHost
+    case .unresolved: throw .network
+    }
     var request = URLRequest(url: url)
     request.setValue(accept, forHTTPHeaderField: "Accept")
     request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -101,6 +117,29 @@ public final class PublicHTTPSLoader: Sendable {
     } catch {
       // Never the transport error's text: it names the URL.
       throw .network
+    }
+  }
+
+  /// The host rule's verdict, or `.unresolved` when the resolver does not answer before the deadline or the load is
+  /// cancelled. The resolver is not awaited past that: the system resolver cannot be cancelled.
+  private func checkHost(_ host: String) async -> PublicHostVerdict {
+    let first = FirstAnswer<PublicHostVerdict>()
+    let resolver = resolver
+    let deadline = resolveDeadline
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        first.start(continuation)
+        let timer = Task {
+          await deadline()
+          first.answer(.unresolved)
+        }
+        Task {
+          first.answer(await RouteDiscovery.verdict(forHost: host, resolver: resolver))
+          timer.cancel()
+        }
+      }
+    } onCancel: {
+      first.answer(.unresolved)
     }
   }
 
@@ -140,5 +179,44 @@ package final class RedirectRefusal: NSObject, URLSessionTaskDelegate, Sendable 
   ) async -> URLRequest? {
     count.withLock { $0 += 1 }
     return nil
+  }
+}
+
+/// Resumes a continuation with the first answer it is given and ignores the rest (an answer may come before the
+/// continuation is there, from a cancellation).
+private final class FirstAnswer<Value: Sendable>: Sendable {
+  private struct State {
+    var continuation: CheckedContinuation<Value, Never>?
+    var answer: Value?
+    var resumed = false
+  }
+
+  private let state = Mutex(State())
+
+  func start(_ continuation: CheckedContinuation<Value, Never>) {
+    let early: Value? = state.withLock { state in
+      guard !state.resumed else { return nil }
+      if let answer = state.answer {
+        state.resumed = true
+        return answer
+      }
+      state.continuation = continuation
+      return nil
+    }
+    if let early { continuation.resume(returning: early) }
+  }
+
+  func answer(_ value: Value) {
+    let continuation: CheckedContinuation<Value, Never>? = state.withLock { state in
+      guard !state.resumed, state.answer == nil else { return nil }
+      guard let continuation = state.continuation else {
+        state.answer = value
+        return nil
+      }
+      state.resumed = true
+      state.continuation = nil
+      return continuation
+    }
+    continuation?.resume(returning: value)
   }
 }

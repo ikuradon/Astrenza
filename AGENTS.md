@@ -212,10 +212,13 @@ The testing rule, verbatim:
   normalised and validated, malformed content ignored.
 - **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
-- **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and avatar URLs pass the
-  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name. It
-  checks the name as written and does not resolve it, so a public name that resolves to a local address still passes.
-  A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
+- **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and image URLs pass the
+  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name.
+  Everything fetched over HTTP from such a name (NIP-05 documents, avatars, images) goes through `PublicHTTPSLoader`,
+  never `AsyncImage` or a shared session: it also resolves the name and refuses it when any address is not public
+  (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again, so a name whose answer
+  changes in between (DNS rebinding) is a known limit; relay sockets check the name only. A relay's or an event's
+  numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
   require AUTH to read are skipped and listed in diagnostics.

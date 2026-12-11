@@ -1,4 +1,5 @@
 import Foundation
+import SyncCore
 import Synchronization
 
 /// Serves the test hosts (`*.example.com`) and records every request it was asked for. No network.
@@ -71,5 +72,26 @@ final class StubHTTPS: URLProtocol, @unchecked Sendable {
   private func respond(_ url: URL, status: Int, headers: [String: String]) {
     let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
     if let response { client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
+  }
+}
+
+/// Answers every `*.example.com` name with a public address from the documentation range, except the names given.
+struct StubResolver: HostResolving {
+  struct NotFound: Error {}
+
+  var overrides: [String: [HostAddress]] = [:]
+
+  func addresses(of host: String) async throws -> [HostAddress] {
+    if let addresses = overrides[host] { return addresses }
+    guard host.hasSuffix(".example.com") else { throw NotFound() }
+    return [.v4([203, 0, 113, 10]), .v6([0x20, 0x01, 0x0D, 0xB8] + [UInt8](repeating: 0, count: 11) + [1])]
+  }
+}
+
+/// A resolver that never answers.
+struct SilentResolver: HostResolving {
+  func addresses(of host: String) async throws -> [HostAddress] {
+    try await Task.sleep(for: .seconds(3600))
+    return []
   }
 }

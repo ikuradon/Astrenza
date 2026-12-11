@@ -2,6 +2,7 @@ import Foundation
 import HTTPFetch
 import NostrKit
 import NostrTestSupport
+import SyncCore
 import Synchronization
 import Testing
 
@@ -14,7 +15,8 @@ struct NIP05ResolverTests {
   static let other = TestSigner(label: "nip05-other").publicKey
 
   static func resolver() -> URLSessionNIP05Resolver {
-    URLSessionNIP05Resolver(userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubNIP05.self])
+    URLSessionNIP05Resolver(
+      userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubNIP05.self], resolver: NIP05ExampleResolver())
   }
 
   static func address(_ text: String) throws -> NIP05Address {
@@ -119,12 +121,38 @@ struct NIP05ResolverTests {
     #expect(StubNIP05.requests.isEmpty)
   }
 
+  /// The domain's addresses are checked too: one that is not public refuses the lookup before anything is asked.
+  @Test func aDomainThatResolvesToALocalAddressIsNeverAsked() async throws {
+    StubNIP05.reset()
+    await #expect(throws: NIP05LookupError.notAPublicHost) {
+      _ = try await Self.resolver().resolve(try Self.address("alice@rebound.example.com"))
+    }
+    await #expect(throws: NIP05LookupError.network) {
+      _ = try await Self.resolver().resolve(try Self.address("alice@nowhere.example.com"))
+    }
+    #expect(StubNIP05.requests.isEmpty)
+  }
+
   @Test func theSessionUsesHTTPSTheTimeoutAndNoCookies() throws {
     let address = try Self.address("alice@ok.example.com")
     #expect(URLSessionNIP05Resolver.documentURL(address)?.scheme == "https")
     let configuration = URLSessionNIP05Resolver(userAgent: "Astrenza/0.1").sessionConfiguration
     #expect(configuration.timeoutIntervalForRequest == 10 && configuration.timeoutIntervalForResource == 10)
     #expect(configuration.httpCookieAcceptPolicy == .never && !configuration.httpShouldSetCookies)
+  }
+}
+
+/// Every `*.example.com` name resolves to a documentation address, except `rebound.example.com` (a public name with
+/// a private address) and `nowhere.example.com` (no address).
+struct NIP05ExampleResolver: HostResolving {
+  struct NotFound: Error {}
+
+  func addresses(of host: String) async throws -> [HostAddress] {
+    switch host {
+    case "rebound.example.com": return [.v4([203, 0, 113, 10]), .v4([10, 0, 0, 1])]
+    case "nowhere.example.com": throw NotFound()
+    default: return host.hasSuffix(".example.com") ? [.v4([203, 0, 113, 10])] : []
+    }
   }
 }
 

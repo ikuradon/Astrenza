@@ -54,7 +54,8 @@ extension PublicHTTPSLoaderTests {
       "page.example.com": .body(status: 200, headers: ["Content-Type": "text/html"], Data("<html></html>".utf8)),
     ])
     let images = PublicImageLoader(
-      loader: PublicHTTPSLoader(userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self]))
+      loader: PublicHTTPSLoader(
+        userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self], resolver: StubResolver()))
     let image = try await images.image(at: try #require(URL(string: "https://img.example.com/a")), maximumPixelSize: 32)
     #expect(image.pixelWidth == 32)
     await #expect(throws: ImageLoadError.undecodable) {
