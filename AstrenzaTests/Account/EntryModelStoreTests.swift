@@ -5,7 +5,7 @@ import Testing
 @testable import Astrenza
 
 /// What a lookup leaves on the device: a store kept only for a confirmed account.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct EntryModelStoreTests {
   let backend = FakeBackend()
 
@@ -30,7 +30,9 @@ struct EntryModelStoreTests {
     await eventually { if case .found = model.status { true } else { false } }
     await model.confirm()
     model.text = "other@example.com"
-    try await Task.sleep(for: .milliseconds(50))
+    // A new lookup waits until every store the edit dropped is gone, so none can be discarded after it.
+    await model.lookUp()
+    #expect(backend.events == ["make", "make"])
     #expect(backend.discarded.isEmpty)
   }
 

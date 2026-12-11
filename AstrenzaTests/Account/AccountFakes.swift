@@ -15,7 +15,9 @@ actor FakeSync: AccountSync {
   /// Mobile data and path calls in the order they came.
   private(set) var linkCalls: [String] = []
   private var state = SyncState()
-  private var subscribers: [AsyncStream<SyncState>.Continuation] = []
+  private var stateSubscribers: [Int: StateSubscriber] = [:]
+  private var lastStateSubscriber = 0
+  private var settleWaiters: [CheckedContinuation<Void, Never>] = []
   private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
   /// Refresh marks sent (empty batches): the number of the last one.
   private(set) var marks = 0
@@ -25,6 +27,8 @@ actor FakeSync: AccountSync {
   var holdRefreshes = false
   private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
   var heldRefreshCount: Int { heldRefreshes.count }
+  /// The tasks (`currentTaskID()`) that called each refresh held so far.
+  private(set) var heldRefreshCallers: [Int] = []
   /// When set, each gap fill waits for `finishFills()` before it marks its end.
   var holdFills = false
   private var heldFills: [CheckedContinuation<Void, Never>] = []
@@ -39,7 +43,10 @@ actor FakeSync: AccountSync {
   /// As the sync's: once the resume ended, an empty batch marks the end of what it stored; returns its number.
   func refresh() async -> Int {
     calls.append("refresh")
-    if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
+    if holdRefreshes {
+      heldRefreshCallers.append(currentTaskID())
+      await withCheckedContinuation { heldRefreshes.append($0) }
+    }
     store([])
     return marks
   }
@@ -94,16 +101,70 @@ actor FakeSync: AccountSync {
     linkCalls.append("mobile data \(on)")
   }
 
+  /// Like the sync's stream, it keeps only the newest state a consumer has not taken. It also knows how far each
+  /// consumer got: a `for await` loop asks for the next state only after its body finished with the one before, so
+  /// `statesSettled()` can wait until every state sent was dealt with, instead of waiting for some time.
   func states() -> AsyncStream<SyncState> {
-    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
-    subscribers.append(continuation)
+    lastStateSubscriber += 1
+    let id = lastStateSubscriber
+    var subscriber = StateSubscriber()
     if holdNextStates {
       holdNextStates = false
       heldStates += 1
     } else {
-      continuation.yield(state)
+      subscriber.pending = state
     }
-    return stream
+    stateSubscribers[id] = subscriber
+    // A consumer that drops the stream without ending it (a loop that returns) never asks again.
+    let dropped = Dropped { Task { await self.endStateSubscriber(id) } }
+    return AsyncStream {
+      withExtendedLifetime(dropped) {}
+      return await withTaskCancellationHandler {
+        await self.nextState(for: id)
+      } onCancel: {
+        Task { await self.endStateSubscriber(id) }
+      }
+    }
+  }
+
+  /// Returns once every `states()` consumer took the last state published and asks for the next one, or ended: what
+  /// the states published so far can change has changed.
+  func statesSettled() async {
+    guard !statesAreSettled else { return }
+    await withCheckedContinuation { settleWaiters.append($0) }
+  }
+
+  private var statesAreSettled: Bool {
+    stateSubscribers.values.allSatisfy { $0.ended || $0.waiter != nil }
+  }
+
+  private func nextState(for id: Int) async -> SyncState? {
+    guard let subscriber = stateSubscribers[id], !subscriber.ended, !Task.isCancelled else {
+      endStateSubscriber(id)
+      return nil
+    }
+    if let pending = subscriber.pending {
+      stateSubscribers[id]?.pending = nil
+      return pending
+    }
+    return await withCheckedContinuation { continuation in
+      stateSubscribers[id]?.waiter = continuation
+      resumeSettleWaiters()
+    }
+  }
+
+  private func endStateSubscriber(_ id: Int) {
+    guard let subscriber = stateSubscribers[id], !subscriber.ended else { return }
+    stateSubscribers[id] = StateSubscriber(ended: true)
+    subscriber.waiter?.resume(returning: nil)
+    resumeSettleWaiters()
+  }
+
+  private func resumeSettleWaiters() {
+    guard statesAreSettled else { return }
+    let waiters = settleWaiters
+    settleWaiters = []
+    for waiter in waiters { waiter.resume() }
   }
 
   func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> {
@@ -113,7 +174,15 @@ actor FakeSync: AccountSync {
 
   func publish(_ change: @Sendable (inout SyncState) -> Void) {
     change(&state)
-    for subscriber in subscribers { subscriber.yield(state) }
+    for id in stateSubscribers.keys.sorted() {
+      guard let subscriber = stateSubscribers[id], !subscriber.ended else { continue }
+      if let waiter = subscriber.waiter {
+        stateSubscribers[id]?.waiter = nil
+        waiter.resume(returning: state)
+      } else {
+        stateSubscribers[id]?.pending = state
+      }
+    }
   }
 
   /// Discovery finished with the fixture's account summary.
@@ -125,6 +194,22 @@ actor FakeSync: AccountSync {
   }
 
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
+}
+
+/// A `states()` consumer: the newest state it has not taken, and its request for the next one while it waits.
+private struct StateSubscriber {
+  var pending: SyncState?
+  var waiter: CheckedContinuation<SyncState?, Never>?
+  var ended = false
+}
+
+/// Runs `action` when the stream that holds it is released.
+private final class Dropped: Sendable {
+  let action: @Sendable () -> Void
+
+  init(_ action: @escaping @Sendable () -> Void) { self.action = action }
+
+  deinit { action() }
 }
 
 struct FakeNIP05: NIP05Resolving {
@@ -214,17 +299,32 @@ final class FakeBackend: AccountBackend {
   var lastSync: FakeSync? { syncs.last }
 }
 
-/// Waits until the condition holds, at most two seconds (the models hop through tasks on the main actor).
+/// Waits until the condition holds, checking it again each time the other ready tasks had their turn (the models hop
+/// through tasks on the main actor and the fakes' actors). It has no deadline, so how fast the machine runs decides
+/// nothing; a condition that never holds runs into the suite's `hangCap`. Only for a condition that, once it holds,
+/// keeps holding until the test acts again.
 @MainActor
 func eventually(
   _ condition: @MainActor () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation
 ) async {
-  let deadline = ContinuousClock.now + .seconds(2)
-  while ContinuousClock.now < deadline {
-    if await condition() { return }
-    try? await Task.sleep(for: .milliseconds(5))
+  while !(await condition()) {
+    if Task.isCancelled {
+      Issue.record("the test was stopped before the condition held", sourceLocation: sourceLocation)
+      return
+    }
+    await Task.yield()
   }
-  Issue.record("the condition did not hold within two seconds", sourceLocation: sourceLocation)
+}
+
+/// Names the task that runs the caller, the same across actor hops. A task-local value would not do: a `Task {}` made
+/// inside the task inherits it, so a call from that other task would look like the caller's own.
+func currentTaskID() -> Int {
+  withUnsafeCurrentTask { $0?.hashValue } ?? 0
+}
+
+extension Trait where Self == TimeLimitTrait {
+  /// Stops a test that hangs (a wait whose condition never holds); it never decides a result that ends.
+  static var hangCap: Self { .timeLimit(.minutes(1)) }
 }
 
 extension NetworkPathStatus {

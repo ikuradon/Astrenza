@@ -4,7 +4,7 @@ import Testing
 
 @testable import Astrenza
 
-@MainActor
+@MainActor @Suite(.hangCap)
 struct EntryModelTests {
   let backend = FakeBackend()
   let confirmed = Confirmed()

@@ -5,7 +5,7 @@ import Testing
 
 @testable import Astrenza
 
-@MainActor
+@MainActor @Suite(.hangCap)
 struct AccountSessionLinkTests {
   let backend = FakeBackend()
 

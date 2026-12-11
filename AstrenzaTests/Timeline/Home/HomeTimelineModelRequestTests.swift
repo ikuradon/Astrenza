@@ -12,12 +12,19 @@ import TimelineSpikeKit
 final class HeldHomePosition: HomePositionStore {
   private let base = MemoryHomePosition()
   private let holding = Mutex(false)
+  private let released = NSCondition()
   private let logged = Mutex<[String]>([])
 
   var log: [String] { logged.withLock { $0 } }
 
-  /// While set, a save waits (off the main thread: the feed's), at most ten seconds.
-  func setHolding(_ hold: Bool) { holding.withLock { $0 = hold } }
+  /// While set, a save waits (off the main thread: the feed's) until it is unset. There is no deadline, so a test that
+  /// holds also unsets it in a `defer`.
+  func setHolding(_ hold: Bool) {
+    released.lock()
+    holding.withLock { $0 = hold }
+    released.broadcast()
+    released.unlock()
+  }
 
   func homePosition() throws -> HomeSavedPosition? {
     logged.withLock { $0.append("read") }
@@ -26,8 +33,9 @@ final class HeldHomePosition: HomePositionStore {
 
   func saveHomePosition(_ position: HomeSavedPosition) throws {
     logged.withLock { $0.append("saving") }
-    let deadline = ContinuousClock.now + .seconds(10)
-    while holding.withLock({ $0 }) && ContinuousClock.now < deadline { usleep(1_000) }
+    released.lock()
+    while holding.withLock({ $0 }) { released.wait() }
+    released.unlock()
     try base.saveHomePosition(position)
     logged.withLock { $0.append("saved") }
   }
@@ -36,7 +44,7 @@ final class HeldHomePosition: HomePositionStore {
 /// What a run of the Home timeline's model waits for: a request ends at its own refresh
 /// mark, a run cancelled before it shows its source shows nothing, and a restarted run reads the position the run
 /// before it saved.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct HomeTimelineModelRequestTests {
   let backend = FakeBackend()
   let alice = TestSigner(label: "request-alice")
@@ -94,9 +102,11 @@ struct HomeTimelineModelRequestTests {
     // The fill stores a post, whose context read is slow, then ends.
     let loaded = note(bob, 500)
     store.setHolding(true)
+    defer { store.setHolding(false) }
     await sync.store([loaded])
     await sync.finishFills()
-    try await Task.sleep(for: .milliseconds(100))
+    // The fill returned: the load now waits for its own mark, behind the held batch, or it already ended.
+    await eventually { model.marks?.waitingCount == 1 || !source.finishingGapLoads.isEmpty }
     source.tick(now: 3)
     #expect(load() == .loading, "the load ended before the batch it stored reached the source")
     store.setHolding(false)
@@ -144,11 +154,15 @@ struct HomeTimelineModelRequestTests {
     firstTask.cancel()
     await firstTask.value
     positions.setHolding(true)
+    defer { positions.setHolding(false) }
     let reads = positions.log.filter { $0 == "read" }.count
     let secondTask = Task { await model.run() }
     defer { secondTask.cancel() }
-    await eventually { positions.log.last == "saving" }
-    try await Task.sleep(for: .milliseconds(200))
+    await eventually { positions.log.contains("saving") }
+    // The new run waits for the save before it reads the position, or it read it already.
+    await eventually { model.waitsForSave || positions.log.filter { $0 == "read" }.count > reads }
+    #expect(positions.log.filter { $0 == "read" }.count == reads, "the position was read before it was saved")
+    #expect(model.source === first, "the new run went on before the position was saved")
     positions.setHolding(false)
     await eventually { model.source.map { $0 !== first } ?? false }
     let log = positions.log

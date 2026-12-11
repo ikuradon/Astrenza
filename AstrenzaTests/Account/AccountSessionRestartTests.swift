@@ -66,7 +66,7 @@ final class GatedBackend: AccountBackend {
   func positionStore(for account: PublicKey) throws -> any HomePositionStore { MemoryHomePosition() }
 }
 
-@MainActor
+@MainActor @Suite(.hangCap)
 struct AccountSessionRestartTests {
   let backend = GatedBackend()
 
@@ -112,7 +112,7 @@ struct AccountSessionRestartTests {
   }
 }
 
-@MainActor
+@MainActor @Suite(.hangCap)
 struct AccountSessionReplacementTests {
   let backend = FakeBackend()
 
