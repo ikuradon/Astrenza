@@ -1,76 +1,49 @@
 import Foundation
+import HTTPFetch
 import Network
 import NostrKit
 import RelayCore
 import Synchronization
 
-/// Reads NIP-11 documents with `Accept: application/nostr+json` over an ephemeral session (no cookies), with the app's
-/// `User-Agent` and a size cap.
+/// Reads NIP-11 documents with `Accept: application/nostr+json` through `PublicHTTPSLoader`, like every other load
+/// from a name the network gave (decision 0002, "Host rule for loads"): HTTPS only, the name and every address it
+/// resolves to public, every redirect refused, no cookies or cache, the app's `User-Agent`, a size cap while the body
+/// streams, one deadline. A relay list could otherwise point the app at a relay whose document redirects into the
+/// local network.
 public struct URLSessionInformationFetcher: RelayInformationFetcher {
   public enum FetchError: Error, Hashable, Sendable {
+    /// Not a `wss` relay: a `ws` relay's document would be plain HTTP, which the loader refuses.
     case notARelayURL
-    case status(Int)
-    case tooLarge
   }
 
   /// Documents larger than this are refused (they are a few kilobytes).
   public static let maximumSize = 256 * 1024
 
-  private let userAgent: String
-  private let session: URLSession
+  private let loader: PublicHTTPSLoader
 
-  public init(userAgent: String, timeout: TimeInterval = 10) {
-    self.init(userAgent: userAgent, timeout: timeout, protocolClasses: nil)
+  public init(userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout) {
+    self.init(loader: PublicHTTPSLoader(userAgent: userAgent, timeout: timeout))
   }
 
-  /// `protocolClasses` serve test responses.
-  init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?) {
-    self.userAgent = userAgent
-    let configuration = URLSessionConfiguration.ephemeral
-    if let protocolClasses { configuration.protocolClasses = protocolClasses }
-    configuration.httpCookieAcceptPolicy = .never
-    configuration.httpShouldSetCookies = false
-    configuration.timeoutIntervalForRequest = timeout
-    configuration.timeoutIntervalForResource = timeout
-    session = URLSession(configuration: configuration)
+  /// Tests pass a loader on a stub URL protocol and resolver.
+  package init(loader: PublicHTTPSLoader) {
+    self.loader = loader
   }
 
-  /// The HTTP(S) URL of a relay's document: `wss` becomes `https`, `ws` becomes `http`.
+  /// The HTTPS URL of a `wss` relay's document; nil for a `ws` relay, whose document is not fetched (NIP-11 is a hint,
+  /// and App Transport Security refuses plain HTTP anyway).
   public static func documentURL(_ relay: RelayURL) -> URL? {
-    guard var components = URLComponents(string: relay.string) else { return nil }
-    switch components.scheme {
-    case "wss": components.scheme = "https"
-    case "ws": components.scheme = "http"
-    default: return nil
-    }
+    guard var components = URLComponents(string: relay.string), components.scheme == "wss" else { return nil }
+    components.scheme = "https"
     return components.url
   }
 
+  /// The document, or `FetchError.notARelayURL`, an `HTTPSLoadError`, or the decoding error of a document that is not
+  /// NIP-11 JSON.
   public func fetch(_ relay: RelayURL) async throws -> RelayInformationDocument {
     guard let url = Self.documentURL(relay) else { throw FetchError.notARelayURL }
-    var request = URLRequest(url: url)
-    request.setValue("application/nostr+json", forHTTPHeaderField: "Accept")
-    request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-    // Streamed, and stopped at the cap: a relay cannot make the app buffer a large or endless body (M2b-3 review m2).
-    let (bytes, response) = try await session.bytes(for: request)
-    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    guard status == 200 else {
-      bytes.task.cancel()
-      throw FetchError.status(status)
-    }
-    guard response.expectedContentLength <= Int64(Self.maximumSize) else {
-      bytes.task.cancel()
-      throw FetchError.tooLarge
-    }
-    var body: [UInt8] = []
-    for try await byte in bytes {
-      guard body.count < Self.maximumSize else {
-        bytes.task.cancel()
-        throw FetchError.tooLarge
-      }
-      body.append(byte)
-    }
-    return try RelayInformationDocument(json: body)
+    let resource = try await loader.load(url, accept: "application/nostr+json", maximumSize: Self.maximumSize)
+    return try RelayInformationDocument(json: [UInt8](resource.body))
   }
 }
 

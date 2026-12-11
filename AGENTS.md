@@ -18,7 +18,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 | Layer | Targets | Notes |
 | --- | --- | --- |
 | Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
-| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars and NIP-05 included; image thumbnails) | Apple-only |
+| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit`; the three tools run on macOS |
 
@@ -219,10 +219,11 @@ The testing rule, verbatim:
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
 - **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and image URLs pass the
   public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name.
-  Everything fetched over HTTP from such a name (NIP-05 documents, avatars, images) goes through `PublicHTTPSLoader`,
-  never `AsyncImage` or a shared session: it also resolves the name and refuses it when any address is not public
-  (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again, so a name whose answer
-  changes in between (DNS rebinding) is a known limit; relay sockets check the name only. A relay's or an event's
+  Everything fetched over HTTP from such a name (NIP-05 and NIP-11 documents, avatars, images) goes through
+  `PublicHTTPSLoader`, never `AsyncImage` or a shared session: it also resolves the name and refuses it when any
+  address is not public (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again,
+  so a name whose answer changes in between (DNS rebinding) is a known limit; relay sockets check the name only, and a
+  `ws` relay gets no NIP-11 document (HTTPS only). A relay's or an event's
   numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that

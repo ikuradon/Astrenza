@@ -1,4 +1,5 @@
 import Foundation
+import HTTPFetch
 import NostrKit
 import RelayCore
 import RelayPool
@@ -109,6 +110,8 @@ func probeInformation(_ relay: RelayURL) async -> Step {
     _ = try await URLSessionInformationFetcher(userAgent: configuration.userAgent).fetch(relay)
     return Step(name: "nip11", milliseconds: elapsed(since: start), failure: nil)
   } catch let error as URLSessionInformationFetcher.FetchError {
+    return Step(name: "nip11", milliseconds: nil, failure: "\(error)")
+  } catch let error as HTTPSLoadError {
     return Step(name: "nip11", milliseconds: nil, failure: "\(error)")
   } catch is NostrDecodingError {
     return Step(name: "nip11", milliseconds: nil, failure: "undecodable")

@@ -92,14 +92,15 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   10 s timeout, no cookies or cache, a strict JSON document, and the name must map to the expected public key. A
   transport failure is `network` or `timedOut` and carries no text, since a transport error's text names the URL and
   so the address. Since M2b-R the lookup runs on the loader below, with these limits.
-- **Loads from untrusted URLs (M2b-R).** Avatars, images and NIP-05 documents load through `PublicHTTPSLoader`
+- **Loads from untrusted URLs (M2b-R).** Avatars, images, NIP-05 documents and relays' NIP-11 documents load through
+  `PublicHTTPSLoader`
   (package target `HTTPFetch`), never through `AsyncImage` or a shared session, which follow redirects without the
   host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host
   checked before anything is asked (the host rule below), every redirect refused by the session's
   delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
-  streams (8 MiB for an image, 64 KiB for a NIP-05 document) and on a declared `Content-Length`, one 10 s deadline
-  for the host check and the request together (a load that has not finished by then fails as `timedOut`, in either
-  step; the session's own 10 s timeouts for the request stay as a second bound), no
+  streams (8 MiB for an image, 64 KiB for a NIP-05 document, 256 KiB for a NIP-11 document) and on a declared
+  `Content-Length`, one 10 s deadline for the host check and the request together (a load that has not finished by
+  then fails as `timedOut`, in either step; the session's own 10 s timeouts for the request stay as a second bound), no
   cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
   the local network is what the rule exists to stop, and the cost is that an image behind a redirect does not load.
   Errors carry no text. Images decode as thumbnails no larger than the box that shows them (ImageIO), and an image that
@@ -119,6 +120,14 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   names itself can still reach a local address. Connecting to the checked address would need an HTTPS transport of
   our own (TLS with the name for SNI and certificate checks over a socket to the address), which is not built; it is
   a known limit. Relay WebSockets check the name only, as before.
+- **NIP-11 documents (M2b-R).** A relay's document loads through the same loader, so the host rule above applies to it
+  and every redirect is refused: a relay list could name a relay whose document redirects into the local network,
+  and the old fetch, on a plain session, followed it. A `wss` relay's document is asked at `https`; a `ws` relay gets
+  none, since the loader is HTTPS only (App Transport Security refuses plain HTTP anyway) and NIP-11 is a hint: such a
+  relay runs on the defaults and on limits learned from refusals. This is stricter than the relay's WebSocket, which
+  checks the name only: no relay on a local address is allowed on purpose (routes, the settings and the bootstrap
+  relays all pass `usableRelay`), so a relay whose name resolves to a local address loses only its document, and
+  checking the socket's addresses too would need the transport of our own named above.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
   user defaults; the next launch opens it without the entry screen, runs discovery again from the stored lists, then
   starts the home sync. The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the

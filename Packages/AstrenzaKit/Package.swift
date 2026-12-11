@@ -108,15 +108,17 @@ var targets: [Target] = [
     .executable(name: "spike-rejudge", targets: ["SpikeRejudge"]),
   ]
   targets += [
-    .target(name: "RelayPool", dependencies: ["AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore"]),
-    .executableTarget(name: "RelayProbe", dependencies: ["NostrKit", "RelayCore", "RelayPool"]),
+    .target(
+      name: "RelayPool",
+      dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore"]),
+    .executableTarget(name: "RelayProbe", dependencies: ["HTTPFetch", "NostrKit", "RelayCore", "RelayPool"]),
     // Fake transport, manual clocks and timer host for the shell's tests. In no product.
     .target(name: "RelayPoolTestSupport", dependencies: ["RelayPool", "AstrenzaCore"]),
     .testTarget(
       name: "RelayPoolTests",
       dependencies: [
-        "RelayPool", "RelayPoolTestSupport", "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
-        "NostrTestSupport",
+        "RelayPool", "RelayPoolTestSupport", "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore",
+        "StoreCore", "SyncCore", "NostrTestSupport",
       ],
       // Hand-written relay traces, read from the source tree by the replay test.
       exclude: ["Traces"]),
@@ -170,7 +172,7 @@ var targets: [Target] = [
   ]
 #endif
 
-// The loader for untrusted URLs (avatars, images, NIP-05 documents) runs on URLSession and decodes with ImageIO, so it
+// The loader for untrusted URLs (avatars, images, NIP-05 and NIP-11 documents) runs on URLSession and decodes with ImageIO, so it
 // is Apple-only (R2); the rules it applies (public host names and addresses) are pure, in SyncCore.
 #if !os(Linux)
   products += [

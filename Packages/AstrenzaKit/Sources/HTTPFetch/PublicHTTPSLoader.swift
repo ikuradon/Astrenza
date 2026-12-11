@@ -34,11 +34,11 @@ public struct HTTPSResource: Sendable, Hashable {
   }
 }
 
-/// Loads untrusted URLs (avatars, images, NIP-05 documents; decision 0002, "Loads from untrusted URLs") on its own
-/// session: HTTPS only, a public host checked before anything is asked (the name by the route rule, then every address
-/// it resolves to, `RouteDiscovery.verdict(forHost:resolver:)`), every redirect refused by the session's delegate, a
-/// size cap per load while the body streams, one deadline for the host check and the request together, no cookies and
-/// no URL cache, so nothing is shared with another session and nothing is kept on disk.
+/// Loads untrusted URLs (avatars, images, NIP-05 and NIP-11 documents; decision 0002, "Loads from untrusted URLs") on
+/// its own session: HTTPS only, a public host checked before anything is asked (the name by the route rule, then every
+/// address it resolves to, `RouteDiscovery.verdict(forHost:resolver:)`), every redirect refused by the session's
+/// delegate, a size cap per load while the body streams, one deadline for the host check and the request together, no
+/// cookies and no URL cache, so nothing is shared with another session and nothing is kept on disk.
 ///
 /// Redirects are refused rather than checked and followed: the delegate would have to check the next host in its
 /// callback, and a public host that redirects to the local network is exactly what this loader exists to refuse.
