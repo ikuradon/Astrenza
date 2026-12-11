@@ -107,7 +107,11 @@ struct SyncShellRefreshTests {
     await bed.settle()
     #expect(await pull.value == 1)
     let gap = try #require(await bed.state.gaps.first)
+    let fills = await bed.sync.gapFillsAsked
     let fill = Task { await bed.sync.fillGap(gap) }
+    // The fill reaches the shell before the relays are settled: a settle that ran before the task did would leave the
+    // fill's pages unanswered, and the fill would wait for them for good.
+    guard await spin(until: { await bed.sync.gapFillsAsked > fills }) else { return }
     await bed.settle()
     #expect(await fill.value.mark == 2)
     let later = await bed.sync.storedEventsCountingMarks()
