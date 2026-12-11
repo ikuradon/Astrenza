@@ -104,10 +104,13 @@ struct SyncShellGapFillTests {
     let first = Mutex<GapFillResult?>(nil)
     let stalled = Task { await bed.sync.fillGap(both) }
     guard await spin(until: { await bed.state.fillingGap }) else { return }
+    let fills = await bed.sync.gapFillsAsked
     let quick = Task {
       let result = await bed.sync.fillGap(onlyA)
       first.withLock { $0 = result }
     }
+    // The second fill reaches the shell before the relays are settled, or its pages would wait for the next settle.
+    guard await spin(until: { await bed.sync.gapFillsAsked > fills }) else { return }
     await bed.settle()
     guard await spin(until: { first.withLock { $0 } != nil }, "the fill on relay A waited for relay B") else { return }
     #expect(await bed.state.fillingGap, "relay B's fill still runs")
