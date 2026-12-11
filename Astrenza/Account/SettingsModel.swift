@@ -8,9 +8,11 @@ import SyncCore
 @MainActor @Observable
 final class SettingsModel {
   var draft: SyncSettings
-  /// The relay being typed into the bootstrap list.
-  var newRelay = ""
-  /// Why the relay last typed was not added, as the settings word it; cleared once the list changes.
+  /// The relay being typed into the bootstrap list. Editing it clears a refusal, which spoke of the entry before.
+  var newRelay = "" {
+    didSet { if newRelay != oldValue { relayRefusal = nil } }
+  }
+  /// Why the relay last typed was not added, as the settings word it; cleared once the list or the field changes.
   private(set) var relayRefusal: String?
   private(set) var saveError: String?
   @ObservationIgnored let session: AccountSession
@@ -110,13 +112,21 @@ final class SettingsModel {
     }
   }
 
+  /// The longest entry a refusal repeats whole: a pasted page would make a tall row and a long announcement.
+  static let echoLimit = 80
+
+  /// The entry as a refusal repeats it: cut to `echoLimit` characters, the cut marked with an ellipsis.
+  static func echo(_ text: String) -> String {
+    text.count > echoLimit ? String(text.prefix(echoLimit - 1)) + "…" : text
+  }
+
   /// Why an entry is refused, for the problems that refuse one.
   private static func refusal(_ problem: SyncSettings.Problem) -> String? {
     switch problem {
     case .unusableRelay(let text):
-      "Not added: \(text) is not a usable relay. A relay address starts with wss:// or ws:// and names a public host; "
-        + "IP addresses and local names are refused."
-    case .duplicateRelay(let text): "Not added: \(text) is in the list already."
+      "Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// or ws:// and names a public "
+        + "host; IP addresses and local names are refused."
+    case .duplicateRelay(let text): "Not added: \(echo(text)) is in the list already."
     case .tooManyBootstrapRelays: "Not added: the list holds at most \(SyncSettings.maximumBootstrapRelays) relays."
     default: nil
     }

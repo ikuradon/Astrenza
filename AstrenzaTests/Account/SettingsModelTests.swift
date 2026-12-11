@@ -188,6 +188,33 @@ struct SettingsModelTests {
     #expect(model.canSave)
   }
 
+  @Test func aLongRefusedEntryIsRepeatedCut() async throws {
+    let model = try await model()
+    let entry = "https://relay.example.com/" + String(repeating: "a", count: 4_000)
+    model.newRelay = entry
+    model.addRelay()
+    let refusal = try #require(model.relayRefusal)
+    let echoed = String(entry.prefix(SettingsModel.echoLimit - 1)) + "…"
+    #expect(refusal.contains(echoed))
+    #expect(!refusal.contains(String(entry.prefix(SettingsModel.echoLimit))))
+    #expect(refusal.count < 300)
+    #expect(announced.texts == [refusal])
+    #expect(SettingsModel.echo("wss://relay.example.com") == "wss://relay.example.com")
+    let exact = String(repeating: "b", count: SettingsModel.echoLimit)
+    #expect(SettingsModel.echo(exact) == exact)
+  }
+
+  @Test func editingTheFieldClearsARefusal() async throws {
+    let model = try await model()
+    model.newRelay = "https://relay.example.com"
+    model.addRelay()
+    #expect(model.relayRefusal != nil)
+    model.newRelay = "https://relay.example.com"
+    #expect(model.relayRefusal != nil, "the same text is no edit")
+    model.newRelay = "wss://relay.example.com"
+    #expect(model.relayRefusal == nil)
+  }
+
   @Test func theLastRelayCannotBeRemoved() async throws {
     let model = try await model()
     model.draft.bootstrapRelays = ["wss://relay.example.com", "wss://relay.example.net"]
