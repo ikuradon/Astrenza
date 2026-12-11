@@ -39,6 +39,8 @@ struct HomeWorkloadTests {
       #expect(
         resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0 && resolved.failed > 0,
         "seed \(seed): \(resolved)")
+      // Mobile data mode from the launch: a box on screen waited for a tap, and the tap loaded it.
+      #expect(seed % 2 == 0 || resolved.tapped > 0, "seed \(seed): no box was tapped in mobile data mode")
       resolverTotals.previews += resolved.previews
       resolverTotals.tapped += resolved.tapped
       totals.gapPositions += tally.gapPositions

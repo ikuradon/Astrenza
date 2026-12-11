@@ -92,6 +92,12 @@ public actor Resolvers {
     run(scheduler.handle(input, now: environment.now()))
   }
 
+  /// Returns once every job started so far, and every job their ends started, has ended (tests wait on it instead of
+  /// on time).
+  func jobsEnded() async {
+    while let task = tasks.values.first { await task.value }
+  }
+
   /// Ends every job and the results; nothing starts after it.
   public func stop() {
     stopped = true

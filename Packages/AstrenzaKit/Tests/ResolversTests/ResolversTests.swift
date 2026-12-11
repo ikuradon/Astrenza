@@ -305,9 +305,7 @@ struct ResolversShellTests {
         return Set(authors)
       })
     await resolvers.send(.window(visible: [.profile(Self.author)], ahead: []))
-    for _ in 0..<1000 where await !(resolvers.scheduler.profileBatches.isEmpty && !asked.withLock({ $0.isEmpty })) {
-      await Task.yield()
-    }
+    await resolvers.jobsEnded()
     #expect(asked.withLock { $0 } == [[Self.author]])
     #expect(await resolvers.scheduler.profileBatches.isEmpty)
   }

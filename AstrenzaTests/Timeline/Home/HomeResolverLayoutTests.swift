@@ -85,6 +85,8 @@ struct HomeResolverLayoutTests {
   }
 
   static let resolvers = ["profile", "nip05", "avatar", "emoji", "media", "preview", "mobile data"]
+  /// The resolvers that fill a part of the stored profile's name line.
+  static let profileResolvers: Set<String> = ["nip05", "avatar"]
 
   /// A picture of `width` x `height` pixels.
   static func picture(width: Int, height: Int) -> DecodedImage {
@@ -131,13 +133,18 @@ struct HomeResolverLayoutTests {
         _ = home.start([event], cut: false)
         display.images = nil
         display.mobileData = false
+        // The badge and the avatar fill the name line of a stored profile: it is there before they resolve.
+        let onProfile = Self.profileResolvers.contains(resolver)
+        if onProfile { _ = home.ingest([Self.profile]) }
         let first = try #require(home.post(event.id))
         let before = Self.height(first, width: width, size: size)
         let applied = resolver == "all" ? Self.resolvers : [resolver]
         // Every picture is in the cache once any resolver ran: a row draws what the cache holds.
         display.images = Self.display()
-        if applied.contains("profile") { _ = home.ingest([Self.profile]) }
-        for name in applied { _ = home.apply(Self.results(name)) }
+        if applied.contains("profile"), !onProfile { _ = home.ingest([Self.profile]) }
+        var changed: [EventID] = []
+        for name in applied { changed += home.apply(Self.results(name)) }
+        if onProfile { #expect(changed == [event.id], "\(name), \(resolver): the resolver changed nothing") }
         display.mobileData = applied.contains("mobile data")
         let resolved = try #require(home.post(event.id))
         let after = Self.height(resolved, width: width, size: size)
