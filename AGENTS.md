@@ -20,7 +20,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 | Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
 | Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
-| Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit`; the three tools run on macOS |
+| Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
 
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
@@ -199,16 +199,27 @@ The testing rule, verbatim:
   because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols`
   searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice) and the app target's
   link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and for the spike
-  harness, probe and home replay names (every top-level type and file of the sources Release excludes, and their long
-  launch argument keys; a script test derives them from those sources), and fails closed when it cannot inspect them
-  in full. Harness code goes in an excluded file (`Timeline/Harness`, `Timeline/Probe` or a file the Release
-  `EXCLUDED_SOURCE_FILE_NAMES` names). The script test fails when a top-level type, file name or long key of an
-  excluded file is missing from the check (a key read with `forKey:` as a literal or a string `let` constant; a key
-  read through another name fails it too, a key a call makes is not derived), and when an app source outside the
-  exclusions has `Spike`, `Probe`, `Replay` or `Harness` in its file name or in a type it declares. Harness code
-  outside the exclusions named otherwise is not detected. A pass does not show that no harness code reaches the app
-  under another name, and it does not cover `TimelineSpikeKit`, which ships in Release (the anchor picker the product
-  list uses).
+  harness, probe and home replay names, and fails closed when it cannot inspect them in full. Release leaves out the
+  sources its `EXCLUDED_SOURCE_FILE_NAMES` names (`Timeline/Harness`, `Timeline/Probe`, `Timeline/Naive`,
+  `Timeline/SwiftUI`, `TimelineSpikeScreen`, `TimelineListView`, `TimelineImplementation`, `HomeReplayFeed`); in the
+  other app sources only `DEBUG` compiles the list's mutants, diagnostics and measurement check, the fixture account
+  and the synthetic store's growth gate; in `TimelineSpikeKit`, which the app links, every file but the six kept in
+  Release (the anchor picker with `RowFrame` and `ProbeViewport`, `Resolve`, `ResolveCoalescer`, `SeededGenerator`,
+  `SyntheticEvent`, `SyntheticTimeline`) is wholly `#if DEBUG`: the probe's judges, samples and results, the decay
+  calibration and the spike scenarios. Harness code goes in an excluded file (`Timeline/Harness`, `Timeline/Probe` or
+  a file the Release `EXCLUDED_SOURCE_FILE_NAMES` names). A script test derives the names and fails when the check
+  misses one: every top-level type and file name of the excluded sources; every key longer than 15 bytes they read
+  with `forKey:` (a string literal without escapes or interpolation, dots allowed, or a `let` constant set to one) or
+  as a `"-Name"` literal, and every such key the `#if DEBUG` code of the other app sources reads; every top-level type
+  of the `#if DEBUG` files of `TimelineSpikeKit` but `LateChange` (a word of the product's mangled late change names).
+  It also fails when a key is read through another name or an interpolated literal (outside the exclusions, unless the
+  test lists it as made at run time), when a long key read outside `#if DEBUG` is not listed in the test as a Release
+  key, when a `TimelineSpikeKit` file is neither wholly `#if DEBUG` nor one of the six or the first file by name is
+  not one of the six (the Release debug map names the module after it), and when an app source outside the exclusions
+  has `Spike`, `Probe`, `Replay` or `Harness` in its file name or in a type it declares. Not derived: a key a call
+  makes, a key of at most 15 bytes (a Swift small string; the check finds the type that reads it) and the types the
+  `#if DEBUG` code of other app sources declares; harness code outside the exclusions named otherwise is not detected.
+  A pass does not show that no harness code reaches the app under another name.
 
 ### Nostr and relays
 
