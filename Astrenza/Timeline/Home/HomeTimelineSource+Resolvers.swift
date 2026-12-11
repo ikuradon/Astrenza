@@ -14,6 +14,7 @@ protocol HomeResolverFeed: AnyObject {
 
 /// What the timeline told the resolvers last, so it tells them only what changed.
 struct HomeResolverState {
+  var mobileData = false
   var moving = false
   var window: TimelineResolveWindow?
   /// Rows of the window changed (inserted, resolved) since the window was sent: send it again at rest.
@@ -38,8 +39,11 @@ extension HomeTimelineSource {
     if !update.isEmpty { pending.append(update) }
   }
 
-  /// Mobile data mode changed (R7): the resolvers hold media and previews back, and the rows offer their loads.
+  /// Mobile data mode changed (R7): the resolvers hold media and previews back, and the rows offer their loads. Kept
+  /// for a feed attached later, which hears it before the first window: a window the resolvers took for one off mobile
+  /// data would start media and previews on it.
   func setMobileData(_ on: Bool) {
+    resolverState.mobileData = on
     resolverFeed?.send(.mobileData(on))
   }
 

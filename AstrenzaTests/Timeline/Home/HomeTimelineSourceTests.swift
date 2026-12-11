@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import ResolverCore
 import Testing
 import TimelineSpikeKit
 
@@ -260,6 +261,29 @@ struct HomeTimelineSourceTests {
     while source.isRefreshing { await Task.yield() }
     #expect(!source.isRefreshing)
   }
+
+  /// The model reads the sync's mobile data mode before it attaches the resolvers: they must hear it before the rows'
+  /// first window, or they start that window's media and previews on mobile data.
+  @Test func resolversAttachedAfterMobileDataModeHearItBeforeTheFirstWindow() {
+    let post = Fix.event(alice, 100)
+    let (source, recorder) = makeSource([post])
+    let hold = FakeHold()
+    hold.window = TimelineResolveWindow(visible: ids([post]), ahead: [])
+    source.growthHold = hold
+    source.setMobileData(true)
+    let feed = RecordingResolverFeed()
+    source.resolverFeed = feed
+    recorder.tick(source)
+    #expect(feed.inputs == [.mobileData(true), .window(visible: [.profile(alice)], ahead: [])])
+  }
+}
+
+/// Records what the source tells the resolvers.
+@MainActor
+private final class RecordingResolverFeed: HomeResolverFeed {
+  var inputs: [ResolveScheduler.Input] = []
+
+  func send(_ input: ResolveScheduler.Input) { inputs.append(input) }
 }
 
 @MainActor

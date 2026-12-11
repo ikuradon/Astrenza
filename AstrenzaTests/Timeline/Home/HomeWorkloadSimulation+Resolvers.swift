@@ -15,12 +15,12 @@ extension HomeWorkloadSimulation {
   /// The rows draw the workload's pictures, and a box's tap reaches its resolvers, as in the app.
   func attachResolvers() {
     let resolvers = self.resolvers
+    let display = ResolverDisplay.shared
+    source.setMobileData(display.mobileData)
     source.resolverFeed = resolvers
     source.pictureReady = { [images = resolvers.images] in images.image($0, $1) != nil }
-    let display = ResolverDisplay.shared
     display.images = resolvers.images
     display.tap = { [weak resolvers] job in resolvers?.send(.tapped(job)) }
-    if display.mobileData { source.setMobileData(true) }
   }
 
   /// The app's display as it was before the workload.

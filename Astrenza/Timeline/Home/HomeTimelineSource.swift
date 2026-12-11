@@ -100,8 +100,11 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
-  /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles.
-  @ObservationIgnored var resolverFeed: (any HomeResolverFeed)?
+  /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
+  /// feed hears the mode first (`setMobileData`), before any window.
+  @ObservationIgnored var resolverFeed: (any HomeResolverFeed)? {
+    didSet { resolverFeed?.send(.mobileData(resolverState.mobileData)) }
+  }
   @ObservationIgnored var resolverState = HomeResolverState()
   /// Whether a picture is ready to draw (the app's image cache).
   @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool = { ResolverDisplay.shared.image($0, $1) != nil }

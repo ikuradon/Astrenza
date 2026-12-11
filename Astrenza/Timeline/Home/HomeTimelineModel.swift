@@ -60,18 +60,17 @@ final class HomeTimelineModel {
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     self.marks = marks
     let source = Self.source(inputs, marks: marks)
-    // The gaps the sync knows now show with the first page. A run cancelled while it waited for them shows nothing
-    // (the next run shows its own).
-    let known = await Self.gapsNow(inputs.sync)
+    // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
+    let first = await Self.firstState(inputs.sync)
     guard !Task.isCancelled else { return }
-    source.showGaps(known)
+    Self.show(first, on: source)
     source.start(page.events, context: page.context, cut: page.cut)
     if let restore { source.restore(restore) }
     self.source = source
     self.feed = feed
     if visible { source.start() }
     let resolved = Self.connect(inputs.resolvers, to: source)
-    let gaps = Self.follow(inputs.sync, into: source)
+    let gaps = Self.follow(inputs.sync, into: source, mobileData: first.mobileData)
     defer {
       marks.end()
       gaps.cancel()
@@ -94,15 +93,16 @@ final class HomeTimelineModel {
     source.stop()
   }
 
-  /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7).
-  private static func follow(_ sync: any AccountSync, into source: HomeTimelineSource) -> Task<Void, Never> {
+  /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7), told `mobileData`
+  /// already.
+  private static func follow(
+    _ sync: any AccountSync, into source: HomeTimelineSource, mobileData told: Bool
+  ) -> Task<Void, Never> {
     Task { [weak source] in
-      var told = false
-      var mobileData = false
+      var mobileData = told
       for await state in await sync.states() {
         source?.showGaps(state.gaps)
-        guard !told || state.mobileData != mobileData else { continue }
-        told = true
+        guard state.mobileData != mobileData else { continue }
         mobileData = state.mobileData
         ResolverDisplay.shared.mobileData = mobileData
         source?.setMobileData(mobileData)
@@ -142,10 +142,18 @@ final class HomeTimelineModel {
     return feed
   }
 
-  /// The sync's gaps now: its first state's.
-  private static func gapsNow(_ sync: any AccountSync) async -> [ClosedRange<Int64>] {
-    for await state in await sync.states() { return state.gaps }
-    return []
+  /// The sync's first state on a new source: its gaps show with the first page, and its mobile data mode holds from
+  /// the first window on.
+  private static func show(_ first: SyncState, on source: HomeTimelineSource) {
+    source.showGaps(first.gaps)
+    ResolverDisplay.shared.mobileData = first.mobileData
+    source.setMobileData(first.mobileData)
+  }
+
+  /// The sync's first state (none: an empty one).
+  private static func firstState(_ sync: any AccountSync) async -> SyncState {
+    for await state in await sync.states() { return state }
+    return SyncState()
   }
 
   /// The first page with the saved reading position to restore; a page that cannot be read is empty.
