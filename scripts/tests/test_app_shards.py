@@ -1,0 +1,88 @@
+"""`make test-app` takes lists of test filters, and `make test-app-shard` splits AstrenzaTests so that every suite runs
+in exactly one shard (run with `make test-scripts`). Both are read from make's dry run, which does not run xcodebuild."""
+import glob
+import os
+import re
+import subprocess
+import unittest
+
+ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
+
+
+def dry_run(*arguments):
+    return subprocess.run(["make", "-n", "-C", ROOT, *arguments, "DESTINATION=fixture"], capture_output=True, text=True)
+
+
+def filters(output, flag):
+    return re.findall(rf"(?<!\S)-{flag}:(\S+)", output)
+
+
+def shard_names():
+    message = dry_run("test-app-shard").stderr
+    match = re.search(r"SHARD must be one of: ([^.]+)\.", message)
+    if match is None:
+        raise AssertionError(f"no shard list in: {message}")
+    return match.group(1).split()
+
+
+def shard_filters(name):
+    result = dry_run("test-app-shard", f"SHARD={name}")
+    if result.returncode != 0:
+        raise AssertionError(result.stderr)
+    return filters(result.stdout, "only-testing"), filters(result.stdout, "skip-testing")
+
+
+class TestFilterTests(unittest.TestCase):
+    def test_a_single_filter_is_one_flag(self):
+        output = dry_run("test-app", "TEST_ONLY=AstrenzaTests", "TEST_SKIP=AstrenzaTests/AppModelTests").stdout
+        self.assertEqual(filters(output, "only-testing"), ["AstrenzaTests"])
+        self.assertEqual(filters(output, "skip-testing"), ["AstrenzaTests/AppModelTests"])
+
+    def test_each_entry_of_a_list_is_its_own_flag(self):
+        output = dry_run("test-app", "TEST_ONLY=Target/One Target/Two", "TEST_SKIP=Target/Three Target/Four").stdout
+        self.assertEqual(filters(output, "only-testing"), ["Target/One", "Target/Two"])
+        self.assertEqual(filters(output, "skip-testing"), ["Target/Three", "Target/Four"])
+
+    def test_no_filter_runs_every_test(self):
+        output = dry_run("test-app").stdout
+        self.assertIn("xcodebuild", output)
+        self.assertEqual(filters(output, "only-testing") + filters(output, "skip-testing"), [])
+
+
+class AppShardTests(unittest.TestCase):
+    def test_rest_runs_the_unit_tests_without_every_other_shard(self):
+        names = shard_names()
+        self.assertIn("rest", names)
+        others = [entry for name in names if name != "rest" for entry in shard_filters(name)[0]]
+        self.assertGreater(len(others), 0)
+        for name in names:
+            if name != "rest":
+                self.assertEqual(shard_filters(name)[1], [], f"shard {name} skips tests")
+        self.assertEqual(len(others), len(set(others)), "a suite is listed in two shards")
+        self.assertTrue(all(entry.startswith("AstrenzaTests/") for entry in others), others)
+        only, skip = shard_filters("rest")
+        self.assertEqual(only, ["AstrenzaTests"])
+        self.assertEqual(sorted(skip), sorted(others))
+
+    def test_every_listed_suite_exists(self):
+        sources = ""
+        for path in sorted(glob.glob(os.path.join(ROOT, "AstrenzaTests", "**", "*.swift"), recursive=True)):
+            with open(path, encoding="utf-8") as source:
+                sources += source.read()
+        for name in shard_names():
+            if name == "rest":
+                continue
+            for entry in shard_filters(name)[0]:
+                suite = entry.split("/", 1)[1]
+                self.assertRegex(sources, rf"\b(struct|class|enum|actor) {re.escape(suite)}\b",
+                                 f"shard {name} names {suite}, which no test file declares")
+
+    def test_an_unknown_or_missing_shard_fails(self):
+        for arguments in (["SHARD=unknown"], [], ["SHARD=rest container"]):
+            result = dry_run("test-app-shard", *arguments)
+            self.assertNotEqual(result.returncode, 0, arguments)
+            self.assertNotIn("xcodebuild", result.stdout, arguments)
+
+
+if __name__ == "__main__":
+    unittest.main()

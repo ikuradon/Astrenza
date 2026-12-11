@@ -12,9 +12,11 @@ SWIFT_FORMAT ?= xcrun swift-format
 SWIFTLINT    ?= swiftlint
 # Optional xcresult path for `make test-app`; must not exist yet (xcodebuild refuses to overwrite it).
 RESULT_BUNDLE ?=
-# Optional test filter for `make test-app`, e.g. TEST_ONLY=AstrenzaUITests/TimelineProbeUITests.
+# Optional test filter for `make test-app`: one test identifier or a space-separated list, each passed as its own
+# -only-testing, e.g. TEST_ONLY=AstrenzaUITests/TimelineProbeUITests.
 TEST_ONLY ?=
-# Optional test exclusion for `make test-app`, e.g. TEST_SKIP=AstrenzaUITests/TimelineCandidateUITests.
+# Optional test exclusion for `make test-app`, one identifier or a space-separated list, each passed as its own
+# -skip-testing, e.g. TEST_SKIP=AstrenzaUITests/TimelineCandidateUITests.
 TEST_SKIP ?=
 
 # Timeline row-stability spike (plan 4.5 d). `make spike-probe` runs the anchor probe in the app on a
@@ -73,10 +75,31 @@ check-release-symbols:
 	python3 scripts/check_release_symbols.py '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
 
 # UI tests drive one simulator and read the app's container afterwards, so tests run serially.
+# $(call APP_TESTS,<only-testing list>,<skip-testing list>)
+APP_TESTS = env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
+  $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(foreach test,$(1),-only-testing:$(test)) \
+  $(foreach test,$(2),-skip-testing:$(test)) test
+
 test-app:
-	env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
-	  $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(if $(TEST_ONLY),-only-testing:$(TEST_ONLY)) \
-	  $(if $(TEST_SKIP),-skip-testing:$(TEST_SKIP)) test
+	$(call APP_TESTS,$(TEST_ONLY),$(TEST_SKIP))
+
+# The app unit tests (AstrenzaTests) in shards, so CI runs them on parallel runners. The frame-stepped simulation suites
+# dominate the run and get shards of their own; `rest` runs AstrenzaTests without the suites of every other shard, so a
+# new suite lands there and none is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores them.
+#   make test-app-shard SHARD=container|gap-replay|rest
+SHARD ?=
+SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests
+SHARD_GAP_REPLAY := AstrenzaTests/GapLoadSweepTests AstrenzaTests/HomeReplayTests AstrenzaTests/HomeReplayGapTests
+SHARDS := container gap-replay rest
+SHARD_ONLY_container  := $(SHARD_CONTAINER)
+SHARD_ONLY_gap-replay := $(SHARD_GAP_REPLAY)
+SHARD_ONLY_rest       := AstrenzaTests
+SHARD_SKIP_rest       := $(foreach shard,$(filter-out rest,$(SHARDS)),$(SHARD_ONLY_$(shard)))
+SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARDS))),,$(error SHARD must be one of: $(SHARDS)))
+
+.PHONY: test-app-shard
+test-app-shard:
+	$(SHARD_CHECK)$(call APP_TESTS,$(SHARD_ONLY_$(SHARD)),$(SHARD_SKIP_$(SHARD)))
 
 test-ui:
 	$(MAKE) test-app TEST_ONLY=AstrenzaUITests
