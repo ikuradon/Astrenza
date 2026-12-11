@@ -178,21 +178,35 @@ struct HomeResolverLayoutTests {
     #expect(Self.height(resolved, width: 402, size: .large) == before)
   }
 
-  /// Mobile data mode before anything loaded: the boxes offer their loads inside the same sizes.
+  /// Mobile data mode before anything loaded: the boxes offer their loads inside the same sizes, the avatar's (for it
+  /// and the name's emoji) and the text's (for its emoji) included, with and without a stored profile.
   @Test(arguments: sizes, widths)
   func theLoadButtonsOfMobileDataModeKeepTheRowsHeight(size: DynamicTypeSize, width: CGFloat) throws {
     let display = ResolverDisplay.shared
     let saved = (display.images, display.mobileData)
     defer { (display.images, display.mobileData) = saved }
     for (name, event) in Self.posts {
-      var home = HomeMaterializer(authors: [Self.author])
-      _ = home.start([event], cut: false)
-      let post = try #require(home.post(event.id))
-      display.images = nil
-      display.mobileData = false
-      let before = Self.height(post, width: width, size: size)
-      display.mobileData = true
-      #expect(Self.height(post, width: width, size: size) == before, "\(name), width \(width), \(size)")
+      for stored in [false, true] {
+        var home = HomeMaterializer(authors: [Self.author])
+        _ = home.start([event], context: stored ? [Self.profile] : [], cut: false)
+        let post = try #require(home.post(event.id))
+        display.images = nil
+        display.mobileData = false
+        let before = Self.height(post, width: width, size: size)
+        display.mobileData = true
+        let none = { (_: String, _: ImageUse) in false }
+        if stored {
+          let avatar = post.profile?.waitingForTap(ready: none, loadable: HomeTimelineSource.isLoadable)
+          #expect(avatar?.count == 3, "\(name): the avatar offers its load")
+        }
+        if !post.emoji.isEmpty {
+          let text = HomeEmojiText.waitingForTap(
+            post.text, emoji: post.emoji, ready: none, loadable: HomeTimelineSource.isLoadable)
+          #expect(text.count == 2, "\(name): the text offers its load")
+        }
+        let after = Self.height(post, width: width, size: size)
+        #expect(after == before, "\(name), profile \(stored), width \(width), \(size): \(before) -> \(after) pt")
+      }
     }
   }
 }

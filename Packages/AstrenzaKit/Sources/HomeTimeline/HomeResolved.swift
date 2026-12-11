@@ -81,6 +81,27 @@ public enum HomeEmojiText {
   }
 }
 
+extension HomeEmojiText {
+  /// The emoji of `text` that a tap on it asks for in mobile data mode (R7), where only the cache serves them before
+  /// one: those that may be asked for at all and are not ready. None: the text offers no button.
+  public static func waitingForTap(
+    _ text: String, emoji: [String: String], ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool
+  ) -> [ResolveJob] {
+    used(in: text, emoji: emoji).map(\.url).filter { loadable($0) && !ready($0, .emoji) }.map { .image($0, .emoji) }
+  }
+}
+
+extension HomeProfile {
+  /// The pictures that a tap on the avatar asks for in mobile data mode (R7), where only the cache serves them before
+  /// one: the avatar and the name's emoji, those that may be asked for at all and are not ready. None: the avatar
+  /// offers no button.
+  public func waitingForTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
+    var jobs: [ResolveJob] = []
+    if let picture, loadable(picture), !ready(picture, .avatar) { jobs.append(.image(picture, .avatar)) }
+    return jobs + HomeEmojiText.waitingForTap(name ?? "", emoji: emoji, ready: ready, loadable: loadable)
+  }
+}
+
 extension HomeMedia {
   /// The picture use of a post's media of `count` items: one box, or the cells of a grid.
   public static func use(count: Int) -> ImageUse { count == 1 ? .media : .mediaCell }

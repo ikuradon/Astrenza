@@ -13,7 +13,9 @@ import Resolvers
 /// `Resolvers`; each started job ends after a seeded number of frames with a synthetic result, and some fail. A profile
 /// lookup stores a kind 0 in the world's store (pictures, a NIP-05 address, a custom emoji in the name), which reaches
 /// the source through the store like every other event; a picture is kept in the workload's cache before its result
-/// is announced, as `ImageCache.load` does; verdicts and link previews are results. Nothing here touches the network.
+/// is announced, as `ImageCache.load` does; verdicts and link previews are results. In mobile data mode an avatar or an
+/// emoji that may not download (`ResolveScheduler.mayDownload`) and is not in the cache ends refused, as the app's
+/// cache-only load does (R7). Nothing here touches the network.
 @MainActor
 final class WorkloadResolvers: HomeResolverFeed {
   struct Tally: CustomStringConvertible {
@@ -25,12 +27,14 @@ final class WorkloadResolvers: HomeResolverFeed {
     var failed = 0
     /// Jobs started in mobile data mode after a tap on their box, and the jobs that waited for one.
     var tapped = 0
+    /// Pictures the cache did not hold in mobile data mode before a tap: refused, nothing downloaded.
+    var missed = 0
     /// Starts while the list moved (a drag or a momentum that was already going in the frame before).
     var startedWhileMoving = 0
 
     var description: String {
       "resolver jobs \(started) (profiles \(profiles), verdicts \(verdicts), pictures \(pictures), "
-        + "previews \(previews), failed \(failed), tapped \(tapped))"
+        + "previews \(previews), failed \(failed), tapped \(tapped), missed \(missed))"
     }
   }
 
@@ -51,6 +55,8 @@ final class WorkloadResolvers: HomeResolverFeed {
   private struct Running {
     let at: Int64
     let command: ResolveScheduler.Command
+    /// What `ResolveScheduler.mayDownload` said when the job started.
+    let mayDownload: Bool
   }
 
   init(seed: UInt64) {
@@ -71,11 +77,14 @@ final class WorkloadResolvers: HomeResolverFeed {
     while let earliest = running.map(\.at).min(), earliest <= milliseconds,
       let next = running.firstIndex(where: { $0.at == earliest })
     {
-      let command = running.remove(at: next).command
-      switch command {
+      let ended = running.remove(at: next)
+      switch ended.command {
       case .lookUpProfiles(let authors):
         let found = lookUp(authors, world: &world)
         send(.profilesFinished(authors, found: found))
+      case .start(let job) where !ended.mayDownload && !cached(job):
+        tally.missed += 1
+        send(.refused(job))
       case .start(let job):
         if let result = finish(job) {
           results.append(result)
@@ -94,9 +103,24 @@ final class WorkloadResolvers: HomeResolverFeed {
       tally.started += 1
       if listMoves { tally.startedWhileMoving += 1 }
       let frames: ClosedRange<Int64>
-      if case .lookUpProfiles = command { frames = 4...40 } else { frames = 1...20 }
-      running.append(Running(at: now + random.int64(in: frames) * HomeWorkloadSimulation.worldStep, command: command))
+      var mayDownload = true
+      switch command {
+      case .lookUpProfiles: frames = 4...40
+      case .start(let job):
+        frames = 1...20
+        mayDownload = scheduler.mayDownload(job)
+      }
+      running.append(
+        Running(
+          at: now + random.int64(in: frames) * HomeWorkloadSimulation.worldStep, command: command,
+          mayDownload: mayDownload))
     }
+  }
+
+  /// Whether a picture job's picture is in the cache (a job other than a picture's needs no download).
+  private func cached(_ job: ResolveJob) -> Bool {
+    guard case .image(let url, let use) = job else { return true }
+    return images.image(url, use) != nil
   }
 
   /// One in ten authors has no profile on any relay.

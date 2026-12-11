@@ -1,11 +1,11 @@
 import AstrenzaCore
 import NostrKit
 
-/// What a picture is for: it decides whether mobile data mode loads it without a tap (R7).
+/// What a picture is for: it decides what mobile data mode does with it before a tap (R7).
 public enum ImageUse: Hashable, Sendable {
-  /// An author's avatar (a small thumbnail; loads in mobile data mode too).
+  /// An author's avatar (a small thumbnail; mobile data mode shows it from the cache and downloads it after a tap).
   case avatar
-  /// A NIP-30 custom emoji (a small thumbnail; loads in mobile data mode too).
+  /// A NIP-30 custom emoji (a small thumbnail; mobile data mode shows it from the cache and downloads it after a tap).
   case emoji
   /// The picture of a post's single media box (waits for a tap in mobile data mode).
   case media
@@ -42,7 +42,8 @@ public enum ResolveJob: Hashable, Sendable {
     }
   }
 
-  /// Mobile data mode does not start it without a tap (R7): media pictures and link previews.
+  /// Mobile data mode does not start it without a tap (R7): media pictures and link previews. Avatars and emoji start,
+  /// but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`).
   public var waitsForTapOnMobileData: Bool {
     switch self {
     case .image(_, .media), .image(_, .mediaCell), .image(_, .preview), .preview: true
@@ -60,12 +61,13 @@ public enum ResolveJob: Hashable, Sendable {
 ///   reports, in its order): those rows are resolved before they scroll into view.
 /// - A new window replaces the wanted jobs; a job no longer wanted does not start (one already running finishes, and
 ///   its result is cached). A job that ended leaves the window, so it starts again only when a later window wants it.
-/// - Mobile data mode (R7) starts media pictures and link previews only after the user tapped their box.
+/// - Mobile data mode (R7) starts media pictures and link previews only after the user tapped their box, and lets an
+///   avatar or an emoji take only what the cache holds until the user taps it (`mayDownload(_:)`).
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch).
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
-///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, the mobile
-///   data budget spent) is not started again until mobile data mode changes or the user taps it: asking again would
-///   bring the same answer.
+///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture
+///   the cache does not hold in mobile data mode) is not started again until mobile data mode changes or the user taps
+///   it: asking again would bring the same answer.
 public struct ResolveScheduler: Sendable {
   public struct Config: Hashable, Sendable {
     /// Jobs running at a time, by kind (a profile batch counts as one).
@@ -196,6 +198,12 @@ public struct ResolveScheduler: Sendable {
       commands.append(.lookUpProfiles(batch))
     }
     return commands
+  }
+
+  /// Whether a started picture job may download what the cache does not hold: not in mobile data mode before the user
+  /// tapped its box (R7). Read when the job starts.
+  public func mayDownload(_ job: ResolveJob) -> Bool {
+    !mobileData || allowed.contains(job)
   }
 
   private func canStart(_ job: ResolveJob) -> Bool {

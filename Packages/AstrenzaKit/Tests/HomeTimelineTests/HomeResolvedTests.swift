@@ -220,6 +220,22 @@ struct HomeResolvedTests {
     #expect(HomeMedia.waitingForTap(plain, ready: { _, _ in false }, loadable: loadable).isEmpty)
   }
 
+  /// In mobile data mode a tap on the avatar asks for the avatar and the name's emoji, a tap on the text for its emoji:
+  /// each only what can load and is not ready.
+  @Test func theAvatarAndTheTextAskForTheirPicturesThatCanLoad() {
+    let loadable = { (url: String) in url.hasPrefix("https://") }
+    let other = "http://example.com/other.png"
+    let named = HomeProfile(name: "Alice :blob: :other:", picture: avatar, emoji: ["blob": blob, "other": other])
+    let none = { (_: String, _: ImageUse) in false }
+    #expect(named.waitingForTap(ready: none, loadable: loadable) == [.image(avatar, .avatar), .image(blob, .emoji)])
+    #expect(named.waitingForTap(ready: { url, _ in url == avatar }, loadable: loadable) == [.image(blob, .emoji)])
+    #expect(named.waitingForTap(ready: { _, _ in true }, loadable: loadable).isEmpty)
+    let text = "hi :blob: :other: :unknown:"
+    let emoji = ["blob": blob, "other": other]
+    #expect(HomeEmojiText.waitingForTap(text, emoji: emoji, ready: none, loadable: loadable) == [.image(blob, .emoji)])
+    #expect(HomeEmojiText.waitingForTap(text, emoji: emoji, ready: { $1 == .emoji }, loadable: loadable).isEmpty)
+  }
+
   @Test func aNoteAndANameWithThousandsOfDifferentEmojiAskForTheLimitEach() throws {
     let shortcodes = (0..<3_000).map { "e\($0)" }
     let tags: [NostrKit.Tag] = shortcodes.map { ["emoji", $0, "https://example.com/\($0).png"] }

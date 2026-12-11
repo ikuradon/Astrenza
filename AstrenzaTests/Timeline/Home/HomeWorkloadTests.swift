@@ -43,6 +43,7 @@ struct HomeWorkloadTests {
       #expect(seed % 2 == 0 || resolved.tapped > 0, "seed \(seed): no box was tapped in mobile data mode")
       resolverTotals.previews += resolved.previews
       resolverTotals.tapped += resolved.tapped
+      resolverTotals.missed += resolved.missed
       totals.gapPositions += tally.gapPositions
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
@@ -56,6 +57,7 @@ struct HomeWorkloadTests {
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
     #expect(resolverTotals.previews > 0, "no link preview resolved")
     #expect(resolverTotals.tapped > 0, "no box was tapped in mobile data mode")
+    #expect(resolverTotals.missed > 0, "no avatar or emoji missed the cache in mobile data mode")
     // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row.
     #expect(
       Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),

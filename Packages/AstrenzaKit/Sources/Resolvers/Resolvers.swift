@@ -66,30 +66,16 @@ public actor Resolvers {
     }
   }
 
-  /// The bytes of avatars and custom emoji one timeline downloads in mobile data mode (R7), by default. They load there
-  /// without a tap, so a scroll past rows that each name a megabyte of them would spend data for as long as the user
-  /// scrolls. Past it they are refused until the mode changes; what memory or the disk holds still shows.
-  public static let mobileDataPictureBudget = 16 << 20
-
   private let environment: Environment
   public private(set) var scheduler: ResolveScheduler
-  private let pictureBudget: Int
-  /// The bytes of avatars and emoji downloaded so far by jobs started in mobile data mode.
-  public private(set) var mobileDataDownloaded = 0
-  /// The tasks whose download counts toward `mobileDataDownloaded`.
-  private var spendingTasks: Set<Int> = []
   private var continuation: AsyncStream<[ResolveResult]>.Continuation?
   private var stopped = false
   private var tasks: [Int: Task<Void, Never>] = [:]
   private var nextTask = 0
 
-  public init(
-    environment: Environment, config: ResolveScheduler.Config = ResolveScheduler.Config(),
-    mobileDataPictureBudget: Int = Resolvers.mobileDataPictureBudget
-  ) {
+  public init(environment: Environment, config: ResolveScheduler.Config = ResolveScheduler.Config()) {
     self.environment = environment
     scheduler = ResolveScheduler(config: config)
-    pictureBudget = mobileDataPictureBudget
   }
 
   /// What the jobs bring, as they bring it. One reader: a new call ends the stream before it.
@@ -120,46 +106,31 @@ public actor Resolvers {
     continuation?.finish()
   }
 
+  /// Every command runs in a task of its own, also a picture that may not download and ends at once: its end then
+  /// reaches the scheduler after `run` returned, so many of them never nest one `send` in another.
   private func run(_ commands: [ResolveScheduler.Command]) {
-    var refused: [ResolveJob] = []
     for command in commands {
-      let spends = scheduler.mobileData && Self.spendsPictureBudget(command)
-      if spends, mobileDataDownloaded >= pictureBudget, case .start(let job) = command {
-        refused.append(job)
-        continue
-      }
       nextTask += 1
       let number = nextTask
       let environment = environment
-      if spends { spendingTasks.insert(number) }
+      let mayDownload: Bool
+      if case .start(let job) = command { mayDownload = scheduler.mayDownload(job) } else { mayDownload = true }
       tasks[number] = Task {
         switch command {
         case .start(let job):
-          let (ending, results) = await Self.perform(job, environment)
-          self.ended(number, results, ending.input(job), downloaded: ending.downloaded)
+          let (ending, results) = await Self.perform(job, environment, mayDownload: mayDownload)
+          self.ended(number, results, ending.input(job))
         case .lookUpProfiles(let authors):
           let found = await environment.lookUpProfiles(authors)
           self.ended(number, [], .profilesFinished(authors, found: found))
         }
       }
     }
-    for job in refused { send(.refused(job)) }
   }
 
-  /// An avatar or an emoji: they load in mobile data mode without a tap.
-  private static func spendsPictureBudget(_ command: ResolveScheduler.Command) -> Bool {
-    switch command {
-    case .start(.image(_, .avatar)), .start(.image(_, .emoji)): true
-    default: false
-    }
-  }
-
-  private func ended(
-    _ task: Int, _ results: [ResolveResult], _ input: ResolveScheduler.Input, downloaded: Int = 0
-  ) {
+  private func ended(_ task: Int, _ results: [ResolveResult], _ input: ResolveScheduler.Input) {
     tasks[task] = nil
     guard !stopped else { return }
-    if spendingTasks.remove(task) != nil { mobileDataDownloaded += downloaded }
     if !results.isEmpty { continuation?.yield(results) }
     send(input)
     for image in Self.picturesOfTappedPreviews(results, allowed: scheduler.allowed) { send(.tapped(image)) }
@@ -176,8 +147,11 @@ public actor Resolvers {
     }
   }
 
-  /// Runs one job: how it ended, and what it brought.
-  static func perform(_ job: ResolveJob, _ environment: Environment) async -> (ResolveJobEnding, [ResolveResult]) {
+  /// Runs one job: how it ended, and what it brought. `mayDownload` false: a picture comes from the cache only, and a
+  /// miss is refused (mobile data mode before a tap, R7).
+  static func perform(
+    _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true
+  ) async -> (ResolveJobEnding, [ResolveResult]) {
     switch job {
     case .profile:
       // Profiles go out in batches (`lookUpProfiles`), never one by one.
@@ -185,7 +159,7 @@ public actor Resolvers {
     case .nip05(let author, let address):
       let key = NIP05Verdicts.Key(author: author, address: address)
       if let known = await environment.memory.verdict(key, now: environment.now()) {
-        return (.succeeded(downloaded: 0), [.nip05(author, address, known)])
+        return (.succeeded, [.nip05(author, address, known)])
       }
       let result: Result<NIP05Resolution, NIP05LookupError>
       do {
@@ -195,12 +169,12 @@ public actor Resolvers {
       }
       guard let verdict = NIP05Check.verdict(for: author, result) else { return (.failed, []) }
       await environment.memory.record(verdict, for: key, now: environment.now())
-      return (.succeeded(downloaded: 0), [.nip05(author, address, verdict)])
+      return (.succeeded, [.nip05(author, address, verdict)])
     case .image(let url, let use):
-      switch await environment.images.loadOutcome(url, use) {
-      case .ready(let downloaded): return (.succeeded(downloaded: downloaded), [.image(url, use)])
+      switch await environment.images.loadOutcome(url, use, mayDownload: mayDownload) {
+      case .ready: return (.succeeded, [.image(url, use)])
       case .failed: return (.failed, [])
-      case .refused: return (.refused, [])
+      case .refused, .notCached: return (.refused, [])
       }
     case .preview(let url):
       return await preview(url, environment)
@@ -210,12 +184,12 @@ public actor Resolvers {
   /// A link page's preview: from memory while it holds, else read.
   private static func preview(_ url: String, _ environment: Environment) async -> (ResolveJobEnding, [ResolveResult]) {
     if let known = await environment.memory.preview(url, now: environment.now()) {
-      return (.succeeded(downloaded: 0), [.preview(url, known)])
+      return (.succeeded, [.preview(url, known)])
     }
     switch await environment.previews.preview(url) {
     case .read(let preview):
       await environment.memory.record(preview, for: url, now: environment.now())
-      return (.succeeded(downloaded: 0), [.preview(url, preview)])
+      return (.succeeded, [.preview(url, preview)])
     case .failed:
       return (.failed, [])
     }
@@ -224,8 +198,7 @@ public actor Resolvers {
 
 /// How a job ended.
 enum ResolveJobEnding: Sendable {
-  /// `downloaded`: the bytes of a picture it took from the network.
-  case succeeded(downloaded: Int)
+  case succeeded
   case failed
   /// The same answer again while nothing changes (`ResolveScheduler.Input.refused`).
   case refused
@@ -236,9 +209,5 @@ enum ResolveJobEnding: Sendable {
     case .failed: .finished(job, succeeded: false)
     case .refused: .refused(job)
     }
-  }
-
-  var downloaded: Int {
-    if case .succeeded(let downloaded) = self { downloaded } else { 0 }
   }
 }

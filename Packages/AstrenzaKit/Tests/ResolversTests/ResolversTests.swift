@@ -91,8 +91,8 @@ struct ImageCacheTests {
     }
   }
 
-  /// Avatars and emoji load without a tap in mobile data mode, so their downloads are capped far below a media
-  /// picture's, an emoji's (drawn the size of a glyph) below an avatar's.
+  /// Avatars and emoji become small thumbnails, so their downloads are capped far below a media picture's, an emoji's
+  /// (drawn the size of a glyph) below an avatar's.
   @Test func anAvatarDownloadsAtMostOneMebibyteAndAnEmojiAQuarterOfOne() async throws {
     let large = try png(width: 40, height: 40) + Data(count: 1 << 20)
     let medium = "https://img.example.com/m.png"
@@ -113,8 +113,9 @@ struct ImageCacheTests {
     let html = "https://img.example.com/page.png"
     let downloads = FakeDownloads([Self.avatar: picture, html: Data("<html>".utf8)])
     let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.download($0, $1) }
-    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .ready(downloaded: picture.count))
-    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .ready(downloaded: 0))
+    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .ready)
+    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .ready)
+    #expect(downloads.asked == [Self.avatar])
     #expect(await cache.loadOutcome(html, .avatar) == .refused)
     #expect(await cache.loadOutcome("https://img.example.com/missing.png", .avatar) == .failed)
     #expect(await cache.loadOutcome("http://img.example.com/a.png", .avatar) == .refused)
@@ -128,6 +129,24 @@ struct ImageCacheTests {
     #expect(await first.load(Self.avatar, .avatar))
     let second = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.fetch($0, $1) }
     #expect(await second.load(Self.avatar, .media))
+    #expect(downloads.asked == [Self.avatar])
+  }
+
+  /// A load that may not download (mobile data mode before a tap) still serves memory and the disk.
+  @Test func aLoadThatMayNotDownloadServesMemoryAndTheDiskOnly() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let missing = "https://img.example.com/missing.png"
+    let downloads = FakeDownloads([
+      Self.avatar: try png(width: 40, height: 40), missing: try png(width: 40, height: 40),
+    ])
+    let first = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.download($0, $1) }
+    #expect(await first.load(Self.avatar, .avatar))
+    #expect(await first.loadOutcome(Self.avatar, .avatar, mayDownload: false) == .ready)
+    let second = ImageCache(pixelSizes: Self.sizes, directory: directory) { downloads.download($0, $1) }
+    #expect(await second.loadOutcome(Self.avatar, .emoji, mayDownload: false) == .ready)
+    #expect(await second.loadOutcome(missing, .emoji, mayDownload: false) == .notCached)
+    #expect(second.image(missing, .emoji) == nil)
     #expect(downloads.asked == [Self.avatar])
   }
 
@@ -255,12 +274,13 @@ struct ResolversShellTests {
   static func environment(
     nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
     previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
+    directory: URL? = nil,
     lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] },
     now: @escaping @Sendable () -> Instant = { .seconds(1000) }
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: lookUp, nip05: nip05,
-      images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.download($0, $1) },
+      images: ImageCache(pixelSizes: [.avatar: 20], directory: directory) { downloads.download($0, $1) },
       previews: previews, memory: memory, now: now)
   }
 
@@ -331,55 +351,6 @@ struct ResolversShellTests {
     await resolvers.jobsEnded()
     #expect(asked.withLock { $0 } == [[Self.author]])
     #expect(await resolvers.scheduler.profileBatches.isEmpty)
-  }
-
-  /// A download refused for its size would be refused again: later windows do not ask for it, even past the wait after
-  /// a failure, until mobile data mode changes.
-  @Test func aRefusedDownloadIsNotAskedAgainUntilTheModeChanges() async throws {
-    let emoji = "https://img.example.com/e.png"
-    let downloads = FakeDownloads([emoji: try png(width: 40, height: 40) + Data(count: 300 << 10)])
-    let clock = Mutex(Instant.seconds(1000))
-    let resolvers = Resolvers(
-      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, now: { clock.withLock { $0 } }))
-    let window = ResolveScheduler.Input.window(visible: [.image(emoji, .emoji)], ahead: [])
-    await resolvers.send(window)
-    await resolvers.jobsEnded()
-    #expect(await resolvers.scheduler.refused == [.image(emoji, .emoji)])
-    clock.withLock { $0 = .seconds(1000 + 600) }
-    await resolvers.send(window)
-    await resolvers.jobsEnded()
-    #expect(downloads.asked == [emoji])
-    await resolvers.send(.mobileData(true))
-    await resolvers.send(window)
-    await resolvers.jobsEnded()
-    #expect(downloads.asked == [emoji, emoji])
-  }
-
-  /// In mobile data mode a timeline downloads avatars and emoji up to its budget; past it they are refused without a
-  /// download until the mode changes, while a tapped media picture, which the budget does not cover, still loads.
-  @Test func pastTheMobileDataBudgetAvatarsAndEmojiWaitForTheModeToChange() async throws {
-    let first = "https://img.example.com/1.png"
-    let second = "https://img.example.com/2.png"
-    let media = "https://img.example.com/m.png"
-    let picture = try png(width: 40, height: 40)
-    let downloads = FakeDownloads([first: picture, second: picture, media: picture])
-    let resolvers = Resolvers(
-      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads),
-      mobileDataPictureBudget: picture.count)
-    await resolvers.send(.mobileData(true))
-    await resolvers.send(.window(visible: [.image(first, .avatar)], ahead: []))
-    await resolvers.jobsEnded()
-    #expect(await resolvers.mobileDataDownloaded == picture.count)
-    await resolvers.send(.window(visible: [.image(second, .emoji), .image(media, .media)], ahead: []))
-    await resolvers.send(.tapped(.image(media, .media)))
-    await resolvers.jobsEnded()
-    #expect(downloads.asked == [first, media])
-    #expect(await resolvers.scheduler.refused == [.image(second, .emoji)])
-    await resolvers.send(.mobileData(false))
-    await resolvers.send(.window(visible: [.image(second, .emoji)], ahead: []))
-    await resolvers.jobsEnded()
-    #expect(downloads.asked == [first, media, second])
-    #expect(await resolvers.mobileDataDownloaded == picture.count)
   }
 
   @Test func nothingIsSentAfterStop() async throws {

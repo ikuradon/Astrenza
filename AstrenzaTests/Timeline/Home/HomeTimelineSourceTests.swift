@@ -278,6 +278,31 @@ struct HomeTimelineSourceTests {
   }
 }
 
+extension HomeTimelineSourceTests {
+  /// A job that ended refused (a picture the cache does not hold in mobile data mode) leaves the resolvers' window; a
+  /// change of the mode sends the window again, so the rows on screen load without waiting for a scroll.
+  @Test func aChangeOfMobileDataModeSendsTheWindowAgain() {
+    let post = Fix.event(alice, 100)
+    let (source, recorder) = makeSource([post])
+    let hold = FakeHold()
+    hold.window = TimelineResolveWindow(visible: ids([post]), ahead: [])
+    source.growthHold = hold
+    source.setMobileData(true)
+    let feed = RecordingResolverFeed()
+    source.resolverFeed = feed
+    recorder.tick(source)
+    recorder.tick(source)
+    let window = ResolveScheduler.Input.window(visible: [.profile(alice)], ahead: [])
+    #expect(feed.inputs == [.mobileData(true), window])
+    source.setMobileData(true)
+    recorder.tick(source)
+    #expect(feed.inputs == [.mobileData(true), window, .mobileData(true)], "the mode did not change")
+    source.setMobileData(false)
+    recorder.tick(source)
+    #expect(feed.inputs == [.mobileData(true), window, .mobileData(true), .mobileData(false), window])
+  }
+}
+
 /// Records what the source tells the resolvers.
 @MainActor
 private final class RecordingResolverFeed: HomeResolverFeed {

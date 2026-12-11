@@ -39,10 +39,12 @@ extension HomeTimelineSource {
     if !update.isEmpty { pending.append(update) }
   }
 
-  /// Mobile data mode changed (R7): the resolvers hold media and previews back, and the rows offer their loads. Kept
-  /// for a feed attached later, which hears it before the first window: a window the resolvers took for one off mobile
-  /// data would start media and previews on it.
+  /// Mobile data mode changed (R7): the resolvers hold media and previews back, take avatars and emoji from the cache
+  /// only, and the rows offer their loads. Kept for a feed attached later, which hears it before the first window: a
+  /// window the resolvers took for one off mobile data would start media and previews on it. The window goes again at
+  /// the next rest: the jobs that ended refused left the resolvers' window, and the change lets them start.
   func setMobileData(_ on: Bool) {
+    if on != resolverState.mobileData { resolverState.stale = true }
     resolverState.mobileData = on
     resolverFeed?.send(.mobileData(on))
   }

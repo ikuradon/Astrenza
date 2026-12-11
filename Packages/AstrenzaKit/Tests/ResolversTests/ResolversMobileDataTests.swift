@@ -1,0 +1,82 @@
+import AstrenzaCore
+import Foundation
+import ResolverCore
+import Synchronization
+import Testing
+
+@testable import Resolvers
+
+/// Mobile data mode (R7) and refusals in the resolver shell.
+extension ResolversShellTests {
+  /// A download refused for its size would be refused again: later windows do not ask for it, even past the wait after
+  /// a failure, until mobile data mode changes.
+  @Test func aRefusedDownloadIsNotAskedAgainUntilTheModeChanges() async throws {
+    let emoji = "https://img.example.com/e.png"
+    let downloads = FakeDownloads([emoji: try png(width: 40, height: 40) + Data(count: 300 << 10)])
+    let clock = Mutex(Instant.seconds(1000))
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, now: { clock.withLock { $0 } }))
+    let window = ResolveScheduler.Input.window(visible: [.image(emoji, .emoji)], ahead: [])
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(await resolvers.scheduler.refused == [.image(emoji, .emoji)])
+    clock.withLock { $0 = .seconds(1000 + 600) }
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [emoji])
+    // In mobile data mode it is not downloaded anyway (R7); back out of it, it is asked again.
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [emoji])
+    await resolvers.send(.mobileData(false))
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [emoji, emoji])
+  }
+
+  /// R7: in mobile data mode an avatar or an emoji shows what memory or the disk holds, downloads nothing else, and
+  /// downloads after a tap on its box or once the mode ends.
+  @Test func inMobileDataModeAvatarsAndEmojiComeFromTheCacheUntilATap() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let cached = "https://img.example.com/cached.png"
+    let tapped = "https://img.example.com/tapped.png"
+    let later = "https://img.example.com/later.png"
+    let picture = try png(width: 40, height: 40)
+    let earlier = FakeDownloads([cached: picture])
+    #expect(await ImageCache(pixelSizes: [:], directory: directory) { earlier.download($0, $1) }.load(cached, .media))
+    let downloads = FakeDownloads([cached: picture, tapped: picture, later: picture])
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, directory: directory))
+    let stream = await resolvers.results()
+    await resolvers.send(.mobileData(true))
+    let window = ResolveScheduler.Input.window(
+      visible: [.image(cached, .avatar), .image(tapped, .emoji), .image(later, .avatar)], ahead: [])
+    await resolvers.send(window)
+    #expect(await Self.collect(stream, count: 1) == [.image(cached, .avatar)])
+    await resolvers.jobsEnded()
+    #expect(downloads.asked.isEmpty)
+    #expect(await resolvers.scheduler.refused == [.image(tapped, .emoji), .image(later, .avatar)])
+    await resolvers.send(.tapped(.image(tapped, .emoji)))
+    #expect(await Self.collect(stream, count: 1) == [.image(tapped, .emoji)])
+    await resolvers.send(.mobileData(false))
+    await resolvers.send(.window(visible: [.image(later, .avatar)], ahead: []))
+    #expect(await Self.collect(stream, count: 1) == [.image(later, .avatar)])
+    #expect(downloads.asked == [tapped, later])
+  }
+
+  /// Thousands of avatars and emoji the cache does not hold, in mobile data mode: each misses in its own task, so the
+  /// ends reach the scheduler one by one instead of nesting a start in the end before it, and nothing is downloaded.
+  @Test func thousandsOfMissesInMobileDataModeDownloadNothing() async throws {
+    let downloads = FakeDownloads()
+    let resolvers = Resolvers(environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads))
+    let jobs = (0..<2000).map { ResolveJob.image("https://img.example.com/\($0).png", $0 % 2 == 0 ? .avatar : .emoji) }
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(.window(visible: Array(jobs.prefix(100)), ahead: Array(jobs.dropFirst(100))))
+    await resolvers.jobsEnded()
+    #expect(downloads.asked.isEmpty)
+    #expect(await resolvers.scheduler.refused == Set(jobs))
+    #expect(await resolvers.scheduler.running.isEmpty)
+  }
+}

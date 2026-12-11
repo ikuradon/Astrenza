@@ -58,8 +58,8 @@ struct ResolveSchedulerTests {
     #expect(started(scheduler.handle(window, now: now + .minutes(5))) == [image(1)])
   }
 
-  /// A refusal (too large for its use, not a picture, the mobile data budget spent) would come back the same: no window
-  /// and no wait asks again; a change of mobile data mode or a tap does.
+  /// A refusal (too large for its use, not a picture, not in the cache in mobile data mode) would come back the same: no
+  /// window and no wait asks again; a change of mobile data mode or a tap does.
   @Test func aRefusedJobStartsAgainOnlyWhenTheModeChangesOrItIsTapped() {
     var scheduler = ResolveScheduler()
     let window = ResolveScheduler.Input.window(visible: [image(1), image(2, .emoji)], ahead: [])
@@ -73,6 +73,22 @@ struct ResolveSchedulerTests {
     // The window still wants the emoji: the change starts it at once, and the next window brings the avatar back.
     #expect(started(scheduler.handle(.mobileData(true), now: now + .hours(1))) == [image(2, .emoji)])
     #expect(started(scheduler.handle(window, now: now + .hours(1))) == [image(1)])
+  }
+
+  /// R7: avatars and emoji start in mobile data mode, to show what the cache holds, but download only after a tap; out
+  /// of it everything may download.
+  @Test func inMobileDataModeAPictureDownloadsOnlyAfterATap() {
+    var scheduler = ResolveScheduler()
+    #expect(scheduler.mayDownload(image(1)) && scheduler.mayDownload(image(2, .emoji)))
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: [image(1), image(2, .emoji)], ahead: [])
+    #expect(started(scheduler.handle(window, now: now)) == [image(1), image(2, .emoji)])
+    #expect(!scheduler.mayDownload(image(1)) && !scheduler.mayDownload(image(2, .emoji)))
+    _ = scheduler.handle(.refused(image(1)), now: now)
+    #expect(started(scheduler.handle(.tapped(image(1)), now: now)) == [image(1)])
+    #expect(scheduler.mayDownload(image(1)) && !scheduler.mayDownload(image(2, .emoji)))
+    _ = scheduler.handle(.mobileData(false), now: now)
+    #expect(scheduler.mayDownload(image(2, .emoji)))
   }
 
   @Test func mobileDataModeLoadsMediaAndPreviewsOnlyAfterATap() {

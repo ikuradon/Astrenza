@@ -27,19 +27,39 @@ struct HomePostRowContent: View {
   }
 }
 
-/// The author's avatar: the loaded picture cropped into a fixed circle, else a placeholder of the same size.
+/// The author's avatar: the loaded picture cropped into a fixed circle, else a placeholder of the same size. In mobile
+/// data mode, while the avatar or the name's emoji are not loaded, a button inside the circle loads them (R7: the cache
+/// alone serves them before a tap); an overlay, so the circle keeps its size.
 struct HomeAvatar: View {
   let author: PublicKey
   let profile: HomeProfile?
   @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
 
   var body: some View {
-    let picture = profile?.picture.flatMap { ResolverDisplay.shared.image($0, .avatar) }
+    let display = ResolverDisplay.shared
+    let picture = profile?.picture.flatMap { display.image($0, .avatar) }
+    let waiting =
+      display.mobileData
+      ? profile?.waitingForTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable) ?? []
+      : []
     Circle()
       .fill(profile != nil ? TimelineAuthorIdentity.publicKey(author).placeholderColor : Color.gray.opacity(0.25))
       .overlay {
         if let picture {
           Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+        }
+      }
+      .overlay {
+        if !waiting.isEmpty {
+          Button {
+            for job in waiting { display.tap?(job) }
+          } label: {
+            Image(systemName: "arrow.down.circle").font(.footnote).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Load picture")
         }
       }
       .frame(width: size, height: size)
@@ -143,12 +163,33 @@ private struct HomePostBody: View {
 
   @ViewBuilder private var content: some View {
     if !post.text.isEmpty {
+      let display = ResolverDisplay.shared
+      let waiting =
+        display.mobileData
+        ? HomeEmojiText.waitingForTap(
+          post.text, emoji: post.emoji, ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable
+        )
+        : []
       HomeRichText.text(HomeEmojiText.runs(post.text, emoji: post.emoji), style: .body, size: dynamicTypeSize) {
-        ResolverDisplay.shared.image($0, .emoji)
+        display.image($0, .emoji)
       }
       .font(.body)
       .lineLimit(TimelineLayoutPolicy.postLineLimit)
       .fixedSize(horizontal: false, vertical: true)
+      .overlay {
+        // In mobile data mode a tap on the text loads the emoji its placeholders stand for (R7). A clear button over
+        // the measured text: the emoji are glyphs inside one `Text`, which has no per-glyph button, and a visible one
+        // beside the text would need room the row does not reserve.
+        if !waiting.isEmpty {
+          Button {
+            for job in waiting { display.tap?(job) }
+          } label: {
+            Color.clear.contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Load emoji")
+        }
+      }
     }
     if case .media(let media) = post.body {
       HomeMediaBox(media: media)

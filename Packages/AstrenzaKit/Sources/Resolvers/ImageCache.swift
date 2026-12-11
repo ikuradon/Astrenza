@@ -37,13 +37,15 @@ public final class ImageCache: Sendable {
 
   /// How a load ended.
   public enum Outcome: Hashable, Sendable {
-    /// The thumbnail is in memory; `downloaded`: the bytes it took from the network (none from memory or disk).
-    case ready(downloaded: Int)
+    /// The thumbnail is in memory.
+    case ready
     /// Not now: it may load later.
     case failed
     /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)`, or bytes that are not a
     /// picture.
     case refused
+    /// Neither memory nor the disk holds it, and the load was not to download it.
+    case notCached
   }
 
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
@@ -89,9 +91,9 @@ public final class ImageCache: Sendable {
     }
   }
 
-  /// The largest download for a picture of `use`. An avatar and a custom emoji load in mobile data mode too, without a
-  /// tap, and become small thumbnails, so an avatar gets 1 MiB and an emoji, drawn the size of a glyph, 256 KiB; a media
-  /// or link preview picture, which waits for a tap there, gets the image loader's 8 MiB.
+  /// The largest download for a picture of `use`. An avatar and a custom emoji become small thumbnails, so an avatar
+  /// gets 1 MiB and an emoji, drawn the size of a glyph, 256 KiB; a media or link preview picture gets the image
+  /// loader's 8 MiB.
   public static func maximumDownload(_ use: ImageUse) -> Int {
     switch use {
     case .avatar: 1 << 20
@@ -111,16 +113,18 @@ public final class ImageCache: Sendable {
     if case .ready = await loadOutcome(url, use) { true } else { false }
   }
 
-  /// As `load(_:_:)`, saying how it ended.
-  public func loadOutcome(_ url: String, _ use: ImageUse) async -> Outcome {
+  /// As `load(_:_:)`, saying how it ended. `mayDownload` false: from memory or the disk only (mobile data mode before a
+  /// tap, R7).
+  public func loadOutcome(_ url: String, _ use: ImageUse, mayDownload: Bool = true) async -> Outcome {
     let key = Key(url: url, use: use)
-    if memory.withLock({ $0.value(for: key) }) != nil { return .ready(downloaded: 0) }
+    if memory.withLock({ $0.value(for: key) }) != nil { return .ready }
     guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return .refused }
     let size = pixelSizes[use] ?? 256
     if let data = await disk?.data(for: url), let image = Self.decode(data, use, side: size) {
       keep(image, key)
-      return .ready(downloaded: 0)
+      return .ready
     }
+    guard mayDownload else { return .notCached }
     switch await fetch(loadable, Self.maximumDownload(use)) {
     case .failed: return .failed
     case .tooLarge: return .refused
@@ -128,7 +132,7 @@ public final class ImageCache: Sendable {
       guard let image = Self.decode(data, use, side: size) else { return .refused }
       await disk?.store(data, for: url)
       keep(image, key)
-      return .ready(downloaded: data.count)
+      return .ready
     }
   }
 
