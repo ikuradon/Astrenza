@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Sync
+import SyncCore
 
 /// The settings screen: a draft of the account's sync settings, its problems as the user edits it, and saving it.
 @MainActor @Observable
@@ -8,6 +9,8 @@ final class SettingsModel {
   var draft: SyncSettings
   /// The relay being typed into the bootstrap list.
   var newRelay = ""
+  /// Why the relay last typed was not added, as the settings word it; cleared once the list changes.
+  private(set) var relayRefusal: String?
   private(set) var saveError: String?
   @ObservationIgnored let session: AccountSession
 
@@ -16,28 +19,61 @@ final class SettingsModel {
     draft = session.settings
   }
 
+  /// The defaults the screen shows beside the budgets (S1, R7).
+  static let defaults = SyncSettings()
+
   /// What keeps the draft from being saved, as the settings word it.
   var problems: [String] { draft.problems.map(\.description) }
   var hasChanges: Bool { draft != session.settings }
   var canSave: Bool { hasChanges && draft.problems.isEmpty }
+  /// At least one bootstrap relay stays: the last one cannot be removed.
+  var canRemoveRelays: Bool { draft.bootstrapRelays.count > 1 }
 
+  /// Adds the typed relay when the save's own rule takes it. A relay the rule refuses (not a usable relay, listed
+  /// already, or one past the limit) is not added and stays in the field, with the reason. A problem of the whole list
+  /// (only index relays, none outside Japan) does not refuse an entry: the list may still be on its way there, and the
+  /// problems below the list say it.
   func addRelay() {
     let relay = newRelay.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !relay.isEmpty else { return }
-    draft.bootstrapRelays.append(relay)
+    var candidate = draft
+    candidate.bootstrapRelays.append(relay)
+    // Counted, not compared as a set: the same unusable entry typed twice is a second problem.
+    var before = draft.problems
+    let introduced = candidate.problems.filter { problem in
+      guard let index = before.firstIndex(of: problem) else { return true }
+      before.remove(at: index)
+      return false
+    }
+    if let refusal = introduced.lazy.compactMap(Self.refusal).first {
+      relayRefusal = refusal
+      return
+    }
+    draft = candidate
     newRelay = ""
+    relayRefusal = nil
   }
 
-  func removeRelays(at offsets: IndexSet) {
-    draft.bootstrapRelays.remove(atOffsets: offsets)
+  func removeRelay(at index: Int) {
+    guard canRemoveRelays, draft.bootstrapRelays.indices.contains(index) else { return }
+    draft.bootstrapRelays.remove(at: index)
+    relayRefusal = nil
   }
 
   func restoreDefaultRelays() {
-    draft.bootstrapRelays = SyncSettings().bootstrapRelays
+    draft.bootstrapRelays = Self.defaults.bootstrapRelays
+    relayRefusal = nil
+  }
+
+  /// An index relay answers lookups only and is never read from (R10).
+  static func isIndexRelay(_ text: String) -> Bool {
+    RouteDiscovery.usableRelay(text).map(BootstrapRelays.isIndex) ?? false
   }
 
   func revert() {
     draft = session.settings
+    newRelay = ""
+    relayRefusal = nil
     saveError = nil
   }
 
@@ -48,6 +84,18 @@ final class SettingsModel {
       saveError = nil
     } catch {
       saveError = "The settings could not be saved."
+    }
+  }
+
+  /// Why an entry is refused, for the problems that refuse one.
+  private static func refusal(_ problem: SyncSettings.Problem) -> String? {
+    switch problem {
+    case .unusableRelay(let text):
+      "Not added: \(text) is not a usable relay. A relay address starts with wss:// or ws:// and names a public host; "
+        + "IP addresses and local names are refused."
+    case .duplicateRelay(let text): "Not added: \(text) is in the list already."
+    case .tooManyBootstrapRelays: "Not added: the list holds at most \(SyncSettings.maximumBootstrapRelays) relays."
+    default: nil
     }
   }
 }

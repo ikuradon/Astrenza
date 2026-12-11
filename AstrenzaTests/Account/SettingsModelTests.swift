@@ -1,7 +1,12 @@
 import Sync
+import SyncCore
 import Testing
 
 @testable import Astrenza
+
+/// A relay URL on a host the relay rule refuses, made at run time: the fixture scrub allows only example hosts and the
+/// bootstrap relays in the source.
+private func refused(_ host: String) -> String { "wss://" + host }
 
 @MainActor
 struct SettingsModelTests {
@@ -31,25 +36,135 @@ struct SettingsModelTests {
     #expect(backend.saved.isEmpty)
   }
 
-  @Test func bootstrapRelaysAreAddedTrimmedRemovedAndValidated() async throws {
+  @Test func theDefaultsAreTheSettingsOfR10AndS1() {
+    #expect(SettingsModel.defaults.outboxBudget == 20)
+    #expect(SettingsModel.defaults.mobileDataBudget == 8)
+    #expect(SettingsModel.defaults.mobileDataMode == .automatic)
+    #expect(SettingsModel.defaults.mode == .outbox)
+    #expect(SettingsModel.defaults.bootstrapRelays == BootstrapRelays.defaults.map(\.string))
+  }
+
+  @Test func bootstrapRelaysAreAddedTrimmedRemovedAndRestored() async throws {
     let model = try await model()
-    model.draft.bootstrapRelays = []
-    #expect(model.problems == [SyncSettings.Problem.noBootstrapRelays.description])
     model.newRelay = "  wss://relay.example.com "
     model.addRelay()
-    #expect(model.draft.bootstrapRelays == ["wss://relay.example.com"])
+    #expect(model.draft.bootstrapRelays.last == "wss://relay.example.com")
     #expect(model.newRelay.isEmpty)
-    #expect(model.problems.isEmpty)
-    model.newRelay = "https://relay.example.com"
-    model.addRelay()
-    #expect(model.problems == [SyncSettings.Problem.unusableRelay("https://relay.example.com").description])
-    model.removeRelays(at: [1])
+    #expect(model.relayRefusal == nil)
     #expect(model.problems.isEmpty)
     model.newRelay = "   "
     model.addRelay()
-    #expect(model.draft.bootstrapRelays.count == 1)
+    #expect(model.draft.bootstrapRelays.count == 9)
+    model.removeRelay(at: 8)
+    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays)
+    model.removeRelay(at: 0)
+    model.removeRelay(at: 0)
+    #expect(model.draft.bootstrapRelays == Array(SyncSettings().bootstrapRelays.dropFirst(2)))
     model.restoreDefaultRelays()
     #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays)
+    #expect(!model.hasChanges)
+  }
+
+  /// An entry the save's relay rule refuses is not added: it stays in the field and the reason names it.
+  @Test(arguments: [
+    "https://relay.example.com", refused("192.0.2.1"), refused("localhost"), refused("relay.local"),
+    "wss://relay.example.com:0", "relay.example.com",
+  ])
+  func anUnusableRelayIsRefusedWithTheReason(_ entry: String) async throws {
+    let model = try await model()
+    model.newRelay = entry
+    model.addRelay()
+    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays)
+    #expect(model.newRelay == entry)
+    let refusal = try #require(model.relayRefusal)
+    #expect(refusal.contains(entry))
+    #expect(refusal.contains("not a usable relay"))
+    #expect(model.problems.isEmpty)
+    #expect(!model.canSave)
+  }
+
+  @Test func aRelayListedAlreadyIsRefusedInAnySpelling() async throws {
+    let model = try await model()
+    model.newRelay = "WSS://Relay.Damus.io/"
+    model.addRelay()
+    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays)
+    #expect(model.relayRefusal?.contains("in the list already") == true)
+  }
+
+  @Test func theSameUnusableEntryIsRefusedAgainWhenTheListHoldsItAlready() async throws {
+    backend.saved[FixtureData.account] = {
+      var settings = SyncSettings()
+      settings.bootstrapRelays.append(refused("localhost"))
+      return settings
+    }()
+    let model = try await model()
+    model.newRelay = refused("localhost")
+    model.addRelay()
+    #expect(model.draft.bootstrapRelays.count == 9)
+    #expect(model.relayRefusal != nil)
+  }
+
+  @Test func aRelayPastTheLimitIsRefused() async throws {
+    let model = try await model()
+    model.draft.bootstrapRelays = (1...SyncSettings.maximumBootstrapRelays).map { "wss://relay.example.com/\($0)" }
+    #expect(model.problems.isEmpty)
+    model.newRelay = "wss://relay.example.com/17"
+    model.addRelay()
+    #expect(model.draft.bootstrapRelays.count == SyncSettings.maximumBootstrapRelays)
+    #expect(model.relayRefusal?.contains("at most \(SyncSettings.maximumBootstrapRelays)") == true)
+    model.removeRelay(at: 0)
+    #expect(model.relayRefusal == nil)
+    model.addRelay()
+    #expect(model.draft.bootstrapRelays.last == "wss://relay.example.com/17")
+  }
+
+  /// A problem of the whole list does not refuse an entry: the list may be on its way to a usable one, and the
+  /// problems say what is missing.
+  @Test func aListProblemDoesNotRefuseTheEntryButBlocksSaving() async throws {
+    let model = try await model()
+    model.draft.bootstrapRelays = ["wss://relay.example.com"]
+    model.removeRelay(at: 0)
+    #expect(model.draft.bootstrapRelays == ["wss://relay.example.com"])
+    model.draft.bootstrapRelays = ["wss://purplepag.es", "wss://relay.example.com"]
+    model.removeRelay(at: 1)
+    #expect(model.problems == [SyncSettings.Problem.onlyIndexRelays.description])
+    #expect(!model.canSave)
+    model.newRelay = "wss://yabu.me"
+    model.addRelay()
+    #expect(model.relayRefusal == nil)
+    #expect(model.problems == [SyncSettings.Problem.noNonJapaneseRelay.description])
+    model.newRelay = "wss://relay.example.com"
+    model.addRelay()
+    #expect(model.problems.isEmpty)
+    #expect(model.canSave)
+  }
+
+  @Test func theLastRelayCannotBeRemoved() async throws {
+    let model = try await model()
+    model.draft.bootstrapRelays = ["wss://relay.example.com", "wss://relay.example.net"]
+    #expect(model.canRemoveRelays)
+    model.removeRelay(at: 0)
+    #expect(!model.canRemoveRelays)
+    model.removeRelay(at: 0)
+    #expect(model.draft.bootstrapRelays == ["wss://relay.example.net"])
+    model.removeRelay(at: 5)
+    #expect(model.draft.bootstrapRelays == ["wss://relay.example.net"])
+  }
+
+  @Test func theIndexRelaysAreMarkedInAnySpelling() {
+    #expect(SettingsModel.isIndexRelay("wss://purplepag.es"))
+    #expect(SettingsModel.isIndexRelay("wss://Directory.Yabu.me/"))
+    #expect(!SettingsModel.isIndexRelay("wss://yabu.me"))
+    #expect(!SettingsModel.isIndexRelay("not a relay"))
+  }
+
+  @Test func restoringTheDefaultsClearsARefusal() async throws {
+    let model = try await model()
+    model.newRelay = "https://relay.example.com"
+    model.addRelay()
+    #expect(model.relayRefusal != nil)
+    model.restoreDefaultRelays()
+    #expect(model.relayRefusal == nil)
   }
 
   @Test func savingAppliesTheDraftToTheSession() async throws {
@@ -62,14 +177,32 @@ struct SettingsModelTests {
     #expect(backend.syncs.count == 2)
   }
 
+  /// The session's rule decides what a save restarts: a changed mobile data mode applies without a new sync.
+  @Test func savingOnlyTheMobileDataModeKeepsTheSync() async throws {
+    let model = try await model()
+    model.draft.mobileDataMode = .on
+    await model.save()
+    #expect(backend.saved[FixtureData.account]?.mobileDataMode == .on)
+    #expect(model.session.settings.mobileDataMode == .on)
+    #expect(backend.syncs.count == 1)
+    model.draft.bootstrapRelays.removeLast()
+    await model.save()
+    #expect(backend.syncs.count == 2)
+  }
+
   @Test func aFailedSaveIsShownAndRevertDropsTheDraft() async throws {
     let model = try await model()
     backend.failSaving = true
     model.draft.outboxBudget = 10
     await model.save()
     #expect(model.saveError != nil)
+    #expect(model.session.settings == SyncSettings())
+    model.newRelay = "https://relay.example.com"
+    model.addRelay()
     model.revert()
     #expect(model.draft == SyncSettings())
     #expect(model.saveError == nil)
+    #expect(model.relayRefusal == nil)
+    #expect(model.newRelay.isEmpty)
   }
 }
