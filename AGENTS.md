@@ -137,35 +137,45 @@ The owner's requirement, verbatim:
 
 Every change that moves rows goes through the container's batches. The rules (details in 0001 and 0002):
 
-- **Reserve the size up front.** A row's size is fixed from its first frame (`TimelineLayoutPolicy`); a resolve
-  changes text, never height, and a loaded image never resizes its box. A row that grows after it is shown moves the
-  reader's post.
+- **Reserve the size up front.** A row's size is fixed from its first frame (`TimelineLayoutPolicy`): a resolve
+  changes content, never height, and a loaded image never resizes its box. Text cannot rewrap either: inline mentions
+  are fixed-size images, because equal-width text still broke lines differently. Only a Dynamic Type or width change
+  and a user-started expand may change a shown row's height, each as a declared, compensated change.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
   offset compensation in the same layout update, because a correction one frame later is a visible jump.
-- **The anchor is R6, from the shared picker.** A home-grown "first visible row" rule lets a post taller than the
-  screen move when a sliver of the next row shows.
-- **R11: nothing on screen moves without a user action.** An insert or removal whose position is on screen waits until
-  it is off screen, a pull to refresh or a tap on the indicator.
-- **Hold during momentum.** Every change that moves rows (except an older page appended below the last row) waits
-  while the list decelerates and applies, compensated, in one batch when it stops or a touch begins. The decision is
-  latched per momentum: deciding per frame releases held growth mid-fling, which stutters.
+- **The anchor is R6; use `AnchorPicker.topAnchor`, never a local rule.** The row at the top edge stays the anchor
+  while more than half of it is visible (of its own height or of the screen's), else the next visible row. "First
+  row that starts on screen" moves a tall post when a sliver of the next row shows; "first visible row" moves the
+  post being read when a row scrolled almost past grows. After a restore the restored row, not the R6 pick, is kept
+  until the first touch or scroll (`compensationReference()`).
+- **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
+  position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator. A post newer than
+  every shown post is a top insert: it applies at once above the anchor, compensated, even at the very top.
+- **Hold during momentum.** While the list decelerates, height changes, top inserts, gap loads and R11 changes wait,
+  then apply, compensated, in one batch when it stops or a touch begins (an R11 change still on screen keeps
+  waiting). Not held: an older page appended below the last row, and a row's first measurement just before it
+  scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
+  momentum: deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top; with none below,
   the nearest one above. Keeping the survivor at its own position can push it off screen.
+- **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
+  stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
 - **Restore before reporting the reading position.** Apply the saved position before the first presented frame and
   before the list reports a position; a report from the unrestored list overwrites the saved one. A gap row or a post
-  whose deletion waits is not savable: save the nearest post below it (else above) with its offset read from the
-  layout at that moment.
+  whose deletion waits is not savable: save the nearest post below it (else above) at its current layout offset.
 - **Keep UIKit's content size in step after a full height reset.** UIKit keeps the old `contentSize` until its next
-  layout pass and clamps the offset into it, so a commit reports the difference between the layout's height and
+  layout pass and clamps the offset into it, so a commit reports the layout's height minus
   `collectionView.contentSize`, not only the pending change.
 - **Invalidate every index the layout handed out,** not only those near the visible bounds: UIKit keeps cached
   attributes of far items and draws them at stale positions after a scroll back.
 - **No undeclared height change.** A batch that updates a row without declaring a height change marks it stale for a
-  compensated re-measure; the height cache stays pixel-exact, since float noise of a fraction of a point becomes a
-  one-pixel change outside any batch.
+  compensated re-measure; the height cache stays pixel-exact, since float noise becomes a one-pixel change outside
+  any batch.
 - **Key caches of drawn content by what they draw,** not by an identity that can draw differently.
-- **No gesture recognizers inside rows** (`.textSelection`, a nested `ScrollView`, `VideoPlayer`, `UITextView`): they
-  can hold the list's pan back. A source scan test fails on them.
+- **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
+  `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
+  other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
+  UIKit pan; `scripts/tests/test_gesture_sources.py` fails on them.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 
