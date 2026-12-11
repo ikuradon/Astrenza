@@ -41,6 +41,15 @@ struct HomeEmojiTextTests {
     #expect(HomeEmojiText.runs("", emoji: ["blob": blob]).isEmpty)
   }
 
+  @Test func aTextDrawsAtMostTheLimitOfEmojiAndKeepsTheRestAsText() {
+    let text = String(repeating: ":a: ", count: 3_000)
+    let runs = HomeEmojiText.runs(text, emoji: ["a": blob])
+    let drawn = runs.filter { if case .emoji = $0 { true } else { false } }
+    #expect(drawn.count == HomeEmojiText.maximumDrawn)
+    #expect(runs.count == 2 * HomeEmojiText.maximumDrawn)
+    #expect(runs.last == .text(" " + String(repeating: ":a: ", count: 3_000 - HomeEmojiText.maximumDrawn)))
+  }
+
   @Test func usedListsEachEmojiOnceInOrder() {
     let used = HomeEmojiText.used(in: ":b: :a: :b:", emoji: ["a": "https://example.com/a", "b": blob])
     #expect(used.map(\.shortcode) == ["b", "a"])

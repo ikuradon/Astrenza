@@ -643,7 +643,11 @@ the row reserved; a resolve changes content, never a height.
   is announced, so a row draws it in the frame it is resolved.
 - **Custom emoji (NIP-30).** A shortcode with an `emoji` tag, in a name or a note, is drawn as one inline image of a
   fixed square (the style's line height), with a placeholder until its picture loads. One glyph of one size in both
-  states keeps line breaks the same (the reason inline mentions are images). A shortcode without a tag stays text.
+  states keeps line breaks the same (the reason inline mentions are images). A shortcode without a tag stays text, and
+  so does every shortcode past the first 50 of a text: a row draws its text as one paragraph of runs, and an author
+  can repeat a shortcode thousands of times. The runs are joined as a balanced tree, since joining them one after the
+  other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
+  the main thread's stack).
 - **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page
   is read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`) and

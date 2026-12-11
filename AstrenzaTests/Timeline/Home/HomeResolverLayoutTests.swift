@@ -142,6 +142,31 @@ struct HomeResolverLayoutTests {
     }
   }
 
+  /// A note and a display name that repeat one emoji thousands of times are measured like any other row, and their
+  /// pictures change nothing: the row draws the first `HomeEmojiText.maximumDrawn` as pictures and the rest as text.
+  @Test func aNoteAndANameWithThousandsOfEmojiAreMeasured() throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    display.images = nil
+    display.mobileData = false
+    let emoji: [NostrKit.Tag] = [["emoji", "blob", Self.blob]]
+    let many = String(repeating: ":blob: ", count: 5_000)
+    let name = HomeFixtures.event(
+      Self.author, 50, kind: 0, tags: emoji, content: #"{"display_name":"\#(many)"}"#)
+    let event = HomeFixtures.event(Self.author, 100, tags: emoji, content: many)
+    var home = HomeMaterializer(authors: [Self.author])
+    _ = home.start([event], context: [name], cut: false)
+    let post = try #require(home.post(event.id))
+    #expect(post.profile?.name?.count == many.count)
+    let before = Self.height(post, width: 402, size: .large)
+    #expect(before > 0)
+    display.images = Self.display()
+    _ = home.apply([.image(Self.blob, .emoji)])
+    let resolved = try #require(home.post(event.id))
+    #expect(Self.height(resolved, width: 402, size: .large) == before)
+  }
+
   /// Mobile data mode before anything loaded: the boxes offer their loads inside the same sizes.
   @Test(arguments: sizes, widths)
   func theLoadButtonsOfMobileDataModeKeepTheRowsHeight(size: DynamicTypeSize, width: CGFloat) throws {
