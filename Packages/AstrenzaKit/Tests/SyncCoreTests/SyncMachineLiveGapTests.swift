@@ -200,4 +200,34 @@ struct SyncMachineLiveGapTests {
     Self.answerAll(&driver)
     #expect(driver.machine.ranges.isEmpty)
   }
+
+  /// The foreground's connection returns 5 s late and the resume's page ends cut off (the connection went away, or the
+  /// relay went silent): what the resume did not record is not paged above it, so the next resume starts at the old
+  /// coverage.
+  @Test(arguments: [.interrupted, .timedOut] as [ChunkEnd])
+  func aResumeCutOffByTheConnectionStartsAgainAtTheOldCoverage(end: ChunkEnd) throws {
+    var driver = SyncDriver()
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 3)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    let covered = try #require(Self.coveredUpper(driver))
+    driver.autoAnswer = false
+    driver.unix += 600
+    driver.send(.background)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.background)))
+    driver.send(.foreground)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.connecting)))
+    driver.unix += 5
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    let page = try #require(driver.pending.keys.min(by: { $0.description < $1.description }))
+    driver.answer(page, ends: [end])
+    #expect(!driver.machine.ranges.values.contains { $0.purpose == .resume && $0.since == covered + 1 })
+    Self.answerAll(&driver)
+    #expect(Self.coveredUpper(driver) == covered, "nothing above the old coverage was recorded")
+    driver.send(.background)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.background)))
+    driver.unix += 60
+    driver.send(.foreground)
+    #expect(Self.resumeStart(driver) == covered + 1, "the next resume starts at the old coverage")
+  }
 }
