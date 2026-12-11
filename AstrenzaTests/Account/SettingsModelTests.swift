@@ -8,14 +8,22 @@ import Testing
 /// bootstrap relays in the source.
 private func refused(_ host: String) -> String { "wss://" + host }
 
+/// What the model spoke to VoiceOver.
+@MainActor
+final class Announcements {
+  var texts: [String] = []
+}
+
 @MainActor
 struct SettingsModelTests {
   let backend = FakeBackend()
 
+  let announced = Announcements()
+
   func model() async throws -> SettingsModel {
     let session = try AccountSession(account: FixtureData.account, backend: backend)
     await session.start()
-    return SettingsModel(session: session)
+    return SettingsModel(session: session) { [announced] in announced.texts.append($0) }
   }
 
   @Test func theDraftStartsAsTheSavedSettingsAndNeedsAChangeToSave() async throws {
@@ -29,9 +37,11 @@ struct SettingsModelTests {
 
   @Test func problemsShowAsTheDraftIsEditedAndBlockSaving() async throws {
     let model = try await model()
+    #expect(model.saveHint == nil)
     model.draft.mobileDataBudget = model.draft.outboxBudget + 1
     #expect(model.problems == [SyncSettings.Problem.budgetsOutOfOrder.description])
     #expect(!model.canSave)
+    #expect(model.saveHint == "Cannot save yet: \(SyncSettings.Problem.budgetsOutOfOrder.description).")
     await model.save()
     #expect(backend.saved.isEmpty)
   }
@@ -48,6 +58,7 @@ struct SettingsModelTests {
     let model = try await model()
     model.newRelay = "  wss://relay.example.com "
     model.addRelay()
+    #expect(announced.texts.isEmpty)
     #expect(model.draft.bootstrapRelays.last == "wss://relay.example.com")
     #expect(model.newRelay.isEmpty)
     #expect(model.relayRefusal == nil)
@@ -77,6 +88,7 @@ struct SettingsModelTests {
     #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays)
     #expect(model.newRelay == entry)
     let refusal = try #require(model.relayRefusal)
+    #expect(announced.texts == [refusal])
     #expect(refusal.contains(entry))
     #expect(refusal.contains("not a usable relay"))
     #expect(model.problems.isEmpty)

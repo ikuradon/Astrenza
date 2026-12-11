@@ -34,6 +34,7 @@ struct SettingsView: View {
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { await model.save() } }
           .disabled(!model.canSave)
+          .accessibilityHint(model.saveHint ?? "")
           .accessibilityIdentifier("settings.save")
       }
       ToolbarItem(placement: .cancellationAction) {

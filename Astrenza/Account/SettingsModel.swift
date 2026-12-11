@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 import Sync
@@ -13,9 +14,15 @@ final class SettingsModel {
   private(set) var relayRefusal: String?
   private(set) var saveError: String?
   @ObservationIgnored let session: AccountSession
+  /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
+  @ObservationIgnored private let announce: @MainActor (String) -> Void
 
-  init(session: AccountSession) {
+  init(
+    session: AccountSession,
+    announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+  ) {
     self.session = session
+    self.announce = announce
     draft = session.settings
   }
 
@@ -26,6 +33,11 @@ final class SettingsModel {
   var problems: [String] { draft.problems.map(\.description) }
   var hasChanges: Bool { draft != session.settings }
   var canSave: Bool { hasChanges && draft.problems.isEmpty }
+  /// Why Save is off although the draft changed, for VoiceOver at the Save button (the problems are listed at the end
+  /// of the form).
+  var saveHint: String? {
+    hasChanges && !problems.isEmpty ? "Cannot save yet: " + problems.joined(separator: "; ") + "." : nil
+  }
   /// At least one bootstrap relay stays: the last one cannot be removed.
   var canRemoveRelays: Bool { draft.bootstrapRelays.count > 1 }
 
@@ -47,6 +59,7 @@ final class SettingsModel {
     }
     if let refusal = introduced.lazy.compactMap(Self.refusal).first {
       relayRefusal = refusal
+      announce(refusal)
       return
     }
     draft = candidate
