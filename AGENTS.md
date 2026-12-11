@@ -202,7 +202,8 @@ The testing rule, verbatim:
   harness, probe and home replay names, and fails closed when it cannot inspect them in full. Release leaves out the
   sources its `EXCLUDED_SOURCE_FILE_NAMES` names (`Timeline/Harness`, `Timeline/Probe`, `Timeline/Naive`,
   `Timeline/SwiftUI`, `TimelineSpikeScreen`, `TimelineListView`, `TimelineImplementation`, `HomeReplayFeed`); in the
-  other app sources only `DEBUG` compiles the list's mutants, diagnostics and measurement check, the fixture account
+  other app sources only `DEBUG` reads the launch arguments of the list's mutants and diagnostics log (their types and
+  logging code still compile into Release and stay off there) and compiles the measurement check, the fixture account
   and the synthetic store's growth gate; in `TimelineSpikeKit`, which the app links, every file but the six kept in
   Release (the anchor picker with `RowFrame` and `ProbeViewport`, `Resolve`, `ResolveCoalescer`, `SeededGenerator`,
   `SyntheticEvent`, `SyntheticTimeline`) is wholly `#if DEBUG`: the probe's judges, samples and results, the decay
