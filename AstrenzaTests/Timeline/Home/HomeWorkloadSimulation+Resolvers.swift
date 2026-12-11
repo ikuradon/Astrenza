@@ -56,7 +56,7 @@ extension HomeWorkloadSimulation {
   }
 
   /// How long before mobile data mode ends, from the launch, the list scrolls to a box that waits for a tap.
-  static let waitingBoxLead: Int64 = 8_000
+  static let waitingBoxLead: Int64 = 10_000
 
   /// R7: mobile data mode when `mobileDataNow`, and one tap on a box on screen that waits for it. With the mode on from
   /// the launch (odd seeds), when no such box came on screen by `waitingBoxLead` before the mode ends, the list
