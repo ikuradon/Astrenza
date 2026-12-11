@@ -42,7 +42,8 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 - `NOTICE` is handled explicitly: surfaced in relay diagnostics, and a NOTICE that names a request we sent ends that request as refused instead of waiting for a timeout.
 - `CLOSED` reasons: `auth-required` goes to the AUTH state machine; `rate-limited` backs off that message type; other reasons go to diagnostics without blind retry.
 - Filters always name their kinds. NEG-* and COUNT filters never match DM kinds (4, 1059): relays reject them (yabu.me since 2026-12-08, also for filters without `kinds`).
-- `URLSessionWebSocketTask` maximum message size is raised; the HTTP upgrade identifies the app in `User-Agent`.
+- `URLSessionWebSocketTask` maximum message size is raised; the HTTP upgrade identifies the app in `User-Agent`. The
+  socket's delegate refuses every redirect of the upgrade (see "Relay WebSockets" below).
 - Events are verified once even when several relays send them (deduplicated before verification), in batches off the main actor. Every event is verified; no sampling.
 
 ### AUTH (NIP-42)
@@ -122,13 +123,19 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   when it connects, so a name whose answer changes in between (DNS rebinding) or a configured proxy that resolves
   names itself can still reach a local address. Connecting to the checked address would need an HTTPS transport of
   our own (TLS with the name for SNI and certificate checks over a socket to the address), which is not built; it is
-  a known limit. Relay WebSockets check the name only, as before.
+  a known limit.
+- **Relay WebSockets (M2b-R).** A relay's socket checks the name only (`usableRelay`), not the addresses it resolves
+  to, and refuses every redirect of the upgrade: `URLSessionWebSocketTask` follows a redirect by default, so a relay
+  answering its upgrade with a redirect could send the upgrade, and the REQs after it, to any address, an IP literal
+  on the local network included, which the name check never sees. The refused redirect fails the task, and the
+  connection closes like any failed attempt (a `closed` without a code while connecting), so reconnects back off as
+  usual. The cost is that a relay that redirects its upgrade does not connect.
 - **NIP-11 documents (M2b-R).** A relay's document loads through the same loader, so the host rule above applies to it
   and every redirect is refused: a relay list could name a relay whose document redirects into the local network,
   and the old fetch, on a plain session, followed it. A `wss` relay's document is asked at `https`; a `ws` relay gets
   none, since the loader is HTTPS only (App Transport Security refuses plain HTTP anyway) and NIP-11 is a hint: such a
   relay runs on the defaults and on limits learned from refusals. This is stricter than the relay's WebSocket, which
-  checks the name only: no relay on a local address is allowed on purpose (routes, the settings and the bootstrap
+  checks the name only (and refuses redirects): no relay on a local address is allowed on purpose (routes, the settings and the bootstrap
   relays all pass `usableRelay`), so a relay whose name resolves to a local address loses only its document, and
   checking the socket's addresses too would need the transport of our own named above.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the

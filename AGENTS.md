@@ -222,9 +222,9 @@ The testing rule, verbatim:
   Everything fetched over HTTP from such a name (NIP-05 and NIP-11 documents, avatars, images) goes through
   `PublicHTTPSLoader`, never `AsyncImage` or a shared session: it also resolves the name and refuses it when any
   address is not public (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again,
-  so a name whose answer changes in between (DNS rebinding) is a known limit; relay sockets check the name only, and a
-  `ws` relay gets no NIP-11 document (HTTPS only). A relay's or an event's
-  numbers (`created_at`, limits) never trap: saturate or reject them.
+  so a name whose answer changes in between (DNS rebinding) is a known limit. Relay sockets check the name only and
+  refuse every redirect of the upgrade (a relay that redirects does not connect); a `ws` relay gets no NIP-11 document
+  (HTTPS only). A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
   require AUTH to read are skipped and listed in diagnostics.
