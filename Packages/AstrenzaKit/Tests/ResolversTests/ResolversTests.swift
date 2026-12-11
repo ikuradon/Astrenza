@@ -40,9 +40,15 @@ final class FakeDownloads: Sendable {
   var asked: [String] { state.withLock { $0.asked } }
 
   func fetch(_ url: URL, _ maximumSize: Int) -> Data? {
+    if case .bytes(let data) = download(url, maximumSize) { data } else { nil }
+  }
+
+  /// As the app's loader answers: the bytes, too large, or failed (an unknown URL).
+  func download(_ url: URL, _ maximumSize: Int) -> ImageCache.Download {
     state.withLock {
       $0.asked.append(url.absoluteString)
-      return $0.bodies[url.absoluteString].flatMap { $0.count <= maximumSize ? $0 : nil }
+      guard let body = $0.bodies[url.absoluteString] else { return .failed }
+      return body.count <= maximumSize ? .bytes(body) : .tooLarge
     }
   }
 }
@@ -86,16 +92,32 @@ struct ImageCacheTests {
   }
 
   /// Avatars and emoji load without a tap in mobile data mode, so their downloads are capped far below a media
-  /// picture's.
-  @Test func anAvatarOrAnEmojiDownloadsAtMostOneMebibyte() async throws {
+  /// picture's, an emoji's (drawn the size of a glyph) below an avatar's.
+  @Test func anAvatarDownloadsAtMostOneMebibyteAndAnEmojiAQuarterOfOne() async throws {
     let large = try png(width: 40, height: 40) + Data(count: 1 << 20)
-    let downloads = FakeDownloads([Self.avatar: large])
-    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0, $1) }
-    #expect(await !cache.load(Self.avatar, .avatar))
-    #expect(await !cache.load(Self.avatar, .emoji))
+    let medium = "https://img.example.com/m.png"
+    let downloads = FakeDownloads([Self.avatar: large, medium: try png(width: 40, height: 40) + Data(count: 300 << 10)])
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.download($0, $1) }
+    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .refused)
+    #expect(await cache.loadOutcome(Self.avatar, .emoji) == .refused)
     #expect(await cache.load(Self.avatar, .media))
-    #expect(ImageCache.maximumDownload(.avatar) == 1 << 20 && ImageCache.maximumDownload(.emoji) == 1 << 20)
+    #expect(await cache.load(medium, .avatar))
+    #expect(await cache.loadOutcome(medium, .emoji) == .refused)
+    #expect(ImageCache.maximumDownload(.avatar) == 1 << 20 && ImageCache.maximumDownload(.emoji) == 256 << 10)
     #expect(ImageCache.maximumDownload(.preview) == PublicImageLoader.maximumSize)
+  }
+
+  /// A download that failed may work later; one too large for its use, or bytes that are not a picture, will not.
+  @Test func aLoadSaysWhetherAskingAgainCouldHelp() async throws {
+    let picture = try png(width: 40, height: 40)
+    let html = "https://img.example.com/page.png"
+    let downloads = FakeDownloads([Self.avatar: picture, html: Data("<html>".utf8)])
+    let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.download($0, $1) }
+    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .ready(downloaded: picture.count))
+    #expect(await cache.loadOutcome(Self.avatar, .avatar) == .ready(downloaded: 0))
+    #expect(await cache.loadOutcome(html, .avatar) == .refused)
+    #expect(await cache.loadOutcome("https://img.example.com/missing.png", .avatar) == .failed)
+    #expect(await cache.loadOutcome("http://img.example.com/a.png", .avatar) == .refused)
   }
 
   @Test func theDiskServesANewCacheWithoutADownload() async throws {
@@ -233,12 +255,13 @@ struct ResolversShellTests {
   static func environment(
     nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
     previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
-    lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] }
+    lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] },
+    now: @escaping @Sendable () -> Instant = { .seconds(1000) }
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: lookUp, nip05: nip05,
-      images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.fetch($0, $1) },
-      previews: previews, memory: memory, now: { .seconds(1000) })
+      images: ImageCache(pixelSizes: [.avatar: 20], directory: nil) { downloads.download($0, $1) },
+      previews: previews, memory: memory, now: now)
   }
 
   /// Collects results until `count` arrived.
@@ -308,6 +331,55 @@ struct ResolversShellTests {
     await resolvers.jobsEnded()
     #expect(asked.withLock { $0 } == [[Self.author]])
     #expect(await resolvers.scheduler.profileBatches.isEmpty)
+  }
+
+  /// A download refused for its size would be refused again: later windows do not ask for it, even past the wait after
+  /// a failure, until mobile data mode changes.
+  @Test func aRefusedDownloadIsNotAskedAgainUntilTheModeChanges() async throws {
+    let emoji = "https://img.example.com/e.png"
+    let downloads = FakeDownloads([emoji: try png(width: 40, height: 40) + Data(count: 300 << 10)])
+    let clock = Mutex(Instant.seconds(1000))
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, now: { clock.withLock { $0 } }))
+    let window = ResolveScheduler.Input.window(visible: [.image(emoji, .emoji)], ahead: [])
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(await resolvers.scheduler.refused == [.image(emoji, .emoji)])
+    clock.withLock { $0 = .seconds(1000 + 600) }
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [emoji])
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [emoji, emoji])
+  }
+
+  /// In mobile data mode a timeline downloads avatars and emoji up to its budget; past it they are refused without a
+  /// download until the mode changes, while a tapped media picture, which the budget does not cover, still loads.
+  @Test func pastTheMobileDataBudgetAvatarsAndEmojiWaitForTheModeToChange() async throws {
+    let first = "https://img.example.com/1.png"
+    let second = "https://img.example.com/2.png"
+    let media = "https://img.example.com/m.png"
+    let picture = try png(width: 40, height: 40)
+    let downloads = FakeDownloads([first: picture, second: picture, media: picture])
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads),
+      mobileDataPictureBudget: picture.count)
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(.window(visible: [.image(first, .avatar)], ahead: []))
+    await resolvers.jobsEnded()
+    #expect(await resolvers.mobileDataDownloaded == picture.count)
+    await resolvers.send(.window(visible: [.image(second, .emoji), .image(media, .media)], ahead: []))
+    await resolvers.send(.tapped(.image(media, .media)))
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [first, media])
+    #expect(await resolvers.scheduler.refused == [.image(second, .emoji)])
+    await resolvers.send(.mobileData(false))
+    await resolvers.send(.window(visible: [.image(second, .emoji)], ahead: []))
+    await resolvers.jobsEnded()
+    #expect(downloads.asked == [first, media, second])
+    #expect(await resolvers.mobileDataDownloaded == picture.count)
   }
 
   @Test func nothingIsSentAfterStop() async throws {

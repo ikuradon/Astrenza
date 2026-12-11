@@ -63,7 +63,9 @@ public enum ResolveJob: Hashable, Sendable {
 /// - Mobile data mode (R7) starts media pictures and link previews only after the user tapped their box.
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch).
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
-///   user taps it.
+///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, the mobile
+///   data budget spent) is not started again until mobile data mode changes or the user taps it: asking again would
+///   bring the same answer.
 public struct ResolveScheduler: Sendable {
   public struct Config: Hashable, Sendable {
     /// Jobs running at a time, by kind (a profile batch counts as one).
@@ -87,6 +89,8 @@ public struct ResolveScheduler: Sendable {
     case tapped(ResolveJob)
     /// A job ended. `succeeded` false: it is not started again before `retryAfterFailure`.
     case finished(ResolveJob, succeeded: Bool)
+    /// A job ended, or did not start, with an answer that stays the same while the mode does (`refused`).
+    case refused(ResolveJob)
     /// A profile lookup ended; `found` are the authors whose kind 0 it stored.
     case profilesFinished([PublicKey], found: Set<PublicKey>)
   }
@@ -111,6 +115,8 @@ public struct ResolveScheduler: Sendable {
   public private(set) var profileBatches: [[PublicKey]] = []
   /// Failed jobs, by the time they may start again.
   public private(set) var failedUntil: [ResolveJob: Instant] = [:]
+  /// Jobs the shell refused, until mobile data mode changes or the user taps them.
+  public private(set) var refused: Set<ResolveJob> = []
 
   public init(config: Config = Config()) {
     self.config = config
@@ -125,18 +131,28 @@ public struct ResolveScheduler: Sendable {
     case .moving(let moving):
       self.moving = moving
     case .mobileData(let on):
+      if on != mobileData { refused.removeAll() }
       mobileData = on
     case .tapped(let job):
-      allowed.insert(job)
-      failedUntil[job] = nil
-      if !tapped.contains(job) { tapped.append(job) }
+      tap(job)
     case .finished(let job, let succeeded):
       ended(job, succeeded: succeeded, now: now)
+    case .refused(let job):
+      // No retry time: once the mode changes, it may start at once.
+      ended(job, succeeded: true, now: now)
+      refused.insert(job)
     case .profilesFinished(let authors, let found):
       if let index = profileBatches.firstIndex(of: authors) { profileBatches.remove(at: index) }
       for author in authors { ended(.profile(author), succeeded: found.contains(author), now: now) }
     }
     return startable(now: now)
+  }
+
+  private mutating func tap(_ job: ResolveJob) {
+    allowed.insert(job)
+    failedUntil[job] = nil
+    refused.remove(job)
+    if !tapped.contains(job) { tapped.append(job) }
   }
 
   /// A job that ended leaves the window it was wanted in: the shell's next window says whether it is still wanted
@@ -183,7 +199,7 @@ public struct ResolveScheduler: Sendable {
   }
 
   private func canStart(_ job: ResolveJob) -> Bool {
-    guard !running.contains(job), failedUntil[job] == nil else { return false }
+    guard !running.contains(job), failedUntil[job] == nil, !refused.contains(job) else { return false }
     return !(mobileData && job.waitsForTapOnMobileData && !allowed.contains(job))
   }
 

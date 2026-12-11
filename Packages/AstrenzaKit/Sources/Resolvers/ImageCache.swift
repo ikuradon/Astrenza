@@ -24,20 +24,53 @@ public final class ImageCache: Sendable {
   private let pixelSizes: [ImageUse: Int]
   private let memory: Mutex<CostLRU<Key, DecodedImage>>
   private let disk: ImageDiskCache?
-  private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Data?
+  private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
+
+  /// What a download brought.
+  public enum Download: Sendable {
+    case bytes(Data)
+    /// Not now (no connection, a timeout, a status): it may work later.
+    case failed
+    /// Larger than `maximumSize`: it will be again.
+    case tooLarge
+  }
+
+  /// How a load ended.
+  public enum Outcome: Hashable, Sendable {
+    /// The thumbnail is in memory; `downloaded`: the bytes it took from the network (none from memory or disk).
+    case ready(downloaded: Int)
+    /// Not now: it may load later.
+    case failed
+    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)`, or bytes that are not a
+    /// picture.
+    case refused
+  }
 
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
   /// `directory`: the disk cache, or none.
-  /// `fetch`: the downloaded bytes of a URL, at most `maximumSize` of them, or `nil` when the download failed.
+  /// `download`: the downloaded bytes of a URL, at most `maximumSize` of them, or why there are none.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
-    fetch: @escaping @Sendable (URL, _ maximumSize: Int) async -> Data?
+    download: @escaping @Sendable (URL, _ maximumSize: Int) async -> Download
   ) {
     self.pixelSizes = pixelSizes
     self.memoryCapacity = memoryCapacity
     memory = Mutex(CostLRU(capacity: memoryCapacity))
     disk = directory.map { ImageDiskCache(directory: $0, capacity: diskCapacity) }
-    self.fetch = fetch
+    fetch = download
+  }
+
+  /// As `init(pixelSizes:directory:memoryCapacity:diskCapacity:download:)`, with `fetch` giving the bytes or `nil` when
+  /// the download failed, for any reason.
+  public convenience init(
+    pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
+    fetch: @escaping @Sendable (URL, _ maximumSize: Int) async -> Data?
+  ) {
+    self.init(
+      pixelSizes: pixelSizes, directory: directory, memoryCapacity: memoryCapacity, diskCapacity: diskCapacity
+    ) { url, maximumSize in
+      await fetch(url, maximumSize).map(Download.bytes) ?? .failed
+    }
   }
 
   /// The cache the app uses: downloads through `loader` (images only, `maximumDownload(_:)` at most), the disk cache in
@@ -45,17 +78,24 @@ public final class ImageCache: Sendable {
   public static func standard(loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int]) -> ImageCache {
     let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
-    return ImageCache(pixelSizes: pixelSizes, directory: directory) { url, maximumSize in
-      try? await loader.load(url, accept: "image/*", maximumSize: maximumSize).body
+    return ImageCache(pixelSizes: pixelSizes, directory: directory) { (url, maximumSize) -> Download in
+      do {
+        return .bytes(try await loader.load(url, accept: "image/*", maximumSize: maximumSize).body)
+      } catch HTTPSLoadError.tooLarge {
+        return .tooLarge
+      } catch {
+        return .failed
+      }
     }
   }
 
   /// The largest download for a picture of `use`. An avatar and a custom emoji load in mobile data mode too, without a
-  /// tap, and become small thumbnails, so they get 1 MiB; a media or link preview picture, which waits for a tap there,
-  /// gets the image loader's 8 MiB.
+  /// tap, and become small thumbnails, so an avatar gets 1 MiB and an emoji, drawn the size of a glyph, 256 KiB; a media
+  /// or link preview picture, which waits for a tap there, gets the image loader's 8 MiB.
   public static func maximumDownload(_ use: ImageUse) -> Int {
     switch use {
-    case .avatar, .emoji: 1 << 20
+    case .avatar: 1 << 20
+    case .emoji: 256 << 10
     case .media, .mediaCell, .preview: PublicImageLoader.maximumSize
     }
   }
@@ -68,21 +108,28 @@ public final class ImageCache: Sendable {
   /// Makes the thumbnail ready in memory: from memory, else from disk, else downloaded. False when it cannot be had
   /// (not a loadable URL, the download failed, or the bytes are not an image).
   public func load(_ url: String, _ use: ImageUse) async -> Bool {
+    if case .ready = await loadOutcome(url, use) { true } else { false }
+  }
+
+  /// As `load(_:_:)`, saying how it ended.
+  public func loadOutcome(_ url: String, _ use: ImageUse) async -> Outcome {
     let key = Key(url: url, use: use)
-    if memory.withLock({ $0.value(for: key) }) != nil { return true }
-    guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return false }
+    if memory.withLock({ $0.value(for: key) }) != nil { return .ready(downloaded: 0) }
+    guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return .refused }
     let size = pixelSizes[use] ?? 256
     if let data = await disk?.data(for: url), let image = Self.decode(data, use, side: size) {
       keep(image, key)
-      return true
+      return .ready(downloaded: 0)
     }
-    guard let data = await fetch(loadable, Self.maximumDownload(use)), let image = Self.decode(data, use, side: size)
-    else {
-      return false
+    switch await fetch(loadable, Self.maximumDownload(use)) {
+    case .failed: return .failed
+    case .tooLarge: return .refused
+    case .bytes(let data):
+      guard let image = Self.decode(data, use, side: size) else { return .refused }
+      await disk?.store(data, for: url)
+      keep(image, key)
+      return .ready(downloaded: data.count)
     }
-    await disk?.store(data, for: url)
-    keep(image, key)
-    return true
   }
 
   /// The thumbnail of `data` for `use`. An avatar and a link preview picture fill a square box (`scaledToFill`), so

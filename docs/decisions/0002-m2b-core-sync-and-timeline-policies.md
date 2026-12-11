@@ -628,7 +628,9 @@ the row reserved; a resolve changes content, never a height.
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
   At most 2 profile batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
-  jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A job that
+  jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A refused one (a
+  download too large for its use, bytes that are not a picture, the mobile data budget below spent) would be refused
+  again: it is not started again until mobile data mode changes or the user taps it. A job that
   succeeded is not asked for again while a row of the window still draws its result: the rows ask again when a row that
   draws it comes on screen, or after it left the window (`HomeResolveWindow`). Asking again whenever the memory cache
   evicted a picture never settled when the window's pictures did not fit in it: each load evicted another wanted
@@ -675,8 +677,11 @@ the row reserved; a resolve changes content, never a height.
   the same size, and its tap starts the load first (a link card's tap loads its picture too, once the page names one). A
   video or a URL the public loader refuses gets no button. Avatars and custom emoji count as part of the text and still
   load: a name or a note without them reads wrong, and they are bounded. A row has one avatar and at most 20 different
-  emoji in its name and 20 in its text (it keeps only those, whatever the event tagged), and an avatar or emoji
-  download is refused past 1 MiB (a media or preview picture's past 8 MiB).
+  emoji in its name and 20 in its text (it keeps only those, whatever the event tagged); an avatar download is refused
+  past 1 MiB and an emoji's, drawn the size of a glyph, past 256 KiB (a media or preview picture's past 8 MiB). Those
+  bound a row, not a scroll: a home timeline downloads at most 16 MiB of avatars and emoji in mobile data mode
+  (`Resolvers.mobileDataPictureBudget`), and past it they are refused until the mode changes, while what memory and
+  the disk hold still shows and a tapped box still loads.
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs

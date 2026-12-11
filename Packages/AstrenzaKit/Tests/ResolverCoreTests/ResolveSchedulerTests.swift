@@ -58,6 +58,23 @@ struct ResolveSchedulerTests {
     #expect(started(scheduler.handle(window, now: now + .minutes(5))) == [image(1)])
   }
 
+  /// A refusal (too large for its use, not a picture, the mobile data budget spent) would come back the same: no window
+  /// and no wait asks again; a change of mobile data mode or a tap does.
+  @Test func aRefusedJobStartsAgainOnlyWhenTheModeChangesOrItIsTapped() {
+    var scheduler = ResolveScheduler()
+    let window = ResolveScheduler.Input.window(visible: [image(1), image(2, .emoji)], ahead: [])
+    _ = scheduler.handle(window, now: now)
+    _ = scheduler.handle(.refused(image(1)), now: now)
+    _ = scheduler.handle(.refused(image(2, .emoji)), now: now)
+    #expect(started(scheduler.handle(window, now: now + .hours(1))).isEmpty)
+    #expect(started(scheduler.handle(.mobileData(false), now: now + .hours(1))).isEmpty, "the mode did not change")
+    #expect(started(scheduler.handle(.tapped(image(1)), now: now + .hours(1))) == [image(1)])
+    _ = scheduler.handle(.refused(image(1)), now: now + .hours(1))
+    // The window still wants the emoji: the change starts it at once, and the next window brings the avatar back.
+    #expect(started(scheduler.handle(.mobileData(true), now: now + .hours(1))) == [image(2, .emoji)])
+    #expect(started(scheduler.handle(window, now: now + .hours(1))) == [image(1)])
+  }
+
   @Test func mobileDataModeLoadsMediaAndPreviewsOnlyAfterATap() {
     var scheduler = ResolveScheduler()
     _ = scheduler.handle(.mobileData(true), now: now)
