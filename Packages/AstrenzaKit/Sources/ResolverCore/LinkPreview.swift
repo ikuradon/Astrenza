@@ -3,10 +3,13 @@
 public struct LinkPreview: Hashable, Sendable {
   /// `og:title`, else the page's `<title>`; whitespace collapsed, at most `maximumTitleLength` characters.
   public let title: String?
-  /// `og:image` as an absolute HTTPS URL; any other form is left out (the loader would refuse it).
+  /// `og:image` as an absolute HTTPS URL of at most `maximumImageURLLength` bytes; any other form is left out (the
+  /// loader would refuse it).
   public let image: String?
 
   public static let maximumTitleLength = 300
+  /// A timeline keeps every preview it applied for its life, and a page may name an image URL as long as itself.
+  public static let maximumImageURLLength = 2_048
 
   public init(title: String?, image: String?) {
     self.title = title
@@ -57,8 +60,14 @@ public enum OpenGraph {
   }
 
   /// `url` as an absolute HTTPS URL: as written, or scheme-relative (`//host/path`) or root-relative (`/path`) against
-  /// the page's HTTPS origin.
+  /// the page's HTTPS origin; none past `LinkPreview.maximumImageURLLength` bytes.
   static func absoluteHTTPS(_ url: String, pageURL: String) -> String? {
+    guard let absolute = absolute(url, pageURL: pageURL), absolute.utf8.count <= LinkPreview.maximumImageURLLength
+    else { return nil }
+    return absolute
+  }
+
+  private static func absolute(_ url: String, pageURL: String) -> String? {
     guard !url.isEmpty, !url.contains(where: { $0.isWhitespace }) else { return nil }
     if url.lowercased().hasPrefix("https://") { return url }
     guard pageURL.lowercased().hasPrefix("https://") else { return nil }

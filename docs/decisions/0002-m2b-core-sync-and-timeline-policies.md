@@ -640,7 +640,9 @@ the row reserved; a resolve changes content, never a height.
   Verdicts are kept in memory for the app's run, keyed by author and address: "verified" for 24 hours, "not verified"
   (the document answered without this key, or not as JSON) for 1 hour, at most 2,000, the soonest to expire evicted
   first. A network failure or a timeout records no verdict and is retried after 5 minutes. Not on disk: a verdict is
-  cheap to check again and would otherwise outlive a changed document.
+  cheap to check again and would otherwise outlive a changed document. A home timeline keeps the verdicts it applied for
+  its life: a shown badge changes when the author's address changes or the timeline is built again (a new sync, a
+  relaunch), not when the verdict expires in memory.
 - **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
   (each use's box at 3x: avatar 240 px, emoji 160, a single media box 1,320, a cell of a grid of two to four 880
   (the tallest cell, the left of three, is two thirds of the box's width), preview 320; an avatar and a preview
@@ -658,16 +660,16 @@ the row reserved; a resolve changes content, never a height.
   paragraph of runs, an author can repeat a shortcode thousands of times, and each different one is a download. The runs are joined as a balanced tree, since joining them one after the
   other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
   the main thread's stack).
-- **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page
-  is read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
+- **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page is
+  read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`) and
-  `og:image` (an absolute HTTPS URL, or one relative to the page), the title cut at 300 characters. A tag, title,
-  script or style that does not end runs to the end of the bytes and ends the scan, so a page is scanned once: the
-  parse is synchronous, and neither the deadline nor a cancellation would stop a scan that went over the rest of the
-  page again for each such tag. The card shows the
-  title (two lines at most), the host and the picture cropped into its square. A page that names neither keeps the URL.
-  Read pages are kept in memory for 1 hour (500 at most); a failure that may pass (network, timeout, 5xx, 429) is not
-  kept.
+  `og:image` (an absolute HTTPS URL, or one relative to the page), the title cut at 300 characters. A tag, title, script
+  or style that does not end runs to the end of the bytes and ends the scan, so a page is scanned once: the parse is
+  synchronous, and neither the deadline nor a cancellation would stop a scan that went over the rest of the page again
+  for each such tag. The card shows the title (two lines at most), the host and the picture cropped into its square. A
+  page that names neither keeps the URL. Read pages are kept in memory for 1 hour (500 at most); a failure that may pass
+  (network, timeout, 5xx, 429) is not kept. A home timeline keeps the pages it applied for its life, like the verdicts;
+  an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
 - **Mobile data mode (R7).** Media pictures and link previews do not load on their own: their box shows a load button at
   the same size, and its tap starts the load first (a link card's tap loads its picture too, once the page names one). A
   video or a URL the public loader refuses gets no button. Avatars and custom emoji count as part of the text and still

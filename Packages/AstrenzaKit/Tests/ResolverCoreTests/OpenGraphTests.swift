@@ -80,6 +80,18 @@ struct OpenGraphTests {
     #expect(title?.count == LinkPreview.maximumTitleLength)
   }
 
+  /// A timeline keeps every preview it applied, so a page cannot make it keep an image URL as long as the page.
+  @Test func anImageURLPastTheLimitIsLeftOutForTheNextOne() {
+    let long = "https://cdn.example.com/" + String(repeating: "a", count: 3_000)
+    let longest = "https://cdn.example.com/" + String(repeating: "b", count: LinkPreview.maximumImageURLLength - 24)
+    let html = """
+      <head><meta property="og:image" content="\(long)"><meta property="og:image" content="\(longest)"></head>
+      """
+    #expect(longest.utf8.count == LinkPreview.maximumImageURLLength)
+    #expect(preview(html)?.image == longest)
+    #expect(preview("<head><meta property=\"og:image\" content=\"\(long)\"></head>") == nil)
+  }
+
   @Test func invalidUTF8AndUnknownReferencesDoNotTrap() {
     var bytes = Array("<head><title>bad ".utf8)
     bytes += [0xFF, 0xFE]
