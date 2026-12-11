@@ -66,6 +66,41 @@ struct SyncShellLifecycleTests {
     #expect(await bed.state.paused == kind.pause)
   }
 
+  /// A resume tells the pool first, so that the paging the machine then resumes finds sessions that may connect.
+  @Test(arguments: Kind.allCases)
+  func aResumeTellsThePoolBeforeTheMachine(kind: Kind) async throws {
+    let bed = try SyncWorld.make()
+    await bed.discoverAndStart()
+    await kind.set(false, on: bed.sync)
+    await bed.settle()
+    let between = try await Self.heard(by: kind, in: bed, betweenTheStepsOf: true)
+    #expect(between?.pool == true && between?.machine == false, "\(String(describing: between))")
+  }
+
+  /// A pause tells the machine first, so that the pool's reports of the sessions it closes find every range paused.
+  @Test(arguments: Kind.allCases)
+  func aPauseTellsTheMachineBeforeThePool(kind: Kind) async throws {
+    let bed = try SyncWorld.make()
+    await bed.discoverAndStart()
+    let between = try await Self.heard(by: kind, in: bed, betweenTheStepsOf: false)
+    #expect(between?.pool == true && between?.machine == false, "\(String(describing: between))")
+  }
+
+  /// What the pool and the machine had heard while the change to `up` was held between its two steps; nil when the
+  /// hold failed (the issue is recorded).
+  static func heard(by kind: Kind, in bed: SyncTestBed, betweenTheStepsOf up: Bool) async throws -> (
+    pool: Bool, machine: Bool
+  )? {
+    let gate = Gate()
+    await bed.sync.holdLifecycleSteps { await gate.pass() }
+    let held = Task { await kind.set(up, on: bed.sync) }
+    guard await spin(until: { await gate.holding > 0 }) else { return nil }
+    let heard = try await kind.heard(by: bed.sync)
+    await gate.release()
+    await held.value
+    return heard
+  }
+
   /// Holds `first` between its two steps, asks for `second` meanwhile, then lets both end and settles. False when a
   /// wait failed (the issue is recorded).
   static func overtake(
