@@ -43,7 +43,8 @@ final class HeldHomePosition: HomePositionStore {
 
 /// What a run of the Home timeline's model waits for: a request ends at its own refresh
 /// mark, a run cancelled before it shows its source shows nothing, and a restarted run reads the position the run
-/// before it saved. Another tab shown in between neither ends the run nor restarts the sync.
+/// before it saved. Another tab shown in between neither ends the run nor restarts the sync, and a restart while it shows
+/// restores the position saved on leaving.
 @MainActor @Suite(.hangCap)
 struct HomeTimelineModelRequestTests {
   let backend = FakeBackend()
@@ -201,5 +202,42 @@ struct HomeTimelineModelRequestTests {
     await eventually { await sync.storedSubscriberCount == 1 }
     await sync.store([later])
     await eventually { source.materializer.post(later.id) != nil }
+  }
+
+  /// Settings saved while another tab shows restart the sync: the new run builds its source while Home is hidden, from
+  /// the position saved when Home was left, and Home shows that source when it comes back. Nothing overwrites the saved
+  /// position meanwhile.
+  @Test func aRestartWhileHomeIsHiddenRestoresThePositionSavedOnLeaving() async throws {
+    let read = note(bob, 200)
+    backend.timelineStore = RecordingStore([note(alice, 300), read, note(alice, 100)])
+    let positions = MemoryHomePosition()
+    backend.positions = positions
+    let (session, _) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    model.appeared()
+    let (firstTask, firstSource) = await running(model)
+    let first = try #require(firstSource)
+    let anchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(read.id), offset: -12)
+    first.readingAnchor = anchor
+    let saved = try #require(first.savedPosition)
+    model.disappeared()
+    await eventually { (try? positions.homePosition()) == saved }
+    var settings = session.settings
+    settings.outboxBudget = 12
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    await second.setAuthors([alice.publicKey, bob.publicKey])
+    await second.finishDiscovery()
+    await eventually { session.homeStarts == 2 }
+    firstTask.cancel()
+    await firstTask.value
+    let (secondTask, secondSource) = await running(model, after: first)
+    defer { secondTask.cancel() }
+    let source = try #require(secondSource)
+    #expect(source.pendingRestore == anchor)
+    model.appeared()
+    #expect(model.source === source)
+    #expect(source.pendingRestore == anchor)
+    #expect(try positions.homePosition() == saved)
   }
 }
