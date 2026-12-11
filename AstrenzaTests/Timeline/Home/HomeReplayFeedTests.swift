@@ -8,7 +8,7 @@ import Testing
 
 /// The replay feed's gap loads (decision 0002, UX-3 in the real-data mode of the local gate): a tap gets the trace's
 /// load only for exactly the range it asked for, and a tap that arrives while a batch read waits takes its turn.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct HomeReplayFeedTests {
   /// A row keeps its lower bound when its gap narrows: a tap asking for the same lower bound with another upper bound
   /// is refused, so a narrower gap never takes a wider recorded load (posts outside the range it asked for), and the
