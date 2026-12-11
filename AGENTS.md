@@ -22,38 +22,33 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit`; the three tools run on macOS |
 
-The app (`Astrenza/`) links `AstrenzaCore`, `NostrKit`, `RelayCore`, `RelayPool`, `Store`, `SyncCore`, `Sync`,
-`HomeTimeline` and `TimelineSpikeKit`:
+The app (`Astrenza/`) links every library above except the test and debug ones:
 
-- `Account/`: the app model, the account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, settings and
-  diagnostics screens.
+- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, settings, diagnostics.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
-  `CollectionTimelineController` with its anchor, hold, prefetch and refresh parts) with SwiftUI cells.
-- `Timeline/Row/`: the rows and `TimelineLayoutPolicy` (the reserved sizes).
-- `Timeline/Home/`: `HomeTimelineSource` (the store's rows into the container), reading position, unread badge, gaps.
+  `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
+  `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). Only the home replay (and the
   fixture account the UI tests use) is `#if DEBUG`; the spike harness and the probe compile into Release too.
-  `Timeline/Naive/` and `Timeline/SwiftUI/` are the other lists the spike compared (`TimelineImplementation`); the
-  naive one is the probe's negative control.
+  `Timeline/Naive/` and `Timeline/SwiftUI/` are the other lists the spike compared; the naive one is the probe's
+  negative control.
 
 Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, hand-written relay traces in
-`RelayPoolTests/Traces`, never captured from a real relay), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
+`RelayPoolTests/Traces`), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
 `Timeline/Simulation` and the home workload in `Timeline/Home`), `AstrenzaUITests/` (screen tests and the live probe),
-`scripts/` (gate runner, strict checkers, release symbol check, fixture scrub; their tests in `scripts/tests`).
+`scripts/` (gate runner, strict checkers, release symbol check, fixture scrub; tests in `scripts/tests`).
 
 ## Decisions and plan
-
-Read these instead of asking; this file does not repeat them.
 
 - [v1-plan.md](docs/plan/v1-plan.md): scope, architecture, the SwiftUI/UIKit line, TL-1 (section 4.5), working
   agreements.
 - [0001](docs/decisions/0001-timeline-row-stability-spike.md): the timeline list is a `UICollectionView` container
   with offset compensation and SwiftUI cells (the SwiftUI lists failed anchoring), the momentum hold, how the probe
   judges, the three test tiers.
-- [0002](docs/decisions/0002-m2b-core-sync-and-timeline-policies.md): sans-I/O cores in actor shells, the Linux job,
-  synthetic data; transport, AUTH, sync, coverage and gaps, outbox and bootstrap relays; the timeline rules (R6, R11,
-  hold, removed anchor), home on real data, reading position, gap load; the debug harness boundary.
+- [0002](docs/decisions/0002-m2b-core-sync-and-timeline-policies.md): core layering, the Linux job, synthetic data;
+  transport, AUTH, sync, coverage, gaps, outbox and bootstrap relays; the timeline rules (R6, R11, hold, removed
+  anchor, gap load), home on real data, reading position; the debug harness boundary.
 - [0003](docs/decisions/0003-crypto-dependencies.md): swift-secp256k1 and swift-crypto for `NostrCrypto`, pins,
   version policy, event id serialization.
 - [0004](docs/decisions/0004-grdb.md): GRDB for `Store`, version policy, schema changes after release.
@@ -71,7 +66,7 @@ document in the same pull request.
 | Comment | Why not: the alternative a reader would expect, and why it was rejected (a hidden constraint, a relay's or UIKit's behaviour) |
 
 - Do not comment what the code already says; use names and types.
-- No review ids, finding ids, issue numbers, milestone status or history in comments, tests or docs. They belong in
+- No review ids, finding ids, issue numbers, milestone status or history in comments, tests or docs; they belong in
   the commit message and the pull request.
 - The repository is public: no local paths, host names, IP addresses, simulator ids, team ids, secrets or real
   accounts anywhere, commits and pull requests included.
@@ -94,38 +89,25 @@ make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'  # the live timel
 
 The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; override it with `DESTINATION`.
 
-`make gate-local` runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`)
-for the pull request body. Every pull request that touches the timeline runs it and pastes the summary.
-
-```sh
-make gate-local GATE_MODE=synthetic ...   # candidate UI test over the seeds with a cold restore per seed, the strict
-                                          # checker on its reports, probe controls (negative control, static scenario,
-                                          # fault matrix, restore control)
-make gate-local GATE_MODE=real ...        # each seed's world-loop trace replayed into the home timeline, strict checker
-make gate-local ...                       # both (default); the smoothness soak runs in every mode
-make gate-local GATE_SEEDS=1-20 GATE_IMPL=collection ...   # defaults
-```
-
-It proves, on that simulator, that the read post stays within 1 pt through resolves, top and late inserts, removals,
-gap loads, drags and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict
-checker judges every drag and fling again from the raw samples instead of trusting the app's verdict. An inconclusive
-attempt is repeated up to three times, a failure never. A failed run is a failure: fix it and run the whole gate again;
-never drop seeds or loosen a checker to pass.
+`make gate-local` (`GATE_MODE=synthetic`, `real` or `both`, the default; `GATE_SEEDS=1-20`, `GATE_IMPL=collection`)
+runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`). Every pull
+request that touches the timeline pastes it. Synthetic: the candidate UI test over the seeds with a cold restore per
+seed, the strict checker, the probe controls (negative control, static scenario, fault matrix, restore control). Real:
+each seed's world-loop trace replayed into the home timeline, the strict checker. Both: the smoothness soak. It
+proves, on that simulator, that the read post stays within 1 pt through resolves, inserts, removals, gap loads, drags
+and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict checker judges
+every drag and fling again from the raw samples. An inconclusive attempt is repeated up to three times, a failure
+never; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a checker.
 
 Live probes against public relays are local only, read-only and small: `make probe-relays`, and
 `PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs only deterministic checks, on every pull request and on
-`main`:
-
-- Lint: `make lint`, `make test-scripts`.
-- Build and test (macOS runner): the newest Xcode 27 if installed, else the newest Xcode there (older than a current
-  local setup), and an iPhone simulator on the newest iOS 26 runtime; `make test-package`, `make build`,
-  `make check-release-symbols` (simulator only), `make test-app TEST_ONLY=AstrenzaTests` (about 20 to 25 minutes).
-- Linux: `swift test` of the pure targets in a pinned Swift image.
-
-CI runs no UI test, no `gate-local`, no device symbol check and no probe. `gate-local` stays local because it measures
-live frame timing, which differs from runner to runner. Smoothness and fling feel are checked by hand on a device.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs only deterministic checks, on pull requests and `main`:
+`make lint` and `make test-scripts`; on a macOS runner (the newest Xcode 27 if installed, else the newest Xcode there,
+older than a current local setup; an iPhone on the newest iOS 26 runtime) `make test-package`, `make build`,
+`make check-release-symbols` (simulator only) and `make test-app TEST_ONLY=AstrenzaTests` (20 to 25 minutes); on Linux,
+`swift test` of the pure targets. No UI test, `gate-local`, device symbol check or probe runs in CI: `gate-local`
+measures live frame timing, which differs between runners. Smoothness and fling feel are checked by hand on a device.
 
 ## Pitfalls
 
@@ -160,12 +142,12 @@ Every change that moves rows goes through the container's batches. The rules (de
   the nearest one above. Keeping the survivor at its own position can push it off screen.
 - **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
   stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
-- **Restore before reporting the reading position.** Apply the saved position before the first presented frame and
-  before the list reports a position; a report from the unrestored list overwrites the saved one. A gap row or a post
-  whose deletion waits is not savable: save the nearest post below it (else above) at its current layout offset.
-- **Keep UIKit's content size in step after a full height reset.** UIKit keeps the old `contentSize` until its next
+- **Restore before reporting the reading position,** and before the first presented frame: a report from the
+  unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
+  post below it (else above) at its current layout offset.
+- **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
   layout pass and clamps the offset into it, so a commit reports the layout's height minus
-  `collectionView.contentSize`, not only the pending change.
+  `collectionView.contentSize`.
 - **Invalidate every index the layout handed out,** not only those near the visible bounds: UIKit keeps cached
   attributes of far items and draws them at stale positions after a scroll back.
 - **No undeclared height change.** A batch that updates a row without declaring a height change marks it stale for a
@@ -175,7 +157,7 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
   other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan; `scripts/tests/test_gesture_sources.py` fails on them.
+  UIKit pan begin. `scripts/tests/test_gesture_sources.py` fails on them.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 
@@ -188,39 +170,49 @@ The testing rule, verbatim:
 - Deterministic tests never wait on wall time. Time is an input, multi-component scenarios run in the world loop,
   quiescence is explicit, and a hang fails at a generous cap.
 - Iterate in a stable order wherever a result is compared: `Set` and `Dictionary` order changes between runs.
-- Pass only on what the test sets up. CI uses an older Xcode and simulator runtime: it is stricter on actor isolation
-  (check the isolation of everything a nonisolated test touches) and lays text out differently, so row heights and
-  positions differ. Pick rows from the live list (for example the current R6 anchor), never by a seed's fixed frame or
-  index, and set up a seeded exercise's precondition instead of hoping the seed reaches it, then assert that it ran.
+- Pass only on what the test sets up. CI's older Xcode and runtime are stricter on actor isolation (check what a
+  nonisolated test touches) and lay text out differently. Pick rows from the live list (for example the current R6
+  anchor), never by a seed's fixed frame or index; set up a seeded exercise's precondition and assert that it ran.
 - A regression test must fail on the code before the fix. The simulation and the checkers keep mutants (uncompensated,
   per-frame hold, stale anchor, ...) that must fail; a new rule gets one.
 
 ### Build and environment
 
-- **Signing only through `Config/Local.xcconfig`** (git-ignored; copy the example). Setting a team in Xcode's Signing
-  & Capabilities tab writes it into `project.pbxproj`; never commit a team or a profile. `make` and CI build with
-  signing off.
-- **One DerivedData per workspace, reused** (`make` uses `./DerivedData`). Each fresh one costs several GB. After a
-  branch switch, a build that fails in code you did not touch has stale module products: delete that DerivedData
-  once and rebuild.
+- **Signing only through `Config/Local.xcconfig`** (git-ignored). A team set in Xcode's Signing & Capabilities tab
+  lands in `project.pbxproj`; never commit a team or a profile. `make` and CI build with signing off.
+- **One DerivedData per workspace, reused** (`make` uses `./DerivedData`); each fresh one costs several GB. After a
+  branch switch, a build that fails in code you did not touch has stale module products: delete that DerivedData once
+  and rebuild.
 - **A global git `core.fsmonitor` can hang the SwiftPM checkouts of a fresh build.** Turn it off for the command:
   `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false make build`.
+- **`make -n gate-local` is no dry run.** Its recipe names `$(MAKE)`, so make executes it even with `-n`, and the
+  script clears the make flags and starts the gate. (`make -n test-ui` recurses but stays dry.) Read the Makefile
+  instead.
 - **The app target never links a test or debug module,** in any configuration. `#if DEBUG` alone is not a boundary,
-  because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols` fails
-  closed when it cannot inspect the Release build in full.
+  because Swift type metadata keeps a linked module alive through dead stripping. `make check-release-symbols`
+  searches the Release app bundle (file bytes and names, `nm` and `otool` of every Mach-O slice) and the app target's
+  link file lists for `NostrTestSupport`, `FakeRelay`, `RelayWorld` and `DebugTimelineWorld`, and fails closed when it
+  cannot inspect them in full. A pass does not show that no harness code reaches the app under another name, and it
+  does not cover `TimelineSpikeKit`, the spike harness or the probe, which ship in Release.
 
 ### Nostr and relays
 
-- **Old relay lists live inside kind 3 contents.** Use them only when an author has no kind 10002: the entries with
-  `write` true (missing flags mean read and write), URLs normalised and validated, malformed content ignored.
-- **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They
-  hold relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
+- **Old relay lists live inside kind 3 contents.** Use them when an author has no usable kind 10002 (one whose relays
+  are all unusable counts as absent): the entries with `write` true (missing flags mean read and write), URLs
+  normalised and validated, malformed content ignored.
+- **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
+  relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
+- **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and avatar URLs pass the
+  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`), so nothing can point the app at the local network.
+  A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
   require AUTH to read are skipped and listed in diagnostics.
-- **EOSE and partial coverage.** Fewer events than `limit` does not prove a range complete. A range is complete only
-  on a NIP-67 `finish` hint or when paging comes back empty twice (0002); coverage is recorded only after EOSE, never
-  after CLOSED or a timeout, and a timed-out page is partial.
+- **No signer is wired to a session** until the "M3 entry blockers for signing" in 0002 are fixed.
+- **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a
+  NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage is recorded only after EOSE (never
+  after CLOSED or a timeout; a timed-out page is partial), never over a batch that failed to store or over evicted
+  events, and never above an older range still unpaged, which would then never be fetched again.
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
   assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
 - **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.
@@ -228,12 +220,17 @@ The testing rule, verbatim:
   strings (NFC and NFD) as equal, so two distinct `d` tags would collide.
 - **An id counts as seen only after its signature verifies,** or a forged copy that arrives first drops the genuine
   event.
+- **Actors are re-entrant at every `await`.** After one, check that the run, session, socket or signer is still
+  current (`stopped`, generations) before acting, or a late answer acts on a stopped sync or a replaced socket.
 
 ### Test data and traces
 
-- **Synthetic data only.** Fixtures and recorded traces use throwaway `TestSigner` identities and synthetic,
-  re-signed content; relay URLs are example domains or the bootstrap relays. Never a real account, key, public key or
-  follow graph, not even in a commit message or a probe's output. `scripts/scrub_fixtures.py` fails on anything else.
+- **Synthetic data only:** throwaway `TestSigner` identities, synthetic re-signed content, example-domain or bootstrap
+  relay URLs. Never a real account, key, public key or follow graph, not even in a commit message or a probe's
+  output. `scripts/scrub_fixtures.py` fails on anything else.
+- **Know which traces are recorded.** The relay traces in `RelayPoolTests/Traces` are hand-written; never capture one
+  from a relay. `Tests/Fixtures/RecordedTraces` holds probe samples recorded from a synthetic run. The home replay
+  traces are recorded by the UI test runner from the seeded world loop at run time and never committed.
 - **The replay trace is plain data, checked before playback.** `HomeReplayFeed.open` checks the size, seed, times and
   gaps and verifies every event before any phase runs; a bad trace is a set-up problem, never a trap, because a trap
   ends the debug process without a report. A new trace field gets its check there.
