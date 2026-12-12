@@ -812,6 +812,7 @@ never disagree (owner decision 2026-12-12).
   | Custom emoji | 50 drawn, 20 different | Text (as before). |
   | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian wide character (CJK, kana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
   | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`); the one-line name line truncates far earlier. |
+  | Relay hints the `p` and `q` tags add | 3 per key, event or address, each once (compared by bytes) | Left out; the entity's own hints are bounded by the reference cap. Indexed once per parse, so thousands of repeated tags stay linear. |
 
   Tests show content at and past each cap parsing within it and giving the same parse and the same `HomePost` every
   time, and a fixed-seed fuzz of random content that never traps and keeps every invariant.

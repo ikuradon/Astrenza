@@ -20,11 +20,13 @@ public struct ContentLimits: Hashable, Sendable {
   public var unbrokenBytes: Int
   /// A display name is cut to this.
   public var nameBytes: Int
+  /// Relay hints the `p` and `q` tags add to one key, event or address, each once.
+  public var relayHints: Int
 
   public init(
     contentBytes: Int = 16_384, tokens: Int = 500, urlBytes: Int = 2_048, referenceBytes: Int = 2_048,
     hashtagBytes: Int = 256, emojiDrawn: Int = 50, emojiDistinct: Int = 20, unbrokenBytes: Int = 4_096,
-    nameBytes: Int = 256
+    nameBytes: Int = 256, relayHints: Int = 3
   ) {
     self.contentBytes = contentBytes
     self.tokens = tokens
@@ -35,6 +37,7 @@ public struct ContentLimits: Hashable, Sendable {
     self.emojiDistinct = emojiDistinct
     self.unbrokenBytes = unbrokenBytes
     self.nameBytes = nameBytes
+    self.relayHints = relayHints
   }
 
   public static let standard = ContentLimits()
@@ -81,18 +84,33 @@ public struct ContentContext: Sendable {
   }
 }
 
-/// The relay hints the event's `p` and `q` tags give, by key, event and address, read once per parse.
+/// The relay hints the event's `p` and `q` tags give, by key, event and address, read once per parse: each once
+/// (compared by bytes) and at most `relayHints` for one, so a note that repeats tags stays linear.
 struct ReferenceHints {
-  private var profiles: [PublicKey: [String]] = [:]
-  private var events: [EventID: [String]] = [:]
-  private var addresses: [EventCoordinate: [String]] = [:]
+  private var profiles: [PublicKey: Hints] = [:]
+  private var events: [EventID: Hints] = [:]
+  private var addresses: [EventCoordinate: Hints] = [:]
 
-  init(_ context: ContentContext) {
-    for mention in context.mentions { profiles[mention.pubkey, default: []] += mention.relays }
+  private struct Hints {
+    var relays: [String] = []
+    var seen = Set<[UInt8]>()
+
+    mutating func add(_ relay: String, cap: Int) {
+      guard relays.count < cap, seen.insert(Array(relay.utf8)).inserted else { return }
+      relays.append(relay)
+    }
+  }
+
+  init(_ context: ContentContext, limits: ContentLimits) {
+    let cap = limits.relayHints
+    for mention in context.mentions {
+      for relay in mention.relays { profiles[mention.pubkey, default: Hints()].add(relay, cap: cap) }
+    }
     for quote in context.quotes {
       switch quote {
-      case .event(let id, let relay, _): events[id, default: []] += relay.map { [$0] } ?? []
-      case .address(let coordinate, let relay): addresses[coordinate, default: []] += relay.map { [$0] } ?? []
+      case .event(let id, let relay?, _): events[id, default: Hints()].add(relay, cap: cap)
+      case .address(let coordinate, let relay?): addresses[coordinate, default: Hints()].add(relay, cap: cap)
+      default: break
       }
     }
   }
@@ -101,11 +119,11 @@ struct ReferenceHints {
   func relays(for entity: NIP19Entity) -> [String] {
     let (own, tagged): ([String], [String]) =
       switch entity {
-      case .npub(let key): ([], profiles[key] ?? [])
-      case .nprofile(let pointer): (pointer.relays, profiles[pointer.pubkey] ?? [])
-      case .note(let id): ([], events[id] ?? [])
-      case .nevent(let pointer): (pointer.relays, events[pointer.id] ?? [])
-      case .naddr(let pointer): (pointer.relays, addresses[pointer.coordinate] ?? [])
+      case .npub(let key): ([], profiles[key]?.relays ?? [])
+      case .nprofile(let pointer): (pointer.relays, profiles[pointer.pubkey]?.relays ?? [])
+      case .note(let id): ([], events[id]?.relays ?? [])
+      case .nevent(let pointer): (pointer.relays, events[pointer.id]?.relays ?? [])
+      case .naddr(let pointer): (pointer.relays, addresses[pointer.coordinate]?.relays ?? [])
       }
     var seen = Set<[UInt8]>()
     return (own + tagged).filter { seen.insert(Array($0.utf8)).inserted }

@@ -39,7 +39,7 @@ struct ContentScanner {
     self.limits = limits
     end = Self.parseEnd(of: text, bytes: limits.contentBytes)
     isWholeText = end == text.endIndex
-    hints = ReferenceHints(context)
+    hints = ReferenceHints(context, limits: limits)
     var listed: [[UInt8]] = []
     for attachment in context.attachments where attachments[Array(attachment.url.utf8)] == nil {
       let bytes = Array(attachment.url.utf8)
