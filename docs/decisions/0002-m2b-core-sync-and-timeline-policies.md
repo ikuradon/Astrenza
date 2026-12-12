@@ -726,8 +726,10 @@ Threads follow in M2b-7c; until then nothing in a row opens a thread.
 - **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the banner box at 3:1
   of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar
   circle; the 28 pt name line with the NIP-05 badge slot; an 18 pt line for the address; the bio box, four lines of
-  its font whatever the bio holds (the text is drawn over a box of four empty lines and clipped to it, so neither the
-  kind 0 arriving nor custom emoji in the bio can change its height); one 22 pt line with "more" (shown only when the
+  its font whatever the bio holds (the text is drawn over a hidden text of four lines that each hold a custom emoji
+  glyph, the tallest a line can be, and clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved
+  no line for an empty bio, and a line with an emoji is taller than a line of text, so the kind 0 arriving changed
+  the height); one 22 pt line with "more" (shown only when the
   bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the badge verdict, the follow
   count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves of the header row.
   What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less", which the user
@@ -789,6 +791,27 @@ Threads follow in M2b-7c; until then nothing in a row opens a thread.
 - **Profile tab.** The account's own profile, between Home and Settings in the fixed order. Its model lives with the
   tabs (`AccountTabsModel`), so switching tabs keeps its list and position; leaving it stops its display-frame applies,
   as leaving Home does. A sync restarted with new settings builds it again.
+- **Proof.** `ProfileLayoutTests` measures the header through every resolve alone and all together (with and without
+  a stored profile; extreme pictures; mobile data mode's load button; a newer, shorter bio; the tab), "more" and
+  "less" (an open bio keeps its height through a newer profile), and the end row in every state, at 320, 375 and 402
+  pt from the default to the largest accessibility Dynamic Type size, and the home rows' resolver cases at the
+  accessibility sizes. `ProfileSourceTests` covers the source's rules one by one. The profile workload
+  (`ProfileWorkloadTests`, seeds 1-4) shows a profile list in the frame-stepped container while a seeded reader
+  reads, drags, flings, taps "more" and "less" (also with most of the header above the screen, so it changes above
+  the anchor), the pill and the end row; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
+  the pages the end row asks for (one fails); the home workload's resolvers look up the profile and bring the badge,
+  the pictures and the previews. Every frame is checked like the home workload's (anchor within 1 pt, hold, R11, no
+  undeclared height change, no resolver start while the list moves). Its mutants must each fail: a header that grows
+  on a resolve, a bio change not declared, newer posts as top inserts, a resolve that grows a row, resolves while
+  moving, the uncompensated container and R11 ignored. The workload taps the pill only while the end row is off
+  screen: a tap that removes the anchored post and every post below it leaves the end row as the survivor, and the
+  content ends below it, so UIKit clamps the offset and the end row moves to the screen's bottom. That limit is the
+  container's at the end of any list (Home's end row too); the removed-anchor rule does not say where the survivor
+  goes when the content cannot hold it there.
+- **Local gate.** No profile mode. The profile list is the home source in the same container, which both gate modes
+  already measure live; what is new (the header's boxes, the bio, the newer posts below the header, the end row's
+  pages) is proven by the deterministic tests above. A live profile mode needs its own Debug-only replay feed,
+  launch path and UI test, and their names in the Release check: a change of its own.
 - **Home under a pushed profile.** Home's list stays in the navigation stack: leaving it for a profile pauses its
   applies and saves its reading position (as switching tabs does), and coming back shows the same list at the same
   place.

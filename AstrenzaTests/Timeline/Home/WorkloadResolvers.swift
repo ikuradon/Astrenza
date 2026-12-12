@@ -98,9 +98,9 @@ final class WorkloadResolvers: HomeResolverFeed {
     run(scheduler.handle(input, now: Instant(milliseconds: now)))
   }
 
-  /// Ends the jobs due by `milliseconds`: stores looked-up profiles in `world`, and returns the results for the
-  /// source.
-  func answer(until milliseconds: Int64, world: inout HomeWorld) -> [ResolveResult] {
+  /// Ends the jobs due by `milliseconds`: stores looked-up profiles (`store`: in the world's store, or the profile
+  /// workload's), and returns the results for the source.
+  func answer(until milliseconds: Int64, store: (Event) -> Void) -> [ResolveResult] {
     now = milliseconds
     var results: [ResolveResult] = []
     // The earliest due first; `firstIndex` keeps commands due at the same time in start order.
@@ -110,7 +110,7 @@ final class WorkloadResolvers: HomeResolverFeed {
       let ended = running.remove(at: next)
       switch ended.command {
       case .lookUpProfiles(let authors):
-        let found = lookUp(authors, world: &world)
+        let found = lookUp(authors, store: store)
         send(.profilesFinished(authors, found: found))
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
@@ -161,7 +161,7 @@ final class WorkloadResolvers: HomeResolverFeed {
   func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
 
   /// One in ten authors has no profile on any relay.
-  private func lookUp(_ authors: [PublicKey], world: inout HomeWorld) -> Set<PublicKey> {
+  private func lookUp(_ authors: [PublicKey], store: (Event) -> Void) -> Set<PublicKey> {
     var found = Set<PublicKey>()
     var events: [Event] = []
     for author in authors where random.int64(in: 0...9) > 0 {
@@ -176,7 +176,7 @@ final class WorkloadResolvers: HomeResolverFeed {
           createdAt: World.epoch + now / 1000, kind: 0, tags: [["emoji", "wave", Self.wave]], content: content))
       found.insert(author)
     }
-    for event in events { world.storeLate(event) }
+    for event in events { store(event) }
     tally.profiles += found.count
     return found
   }

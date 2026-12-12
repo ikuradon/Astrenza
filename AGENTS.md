@@ -24,10 +24,11 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
-- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, settings, diagnostics.
+- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, profile, settings, diagnostics.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
-  `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps.
+  `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps;
+  `Timeline/Profile/`: a profile's lists (the home source over one author, with its header and end row) and model.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the

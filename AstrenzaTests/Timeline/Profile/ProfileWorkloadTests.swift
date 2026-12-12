@@ -1,0 +1,61 @@
+import Testing
+
+@testable import Astrenza
+
+/// TL-1 on a profile list (decision 0002, "Profiles"): the header's resolves, the bio's "more" and "less", newer posts,
+/// deletions and older pages while the list is read, dragged and flung. The anchored post stays within 1 pt, nothing
+/// moves rows during a momentum except a page appended above the end row, R11 holds for the newer posts below the
+/// header and for removals, no resolve changes the header's or a row's height, and no resolver job starts while the
+/// list moves.
+@MainActor
+@Suite(.serialized)
+struct ProfileWorkloadTests {
+  static let seeds: [UInt64] = [1, 2, 3, 4]
+
+  @Test func theProfileWorkloadHoldsTheAnchorAndTheHoldRules() {
+    var totals = ProfileWorkloadSimulation.Tally()
+    for seed in Self.seeds {
+      let workload = ProfileWorkloadSimulation(seed: seed)
+      defer { workload.tearDown() }
+      workload.run()
+      print(workload.summary)
+      #expect(workload.violations.isEmpty, "seed \(seed): \(workload.violations.prefix(5))")
+      let tally = workload.tally
+      #expect(tally.late > 0 && tally.removed > 0 && tally.headerResolves > 0, "seed \(seed): \(tally)")
+      #expect(tally.pages > 0 && tally.failedPages == 1 && tally.bioOpens > 0, "seed \(seed): \(tally)")
+      let resolved = workload.resolvers.tally
+      #expect(resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0, "seed \(seed): \(resolved)")
+      totals.bioAboveAnchor += tally.bioAboveAnchor
+      totals.bioCloses += tally.bioCloses
+      totals.waitingFrames += tally.waitingFrames
+      totals.pillTaps += tally.pillTaps
+    }
+    // Across the seeds the rules were exercised, not only passed.
+    #expect(totals.bioAboveAnchor > 0, "the bio never changed while the header was not the anchor")
+    #expect(totals.bioCloses > 0, "the bio was never closed")
+    #expect(totals.waitingFrames > 0 && totals.pillTaps > 0, "no newer post waited on screen")
+  }
+
+  /// Each mutant breaks one rule; the workload must catch it on some seed.
+  @Test(arguments: [
+    HomeWorkloadTests.MutantCase(home: .headerGrows, expected: .undeclaredHeightChange),
+    HomeWorkloadTests.MutantCase(home: .bioUndeclared, expected: .undeclaredHeightChange),
+    HomeWorkloadTests.MutantCase(home: .profileTopInserts, expected: .lateChangeOnScreen),
+    HomeWorkloadTests.MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
+    HomeWorkloadTests.MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
+    HomeWorkloadTests.MutantCase(container: .uncompensated, expected: .anchorMoved),
+    HomeWorkloadTests.MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
+  ])
+  func aMutantFailsTheProfileWorkload(_ mutantCase: HomeWorkloadTests.MutantCase) {
+    var caught: [SimulationViolation.Kind] = []
+    for seed in Self.seeds {
+      let workload = ProfileWorkloadSimulation(
+        seed: seed, mutant: mutantCase.container, profileMutant: mutantCase.home)
+      defer { workload.tearDown() }
+      workload.run()
+      caught = workload.violations.map(\.kind)
+      if caught.contains(mutantCase.expected) { break }
+    }
+    #expect(caught.contains(mutantCase.expected), "\(mutantCase.testDescription): \(caught)")
+  }
+}
