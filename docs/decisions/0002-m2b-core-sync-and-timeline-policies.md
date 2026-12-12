@@ -772,7 +772,15 @@ row opens a thread.
     the relay or discovery runs. A relay whose session the socket cap refuses is not asked. Requests share a relay's
     subscription slots with the home sync like any request (one-slot relays included: a request waiting behind the
     live stream is cancelled at its deadline, and does not hold the page: the page ends for display the grace after
-    another relay answered, or at that deadline when none did).
+    another relay answered, or at that deadline when none did). A background discovery shares the socket cap
+    ("Launch from the stored discovery snapshot", "Sockets"): a session a page uses is never one discovery holds
+    alone, so discovery neither takes its socket nor closes it when the run ends. The home sync comes first: a home
+    session refused at the cap takes a session a page opened for itself when no session held for discovery alone is
+    left. The pool ends no request of a session it closes, so the shell ends each page request of a session it closes
+    itself, whatever closed it (that home session, a replan that drops the relay), as a request without an answer,
+    and the page goes on at once instead of waiting for its deadline. A swap's new role for a relay waits for the
+    pages on it ("Roles after a swap"): closing the session would end their requests there as unanswered on a relay
+    that is fine.
   - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), the pool's EOSE idle timeout per request. A
     round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
     answered, or at its 10 s deadline when none answered by then, and the page ends for display when its rounds
@@ -827,7 +835,9 @@ row opens a thread.
   display-frame applies, as leaving Home does. A pushed profile's model lives with the tabs too, as long as its route
   is on a stack, and runs under the tabs' task, not the screen's: SwiftUI ends a view's task when the view disappears
   (another tab, a screen pushed over it), and a run started again would build the lists from the newest post and
-  fetch again. A sync restarted with new settings builds every profile again on the new sync.
+  fetch again. A sync restarted with new settings builds every profile again on the new sync. A discovery result
+  swapped in on the running sync is not a new sync: the profiles read one author each, not the follows, so they keep
+  their lists and fetch nothing again.
 - **Proof.** `ProfileLayoutTests` measures the header through every resolve alone and all together (with and without
   a stored profile; extreme pictures; mobile data mode's load button; a newer, shorter bio; the tab), "more" and
   "less" (an open bio keeps its height through a newer profile), and the end row in every state, at 320, 375 and 402
@@ -853,7 +863,8 @@ row opens a thread.
   launch path and UI test, and their names in the Release check: a change of its own.
 - **Home under a pushed profile.** Home's list stays in the navigation stack: leaving it for a profile pauses its
   applies and saves its reading position (as switching tabs does), and coming back shows the same list at the same
-  place.
+  place. A pushed profile is leaving Home for a follows swap that waits too: Home rebuilds under the profile, and
+  back on Home the post being read is where it was.
 
 ### Launch from the stored discovery snapshot (M2b-L)
 
@@ -882,10 +893,11 @@ for an account without a usable stored result.
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
   socket cap. When none is left, an idle discovery session gives its socket, else the fetch waits until one of
   discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
-  discovery session (an idle one first). A background fetch that cannot get a socket at all, or loses a busy one, cuts
-  the result short: it would read that relay's lists as absent, not unchanged, so it is neither used nor saved, and
-  diagnostics note it. Before the home sync runs (the entry screen, a launch without a snapshot) discovery has every
-  socket and a relay that still gets none fails as an unreachable one, as before.
+  discovery session (an idle one first), else a session a profile's page opened for itself. A background fetch that
+  cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,
+  not unchanged, so it is neither used nor saved, and diagnostics note it. Before the home sync runs (the entry screen,
+  a launch without a snapshot) discovery has every socket and a relay that still gets none fails as an unreachable one,
+  as before.
 - **A session closed under a fetch.** The pool ends no request of a session it closes, so the shell ends each
   discovery fetch of a session it closes itself as failed, whatever closed it: a replan that drops the relay (mobile
   data mode, a degraded or cannot-serve relay), or a home session that takes a busy discovery socket. In the
@@ -899,11 +911,11 @@ for an account without a usable stored result.
   with a new follow-up budget for the seconds it was away (`liveFollowUps`): counted against the resume's, a few runs
   would use it up and leave those seconds a gap row. A deadline that ends the queued fetch as cut short was
   rejected: on a one-slot relay every background run would be cut short.
-- **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while
-  discovery holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no
-  discovery fetch runs on it, such a session is closed and opened again with the role the plan gives it, and the sync
-  machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session, a
-  resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
+- **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while discovery
+  holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no discovery
+  fetch and no profile's page runs on it, such a session is closed and opened again with the role the plan gives it, and
+  the sync machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session,
+  a resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
   wrong with the relay, and ending the range as interrupted would report it unreachable and stop the gap load.
 - **The result.** One that reads like the result in use (the same follows, own read relays and routes) only renews the
   snapshot's finish time. One that differs is saved, then swapped in on the running sync (`SyncInput.routesChanged`):

@@ -157,3 +157,41 @@ struct AccountTabsModelTests {
     #expect(tabs.pushedRunCount == 1)
   }
 }
+
+extension AccountTabsModelTests {
+  /// A background result with other follows, then one with other routes only, starts no home sync: Home rebuilds in
+  /// place for the follows, and the Profile tab and a pushed profile (one author each, not the follows) keep their runs
+  /// and lists and fetch nothing again.
+  @Test func aSwapKeepsTheProfilesRunsAndLists() async throws {
+    let (tabs, sync) = try await tabs()
+    let session = tabs.session
+    let key = tabs.homeRunKey
+    let pushedRun = Task { await tabs.runPushed() }
+    let profileRun = Task { await tabs.runProfile() }
+    defer {
+      pushedRun.cancel()
+      profileRun.cancel()
+    }
+    tabs.open(alice.publicKey, on: .home)
+    let route = try #require(tabs.homePath.last)
+    let model = try #require(tabs.model(for: route))
+    let own = tabs.profile
+    await eventually { model.shown != nil && model.pagesFetched == 1 && !model.fetching }
+    await eventually { own.shown != nil && own.pagesFetched == 1 && !own.fetching }
+    let pushedShown = try #require(model.shown)
+    let ownShown = try #require(own.shown)
+    await sync.publish {
+      $0.discovery.changes = 1
+      $0.discovery.followsChanges = 1
+    }
+    await eventually { session.followsSwaps == 1 }
+    await sync.publish { $0.discovery.changes = 2 }
+    await sync.statesSettled()
+    #expect(tabs.homeRunKey == key, "a swap started a new run of the tabs")
+    #expect(model.shown === pushedShown && own.shown === ownShown, "a swap built a profile's lists again")
+    #expect(model.pagesFetched == 1 && own.pagesFetched == 1)
+    #expect(await sync.authorPageCalls.count == 2)
+    #expect(await sync.count("startHome") == 1)
+    #expect(tabs.pushedRunCount == 1)
+  }
+}

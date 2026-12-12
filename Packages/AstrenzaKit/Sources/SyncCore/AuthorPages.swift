@@ -326,4 +326,12 @@ public struct AuthorPages: Hashable, Sendable {
 
   /// The page a request belongs to.
   public func fetch(of id: RequestID) -> Int? { requests[id]?.fetch }
+
+  /// The requests running on `relay`, late ones included (by id order).
+  public func requests(on relay: RelayURL) -> [RequestID] {
+    requests.filter { id, request in
+      request.relay == relay
+        && (fetches[request.fetch].map { $0.running.contains(id) || $0.late.contains(id) } ?? false)
+    }.keys.sorted { $0.raw < $1.raw }
+  }
 }

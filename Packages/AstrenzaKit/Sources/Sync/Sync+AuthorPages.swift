@@ -110,6 +110,8 @@ extension Sync {
       else { continue }
       await closeSession(relay)
     }
+    // A swap's new role waited for the pages on the relay.
+    if !pendingReroles.isEmpty { await reroleSessions() }
   }
 
   private var discoveryRuns: Bool {
@@ -120,6 +122,13 @@ extension Sync {
   /// Events of a page's request: counted for its claim unless the store failed to write them.
   func authorPageReceived(_ id: RequestID, _ events: [Event]) {
     authorPages.received(id, events.filter { !unstored.contains($0.id) })
+  }
+
+  /// The relay's session closed under page requests (a replan dropped the relay, the home sync took the socket): the
+  /// pool ends nothing it held, so each ends here without an answer, and its page goes on without waiting for its
+  /// deadline.
+  func authorPageSessionClosed(_ relay: RelayURL) async {
+    for id in authorPages.requests(on: relay) { await authorRequestFinished(id, answered: false) }
   }
 
   /// A page's request ended, however it ended.
