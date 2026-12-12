@@ -19,11 +19,13 @@ struct CollectionTimelineList: View {
   let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
+  @Environment(\.timelineOpenAuthor) private var openAuthor
   @State private var scrollDirection = TimelineScrollDirection()
 
   var body: some View {
     CollectionTimelineRepresentable(
-      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, scrollDirection: scrollDirection
+      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
+      scrollDirection: scrollDirection
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
@@ -50,6 +52,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let source: any TimelineSource
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
+  let openAuthor: TimelineOpenAuthor
   let scrollDirection: TimelineScrollDirection
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
@@ -57,11 +60,13 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
+    controller.openAuthor = openAuthor
     return controller
   }
 
   func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {
     controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
+    controller.openAuthor = openAuthor
   }
 }
 
@@ -71,6 +76,7 @@ struct CollectionRowContent: View {
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
   var gapAction = TimelineGapAction.none
+  var actions = TimelineRowActions.none
 
   var body: some View {
     TimelineRowView(row: row)
@@ -79,6 +85,7 @@ struct CollectionRowContent: View {
       .environment(\.dynamicTypeSize, dynamicTypeSize)
       .environment(\.timelineRowActivation, activation)
       .environment(\.timelineGapAction, gapAction)
+      .environment(\.timelineRowActions, actions)
   }
 }
 

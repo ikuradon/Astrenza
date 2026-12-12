@@ -253,6 +253,18 @@
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
+    /// The store holds every fixture post already: a page answers from it, as one relay that sent the author's posts
+    /// older than `until`, a page of them at most.
+    func fetchAuthorPage(_ author: PublicKey, until: Int64?) -> AuthorPages.Result {
+      let limit = AuthorPages.pageLimit
+      let posts =
+        (try? store.events(matching: Filter(authors: [author], kinds: [1, 6], until: until, limit: limit))) ?? []
+      let relay = FixtureData.relays[0]
+      return AuthorPages.Result(
+        lowerBound: posts.count == limit ? posts.last?.createdAt : nil, asked: [relay], answered: [relay],
+        posts: posts.count)
+    }
+
     func storedEventsCountingMarks() -> StoredEvents {
       let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
       storedSubscribers.append(continuation)

@@ -31,8 +31,10 @@ extension HomeTimelineSource {
     finishingGapLoads = shown.finishingGapLoads
   }
 
-  /// The user tapped gap row `id`: its range loads unless a load of it runs.
+  /// The user tapped gap row `id`: its range loads unless a load of it runs. A profile list's end row loads the next
+  /// older page.
   func loadGap(_ id: TimelineRowID) {
+    if isProfile, id == Self.gapRowID { return loadOlder() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
       let gap = visibleGaps()[lower], let gapLoadRequested
     else { return }
@@ -255,6 +257,11 @@ struct HomeTickWork {
   var appendsGap = false
   var resolved = Set<EventID>()
   var removedAtOnce: [HomeLateChange] = []
+  /// A profile list: the header and the end row apply (the first tick), changed, and the bio opens or closes.
+  var profileInsert = false
+  var headerChanged = false
+  var endChanged = false
+  var bioChange: ProfileBioChange?
   /// Gap rows that apply with the first rows (nothing was shown yet), by lower bound.
   var gapInserts: [Int64] = []
   /// Gap rows whose load ended and whose gap the sync no longer reports.
@@ -267,5 +274,6 @@ struct HomeTickWork {
   var isEmpty: Bool {
     top.isEmpty && fill.isEmpty && appended.isEmpty && !appendsGap && resolved.isEmpty && removedAtOnce.isEmpty
       && gapInserts.isEmpty && gapRemovals.isEmpty && gapUpdates.isEmpty && carriedInserts.isEmpty
+      && !profileInsert && !headerChanged && !endChanged && bioChange == nil
   }
 }

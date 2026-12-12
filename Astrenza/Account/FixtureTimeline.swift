@@ -1,6 +1,7 @@
 #if DEBUG
   import Foundation
   import NostrKit
+  import SyncCore
 
   /// How the fixture's launch finds the account's follows (`AccountSync.launch()`).
   enum FixtureLaunch: Sendable {
@@ -32,15 +33,41 @@
       let notes = (0..<40).map { number in
         note(number, author: 2 + number % 12, at: start + Int64(number) * 600, words: 6 + (number * 7) % 30)
       }
+      // Each with a bio longer than the header's four lines, so a pushed profile has a "more" too.
+      let bio = (1...6).map { "Line \($0) of a synthetic author's bio, long enough to wrap." }.joined(separator: "\\n")
       let profiles = (2...13).map { author in
-        event(author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Author \#(author)"}"#)
+        event(
+          author: author, at: start, kind: 0, tags: [],
+          content: #"{"name":"Example Author \#(author)","about":"\#(bio)"}"#)
       }
       let target = notes[3]
       let repost = event(
         author: 9, at: start + 40 * 600, kind: 6,
         tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
-      return profiles + notes + [repost]
+      return profiles + notes + [repost] + account(replyingTo: target)
     }()
+
+    /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more
+    /// than a profile page, every tenth one a reply ("With replies" only).
+    static func account(replyingTo target: Event) -> [Event] {
+      let author = 1
+      let bio = (1...8).map { "Line \($0) of a synthetic bio that is long enough to wrap." }.joined(separator: "\\n")
+      let profile = event(
+        author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Reader","about":"\#(bio)"}"#)
+      let contacts = event(
+        author: author, at: start, kind: 3, tags: FixtureData.follows.map { ["p", $0.hex] }, content: "")
+      let posts = (0..<accountPosts).map { number in
+        let time = start + 30_000 + Int64(number) * 300
+        guard number % 10 == 9 else { return note(3_000 + number, author: author, at: time, words: 5 + number % 20) }
+        return event(
+          author: author, at: time, kind: 1, tags: [["e", target.id.hex, "", "reply"], ["p", target.pubkey.hex]],
+          content: "Synthetic reply \(number)")
+      }
+      return [profile, contacts] + posts
+    }
+
+    /// The account's posts: more than one profile page (`AuthorPages.pageLimit`).
+    static let accountPosts = 60
 
     /// The follow the `account-swap` fixture's background discovery adds, and its posts: newer than every stored post,
     /// older than every refreshed one.

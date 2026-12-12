@@ -676,40 +676,195 @@ the row reserved; a resolve changes content, never a height.
   page that names neither keeps the URL. Read pages are kept in memory for 1 hour (500 at most); a failure that may pass
   (network, timeout, 5xx, 429) is not kept. A home timeline keeps the pages it applied for its life, like the verdicts;
   an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
-- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media
-  and link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
-  shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box:
-  a button inside the avatar's circle loads the avatar and the name's emoji, a tap on a post's text loads its emoji,
-  and the media box's load button loads its pictures, each an overlay that changes no size (the media button may show
-  for a moment on a row whose picture is on disk, until the cache read ends). A link card's page is read only from the
-  network, so it waits for a tap on the card's button, which loads its picture too once the page names one. A video or
-  a URL the public loader refuses gets no button. The picture jobs still start in mobile data mode, so the cache can
-  serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the disk only
-  (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses never nest
-  one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`), not by
-  the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was read,
-  the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline then
-  sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in its
-  name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for an
-  avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
+- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
+  link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
+  shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
+  button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (the post text has no
+  button, see "Profiles"), and the media box's load button loads its pictures, each an overlay that changes no size (the
+  media button may show for a moment on a row whose picture is on disk, until the cache read ends). A link card's page
+  is read only from the network, so it waits for a tap on the card's button, which loads its picture too once the page
+  names one. A video or a URL the public loader refuses gets no button. The picture jobs still start in mobile data
+  mode, so the cache can serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the
+  disk only (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses
+  never nest one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`),
+  not by the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was
+  read, the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline
+  then sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in
+  its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for
+  an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
   mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
-  of load button once: a media or preview box's, an avatar's and a post text's, and what they load applies through the
-  hold like every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
+  of load button once: a media or preview box's, an avatar's, and an avatar's on a row whose text draws emoji not
+  loaded (the avatar's button loads the text's emoji), and what they load applies through the hold like
+  every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
   not decide the exercises: the run's first picture always fails, its first NIP-05 check always succeeds, and with the
   mode on from the launch the list scrolls to each kind of button not tapped by then (the world's notes draw no emoji,
-  so for the text's button the workload posts one note that does). Its frame checks catch a result that changes a
+  so for the text's emoji the workload posts one note that does). Its frame checks catch a result that changes a
   height (the `pictureGrowsRow` mutant) and a start while the list moves (`resolvesWhileMoving`).
 - **The replay stays as it was.** The home replay has no resolvers: no network, store or keychain is reached from it.
   Its rows show stored profiles and placeholders, which is what its trace judges. So `gate-local` has no mobile data
   phase: its synthetic rows have no load buttons, and in the replay mobile data mode would show only the media boxes'
-  and link cards' buttons, never an avatar's or a text's, because the world's profiles name no picture and its notes
-  draw no custom emoji. Those two would need new trace content (or resolvers) in the replay, which changes what every
-  seed's trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
+  and link cards' buttons, never an avatar's, because the world's profiles name no picture and its notes draw no
+  custom emoji. That would need new trace content (or resolvers) in the replay, which changes what every seed's
+  trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
   hand on a device, with smoothness.
+
+### Profiles (M2b-7b)
+
+The profile screen (UX decision "Profile"), the Profile tab and the taps that open a profile from a row. Nothing in a
+row opens a thread.
+
+- **One list per tab.** A profile shows two lists, "Posts" (the author's notes that are not NIP-10 replies, and their
+  reposts) and "With replies" (every note and repost), each a `HomeTimelineSource` over that author alone
+  (`HomeMaterializer(authors:includesReplies:)`) in the collection container, so every timeline rule holds unchanged
+  (layout policy, R6, R11, the hold, removed anchor, gap load). The first row of each list is the header, the last
+  the end row (the row that closes the window, `gap-end`). Switching tabs shows the other tab's list, built with the
+  header at the offset from the ruler it has in the list left (a restore that holds nothing), so the header and the
+  tab the user tapped do not move; the list left stops its display-frame applies until it shows again. Each tab
+  starts at its newest post; the profile list's position is not saved and does not survive a relaunch (it would need
+  a position per author in the store).
+- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the banner box at 3:1
+  of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar
+  circle; the 28 pt name line with the NIP-05 badge slot; an 18 pt line for the address; the bio box, four lines of
+  its font whatever the bio holds (the text is drawn over a hidden text of four lines that each hold a custom emoji
+  glyph, the tallest a line can be, and clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved
+  no line for an empty bio, and a line with an emoji is taller than a line of text, so the kind 0 arriving changed
+  the height); one 22 pt line with "more" (shown only when the
+  bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the badge verdict, the follow
+  count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves of the header row.
+  What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less", which the user
+  starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at every draw
+  (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars (scalars, not
+  characters: one character can hold any number of combining marks), like the other caps on what an event or a page
+  brings ("Resolvers": 50 and 20 emoji, a 300-character title, 2,048-byte image URLs); "more" opens what is kept.
+- **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
+  in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
+  declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;
+  otherwise the post being read stays and the header grows above it. A tap ends a momentum, so the change never
+  applies while the list decelerates; one that arrives during a momentum waits for its end like any held resize. Both
+  tabs' headers take the state. No anchoring or hold rule of the container changes.
+- **New posts are late inserts.** A post newer than every shown post lands between the header and the first post,
+  a boundary between two shown rows, so it is an R11 late insert: it waits while that boundary is on screen and
+  applies at once, compensated, when it is not; the pill shows it as waiting, and its tap or a pull to refresh shows
+  it. Home's top insert rule ("applies at once above the anchor, even at the very top") would move the posts below the
+  header on screen. A profile list counts no "N new" and has no unread badge.
+- **End row and older pages.** The end row has a fixed height: "Load older posts", loading, a failed load's short
+  reason, "No older posts found" (tappable again), or, once the window holds 500 posts, "Showing the newest 500 posts"
+  without an action. A tap loads the next older page; its posts land above the end row where their order puts them,
+  and the batch names the end row as the gap row it fills, so when the end row is the anchor the post above it stays.
+  An older page below the last post moves no shown post and is not held (as Home's append).
+- **Fetching an author's posts (`AuthorPages` in SyncCore, `Sync.fetchAuthorPage`).** Read-only, through the pool's
+  verification and the store writer like every event; no schema change, nothing written to coverage (coverage stays
+  the home sync's). A page is one request per relay: `{authors: [A], kinds: [1, 5, 6], until, limit}` (deletions
+  ride along as in Home's notes class) and, on the first page only, `{authors: [A], kinds: [0, 3, 10002], limit: 3}`
+  (the header's profile and follow count, and the author's relay list).
+  - *Relays.* The write relays of the author's stored kind 10002, else of the stored kind 3 relay map (route steps 1
+    and 2), else the relays the home plan reads the author from (a followed author), else the account's own read
+    relays; never an index relay. At most 3 (2 in mobile data mode), relays with an open session first, then in the
+    list's order. When the first page stores a kind 10002 that names write relays not asked yet, the page is asked
+    once more on them (one follow-up round per page, within the same limits).
+  - *Sessions.* A relay with a session already (the home plan's, discovery's) is asked on it. Any other relay gets a
+    session with the discovery role, which counts toward the socket cap and not the relay budget (as discovery); it
+    closes when no page fetch uses it (a request the grace cut short holds it until it ended), unless the plan reads
+    the relay or discovery runs. A relay whose session the socket cap refuses is not asked. Requests share a relay's
+    subscription slots with the home sync like any request (one-slot relays included: a request waiting behind the
+    live stream is cancelled at its deadline, and does not hold the page: the page ends for display the grace after
+    another relay answered, or at that deadline when none did). A background discovery shares the socket cap
+    ("Launch from the stored discovery snapshot", "Sockets"): a session a page uses is never one discovery holds
+    alone, so discovery neither takes its socket nor closes it when the run ends. The home sync comes first: a home
+    session refused at the cap takes a session a page opened for itself when no session held for discovery alone is
+    left. The pool ends no request of a session it closes, so the shell ends each page request of a session it closes
+    itself, whatever closed it (that home session, a replan that drops the relay), as a request without an answer,
+    and the page goes on at once instead of waiting for its deadline. A swap's new role for a relay waits for the
+    pages on it ("Roles after a swap"): closing the session would end their requests there as unanswered on a relay
+    that is fine.
+  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), the pool's EOSE idle timeout per request. A
+    round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
+    answered, or at its 10 s deadline when none answered by then, and the page ends for display when its rounds
+    ended. At the deadline the requests still running are cancelled; a request the grace cut short runs on, holding
+    its session, until it ends or its own deadline (10 s after its round began to wait), and is cancelled only then.
+    What it brings is stored and reaches the lists like every stored event: its posts within the bound as late
+    inserts (never moving a shown post), those below it with a later page. The page's final result, once those
+    requests ended, counts them: its claim moves the cursor up (see "What a page claims"), never the bound. A page
+    ends at once when the sync stops, and fails at once ("No connection") without a network path: one that goes away
+    ends the rounds running and the requests running on, since a request queued on a socket that cannot open would
+    not end before the deadline. The grace is the choice over showing the stored posts before the page ended: the
+    first page decides how far down the list shows, and a list shown first would have to remove the stored posts
+    below the bound when the page ended, on screen. One relay of an author's three that is down or slow is common,
+    and waiting for it would show an empty profile for 10 s (20 s with the follow-up round). Known limit: a relay that
+    has not answered by its deadline brings nothing to this page, as without the grace; what it holds comes only with
+    the pages the cursor asks for, from wherever the relays that answered reached.
+  - *What a page claims.* How far down the list may show: among the relays that filled the page, the newest of the
+    oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's older post, the
+    paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored
+    posts show only once a page reached them, so the list shows no hole that the store's other posts would hide.
+    Where the next page starts (its `until`, the cursor) is kept apart from that bound: the claim of the last page that
+    answered, raised by a page's final result that counts the requests the grace cut short (a relay that filled the
+    page proved everything above its oldest post; one that sent fewer than the limit does not hold the cursor down).
+    The bound only falls and rows shown stay, so a newest page that answers only after older stored posts showed (its
+    first try failed) lands above them with the cursor above them too: the next pages ask the range between, and its
+    posts arrive as late inserts. The end row offers an older page while there is a cursor and shows
+    "No older posts found" when no relay filled the last page that answered, or its claim did not get below where it
+    asked. A page that failed (no relay to ask, none answered, no connection) shows its reason and keeps the bound and
+    the cursor it had: it proved nothing, so it must not show the holes the bound hides.
+  - *When.* The first page when the profile opens (the list shows the header and the end row's loading state until
+    it ended, then the stored posts down to its bound, read off the main actor), later pages only on the end row's tap.
+    Until a newest page was answered, the tap asks the newest page again (it alone brings newer posts and the
+    author's kind 0, 3 and 10002), and so do discovery finishing (no relay to ask before) and the network path coming
+    back. Nothing is streamed: posts the home sync or another fetch stores later reach the list as late
+    inserts. A batch of other authors' events (the home sync's) reaches the lists without a store read: only the
+    author's posts and deletions read their context, and a note a shown repost waits for (its author's stored kind 0
+    names the card; the store never hands a stored kind 0 to the lists again).
+- **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
+  names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
+  visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
+  mode (R7) shows them from the cache only, and the header avatar's load button loads both pictures.
+- **Taps on a row.** The avatar and the name (with its badge) are buttons that push the author's profile on the tab's
+  `NavigationStack` (a typed route: the public key and the push's number, so the same author pushed twice is two
+  screens). In mobile data mode, while the avatar's circle shows its load icon,
+  a tap on the circle loads instead: the avatar, the name's emoji and the post text's emoji, all three, then the
+  circle opens the profile like the name; the name always opens it. The post text has no button (it stays
+  free for the link, mention and thread taps of later steps). A corner badge button on the circle was rejected: it
+  would be smaller than the touch target guideline. A load goes to the resolvers of the list it was tapped in, not to
+  one handler for the app, so a profile pushed over Home loads into its own list. Reserved sizes are unchanged.
+- **Profile tab and pushed profiles.** The account's own profile, between Home and Settings in the fixed order. Its
+  model lives with the tabs (`AccountTabsModel`), so switching tabs keeps its list and position; leaving it stops its
+  display-frame applies, as leaving Home does. A pushed profile's model lives with the tabs too, as long as its route
+  is on a stack, and runs under the tabs' task, not the screen's: SwiftUI ends a view's task when the view disappears
+  (another tab, a screen pushed over it), and a run started again would build the lists from the newest post and
+  fetch again. A sync restarted with new settings builds every profile again on the new sync. A discovery result
+  swapped in on the running sync is not a new sync: the profiles read one author each, not the follows, so they keep
+  their lists and fetch nothing again.
+- **Proof.** `ProfileLayoutTests` measures the header through every resolve alone and all together (with and without
+  a stored profile; extreme pictures; mobile data mode's load button; a newer, shorter bio; the tab), "more" and
+  "less" (an open bio keeps its height through a newer profile), and the end row in every state, at 320, 375 and 402
+  pt from the default to the largest accessibility Dynamic Type size, and the home rows' resolver cases at the
+  accessibility sizes. `ProfileSourceTests` covers the source's rules one by one. The profile workload
+  (`ProfileWorkloadTests`, seeds 1-4) shows a profile list in the frame-stepped container while a seeded reader
+  reads, drags, flings, taps "more" and "less" (also with most of the header above the screen, so it changes above
+  the anchor, and asked during a momentum, so it waits for the momentum's end), the pill and the end row, with mobile
+  data mode on for a third of the run (the first in odd seeds, the middle one in even ones) and the header avatar's
+  load button tapped; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
+  the pages the end row asks for (one fails); the home workload's resolvers look up the profile and bring the badge,
+  the pictures and the previews. Every frame is checked like the home workload's (anchor within 1 pt, hold, R11, no
+  undeclared height change, no resolver start while the list moves). Its mutants must each fail: a header that grows
+  on a resolve, a bio change not declared, a bio change applied during a momentum, newer posts as top inserts, a
+  resolve that grows a row, resolves while moving, the uncompensated container and R11 ignored. The workload skips a
+  pill tap whose removals leave less content below the screen's top than the screen shows (the anchored post and the
+  posts below it removed, near the end row): the content then ends above the screen's bottom, so UIKit clamps the
+  offset and the rows left move down. That limit is the container's at the end of any list (Home's end row too); the
+  removed-anchor rule does not say where the survivor goes when the content cannot hold it there.
+- **Local gate.** No profile mode. The profile list is the home source in the same container, which both gate modes
+  already measure live; what is new (the header's boxes, the bio, the newer posts below the header, the end row's
+  pages) is proven by the deterministic tests above. A live profile mode needs its own Debug-only replay feed,
+  launch path and UI test, and their names in the Release check: a change of its own.
+- **Home under a pushed profile.** Home's list stays in the navigation stack: leaving it for a profile pauses its
+  applies and saves its reading position (as switching tabs does), and coming back shows the same list at the same
+  place. A pushed profile is leaving Home for a follows swap that waits too: Home rebuilds under the profile, and
+  back on Home the post being read is where it was.
 
 ### Launch from the stored discovery snapshot (M2b-L)
 
@@ -738,10 +893,11 @@ for an account without a usable stored result.
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
   socket cap. When none is left, an idle discovery session gives its socket, else the fetch waits until one of
   discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
-  discovery session (an idle one first). A background fetch that cannot get a socket at all, or loses a busy one, cuts
-  the result short: it would read that relay's lists as absent, not unchanged, so it is neither used nor saved, and
-  diagnostics note it. Before the home sync runs (the entry screen, a launch without a snapshot) discovery has every
-  socket and a relay that still gets none fails as an unreachable one, as before.
+  discovery session (an idle one first), else a session a profile's page opened for itself. A background fetch that
+  cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,
+  not unchanged, so it is neither used nor saved, and diagnostics note it. Before the home sync runs (the entry screen,
+  a launch without a snapshot) discovery has every socket and a relay that still gets none fails as an unreachable one,
+  as before.
 - **A session closed under a fetch.** The pool ends no request of a session it closes, so the shell ends each
   discovery fetch of a session it closes itself as failed, whatever closed it: a replan that drops the relay (mobile
   data mode, a degraded or cannot-serve relay), or a home session that takes a busy discovery socket. In the
@@ -755,11 +911,11 @@ for an account without a usable stored result.
   with a new follow-up budget for the seconds it was away (`liveFollowUps`): counted against the resume's, a few runs
   would use it up and leave those seconds a gap row. A deadline that ends the queued fetch as cut short was
   rejected: on a one-slot relay every background run would be cut short.
-- **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while
-  discovery holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no
-  discovery fetch runs on it, such a session is closed and opened again with the role the plan gives it, and the sync
-  machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session, a
-  resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
+- **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while discovery
+  holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no discovery
+  fetch and no profile's page runs on it, such a session is closed and opened again with the role the plan gives it, and
+  the sync machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session,
+  a resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
   wrong with the relay, and ending the range as interrupted would report it unreachable and stop the gap load.
 - **The result.** One that reads like the result in use (the same follows, own read relays and routes) only renews the
   snapshot's finish time. One that differs is saved, then swapped in on the running sync (`SyncInput.routesChanged`):

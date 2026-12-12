@@ -54,6 +54,9 @@ public struct HomeMaterializer: Sendable {
   public let authors: Set<PublicKey>
   /// Rows of the window before it closes with a gap row.
   public let rowCap: Int
+  /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
+  /// 0002 "Profiles"). Reposts are never replies.
+  public let includesReplies: Bool
   /// Accepted posts, in timeline order.
   public private(set) var order: [HomeOrder] = []
   /// The window is closed: older posts are left out, below the gap row.
@@ -85,15 +88,19 @@ public struct HomeMaterializer: Sendable {
 
   public static let defaultRowCap = 500
 
-  public init(authors: Set<PublicKey>, rowCap: Int = Self.defaultRowCap) {
+  public init(authors: Set<PublicKey>, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true) {
     self.authors = authors
     self.rowCap = rowCap
+    self.includesReplies = includesReplies
   }
 
   /// The post as shown now (its latest profile and repost card); `nil` when it was never accepted or was removed.
   public func post(_ id: EventID) -> HomePost? {
     removed.contains(id) ? nil : posts[id]
   }
+
+  /// Whether an accepted repost waits for this note as its target (the note was not stored when the repost came).
+  public func waitsForTarget(_ id: EventID) -> Bool { waitingTargets[id] != nil }
 
   public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
 
@@ -169,7 +176,9 @@ public struct HomeMaterializer: Sendable {
   }
 
   private mutating func accept(_ event: Event, bounds: Bounds, _ update: inout HomeUpdate) {
-    guard posts[event.id] == nil, !removed.contains(event.id), var post = HomePost(event: event) else { return }
+    guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
+      var post = HomePost(event: event)
+    else { return }
     if deletions[event.id]?.contains(event.pubkey) == true {
       removed.insert(event.id)
       return
@@ -203,6 +212,11 @@ public struct HomeMaterializer: Sendable {
     if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
     if oldestAccepted.map({ $0 < key }) ?? true { oldestAccepted = key }
     update[keyPath: kind].append(post.id)
+  }
+
+  /// A note that replies to another note (NIP-10 `e` tags, marked or positional).
+  static func isReply(_ event: Event) -> Bool {
+    event.kind == 1 && ThreadReferences(tags: event.tags).isReply
   }
 
   /// Where `key` goes in `order` (binary search).
