@@ -255,6 +255,7 @@ struct DisplayTextTests {
 /// Runs that start like a token and fail: each character is looked at a bounded number of times, whatever repeats.
 private let failingRuns = [
   "https:///", "https://_", "https://(", "http://-/", "nostr:nostr:", "nostr:x", "#1", ":a", "#", "https://a/",
+  "#日nostr:", "#日nostr:nostr:x", "#写https://_",
 ]
 
 struct ScanLengthTests {

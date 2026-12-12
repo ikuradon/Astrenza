@@ -123,6 +123,9 @@ private let unchanged: [Case] = [
   Case("ｈｔｔｐｓ://example.com full-width scheme stays text"),
   Case("ftp://example.com/file.jpg is no web URL"),
   Case("mobile data :note: 1", tags: [["emoji", "note", "https://emoji.example.com/note.png"]]),
+  // A hashtag ends where a reference begins.
+  Case("#日本\(noteURI)"),
+  Case("#asknostr\(noteURI)"),
 ]
 
 /// Notes where the parser's rules change the row on purpose, with every field that changes (decision 0002, "Content
@@ -202,6 +205,16 @@ private let changed: [Case] = [
   // Nothing starts inside a URL: no shortcode, no quote.
   Case("https://example.com/:blob:/x", tags: [emojiTag], changes: [#"emoji: ["blob"] -> []"#, "runs: 3 -> 1"]),
   Case("https://example.com/\(noteURI)", changes: ["quote: Optional(\(quoted.id)) -> nil"]),
+  // A hashtag ends where a web URL begins after a character that is not ASCII.
+  Case(
+    "#写真https://media.example.com/a.jpg",
+    changes: [
+      ##"text: "#写真https://media.example.com/a.jpg" -> "#写真""##,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  // A reference's scheme is no shortcode, even with an emoji named `nostr`.
+  Case("via:\(noteURI)", tags: [["emoji", "nostr", blob]], changes: [#"emoji: ["nostr"] -> []"#, "runs: 3 -> 1"]),
 ]
 
 struct HomeTextDifferentialTests {

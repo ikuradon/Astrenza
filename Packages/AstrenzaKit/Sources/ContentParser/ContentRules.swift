@@ -47,6 +47,9 @@ extension ContentScanner {
     byte.isASCIIAlphanumeric || "-._~:/?#[]@!$&'()*+,;=%".utf8.contains(byte)
   }
 
+  /// The NIP-19 prefixes of the entities a `nostr:` URI may reference.
+  static let referencePrefixes = ["npub1", "nprofile1", "note1", "nevent1", "naddr1"]
+
   /// `nsec1` in any case: the text is never handed to the decoder.
   static func isPrivateKeyPrefix(_ entity: Substring) -> Bool {
     Array(entity.utf8.prefix(5)).map(\.asciiLowercased) == Array("nsec1".utf8)

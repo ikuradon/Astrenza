@@ -778,11 +778,16 @@ never disagree (owner decision 2026-12-12).
   and `example.com/#x` are not hashtags; `「#タグ」` and `テスト #タグ` are). Then letters, marks and decimal digits of
   any script and `_`, at least one of them neither a digit nor `_` (`#123`, `#１２３` and `#_` stay text). Japanese text
   right after a hashtag continues it (`#nostrです` is the tag `nostrです`), as on other services: a space or
-  punctuation ends it. The `t` tag value is the name lowercased (NIP-24).
+  punctuation ends it. So does the start of a token a letter run would otherwise swallow: a `nostr:` URI (one or more
+  schemes and `npub1`, `nprofile1`, `note1`, `nevent1` or `naddr1`, any case; `#日本nostr:note1...` is the tag `日本`
+  and a reference, while `#Nostr: text` keeps the tag `Nostr`), and a web URL after a character that is not ASCII
+  (`#写真https://...` is the tag `写真` and the URL; `#photohttps://...` stays one tag, as `xhttps://` is no URL). The
+  `t` tag value is the name lowercased (NIP-24).
 - **Custom emoji (NIP-30).** `:shortcode:` (ASCII letters, digits, `-` and `_`) whose shortcode the event's `emoji`
   tags name, the first 50 drawn of the first 20 different shortcodes, as before (see "Resolvers"). An unknown shortcode
   leaves its first colon as text and the next colon may open one, so `:a::b:` is two emoji and `:unknown:blob:` draws
-  `blob`. No boundary is needed (`見て:blob:です` draws). A shortcode inside a URL is text.
+  `blob`. No boundary is needed (`見て:blob:です` draws). A shortcode inside a URL is text, and so is `:nostr:` when a
+  `nostr:` URI begins at its `nostr` (`via:nostr:note1...` is a reference even with an emoji named `nostr`).
 - **Caps (owner decision 2026-12-12).** Parsing and the row's layout stay bounded whatever an event holds. Lengths are
   UTF-8 bytes (`ContentLimits`):
 
@@ -828,6 +833,9 @@ never disagree (owner decision 2026-12-12).
   - a combining accent after the URL's last letter ends the URL before that letter;
   - an upper-case scheme becomes a link card (before: text); `https://` alone is no link card (before: it was);
   - a `:shortcode:` or a `nostr:note` inside a URL draws no emoji and is no quote (before: both were);
+  - a media URL right after a hashtag of letters that are not ASCII becomes a box: `#写真https://.../a.jpg` shows
+    `#写真` and the box (before: all text);
+  - `via:nostr:note1...` with an emoji named `nostr` draws no emoji (before: it drew `:nostr:`); the quote card stays;
   - past the caps: a media URL after the first 16,384 bytes stays text with no box; media URLs past the 500th part stay
     text; a URL over 2,048 bytes is no link card; an unbroken run over 4,096 bytes is cut; a name over 256 bytes is cut
     (before: no caps but the emoji's).

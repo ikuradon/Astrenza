@@ -190,13 +190,14 @@ struct ContentScanner {
   // MARK: Hashtags
 
   /// `#` or `＃` after the start, a space or a character that is no letter, mark, digit, `_`, `&`, `/` or `#`; then
-  /// letters, marks, digits and `_` of any script, at least one of them neither a digit nor `_`.
+  /// letters, marks, digits and `_` of any script, at least one of them neither a digit nor `_`, up to where a
+  /// `nostr:` URI begins, or a web URL after a character that is not ASCII.
   private mutating func hashtag(at index: String.Index, after previous: Character?) -> Match? {
     if let previous, Self.isHashtagCharacter(previous) || "&/#＃".contains(previous) { return nil }
     let start = text.index(after: index)
     var cursor = start
     var hasLetter = false
-    while cursor < end, Self.isHashtagCharacter(text[cursor]) {
+    while cursor < end, Self.isHashtagCharacter(text[cursor]), !tokenBegins(inHashtagAt: cursor, from: start) {
       steps += 1
       if !Self.isDigitOrUnderscore(text[cursor]) { hasLetter = true }
       cursor = text.index(after: cursor)
@@ -205,6 +206,37 @@ struct ContentScanner {
     if cursor == end && !isWholeText { return .skip(to: cursor) }
     guard text.utf8.distance(from: index, to: cursor) <= limits.hashtagBytes else { return .skip(to: cursor) }
     return .token(index..<cursor, .hashtag(Hashtag(name: String(text[start..<cursor]))))
+  }
+
+  /// A `nostr:` URI, or a web URL after a character that is not ASCII (`#写真https://...`), begins at `cursor`: a
+  /// letter run would otherwise swallow its scheme and lose the reference or the URL.
+  private mutating func tokenBegins(inHashtagAt cursor: String.Index, from start: String.Index) -> Bool {
+    switch text[cursor].singleByte {
+    case UInt8(ascii: "n"), UInt8(ascii: "N"):
+      return referenceBegins(at: cursor)
+    case UInt8(ascii: "h"), UInt8(ascii: "H"):
+      guard cursor > start, text[text.index(before: cursor)].singleByte == nil,
+        let afterScheme = matchASCII("https://", at: cursor) ?? matchASCII("http://", at: cursor), afterScheme < end,
+        let first = text[afterScheme].singleByte
+      else { return false }
+      return first.isASCIIAlphanumeric || first == UInt8(ascii: "[")
+    default:
+      return false
+    }
+  }
+
+  /// One or more `nostr:` schemes (any case) and the start of an entity that may be a reference (`npub1`, `nprofile1`,
+  /// `note1`, `nevent1`, `naddr1`, any case). `#Nostr: text` keeps its hashtag.
+  private mutating func referenceBegins(at index: String.Index) -> Bool {
+    var cursor = index
+    var schemes = 0
+    while let afterScheme = matchASCII("nostr:", at: cursor) {
+      cursor = afterScheme
+      schemes += 1
+    }
+    guard schemes > 0 else { return false }
+    for prefix in Self.referencePrefixes where matchASCII(prefix, at: cursor) != nil { return true }
+    return false
   }
 
   // MARK: Custom emoji
@@ -221,6 +253,8 @@ struct ContentScanner {
     }
     guard close > start, close < end, text[close] == ":" else { return nil }
     let shortcode = String(text[start..<close])
+    // `via:nostr:note1...` is a reference even when the event has an emoji named `nostr`.
+    if shortcode.utf8.count == 5, referenceBegins(at: start) { return nil }
     guard let url = context.emoji[shortcode], distinct.contains(shortcode) || distinct.count < limits.emojiDistinct
     else { return nil }
     distinct.insert(shortcode)
