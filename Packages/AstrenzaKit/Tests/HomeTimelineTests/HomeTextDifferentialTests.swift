@@ -138,6 +138,9 @@ private let unchanged: [Case] = [
     tags: [["imeta", "url https://media.example.com/写真.jpg"]]),
   Case("look https://media.example.com/a|b.jpg", tags: [["imeta", "url https://media.example.com/a|b.jpg"]]),
   Case("look https://media.example.com/abc!", tags: [["imeta", "url https://media.example.com/abc!"]]),
+  Case("see https://日本.example/a.jpg", tags: [["imeta", "url https://日本.example/a.jpg"]]),
+  Case("see https://例え.example/写真.jpg", tags: [["imeta", "url https://例え.example/写真.jpg"]]),
+  Case("see https://_a.example/x.jpg", tags: [["imeta", "url https://_a.example/x.jpg"]]),
   // A hashtag ends where a reference begins.
   Case("#日本\(noteURI)"),
   Case("#asknostr\(noteURI)"),
@@ -231,6 +234,15 @@ private let changed: [Case] = [
     changes: [
       #"text: "look" -> "look https://media.example.com/a|b.jpg""#,
       #"media: ["https://media.example.com/a|b.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  // Without an `imeta` entry, a host that does not start with an ASCII letter, a digit or `[` is no URL.
+  Case("see https://日本.example/page", changes: [#"link: Optional("https://日本.example/page") -> nil"#]),
+  Case(
+    "see https://_a.example/x.jpg",
+    changes: [
+      #"text: "see" -> "see https://_a.example/x.jpg""#,
+      #"media: ["https://_a.example/x.jpg"] -> []"#,
       #"video: [false] -> []"#,
     ]),
   // A hashtag ends where a web URL begins after a character that is not ASCII.

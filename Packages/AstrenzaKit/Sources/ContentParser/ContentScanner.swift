@@ -19,8 +19,8 @@ struct ContentScanner {
   private let hints: ReferenceHints
   private var seenMedia = Set<[UInt8]>()
   private var hasCard = false
-  /// The `imeta` URLs the run rule would not give whole (they hold characters a URL in text cannot, or end in what it
-  /// leaves out), longest first, each once.
+  /// The `imeta` URLs the run rule would not give whole (they hold characters a URL in text cannot, end in what it
+  /// leaves out, or have an authority it does not take), longest first, each once.
   private let listedURLs: [[UInt8]]
   /// Bytes left for comparing them at URL starts and for looking at what follows a match; past it, the run rule alone.
   private var listedBudget: Int
@@ -44,7 +44,9 @@ struct ContentScanner {
     for attachment in context.attachments where attachments[Array(attachment.url.utf8)] == nil {
       let bytes = Array(attachment.url.utf8)
       attachments[bytes] = attachment
-      if Self.isWebURL(attachment.url, limits: limits), !Self.isWholeURLRun(bytes) { listed.append(bytes) }
+      if Self.isWebURL(attachment.url, limits: limits), !Self.isWholeURLRun(bytes) || !Self.hasRunAuthority(bytes) {
+        listed.append(bytes)
+      }
     }
     listedURLs = listed.sorted { $0.count > $1.count }
     listedBudget = limits.contentBytes
@@ -115,12 +117,10 @@ struct ContentScanner {
   private mutating func webURL(at index: String.Index, after previous: Character?) -> Match? {
     if let byte = previous?.singleByte, byte.isASCIIAlphanumeric || "+-.".utf8.contains(byte) { return nil }
     guard let afterScheme = matchASCII("https://", at: index) ?? matchASCII("http://", at: index) else { return nil }
+    if let listed = listedURL(at: index) { return listed }
     // The authority is checked before the run is scanned, not after: otherwise each scheme of a long run of schemes
     // with a bad authority (`https:///https:///...`) would scan the rest of the run again.
-    guard afterScheme < end, let first = text[afterScheme].singleByte,
-      first.isASCIIAlphanumeric || first == UInt8(ascii: "[")
-    else { return nil }
-    if let listed = listedURL(at: index) { return listed }
+    guard afterScheme < end, let first = text[afterScheme].singleByte, Self.startsAuthority(first) else { return nil }
     var runEnd = afterScheme
     while runEnd < end, let byte = text[runEnd].singleByte, Self.isURLByte(byte) {
       steps += 1
@@ -241,7 +241,7 @@ struct ContentScanner {
         let afterScheme = matchASCII("https://", at: cursor) ?? matchASCII("http://", at: cursor), afterScheme < end,
         let first = text[afterScheme].singleByte
       else { return false }
-      return first.isASCIIAlphanumeric || first == UInt8(ascii: "[")
+      return Self.startsAuthority(first)
     default:
       return false
     }

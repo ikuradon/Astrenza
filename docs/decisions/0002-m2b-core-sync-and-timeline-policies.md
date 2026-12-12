@@ -751,18 +751,20 @@ never disagree (owner decision 2026-12-12).
     upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far more
     common: `https://example.com/page見て` links the page. A path cut elsewhere by raw Unicode
     (`https://example.com/search?q=日本`) links its ASCII start.
-  - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL.
+  - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL, and
+    without an `imeta` entry neither is a host written in raw Unicode or starting with `_` (`https://日本.example/page`
+    gives no link card, `https://_a.example/x.jpg` no box).
   - Trailing `.`, `,`, `:`, `;`, `!`, `?`, `'` and `*` are left out, and so is a trailing `)` or `]` while the URL holds
     more closing than opening ones (`https://example.org/wiki/Foo_(bar)` keeps its parenthesis, `(https://example.com)`
     does not).
   - Nothing starts inside a URL: a `#` in it is its fragment, not a hashtag, and a `:shortcode:` or a `nostr:` in it
     is text.
-  - A URL an `imeta` entry lists is media whole, whatever characters it holds: at a URL start (the rules above), the
-    listed URLs the run rule would not give whole (raw Unicode, `|`, a trailing `!`) are compared by bytes, longest
-    first, and one matches when what follows it cannot continue a URL (no URL character, or only those left out at the
-    end, `.,:;!?'*)]`). Only then the run rule. The comparisons, and the look at what follows each match, read at most
-    16,384 bytes per parse (the content cap); past that, the run rule alone, so a note with many such entries stays
-    linear.
+  - A URL an `imeta` entry lists is media whole, whatever characters it holds and whatever its host starts with: right
+    after a scheme (the start rules above), the listed URLs the run rule would not give whole (raw Unicode, `|`, a
+    trailing `!`, a host it does not take) are compared by bytes, longest first, and one matches when what follows it
+    cannot continue a URL (no URL character, or only those left out at the end, `.,:;!?'*)]`). Only then the run rule.
+    The comparisons, and the look at what follows each match, read at most 16,384 bytes per parse (the content cap);
+    past that, the run rule alone, so a note with many such entries stays linear.
   - Classification is unchanged: a URL with an `imeta` entry (compared by bytes) or an image or video extension is
     media; the `imeta` MIME type, when it has one, decides video, else the extension. Each media URL gets one box; an
     `imeta` entry whose URL the text does not hold gets a box after the text's (a received event; a draft does not, see
@@ -860,6 +862,9 @@ never disagree (owner decision 2026-12-12).
     `https://media.example.com/a|b.jpg` are text with no box (before: a box); with the entry they keep their box;
   - a combining accent after the URL's last letter ends the URL before that letter;
   - an upper-case scheme becomes a link card (before: text); `https://` alone is no link card (before: it was);
+    without an `imeta` entry, a host that starts with a character other than an ASCII letter, a digit or `[` is no URL:
+    `https://日本.example/page` is no link card (before: it was) and `https://_a.example/x.jpg` is text with no box
+    (before: a box); with the entry they keep their box;
   - a `:shortcode:` or a `nostr:note` inside a URL draws no emoji and is no quote (before: both were);
   - a media URL right after a hashtag of letters that are not ASCII becomes a box: `#写真https://.../a.jpg` shows
     `#写真` and the box (before: all text);

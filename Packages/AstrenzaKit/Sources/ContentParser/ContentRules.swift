@@ -70,6 +70,17 @@ extension ContentScanner {
     bytes.allSatisfy(isURLByte) && trimmedLength(bytes) == bytes.count
   }
 
+  /// What the authority of a URL in text starts with: an ASCII letter, a digit or `[`.
+  static func startsAuthority(_ byte: UInt8) -> Bool {
+    byte.isASCIIAlphanumeric || byte == UInt8(ascii: "[")
+  }
+
+  /// The URL's authority starts as the run rule needs (the URL has an `http` or `https` scheme).
+  static func hasRunAuthority(_ bytes: [UInt8]) -> Bool {
+    guard let colon = bytes.firstIndex(of: UInt8(ascii: ":")), colon + 3 < bytes.count else { return false }
+    return startsAuthority(bytes[colon + 3])
+  }
+
   /// What may follow a listed URL in the text: the characters a URL leaves out at its end.
   static func isLeftOutAtTheEnd(_ byte: UInt8) -> Bool {
     ".,:;!?'*)]".utf8.contains(byte)

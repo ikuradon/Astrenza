@@ -14,6 +14,7 @@ private let tags: [NostrKit.Tag] = [
   ["emoji", "blob", "https://emoji.example.com/blob.png"],
   ["imeta", "url https://media.example.com/c", "m video/mp4"],
   ["imeta", "url https://media.example.com/写真.jpg"],
+  ["imeta", "url https://日本.example/a.jpg"],
 ]
 
 /// A fragment of the corpus and the row fields it changes on its own: each such fragment is a listed case of
@@ -44,6 +45,7 @@ private let fragments: [Fragment] = [
   Fragment("https://example.com/page"), Fragment("https://example.com/two"),
   Fragment("https://media.example.com/a.jpg"), Fragment("https://media.example.com/b.mp4"),
   Fragment("https://media.example.com/c"), Fragment("https://media.example.com/写真.jpg"),
+  Fragment("https://日本.example/a.jpg"),
   Fragment("https://example.org/wiki/Foo_(bar)"), Fragment("https://example.com/page#frag"),
   Fragment("ftp://example.com/x.jpg"), Fragment("（"), Fragment("）"), Fragment("「"), Fragment("」"), Fragment(","),
   Fragment("."), Fragment("!"), Fragment("("), Fragment(")"), Fragment("\""), Fragment("\t"), Fragment("\u{00A0}"),
@@ -54,6 +56,8 @@ private let fragments: [Fragment] = [
   Fragment("https://example.com/page,", changes: ["link"]),
   Fragment("<https://example.com/page>", changes: ["link"]),
   Fragment("https://example.com/日本語", changes: ["link"]),
+  Fragment("https://日本.example/page", changes: ["link"]),
+  Fragment("https://_a.example/x.jpg", changes: urlFields),
   Fragment("URL:https://example.com/page", changes: ["link"]),
   Fragment("https://media.example.com/a.jpg!", changes: urlFields),
   Fragment("https://media.example.com/d|e.jpg", changes: urlFields),

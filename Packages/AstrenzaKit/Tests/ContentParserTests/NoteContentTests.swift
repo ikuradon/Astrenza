@@ -132,6 +132,14 @@ private let listedMedia: [ListedMedia] = [
   ListedMedia(
     "(https://media.example.com/写真.jpg).", "https://media.example.com/写真.jpg",
     ["text:(", "image:https://media.example.com/写真.jpg", "text:)."]),
+  // Whatever its host starts with.
+  ListedMedia(
+    "see https://日本.example/a.jpg", "https://日本.example/a.jpg", ["text:see ", "image:https://日本.example/a.jpg"]),
+  ListedMedia(
+    "see https://例え.example/写真.jpg", "https://例え.example/写真.jpg",
+    ["text:see ", "image:https://例え.example/写真.jpg"]),
+  ListedMedia(
+    "see https://_a.example/x.jpg", "https://_a.example/x.jpg", ["text:see ", "image:https://_a.example/x.jpg"]),
   // What follows could continue a URL: the entry is not this URL.
   ListedMedia(
     "https://media.example.com/写真.jpgx", "https://media.example.com/写真.jpg",
@@ -155,6 +163,7 @@ struct WebURLTests {
   @Test(arguments: [
     "https://", "https:// space", "https://.example.com", "ftp://example.com", "xhttps://example.com",
     "git+https://example.com", "ｈｔｔｐｓ://example.com", "https:/example.com", "mailto:a@example.com",
+    "https://日本.example/page", "https://_a.example/x.jpg",
   ])
   func notAWebURL(_ text: String) {
     #expect(parts(text).allSatisfy { $0.hasPrefix("text:") })
