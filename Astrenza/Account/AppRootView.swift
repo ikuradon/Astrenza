@@ -39,14 +39,41 @@ struct AccountTabs: View {
   var body: some View {
     TabView(selection: $tabs.selection) {
       Tab("Home", systemImage: "house", value: AccountTabsModel.Tab.home) {
-        NavigationStack { HomeView(session: tabs.session, model: tabs.home) }
+        NavigationStack(path: $tabs.homePath) {
+          HomeView(session: tabs.session, model: tabs.home)
+            .profileDestinations(tabs, on: .home)
+        }
+      }
+      Tab("Profile", systemImage: "person.crop.circle", value: AccountTabsModel.Tab.profile) {
+        NavigationStack(path: $tabs.profilePath) {
+          ProfileView(model: tabs.profile)
+            .profileDestinations(tabs, on: .profile)
+        }
       }
       Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
         NavigationStack { SettingsView(model: tabs.settings, useAnotherAccount: useAnotherAccount) }
       }
     }
-    // Each home sync gets its timeline: a restart with new settings starts another, and the timeline is built again.
-    // The key is `homeRunKey` alone: adding the selection would restart Home's run on every tab switch.
-    .task(id: tabs.homeRunKey) { await tabs.runHome() }
+    // Each home sync gets its timeline and the profiles: a restart with new settings starts another, and all are
+    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
+    .task(id: tabs.homeRunKey) {
+      async let home: Void = tabs.runHome()
+      async let profile: Void = tabs.runProfile()
+      async let pushed: Void = tabs.runPushed()
+      _ = await (home, profile, pushed)
+    }
+  }
+}
+
+extension View {
+  /// A row's author opens their profile on `tab`'s navigation stack, and a pushed profile opens more the same way.
+  func profileDestinations(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
+    environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
+      .navigationDestination(for: ProfileRoute.self) { route in
+        if let model = tabs.model(for: route) {
+          ProfileView(model: model)
+            .environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
+        }
+      }
   }
 }

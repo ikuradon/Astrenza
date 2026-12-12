@@ -178,8 +178,8 @@ struct HomeResolverLayoutTests {
     #expect(Self.height(resolved, width: 402, size: .large) == before)
   }
 
-  /// Mobile data mode before anything loaded: the boxes offer their loads inside the same sizes, the avatar's (for it
-  /// and the name's emoji) and the text's (for its emoji) included, with and without a stored profile.
+  /// Mobile data mode before anything loaded: the boxes offer their loads inside the same sizes, the avatar's (for it,
+  /// the name's emoji and the text's emoji) included, with and without a stored profile.
   @Test(arguments: sizes, widths)
   func theLoadButtonsOfMobileDataModeKeepTheRowsHeight(size: DynamicTypeSize, width: CGFloat) throws {
     let display = ResolverDisplay.shared
@@ -195,15 +195,13 @@ struct HomeResolverLayoutTests {
         let before = Self.height(post, width: width, size: size)
         display.mobileData = true
         let none = { (_: String, _: ImageUse) in false }
-        if stored {
-          let avatar = post.profile?.waitingForTap(ready: none, loadable: HomeTimelineSource.isLoadable)
-          #expect(avatar?.count == 3, "\(name): the avatar offers its load")
-        }
-        if !post.emoji.isEmpty {
-          let text = HomeEmojiText.waitingForTap(
-            post.text, emoji: post.emoji, ready: none, loadable: HomeTimelineSource.isLoadable)
-          #expect(text.count == 2, "\(name): the text offers its load")
-        }
+        let avatar = post.waitingForAvatarTap(ready: none, loadable: HomeTimelineSource.isLoadable)
+        let text = HomeEmojiText.waitingForTap(
+          post.text, emoji: post.emoji, ready: none, loadable: HomeTimelineSource.isLoadable)
+        let named = post.profile?.waitingForTap(ready: none, loadable: HomeTimelineSource.isLoadable) ?? []
+        #expect(named.count == (stored ? 3 : 0))
+        #expect(Set(avatar) == Set(named + text), "\(name): the avatar offers every load")
+        if !post.emoji.isEmpty { #expect(text.count == 2, "\(name): the text's emoji wait") }
         let after = Self.height(post, width: width, size: size)
         #expect(after == before, "\(name), profile \(stored), width \(width), \(size): \(before) -> \(after) pt")
       }

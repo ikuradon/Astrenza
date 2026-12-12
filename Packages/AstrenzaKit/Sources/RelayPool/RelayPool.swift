@@ -158,6 +158,10 @@ public actor RelayPool {
 
   public func hasSession(_ key: SessionKey) -> Bool { slots[key] != nil }
 
+  /// The limits the session plans a request submitted now with (its relay's NIP-11 limits narrowed by learned ones);
+  /// `nil` without a session.
+  public func limits(_ key: SessionKey) -> EffectiveLimits? { slots[key]?.session.requests.limits }
+
   /// Changes the session limits (for example when mobile data mode changes the relay budget). Sessions already open
   /// stay; the limits apply to the next opens.
   public func setSessionLimits(_ limits: SessionLimits) {
