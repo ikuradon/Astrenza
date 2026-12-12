@@ -65,6 +65,9 @@ public struct SyncMachine: Hashable, Sendable {
   /// gaps start (`gapLowerBounds`). What this run records is not in it, or a resume's newest page would move the start
   /// of the gaps above the absence it left.
   public internal(set) var storedCoverage: CoverageSnapshot
+  /// The relays whose stored coverage `storedCoverage` holds: a relay a newer discovery result drops and adds again is
+  /// loaded again with this run's pages in it, which it must not take.
+  var storedRelays: Set<RelayURL> = []
   public internal(set) var ranges: [Int: SyncRange] = [:]
   public internal(set) var pageCaps = ObservedPageCaps()
   /// Mobile data mode now (from `config.mobileData` at start; `SyncInput.mobileData` changes it).
@@ -165,6 +168,7 @@ public struct SyncMachine: Hashable, Sendable {
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
     storedCoverage = setup.coverage
+    storedRelays = Self.relays(setup.routes, setup.ownReadRelays, setup.coverage)
     cannotServe = [:]
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
@@ -349,15 +353,25 @@ extension SyncMachine {
     routes = new.routes
     ownReadRelays = new.ownReadRelays
     for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
+      let stored = !storedRelays.contains(relay)
       for (author, ranges) in authors {
         let shape = Filter(authors: [author], kinds: coverage.kinds).shape
         for range in ranges {
           let interval = CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound)
           coverage.record(interval)
-          storedCoverage.record(interval)
+          if stored { storedCoverage.record(interval) }
         }
       }
     }
+    storedRelays.formUnion(Self.relays(new.routes, new.ownReadRelays, new.coverage))
     apply(replan(), &output)
+  }
+
+  /// The relays whose stored coverage a start or a newer discovery result carries: its routes, own read relays and
+  /// the relays of its coverage.
+  static func relays(
+    _ routes: [PublicKey: AuthorRoute], _ ownReadRelays: [RelayURL], _ coverage: CoverageSnapshot
+  ) -> Set<RelayURL> {
+    Set(routes.values.flatMap(\.relays)).union(ownReadRelays).union(coverage.ranges.keys)
   }
 }

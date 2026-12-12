@@ -136,6 +136,71 @@ struct SyncMachineLongAbsenceTests {
     #expect(Self.rows(driver).first?.lowerBound ?? .max >= driver.machine.windowStart)
   }
 
+  /// The relay's stored coverage as a newer discovery result carries it (what the store holds now).
+  static func routes(_ table: [Int: [RelayURL]], coverage: CoverageSnapshot) -> SyncRoutes {
+    SyncRoutes(
+      follows: table.keys.sorted().map { Fix.authors[$0].publicKey }, routes: Fix.routes(table), ownReadRelays: [],
+      coverage: coverage)
+  }
+
+  /// A newer discovery result adds relay B, whose stored coverage ends three hours ago: the author's gaps start there.
+  @Test func aRelayANewerDiscoveryAddsMovesTheStart() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    #expect(Self.rows(driver).first?.lowerBound == driver.machine.windowStart)
+    let left = Fix.now - 3 * 3600
+    let stored = Self.coverage([Covered(0, Fix.relayB, (left - 3600)...left)])
+    driver.send(.routesChanged(Self.routes([0: [Fix.relayA, Fix.relayB]], coverage: stored)))
+    #expect(Self.rows(driver).first?.lowerBound == left + 1)
+  }
+
+  /// The stored coverage of `relay` as the machine holds it now, as the store would hand it over again.
+  static func reloaded(_ driver: SyncDriver, _ relay: RelayURL) -> CoverageSnapshot {
+    var snapshot = CoverageSnapshot(kinds: SyncConfig().kinds)
+    for range in driver.machine.coverage.covered(Fix.authors[0].publicKey, on: relay) {
+      snapshot.record(
+        CoverageInterval(relay: relay, shape: Self.shape(0), since: range.lowerBound, until: range.upperBound))
+    }
+    return snapshot
+  }
+
+  /// Relay B, added by a newer discovery result with old coverage, pages this run, is dropped and added again: its
+  /// coverage loaded the second time holds this run's pages, which must not lift the start.
+  @Test func aRelayAddedLaterThenDroppedAndAddedAgainKeepsTheStart() {
+    var driver = SyncDriver()
+    let left = Fix.now - 3 * 3600
+    driver.relayEvents[Fix.relayB] = Fix.notes(0, count: 60, newest: Fix.now - 10, step: 180)
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    let stored = Self.coverage([Covered(0, Fix.relayB, (left - 3600)...left)])
+    driver.send(.routesChanged(Self.routes([0: [Fix.relayB]], coverage: stored)))
+    Self.answerAll(&driver)
+    #expect(Self.rows(driver).first?.lowerBound == left + 1)
+    driver.send(.routesChanged(Self.routes([0: [Fix.relayA]], coverage: CoverageSnapshot(kinds: SyncConfig().kinds))))
+    let again = Self.reloaded(driver, Fix.relayB)
+    #expect(again.covered(Fix.authors[0].publicKey, on: Fix.relayB).last?.upperBound ?? 0 > left)
+    driver.send(.routesChanged(Self.routes([0: [Fix.relayB]], coverage: again)))
+    Self.answerAll(&driver)
+    #expect(Self.rows(driver).first?.lowerBound == left + 1)
+  }
+
+  /// The author moves to relay B and back to A in one run: A's coverage, loaded again, now holds this run's pages,
+  /// which must not lift the start above the absence.
+  @Test func aRelayDroppedAndAddedAgainKeepsTheStart() throws {
+    let left = Fix.now - 3 * 3600
+    var (driver, _) = Self.relaunch(coveredUntil: left)
+    let before = try #require(Self.rows(driver).first)
+    #expect(before.lowerBound == left + 1)
+    driver.send(.routesChanged(Self.routes([0: [Fix.relayB]], coverage: CoverageSnapshot(kinds: SyncConfig().kinds))))
+    Self.answerAll(&driver)
+    let reloaded = Self.reloaded(driver, Fix.relayA)
+    #expect(reloaded.covered(Fix.authors[0].publicKey, on: Fix.relayA).last?.upperBound ?? 0 > left)
+    driver.send(.routesChanged(Self.routes([0: [Fix.relayA]], coverage: reloaded)))
+    Self.answerAll(&driver)
+    #expect(Self.rows(driver).first?.lowerBound == left + 1)
+  }
+
   /// Each author by its own coverage: one without any keeps the window's start.
   @Test func eachAuthorCountsFromItsOwnCoverage() {
     var driver = SyncDriver()
