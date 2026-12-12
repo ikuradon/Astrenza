@@ -64,14 +64,14 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 - **Paging per relay.** Each relay pages on its own and reports "done" or "stalled" (auth, unreachable, silent). The safe `until` across relays is the newest of each relay's own oldest event, so a relay that returned fewer than `limit` is never skipped by another relay's older event; in the newer direction no cursor moves past a relay that filled `limit`.
 - **Gaps.** An author is covered for a range if any relay routed for that author completed it. A gap row is shown for a range where a followed author is not covered, unless every route for that author cannot serve this account (AUTH without a signer, paid, outside the relay budget, or dead for a long period). Temporary unreachability (offline, suppression, transient errors) keeps the gap row. Authors whose routes cannot serve the account are listed in relay diagnostics instead, and become gaps again when a route becomes usable.
 - **Gaps after a long absence; gap rows survive a relaunch (owner decision 2026-12-13).** The home window starts `initialWindow` (6 h) before each start, but an author's gaps count from its oldest coverage the store held at the start (or a newer discovery result added) on the author's route relays, back to at most 7 days before the start (`gapReach`). Every hole above that floor in the union of the route relays' coverage, paged or live, is a gap row, placed as UX-3 places it (one fixed-height row at the hole's oldest end). Each relay's resume pages from its own stored coverage of the author (else the window's start), newest pages only, and a gap row loads only its own range, so without this the older part of an absence would be a hole no row marks. The rows are computed on every launch from the stored coverage alone, with no stored gap-row state (decision 0005): the floor never resets to the launch time or the window's start, so a row the user did not load is there again after any number of relaunches (or settings changes that restart the sync), until it is loaded or falls out of the reach. Nothing below the oldest coverage is a gap: the app never covered that time, so a row there would mark history, not a hole (a fresh install has no stored coverage and no such row). An author without stored coverage on its route relays counts from the window's start, as on a fresh install. The coverage this run records does not move the floor: for an author the store held nothing for, the resume's newest page would lift it above the window's start and the window below that page would have no row; that includes a relay a newer discovery result drops and adds again, whose coverage loaded the second time holds this run's pages (only a relay the run has not loaded before adds its stored coverage). A gap row known at launch is part of the list before its first frame, and the restore lands exactly (a gap row is never the saved position); one that appears later follows R11 ("Gap load").
-  - Known limit: the gap rows are the union of every author's missing ranges (UX-3), so one author whose stored coverage ends days ago (a relay that does not answer, or an author back in the budget after mobile data mode) stretches a single row up to the 7-day reach. The row sits at that old end, not where the list jumps, and a tap pages newest first down to that end, on every relay with an author still missing there, within the gap fill's page budget and time limit (also in mobile data mode). Counting from the oldest coverage does not change this row: it starts where the author's newest coverage ends, as before. It adds the rows of older holes inside the reach, which the union merges the same way, and the stretched row now also outlasts a relaunch.
+  - Known limit: the gap rows are the union of every author's missing ranges (UX-3), so one author whose stored coverage ends days ago (a relay that does not answer, or an author back in the budget after mobile data mode) stretches a single row up to the 7-day reach. The row sits at that old end, not where the list jumps, and a tap pages newest first down to that end, on every relay with an author still missing there, within the gap fill's page budget and time limit (also in mobile data mode). The floor at the oldest coverage leaves this row as it is: it starts where the author's newest coverage ends. It adds the rows of older holes inside the reach, which the union merges the same way, and the stretched row now also outlasts a relaunch.
 - **Live REQ after reconnect** uses `since` = the upper end of the range synced for that relay minus an overlap (60 s), not the newest stored `created_at`; `created_at` more than a small skew in the future is clamped.
 - **Live coverage (owner decision 2026-12-13).** A relay's live stream records what it covered as a completed
   interval under its own shape (its authors and the home kinds), through the same `recordCompleted` path as pages, so
-  the store's coverage reaches where the stream ended and a launch loads it. Before, only pages recorded coverage: a
-  resume after a background, a pull or a reconnect started from the last paged coverage (often the start of the
-  previous session), its two newest pages could not reach back over an hour of live reading, and the gap row landed
-  below every post already read, not where the list jumps. A piece of the stream is recorded only when all of this
+  the store's coverage reaches where the stream ended and a launch loads it. With pages alone recording coverage, a
+  resume after a background, a pull or a reconnect starts from the last paged coverage (often the start of the
+  session), its two newest pages cannot reach back over an hour of live reading, and the gap row lands below every
+  post already read, not where the list jumps. A piece of the stream is recorded only when all of this
   holds:
   - *Served.* The relay answered EOSE on every chunk of the stream's current send (RelayCore's `streamServed`, with
     the NIP-67 hints of those EOSEs). Until then nothing counts; a chunk that only reached its EOSE idle timeout is not
@@ -97,6 +97,13 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     silently looks open until its ping times out (up to 135 s later), and nothing reached the stream in between. The
     overlap covers an event that reaches the relay up to a minute after its `created_at`; one published later with an
     older `created_at` is a known limit, as for pages.
+    - Known limit: a relay, or a proxy in front of it that answers pings itself, that drops the subscription without
+      a CLOSED or a NOTICE keeps the end moving with its pongs, so the piece claims up to a minute before the last pong
+      while nothing reached the stream. This takes a relay that breaks NIP-01 (which has it send CLOSED) or a proxy
+      that hides the drop; the posts it took in that stretch count as covered and are not fetched again.
+    - Known limit: "heard" is when the sync handles the message, not when its frame arrived. A queue that holds a
+      message back for longer than the overlap would move the end past messages not yet handled. The shell feeds
+      messages through one queue in arrival order, and nothing bounds how long one waits there.
   - *Continuous.* Any interruption of a chunk (a CLOSED of any reason, a NOTICE that closed it, the connection going
     away; RelayCore's `streamInterrupted`) ends the piece at the last message heard. The stream served again after it
     has the stretch it was away below it, which no page covered, so nothing more of it is recorded (above) until the
@@ -104,7 +111,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     resume), a slot yield on a one-slot relay and a background each end the piece the same way; the next send starts
     its own piece under its own shape. So a drop records only up to the last message heard before it, never across
     it.
-  - *Not voided.* An `auth-required` CLOSED, an AUTH question opening and a relay found unable to serve the account
+  - *Voided.* An `auth-required` CLOSED, an AUTH question opening and a relay found unable to serve the account
     void the piece: nothing of it is recorded, since the relay may have sent an unauthenticated reader less. Retention
     voids every running piece too: it may have evicted events of it, and coverage never claims evicted events.
   - *Stored.* A live event the store did not write ends the piece one second below its `created_at`, and nothing above
@@ -114,7 +121,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   - *When.* Each piece is recorded when it ends (above). There is no periodic record: it would need a moment known open
     between messages, which a quiet stream does not give, and iOS ends a backgrounded app only after the background,
     which ends the piece. A process killed in the foreground loses the piece it was in; the next resume pages from the
-    coverage before it, as before.
+    coverage before it.
   - *Where the next resume starts.* A resume (a pull, the foreground, a reconnect) ends the piece of the stream it
     replaces first, and pages from where that piece ended, also before the shell confirmed the write; so does the next
     stream's `since`. The gaps count only confirmed coverage, so a piece whose write failed stays a gap row, which a

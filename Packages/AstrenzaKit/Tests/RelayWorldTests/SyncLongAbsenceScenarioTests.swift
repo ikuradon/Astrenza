@@ -119,8 +119,8 @@ struct SyncLongAbsenceScenarioTests {
   }
 
   /// The same absence, beyond the initial window, then two more launches ten minutes apart that load no gap row: on
-  /// each, every note newer than its author's coverage before the absence is stored or inside a gap row. Before, the
-  /// second launch counted from the window's start, and the older part of the absence had no row again.
+  /// each, every note newer than its author's coverage before the absence is stored or inside a gap row. A launch that
+  /// counted from its window's start would leave the older part of the absence without a row.
   @Test func theOlderPartOfAnAbsenceKeepsItsRowOverTwoRelaunches() throws {
     let config = SyncConfig()
     var world = Self.world()
@@ -165,7 +165,7 @@ struct SyncLongAbsenceScenarioTests {
   /// the app leaves, so the foreground's resume pages from where the stream ended. Every note the relays hold and the
   /// store does not is inside a gap row that sits where the list jumps, above every note read live, except those of the
   /// live overlap and the last posting step before leaving (the stream's piece ends the overlap before the last message
-  /// heard; the authors post every minute). Before, the row sat below the whole hour read.
+  /// heard; the authors post every minute). Paged coverage alone would put the row below the whole hour read.
   @Test(arguments: [3, 8] as [Int64])
   func aReturnWithoutARelaunchJumpsOnlyAtAGapRow(hours: Int64) throws {
     let config = SyncConfig()
