@@ -51,6 +51,8 @@ extension SyncMachine {
     relays[relay]?.pagedUntil = until
     relays[relay]?.followUps = 0
     relays[relay]?.resumeShort = false
+    // The stream this resume replaces ends its piece first, so the resume pages only from where the stream ended.
+    endPiece(relay, &output)
     let groups = resumeGroups(state.authors, on: relay).filter { $0.since <= until }
     if groups.isEmpty {
       // Covered up to now already.
@@ -69,7 +71,7 @@ extension SyncMachine {
   func resumeGroups(_ authors: [PublicKey], on relay: RelayURL) -> [(since: Int64, authors: [PublicKey])] {
     var bySince: [Int64: [PublicKey]] = [:]
     for author in authors {
-      let since = coverage.covered(author, on: relay).last.map { $0.upperBound + 1 } ?? windowStart
+      let since = knownCoverage.covered(author, on: relay).last.map { $0.upperBound + 1 } ?? windowStart
       bySince[since, default: []].append(author)
     }
     var groups = bySince.keys.sorted().map { (since: $0, authors: bySince[$0] ?? []) }
@@ -343,49 +345,5 @@ extension SyncMachine {
     if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     guard range.purpose == .resume else { return }
     output.append(.report(.resumed(range.relay, .incomplete(stop))))
-  }
-
-  // MARK: - Arrivals
-
-  mutating func received(_ id: RequestID, _ events: [Event], unstored: [EventID], _ output: inout [SyncCommand]) {
-    switch owners[id] {
-    case .page(let rangeID, _) where ranges[rangeID] != nil:
-      pageEvents[id, default: []] += events
-      let missing = Set(unstored)
-      markUnstored(rangeID, events.filter { missing.contains($0.id) })
-    case .live(let relay) where !unstored.isEmpty:
-      // A live event the store did not write may lie inside a range still paging on this relay, which must then not
-      // record coverage over it.
-      output.append(.report(.liveUnstored(relay, unstored)))
-      let missing = events.filter { Set(unstored).contains($0.id) }
-      for rangeID in ranges.keys.sorted() where ranges[rangeID]?.relay == relay {
-        markUnstored(rangeID, missing)
-      }
-    default: return
-    }
-  }
-
-  /// Notes events of the range the store did not write (those inside its window): its coverage stops above them.
-  private mutating func markUnstored(_ rangeID: Int, _ events: [Event]) {
-    guard let range = ranges[rangeID] else { return }
-    let inside = events.filter { (range.since...range.until).contains($0.createdAt) }
-    guard let newest = inside.map(\.createdAt).max() else { return }
-    ranges[rangeID]?.unstored += inside.map(\.id)
-    ranges[rangeID]?.unstoredNewest = max(range.unstoredNewest ?? newest, newest)
-  }
-
-  mutating func finished(_ relay: RelayURL, _ id: RequestID, _ outcome: RequestOutcome, _ output: inout [SyncCommand]) {
-    switch owners.removeValue(forKey: id) {
-    case .live(let liveRelay):
-      guard relays[liveRelay]?.live == id else { return }
-      relays[liveRelay]?.live = nil
-      output.append(.report(.liveEnded(relay, outcome)))
-    case .page(let rangeID, let piece):
-      let events = pageEvents.removeValue(forKey: id) ?? []
-      ranges[rangeID]?.outstanding[id] = nil
-      if let limits = statuses[relay]?.limits { run(rangeID, feeding: .limits(limits), &output) }
-      run(rangeID, feeding: .page(piece: piece, events, outcome), &output)
-    case nil: return
-    }
   }
 }

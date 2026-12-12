@@ -258,6 +258,12 @@ extension Sync {
       await received(verified.map(\.event), id: id, relay: key.relay)
     case .finished(let key, let id, let outcome) where key.account == account:
       await finished(id, relay: key.relay, outcome: outcome)
+    default: await streamReport(event)
+    }
+  }
+
+  func otherPoolEvent(_ event: PoolEvent) async {
+    switch event {
     case .routeCannotServe(let key, let reason) where key.account == account:
       await feedSync(.routeCannotServe(key.relay, reason: reason))
     case .authenticated(let key) where key.account == account,

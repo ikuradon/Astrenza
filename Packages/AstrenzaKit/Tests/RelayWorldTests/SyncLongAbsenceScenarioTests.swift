@@ -117,4 +117,52 @@ struct SyncLongAbsenceScenarioTests {
     let problems = try world.syncViolations()
     #expect(problems.isEmpty, "\(problems)")
   }
+
+  /// Back after a long absence without a relaunch (decision 0002, "Live coverage"): the hour read live is recorded when
+  /// the app leaves, so the foreground's resume pages from where the stream ended. Every note the relays hold and the
+  /// store does not is inside a gap row that sits where the list jumps, above every note read live, except those of the
+  /// live overlap and the last posting step before leaving (the stream's piece ends the overlap before the last message
+  /// heard; the authors post every minute). Before, the row sat below the whole hour read.
+  @Test(arguments: [3, 8] as [Int64])
+  func aReturnWithoutARelaunchJumpsOnlyAtAGapRow(hours: Int64) throws {
+    let config = SyncConfig()
+    var world = Self.world()
+    world.broadcast(.foreground)
+    world.startSync(Self.setup(CoverageSnapshot(kinds: config.kinds)), config: config)
+    world.run(for: .seconds(120))
+    var cursor = World.epoch - 30
+    Self.advance(&world, cursor: &cursor, minutes: 60, step: 1)
+    world.syncInput(.background)
+    let left = world.unixNow
+    world.broadcast(.background)
+    world.run(for: .seconds(5))
+    Self.advance(&world, cursor: &cursor, minutes: hours * 60, step: 10)
+    world.broadcast(.foreground)
+    world.syncInput(.foreground)
+    world.run(for: .seconds(120))
+
+    let sync = try #require(world.sync)
+    let rows = sync.homeGaps(unixNow: world.unixNow).rows
+    #expect(!rows.isEmpty, "the absence is longer than the resume's pages reach")
+    var stored: [Int64] = []
+    var missing: [Int64] = []
+    for index in Self.authors.indices {
+      for note in Self.notes(index, from: World.epoch, to: cursor) {
+        if try world.store.event(id: note.id) != nil {
+          stored.append(note.createdAt)
+        } else {
+          missing.append(note.createdAt)
+        }
+      }
+    }
+    #expect(stored.count > 100, "the hour read live is stored")
+    let lastRead = left - config.liveOverlap - 60
+    let unmarked = missing.filter { time in
+      let below = stored.filter { $0 < min(time, lastRead) }.max()
+      return !rows.contains { $0.contains(time) && $0.lowerBound > (below ?? Int64.min) }
+    }
+    #expect(unmarked.isEmpty, "\(unmarked.count) of \(missing.count) missing notes have no gap row at their jump")
+    let problems = try world.syncViolations()
+    #expect(problems.isEmpty, "\(problems)")
+  }
 }

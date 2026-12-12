@@ -67,6 +67,46 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   - Known limit: the row for the older part of an absence lasts only until the next launch. A relaunch, or a settings change that restarts the sync, before the row is loaded counts from the coverage the resume recorded, and the older part has no row again. Per-piece recording extends this to the authors a range with a lost piece did record. Keeping such rows needs the window start saved per account (an open owner item).
   - Known limit: the gap rows are the union of every author's missing ranges (UX-3), so one author whose stored coverage ends days ago (a relay that does not answer, or an author back in the budget after mobile data mode) stretches a single row up to the 7-day reach. The row sits at that old end, not where the list jumps, and a tap pages newest first down to that end, on every relay with an author still missing there, within the gap fill's page budget and time limit (also in mobile data mode).
 - **Live REQ after reconnect** uses `since` = the upper end of the range synced for that relay minus an overlap (60 s), not the newest stored `created_at`; `created_at` more than a small skew in the future is clamped.
+- **Live coverage (owner decision 2026-12-13).** A relay's live stream records what it covered as a completed
+  interval under its own shape (its authors and the home kinds), through the same `recordCompleted` path as pages, so
+  the store's coverage reaches where the stream ended and a launch loads it. Before, only pages recorded coverage: a
+  resume after a background, a pull or a reconnect started from the last paged coverage (often the start of the
+  previous session), its two newest pages could not reach back over an hour of live reading, and the gap row landed
+  below every post already read, not where the list jumps. A piece of the stream is recorded only when all of this
+  holds:
+  - *Served.* The relay answered EOSE on every chunk of the stream's current send (RelayCore's `streamServed`). Until
+    then nothing counts; a chunk that only reached its EOSE idle timeout is not served.
+  - *Start.* The piece starts when the stream went out on an open connection (`liveSent`), where `homeGaps` already
+    counts the running stream from: the relay answers the backlog newest first, so the seconds between sending and
+    EOSE are in it. When the backlog came back full (as many events as the smallest of the page limit, the relay's
+    `max_limit` and a page cap it was shown to cut at, counted over all chunks, which can only raise the start), the
+    piece starts above the oldest of that many newest backlog events, never at `liveSent` below it. After an
+    interruption the stream is sent again at a moment the sync does not see, so the new piece starts when the stream
+    is served again.
+  - *End, the last moment known open.* The piece ends `liveOverlap` (60 s) before the last message heard from that
+    relay on the same connection: an event or EOSE of any of its requests, a CLOSED or NOTICE, or a pong (a quiet
+    session pings every 2 minutes). Never the time of the cancel, the background or a drop: a socket that died
+    silently looks open until its ping times out (up to 135 s later), and nothing reached the stream in between. The
+    overlap covers an event that reaches the relay up to a minute after its `created_at`; one published later with an
+    older `created_at` is a known limit, as for pages.
+  - *Continuous.* Any interruption of a chunk (a CLOSED of any reason, a NOTICE that closed it, the connection going
+    away; RelayCore's `streamInterrupted`) ends the piece at the last message heard, and the stream counts again only
+    once it is served again. A drop, a replaced session (a re-role), a new stream for a new filter (a replan, a
+    resume), a slot yield on a one-slot relay and a background each end the piece the same way; the next send starts
+    its own piece under its own shape. So a drop records only up to the last message heard before it, never across
+    it.
+  - *Not voided.* An `auth-required` CLOSED, an AUTH question opening and a relay found unable to serve the account
+    void the piece: nothing of it is recorded, since the relay may have sent an unauthenticated reader less.
+  - *Stored.* A live event the store did not write moves the piece's start above its `created_at`, as a page's
+    coverage is cut above an unstored event; this includes a backlog event.
+  - *When.* Each piece is recorded when it ends (above). There is no periodic record: it would need a moment known open
+    between messages, which a quiet stream does not give, and iOS ends a backgrounded app only after the background,
+    which ends the piece. A process killed in the foreground loses the piece it was in; the next resume pages from the
+    coverage before it, as before.
+  - *Where the next resume starts.* A resume (a pull, the foreground, a reconnect) ends the piece of the stream it
+    replaces first, and pages from where that piece ended, also before the shell confirmed the write; so does the next
+    stream's `since`. The gaps count only confirmed coverage, so a piece whose write failed stays a gap row, which a
+    tap loads.
 - **Resume (S2):** S2 was decided for a long absence; M2b applies it to every resume, with no threshold (assumption). Each route fetches its newest page (bounded by `max_limit` and a time budget), and the two confirming requests of the completeness rule belong to that first page: if they show that the range down to the previous coverage is complete, there is no gap; if they bring more events, paging stops and a gap row covers the rest, loaded on demand. The reading position is untouched.
 - **Store.** Shared events with raw JSON; `event_seen` (event, relay); per-account filter shapes, coverage, read markers and the anchor. Muted events are kept in the store and the verdict is applied by the materializer, so unmute needs no refetch. Deletion requests (kind 5) are kept forever, even when retention evicts their targets. Retention that evicts events shrinks coverage to match. The first frame comes from the store; local and network completion are separate signals.
 - **Home kinds (M2b-6b).** The home sync fetches kinds 1, 5 and 6, and kind 5 is in the notes kind class (`[1, 5, 6, 16]`), so the home timeline sees the deletions of its authors and removes their posts under R11. Deletions are low volume and arrive with the notes they delete, so paging and the resume rules stay as they are. The coverage shape changed with the kinds, so each relay refetches its window once after the update. There is no released build, so nothing is lost.
@@ -77,7 +117,9 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   A discovery that runs beside the home sync shares the cap with it ("Launch from the stored discovery snapshot").
   Coverage is written only on the sync machine's `recordCompleted` command, and the machine takes it
   (`coverageRecorded`) only after the write succeeded. The published gaps treat the time since a relay's last resume as
-  covered while that relay's live stream runs on an open connection; once the connection drops, the tail is a gap again.
+  covered while that relay's live stream runs on an open connection; what the stream covered is recorded when its piece
+  ends ("Live coverage"), and the part it cannot claim (past the last message heard, or after a drop) is a gap again.
+  The shell passes the pool's `streamServed`, `streamInterrupted` and pongs of the home sync's sessions to the machine.
   The shell feeds a new sync machine the last lifecycle and network path it handled before the machine starts, so a
   home sync started in the background or without a path does not page. `stop()` is final: queued inputs and NIP-05
   lookups are dropped, timers and running lookups cancelled, every session closed, and nothing is handled after it.
