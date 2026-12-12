@@ -108,9 +108,29 @@ public struct SyncMachine: Hashable, Sendable {
     case .routeUsable(let relay): routeUsable(relay, &output)
     case .timer(let timer): fired(timer, &output)
     case .mobileData(let on): mobileDataChanged(on, &output)
+    case .routesChanged(let new): routesChanged(new, &output)
     default: app(input, &output)
     }
     return output
+  }
+
+  /// A newer discovery result: the follows, routes and own read relays it gives, the stored coverage of the relays it
+  /// adds, and one replan. Before the start there is nothing to move: the shell starts with the newer result.
+  private mutating func routesChanged(_ new: SyncRoutes, _ output: inout [SyncCommand]) {
+    guard account != nil else { return }
+    follows = new.follows
+    routes = new.routes
+    ownReadRelays = new.ownReadRelays
+    for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
+      for (author, ranges) in authors {
+        let shape = Filter(authors: [author], kinds: coverage.kinds).shape
+        for range in ranges {
+          coverage.record(
+            CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+        }
+      }
+    }
+    apply(replan(), &output)
   }
 
   /// Mobile data mode turned on or off: one replan under the other budget.

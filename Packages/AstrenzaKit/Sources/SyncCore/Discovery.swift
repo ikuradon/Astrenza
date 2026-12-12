@@ -106,14 +106,18 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var nip05Relays: [PublicKey: [String]] = [:]
   private var awaitingNIP05: Set<PublicKey> = []
   private var follows: [PublicKey] = []
-  private var requestNumber = 0
+  /// The number of the last request this machine sent (`discovery-n`); a later machine starts after it
+  /// (`requestBase`), so a late answer to an earlier discovery is never taken for one of its own.
+  public private(set) var requestNumber = 0
 
   /// `known`: the stored kind 0, 3 and 10002 events (any authors; other kinds are ignored), for the cheap refetch.
+  /// `requestBase`: the number of the last request an earlier discovery sent; this one numbers its requests after it.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
-    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = []
+    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0
   ) {
     self.account = account
+    requestNumber = max(0, requestBase)
     relays = RouteDiscovery.unique(bootstrap)
     let relays = relays
     let others = relays.filter { !BootstrapRelays.isIndex($0) }
