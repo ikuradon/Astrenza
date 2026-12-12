@@ -17,7 +17,7 @@ private let blob = "https://emoji.example.com/blob.png"
 private let exampleNsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
 
 /// What a home row shows of a note's content: every field the row lays out or draws from it.
-private struct Row: Equatable {
+struct RowFields: Equatable {
   var text: String
   var media: [HomeMedia]
   var link: String?
@@ -49,7 +49,7 @@ private struct Row: Equatable {
   }
 
   /// One line per field that differs, `field: before -> after`.
-  static func changes(_ before: Row, _ after: Row) -> [String] {
+  static func changes(_ before: RowFields, _ after: RowFields) -> [String] {
     var lines: [String] = []
     func note(_ field: String, _ lhs: String, _ rhs: String) {
       if lhs != rhs { lines.append("\(field): \(lhs) -> \(rhs)") }
@@ -83,6 +83,14 @@ private struct Case: CustomTestStringConvertible, Sendable {
 }
 
 private let emojiTag: NostrKit.Tag = ["emoji", "blob", blob]
+/// Past the parsed length (16,384 bytes).
+private let pastTheParsedLength = String(repeating: "word ", count: 3_300)
+/// A reference longer than its cap (2,048 bytes) that still decodes: an nevent with long relay hints.
+private let longReference: String = {
+  let relays = (0..<10).map { "wss://relay.example.com/\($0)/" + String(repeating: "r", count: 180) }
+  return (try? NostrURI.uri(for: .nevent(EventPointer(id: quoted.id, relays: relays)))) ?? ""
+}()
+private let longMediaURL = "https://media.example.com/" + String(repeating: "a", count: 2_100) + ".jpg"
 
 /// Notes where the reference implementation and the parser agree.
 private let unchanged: [Case] = [
@@ -233,6 +241,48 @@ private let changed: [Case] = [
       #"media: [] -> ["https://media.example.com/a.jpg"]"#,
       #"video: [] -> [false]"#,
     ]),
+  // A URL starts after any character that cannot be part of a scheme: a colon, an equals sign, an emoji, a
+  // no-break space, full-width brackets.
+  Case("URL:https://example.com/page", changes: [#"link: nil -> Optional("https://example.com/page")"#]),
+  Case("（https://example.com/page）", changes: [#"link: nil -> Optional("https://example.com/page")"#]),
+  Case(
+    "📷https://media.example.com/a.jpg",
+    changes: [
+      #"text: "📷https://media.example.com/a.jpg" -> "📷""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  Case(
+    "see=https://media.example.com/a.jpg",
+    changes: [
+      #"text: "see=https://media.example.com/a.jpg" -> "see=""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  Case(
+    "a\u{00A0}https://media.example.com/a.jpg",
+    changes: [
+      "text: \("a\u{00A0}https://media.example.com/a.jpg".debugDescription) -> \"a\"",
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  // Past the caps: no part is looked for after the parsed length or the part cap, and a URL or reference over its
+  // cap is text.
+  Case(
+    pastTheParsedLength + "https://example.com/page \(noteURI)",
+    changes: [#"link: Optional("https://example.com/page") -> nil"#, "quote: Optional(\(quoted.id)) -> nil"]),
+  Case(pastTheParsedLength + ":blob:", tags: [emojiTag], changes: [#"emoji: ["blob"] -> []"#, "runs: 2 -> 1"]),
+  Case(
+    (0..<500).map { "#t\($0)" }.joined(separator: " ") + " :blob:", tags: [emojiTag],
+    changes: [#"emoji: ["blob"] -> []"#, "runs: 2 -> 1"]),
+  Case("quote " + longReference, changes: ["quote: Optional(\(quoted.id)) -> nil"]),
+  Case(
+    "look " + longMediaURL,
+    changes: [
+      "text: \"look\" -> \(("look " + longMediaURL).debugDescription)",
+      "media: [\(longMediaURL.debugDescription)] -> []",
+      "video: [false] -> []",
+    ]),
   // A reference's scheme is no shortcode, even with an emoji named `nostr`.
   Case("via:\(noteURI)", tags: [["emoji", "nostr", blob]], changes: [#"emoji: ["nostr"] -> []"#, "runs: 3 -> 1"]),
 ]
@@ -241,13 +291,24 @@ struct HomeTextDifferentialTests {
   @Test(arguments: unchanged)
   fileprivate func theRowIsTheSame(_ input: Case) {
     let event = input.event
-    #expect(Row.changes(Row(reference: event), Row(parsed: event)) == [])
+    #expect(RowFields.changes(RowFields(reference: event), RowFields(parsed: event)) == [])
   }
 
   @Test(arguments: changed)
   fileprivate func anIntendedChangeIsExactlyTheListedOne(_ input: Case) {
     let event = input.event
-    #expect(Row.changes(Row(reference: event), Row(parsed: event)) == input.changes)
+    #expect(RowFields.changes(RowFields(reference: event), RowFields(parsed: event)) == input.changes)
+  }
+
+  @Test func theCapCasesAreWhatTheyClaim() throws {
+    #expect(pastTheParsedLength.utf8.count > 16_384)
+    #expect(longReference.utf8.count > 2_048)
+    guard case .nevent(let pointer) = try NostrURI.entity(from: longReference) else {
+      Issue.record("not an nevent")
+      return
+    }
+    #expect(pointer.id == quoted.id)
+    #expect(longMediaURL.utf8.count > 2_048)
   }
 
   // The caps change a row only past them (decision 0002, "Content parser", "Caps").
@@ -255,8 +316,8 @@ struct HomeTextDifferentialTests {
   @Test func aMediaURLPastTheParsedLengthStaysText() {
     let content = String(repeating: "word ", count: 4_000) + "https://media.example.com/late.jpg"
     let event = Case(content).event
-    #expect(Row(reference: event).media.map(\.url) == ["https://media.example.com/late.jpg"])
-    let after = Row(parsed: event)
+    #expect(RowFields(reference: event).media.map(\.url) == ["https://media.example.com/late.jpg"])
+    let after = RowFields(parsed: event)
     #expect(after.media.isEmpty)
     #expect(after.text == content)
   }
@@ -266,8 +327,8 @@ struct HomeTextDifferentialTests {
     let urls = (0..<520).map { "https://example.com/\($0).jpg" }
     let event = Case(urls.joined(separator: " ")).event
     #expect(event.content.utf8.count < 16_384)
-    #expect(Row(reference: event).media.count == 520)
-    let after = Row(parsed: event)
+    #expect(RowFields(reference: event).media.count == 520)
+    let after = RowFields(parsed: event)
     #expect(after.media.map(\.url) == Array(urls.prefix(500)))
     #expect(after.text == urls.dropFirst(500).joined(separator: " "))
   }
@@ -275,16 +336,16 @@ struct HomeTextDifferentialTests {
   @Test func aURLPastItsCapIsNoLink() {
     let url = "https://example.com/" + String(repeating: "a", count: 3_000)
     let event = Case("long " + url).event
-    #expect(Row(reference: event).link == url)
-    let after = Row(parsed: event)
+    #expect(RowFields(reference: event).link == url)
+    let after = RowFields(parsed: event)
     #expect(after.link == nil)
     #expect(after.text == "long " + url)
   }
 
   @Test func anUnbrokenRunPastItsCapIsCut() {
     let event = Case(String(repeating: "x", count: 5_000)).event
-    #expect(Row(reference: event).text.count == 5_000)
-    #expect(Row(parsed: event).text == String(repeating: "x", count: 4_096) + "…")
+    #expect(RowFields(reference: event).text.count == 5_000)
+    #expect(RowFields(parsed: event).text == String(repeating: "x", count: 4_096) + "…")
   }
 
   @Test func aDisplayNamePastItsCapIsCut() {
@@ -309,7 +370,9 @@ struct HomeTextDifferentialTests {
       let notes = events.filter { $0.kind == 1 }
       #expect(notes.count > 50)
       for note in notes {
-        #expect(Row.changes(Row(reference: note), Row(parsed: note)) == [], "\(note.content.debugDescription)")
+        #expect(
+          RowFields.changes(RowFields(reference: note), RowFields(parsed: note)) == [],
+          "\(note.content.debugDescription)")
       }
     }
   #endif

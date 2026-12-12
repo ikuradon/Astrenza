@@ -835,11 +835,17 @@ never disagree (owner decision 2026-12-12).
   the tags and the draft's parts agree one for one, and an event posted with them, or without the reference tags, parses
   into the same parts as the draft.
 - **Rows that change.** Every other note keeps its row exactly: a differential test compares the rules before the
-  parser with it over a corpus of tricky notes and over every note of the seeded home worlds (seeds 1-20), and fails on
-  any difference that is not one of these (each listed with its before and after in `HomeTextDifferentialTests`):
+  parser (a reference implementation that splits the content into words) with it over a corpus of tricky notes, over
+  3,000 fixed-seed notes mixed from the corpus's fragments, and over every note of the seeded home worlds (seeds 1-20),
+  and fails on any difference that is not one of these (each listed with its before and after in
+  `HomeTextDifferentialTests`; a mixed note may differ only in the fields its listed fragments, or a URL written against
+  another fragment, change):
   - trailing punctuation leaves a link: `https://example.com/page,` and `...page?` become `https://example.com/page`;
     `https://media.example.com/a.jpg!` becomes a media box (before: a link card with the `!`), and its `!` stays text;
-  - a URL in brackets or quotes (`<...>`, `"..."`, `[...]`, `「...」`) becomes a link card (before: text);
+  - a URL in brackets or quotes (`<...>`, `"..."`, `[...]`, `「...」`, `（...）`) becomes a link card (before: text);
+  - a URL right after any other character that cannot be part of a scheme starts there: `URL:https://example.com/page`
+    becomes a link card, and `📷https://.../a.jpg`, `see=https://.../a.jpg` and `a<no-break space>https://.../a.jpg`
+    show the text before it and a media box (before: all text);
   - Japanese text, a full-width space, a tab or a `\r\n` line end next to a URL ends it: `これ見てhttps://.../a.jpg`
     and `画像　https://.../a.jpg` and `a<tab>https://.../a.jpg` become a media box (before: text);
     `https://.../a.jpg見て` becomes a box and `見て` (before: a link card of the whole run); `https://example.com/page　次`
@@ -854,9 +860,11 @@ never disagree (owner decision 2026-12-12).
   - a media URL right after a hashtag of letters that are not ASCII becomes a box: `#写真https://.../a.jpg` shows
     `#写真` and the box (before: all text);
   - `via:nostr:note1...` with an emoji named `nostr` draws no emoji (before: it drew `:nostr:`); the quote card stays;
-  - past the caps: a media URL after the first 16,384 bytes stays text with no box; media URLs past the 500th part stay
-    text; a URL over 2,048 bytes is no link card; an unbroken run over 4,096 bytes is cut; a name over 256 bytes is cut
-    (before: no caps but the emoji's).
+  - past the caps (before: no caps but the emoji's): after the first 16,384 bytes, a media URL stays text with no box, a
+    link gives no link card, a `nostr:note` no quote card and a `:shortcode:` no emoji; past the 500th part, media URLs
+    and shortcodes stay text; a URL over 2,048 bytes is text (no link card, and no box for a media URL); a `nostr:`
+    reference over 2,048 bytes gives no quote card; an unbroken run over 4,096 bytes is cut; a name over 256 bytes is
+    cut.
 
 ### Launch from the stored discovery snapshot (M2b-L)
 
