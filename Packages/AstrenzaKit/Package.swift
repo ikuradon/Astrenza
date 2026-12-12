@@ -24,6 +24,9 @@ var products: [Product] = [
   // The home timeline's rows from stored events: order, top and late inserts, deletions, profiles (decision 0002,
   // M2b-6b); pure.
   .library(name: "HomeTimeline", targets: ["HomeTimeline"]),
+  // A note's content split once into text, web URLs, nostr: references, hashtags and custom emoji (decision 0002,
+  // "Content parser"); pure.
+  .library(name: "ContentParser", targets: ["ContentParser"]),
   // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
   // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.
   .library(name: "ResolverCore", targets: ["ResolverCore"]),
@@ -66,6 +69,8 @@ var targets: [Target] = [
   .testTarget(
     name: "SyncCoreTests",
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
+  .target(name: "ContentParser", dependencies: ["NostrKit"]),
+  .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
   .target(name: "HomeTimeline", dependencies: ["NostrKit", "ResolverCore"]),
   .testTarget(
     name: "HomeTimelineTests",
