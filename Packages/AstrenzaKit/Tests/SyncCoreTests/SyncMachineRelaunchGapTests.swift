@@ -52,13 +52,31 @@ struct SyncMachineRelaunchGapTests {
     }
   }
 
-  /// Coverage inside the window only: no row below it, also in the window. The app never covered that time, so a row
-  /// there would mark history, not a hole (a resume does not page below a relay's coverage either).
-  @Test func noRowGoesBelowTheOldestCoverage() {
-    let (driver, _) = Absence.relaunch(coveredUntil: Fix.now - 1800, since: Fix.now - 2400)
-    #expect(driver.machine.windowStart < Fix.now - 2400)
-    #expect(driver.machine.gapLowerBounds() == [Fix.authors[0].publicKey: Fix.now - 2400])
-    #expect(Absence.rows(driver).allSatisfy { $0.lowerBound > Fix.now - 1800 }, "\(Absence.rows(driver))")
+  /// Below the window no row goes below the oldest coverage: the app never covered that time, so a row there would mark
+  /// history, not a hole. Inside the window the window's start counts, as for an author without stored coverage.
+  @Test func noRowGoesBelowTheOldestCoverageUnderTheWindow() {
+    let (below, _) = Absence.relaunch(coveredUntil: Fix.now - 2 * 3600, since: Fix.now - 3 * 3600)
+    #expect(below.machine.windowStart > Fix.now - 2 * 3600)
+    #expect(below.machine.gapLowerBounds() == [Fix.authors[0].publicKey: Fix.now - 3 * 3600])
+    #expect(Absence.rows(below).first?.lowerBound == Fix.now - 2 * 3600 + 1, "\(Absence.rows(below))")
+
+    let (inside, _) = Absence.relaunch(coveredUntil: Fix.now - 1800, since: Fix.now - 2400)
+    #expect(inside.machine.gapLowerBounds().isEmpty)
+    #expect(Absence.rows(inside).first?.lowerBound == inside.machine.windowStart, "\(Absence.rows(inside))")
+  }
+
+  /// An author the store held nothing for: the first resume stops at its page budget, so the window below its pages is
+  /// a row. A relaunch ten minutes later, which loads no row, still shows the window below those pages as a row, from
+  /// its own window's start.
+  @Test func theRowBelowAFirstResumeCutShortSurvivesARelaunchInsideTheWindow() throws {
+    let notes = Fix.notes(0, count: 200, newest: Fix.now + 600 - 10, step: 30)
+    var driver = Self.launch(at: Fix.now, coverage: CoverageSnapshot(kinds: SyncConfig().kinds), notes: notes)
+    let paged = try #require(driver.machine.coverage.covered(Fix.authors[0].publicKey, on: Fix.relayA).first)
+    #expect(paged.lowerBound > driver.machine.windowStart, "the resume stopped at its page budget")
+    #expect(Absence.rows(driver).first == driver.machine.windowStart...(paged.lowerBound - 1))
+    driver = Self.launch(at: Fix.now + 600, coverage: driver.machine.coverage, notes: notes)
+    let rows = Absence.rows(driver)
+    #expect(rows.first == driver.machine.windowStart...(paged.lowerBound - 1), "\(rows)")
   }
 
   /// The time between two stretches covered on route relays is a gap row, wherever each stretch was covered; a relay
