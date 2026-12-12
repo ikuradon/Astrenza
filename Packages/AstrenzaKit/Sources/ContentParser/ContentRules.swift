@@ -19,6 +19,15 @@ extension ContentScanner {
     return index
   }
 
+  static func isMediaExtension(_ pathExtension: String) -> Bool {
+    imageExtensions.contains(pathExtension) || videoExtensions.contains(pathExtension)
+  }
+
+  /// An address whose path has a picture or video extension.
+  static func isMediaPath(_ address: Substring) -> Bool {
+    isMediaExtension(pathExtension(String(address)))
+  }
+
   static func isVideo(_ url: String, _ attachment: MediaAttachment?) -> Bool {
     if let mime = attachment?.mimeType, !mime.isEmpty { return mime.hasPrefix("video/") }
     return videoExtensions.contains(pathExtension(url))
@@ -91,7 +100,33 @@ extension ContentScanner {
   /// `{` or `}`. Japanese text right after a link (`https://example.com/page見て`) is no cut address.
   static func cutsAddress(_ next: Character, after last: Character) -> Bool {
     if let byte = next.singleByte { return "|\\^`{}".utf8.contains(byte) }
-    guard last == "/", let scalar = next.unicodeScalars.first else { return false }
+    return last == "/" && isLetterMarkOrDigit(next)
+  }
+
+  /// A host cut by a letter or mark of the Latin, Greek or Cyrillic blocks (`https://müller.example`): the author wrote
+  /// one host, and its cut start is another. Japanese text right after a host (`https://example.comを見て`) is not.
+  static func continuesAlphabeticHost(_ next: Character) -> Bool {
+    guard let scalar = next.unicodeScalars.first, scalar.value < 0x530 || (0x1E00..<0x2000).contains(scalar.value)
+    else { return false }
+    switch scalar.properties.generalCategory {
+    case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark,
+      .spacingMark, .enclosingMark:
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// What may follow the cut start of an address in its rest: a letter, mark or digit of any script, or a URL
+  /// character but `:` (where the next scheme starts).
+  static func continuesCutAddress(_ character: Character) -> Bool {
+    if let byte = character.singleByte { return byte != UInt8(ascii: ":") && isURLByte(byte) }
+    return isLetterMarkOrDigit(character)
+  }
+
+  /// A letter, mark or digit of any script, by its first scalar.
+  static func isLetterMarkOrDigit(_ character: Character) -> Bool {
+    guard let scalar = character.unicodeScalars.first else { return false }
     switch scalar.properties.generalCategory {
     case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark,
       .spacingMark, .enclosingMark, .decimalNumber, .letterNumber, .otherNumber:

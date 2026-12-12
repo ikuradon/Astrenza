@@ -744,13 +744,27 @@ never disagree (owner decision 2026-12-12).
   - Body: ASCII URL characters only (RFC 3986 unreserved and reserved, and `%`). The URL ends at the first other
     character: a space of any kind (a full-width space and a tab included), a line break (`\r\n` included), a quote,
     `<`, `>`, and any character that is not ASCII, so Japanese text written right after a URL is not part of it.
-  - An address written with characters a URL cannot hold stays text, so no link card points at a cut address the author
-    did not write: a run that ends right after a `/` at a letter, mark or digit that is not ASCII
-    (`https://example.com/写真.jpg`, `https://example.com/wiki/日本`), or at `|`, `\`, `^`, a backtick, `{` or `}`. Without
-    an `imeta` entry such a picture gets no box; most clients write these paths percent-encoded, and the media they
-    upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far more
-    common: `https://example.com/page見て` links the page. A path cut elsewhere by raw Unicode
-    (`https://example.com/search?q=日本`) links its ASCII start.
+  - An address written with characters a URL cannot hold stays text, so no link card or box points at a cut address
+    the author did not write. Three cuts count:
+    - a run that ends right after a `/` at a letter, mark or digit that is not ASCII (`https://example.com/写真.jpg`,
+      `https://example.com/wiki/日本`), or at `|`, `\`, `^`, a backtick, `{` or `}`. So a link that ends in `/` and is
+      followed directly by Japanese text (`https://example.com/を見て`, `https://example.com/blog/post/です`) gets no
+      link card; with a space after the link it keeps one;
+    - a host cut by a letter or mark of the Latin, Greek or Cyrillic blocks (`https://müller.example/a.jpg`, also with
+      `ü` written as `u` and a combining mark), the author having written one host;
+    - a picture or video name cut by a letter, mark or digit that is not ASCII: the run has no picture or video
+      extension, but read on through the letters, marks and digits of any script and the URL characters but `:` that
+      follow, less what a URL leaves out at its end, it has one (`https://media.example.com/IMG_写真.jpg`,
+      `.../2024年.jpg`, `.../my-photo-é.jpg`, `.../a_(写真).jpg`). All of it stays text.
+
+    Without an `imeta` entry such a picture gets no box; most clients write these paths percent-encoded, and the media
+    they upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far
+    more common: `https://example.comを見て` links the host, `https://example.com/page見て` the page,
+    `https://example.com/item/123を見て` the item, and `https://media.example.com/a.jpgと写真.jpg` shows the box of
+    `a.jpg`. Known limits, where a card still points at the ASCII start of a cut address: a raw-Unicode path that names
+    no picture (`https://example.com/search?q=日本` links `...?q=`, `https://example.com/2024年/page` links `.../2024`),
+    a picture name cut by a character that is no letter, mark or digit (`.../IMG・写真.jpg` links `.../IMG`), and a
+    host cut by a letter of another script (`https://example写真.com/page` links `https://example`).
   - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL, and
     without an `imeta` entry neither is a host written in raw Unicode or starting with `_` (`https://日本.example/page`
     gives no link card, `https://_a.example/x.jpg` no box).
@@ -857,9 +871,17 @@ never disagree (owner decision 2026-12-12).
     `https://.../a.jpg見て` becomes a box and `見て` (before: a link card of the whole run); `https://example.com/page　次`
     links the page (before: the page, the space and `次`); a `\r\n` after a media URL no longer joins the next line to
     it;
-  - an address cut by a character a URL cannot hold stays text: `https://example.com/日本語` is no link card (before:
-    the whole run was); without an `imeta` entry, `https://media.example.com/写真.jpg` and
-    `https://media.example.com/a|b.jpg` are text with no box (before: a box); with the entry they keep their box;
+  - an address cut by a character a URL cannot hold stays text: `https://example.com/日本語`,
+    `https://example.com/を見て`, `https://example.com/blog/post/です` and `https://müller.example/page` are no link
+    card (before: the whole run was); without an `imeta` entry, `https://media.example.com/写真.jpg`,
+    `https://media.example.com/a|b.jpg`, `https://media.example.com/IMG_写真.jpg`, `.../2024年.jpg`,
+    `.../my-photo-é.jpg`, `.../a_(写真).jpg` and `https://müller.example/a.jpg` are text, so the picture loses its box
+    (before: a box of the whole run); with the entry they keep their box;
+  - elsewhere a cut address links its ASCII start: `https://example.comを見て` links `https://example.com`,
+    `https://example.com/search?q=日本` links `...?q=`, `https://example.com/2024年/page` links `.../2024` and
+    `https://example写真.com/page` links `https://example` (before: the whole run); `https://media.example.com/IMG・写真.jpg`
+    loses its box and links `.../IMG` (before: a box of the whole run); `https://media.example.com/a.jpgと写真.jpg` shows
+    the box of `a.jpg` and the text `と写真.jpg` (before: a box of the whole run);
   - a combining accent after the URL's last letter ends the URL before that letter;
   - an upper-case scheme becomes a link card (before: text); `https://` alone is no link card (before: it was);
     without an `imeta` entry, a host that starts with a character other than an ASCII letter, a digit or `[` is no URL:

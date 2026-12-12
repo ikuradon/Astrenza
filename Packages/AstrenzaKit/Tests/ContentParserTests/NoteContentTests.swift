@@ -75,6 +75,15 @@ private let urlEnds: [(String, [String])] = [
   ("HTTPS://EXAMPLE.COM/PAGE", ["link:HTTPS://EXAMPLE.COM/PAGE+card"]),
   ("https://example.com/page#section", ["link:https://example.com/page#section+card"]),
   ("https://example.com:443/a", ["link:https://example.com:443/a+card"]),
+  // Japanese text right after a link, a picture or a host is no part of the address.
+  ("https://example.comを見て", ["link:https://example.com+card", "text:を見て"]),
+  ("https://example.com/item/123を見て", ["link:https://example.com/item/123+card", "text:を見て"]),
+  ("https://media.example.com/a.jpgと写真.jpg", ["image:https://media.example.com/a.jpg", "text:と写真.jpg"]),
+  ("https://example.com/search?q=日本", ["link:https://example.com/search?q=+card", "text:日本"]),
+  // A cut address that is no picture, or a picture name cut by a character that is no letter, links its ASCII start.
+  ("https://example.com/2024年/page", ["link:https://example.com/2024+card", "text:年/page"]),
+  ("https://media.example.com/IMG・写真.jpg", ["link:https://media.example.com/IMG+card", "text:・写真.jpg"]),
+  ("https://example写真.com/page", ["link:https://example+card", "text:写真.com/page"]),
 ]
 
 private let referenceEdgeCases: [(String, [String])] = [
@@ -91,11 +100,18 @@ private let referenceEdgeCases: [(String, [String])] = [
 ]
 
 /// An address written with characters a URL cannot hold: cut right after a `/` by a letter, mark or digit that is not
-/// ASCII, or cut by `|`, `\`, `^`, a backtick, `{` or `}`, it stays text rather than link what the author did not write.
+/// ASCII, cut by `|`, `\`, `^`, a backtick, `{` or `}`, a host cut by a Latin, Greek or Cyrillic letter, or a picture
+/// whose name a letter that is not ASCII cuts, it stays text rather than link what the author did not write.
 private let cutAddresses = [
   "https://example.com/日本語", "https://media.example.com/写真.jpg", "https://example.com/wiki/日本",
   "https://example.com/a|b.jpg", "https://example.com/{id}", "https://example.com/a^b", "https://example.com/a\\b",
-  "https://example.com/a`b",
+  "https://example.com/a`b", "https://example.com/を見て", "https://example.com/blog/post/です",
+  "https://müller.example/a.jpg", "https://müller.example/page", "https://cafe\u{301}.example/page",
+  "https://mu\u{308}ller.example/a.jpg", "https://aλ.example/page", "https://example.рф/page",
+  "https://media.example.com/IMG_写真.jpg",
+  "https://media.example.com/2024年.jpg", "https://media.example.com/my-photo-é.jpg",
+  "https://media.example.com/a_(写真).jpg).", "https://media.example.com/IMG_写真.jpg?w=1",
+  "https://media.example.com/IMG_写真.MP4",
 ]
 
 /// Notes with an `imeta` entry for a URL holding characters a URL in text cannot: the listed URL is media, whole.

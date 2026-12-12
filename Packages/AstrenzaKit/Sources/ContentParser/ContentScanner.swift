@@ -19,14 +19,11 @@ struct ContentScanner {
   private let hints: ReferenceHints
   private var seenMedia = Set<[UInt8]>()
   private var hasCard = false
-  /// The `imeta` URLs the run rule would not give whole (they hold characters a URL in text cannot, end in what it
-  /// leaves out, or have an authority it does not take), longest first, each once.
-  private let listedURLs: [[UInt8]]
-  /// Bytes left for comparing them at URL starts and for looking at what follows a match; past it, the run rule alone.
-  private var listedBudget: Int
+  private var listed: ListedURLs
   private var tokens = 0
   /// Characters looked at, counted where a loop moves past one: tests show the scan stays linear in the text.
-  private(set) var steps = 0
+  var steps: Int { ownSteps + listed.steps }
+  private var ownSteps = 0
   private var drawn = 0
   private var distinct = Set<String>()
   /// Where the parsed region ends, and whether that is the end of the text.
@@ -40,16 +37,15 @@ struct ContentScanner {
     end = Self.parseEnd(of: text, bytes: limits.contentBytes)
     isWholeText = end == text.endIndex
     hints = ReferenceHints(context, limits: limits)
-    var listed: [[UInt8]] = []
+    var listedURLs: [[UInt8]] = []
     for attachment in context.attachments where attachments[Array(attachment.url.utf8)] == nil {
       let bytes = Array(attachment.url.utf8)
       attachments[bytes] = attachment
       if Self.isWebURL(attachment.url, limits: limits), !Self.isWholeURLRun(bytes) || !Self.hasRunAuthority(bytes) {
-        listed.append(bytes)
+        listedURLs.append(bytes)
       }
     }
-    listedURLs = listed.sorted { $0.count > $1.count }
-    listedBudget = limits.contentBytes
+    listed = ListedURLs(listedURLs, budget: limits.contentBytes)
   }
 
   mutating func scan() {
@@ -58,7 +54,7 @@ struct ContentScanner {
     var index = text.startIndex
     var previous: Character?
     while index < end {
-      steps += 1
+      ownSteps += 1
       guard tokens < limits.tokens else {
         isComplete = false
         break
@@ -117,60 +113,62 @@ struct ContentScanner {
   private mutating func webURL(at index: String.Index, after previous: Character?) -> Match? {
     if let byte = previous?.singleByte, byte.isASCIIAlphanumeric || "+-.".utf8.contains(byte) { return nil }
     guard let afterScheme = matchASCII("https://", at: index) ?? matchASCII("http://", at: index) else { return nil }
-    if let listed = listedURL(at: index) { return listed }
+    if let listedEnd = listed.match(in: text, at: index, end: end) {
+      if listedEnd.upperBound == end && !isWholeText { return .skip(to: end) }
+      return .token(index..<listedEnd.lowerBound, .url(classify(String(text[index..<listedEnd.lowerBound]))))
+    }
     // The authority is checked before the run is scanned, not after: otherwise each scheme of a long run of schemes
     // with a bad authority (`https:///https:///...`) would scan the rest of the run again.
     guard afterScheme < end, let first = text[afterScheme].singleByte, Self.startsAuthority(first) else { return nil }
     var runEnd = afterScheme
+    var inAuthority = true
     while runEnd < end, let byte = text[runEnd].singleByte, Self.isURLByte(byte) {
-      steps += 1
+      ownSteps += 1
+      if "/?#".utf8.contains(byte) { inAuthority = false }
       runEnd = text.index(after: runEnd)
     }
     // A run cut by the parsed region's end may go on past it: its real end is unknown.
     if runEnd == end && !isWholeText { return .skip(to: runEnd) }
     if text.utf8.distance(from: index, to: runEnd) > limits.urlBytes { return .skip(to: runEnd) }
-    // An address written with characters a URL cannot hold: its cut start is not what the author linked.
-    if runEnd < end, Self.cutsAddress(text[runEnd], after: text[text.index(before: runEnd)]) {
-      return .skip(to: runEnd)
+    if runEnd < end, let cutEnd = cutAddressEnd(from: index, cutAt: runEnd, inAuthority: inAuthority) {
+      return .skip(to: cutEnd)
     }
     // The run is ASCII, so its byte offsets are character offsets.
     let urlEnd = text.utf8.index(index, offsetBy: Self.trimmedLength(Array(text.utf8[index..<runEnd])))
     return .token(index..<urlEnd, .url(classify(String(text[index..<urlEnd]))))
   }
 
-  /// The longest listed `imeta` URL written at `index`, compared by bytes, when what follows it cannot continue a
-  /// URL (only what a URL leaves out at its end, or no URL character).
-  private mutating func listedURL(at index: String.Index) -> Match? {
-    candidates: for candidate in listedURLs {
-      var cursor = index
-      for byte in candidate {
-        guard listedBudget > 0 else { return nil }
-        steps += 1
-        listedBudget -= 1
-        guard cursor < end, text.utf8[cursor] == byte else { continue candidates }
-        cursor = text.utf8.index(after: cursor)
-      }
-      guard let urlEnd = String.Index(cursor, within: text) else { continue }
-      var after = urlEnd
-      while after < end, let byte = text[after].singleByte, Self.isURLByte(byte) {
-        guard Self.isLeftOutAtTheEnd(byte) else { continue candidates }
-        guard listedBudget > 0 else { return nil }
-        steps += 1
-        listedBudget -= 1
-        after = text.index(after: after)
-      }
-      if after == end && !isWholeText { return .skip(to: after) }
-      return .token(index..<urlEnd, .url(classify(String(text[index..<urlEnd]))))
+  /// Where an address that a character a URL cannot hold cuts at `runEnd` ends, when its cut start is not what the
+  /// author linked: a cut by `cutsAddress`, a host cut by a Latin, Greek or Cyrillic letter, or a picture or video
+  /// address cut by a letter, mark or digit that is not ASCII. That last one is a run that is no media address and,
+  /// with what follows (letters, marks and digits of any script, URL characters but `:`) less what a URL leaves out at
+  /// its end, has a picture or video extension (`https://.../IMG_写真.jpg`); a link followed by Japanese text, or a
+  /// picture followed by any text, keeps its address.
+  private mutating func cutAddressEnd(
+    from index: String.Index, cutAt runEnd: String.Index, inAuthority: Bool
+  ) -> String.Index? {
+    let next = text[runEnd]
+    if Self.cutsAddress(next, after: text[text.index(before: runEnd)]) { return runEnd }
+    if inAuthority && Self.continuesAlphabeticHost(next) { return runEnd }
+    guard next.singleByte == nil, Self.isLetterMarkOrDigit(next), !Self.isMediaPath(text[index..<runEnd]) else {
+      return nil
     }
-    return nil
+    var restEnd = runEnd
+    var kept = runEnd
+    while restEnd < end, Self.continuesCutAddress(text[restEnd]) {
+      ownSteps += 1
+      let byte = text[restEnd].singleByte
+      restEnd = text.index(after: restEnd)
+      if !(byte.map(Self.isLeftOutAtTheEnd) ?? false) { kept = restEnd }
+    }
+    return Self.isMediaPath(text[index..<kept]) ? restEnd : nil
   }
 
   private mutating func classify(_ url: String) -> WebLink {
     let key = Array(url.utf8)
     let attachment = attachments[key]
     let pathExtension = Self.pathExtension(url)
-    let isMedia =
-      attachment != nil || Self.imageExtensions.contains(pathExtension) || Self.videoExtensions.contains(pathExtension)
+    let isMedia = attachment != nil || Self.isMediaExtension(pathExtension)
     guard isMedia else {
       defer { hasCard = true }
       return WebLink(url: url, kind: .link, attachment: nil, isRepeat: false, isCard: !hasCard)
@@ -194,7 +192,7 @@ struct ContentScanner {
     guard let lastColon else { return nil }
     var runEnd = cursor
     while runEnd < end, let byte = text[runEnd].singleByte, byte.isASCIIAlphanumeric {
-      steps += 1
+      ownSteps += 1
       runEnd = text.index(after: runEnd)
     }
     let entity = text[cursor..<runEnd]
@@ -218,7 +216,7 @@ struct ContentScanner {
     var cursor = start
     var hasLetter = false
     while cursor < end, Self.isHashtagCharacter(text[cursor]), !tokenBegins(inHashtagAt: cursor, from: start) {
-      steps += 1
+      ownSteps += 1
       if !Self.isDigitOrUnderscore(text[cursor]) { hasLetter = true }
       cursor = text.index(after: cursor)
     }
@@ -270,7 +268,7 @@ struct ContentScanner {
     let start = text.index(after: index)
     var close = start
     while close < end, let byte = text[close].singleByte, Self.isShortcodeByte(byte) {
-      steps += 1
+      ownSteps += 1
       close = text.index(after: close)
     }
     guard close > start, close < end, text[close] == ":" else { return nil }
@@ -290,7 +288,7 @@ struct ContentScanner {
   private mutating func matchASCII(_ lowercase: String, at index: String.Index) -> String.Index? {
     var cursor = index
     for expected in lowercase.utf8 {
-      steps += 1
+      ownSteps += 1
       guard cursor < end, let byte = text[cursor].singleByte, byte.asciiLowercased == expected else { return nil }
       cursor = text.index(after: cursor)
     }

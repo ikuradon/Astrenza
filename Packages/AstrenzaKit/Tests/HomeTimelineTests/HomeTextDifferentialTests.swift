@@ -16,55 +16,6 @@ private let blob = "https://emoji.example.com/blob.png"
 /// The NIP-19 example private key, the one the fixture scrub allows.
 private let exampleNsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
 
-/// What a home row shows of a note's content: every field the row lays out or draws from it.
-struct RowFields: Equatable {
-  var text: String
-  var media: [HomeMedia]
-  var link: String?
-  var quote: EventID?
-  var emoji: [String: String]
-  var runs: [HomeTextRun]
-
-  init(reference event: Event) {
-    let parsed = WordSplitHomeText(event: event)
-    let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
-    text = parsed.text
-    media = parsed.media
-    link = parsed.link
-    quote = parsed.quote
-    runs = WordSplitEmojiText.runs(parsed.text, emoji: emoji)
-    self.emoji = runs.reduce(into: [:]) { drawn, run in
-      if case .emoji(let shortcode, let url) = run { drawn[shortcode] = url }
-    }
-  }
-
-  init(parsed event: Event) {
-    let post = HomePost(event: event)
-    text = post?.text ?? ""
-    if case .media(let boxes)? = post?.body { media = boxes } else { media = [] }
-    link = post?.link
-    quote = post?.quote
-    emoji = post?.emoji ?? [:]
-    runs = HomeEmojiText.runs(text, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
-  }
-
-  /// One line per field that differs, `field: before -> after`.
-  static func changes(_ before: RowFields, _ after: RowFields) -> [String] {
-    var lines: [String] = []
-    func note(_ field: String, _ lhs: String, _ rhs: String) {
-      if lhs != rhs { lines.append("\(field): \(lhs) -> \(rhs)") }
-    }
-    note("text", before.text.debugDescription, after.text.debugDescription)
-    note("media", before.media.map(\.url).description, after.media.map(\.url).description)
-    note("video", before.media.map(\.isVideo).description, after.media.map(\.isVideo).description)
-    note("link", before.link.debugDescription, after.link.debugDescription)
-    note("quote", before.quote.debugDescription, after.quote.debugDescription)
-    note("emoji", before.emoji.keys.sorted().description, after.emoji.keys.sorted().description)
-    note("runs", "\(before.runs.count)", "\(after.runs.count)")
-    return lines
-  }
-}
-
 /// A note of the corpus and how the parser's row differs from the reference implementation's: one line per field that
 /// differs, none for a field that is the same.
 private struct Case: CustomTestStringConvertible, Sendable {
@@ -141,6 +92,9 @@ private let unchanged: [Case] = [
   Case("see https://日本.example/a.jpg", tags: [["imeta", "url https://日本.example/a.jpg"]]),
   Case("see https://例え.example/写真.jpg", tags: [["imeta", "url https://例え.example/写真.jpg"]]),
   Case("see https://_a.example/x.jpg", tags: [["imeta", "url https://_a.example/x.jpg"]]),
+  Case(
+    "look https://media.example.com/IMG_写真.jpg", tags: [["imeta", "url https://media.example.com/IMG_写真.jpg"]]),
+  Case("see https://müller.example/a.jpg", tags: [["imeta", "url https://müller.example/a.jpg"]]),
   // A hashtag ends where a reference begins.
   Case("#日本\(noteURI)"),
   Case("#asknostr\(noteURI)"),
@@ -236,6 +190,77 @@ private let changed: [Case] = [
       #"media: ["https://media.example.com/a|b.jpg"] -> []"#,
       #"video: [false] -> []"#,
     ]),
+  // Without an `imeta` entry, a picture whose name a letter that is not ASCII cuts stays text, and so does a host cut
+  // by a Latin, Greek or Cyrillic letter.
+  Case(
+    "look https://media.example.com/IMG_写真.jpg",
+    changes: [
+      #"text: "look" -> "look https://media.example.com/IMG_写真.jpg""#,
+      #"media: ["https://media.example.com/IMG_写真.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  Case(
+    "look https://media.example.com/2024年.jpg",
+    changes: [
+      #"text: "look" -> "look https://media.example.com/2024年.jpg""#,
+      #"media: ["https://media.example.com/2024年.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  Case(
+    "look https://media.example.com/my-photo-é.jpg",
+    changes: [
+      #"text: "look" -> "look https://media.example.com/my-photo-é.jpg""#,
+      #"media: ["https://media.example.com/my-photo-é.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  Case(
+    "look https://media.example.com/a_(写真).jpg",
+    changes: [
+      #"text: "look" -> "look https://media.example.com/a_(写真).jpg""#,
+      #"media: ["https://media.example.com/a_(写真).jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  Case(
+    "see https://müller.example/a.jpg",
+    changes: [
+      #"text: "see" -> "see https://müller.example/a.jpg""#,
+      #"media: ["https://müller.example/a.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  Case("see https://müller.example/page", changes: [#"link: Optional("https://müller.example/page") -> nil"#]),
+  // Japanese text right after a host ends it; right after a `/`, it cuts the address.
+  Case(
+    "https://example.comを見て",
+    changes: [#"link: Optional("https://example.comを見て") -> Optional("https://example.com")"#]),
+  Case("https://example.com/を見て", changes: [#"link: Optional("https://example.com/を見て") -> nil"#]),
+  Case(
+    "https://example.com/blog/post/です", changes: [#"link: Optional("https://example.com/blog/post/です") -> nil"#]),
+  // Elsewhere a cut address links its ASCII start.
+  Case(
+    "https://example.com/search?q=日本",
+    changes: [#"link: Optional("https://example.com/search?q=日本") -> Optional("https://example.com/search?q=")"#]),
+  Case(
+    "https://example.com/2024年/page",
+    changes: [#"link: Optional("https://example.com/2024年/page") -> Optional("https://example.com/2024")"#]),
+  Case(
+    "https://example写真.com/page",
+    changes: [#"link: Optional("https://example写真.com/page") -> Optional("https://example")"#]),
+  Case(
+    "https://media.example.com/IMG・写真.jpg",
+    changes: [
+      #"text: "" -> "https://media.example.com/IMG・写真.jpg""#,
+      #"media: ["https://media.example.com/IMG・写真.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+      #"link: nil -> Optional("https://media.example.com/IMG")"#,
+      "runs: 0 -> 1",
+    ]),
+  Case(
+    "https://media.example.com/a.jpgと写真.jpg",
+    changes: [
+      #"text: "" -> "と写真.jpg""#,
+      #"media: ["https://media.example.com/a.jpgと写真.jpg"] -> ["https://media.example.com/a.jpg"]"#,
+      "runs: 0 -> 1",
+    ]),
   // Without an `imeta` entry, a host that does not start with an ASCII letter, a digit or `[` is no URL.
   Case("see https://日本.example/page", changes: [#"link: Optional("https://日本.example/page") -> nil"#]),
   Case(
@@ -321,49 +346,6 @@ struct HomeTextDifferentialTests {
     }
     #expect(pointer.id == quoted.id)
     #expect(longMediaURL.utf8.count > 2_048)
-  }
-
-  // The caps change a row only past them (decision 0002, "Content parser", "Caps").
-
-  @Test func aMediaURLPastTheParsedLengthStaysText() {
-    let content = String(repeating: "word ", count: 4_000) + "https://media.example.com/late.jpg"
-    let event = Case(content).event
-    #expect(RowFields(reference: event).media.map(\.url) == ["https://media.example.com/late.jpg"])
-    let after = RowFields(parsed: event)
-    #expect(after.media.isEmpty)
-    #expect(after.text == content)
-  }
-
-  @Test func mediaPastThePartCapStayText() {
-    // Short enough that all of them are within the parsed length.
-    let urls = (0..<520).map { "https://example.com/\($0).jpg" }
-    let event = Case(urls.joined(separator: " ")).event
-    #expect(event.content.utf8.count < 16_384)
-    #expect(RowFields(reference: event).media.count == 520)
-    let after = RowFields(parsed: event)
-    #expect(after.media.map(\.url) == Array(urls.prefix(500)))
-    #expect(after.text == urls.dropFirst(500).joined(separator: " "))
-  }
-
-  @Test func aURLPastItsCapIsNoLink() {
-    let url = "https://example.com/" + String(repeating: "a", count: 3_000)
-    let event = Case("long " + url).event
-    #expect(RowFields(reference: event).link == url)
-    let after = RowFields(parsed: event)
-    #expect(after.link == nil)
-    #expect(after.text == "long " + url)
-  }
-
-  @Test func anUnbrokenRunPastItsCapIsCut() {
-    let event = Case(String(repeating: "x", count: 5_000)).event
-    #expect(RowFields(reference: event).text.count == 5_000)
-    #expect(RowFields(parsed: event).text == String(repeating: "x", count: 4_096) + "…")
-  }
-
-  @Test func aDisplayNamePastItsCapIsCut() {
-    let name = String(repeating: "n", count: 300)
-    #expect(HomeProfile(name: name, picture: nil).name == String(repeating: "n", count: 256))
-    #expect(HomeProfile(name: "short", picture: nil).name == "short")
   }
 
   #if !os(Linux)
