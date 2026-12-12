@@ -833,7 +833,10 @@ never disagree (owner decision 2026-12-12).
   not posted); it is checked on the characters only, never decoded. Only that function builds a draft's tags: the one
   that turns a parse into tags without the check is internal. No signing or posting: the app stays read-only. Tests show
   the tags and the draft's parts agree one for one, and an event posted with them, or without the reference tags, parses
-  into the same parts as the draft.
+  into the same parts as the draft. The tags follow the display caps (`ContentLimits.standard`): past 16,384 bytes or
+  500 parts a draft's later hashtags, references, emoji and media get no tag, and past 20 different shortcodes an emoji
+  gets none, so other clients would show it as text. The composer must parse a draft with posting limits that cover all
+  it may post, or refuse a draft past them; there is no composer yet.
 - **Rows that change.** Every other note keeps its row exactly: a differential test compares the rules before the
   parser (a reference implementation that splits the content into words) with it over a corpus of tricky notes, over
   3,000 fixed-seed notes mixed from the corpus's fragments, and over every note of the seeded home worlds (seeds 1-20),
