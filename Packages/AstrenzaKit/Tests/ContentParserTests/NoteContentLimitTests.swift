@@ -267,4 +267,18 @@ struct ScanLengthTests {
     scanner.scan()
     #expect(scanner.steps <= 4 * text.count, "\(scanner.steps) steps for \(text.count) characters")
   }
+
+  /// Many `imeta` URLs that share a long start, and many URL starts that almost match them: the comparisons stop at
+  /// a budget of the parsed length, and the run rule goes on alone.
+  @Test func listedURLsAreComparedWithinABudget() throws {
+    let listed = try (0..<200).map { index in
+      try #require(MediaAttachment(tag: ["imeta", "url https://media.example.com/写真\(index).jpg"]))
+    }
+    let text = String(repeating: "https://media.example.com/写真x ", count: 400)
+    var scanner = ContentScanner(text: text, context: ContentContext(attachments: listed), limits: .standard)
+    scanner.scan()
+    #expect(scanner.steps <= 4 * text.count + ContentLimits.standard.contentBytes, "\(scanner.steps) steps")
+    let early = NoteContent("https://media.example.com/写真7.jpg", context: ContentContext(attachments: listed))
+    #expect(early.media.first?.url == "https://media.example.com/写真7.jpg")
+  }
 }

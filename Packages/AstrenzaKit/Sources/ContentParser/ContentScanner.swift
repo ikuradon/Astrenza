@@ -19,6 +19,11 @@ struct ContentScanner {
   private let hints: ReferenceHints
   private var seenMedia = Set<[UInt8]>()
   private var hasCard = false
+  /// The `imeta` URLs the run rule would not give whole (they hold characters a URL in text cannot, or end in what it
+  /// leaves out), longest first, each once.
+  private let listedURLs: [[UInt8]]
+  /// Bytes left for comparing them at URL starts; past it, the run rule alone.
+  private var listedBudget: Int
   private var tokens = 0
   /// Characters looked at, counted where a loop moves past one: tests show the scan stays linear in the text.
   private(set) var steps = 0
@@ -35,9 +40,14 @@ struct ContentScanner {
     end = Self.parseEnd(of: text, bytes: limits.contentBytes)
     isWholeText = end == text.endIndex
     hints = ReferenceHints(context)
+    var listed: [[UInt8]] = []
     for attachment in context.attachments where attachments[Array(attachment.url.utf8)] == nil {
-      attachments[Array(attachment.url.utf8)] = attachment
+      let bytes = Array(attachment.url.utf8)
+      attachments[bytes] = attachment
+      if Self.isWebURL(attachment.url, limits: limits), !Self.isWholeURLRun(bytes) { listed.append(bytes) }
     }
+    listedURLs = listed.sorted { $0.count > $1.count }
+    listedBudget = limits.contentBytes
   }
 
   mutating func scan() {
@@ -110,6 +120,7 @@ struct ContentScanner {
     guard afterScheme < end, let first = text[afterScheme].singleByte,
       first.isASCIIAlphanumeric || first == UInt8(ascii: "[")
     else { return nil }
+    if let listed = listedURL(at: index) { return listed }
     var runEnd = afterScheme
     while runEnd < end, let byte = text[runEnd].singleByte, Self.isURLByte(byte) {
       steps += 1
@@ -118,31 +129,38 @@ struct ContentScanner {
     // A run cut by the parsed region's end may go on past it: its real end is unknown.
     if runEnd == end && !isWholeText { return .skip(to: runEnd) }
     if text.utf8.distance(from: index, to: runEnd) > limits.urlBytes { return .skip(to: runEnd) }
-    let urlEnd = trimmedURLEnd(from: index, to: runEnd)
+    // An address written with characters a URL cannot hold: its cut start is not what the author linked.
+    if runEnd < end, Self.cutsAddress(text[runEnd], after: text[text.index(before: runEnd)]) {
+      return .skip(to: runEnd)
+    }
+    // The run is ASCII, so its byte offsets are character offsets.
+    let urlEnd = text.utf8.index(index, offsetBy: Self.trimmedLength(Array(text.utf8[index..<runEnd])))
     return .token(index..<urlEnd, .url(classify(String(text[index..<urlEnd]))))
   }
 
-  private func trimmedURLEnd(from start: String.Index, to runEnd: String.Index) -> String.Index {
-    let bytes = text.utf8[start..<runEnd]
-    var parentheses = bytes.reduce(0) { $0 + ($1 == UInt8(ascii: "(") ? 1 : $1 == UInt8(ascii: ")") ? -1 : 0) }
-    var brackets = bytes.reduce(0) { $0 + ($1 == UInt8(ascii: "[") ? 1 : $1 == UInt8(ascii: "]") ? -1 : 0) }
-    var end = runEnd
-    while end > start {
-      let last = text.index(before: end)
-      let byte = text[last].singleByte ?? 0
-      if ".,:;!?'*".utf8.contains(byte) {
-        end = last
-      } else if byte == UInt8(ascii: ")") && parentheses < 0 {
-        parentheses += 1
-        end = last
-      } else if byte == UInt8(ascii: "]") && brackets < 0 {
-        brackets += 1
-        end = last
-      } else {
-        break
+  /// The longest listed `imeta` URL written at `index`, compared by bytes, when what follows it cannot continue a
+  /// URL (only what a URL leaves out at its end, or no URL character).
+  private mutating func listedURL(at index: String.Index) -> Match? {
+    candidates: for candidate in listedURLs {
+      var cursor = index
+      for byte in candidate {
+        guard listedBudget > 0 else { return nil }
+        steps += 1
+        listedBudget -= 1
+        guard cursor < end, text.utf8[cursor] == byte else { continue candidates }
+        cursor = text.utf8.index(after: cursor)
       }
+      guard let urlEnd = String.Index(cursor, within: text) else { continue }
+      var after = urlEnd
+      while after < end, let byte = text[after].singleByte, Self.isURLByte(byte) {
+        guard Self.isLeftOutAtTheEnd(byte) else { continue candidates }
+        steps += 1
+        after = text.index(after: after)
+      }
+      if after == end && !isWholeText { return .skip(to: after) }
+      return .token(index..<urlEnd, .url(classify(String(text[index..<urlEnd]))))
     }
-    return end
+    return nil
   }
 
   private mutating func classify(_ url: String) -> WebLink {

@@ -123,6 +123,12 @@ private let unchanged: [Case] = [
   Case("ｈｔｔｐｓ://example.com full-width scheme stays text"),
   Case("ftp://example.com/file.jpg is no web URL"),
   Case("mobile data :note: 1", tags: [["emoji", "note", "https://emoji.example.com/note.png"]]),
+  // A media URL its `imeta` entry lists is media whole, whatever characters it holds.
+  Case(
+    "look https://media.example.com/写真.jpg",
+    tags: [["imeta", "url https://media.example.com/写真.jpg"]]),
+  Case("look https://media.example.com/a|b.jpg", tags: [["imeta", "url https://media.example.com/a|b.jpg"]]),
+  Case("look https://media.example.com/abc!", tags: [["imeta", "url https://media.example.com/abc!"]]),
   // A hashtag ends where a reference begins.
   Case("#日本\(noteURI)"),
   Case("#asknostr\(noteURI)"),
@@ -168,9 +174,7 @@ private let changed: [Case] = [
       #"video: [] -> [false]"#,
       #"link: Optional("https://media.example.com/a.jpg見て") -> nil"#,
     ]),
-  Case(
-    "https://example.com/日本語",
-    changes: [#"link: Optional("https://example.com/日本語") -> Optional("https://example.com/")"#]),
+  Case("https://example.com/日本語", changes: [#"link: Optional("https://example.com/日本語") -> nil"#]),
   Case(
     "https://example.com/page　次",
     changes: [#"link: Optional("https://example.com/page　次") -> Optional("https://example.com/page")"#]),
@@ -205,6 +209,21 @@ private let changed: [Case] = [
   // Nothing starts inside a URL: no shortcode, no quote.
   Case("https://example.com/:blob:/x", tags: [emojiTag], changes: [#"emoji: ["blob"] -> []"#, "runs: 3 -> 1"]),
   Case("https://example.com/\(noteURI)", changes: ["quote: Optional(\(quoted.id)) -> nil"]),
+  // Without an `imeta` entry, an address cut by a character a URL cannot hold stays text.
+  Case(
+    "look https://media.example.com/写真.jpg",
+    changes: [
+      #"text: "look" -> "look https://media.example.com/写真.jpg""#,
+      #"media: ["https://media.example.com/写真.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
+  Case(
+    "look https://media.example.com/a|b.jpg",
+    changes: [
+      #"text: "look" -> "look https://media.example.com/a|b.jpg""#,
+      #"media: ["https://media.example.com/a|b.jpg"] -> []"#,
+      #"video: [false] -> []"#,
+    ]),
   // A hashtag ends where a web URL begins after a character that is not ASCII.
   Case(
     "#写真https://media.example.com/a.jpg",

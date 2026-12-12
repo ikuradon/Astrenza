@@ -68,7 +68,8 @@ private let urlEnds: [(String, [String])] = [
   ("「https://example.com/page」", ["text:「", "link:https://example.com/page+card", "text:」"]),
   ("これ見てhttps://example.com/page", ["text:これ見て", "link:https://example.com/page+card"]),
   ("https://example.com/page見て", ["link:https://example.com/page+card", "text:見て"]),
-  ("https://example.com/日本語", ["link:https://example.com/+card", "text:日本語"]),
+  ("https://example.com/ 日本語", ["link:https://example.com/+card", "text: 日本語"]),
+  ("（https://example.com/）", ["text:（", "link:https://example.com/+card", "text:）"]),
   ("https://example.com/page　次", ["link:https://example.com/page+card", "text:　次"]),
   ("https://example.com/page\r\nnext", ["link:https://example.com/page+card", "text:\r\nnext"]),
   ("HTTPS://EXAMPLE.COM/PAGE", ["link:HTTPS://EXAMPLE.COM/PAGE+card"]),
@@ -134,6 +135,61 @@ private let referenceEdgeCases: [(String, [String])] = [
   ("nostr:nostr:", ["text:nostr:nostr:"]),
 ]
 
+/// An address written with characters a URL cannot hold: cut right after a `/` by a letter, mark or digit that is not
+/// ASCII, or cut by `|`, `\`, `^`, a backtick, `{` or `}`, it stays text rather than link what the author did not write.
+private let cutAddresses = [
+  "https://example.com/日本語", "https://media.example.com/写真.jpg", "https://example.com/wiki/日本",
+  "https://example.com/a|b.jpg", "https://example.com/{id}", "https://example.com/a^b", "https://example.com/a\\b",
+  "https://example.com/a`b",
+]
+
+/// Notes with an `imeta` entry for a URL holding characters a URL in text cannot: the listed URL is media, whole.
+private struct ListedMedia: Sendable, CustomTestStringConvertible {
+  let text: String
+  let url: String
+  let expected: [String]
+
+  init(_ text: String, _ url: String, _ expected: [String]) {
+    self.text = text
+    self.url = url
+    self.expected = expected
+  }
+
+  var testDescription: String { "\(text.debugDescription) listing \(url)" }
+}
+
+private let listedMedia: [ListedMedia] = [
+  ListedMedia(
+    "look https://media.example.com/写真.jpg", "https://media.example.com/写真.jpg",
+    ["text:look ", "image:https://media.example.com/写真.jpg"]),
+  ListedMedia(
+    "look https://media.example.com/a|b.jpg", "https://media.example.com/a|b.jpg",
+    ["text:look ", "image:https://media.example.com/a|b.jpg"]),
+  ListedMedia(
+    "look https://media.example.com/abc!", "https://media.example.com/abc!",
+    ["text:look ", "image:https://media.example.com/abc!"]),
+  ListedMedia(
+    "look https://media.example.com/abc!", "https://media.example.com/abc",
+    ["text:look ", "image:https://media.example.com/abc", "text:!"]),
+  ListedMedia(
+    "https://media.example.com/写真.jpg見て", "https://media.example.com/写真.jpg",
+    ["image:https://media.example.com/写真.jpg", "text:見て"]),
+  ListedMedia(
+    "(https://media.example.com/写真.jpg).", "https://media.example.com/写真.jpg",
+    ["text:(", "image:https://media.example.com/写真.jpg", "text:)."]),
+  // What follows could continue a URL: the entry is not this URL.
+  ListedMedia(
+    "https://media.example.com/写真.jpgx", "https://media.example.com/写真.jpg",
+    ["text:https://media.example.com/写真.jpgx"]),
+  ListedMedia(
+    "https://media.example.com/写真.jpg/x", "https://media.example.com/写真.jpg",
+    ["text:https://media.example.com/写真.jpg/x"]),
+  // Compared by bytes: another case of the same letters is another URL.
+  ListedMedia(
+    "HTTPS://media.example.com/写真.jpg", "https://media.example.com/写真.jpg",
+    ["text:HTTPS://media.example.com/写真.jpg"]),
+]
+
 struct WebURLTests {
   /// Where a URL ends: trailing punctuation, brackets and quotes around it, Japanese and full-width text next to it.
   @Test(arguments: urlEnds)
@@ -178,6 +234,28 @@ struct WebURLTests {
     let draft = NoteContent(
       "x", context: ContentContext(attachments: [only], boxesAttachmentsWithoutURL: false))
     #expect(draft.media.isEmpty)
+  }
+
+  @Test(arguments: cutAddresses)
+  func anAddressCutByACharacterAURLCannotHoldIsText(_ text: String) {
+    #expect(parts("see " + text) == ["text:see " + text])
+  }
+
+  @Test(arguments: listedMedia)
+  fileprivate func aURLListedInImetaIsMediaWhole(_ input: ListedMedia) throws {
+    let attachment = try #require(MediaAttachment(tag: ["imeta", "url \(input.url)"]))
+    #expect(parts(input.text, attachments: [attachment]) == input.expected)
+  }
+
+  @Test func theLongestListedURLWinsAndARepeatGetsNoSecondBox() throws {
+    let short = try #require(MediaAttachment(tag: ["imeta", "url https://media.example.com/写"]))
+    let long = try #require(MediaAttachment(tag: ["imeta", "url https://media.example.com/写真.jpg"]))
+    let text = "https://media.example.com/写真.jpg https://media.example.com/写 https://media.example.com/写真.jpg"
+    #expect(
+      parts(text, attachments: [short, long]) == [
+        "image:https://media.example.com/写真.jpg", "text: ", "image:https://media.example.com/写", "text: ",
+        "image:https://media.example.com/写真.jpg+repeat",
+      ])
   }
 
   @Test func noTokenStartsInsideAURL() {

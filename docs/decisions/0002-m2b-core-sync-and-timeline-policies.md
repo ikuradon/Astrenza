@@ -743,15 +743,25 @@ never disagree (owner decision 2026-12-12).
     text and brackets included. A full-width `ｈｔｔｐｓ` is no scheme.
   - Body: ASCII URL characters only (RFC 3986 unreserved and reserved, and `%`). The URL ends at the first other
     character: a space of any kind (a full-width space and a tab included), a line break (`\r\n` included), a quote,
-    `<`, `>`, and any character that is not ASCII, so Japanese text written right after a URL is not part of it. An
-    internationalized path written in raw Unicode is cut there; such links are written percent-encoded by most
-    clients, and Japanese text right after a link is far more common.
+    `<`, `>`, and any character that is not ASCII, so Japanese text written right after a URL is not part of it.
+  - An address written with characters a URL cannot hold stays text, so no link card points at a cut address the
+    author did not write: a run that ends right after a `/` at a letter, mark or digit that is not ASCII
+    (`https://example.com/写真.jpg`, `https://example.com/wiki/日本`), or at `|`, `\`, `^`, a backtick, `{` or `}`.
+    Without an `imeta` entry such a picture gets no box; most clients write these paths percent-encoded, and the media
+    they upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far more
+    common: `https://example.com/page見て` links the page. A path cut elsewhere by raw Unicode
+    (`https://example.com/search?q=日本`) links its ASCII start.
   - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL.
   - Trailing `.`, `,`, `:`, `;`, `!`, `?`, `'` and `*` are left out, and so is a trailing `)` or `]` while the URL holds
     more closing than opening ones (`https://example.org/wiki/Foo_(bar)` keeps its parenthesis, `(https://example.com)`
     does not).
   - Nothing starts inside a URL: a `#` in it is its fragment, not a hashtag, and a `:shortcode:` or a `nostr:` in it
     is text.
+  - A URL an `imeta` entry lists is media whole, whatever characters it holds: at a URL start (the rules above), the
+    listed URLs the run rule would not give whole (raw Unicode, `|`, a trailing `!`) are compared by bytes, longest
+    first, and one matches when what follows it cannot continue a URL (no URL character, or only those left out at the
+    end, `.,:;!?'*)]`). Only then the run rule. The comparisons read at most 16,384 bytes per parse (the content cap);
+    past that, the run rule alone, so a note with many such entries stays linear.
   - Classification is unchanged: a URL with an `imeta` entry (compared by bytes) or an image or video extension is
     media; the `imeta` MIME type, when it has one, decides video, else the extension. Each media URL gets one box; an
     `imeta` entry whose URL the text does not hold gets a box after the text's (a received event; a draft does not, see
@@ -827,9 +837,12 @@ never disagree (owner decision 2026-12-12).
   - a URL in brackets or quotes (`<...>`, `"..."`, `[...]`, `「...」`) becomes a link card (before: text);
   - Japanese text, a full-width space, a tab or a `\r\n` line end next to a URL ends it: `これ見てhttps://.../a.jpg`
     and `画像　https://.../a.jpg` and `a<tab>https://.../a.jpg` become a media box (before: text);
-    `https://.../a.jpg見て` becomes a box and `見て` (before: a link card of the whole run); `https://example.com/日本語`
-    links `https://example.com/` (before: the whole run); `https://example.com/page　次` links the page (before: the
-    page, the space and `次`); a `\r\n` after a media URL no longer joins the next line to it;
+    `https://.../a.jpg見て` becomes a box and `見て` (before: a link card of the whole run); `https://example.com/page　次`
+    links the page (before: the page, the space and `次`); a `\r\n` after a media URL no longer joins the next line to
+    it;
+  - an address cut by a character a URL cannot hold stays text: `https://example.com/日本語` is no link card (before:
+    the whole run was); without an `imeta` entry, `https://media.example.com/写真.jpg` and
+    `https://media.example.com/a|b.jpg` are text with no box (before: a box); with the entry they keep their box;
   - a combining accent after the URL's last letter ends the URL before that letter;
   - an upper-case scheme becomes a link card (before: text); `https://` alone is no link card (before: it was);
   - a `:shortcode:` or a `nostr:note` inside a URL draws no emoji and is no quote (before: both were);

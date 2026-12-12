@@ -42,6 +42,54 @@ extension ContentScanner {
     return false
   }
 
+  /// How many of a URL run's bytes the URL keeps: trailing `.`, `,`, `:`, `;`, `!`, `?`, `'` and `*` are left out, and
+  /// so is a trailing `)` or `]` while the run holds more closing than opening ones.
+  static func trimmedLength(_ bytes: [UInt8]) -> Int {
+    var parentheses = bytes.reduce(0) { $0 + ($1 == UInt8(ascii: "(") ? 1 : $1 == UInt8(ascii: ")") ? -1 : 0) }
+    var brackets = bytes.reduce(0) { $0 + ($1 == UInt8(ascii: "[") ? 1 : $1 == UInt8(ascii: "]") ? -1 : 0) }
+    var length = bytes.count
+    while length > 0 {
+      let byte = bytes[length - 1]
+      if ".,:;!?'*".utf8.contains(byte) {
+        length -= 1
+      } else if byte == UInt8(ascii: ")") && parentheses < 0 {
+        parentheses += 1
+        length -= 1
+      } else if byte == UInt8(ascii: "]") && brackets < 0 {
+        brackets += 1
+        length -= 1
+      } else {
+        break
+      }
+    }
+    return length
+  }
+
+  /// A URL the run rule gives whole: URL characters only after the scheme, and nothing it leaves out at the end.
+  static func isWholeURLRun(_ bytes: [UInt8]) -> Bool {
+    bytes.allSatisfy(isURLByte) && trimmedLength(bytes) == bytes.count
+  }
+
+  /// What may follow a listed URL in the text: the characters a URL leaves out at its end.
+  static func isLeftOutAtTheEnd(_ byte: UInt8) -> Bool {
+    ".,:;!?'*)]".utf8.contains(byte)
+  }
+
+  /// A URL run that ends at `next` cuts an address the author wrote with characters a URL cannot hold: right after a
+  /// `/` at a letter, mark or digit that is not ASCII (`https://example.com/写真.jpg`), or at `|`, `\`, `^`, a backtick,
+  /// `{` or `}`. Japanese text right after a link (`https://example.com/page見て`) is no cut address.
+  static func cutsAddress(_ next: Character, after last: Character) -> Bool {
+    if let byte = next.singleByte { return "|\\^`{}".utf8.contains(byte) }
+    guard last == "/", let scalar = next.unicodeScalars.first else { return false }
+    switch scalar.properties.generalCategory {
+    case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark,
+      .spacingMark, .enclosingMark, .decimalNumber, .letterNumber, .otherNumber:
+      return true
+    default:
+      return false
+    }
+  }
+
   /// RFC 3986 unreserved, reserved and `%`.
   static func isURLByte(_ byte: UInt8) -> Bool {
     byte.isASCIIAlphanumeric || "-._~:/?#[]@!$&'()*+,;=%".utf8.contains(byte)
