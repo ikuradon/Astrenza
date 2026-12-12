@@ -1,3 +1,4 @@
+import ContentParser
 import NostrKit
 
 /// Where a post sits in the home timeline: newest first, then by id (the store's order), so the order is stable.
@@ -33,11 +34,11 @@ public struct HomeProfile: Hashable, Sendable {
   public init(
     name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:]
   ) {
-    self.name = name
+    self.name = name.map { NoteContent.displayName($0) }
     self.picture = picture
     self.banner = banner
     self.nip05 = nip05
-    self.emoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
+    self.emoji = HomeEmojiText.drawn(in: self.name ?? "", emoji: emoji)
   }
 
   public init(_ metadata: ProfileMetadata, emoji: [String: String] = [:]) {
@@ -171,98 +172,27 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   }
 }
 
-/// The parts of a note's content the row lays out: the text without media URLs, the media boxes, the first other
-/// link, and the quoted note.
+/// The parts of a note's content the row lays out, from the shared parse (`NoteContent`): the text without media
+/// URLs, the media boxes, the link card's URL and the quoted note.
 struct HomeText {
-  static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic"]
-  static let videoExtensions: Set<String> = ["mp4", "mov", "webm", "m4v", "m3u8"]
-
-  var text = ""
-  var media: [HomeMedia] = []
-  var link: String?
-  var quote: EventID?
+  let text: String
+  let media: [HomeMedia]
+  let link: String?
+  let quote: EventID?
 
   init(event: Event) {
-    var seen = Set<String>()
-    text = event.content.split(separator: "\n", omittingEmptySubsequences: false)
-      .map { keptWords(of: $0, event: event, seen: &seen) }
-      .joined(separator: "\n").trimmingWhitespace()
-    for attachment in event.mediaAttachments where seen.insert(attachment.url).inserted && Self.isWebURL(attachment.url)
-    {
-      media.append(
-        Self.media(attachment.url, attachment: attachment, isVideo: Self.isVideo(attachment.url, attachment)))
-    }
-    quote =
-      event.quotes.lazy.compactMap { quote -> EventID? in
-        if case .event(let id, _, _) = quote { return id }
-        return nil
-      }.first
-    if quote == nil {
-      quote =
-        NostrURI.references(in: event.content).lazy.compactMap { reference -> EventID? in
-          switch reference.entity {
-          case .note(let id): id
-          case .nevent(let pointer): pointer.id
-          default: nil
-          }
-        }.first
-    }
-  }
-
-  /// The line without its media URLs, which become boxes (each URL once); the first other link is kept as the link.
-  private mutating func keptWords(of line: Substring, event: Event, seen: inout Set<String>) -> String {
-    var words: [Substring] = []
-    for word in line.split(separator: " ", omittingEmptySubsequences: false) {
-      let token = String(word)
-      if Self.isWebURL(token), let media = Self.media(token, event: event) {
-        if seen.insert(token).inserted { self.media.append(media) }
-        continue
-      }
-      if Self.isWebURL(token), link == nil { link = token }
-      words.append(word)
-    }
-    return words.joined(separator: " ")
-  }
-
-  static func isWebURL(_ token: String) -> Bool {
-    token.hasPrefix("https://") || token.hasPrefix("http://")
-  }
-
-  /// A media box for a URL with an `imeta` entry or a media file extension; `nil` for any other link.
-  static func media(_ url: String, event: Event) -> HomeMedia? {
-    let attachment = event.mediaAttachment(for: url)
-    let mime = attachment?.mimeType ?? ""
-    let isMedia =
-      attachment != nil || mime.hasPrefix("image/") || mime.hasPrefix("video/")
-      || imageExtensions.contains(pathExtension(url)) || videoExtensions.contains(pathExtension(url))
-    guard isMedia else { return nil }
-    return media(url, attachment: attachment, isVideo: isVideo(url, attachment))
-  }
-
-  static func media(_ url: String, attachment: MediaAttachment?, isVideo: Bool) -> HomeMedia {
-    let dimensions = attachment?.dimensions.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
-    return HomeMedia(url: url, isVideo: isVideo, width: dimensions?.width, height: dimensions?.height)
-  }
-
-  static func isVideo(_ url: String, _ attachment: MediaAttachment?) -> Bool {
-    if let mime = attachment?.mimeType, !mime.isEmpty { return mime.hasPrefix("video/") }
-    return videoExtensions.contains(pathExtension(url))
-  }
-
-  /// The lowercased extension of the URL's path (before any query or fragment).
-  static func pathExtension(_ url: String) -> String {
-    let path = url.split(separator: "?", maxSplits: 1).first.map { $0.split(separator: "#", maxSplits: 1) }?.first
-    guard let path, let dot = path.lastIndex(of: "."), !path[dot...].contains("/") else { return "" }
-    return path[path.index(after: dot)...].lowercased()
+    let content = NoteContent(event: event)
+    text = content.displayText
+    media = content.media.map(HomeMedia.init)
+    link = content.link
+    quote = content.quote
   }
 }
 
-extension String {
-  fileprivate func trimmingWhitespace() -> String {
-    let scalars = unicodeScalars
-    let isSpace: (Unicode.Scalar) -> Bool = { $0.properties.isWhitespace }
-    guard let first = scalars.firstIndex(where: { !isSpace($0) }), let last = scalars.lastIndex(where: { !isSpace($0) })
-    else { return "" }
-    return String(scalars[first...last])
+extension HomeMedia {
+  /// A box sized from the `imeta dim` of its URL, when both sides are positive.
+  init(_ link: WebLink) {
+    let dimensions = link.attachment?.dimensions.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+    self.init(url: link.url, isVideo: link.kind == .video, width: dimensions?.width, height: dimensions?.height)
   }
 }

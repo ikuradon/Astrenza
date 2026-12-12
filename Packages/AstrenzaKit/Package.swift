@@ -47,6 +47,14 @@ var relayWorldTestDependencies: [Target.Dependency] = [
   relayWorldTestDependencies.append("Store")
 #endif
 
+// The home rows' differential test also reads the content of the seeded home worlds, which are macOS-only.
+var homeTimelineTestDependencies: [Target.Dependency] = [
+  "HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "SyncCore", "NostrTestSupport",
+]
+#if !os(Linux)
+  homeTimelineTestDependencies.append("DebugTimelineWorld")
+#endif
+
 var targets: [Target] = [
   .target(name: "AstrenzaCore"),
   .testTarget(name: "AstrenzaCoreTests", dependencies: ["AstrenzaCore"]),
@@ -71,10 +79,8 @@ var targets: [Target] = [
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
   .target(name: "ContentParser", dependencies: ["NostrKit"]),
   .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
-  .target(name: "HomeTimeline", dependencies: ["NostrKit", "ResolverCore"]),
-  .testTarget(
-    name: "HomeTimelineTests",
-    dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "SyncCore", "NostrTestSupport"]),
+  .target(name: "HomeTimeline", dependencies: ["ContentParser", "NostrKit", "ResolverCore"]),
+  .testTarget(name: "HomeTimelineTests", dependencies: homeTimelineTestDependencies),
   .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(
     name: "ResolverCoreTests", dependencies: ["ResolverCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),

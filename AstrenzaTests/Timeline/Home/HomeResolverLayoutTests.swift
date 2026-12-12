@@ -153,8 +153,9 @@ struct HomeResolverLayoutTests {
     }
   }
 
-  /// A note and a display name that repeat one emoji thousands of times are measured like any other row, and their
-  /// pictures change nothing: the row draws the first `HomeEmojiText.maximumDrawn` as pictures and the rest as text.
+  /// A note and a display name that repeat one emoji thousands of times (the name cut to its cap) are measured like any
+  /// other row, and their pictures change nothing: the row draws the first `HomeEmojiText.maximumDrawn` as pictures and
+  /// the rest as text.
   @Test func aNoteAndANameWithThousandsOfEmojiAreMeasured() throws {
     let display = ResolverDisplay.shared
     let saved = (display.images, display.mobileData)
@@ -169,7 +170,9 @@ struct HomeResolverLayoutTests {
     var home = HomeMaterializer(authors: [Self.author])
     _ = home.start([event], context: [name], cut: false)
     let post = try #require(home.post(event.id))
-    #expect(post.profile?.name?.count == many.count)
+    // The name is cut to the display name cap, 256 bytes (decision 0002, "Content parser"); the text is not.
+    #expect(post.profile?.name == String(many.prefix(256)))
+    #expect(post.text == String(many.dropLast()))
     let before = Self.height(post, width: 402, size: .large)
     #expect(before > 0)
     display.images = Self.display()

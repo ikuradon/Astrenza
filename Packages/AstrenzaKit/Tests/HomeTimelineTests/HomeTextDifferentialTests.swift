@@ -1,0 +1,280 @@
+import NostrKit
+import NostrTestSupport
+import Testing
+
+@testable import HomeTimeline
+
+#if !os(Linux)
+  import DebugTimelineWorld
+#endif
+
+private let author = TestSigner(label: "differential-author")
+private let quoted = author.sign(createdAt: 1, kind: 1, content: "quoted")
+private let noteURI = (try? NostrURI.uri(for: .note(quoted.id))) ?? ""
+private let npubURI = (try? NostrURI.uri(for: .npub(author.publicKey))) ?? ""
+private let blob = "https://emoji.example.com/blob.png"
+/// The NIP-19 example private key, the one the fixture scrub allows.
+private let exampleNsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
+
+/// What a home row shows of a note's content: every field the row lays out or draws from it.
+private struct Row: Equatable {
+  var text: String
+  var media: [HomeMedia]
+  var link: String?
+  var quote: EventID?
+  var emoji: [String: String]
+  var runs: [HomeTextRun]
+
+  init(legacy event: Event) {
+    let parsed = LegacyHomeText(event: event)
+    let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
+    text = parsed.text
+    media = parsed.media
+    link = parsed.link
+    quote = parsed.quote
+    runs = LegacyEmojiText.runs(parsed.text, emoji: emoji)
+    self.emoji = runs.reduce(into: [:]) { drawn, run in
+      if case .emoji(let shortcode, let url) = run { drawn[shortcode] = url }
+    }
+  }
+
+  init(current event: Event) {
+    let post = HomePost(event: event)
+    text = post?.text ?? ""
+    if case .media(let boxes)? = post?.body { media = boxes } else { media = [] }
+    link = post?.link
+    quote = post?.quote
+    emoji = post?.emoji ?? [:]
+    runs = HomeEmojiText.runs(text, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
+  }
+
+  /// One line per field that differs, `field: before -> after`.
+  static func changes(_ before: Row, _ after: Row) -> [String] {
+    var lines: [String] = []
+    func note(_ field: String, _ lhs: String, _ rhs: String) {
+      if lhs != rhs { lines.append("\(field): \(lhs) -> \(rhs)") }
+    }
+    note("text", before.text.debugDescription, after.text.debugDescription)
+    note("media", before.media.map(\.url).description, after.media.map(\.url).description)
+    note("video", before.media.map(\.isVideo).description, after.media.map(\.isVideo).description)
+    note("link", before.link.debugDescription, after.link.debugDescription)
+    note("quote", before.quote.debugDescription, after.quote.debugDescription)
+    note("emoji", before.emoji.keys.sorted().description, after.emoji.keys.sorted().description)
+    note("runs", "\(before.runs.count)", "\(after.runs.count)")
+    return lines
+  }
+}
+
+/// A note of the corpus and how the row's content changes on the parser: no line where today's result stays.
+private struct Case: CustomTestStringConvertible, Sendable {
+  let content: String
+  let tags: [NostrKit.Tag]
+  let changes: [String]
+
+  init(_ content: String, tags: [NostrKit.Tag] = [], changes: [String] = []) {
+    self.content = content
+    self.tags = tags
+    self.changes = changes
+  }
+
+  var event: Event { author.sign(createdAt: 2, kind: 1, tags: tags, content: content) }
+  var testDescription: String { String(content.prefix(60)).debugDescription }
+}
+
+private let emojiTag: NostrKit.Tag = ["emoji", "blob", blob]
+
+/// Notes where today's rules and the parser agree.
+private let unchanged: [Case] = [
+  Case("plain text\nwith two lines"),
+  Case("  padded  \n\n  text  "),
+  Case("look https://media.example.com/a.jpg\nand https://media.example.com/b.mp4 https://example.com/page"),
+  Case(
+    "with dim https://media.example.com/a.jpg",
+    tags: [["imeta", "url https://media.example.com/a.jpg", "dim 1200x800", "m image/jpeg"]]),
+  Case("clip", tags: [["imeta", "url https://media.example.com/c", "m video/mp4"]]),
+  Case(
+    "imeta mime decides https://media.example.com/c.jpg",
+    tags: [["imeta", "url https://media.example.com/c.jpg", "m video/mp4"]]),
+  Case("the same twice https://media.example.com/a.png https://media.example.com/a.png end"),
+  Case("https://media.example.com/a.jpg\nhttps://media.example.com/a.jpg\n"),
+  Case("https://media.example.com/a.png https://media.example.com/b.png"),
+  Case("a  https://media.example.com/a.png  b"),
+  Case("a https://media.example.com/a.png  b"),
+  Case("https://media.example.com/a.png\n\nb"),
+  Case("two links https://example.com/one https://example.com/two"),
+  Case("a link https://example.com/page and media https://media.example.com/x.webp"),
+  Case("query https://media.example.com/a.jpg?w=200 fragment https://media.example.com/b.mov#t=1"),
+  Case("dot dir https://example.com/v1.2/page"),
+  Case("https://example.com/en.wikipedia.org/wiki/Foo_(bar)"),
+  Case("https://example.com/page#section"),
+  Case("quote \(noteURI) here"),
+  Case("quote tag wins \(noteURI)", tags: [["q", quoted.id.hex]]),
+  Case("mention \(npubURI) here"),
+  Case("doubled nostr:\(noteURI)"),
+  Case("a bare note1 stays text: \(String(noteURI.dropFirst(6)))"),
+  Case("nostr:\(exampleNsec) and \(exampleNsec)"),
+  Case("hi :blob: and :blob::blob: :unknown: 10:30 :", tags: [emojiTag]),
+  Case(":blob:blob: :blob", tags: [emojiTag]),
+  Case(String(repeating: ":blob:", count: 80), tags: [emojiTag]),
+  Case("#nostr #日本語 #123 C# a#b ＃タグ"),
+  Case("ｈｔｔｐｓ://example.com full-width scheme stays text"),
+  Case("ftp://example.com/file.jpg is no web URL"),
+  Case("mobile data :note: 1", tags: [["emoji", "note", "https://emoji.example.com/note.png"]]),
+]
+
+/// Notes where the parser's rules change the row on purpose, with every field that changes (decision 0002, "Content
+/// parser", "Rows that change").
+private let changed: [Case] = [
+  // Trailing punctuation is no part of a URL.
+  Case(
+    "see https://example.com/page, and more",
+    changes: [#"link: Optional("https://example.com/page,") -> Optional("https://example.com/page")"#]),
+  Case(
+    "why https://example.com/page?",
+    changes: [#"link: Optional("https://example.com/page?") -> Optional("https://example.com/page")"#]),
+  Case(
+    "look: https://media.example.com/a.jpg!",
+    changes: [
+      #"text: "look: https://media.example.com/a.jpg!" -> "look: !""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+      #"link: Optional("https://media.example.com/a.jpg!") -> nil"#,
+    ]),
+  // A URL starts after any character that cannot be part of a scheme, and brackets and quotes around it are no part
+  // of it.
+  Case("<https://example.com/page>", changes: [#"link: nil -> Optional("https://example.com/page")"#]),
+  Case(#""https://example.com/page""#, changes: [#"link: nil -> Optional("https://example.com/page")"#]),
+  Case("[https://example.com/page]", changes: [#"link: nil -> Optional("https://example.com/page")"#]),
+  Case("「https://example.com/page」", changes: [#"link: nil -> Optional("https://example.com/page")"#]),
+  // Japanese text, a full-width space, a tab or a CRLF line end next to a URL ends it.
+  Case(
+    "これ見てhttps://media.example.com/a.jpg",
+    changes: [
+      #"text: "これ見てhttps://media.example.com/a.jpg" -> "これ見て""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  Case(
+    "https://media.example.com/a.jpg見て",
+    changes: [
+      #"text: "https://media.example.com/a.jpg見て" -> "見て""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+      #"link: Optional("https://media.example.com/a.jpg見て") -> nil"#,
+    ]),
+  Case(
+    "https://example.com/日本語",
+    changes: [#"link: Optional("https://example.com/日本語") -> Optional("https://example.com/")"#]),
+  Case(
+    "https://example.com/page　次",
+    changes: [#"link: Optional("https://example.com/page　次") -> Optional("https://example.com/page")"#]),
+  Case(
+    "画像　https://media.example.com/a.jpg",
+    changes: [
+      #"text: "画像　https://media.example.com/a.jpg" -> "画像""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  Case(
+    "a\thttps://media.example.com/a.jpg",
+    changes: [
+      #"text: "a\thttps://media.example.com/a.jpg" -> "a""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+    ]),
+  Case(
+    "a https://media.example.com/a.jpg\r\nb",
+    changes: [
+      #"text: "a https://media.example.com/a.jpg\r\nb" -> "a\r\nb""#,
+      #"media: [] -> ["https://media.example.com/a.jpg"]"#,
+      #"video: [] -> [false]"#,
+      #"link: Optional("https://media.example.com/a.jpg\r\nb") -> nil"#,
+    ]),
+  Case(
+    "https://example.com/a.jpg\u{301} combining",
+    changes: [#"link: Optional("https://example.com/a.jpǵ") -> Optional("https://example.com/a.jp")"#]),
+  // The scheme is case-insensitive; an empty authority is no URL.
+  Case("HTTPS://EXAMPLE.COM/PAGE", changes: [#"link: nil -> Optional("HTTPS://EXAMPLE.COM/PAGE")"#]),
+  Case("https://", changes: [#"link: Optional("https://") -> nil"#]),
+  // Nothing starts inside a URL: no shortcode, no quote.
+  Case("https://example.com/:blob:/x", tags: [emojiTag], changes: [#"emoji: ["blob"] -> []"#, "runs: 3 -> 1"]),
+  Case("https://example.com/\(noteURI)", changes: ["quote: Optional(\(quoted.id)) -> nil"]),
+]
+
+struct HomeTextDifferentialTests {
+  @Test(arguments: unchanged)
+  fileprivate func todaysResultStays(_ input: Case) {
+    let event = input.event
+    #expect(Row.changes(Row(legacy: event), Row(current: event)) == [])
+  }
+
+  @Test(arguments: changed)
+  fileprivate func anIntendedChangeIsExactlyTheListedOne(_ input: Case) {
+    let event = input.event
+    #expect(Row.changes(Row(legacy: event), Row(current: event)) == input.changes)
+  }
+
+  // The caps change a row only past them (decision 0002, "Content parser", "Caps").
+
+  @Test func aMediaURLPastTheParsedLengthStaysText() {
+    let content = String(repeating: "word ", count: 4_000) + "https://media.example.com/late.jpg"
+    let event = Case(content).event
+    #expect(Row(legacy: event).media.map(\.url) == ["https://media.example.com/late.jpg"])
+    let after = Row(current: event)
+    #expect(after.media.isEmpty)
+    #expect(after.text == content)
+  }
+
+  @Test func mediaPastThePartCapStayText() {
+    // Short enough that all of them are within the parsed length.
+    let urls = (0..<520).map { "https://example.com/\($0).jpg" }
+    let event = Case(urls.joined(separator: " ")).event
+    #expect(event.content.utf8.count < 16_384)
+    #expect(Row(legacy: event).media.count == 520)
+    let after = Row(current: event)
+    #expect(after.media.map(\.url) == Array(urls.prefix(500)))
+    #expect(after.text == urls.dropFirst(500).joined(separator: " "))
+  }
+
+  @Test func aURLPastItsCapIsNoLink() {
+    let url = "https://example.com/" + String(repeating: "a", count: 3_000)
+    let event = Case("long " + url).event
+    #expect(Row(legacy: event).link == url)
+    let after = Row(current: event)
+    #expect(after.link == nil)
+    #expect(after.text == "long " + url)
+  }
+
+  @Test func anUnbrokenRunPastItsCapIsCut() {
+    let event = Case(String(repeating: "x", count: 5_000)).event
+    #expect(Row(legacy: event).text.count == 5_000)
+    #expect(Row(current: event).text == String(repeating: "x", count: 4_096) + "…")
+  }
+
+  @Test func aDisplayNamePastItsCapIsCut() {
+    let name = String(repeating: "n", count: 300)
+    #expect(HomeProfile(name: name, picture: nil).name == String(repeating: "n", count: 256))
+    #expect(HomeProfile(name: "short", picture: nil).name == "short")
+  }
+
+  #if !os(Linux)
+    /// Every note of the seeded home worlds (the real-data workload's and the gate's) keeps its row.
+    @Test(arguments: 1...20)
+    func theSeededHomeWorldsKeepEveryRow(_ seed: UInt64) {
+      let plan = HomeWorldPlan(seed: seed)
+      var events = plan.history.keys.sorted { $0.string < $1.string }.flatMap { plan.history[$0] ?? [] }
+      events += plan.preloaded
+      for timed in plan.timeline {
+        switch timed.action {
+        case .publish(let event, _), .storeTarget(let event): events.append(event)
+        default: break
+        }
+      }
+      let notes = events.filter { $0.kind == 1 }
+      #expect(notes.count > 50)
+      for note in notes {
+        #expect(Row.changes(Row(legacy: note), Row(current: note)) == [], "\(note.content.debugDescription)")
+      }
+    }
+  #endif
+}
