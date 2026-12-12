@@ -118,6 +118,49 @@ struct SyncLongAbsenceScenarioTests {
     #expect(problems.isEmpty, "\(problems)")
   }
 
+  /// The same absence, beyond the initial window, then two more launches ten minutes apart that load no gap row: on
+  /// each, every note newer than its author's coverage before the absence is stored or inside a gap row. Before, the
+  /// second launch counted from the window's start, and the older part of the absence had no row again.
+  @Test func theOlderPartOfAnAbsenceKeepsItsRowOverTwoRelaunches() throws {
+    let config = SyncConfig()
+    var world = Self.world()
+    world.broadcast(.foreground)
+    world.startSync(Self.setup(CoverageSnapshot(kinds: config.kinds)), config: config)
+    world.run(for: .seconds(120))
+    var cursor = World.epoch - 30
+    Self.advance(&world, cursor: &cursor, minutes: 60, step: 1)
+    world.broadcast(.background)
+    world.syncInput(.background)
+    world.run(for: .seconds(5))
+    Self.advance(&world, cursor: &cursor, minutes: 8 * 60, step: 10)
+    let before = try world.storedCoverage()
+
+    for launch in 1...3 {
+      world.startSync(Self.setup(try world.storedCoverage()), config: config)
+      world.broadcast(.foreground)
+      world.run(for: .seconds(120))
+      let sync = try #require(world.sync)
+      #expect(sync.windowStart > World.epoch + 3600, "the absence reaches below the window")
+      let rows = sync.homeGaps(unixNow: world.unixNow).rows
+      var unmarked = 0
+      for (index, author) in Self.authors.enumerated() {
+        let ends = Self.routeIndexes(index).compactMap { before.covered(author.publicKey, on: Self.relays[$0]).last }
+        let since = (ends.map(\.upperBound).max() ?? sync.windowStart - 1) + 1
+        for note in Self.notes(index, from: since, to: cursor)
+        where try world.store.event(id: note.id) == nil && !rows.contains(where: { $0.contains(note.createdAt) }) {
+          unmarked += 1
+        }
+      }
+      #expect(unmarked == 0, "launch \(launch): \(unmarked) notes of the absence are neither stored nor marked")
+      world.broadcast(.background)
+      world.syncInput(.background)
+      world.run(for: .seconds(5))
+      Self.advance(&world, cursor: &cursor, minutes: 10, step: 10)
+    }
+    let problems = try world.syncViolations()
+    #expect(problems.isEmpty, "\(problems)")
+  }
+
   /// Back after a long absence without a relaunch (decision 0002, "Live coverage"): the hour read live is recorded when
   /// the app leaves, so the foreground's resume pages from where the stream ended. Every note the relays hold and the
   /// store does not is inside a gap row that sits where the list jumps, above every note read live, except those of the

@@ -7,9 +7,9 @@ import Testing
 
 @testable import SyncCore
 
-/// A launch after an absence longer than the initial window: each author's gaps count from where that author's stored
-/// coverage ends on its route relays, back to at most `gapReach` before the start, so the older part of the absence is
-/// a gap row too instead of a hole nothing marks.
+/// A launch after an absence longer than the initial window: each author's gaps count from that author's oldest stored
+/// coverage on its route relays, back to at most `gapReach` before the start, so the older part of the absence is a gap
+/// row too instead of a hole nothing marks.
 struct SyncMachineLongAbsenceTests {
   typealias Fix = SyncFixtures
 
@@ -86,21 +86,29 @@ struct SyncMachineLongAbsenceTests {
     }
   }
 
-  /// The checks the tests below rely on reject each wrong lower bound: one above the stored coverage's end (the window's
-  /// start, or a little higher) leaves notes of the absence silent, one without the reach goes below it.
+  /// The checks the tests below rely on reject each wrong lower bound: one reset to the window's start or the launch
+  /// time, or above the stored coverage's end, leaves notes of the absence silent; one below the oldest coverage puts a
+  /// row where the app never covered; one without the reach goes below it.
   @Test func wrongLowerBoundsFailTheChecks() {
     let left = Fix.now - 3 * 3600
     let (driver, notes) = Self.relaunch(coveredUntil: left)
+    let author = Fix.authors[0].publicKey
     let bounds = driver.machine.gapLowerBounds()
+    #expect(bounds == [author: left - 3600])
     #expect(Self.silent(Self.rows(driver, lowerBounds: bounds), notes, after: left, driver).isEmpty)
+    #expect(Self.rows(driver, lowerBounds: bounds).allSatisfy { $0.lowerBound > left })
     #expect(!Self.silent(Self.rows(driver, lowerBounds: [:]), notes, after: left, driver).isEmpty, "the window start")
-    let higher = bounds.mapValues { $0 + 600 }
+    let launch = [author: driver.unix]
+    #expect(!Self.silent(Self.rows(driver, lowerBounds: launch), notes, after: left, driver).isEmpty, "the launch")
+    let higher = [author: left + 600]
     #expect(!Self.silent(Self.rows(driver, lowerBounds: higher), notes, after: left, driver).isEmpty, "above the end")
+    let lower = [author: left - 7200]
+    #expect(Self.rows(driver, lowerBounds: lower).first?.lowerBound == left - 7200, "below the oldest coverage")
 
     let (far, _) = Self.relaunch(coveredUntil: Fix.now - 10 * 86_400)
     let reach = far.machine.reachStart
     #expect(Self.rows(far, lowerBounds: far.machine.gapLowerBounds()).first?.lowerBound == reach)
-    let uncapped = [Fix.authors[0].publicKey: Fix.now - 10 * 86_400 + 1]
+    let uncapped = [author: Fix.now - 10 * 86_400 + 1]
     #expect((Self.rows(far, lowerBounds: uncapped).first?.lowerBound ?? .max) < reach, "below the reach")
   }
 
@@ -131,13 +139,6 @@ struct SyncMachineLongAbsenceTests {
     #expect(SyncConfig().gapReach == Self.reach)
     let (driver, _) = Self.relaunch(coveredUntil: Fix.now - 10 * 86_400)
     #expect(Self.rows(driver).first?.lowerBound == Fix.now - Self.reach)
-  }
-
-  /// Coverage inside the window only: the row starts at the window's start, so the time below that coverage is a gap
-  /// too.
-  @Test func coverageEndingInsideTheWindowKeepsTheWindowStart() {
-    let (driver, _) = Self.relaunch(coveredUntil: Fix.now - 1800, since: Fix.now - 2400)
-    #expect(Self.rows(driver).first?.lowerBound == driver.machine.windowStart)
   }
 
   /// The relay's stored coverage as a newer discovery result carries it (what the store holds now).
@@ -273,19 +274,6 @@ struct SyncMachineLongAbsenceTests {
     #expect(Self.missing(driver, 0).first?.lowerBound == Fix.now - 3 * 3600 + 1)
     #expect(Self.missing(driver, 1).first?.lowerBound == Fix.now - 2 * 3600 + 1)
     #expect(Self.missing(driver, 2).first?.lowerBound == driver.machine.windowStart)
-  }
-
-  /// The newest coverage on any route relay is where the author's gaps start; a relay that is no route says nothing.
-  @Test func theNewestCoverageOnARouteRelayCounts() {
-    var driver = SyncDriver()
-    driver.autoAnswer = false
-    let coverage = Self.coverage([
-      Covered(0, Fix.relayA, (Fix.now - 6 * 3600)...(Fix.now - 5 * 3600)),
-      Covered(0, Fix.relayB, (Fix.now - 3 * 3600)...(Fix.now - 2 * 3600)),
-      Covered(0, Fix.relayC, (Fix.now - 7200)...(Fix.now - 1800)),
-    ])
-    driver.send(.start(Fix.setup([0: [Fix.relayA, Fix.relayB]], coverage: coverage)))
-    #expect(Self.rows(driver) == [(Fix.now - 2 * 3600 + 1)...(Fix.now + 1)])
   }
 
   /// A week-long gap row loads within the gap pages' budget: the top it fetched is recorded, and the rest stays one row

@@ -68,8 +68,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// The oldest second an author's gaps may reach (set at start, `gapReach` before it, never after `windowStart`).
   public internal(set) var reachStart: Int64 = 0
   /// The coverage the store held when the sync started, and what newer discovery results added: where each author's
-  /// gaps start (`gapLowerBounds`). What this run records is not in it, or a resume's newest page would move the start
-  /// of the gaps above the absence it left.
+  /// gaps start (`gapLowerBounds`). What this run records is not in it: for an author the store held nothing for, the
+  /// resume's newest page would lift the start above the window's, and the window below that page would have no row.
   public internal(set) var storedCoverage: CoverageSnapshot
   /// The relays whose stored coverage `storedCoverage` holds: a relay a newer discovery result drops and adds again is
   /// loaded again with this run's pages in it, which it must not take.

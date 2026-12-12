@@ -53,15 +53,15 @@ extension SyncMachine {
     GapReport.compute(plan: plan, routes: routes, coverage: coverage, window: window)
   }
 
-  /// The gaps of the home timeline from where it starts to `unixNow`. Coverage is recorded by pages only, never by a
-  /// live stream, so the time since a relay's live stream was sent counts as covered for its authors while it runs on
+  /// The gaps of the home timeline from where it starts to `unixNow`. A live stream records its coverage only when its
+  /// piece ends, so the time since a relay's live stream was sent counts as covered for its authors while it runs on
   /// an open connection; a relay that is down keeps that time as a gap until it resumes. Not from the stream's `since`:
   /// up to when it was sent, the stream returns only its newest page of what the relay stored (its limit), so posts
   /// made while the relay was away beyond that page stay a gap (UX-3).
   ///
-  /// After an absence longer than the initial window, an author's gaps start where its stored coverage ends instead
-  /// (`gapLowerBounds`), so the older part of the absence is a gap row too: the resume pages only its newest pages, and
-  /// a gap row loads only its own range, so nothing else would ever mark it.
+  /// An author's gaps start at its oldest stored coverage (`gapLowerBounds`), not at the window's start, so every hole
+  /// between the stretches the app covered within the reach is a gap row, on every launch: the older part of an
+  /// absence too, which the resume does not page (only its newest pages) and a gap row loads only its own range of.
   public func homeGaps(unixNow: Int64) -> GapReport {
     var coverage = coverage
     for (relay, state) in relays where state.live != nil && statuses[relay]?.link == .open {
@@ -74,18 +74,20 @@ extension SyncMachine {
       plan: plan, routes: routes, coverage: coverage, window: window, lowerBounds: gapLowerBounds())
   }
 
-  /// Where each author's gaps start when its stored coverage ends before the window: one second above the newest
-  /// stored coverage on its route relays, but not before `reachStart`. Authors without stored coverage there, or whose
-  /// coverage reaches into the window, start at the window's start (they are left out). The newest end, not the oldest:
-  /// a relay that last served the author long ago would otherwise reopen time another relay already gave.
+  /// Where each author's gaps start: at the oldest stored coverage on its route relays, but not before `reachStart`.
+  /// Nothing below it is a gap: the app never covered that time, so a row there would mark history, not a hole. Every
+  /// hole above it in the union of the route relays' coverage is one, also the older part of an absence after a
+  /// relaunch that did not load it: the floor comes from what the store holds, never from when the sync started, so a
+  /// row lasts until it is loaded or falls out of the reach. Authors without stored coverage there start at the
+  /// window's start (they are left out).
   func gapLowerBounds() -> [PublicKey: Int64] {
     var bounds: [PublicKey: Int64] = [:]
     for author in plan.follows {
-      let ends = GapReport.routeRelays(of: author, plan: plan, routes: routes).compactMap {
-        storedCoverage.covered(author, on: $0).last?.upperBound
+      let starts = GapReport.routeRelays(of: author, plan: plan, routes: routes).compactMap {
+        storedCoverage.covered(author, on: $0).first?.lowerBound
       }
-      guard let end = ends.max(), end < windowStart - 1 else { continue }
-      bounds[author] = max(reachStart, end + 1)
+      guard let oldest = starts.min() else { continue }
+      bounds[author] = max(reachStart, oldest)
     }
     return bounds
   }
