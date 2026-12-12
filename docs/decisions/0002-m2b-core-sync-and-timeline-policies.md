@@ -673,29 +673,29 @@ the row reserved; a resolve changes content, never a height.
   page that names neither keeps the URL. Read pages are kept in memory for 1 hour (500 at most); a failure that may pass
   (network, timeout, 5xx, 429) is not kept. A home timeline keeps the pages it applied for its life, like the verdicts;
   an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
-- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media
-  and link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
-  shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box:
-  a button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (since M2b-7b; the
-  text had a button of its own before, see "Profiles"), and the media box's load button loads its pictures, each an
-  overlay that changes no size (the media button may show for a moment on a row whose picture is on disk, until the
-  cache read ends). A link card's page is read only from the network, so it waits for a tap on the card's button,
-  which loads its picture too once the page names one. A video or a URL the public loader refuses gets no button. The picture jobs still start in mobile data mode, so the cache can
-  serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the disk only
-  (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses never nest
-  one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`), not by
-  the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was read,
-  the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline then
-  sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in its
-  name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for an
-  avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
+- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
+  link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
+  shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
+  button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (the post text has no
+  button, see "Profiles"), and the media box's load button loads its pictures, each an overlay that changes no size (the
+  media button may show for a moment on a row whose picture is on disk, until the cache read ends). A link card's page
+  is read only from the network, so it waits for a tap on the card's button, which loads its picture too once the page
+  names one. A video or a URL the public loader refuses gets no button. The picture jobs still start in mobile data
+  mode, so the cache can serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the
+  disk only (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses
+  never nest one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`),
+  not by the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was
+  read, the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline
+  then sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in
+  its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for
+  an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
   mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
   of load button once: a media or preview box's, an avatar's, and an avatar's on a row whose text draws emoji not
-  loaded (since M2b-7b the avatar's button loads the text's emoji), and what they load applies through the hold like
+  loaded (the avatar's button loads the text's emoji), and what they load applies through the hold like
   every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
   not decide the exercises: the run's first picture always fails, its first NIP-05 check always succeeds, and with the
   mode on from the launch the list scrolls to each kind of button not tapped by then (the world's notes draw no emoji,
@@ -711,8 +711,8 @@ the row reserved; a resolve changes content, never a height.
 
 ### Profiles (M2b-7b)
 
-M2b-7b adds the profile screen (UX decision "Profile"), the Profile tab and the taps that open a profile from a row.
-Threads follow in M2b-7c; until then nothing in a row opens a thread.
+The profile screen (UX decision "Profile"), the Profile tab and the taps that open a profile from a row. Nothing in a
+row opens a thread.
 
 - **One list per tab.** A profile shows two lists, "Posts" (the author's notes that are not NIP-10 replies, and their
   reposts) and "With replies" (every note and repost), each a `HomeTimelineSource` over that author alone
@@ -794,7 +794,7 @@ Threads follow in M2b-7c; until then nothing in a row opens a thread.
 - **Taps on a row.** The avatar and the name (with its badge) are buttons that push the author's profile on the tab's
   `NavigationStack` (a typed route by public key). In mobile data mode, while the avatar's circle shows its load icon,
   a tap on the circle loads instead: the avatar, the name's emoji and the post text's emoji, all three, then the
-  circle opens the profile like the name; the name always opens it. The post text has no button any more (it stays
+  circle opens the profile like the name; the name always opens it. The post text has no button (it stays
   free for the link, mention and thread taps of later steps). A corner badge button on the circle was rejected: it
   would be smaller than the touch target guideline. A load goes to the resolvers of the list it was tapped in, not to
   one handler for the app, so a profile pushed over Home loads into its own list. Reserved sizes are unchanged.
