@@ -32,6 +32,12 @@ final class HomeTimelineModel {
   /// A run is waiting for the reading position to be saved. Only tests read it: they wait until a new run waits for the
   /// save instead of waiting for some time.
   @ObservationIgnored private(set) var waitsForSave = false
+  /// Waits for the next display frame while a rebuild waits for the shown list to come to rest (tests step it).
+  @ObservationIgnored var nextFrame: @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(16)) }
+  #if DEBUG
+    /// The simulation's mutant: a rebuild that replaces a shown timeline drops the reading position's restore.
+    @ObservationIgnored var dropsRestoreOnRebuild = false
+  #endif
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
@@ -40,11 +46,9 @@ final class HomeTimelineModel {
   }
 
   func run() async {
-    // The new run reads the position this one saves.
-    await savePositionNow()
-    source?.stop()
-    source = nil
-    feed = nil
+    // The timeline shown (a restart's, or the one a newer discovery result's follows replace) stays on screen until
+    // the new one replaces it in place, restored where it was read (decision 0002, M2b-L).
+    let shown = source
     problem = nil
     let inputs: HomeTimelineInputs
     do {
@@ -55,17 +59,10 @@ final class HomeTimelineModel {
       return
     }
     let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
-    let (page, restore) = await firstPage(feed)
-    guard !Task.isCancelled else { return }
     let marks = HomeFeedMarks(before: inputs.marksBefore)
+    guard let (source, first) = await build(replacing: shown, inputs: inputs, feed: feed, marks: marks) else { return }
+    shown?.stop()
     self.marks = marks
-    let source = Self.source(inputs, marks: marks)
-    // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
-    let first = await Self.firstState(inputs.sync)
-    guard !Task.isCancelled else { return }
-    Self.show(first, on: source)
-    source.start(page.events, context: page.context, cut: page.cut)
-    if let restore { source.restore(restore) }
     self.source = source
     self.feed = feed
     if visible { source.start() }
@@ -91,6 +88,47 @@ final class HomeTimelineModel {
       source.receive(batch, context: context)
     }
     source.stop()
+  }
+
+  /// The new run's source, with its first page and the reading position restored, ready to replace the timeline
+  /// `shown` in one update. With a timeline shown, it is built while that list is at rest (no finger, no momentum, no
+  /// pull spinning: replacing a moving list would stop it where it is), from the position saved just before, and built
+  /// again when the list moved meanwhile, so the restored post lands where it was read (TL-1 b). `nil` when the run was
+  /// cancelled first (the next run shows its own).
+  private func build(
+    replacing shown: HomeTimelineSource?, inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks
+  ) async -> (HomeTimelineSource, SyncState)? {
+    while true {
+      while !Self.atRest(shown) {
+        await nextFrame()
+        guard !Task.isCancelled else { return nil }
+      }
+      let position = shown?.savedPosition
+      // The new run reads the position this one saves.
+      await savePositionNow()
+      let (page, restore) = await firstPage(feed)
+      guard !Task.isCancelled else { return nil }
+      let source = Self.source(inputs, marks: marks)
+      // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
+      let first = await Self.firstState(inputs.sync)
+      guard !Task.isCancelled else { return nil }
+      guard Self.atRest(shown), shown?.savedPosition == position else { continue }
+      Self.show(first, on: source)
+      source.start(page.events, context: page.context, cut: page.cut)
+      #if DEBUG
+        if let restore, !(dropsRestoreOnRebuild && shown != nil) { source.restore(restore) }
+      #else
+        if let restore { source.restore(restore) }
+      #endif
+      return (source, first)
+    }
+  }
+
+  /// The list shows no finger and no momentum, and no pull spins on it (a list not shown is at rest).
+  private static func atRest(_ source: HomeTimelineSource?) -> Bool {
+    guard let source else { return true }
+    let motion = source.growthHold?.scrollState ?? .atRest
+    return !motion.tracking && !motion.decelerating && !source.isRefreshing
   }
 
   /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7), told `mobileData`

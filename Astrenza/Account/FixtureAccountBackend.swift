@@ -15,7 +15,11 @@
   /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
   /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network) or
   /// `-AstrenzaAccountFixture account-split-refresh` (one confirmed, and a refresh stores its posts in two batches,
-  /// newer first, as two relays answering apart do).
+  /// newer first, as two relays answering apart do). A launch runs discovery first in these modes; in
+  /// `account-snapshot` it starts from a stored discovery result whose background discovery never ends, in
+  /// `account-no-snapshot` it has none and its discovery never ends (the loading card stays), and in `account-swap` the
+  /// background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with one more follow, whose
+  /// stored posts are newer than every other (`FixtureTimeline.swapped`).
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -31,6 +35,7 @@
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
+    private let launch: FixtureLaunch
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
     /// The file positions are kept in across launches (`-AstrenzaFixturePositions`), and its store once opened.
@@ -39,12 +44,13 @@
 
     init(
       confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false,
-      positionFile: URL? = nil
+      launch: FixtureLaunch = .discover, positionFile: URL? = nil
     ) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
       self.splitRefresh = splitRefresh
+      self.launch = launch
       self.positionFile = positionFile
     }
 
@@ -57,7 +63,7 @@
       return FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
-        positionFile: positionFile(arguments))
+        launch: FixtureLaunch(mode: mode), positionFile: positionFile(arguments))
     }
 
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
@@ -85,7 +91,7 @@
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
       FixtureSync(
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
-        splitRefresh: splitRefresh)
+        splitRefresh: splitRefresh, launch: launch)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
@@ -105,7 +111,7 @@
 
     private func store(for account: PublicKey) -> FixtureEventStore {
       if let store = stores[account] { return store }
-      let store = FixtureEventStore(FixtureTimeline.stored)
+      let store = FixtureEventStore(FixtureTimeline.stored + (launch == .swap ? FixtureTimeline.swapped : []))
       stores[account] = store
       return store
     }
@@ -141,6 +147,9 @@
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
+    private let launchMode: FixtureLaunch
+    private var follows = FixtureData.follows
+    private var swap: Task<Void, Never>?
     private var state = SyncState()
     private var subscribers: [AsyncStream<SyncState>.Continuation] = []
     private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
@@ -150,13 +159,30 @@
 
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
-      splitRefresh: Bool = false
+      splitRefresh: Bool = false, launch: FixtureLaunch = .discover
     ) {
       self.account = account
       self.store = store
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
       self.splitRefresh = splitRefresh
+      launchMode = launch
+    }
+
+    func launch() {
+      switch launchMode {
+      case .discover:
+        discover()
+        return
+      case .noSnapshot:
+        state.discovery.phase = .running(.account)
+      case .snapshot, .swap:
+        state.discovery.phase = .finished
+        state.discovery.source = .snapshot
+        state.discovery.account = FixtureData.summary(account)
+        state.discovery.background = .account
+      }
+      publish()
     }
 
     func discover() {
@@ -172,6 +198,23 @@
     func startHome() {
       FixtureData.home(&state, now: Date())
       if offline { state.paused = .networkPathDown }
+      publish()
+      if launchMode == .swap, swap == nil {
+        swap = Task {
+          try? await Task.sleep(for: .seconds(FixtureTimeline.swapSeconds))
+          guard !Task.isCancelled else { return }
+          self.swapIn()
+        }
+      }
+    }
+
+    /// The background discovery's result, with one more follow: the sync moves to it and the timeline is rebuilt.
+    private func swapIn() {
+      follows.append(FixtureTimeline.swapAuthor)
+      state.discovery.source = .discovery
+      state.discovery.background = nil
+      state.discovery.changes += 1
+      state.discovery.followsChanges += 1
       publish()
     }
 
@@ -207,7 +250,7 @@
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
 
-    func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? FixtureData.follows : nil }
+    func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
     func storedEventsCountingMarks() -> StoredEvents {
@@ -217,6 +260,7 @@
     }
 
     func stop() {
+      swap?.cancel()
       for subscriber in subscribers { subscriber.finish() }
       for subscriber in storedSubscribers { subscriber.finish() }
     }
@@ -319,50 +363,5 @@
     func event(id: EventID) throws -> Event? { stored.withLock { $0.first { $0.id == id } } }
 
     func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
-  }
-
-  /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles and a repost, with ids and
-  /// signatures that are plain numbers (never verified, never a real event).
-  enum FixtureTimeline {
-    static let start: Int64 = 1_700_000_000
-
-    static let stored: [Event] = {
-      let notes = (0..<40).map { number in
-        note(number, author: 2 + number % 12, at: start + Int64(number) * 600, words: 6 + (number * 7) % 30)
-      }
-      let profiles = (2...13).map { author in
-        event(author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Author \#(author)"}"#)
-      }
-      let target = notes[3]
-      let repost = event(
-        author: 9, at: start + 40 * 600, kind: 6,
-        tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
-      return profiles + notes + [repost]
-    }()
-
-    /// How long a refresh takes before it stores its posts.
-    static let refreshSeconds = 5.0
-
-    /// The posts the `round`th refresh stores: newer than every stored one.
-    static func refreshed(_ round: Int) -> [Event] {
-      (0..<2).map { offset in
-        let number = 1_000 + round * 2 + offset
-        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 8 + offset * 10)
-      }
-    }
-
-    static func note(_ number: Int, author: Int, at time: Int64, words: Int) -> Event {
-      let text = (0..<words).map { "word\($0 + 1)" }.joined(separator: " ")
-      return event(author: author, at: time, kind: 1, tags: [], content: "Synthetic note \(number): \(text)")
-    }
-
-    /// An event whose id is its kind, author and time written out as a number (unique in the fixture).
-    static func event(author: Int, at time: Int64, kind: Int, tags: [Tag], content: String) -> Event {
-      let id = String(format: "%016llx%016llx%032llx", Int64(kind), Int64(author), time)
-      return Event(
-        id: FixtureData.fixed(EventID(hex: id)), pubkey: FixtureData.key(author),
-        createdAt: time, kind: kind, tags: tags, content: content,
-        sig: FixtureData.fixed(Signature(hex: String(repeating: "c", count: 128))))
-    }
   }
 #endif

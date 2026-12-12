@@ -5,8 +5,9 @@ import Resolvers
 import StoreCore
 import Sync
 
-/// One account's sync while the app shows it: discovery first, then the home sync once it is asked for. It follows
-/// the app's lifecycle and the network path, and sets mobile data mode from the path and the setting (R7).
+/// One account's sync while the app shows it: the stored discovery snapshot or discovery first, then the home sync once
+/// it is asked for. It follows the app's lifecycle and the network path, and sets mobile data mode from the path and the
+/// setting (R7).
 @MainActor @Observable
 final class AccountSession {
   let account: PublicKey
@@ -14,7 +15,8 @@ final class AccountSession {
   private(set) var state = SyncState()
   /// Set when a restart could not make a new sync: the session then has no running sync until the app is relaunched.
   private(set) var syncProblem: String?
-  /// Counts the home syncs started (a restart starts another): the Home tab builds its timeline for each.
+  /// Counts the home timelines asked for: each home sync started (a restart starts another), and each newer discovery
+  /// result that changed its follows (decision 0002, M2b-L). The Home tab builds its timeline for each.
   private(set) var homeStarts = 0
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: any AccountSync
@@ -22,6 +24,8 @@ final class AccountSession {
   @ObservationIgnored private var lastPath: NetworkPathStatus?
   @ObservationIgnored private var wantsHome = false
   @ObservationIgnored private var homeStarted = false
+  /// The sync's count of follow changes the timeline was built for (`DiscoveryState.followsChanges`).
+  @ObservationIgnored private var followsChanges = 0
   @ObservationIgnored private(set) var stopped = false
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
@@ -34,8 +38,9 @@ final class AccountSession {
     sync = try backend.makeSync(account: account, settings: settings)
   }
 
-  /// Follows the sync's states, the lifecycle and the network path, then runs discovery.
-  func start() async {
+  /// Follows the sync's states, the lifecycle and the network path, then runs discovery (the entry screen), or, with
+  /// `snapshot`, starts from the stored discovery snapshot when there is a usable one (the account screen).
+  func start(snapshot: Bool = false) async {
     let sync = sync
     let states = await sync.states()
     guard isCurrent(sync) else { return }
@@ -54,7 +59,11 @@ final class AccountSession {
       Task { [weak self] in
         for await path in paths { await self?.apply(path, to: sync) }
       })
-    await sync.discover()
+    if snapshot {
+      await sync.launch()
+    } else {
+      await sync.discover()
+    }
   }
 
   /// Starts the home sync once discovery has finished (at once when it already has).
@@ -86,7 +95,8 @@ final class AccountSession {
   }
 
   /// Saves the settings. A changed mobile data mode applies at once; any other change restarts the sync with them
-  /// (discovery again, from the stored lists, then the home sync if it ran).
+  /// (from the stored discovery snapshot with discovery in the background, else discovery first; then the home sync if
+  /// it ran).
   func apply(_ new: SyncSettings) async throws {
     try backend.save(new, for: account)
     var sameMode = new
@@ -124,8 +134,9 @@ final class AccountSession {
     syncProblem = nil
     sync = replacement
     homeStarted = false
+    followsChanges = 0
     state = SyncState()
-    await start()
+    await start(snapshot: true)
     guard isCurrent(replacement) else { return }
     if let lastPath { await apply(lastPath, to: replacement) }
     await startHomeIfReady()
@@ -139,6 +150,11 @@ final class AccountSession {
   private func apply(_ state: SyncState, from source: any AccountSync) async {
     guard isCurrent(source) else { return }
     self.state = state
+    // The home sync moved to a newer result with other follows: Home builds its timeline again for them.
+    if homeStarted, state.discovery.followsChanges != followsChanges {
+      followsChanges = state.discovery.followsChanges
+      homeStarts += 1
+    }
     await startHomeIfReady()
   }
 
@@ -155,6 +171,7 @@ final class AccountSession {
   private func startHomeIfReady() async {
     guard wantsHome, !homeStarted, !stopped, state.discovery.phase == .finished else { return }
     homeStarted = true
+    followsChanges = state.discovery.followsChanges
     await sync.startHome()
     homeStarts += 1
   }

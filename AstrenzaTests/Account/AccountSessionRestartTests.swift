@@ -16,6 +16,7 @@ actor GatedSync: AccountSync {
   init(gated: Bool) { gateArmed = gated }
 
   func discover() { calls.append("discover") }
+  func launch() { calls.append("launch") }
   func startHome() { calls.append("startHome") }
   func refresh() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>) -> GapFillResult { GapFillResult(stops: [], gaps: []) }

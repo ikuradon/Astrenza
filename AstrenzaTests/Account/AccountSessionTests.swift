@@ -74,7 +74,7 @@ struct AccountSessionTests {
     #expect(await first.count("stop") == 1)
     let second = try #require(backend.lastSync)
     #expect(backend.syncs.count == 2)
-    #expect(await second.calls == ["followLifecycle", "discover"])
+    #expect(await second.calls == ["followLifecycle", "launch"])
     // The old sync's late states are ignored; the new one's discovery starts its home sync again.
     await second.finishDiscovery()
     await eventually { await second.count("startHome") == 1 }

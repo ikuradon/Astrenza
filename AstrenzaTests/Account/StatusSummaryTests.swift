@@ -30,6 +30,21 @@ struct StatusSummaryTests {
     #expect(home.paused == nil)
   }
 
+  /// The diagnostics say when the result in use is the stored one and when discovery runs again behind it; Home's
+  /// layout does not change for either.
+  @Test func diagnosticsShowTheStoredResultAndTheBackgroundDiscovery() {
+    var state = homeState
+    state.discovery.source = .snapshot
+    state.discovery.background = .relayLists
+    #expect(
+      HomeStatus(state).discovery
+        == "Finished (stored result); running again in the background: relay lists of the follows")
+    state.discovery.background = nil
+    state.discovery.source = .discovery
+    #expect(HomeStatus(state).discovery == "Finished")
+    #expect(!HomeView.showsLoadingCard(state))
+  }
+
   @Test func homeSaysWhySyncIsPaused() {
     #expect(HomeStatus.describe(paused: .networkPathDown, outage: false) == "Paused: no network")
     #expect(HomeStatus.describe(paused: .background, outage: true) == "Paused: in the background")

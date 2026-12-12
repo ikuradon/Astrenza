@@ -30,7 +30,7 @@ struct AppModelTests {
     await model.launch()
     let sync = try #require(backend.lastSync)
     #expect(backend.syncs.count == 1)
-    #expect(await sync.calls == ["followLifecycle", "discover"])
+    #expect(await sync.calls == ["followLifecycle", "launch"])
     await sync.finishDiscovery()
     await eventually { await sync.count("startHome") == 1 }
   }

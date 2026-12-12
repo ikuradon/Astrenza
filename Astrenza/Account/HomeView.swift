@@ -24,7 +24,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("home.empty")
             }
           }
-      } else {
+      } else if Self.showsLoadingCard(session.state) {
         VStack(spacing: 12) {
           ProgressView()
           Text("Discovery: \(status.discovery)")
@@ -32,6 +32,8 @@ struct HomeView: View {
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("home.discovery")
         }
+      } else {
+        Color.clear
       }
     }
     .overlay(alignment: .bottom) {
@@ -72,6 +74,10 @@ struct HomeView: View {
       if phase != .active { model.savePosition() }
     }
   }
+
+  /// The loading card stands in for the timeline only while no discovery result is in use: with the stored snapshot
+  /// at launch the timeline comes as soon as its first page is read (decision 0002, M2b-L).
+  static func showsLoadingCard(_ state: SyncState) -> Bool { state.discovery.phase != .finished }
 
   /// What the banner says, most serious first: the sync could not restart, the store cannot be read, the sync is
   /// paused or most relays fail.
