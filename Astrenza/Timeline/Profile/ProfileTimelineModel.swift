@@ -143,17 +143,22 @@ final class ProfileTimelineModel {
   }
 
   /// A batch the store inserted: the author's posts within the bound, and everything else (profiles, contact lists,
-  /// deletions, other authors' notes a repost may show) as it is. Only the author's posts and deletions read context
-  /// from the store: the lists take no other author's post, and the Profile tab sees every batch of the home sync.
+  /// deletions, other authors' notes a repost may show) as it is. Only the author's posts and deletions, and the notes a
+  /// shown repost waits for, read context from the store: the lists take no other author's post, and the Profile tab
+  /// sees every batch of the home sync. A waited note's author's stored kind 0 names its card: a stored event is not
+  /// fed again.
   private func show(_ batch: [Event]) async {
     guard let feed, let bound else { return }
     let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || bound.contains($0.createdAt) }
     guard !events.isEmpty else { return }
-    let own = events.filter { $0.pubkey == author && [1, 5, 6].contains($0.kind) }
+    let read = events.filter { event in
+      (event.pubkey == author && [1, 5, 6].contains(event.kind))
+        || (event.kind == 1 && lists.contains { $0.materializer.waitsForTarget(event.id) })
+    }
     var context: [Event] = []
-    if !own.isEmpty {
+    if !read.isEmpty {
       do {
-        context = try await feed.context(for: own)
+        context = try await feed.context(for: read)
       } catch {
         problem = Self.readProblem
       }

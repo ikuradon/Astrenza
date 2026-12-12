@@ -791,7 +791,8 @@ row opens a thread.
     author's kind 0, 3 and 10002), and so do discovery finishing (no relay to ask before) and the network path coming
     back. Nothing is streamed: posts the home sync or another fetch stores later reach the list as late
     inserts. A batch of other authors' events (the home sync's) reaches the lists without a store read: only the
-    author's posts and deletions read their context.
+    author's posts and deletions read their context, and a note a shown repost waits for (its author's stored kind 0
+    names the card; the store never hands a stored kind 0 to the lists again).
 - **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data

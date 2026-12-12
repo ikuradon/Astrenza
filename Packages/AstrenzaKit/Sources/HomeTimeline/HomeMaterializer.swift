@@ -99,6 +99,9 @@ public struct HomeMaterializer: Sendable {
     removed.contains(id) ? nil : posts[id]
   }
 
+  /// Whether an accepted repost waits for this note as its target (the note was not stored when the repost came).
+  public func waitsForTarget(_ id: EventID) -> Bool { waitingTargets[id] != nil }
+
   public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
 
   /// The source applied the removal of post `id` (its row left the list), or found it never had a row: the newest

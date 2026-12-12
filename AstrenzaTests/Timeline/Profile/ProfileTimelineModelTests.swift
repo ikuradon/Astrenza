@@ -219,6 +219,31 @@ struct ProfileTimelineModelTests {
     #expect(named.isEmpty, "the profile read the store for another author's batch: \(named.map(\.filter))")
   }
 
+  /// A repost's note that was not stored comes in a later batch of the home sync: its author's stored kind 0 names the
+  /// card, read with it, since the store never hands a stored kind 0 to the lists again.
+  @Test func aRepostedNoteFromALaterBatchShowsItsAuthorsStoredName() async throws {
+    let bob = TestSigner(label: "profile-model-bob")
+    let target = bob.sign(createdAt: 50, kind: 1, content: "bob's note")
+    let repost = alice.sign(createdAt: 200, kind: 6, tags: [["e", target.id.hex]], content: "")
+    let store = RecordingStore([repost, bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob of the example"}"#)])
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([page(nil)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    func card() -> HomeRepostedNote? {
+      guard case .repost(_, _, let note) = model.replies?.materializer.post(repost.id)?.body else { return nil }
+      return note
+    }
+    await eventually { model.replies?.materializer.post(repost.id) != nil }
+    #expect(card() == nil, "the note was shown before it was stored")
+    store.add([target])
+    await sync.store([target])
+    await eventually { card() != nil }
+    #expect(card()?.profile?.name == "Bob of the example")
+  }
+
   @Test func thePostsTabLeavesRepliesOutAndBothListsTakeTheBio() async throws {
     let root = note(100)
     let reply = note(200, tags: [["e", root.id.hex, "", "reply"]])
