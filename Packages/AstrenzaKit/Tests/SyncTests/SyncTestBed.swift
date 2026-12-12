@@ -20,6 +20,8 @@ final class RelayNetwork: Sendable {
   struct State: Sendable {
     var relays: [RelayURL: FakeRelay] = [:]
     var unreachable: Set<RelayURL> = []
+    /// Relays whose sockets never open nor close: what is sent to them waits in the pool's queue.
+    var silent: Set<RelayURL> = []
     /// Live sockets and the relay each reaches.
     var live: [Int: RelayURL] = [:]
     var handled = 0
@@ -35,6 +37,10 @@ final class RelayNetwork: Sendable {
     state.withLock { state in
       if reachable { state.unreachable.remove(relay) } else { state.unreachable.insert(relay) }
     }
+  }
+
+  func setSilent(_ relay: RelayURL) {
+    state.withLock { _ = $0.silent.insert(relay) }
   }
 
   func relay(_ url: RelayURL) -> FakeRelay? { state.withLock { $0.relays[url] } }
@@ -80,8 +86,10 @@ final class RelayNetwork: Sendable {
     }
   }
 
-  /// A socket opens: the relay greets it, or it closes at once when the relay is unreachable.
+  /// A socket opens: the relay greets it, or it closes at once when the relay is unreachable; a silent relay's socket
+  /// neither opens nor closes.
   private static func open(_ socket: Int, _ relay: RelayURL, in state: inout State) -> [Delivery] {
+    guard !state.silent.contains(relay) else { return [] }
     guard !state.unreachable.contains(relay), var fake = state.relays[relay] else {
       return [.event(socket, .closed(code: nil))]
     }

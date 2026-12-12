@@ -161,6 +161,34 @@ struct SyncShellAuthorPageTests {
     #expect(result.failure == .noConnection)
   }
 
+  /// A request queued on a socket that never opens ends neither by itself nor by the pool's disconnects: losing the
+  /// network path ends the page at once, without the clock moving to its deadline.
+  @Test func aPathThatGoesAwayEndsARequestQueuedOnASocketThatNeverOpened() async throws {
+    let stranger = Self.stranger
+    let list = stranger.sign(
+      createdAt: Fix.now - 4000, kind: 10_002, tags: [["r", Self.relayD.string, "write"]], content: "")
+    let bed = try SyncWorld.make()
+    bed.network.add(Fix.relay(Self.relayD))
+    bed.network.setSilent(Self.relayD)
+    await bed.discoverAndStart()
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: list))], from: Fix.own)
+    let page = Task { await bed.sync.fetchAuthorPage(stranger.publicKey, until: nil) }
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.settle()
+    #expect(await bed.sync.authorPages.fetches.count == 1, "the queued request ended by itself")
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
+    guard
+      await spin(
+        until: {
+          await bed.settle()
+          return await bed.sync.authorPages.fetches.isEmpty
+        }, "the page waited on a queued request without a network path")
+    else { return }
+    let result = await page.value
+    #expect(result.asked == [Self.relayD])
+    #expect(result.failure == .noConnection)
+  }
+
   @Test func aPageEndsWhenTheSyncStops() async throws {
     let bed = try SyncWorld.twoRelays(budget: 3, neverAnswer: true)
     await bed.discoverAndStart()
