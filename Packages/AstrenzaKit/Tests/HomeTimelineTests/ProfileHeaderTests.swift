@@ -103,6 +103,25 @@ struct ProfileHeaderTests {
     #expect(!changed12)
   }
 
+  /// The name and the bio follow the shared parse (decision 0002, "Content parser"): the name is cut at 256 bytes, a
+  /// name with nothing left after the cut shows the short key, and a shortcode inside a URL is text.
+  @Test func theNameIsCutAndTheBiosEmojiFollowTheParse() {
+    var header = ProfileHeader(author: alice.publicKey)
+    _ = header.ingest([
+      profile(
+        100, #"{"name":"\#(String(repeating: "n", count: 300))","about":"see https://example.com/:wave:/x :sun:"}"#,
+        tags: [
+          ["emoji", "wave", "https://img.example.com/wave.png"], ["emoji", "sun", "https://img.example.com/sun.png"],
+        ])
+    ])
+    #expect(header.profile?.name == String(repeating: "n", count: 256))
+    #expect(header.aboutEmoji == ["sun": "https://img.example.com/sun.png"])
+    let longFirstCharacter = "a" + String(repeating: "\u{301}", count: 200)
+    _ = header.ingest([profile(200, #"{"name":"\#(longFirstCharacter)"}"#)])
+    #expect(header.profile != nil)
+    #expect(header.profile?.name == nil)
+  }
+
   @Test func theExpandedBioIsTheUsersAndSurvivesANewProfile() {
     var header = ProfileHeader(author: alice.publicKey)
     header.expanded = true

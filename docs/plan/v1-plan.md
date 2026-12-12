@@ -73,6 +73,7 @@ Packages/AstrenzaKit/       Local Swift package with all non-UI logic
     StoreCore/              Store protocols, an in-memory store and the conformance suite both stores run (pure)
     SyncCore/               Pure sync decisions: timelines, outbox routes, live/backfill plans, coverage and gaps
     Sync/                   Shell that runs SyncCore against RelayPool and Store
+    ContentParser/          Pure: a note's content split once into text, URLs, nostr: references, hashtags, emoji; a draft's tags
     ResolverCore/           Pure resolver decisions: scheduling, NIP-05 verdict expiry, Open Graph parsing
     Resolvers/              Profiles (written to the Store), NIP-05, a picture cache outside the Store, custom emoji, link previews
     Timeline/               Materialiser: store snapshot to ordered rows, gaps, layout inputs and mute verdicts

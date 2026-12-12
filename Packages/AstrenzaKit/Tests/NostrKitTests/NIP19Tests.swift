@@ -163,20 +163,8 @@ struct NIP19Tests {
       let string = String(validating: bytes, as: UTF8.self) ?? ""
       _ = try? NIP19Entity(bech32: "nevent1" + string)
       _ = try? NIP19Entity(bech32: string)
-      _ = NostrURI.references(in: string)
+      _ = try? NostrURI.entity(from: string)
     }
-  }
-
-  @Test func findsURIsInText() throws {
-    let npub = "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg"
-    let note = try NIP19Entity.note(Synthetic.idA).bech32()
-    let text = "hi nostr:\(npub), see Nostr:\(note).\nnostr:npub1invalid nostr: nostr:nsec1x 日本nostr:\(npub)"
-    let references = NostrURI.references(in: text)
-    #expect(references.map(\.entity).count == 3)
-    #expect(String(text[references[0].range]) == "nostr:\(npub)")
-    #expect(String(text[references[1].range]) == "Nostr:\(note)")
-    #expect(references[1].entity == .note(Synthetic.idA))
-    #expect(String(text[references[2].range]) == "nostr:\(npub)")
   }
 
   /// A kind outside `Event.kindRange` cannot name an addressable event, so such an `naddr` is refused.
@@ -196,13 +184,10 @@ struct NIP19Tests {
     }
   }
 
-  /// A doubled scheme, a common paste mistake, yields the inner URI; decoding a single URI stays strict.
-  @Test func doubledSchemeInText() throws {
+  /// Decoding a single URI is strict: a doubled scheme (a paste mistake the content parser accepts in text) is no URI.
+  @Test func aDoubledSchemeIsNoSingleURI() throws {
     let note = try NIP19Entity.note(Synthetic.idA).bech32()
-    let text = "see nostr:nostr:\(note) and NOSTR:nostr:\(note)"
-    let references = NostrURI.references(in: text)
-    #expect(references.map { String(text[$0.range]) } == ["nostr:\(note)", "nostr:\(note)"])
-    #expect(references.map(\.entity) == [.note(Synthetic.idA), .note(Synthetic.idA)])
+    #expect(try NostrURI.entity(from: "NOSTR:\(note)") == .note(Synthetic.idA))
     #expect(throws: NostrDecodingError.self) { try NostrURI.entity(from: "nostr:nostr:\(note)") }
   }
 
