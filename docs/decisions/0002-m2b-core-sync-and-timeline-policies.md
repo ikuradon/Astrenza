@@ -781,10 +781,14 @@ row opens a thread.
   - *What a page claims.* How far down the list may show: among the relays that filled the page, the newest of the
     oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's older post, the
     paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored
-    posts show only once a page reached them, so the list shows no hole that the store's other posts would hide. A
-    page that brought no post older than the list's oldest from any relay that answered shows "No older posts found";
-    one that failed (no relay to ask, none answered, no connection) shows its reason and keeps the bound it had: it
-    proved nothing, so it must not show the holes the bound hides.
+    posts show only once a page reached them, so the list shows no hole that the store's other posts would hide.
+    Where the next page starts (its `until`, the cursor) is kept apart from that bound: the claim of the last page that
+    answered. The bound only falls and rows shown stay, so a newest page that answers only after older stored posts
+    showed (its first try failed) lands above them with the cursor above them too: the next pages ask the range
+    between, and its posts arrive as late inserts. The end row offers an older page while there is a cursor and shows
+    "No older posts found" when no relay filled the last page that answered, or its claim did not get below where it
+    asked. A page that failed (no relay to ask, none answered, no connection) shows its reason and keeps the bound and
+    the cursor it had: it proved nothing, so it must not show the holes the bound hides.
   - *When.* The first page when the profile opens (the list shows the header and the end row's loading state until
     it ended, then the stored posts down to its bound, read off the main actor), later pages only on the end row's tap.
     Until a newest page was answered, the tap asks the newest page again (it alone brings newer posts and the

@@ -171,6 +171,34 @@ struct ProfileTimelineModelTests {
     #expect(model.pagesFetched == 5)
   }
 
+  /// The newest page that answers after its first try failed lands above the stored posts the list already shows: the
+  /// next tap asks from where that page reached, not from the oldest post shown, so the range between is asked for and
+  /// the end row never claims it.
+  @Test func aNewestPageAfterAFailedOneLeavesNoHoleAboveTheStoredPosts() async throws {
+    backend.timelineStore = RecordingStore([note(100), note(200)])
+    let (session, sync) = try await session()
+    let relay = FakeSync.pageRelay
+    let reached = AuthorPages.Result(lowerBound: 900, asked: [relay], answered: [relay], posts: 50)
+    await sync.setAuthorPages([page(nil, answered: false), ([note(950), note(900)], reached), page(nil)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    let shown = try #require(model.shown)
+    func held() -> [Int64] { model.replies?.materializer.order.map(\.createdAt) ?? [] }
+    shown.tick(now: 1)
+    #expect(end(shown) == .failed("No relay answered"))
+    #expect(held() == [200, 100])
+
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 2 && !model.fetching && held().count == 4 }
+    #expect(held() == [950, 900, 200, 100])
+    shown.tick(now: 2)
+    #expect(end(shown) == .more, "the end row claimed the range between the newest page and the stored posts")
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 3 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil, 900])
+  }
+
   /// An older page that failed shows nothing more: the posts below the bound stay hidden.
   @Test func aFailedOlderPageKeepsTheBound() async throws {
     backend.timelineStore = RecordingStore([note(50), note(100)] + (4...6).map { note(Int64($0) * 100) })

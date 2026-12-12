@@ -24,6 +24,11 @@ final class ProfileTimelineModel {
   @ObservationIgnored private var sync: (any AccountSync)?
   /// How far down the lists may show the author's stored posts: `nil` before the first page ended.
   @ObservationIgnored private(set) var bound: ProfileBound?
+  /// Where the next older page starts (its `until`), apart from the bound: the claim of the last page that answered,
+  /// `nil` when its relays had nothing older. The bound only falls and rows shown stay, so after a newest page that
+  /// came once older stored posts showed (its first try failed), the cursor sits above them and the pages it asks
+  /// fill the range between as late inserts.
+  @ObservationIgnored private(set) var cursor: Int64?
   /// Batches the store inserted before the first page ended: they show once it did, within its bound.
   @ObservationIgnored private var early: [[Event]] = []
   /// The newest page ended with an answer: until then the end row's tap asks the newest page again, not an older one.
@@ -47,7 +52,7 @@ final class ProfileTimelineModel {
   func run() async {
     for list in lists { list.stop() }
     (posts, replies, feed, sync, bound, early, problem) = (nil, nil, nil, nil, nil, [], nil)
-    newestAnswered = false
+    (newestAnswered, cursor) = (false, nil)
     let inputs: ProfileTimelineInputs
     do {
       guard let read = try await session.profileInputs() else { return }
@@ -99,11 +104,10 @@ final class ProfileTimelineModel {
     fetching = true
     defer { fetching = false }
     for list in lists { list.setEnd(.loading) }
-    let oldestBefore = oldestShown
     let result = await sync.fetchAuthorPage(author, until: until)
     pagesFetched += 1
     guard !Task.isCancelled, self.feed === feed else { return }
-    if until == nil, result.failure == nil { newestAnswered = true }
+    answered(result, until: until)
     let previous = bound
     let next = ProfileBound.after(previous, result)
     do {
@@ -123,9 +127,15 @@ final class ProfileTimelineModel {
     let waiting = early
     early = []
     for batch in waiting { await show(batch) }
-    let foundOlder = oldestShown.map { old in oldestBefore.map { old < $0 } ?? true } ?? false
-    let end = ProfileBound.end(result, foundOlder: foundOlder)
+    let end = ProfileBound.end(result, more: cursor != nil)
     for list in lists { list.setEnd(end) }
+  }
+
+  /// A page answered (asked older than `until`; the newest when `nil`): where the next one starts.
+  private func answered(_ result: AuthorPages.Result, until: Int64?) {
+    guard result.failure == nil else { return }
+    if until == nil { newestAnswered = true }
+    cursor = ProfileBound.cursor(after: result, until: until)
   }
 
   /// The newest page again when it ended without an answer and discovery then finished (no relay to ask before) or
@@ -178,7 +188,7 @@ final class ProfileTimelineModel {
     case .showTab(let tab): show(tab)
     case .loadOlder:
       // Until the newest page was answered, the newest page again; with no post shown too.
-      let until = newestAnswered ? bound?.since ?? oldestShown : nil
+      let until = newestAnswered ? cursor ?? oldestShown : nil
       Task { await fetch(until: until) }
     }
   }
@@ -236,13 +246,20 @@ enum ProfileBound: Hashable, Sendable {
     return .down(to: min(before, reached))
   }
 
-  /// The end row after a page: its failure, else whether it found older posts.
-  static func end(_ result: AuthorPages.Result, foundOlder: Bool) -> ProfileEnd {
+  /// The next older page's `until` after a page that answered (asked older than `until`; the newest when `nil`): the
+  /// page's claim, `nil` when no relay filled it or the claim did not get below `until` (nothing older to ask for).
+  static func cursor(after result: AuthorPages.Result, until: Int64?) -> Int64? {
+    guard let reached = result.lowerBound else { return nil }
+    return until.map { reached < $0 } ?? true ? reached : nil
+  }
+
+  /// The end row after a page: its failure, else whether there is an older page to ask (`more`: a cursor).
+  static func end(_ result: AuthorPages.Result, more: Bool) -> ProfileEnd {
     switch result.failure {
     case .noRelay: return .failed(String(localized: "No relay to ask"))
     case .noAnswer: return .failed(String(localized: "No relay answered"))
     case .noConnection: return .failed(String(localized: "No connection"))
-    case nil: return foundOlder && result.lowerBound != nil ? .more : .exhausted
+    case nil: return more ? .more : .exhausted
     }
   }
 }
