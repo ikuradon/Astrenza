@@ -631,8 +631,7 @@ the row reserved; a resolve changes content, never a height.
   jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A refused one (a
   download too large for its use, bytes that are not a picture, a picture the cache does not hold in mobile data mode
   before a tap, below) would be refused again: it is not started again until mobile data mode changes or the user taps
-  it. A job that
-  succeeded is not asked for again while a row of the window still draws its result: the rows ask again when a row that
+  it. A job that succeeded is not asked for again while a row of the window still draws its result: the rows ask again when a row that
   draws it comes on screen, or after it left the window (`HomeResolveWindow`). Asking again whenever the memory cache
   evicted a picture never settled when the window's pictures did not fit in it: each load evicted another wanted
   picture, its result changed a row, and the changed row sent the window again. The window reads the cache for the rows
@@ -681,9 +680,11 @@ the row reserved; a resolve changes content, never a height.
   A miss keeps the placeholder in its reserved box; a button inside the avatar's circle loads the avatar and the name's
   emoji, and a tap on a post's text loads its emoji, each an overlay that changes no size. Their jobs still start in
   mobile data mode, so the cache can serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads
-  memory and the disk only (`ImageCache.loadOutcome(_:_:mayDownload:)`), and a miss ends refused in the job's own task,
-  so thousands of misses never nest one start inside another. It is not asked again until the mode changes (the
-  timeline then sends its window again) or the user taps it. In every mode a row has one avatar and at most 20
+  memory and the disk only (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so
+  thousands of misses never nest one start inside another, and the scheduler judges it when it arrives
+  (`ResolveScheduler.Input.cacheMiss`), not by the state the job started in: if the mode turned to Wi-Fi or the user
+  tapped the picture while the cache was read, the job starts again and downloads; else it is refused and not asked
+  again until the mode changes (the timeline then sends its window again) or the user taps it. In every mode a row has one avatar and at most 20
   different emoji in its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is
   refused past 1 MiB for an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or
   preview picture).

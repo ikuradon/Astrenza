@@ -79,4 +79,27 @@ extension ResolversShellTests {
     #expect(await resolvers.scheduler.refused == Set(jobs))
     #expect(await resolvers.scheduler.running.isEmpty)
   }
+
+  /// The mode changes to Wi-Fi while cache-only reads run (each window starts four pictures at once): whichever reads
+  /// end after the change are judged then, so once the jobs settle every picture has downloaded and none stays
+  /// refused. The scheduler tests show the same sequence step by step; this test does not hold a read open, so which
+  /// jobs end after the change depends on timing, but the outcome does not.
+  @Test func picturesReadFromTheCacheWhileTheModeTurnsToWiFiAllLoad() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let picture = try png(width: 40, height: 40)
+    let urls = (0..<40).map { "https://img.example.com/flip-\($0).png" }
+    let downloads = FakeDownloads(Dictionary(uniqueKeysWithValues: urls.map { ($0, picture) }))
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, directory: directory))
+    let window = ResolveScheduler.Input.window(visible: urls.map { .image($0, .avatar) }, ahead: [])
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(window)
+    await resolvers.send(.mobileData(false))
+    await resolvers.jobsEnded()
+    await resolvers.send(window)
+    await resolvers.jobsEnded()
+    #expect(await resolvers.scheduler.refused.isEmpty)
+    #expect(Set(downloads.asked) == Set(urls))
+  }
 }

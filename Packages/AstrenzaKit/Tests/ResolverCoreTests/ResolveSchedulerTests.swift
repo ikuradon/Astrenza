@@ -91,6 +91,42 @@ struct ResolveSchedulerTests {
     #expect(scheduler.mayDownload(image(2, .emoji)))
   }
 
+  /// A cache-only read that ends after the mode changed to Wi-Fi is judged by the mode now: the job starts again, to
+  /// download, instead of being refused in a mode where it may download.
+  @Test func aCacheMissAfterTheModeChangedStartsTheJobAgain() {
+    var scheduler = ResolveScheduler()
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: [image(1)], ahead: [])
+    #expect(started(scheduler.handle(window, now: now)) == [image(1)])
+    #expect(started(scheduler.handle(.mobileData(false), now: now)).isEmpty, "it is still reading the cache")
+    #expect(started(scheduler.handle(.cacheMiss(image(1)), now: now)) == [image(1)])
+    #expect(scheduler.mayDownload(image(1)) && scheduler.refused.isEmpty)
+  }
+
+  /// A tap that arrives while the cache-only read runs is not lost: the miss starts the job again, to download, even
+  /// when a later window no longer lists it.
+  @Test func aCacheMissAfterATapStartsTheJobAgain() {
+    var scheduler = ResolveScheduler()
+    _ = scheduler.handle(.mobileData(true), now: now)
+    #expect(started(scheduler.handle(.window(visible: [image(1)], ahead: []), now: now)) == [image(1)])
+    #expect(started(scheduler.handle(.tapped(image(1)), now: now)).isEmpty, "it is still reading the cache")
+    _ = scheduler.handle(.window(visible: [image(2)], ahead: []), now: now)
+    _ = scheduler.handle(.refused(image(2)), now: now)
+    #expect(started(scheduler.handle(.cacheMiss(image(1)), now: now)) == [image(1)])
+    #expect(scheduler.mayDownload(image(1)) && !scheduler.refused.contains(image(1)))
+  }
+
+  /// A miss with nothing changed is refused like any refusal: no window asks again until the mode changes or a tap.
+  @Test func aCacheMissWithNothingChangedIsRefused() {
+    var scheduler = ResolveScheduler()
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: [image(1)], ahead: [])
+    _ = scheduler.handle(window, now: now)
+    #expect(started(scheduler.handle(.cacheMiss(image(1)), now: now)).isEmpty)
+    #expect(scheduler.refused == [image(1)])
+    #expect(started(scheduler.handle(window, now: now + .hours(1))).isEmpty)
+  }
+
   @Test func mobileDataModeLoadsMediaAndPreviewsOnlyAfterATap() {
     var scheduler = ResolveScheduler()
     _ = scheduler.handle(.mobileData(true), now: now)

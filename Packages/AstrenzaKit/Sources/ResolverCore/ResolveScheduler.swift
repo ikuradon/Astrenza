@@ -93,6 +93,9 @@ public struct ResolveScheduler: Sendable {
     case finished(ResolveJob, succeeded: Bool)
     /// A job ended, or did not start, with an answer that stays the same while the mode does (`refused`).
     case refused(ResolveJob)
+    /// A picture job that might not download (`mayDownload(_:)` when it started) found nothing in the cache. Judged
+    /// now: a tap or a change of mode while the cache was read lets it start again and download; else it is refused.
+    case cacheMiss(ResolveJob)
     /// A profile lookup ended; `found` are the authors whose kind 0 it stored.
     case profilesFinished([PublicKey], found: Set<PublicKey>)
   }
@@ -133,21 +136,41 @@ public struct ResolveScheduler: Sendable {
     case .moving(let moving):
       self.moving = moving
     case .mobileData(let on):
-      if on != mobileData { refused.removeAll() }
-      mobileData = on
+      setMobileData(on)
     case .tapped(let job):
       tap(job)
     case .finished(let job, let succeeded):
       ended(job, succeeded: succeeded, now: now)
     case .refused(let job):
-      // No retry time: once the mode changes, it may start at once.
-      ended(job, succeeded: true, now: now)
-      refused.insert(job)
+      refuse(job, now: now)
+    case .cacheMiss(let job):
+      cacheMissed(job, now: now)
     case .profilesFinished(let authors, let found):
       if let index = profileBatches.firstIndex(of: authors) { profileBatches.remove(at: index) }
       for author in authors { ended(.profile(author), succeeded: found.contains(author), now: now) }
     }
     return startable(now: now)
+  }
+
+  /// Judged against the state now, not when the job started: a refusal decided at the start would keep a picture out
+  /// in a mode where it may download, or lose the tap that came in while the cache was read (a tap on a running job
+  /// leaves `tapped` at once, so the miss queues it again).
+  private mutating func cacheMissed(_ job: ResolveJob, now: Instant) {
+    guard mayDownload(job) else { return refuse(job, now: now) }
+    running.remove(job)
+    if allowed.contains(job), !tapped.contains(job) { tapped.append(job) }
+  }
+
+  /// A change of mode lets every refused job start again: what was refused may be answered otherwise now.
+  private mutating func setMobileData(_ on: Bool) {
+    if on != mobileData { refused.removeAll() }
+    mobileData = on
+  }
+
+  /// No retry time: once the mode changes, it may start at once.
+  private mutating func refuse(_ job: ResolveJob, now: Instant) {
+    ended(job, succeeded: true, now: now)
+    refused.insert(job)
   }
 
   private mutating func tap(_ job: ResolveJob) {

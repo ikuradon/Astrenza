@@ -14,8 +14,8 @@ import Resolvers
 /// lookup stores a kind 0 in the world's store (pictures, a NIP-05 address, a custom emoji in the name), which reaches
 /// the source through the store like every other event; a picture is kept in the workload's cache before its result
 /// is announced, as `ImageCache.load` does; verdicts and link previews are results. In mobile data mode an avatar or an
-/// emoji that may not download (`ResolveScheduler.mayDownload`) and is not in the cache ends refused, as the app's
-/// cache-only load does (R7). Nothing here touches the network.
+/// emoji that may not download (`ResolveScheduler.mayDownload`) and is not in the cache ends as a cache miss, which the
+/// scheduler judges as it does the app's cache-only load (R7). Nothing here touches the network.
 @MainActor
 final class WorkloadResolvers: HomeResolverFeed {
   struct Tally: CustomStringConvertible {
@@ -27,7 +27,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     var failed = 0
     /// Jobs started in mobile data mode after a tap on their box, and the jobs that waited for one.
     var tapped = 0
-    /// Pictures the cache did not hold in mobile data mode before a tap: refused, nothing downloaded.
+    /// Pictures the cache did not hold in mobile data mode before a tap: nothing downloaded.
     var missed = 0
     /// Starts while the list moved (a drag or a momentum that was already going in the frame before).
     var startedWhileMoving = 0
@@ -84,7 +84,7 @@ final class WorkloadResolvers: HomeResolverFeed {
         send(.profilesFinished(authors, found: found))
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
-        send(.refused(job))
+        send(.cacheMiss(job))
       case .start(let job):
         if let result = finish(job) {
           results.append(result)

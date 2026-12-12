@@ -148,7 +148,7 @@ public actor Resolvers {
   }
 
   /// Runs one job: how it ended, and what it brought. `mayDownload` false: a picture comes from the cache only, and a
-  /// miss is refused (mobile data mode before a tap, R7).
+  /// miss ends `notCached`, which the scheduler judges when it arrives (mobile data mode before a tap, R7).
   static func perform(
     _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true
   ) async -> (ResolveJobEnding, [ResolveResult]) {
@@ -171,13 +171,20 @@ public actor Resolvers {
       await environment.memory.record(verdict, for: key, now: environment.now())
       return (.succeeded, [.nip05(author, address, verdict)])
     case .image(let url, let use):
-      switch await environment.images.loadOutcome(url, use, mayDownload: mayDownload) {
-      case .ready: return (.succeeded, [.image(url, use)])
-      case .failed: return (.failed, [])
-      case .refused, .notCached: return (.refused, [])
-      }
+      return await image(url, use, environment, mayDownload: mayDownload)
     case .preview(let url):
       return await preview(url, environment)
+    }
+  }
+
+  private static func image(
+    _ url: String, _ use: ImageUse, _ environment: Environment, mayDownload: Bool
+  ) async -> (ResolveJobEnding, [ResolveResult]) {
+    switch await environment.images.loadOutcome(url, use, mayDownload: mayDownload) {
+    case .ready: (.succeeded, [.image(url, use)])
+    case .failed: (.failed, [])
+    case .refused: (.refused, [])
+    case .notCached: (.notCached, [])
     }
   }
 
@@ -202,12 +209,15 @@ enum ResolveJobEnding: Sendable {
   case failed
   /// The same answer again while nothing changes (`ResolveScheduler.Input.refused`).
   case refused
+  /// A picture that might not download was not in the cache (`ResolveScheduler.Input.cacheMiss`).
+  case notCached
 
   func input(_ job: ResolveJob) -> ResolveScheduler.Input {
     switch self {
     case .succeeded: .finished(job, succeeded: true)
     case .failed: .finished(job, succeeded: false)
     case .refused: .refused(job)
+    case .notCached: .cacheMiss(job)
     }
   }
 }
