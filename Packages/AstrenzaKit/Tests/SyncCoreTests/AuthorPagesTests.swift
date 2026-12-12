@@ -206,6 +206,23 @@ struct AuthorPagesTests {
     #expect(result.lowerBound == 680)
   }
 
+  @Test func aRelayThatRepeatsOneEventFillsNoPage() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB])
+    // Relay A answers honestly down to 700; relay B sends the newest post `limit` times.
+    pages.received(requests[0].spec.id, Self.notes(3, newest: 720))
+    let repeated = Self.notes(1, newest: 1_000)[0]
+    pages.received(requests[1].spec.id, [repeated, repeated])
+    pages.received(requests[1].spec.id, [repeated])
+    _ = pages.finished(requests[0].spec.id, answered: true)
+    _ = pages.finished(requests[1].spec.id, answered: true)
+    let ended = pages.end(fetch)
+    let result = try #require(ended)
+    #expect(result.lowerBound == 700, "only relay A filled the page")
+    #expect(result.posts == 4, "relay B sent one post, however often")
+  }
+
   @Test func postsNewerThanTheBoundOfAnOlderPageAreNotCounted() throws {
     var pages = AuthorPages()
     let (fetch, requests) = pages.start(author: Self.author.publicKey, until: 900, limit: 2, relays: [Self.relayA])

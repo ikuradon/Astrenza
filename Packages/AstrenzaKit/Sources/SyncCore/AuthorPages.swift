@@ -43,7 +43,8 @@ public struct AuthorPages: Hashable, Sendable {
     /// Relays asked, in the order they were asked, and those that answered every filter with EOSE.
     public var asked: [RelayURL] = []
     public var answered: [RelayURL] = []
-    /// Posts (kinds 1 and 6) the relays sent, duplicates of one event counted once per relay.
+    /// Posts (kinds 1 and 6) the relays sent: each relay's copies of one event count once, and an event two relays
+    /// sent counts once per relay.
     public var posts = 0
 
     public init(lowerBound: Int64? = nil, asked: [RelayURL] = [], answered: [RelayURL] = [], posts: Int = 0) {
@@ -78,7 +79,8 @@ public struct AuthorPages: Hashable, Sendable {
   private struct Request: Hashable, Sendable {
     let relay: RelayURL
     let fetch: Int
-    var events = 0
+    /// The distinct events counted: a relay that sends one event again (the pool reports every copy) fills no page.
+    var seen: Set<EventID> = []
     var posts = 0
     var oldest: Int64?
     var answered = false
@@ -164,8 +166,7 @@ public struct AuthorPages: Hashable, Sendable {
     guard var request = requests[id], let page = fetches[request.fetch] else { return }
     let until = page.until ?? .max
     for event in events where event.pubkey == page.author && Self.postKinds.contains(event.kind) {
-      guard event.createdAt <= until else { continue }
-      request.events += 1
+      guard event.createdAt <= until, request.seen.insert(event.id).inserted else { continue }
       if event.kind != 5 { request.posts += 1 }
       request.oldest = min(request.oldest ?? event.createdAt, event.createdAt)
     }
@@ -201,7 +202,7 @@ public struct AuthorPages: Hashable, Sendable {
       guard let request = requests.removeValue(forKey: id) else { continue }
       if request.answered { result.answered.append(request.relay) }
       result.posts += request.posts
-      if request.events >= page.limit, let oldest = request.oldest {
+      if request.seen.count >= page.limit, let oldest = request.oldest {
         result.lowerBound = max(result.lowerBound ?? oldest, oldest)
       }
     }
