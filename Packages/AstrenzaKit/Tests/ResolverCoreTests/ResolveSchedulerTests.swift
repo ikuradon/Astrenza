@@ -127,15 +127,21 @@ struct ResolveSchedulerTests {
     #expect(started(scheduler.handle(window, now: now + .hours(1))).isEmpty)
   }
 
-  @Test func mobileDataModeLoadsMediaAndPreviewsOnlyAfterATap() {
+  /// R7: in mobile data mode every picture starts, to show what the cache holds, but none may download before a tap;
+  /// a link page, which only the network can read, does not start before a tap on its card.
+  @Test func mobileDataModeReadsLinkPagesOnlyAfterATapAndPicturesFromTheCache() {
     var scheduler = ResolveScheduler()
     _ = scheduler.handle(.mobileData(true), now: now)
     let media = image(1, .media)
     let preview = ResolveJob.preview("https://example.com/page")
     let previewImage = image(2, .preview)
+    let pictures = [media, previewImage, image(3), image(4, .emoji)]
     let commands = scheduler.handle(
       .window(visible: [media, preview, previewImage, image(3), image(4, .emoji)], ahead: []), now: now)
-    #expect(started(commands) == [image(3), image(4, .emoji)])
+    #expect(started(commands) == pictures)
+    #expect(pictures.allSatisfy { !scheduler.mayDownload($0) })
+    _ = scheduler.handle(.tapped(image(5, .mediaCell)), now: now)
+    #expect(scheduler.mayDownload(image(5, .mediaCell)))
     #expect(started(scheduler.handle(.tapped(preview), now: now)) == [preview])
     // The tap allows the job for good: a later window that wants it again does not hold it back.
     _ = scheduler.handle(.finished(preview, succeeded: false), now: now)

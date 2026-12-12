@@ -1,19 +1,20 @@
 import AstrenzaCore
 import NostrKit
 
-/// What a picture is for: it decides what mobile data mode does with it before a tap (R7).
+/// What a picture is for: it sizes the thumbnail and caps the download. Mobile data mode (R7) treats every use alike: it
+/// shows what the cache holds and downloads a picture only after a tap on its box (`ResolveScheduler.mayDownload(_:)`).
 public enum ImageUse: Hashable, Sendable {
-  /// An author's avatar (a small thumbnail; mobile data mode shows it from the cache and downloads it after a tap).
+  /// An author's avatar (a small thumbnail).
   case avatar
-  /// A NIP-30 custom emoji (a small thumbnail; mobile data mode shows it from the cache and downloads it after a tap).
+  /// A NIP-30 custom emoji (a small thumbnail).
   case emoji
-  /// The picture of a post's single media box (waits for a tap in mobile data mode).
+  /// The picture of a post's single media box.
   case media
-  /// A picture in one cell of a post's media grid of two to four (waits for a tap in mobile data mode). A cell is at
-  /// most half the box's width, so its thumbnail is smaller than a single box's.
+  /// A picture in one cell of a post's media grid of two to four. A cell is at most half the box's width, so its
+  /// thumbnail is smaller than a single box's.
   case mediaCell
-  /// The picture of a link preview (waits for a tap in mobile data mode: the tap on the card allows its preview, and the
-  /// resolver shell allows the picture when the read preview names one).
+  /// The picture of a link preview (in mobile data mode the tap on the card allows its page, and the resolver shell
+  /// allows the picture when the read page names one).
   case preview
 }
 
@@ -42,11 +43,11 @@ public enum ResolveJob: Hashable, Sendable {
     }
   }
 
-  /// Mobile data mode does not start it without a tap (R7): media pictures and link previews. Avatars and emoji start,
-  /// but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`).
+  /// Mobile data mode does not start it without a tap (R7): a link page, which only the network can read. Pictures
+  /// start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`).
   public var waitsForTapOnMobileData: Bool {
     switch self {
-    case .image(_, .media), .image(_, .mediaCell), .image(_, .preview), .preview: true
+    case .preview: true
     case .image, .profile, .nip05: false
     }
   }
@@ -61,8 +62,8 @@ public enum ResolveJob: Hashable, Sendable {
 ///   reports, in its order): those rows are resolved before they scroll into view.
 /// - A new window replaces the wanted jobs; a job no longer wanted does not start (one already running finishes, and
 ///   its result is cached). A job that ended leaves the window, so it starts again only when a later window wants it.
-/// - Mobile data mode (R7) starts media pictures and link previews only after the user tapped their box, and lets an
-///   avatar or an emoji take only what the cache holds until the user taps it (`mayDownload(_:)`).
+/// - Mobile data mode (R7) starts a link page only after the user tapped its card, and lets every picture take only
+///   what the cache holds until the user taps its box (`mayDownload(_:)`).
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch).
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
 ///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture

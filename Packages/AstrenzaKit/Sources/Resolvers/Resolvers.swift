@@ -136,8 +136,8 @@ public actor Resolvers {
     for image in Self.picturesOfTappedPreviews(results, allowed: scheduler.allowed) { send(.tapped(image)) }
   }
 
-  /// The pictures of read previews whose card the user tapped: the tap asked for the card with its picture, which waits
-  /// for a tap in mobile data mode too and has no button of its own.
+  /// The pictures of read previews whose card the user tapped: the tap asked for the card with its picture, which in
+  /// mobile data mode downloads only after a tap too and has no button of its own.
   static func picturesOfTappedPreviews(_ results: [ResolveResult], allowed: Set<ResolveJob>) -> [ResolveJob] {
     results.compactMap { result in
       guard case .preview(let url, let preview) = result, allowed.contains(.preview(url)),

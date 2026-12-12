@@ -204,7 +204,8 @@ private struct HomePostBody: View {
 }
 
 /// The media box of a post: the fixed box (`MediaBox`), its loaded pictures cropped into its cells, and in mobile data
-/// mode a button over it that loads them (R7).
+/// mode, while a picture is not loaded, a button over it that loads them (R7). A picture on disk shows without the tap,
+/// once its cache read ends: until then the button shows, an overlay, so the box keeps its size.
 private struct HomeMediaBox: View {
   let media: [HomeMedia]
 

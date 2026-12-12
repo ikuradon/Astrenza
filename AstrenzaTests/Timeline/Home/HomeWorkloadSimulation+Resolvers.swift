@@ -97,15 +97,19 @@ extension HomeWorkloadSimulation {
     }
   }
 
-  /// The first job of `rows` that waits for a tap in mobile data mode and has not loaded.
+  /// The first job of `rows` whose box shows its load button in mobile data mode: a media or link preview picture not
+  /// in the cache's memory (the workload has no disk, so one whose cache-only read ran has missed the cache), or a link
+  /// page not read yet.
   private func waitingBox(in rows: [TimelineRowID]) -> ResolveJob? {
     let jobs = rows.compactMap(source.post).flatMap {
       $0.resolveJobs(ready: source.pictureReady, loadable: HomeTimelineSource.isLoadable)
     }
     return jobs.first { job in
-      guard job.waitsForTapOnMobileData else { return false }
-      if case .image(let url, let use) = job { return resolvers.images.image(url, use) == nil }
-      return true
+      switch job {
+      case .preview: true
+      case .image(let url, let use) where use != .avatar && use != .emoji: resolvers.images.image(url, use) == nil
+      default: false
+      }
     }
   }
 }

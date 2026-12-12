@@ -102,4 +102,33 @@ extension ResolversShellTests {
     #expect(await resolvers.scheduler.refused.isEmpty)
     #expect(Set(downloads.asked) == Set(urls))
   }
+
+  /// R7: a media or link preview picture that the disk holds shows in mobile data mode without a tap, like an avatar;
+  /// one it does not hold downloads only after a tap on its box.
+  @Test func inMobileDataModeMediaOnDiskShowsAndTheRestWaitsForATap() async throws {
+    let directory = scratchDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let onDisk = "https://media.example.com/on-disk.jpg"
+    let preview = "https://img.example.com/preview.png"
+    let missing = "https://media.example.com/missing.jpg"
+    let picture = try png(width: 40, height: 40)
+    let earlier = FakeDownloads([onDisk: picture, preview: picture])
+    let before = ImageCache(pixelSizes: [:], directory: directory) { earlier.download($0, $1) }
+    #expect(await before.load(onDisk, .media))
+    #expect(await before.load(preview, .preview))
+    let downloads = FakeDownloads([onDisk: picture, preview: picture, missing: picture])
+    let resolvers = Resolvers(
+      environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads, directory: directory))
+    let stream = await resolvers.results()
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(
+      .window(visible: [.image(onDisk, .media), .image(preview, .preview), .image(missing, .mediaCell)], ahead: []))
+    #expect(Set(await Self.collect(stream, count: 2)) == [.image(onDisk, .media), .image(preview, .preview)])
+    await resolvers.jobsEnded()
+    #expect(downloads.asked.isEmpty)
+    #expect(await resolvers.scheduler.refused == [.image(missing, .mediaCell)])
+    await resolvers.send(.tapped(.image(missing, .mediaCell)))
+    #expect(await Self.collect(stream, count: 1) == [.image(missing, .mediaCell)])
+    #expect(downloads.asked == [missing])
+  }
 }

@@ -54,8 +54,8 @@ final class ResolverDisplay {
 
   /// The app's picture cache; `nil` (placeholders only) until an account's resolvers run, and for the fixture account.
   @ObservationIgnored var images: ImageCache?
-  /// Mobile data mode (R7): media pictures and link previews wait for a tap on their box, and avatars and emoji show
-  /// only what the cache holds until a tap on the avatar or the text.
+  /// Mobile data mode (R7): every picture shows only what the cache holds until a tap on its box (the avatar, the text,
+  /// the media box), and a link card's page waits for a tap on the card.
   var mobileData = false
   /// The box's tap in mobile data mode: its load starts (the home timeline's resolvers).
   @ObservationIgnored var tap: (@MainActor (ResolveJob) -> Void)?

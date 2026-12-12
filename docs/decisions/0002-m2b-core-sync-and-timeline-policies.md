@@ -189,7 +189,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 | --- | --- |
 | R10 | **Default bootstrap relays:** yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es, directory.yabu.me (at least one non-Japanese relay stays in the defaults). They are used for discovery only: kind 10002, 3 and 0 of a newly entered npub, followees' kind 10002 through the index relays, a fallback for authors without kind 10002, and links without relay hints. They are not used for normal outbox reads or for writes. The user can edit the list in settings. **Index relays** (owner decision 2026-12-08, after S1): purplepag.es and directory.yabu.me are asked for kind 10002, 3 and 0 in discovery and are never a read route: they hold relay lists, not notes, so they are left out of every route step (an author's kind 10002 or kind 3 map or NIP-05 relays naming them included), of the account's own read relays, and of the bootstrap fallback route (a fallback route is a read route, and the owner's rule is "never as a read route"); any spelling counts, compared by host whatever the scheme, port or path. For the followees, discovery asks purplepag.es first, then directory.yabu.me for the authors it had nothing for, then the other bootstrap relays for those still missing. In the S1 data, measured with purplepag.es not used, directory.yabu.me raised the share of authors with a kind 10002 from 36.0% to 51.2% and cut the authors left on the bootstrap route from 45.5% to 21.3%; its gain on top of purplepag.es was not measured. |
 | S1 | **Outbox relay budget is a setting:** default 20 relays, 8 in mobile data mode, each followed author read from 2 relays where possible (greedy set cover under the budget), a smaller budget for resume bursts. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
-| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, does not autoload media or link previews (tap to load), shows avatars and custom emoji only from the cache (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height. The settings screen shows the cost of each option. |
+| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height. The settings screen shows the cost of each option. |
 | R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget or the chosen mode are listed in relay diagnostics, not as gaps. |
 | R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
@@ -673,21 +673,22 @@ the row reserved; a resolve changes content, never a height.
   page that names neither keeps the URL. Read pages are kept in memory for 1 hour (500 at most); a failure that may pass
   (network, timeout, 5xx, 429) is not kept. A home timeline keeps the pages it applied for its life, like the verdicts;
   an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
-- **Mobile data mode (R7).** Media pictures and link previews do not load on their own: their box shows a load button at
-  the same size, and its tap starts the load first (a link card's tap loads its picture too, once the page names one). A
-  video or a URL the public loader refuses gets no button. Avatars and custom emoji come from the cache only (owner
-  decision 2026-12-12): what memory or the disk holds always shows, and nothing else is downloaded until the user taps.
-  A miss keeps the placeholder in its reserved box; a button inside the avatar's circle loads the avatar and the name's
-  emoji, and a tap on a post's text loads its emoji, each an overlay that changes no size. Their jobs still start in
-  mobile data mode, so the cache can serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads
-  memory and the disk only (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so
-  thousands of misses never nest one start inside another, and the scheduler judges it when it arrives
-  (`ResolveScheduler.Input.cacheMiss`), not by the state the job started in: if the mode turned to Wi-Fi or the user
-  tapped the picture while the cache was read, the job starts again and downloads; else it is refused and not asked
-  again until the mode changes (the timeline then sends its window again) or the user taps it. In every mode a row has one avatar and at most 20
-  different emoji in its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is
-  refused past 1 MiB for an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or
-  preview picture).
+- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media
+  and link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
+  shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box:
+  a button inside the avatar's circle loads the avatar and the name's emoji, a tap on a post's text loads its emoji,
+  and the media box's load button loads its pictures, each an overlay that changes no size (the media button may show
+  for a moment on a row whose picture is on disk, until the cache read ends). A link card's page is read only from the
+  network, so it waits for a tap on the card's button, which loads its picture too once the page names one. A video or
+  a URL the public loader refuses gets no button. The picture jobs still start in mobile data mode, so the cache can
+  serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the disk only
+  (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses never nest
+  one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`), not by
+  the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was read,
+  the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline then
+  sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in its
+  name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for an
+  avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
