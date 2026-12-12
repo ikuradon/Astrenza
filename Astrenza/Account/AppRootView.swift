@@ -41,36 +41,39 @@ struct AccountTabs: View {
       Tab("Home", systemImage: "house", value: AccountTabsModel.Tab.home) {
         NavigationStack(path: $tabs.homePath) {
           HomeView(session: tabs.session, model: tabs.home)
-            .profileDestinations(session: tabs.session) { tabs.homePath.append($0) }
+            .profileDestinations(tabs, on: .home)
         }
       }
       Tab("Profile", systemImage: "person.crop.circle", value: AccountTabsModel.Tab.profile) {
         NavigationStack(path: $tabs.profilePath) {
           ProfileView(model: tabs.profile)
-            .profileDestinations(session: tabs.session) { tabs.profilePath.append($0) }
+            .profileDestinations(tabs, on: .profile)
         }
       }
       Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
         NavigationStack { SettingsView(model: tabs.settings, useAnotherAccount: useAnotherAccount) }
       }
     }
-    // Each home sync gets its timeline and the account's profile: a restart with new settings starts another, and both
-    // are built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
+    // Each home sync gets its timeline and the profiles: a restart with new settings starts another, and all are
+    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
     .task(id: tabs.homeRunKey) {
       async let home: Void = tabs.runHome()
       async let profile: Void = tabs.runProfile()
-      _ = await (home, profile)
+      async let pushed: Void = tabs.runPushed()
+      _ = await (home, profile, pushed)
     }
   }
 }
 
 extension View {
-  /// A row's author opens their profile on this navigation stack (`push`), and a pushed profile opens more the same way.
-  func profileDestinations(session: AccountSession, push: @escaping @MainActor (ProfileRoute) -> Void) -> some View {
-    environment(\.timelineOpenAuthor, TimelineOpenAuthor { push(ProfileRoute(author: $0)) })
+  /// A row's author opens their profile on `tab`'s navigation stack, and a pushed profile opens more the same way.
+  func profileDestinations(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
+    environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
       .navigationDestination(for: ProfileRoute.self) { route in
-        PushedProfileView(session: session, author: route.author)
-          .environment(\.timelineOpenAuthor, TimelineOpenAuthor { push(ProfileRoute(author: $0)) })
+        if let model = tabs.model(for: route) {
+          ProfileView(model: model)
+            .environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
+        }
       }
   }
 }

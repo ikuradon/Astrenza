@@ -76,4 +76,84 @@ struct AccountTabsModelTests {
     await eventually { tabs.home.source != nil }
     #expect(tabs.homeRuns == 1)
   }
+
+  // MARK: Pushed profiles
+
+  /// A pushed profile's model and run live with the tabs: another tab and back, or a profile pushed over it and popped,
+  /// keeps its lists and fetches nothing again.
+  @Test func aPushedProfileKeepsItsListsThroughATabSwitchAndAPushOverIt() async throws {
+    let (tabs, sync) = try await tabs()
+    let bob = TestSigner(label: "tabs-bob")
+    let run = Task { await tabs.runPushed() }
+    defer { run.cancel() }
+    tabs.open(alice.publicKey, on: .home)
+    let route = try #require(tabs.homePath.last)
+    let model = try #require(tabs.model(for: route))
+    model.appeared()
+    await eventually { model.shown != nil && model.pagesFetched == 1 && !model.fetching }
+    let source = try #require(model.shown)
+    for _ in 0..<3 {
+      tabs.selection = .settings
+      model.disappeared()
+      tabs.selection = .home
+      model.appeared()
+    }
+    tabs.open(bob.publicKey, on: .home)
+    model.disappeared()
+    let over = try #require(tabs.homePath.last)
+    #expect(tabs.model(for: over)?.author == bob.publicKey)
+    tabs.homePath.removeLast()
+    model.appeared()
+    #expect(tabs.model(for: over) == nil, "a popped profile kept its model")
+    #expect(tabs.model(for: route) === model)
+    #expect(model.shown === source)
+    #expect(model.pagesFetched == 1)
+    #expect(await sync.authorPageCalls.filter { $0.author == alice.publicKey }.count == 1)
+  }
+
+  /// The same author pushed twice is two screens, each with its model.
+  @Test func eachPushHasItsOwnModel() async throws {
+    let (tabs, _) = try await tabs()
+    tabs.open(alice.publicKey, on: .home)
+    tabs.open(alice.publicKey, on: .home)
+    tabs.open(alice.publicKey, on: .profile)
+    let routes = tabs.homePath + tabs.profilePath
+    #expect(Set(routes).count == 3)
+    let models = routes.compactMap { tabs.model(for: $0) }
+    #expect(models.count == 3)
+    #expect(Set(models.map(ObjectIdentifier.init)).count == 3)
+    tabs.homePath = []
+    #expect(tabs.model(for: routes[0]) == nil && tabs.model(for: routes[1]) == nil)
+    #expect(tabs.model(for: routes[2]) != nil)
+  }
+
+  /// A sync restarted with new settings while a profile is pushed runs the same pushed model again, on the new sync.
+  @Test func aRestartRunsThePushedProfilesOnTheNewSync() async throws {
+    let (tabs, first) = try await tabs()
+    let session = tabs.session
+    var run = Task { await tabs.runPushed() }
+    tabs.open(alice.publicKey, on: .home)
+    let route = try #require(tabs.homePath.last)
+    let model = try #require(tabs.model(for: route))
+    await eventually { model.shown != nil && model.pagesFetched == 1 && !model.fetching }
+    let before = model.shown
+    var settings = session.settings
+    settings.outboxBudget = 12
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    #expect(second !== first)
+    await second.setAuthors([alice.publicKey])
+    await second.finishDiscovery()
+    await eventually { session.homeStarts == 2 }
+    // The view's task for the new key: the old one is cancelled, a new one starts.
+    run.cancel()
+    run = Task { await tabs.runPushed() }
+    defer { run.cancel() }
+    await eventually { await second.authorPageCalls.count == 1 }
+    await eventually { model.shown != nil && model.shown !== before && !model.fetching }
+    #expect(tabs.model(for: route) === model)
+    #expect(await second.authorPageCalls.map(\.author) == [alice.publicKey])
+    #expect(await first.authorPageCalls.count == 1)
+    #expect(tabs.pushedRunCount == 1)
+  }
 }

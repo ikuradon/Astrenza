@@ -85,6 +85,45 @@ final class ProfileUITests: XCTestCase {
     attach(app, "home-after")
   }
 
+  /// A pushed profile with its bio open, scrolled, then another tab and back, twice: the post being read stays within
+  /// 1 pt and the bio stays open (the pushed screen's model and run live with the tabs, not with the screen).
+  @MainActor
+  func testAPushedProfileKeepsItsPlaceAndItsOpenBioAcrossTabs() throws {
+    let app = launch()
+    let home = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(home.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let bottom = app.tabBars.firstMatch.frame.minY
+    let name = home.buttons.matching(identifier: "row.name").allElementsBoundByIndex.first {
+      $0.frame.minY > top + 4 && $0.frame.maxY < bottom - 4
+    }
+    try XCTUnwrap(name, "no row's name to tap").tap()
+    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
+    let more = app.buttons["profile.more"]
+    XCTAssertTrue(more.waitForExistence(timeout: 10), "no \"more\" for a bio of six lines")
+    more.tap()
+    XCTAssertTrue(app.buttons["profile.less"].waitForExistence(timeout: 5))
+    let profile = list(app)
+    profile.swipeUp(velocity: .slow)
+    sleep(2)
+    let read = try XCTUnwrap(topPost(profile), "no post wholly in the profile's list")
+    attach(app, "pushed-before")
+    for round in 1...2 {
+      app.tabBars.buttons["Settings"].tap()
+      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+      app.tabBars.buttons["Home"].tap()
+      let shown = element(app, containing: read.prefix)
+      XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
+      XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
+    }
+    attach(app, "pushed-after")
+    list(app).swipeDown(velocity: .slow)
+    list(app).swipeDown(velocity: .slow)
+    XCTAssertTrue(app.buttons["profile.less"].waitForExistence(timeout: 5), "the open bio closed")
+    XCTAssertFalse(app.buttons["profile.more"].exists)
+  }
+
   /// The Profile tab sits between Home and Settings and shows the account's profile: its name, its posts without
   /// replies, and with replies on the other tab. Settings and back keeps the post being read in place.
   @MainActor

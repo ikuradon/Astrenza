@@ -87,7 +87,8 @@ final class ProfileTimelineModel {
       }
       await show(batch)
     }
-    for list in lists { list.stop() }
+    // Its own lists only: a run started again (a new sync) may have built the next ones before this one ended.
+    for list in [posts, replies] { list.stop() }
   }
 
   // MARK: Pages

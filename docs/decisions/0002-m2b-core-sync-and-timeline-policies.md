@@ -797,15 +797,19 @@ row opens a thread.
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
   mode (R7) shows them from the cache only, and the header avatar's load button loads both pictures.
 - **Taps on a row.** The avatar and the name (with its badge) are buttons that push the author's profile on the tab's
-  `NavigationStack` (a typed route by public key). In mobile data mode, while the avatar's circle shows its load icon,
+  `NavigationStack` (a typed route: the public key and the push's number, so the same author pushed twice is two
+  screens). In mobile data mode, while the avatar's circle shows its load icon,
   a tap on the circle loads instead: the avatar, the name's emoji and the post text's emoji, all three, then the
   circle opens the profile like the name; the name always opens it. The post text has no button (it stays
   free for the link, mention and thread taps of later steps). A corner badge button on the circle was rejected: it
   would be smaller than the touch target guideline. A load goes to the resolvers of the list it was tapped in, not to
   one handler for the app, so a profile pushed over Home loads into its own list. Reserved sizes are unchanged.
-- **Profile tab.** The account's own profile, between Home and Settings in the fixed order. Its model lives with the
-  tabs (`AccountTabsModel`), so switching tabs keeps its list and position; leaving it stops its display-frame applies,
-  as leaving Home does. A sync restarted with new settings builds it again.
+- **Profile tab and pushed profiles.** The account's own profile, between Home and Settings in the fixed order. Its
+  model lives with the tabs (`AccountTabsModel`), so switching tabs keeps its list and position; leaving it stops its
+  display-frame applies, as leaving Home does. A pushed profile's model lives with the tabs too, as long as its route
+  is on a stack, and runs under the tabs' task, not the screen's: SwiftUI ends a view's task when the view disappears
+  (another tab, a screen pushed over it), and a run started again would build the lists from the newest post and
+  fetch again. A sync restarted with new settings builds every profile again on the new sync.
 - **Proof.** `ProfileLayoutTests` measures the header through every resolve alone and all together (with and without
   a stored profile; extreme pictures; mobile data mode's load button; a newer, shorter bio; the tab), "more" and
   "less" (an open bio keeps its height through a newer profile), and the end row in every state, at 320, 375 and 402

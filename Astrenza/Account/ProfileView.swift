@@ -1,17 +1,19 @@
 import NostrKit
 import SwiftUI
 
-/// A profile opened from a row: the author's key, pushed on the tab's navigation stack.
+/// A profile opened from a row, pushed on the tab's navigation stack: the author's key, and the push's number (the
+/// same author pushed twice is two screens, each with its model).
 struct ProfileRoute: Hashable {
   let author: PublicKey
+  let number: Int
 }
 
-/// A profile screen (decision 0002, "Profiles"): the list shown (`ProfileTimelineModel.shown`), its header first. A
-/// pushed profile runs its own model; the Profile tab's runs with the tabs (`AccountTabsModel`).
+/// A profile screen (decision 0002, "Profiles"): the list shown (`ProfileTimelineModel.shown`), its header first. The
+/// models, the Profile tab's and the pushed ones, live and run with the tabs (`AccountTabsModel`), not with the
+/// screen: SwiftUI ends a view's task when the view disappears (another tab, a screen pushed over it), and a run
+/// started again builds the lists from the newest post.
 struct ProfileView: View {
   let model: ProfileTimelineModel
-  /// The screen runs the model itself (a pushed profile).
-  var runs = false
   @Environment(\.timelineOpenAuthor) private var openAuthor
 
   var body: some View {
@@ -49,22 +51,5 @@ struct ProfileView: View {
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
-    .task {
-      guard runs else { return }
-      await model.run()
-    }
-  }
-}
-
-/// A pushed profile: its model lives as long as the screen.
-struct PushedProfileView: View {
-  @State private var model: ProfileTimelineModel
-
-  init(session: AccountSession, author: PublicKey) {
-    _model = State(initialValue: ProfileTimelineModel(session: session, author: author))
-  }
-
-  var body: some View {
-    ProfileView(model: model, runs: true)
   }
 }

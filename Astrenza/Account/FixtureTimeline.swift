@@ -11,8 +11,12 @@
       let notes = (0..<40).map { number in
         note(number, author: 2 + number % 12, at: start + Int64(number) * 600, words: 6 + (number * 7) % 30)
       }
+      // Each with a bio longer than the header's four lines, so a pushed profile has a "more" too.
+      let bio = (1...6).map { "Line \($0) of a synthetic author's bio, long enough to wrap." }.joined(separator: "\\n")
       let profiles = (2...13).map { author in
-        event(author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Author \#(author)"}"#)
+        event(
+          author: author, at: start, kind: 0, tags: [],
+          content: #"{"name":"Example Author \#(author)","about":"\#(bio)"}"#)
       }
       let target = notes[3]
       let repost = event(
