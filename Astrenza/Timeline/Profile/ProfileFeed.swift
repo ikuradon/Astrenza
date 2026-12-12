@@ -16,12 +16,11 @@ actor ProfileFeed {
     self.author = author
   }
 
-  /// The author's stored kind 0 and kind 3 (the header).
+  /// The author's stored kind 0 and kind 3 (the header). Not learned as known: only the header takes them, so the
+  /// first page's context still brings the kind 0 to the lists' rows.
   func lists() throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let events = try store.events(matching: Filter(authors: [author], kinds: [0, 3]))
-    learnProfiles(events)
-    return events
+    return try store.events(matching: Filter(authors: [author], kinds: [0, 3]))
   }
 
   /// The author's stored notes and reposts from `since` (inclusive; `nil`: no lower bound) down from `until`

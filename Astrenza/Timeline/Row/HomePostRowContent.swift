@@ -30,9 +30,13 @@ struct HomePostRowContent: View {
         Button {
           actions.openAuthor(post.author)
         } label: {
+          // The whole line takes the tap: a plain button's label takes it only where it draws, so a tap between the
+          // name and the time went to the cell.
           HomeNameLine(
             author: post.author, profile: post.profile, verified: post.resolved.nip05 == .verified,
-            createdAt: post.createdAt)
+            createdAt: post.createdAt
+          )
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")

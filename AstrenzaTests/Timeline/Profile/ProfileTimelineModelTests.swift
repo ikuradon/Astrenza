@@ -74,6 +74,28 @@ struct ProfileTimelineModelTests {
     #expect(model.replies?.materializer.post(below.id) == nil, "a post below the bound showed")
   }
 
+  /// The header reads the author's stored profile first; the rows still get it with the first page.
+  @Test func theRowsShowTheAuthorsStoredProfile() async throws {
+    let profile = alice.sign(createdAt: 10, kind: 0, content: #"{"name":"Alice of the example"}"#)
+    let store = RecordingStore([profile] + (1...3).map { note(Int64($0) * 100) })
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([page(nil)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    let shown = model.shown
+    shown?.tick(now: 1)
+    let posts = (shown?.rowIDs ?? []).compactMap { shown?.post($0) }
+    #expect(posts.count == 3)
+    #expect(posts.allSatisfy { $0.profile?.name == "Alice of the example" }, "a row shows the short key")
+    guard case .profileHeader(let row) = shown?.row(header)?.content else {
+      Issue.record("no header")
+      return
+    }
+    #expect(row.header.profile?.name == "Alice of the example")
+  }
+
   @Test func theEndRowFetchesTheNextOlderPage() async throws {
     let store = RecordingStore((1...6).map { note(Int64($0) * 100) })
     backend.timelineStore = store
