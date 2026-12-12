@@ -761,10 +761,15 @@ never disagree (owner decision 2026-12-12).
     they upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far
     more common: `https://example.comを見て` links the host, `https://example.com/page見て` the page,
     `https://example.com/item/123を見て` the item, and `https://media.example.com/a.jpgと写真.jpg` shows the box of
-    `a.jpg`. Known limits, where a card still points at the ASCII start of a cut address: a raw-Unicode path that names
-    no picture (`https://example.com/search?q=日本` links `...?q=`, `https://example.com/2024年/page` links `.../2024`),
-    a picture name cut by a character that is no letter, mark or digit (`.../IMG・写真.jpg` links `.../IMG`), and a
-    host cut by a letter of another script (`https://example写真.com/page` links `https://example`).
+    `a.jpg`. Known limits, where a card or a box still points at the ASCII start of a cut address: a raw-Unicode path
+    that names no picture (`https://example.com/search?q=日本` links `...?q=`, `https://example.com/2024年/page` links
+    `.../2024`); a picture name cut by a character that is no letter, mark or digit (`.../IMG・写真.jpg` links
+    `.../IMG`); a cut picture name with text written right after its extension, which the read-on takes as part of
+    the extension (`.../IMG_写真.jpgです` links `.../IMG_`, `.../2024年.jpgを見て` links `.../2024`); a picture
+    address with a raw-Unicode query or fragment, which gets the box of its cut start and leaves the rest in the text
+    (`.../img.jpg?name=写真` shows the box of `.../img.jpg?name=` and the text `写真`; likewise `?w=1&t=日本` and
+    `#見出し`; servers mostly ignore the query, so the picture usually still loads, but a signed or parameterised one
+    may not); and a host cut by a letter of another script (`https://example写真.com/page` links `https://example`).
   - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL, and
     without an `imeta` entry neither is a host written in raw Unicode or starting with `_` (`https://日本.example/page`
     gives no link card, `https://_a.example/x.jpg` no box).
@@ -883,7 +888,11 @@ never disagree (owner decision 2026-12-12).
     `https://example.com/search?q=日本` links `...?q=`, `https://example.com/2024年/page` links `.../2024` and
     `https://example写真.com/page` links `https://example` (before: the whole run); `https://media.example.com/IMG・写真.jpg`
     loses its box and links `.../IMG` (before: a box of the whole run); `https://media.example.com/a.jpgと写真.jpg` shows
-    the box of `a.jpg` and the text `と写真.jpg` (before: a box of the whole run);
+    the box of `a.jpg` and the text `と写真.jpg` (before: a box of the whole run); without an `imeta` entry,
+    `https://media.example.com/IMG_写真.jpgです` links `.../IMG_` and `.../2024年.jpgを見て` links `.../2024` (before:
+    the whole run); `https://media.example.com/img.jpg?name=写真`, `...?w=1&t=日本` and `.../img.jpg#見出し` show the
+    box of the address up to the raw Unicode and keep `写真`, `日本` or `見出し` in the row's text (before: the box of
+    the whole URL, and none of it in the text);
   - a combining accent after the URL's last letter ends the URL before that letter;
   - an upper-case scheme becomes a link card (before: text); `https://` alone is no link card (before: it was);
     without an `imeta` entry, a host that starts with a character other than an ASCII letter, a digit or `[` is no URL:

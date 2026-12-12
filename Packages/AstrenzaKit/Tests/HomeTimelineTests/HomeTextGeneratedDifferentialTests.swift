@@ -71,6 +71,8 @@ private let fragments: [Fragment] = [
   Fragment("https://example.com/2024年/page", changes: ["link"]),
   Fragment("https://example写真.com/page", changes: ["link"]),
   Fragment("https://media.example.com/IMG・写真.jpg", changes: urlFields),
+  Fragment("https://media.example.com/2024年.jpgを見て", changes: ["link"]),
+  Fragment("https://media.example.com/img.jpg#見出し", changes: urlFields),
   Fragment("URL:https://example.com/page", changes: ["link"]),
   Fragment("https://media.example.com/a.jpg!", changes: urlFields),
   Fragment("https://media.example.com/d|e.jpg", changes: urlFields),

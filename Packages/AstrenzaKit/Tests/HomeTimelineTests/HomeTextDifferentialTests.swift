@@ -255,6 +255,17 @@ private let changed: [Case] = [
       "runs: 0 -> 1",
     ]),
   Case(
+    "look https://media.example.com/IMG_写真.jpgです",
+    changes: [
+      #"link: Optional("https://media.example.com/IMG_写真.jpgです") -> Optional("https://media.example.com/IMG_")"#
+    ]),
+  Case(
+    "look https://media.example.com/img.jpg?name=写真",
+    changes: [
+      #"text: "look" -> "look 写真""#,
+      #"media: ["https://media.example.com/img.jpg?name=写真"] -> ["https://media.example.com/img.jpg?name="]"#,
+    ]),
+  Case(
     "https://media.example.com/a.jpgと写真.jpg",
     changes: [
       #"text: "" -> "と写真.jpg""#,
