@@ -126,6 +126,99 @@ struct ProfileTimelineModelTests {
     #expect(end(model.shown) == .failed("No relay answered"))
   }
 
+  /// A failed newest page is asked again, by the end row's tap and once discovery finished, never skipped for an
+  /// older page: the author's newer posts and lists come with the newest page only.
+  @Test func afterAFailedNewestPageTheRetryAsksTheNewestPageAgain() async throws {
+    backend.timelineStore = RecordingStore([note(100), note(200)])
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([
+      page(nil, answered: false), page(nil, answered: false), page(nil, answered: false), page(nil),
+    ])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    let shown = try #require(model.shown)
+    shown.tick(now: 1)
+    #expect(end(shown) == .failed("No relay answered"))
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 2 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil])
+
+    // Discovery finishing asks it once more; this time no relay answers either.
+    await sync.finishDiscovery()
+    await eventually { model.pagesFetched == 3 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil, nil])
+    #expect(!model.newestAnswered)
+
+    // The network path coming back asks it again; a relay answers.
+    await sync.publish { $0.paused = .networkPathDown }
+    await sync.statesSettled()
+    #expect(model.pagesFetched == 3, "the path going away asked a page")
+    await sync.publish { $0.paused = nil }
+    await eventually { model.pagesFetched == 4 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil, nil, nil])
+    #expect(model.newestAnswered)
+    shown.tick(now: 2)
+    #expect(end(shown) == .more || end(shown) == .exhausted)
+
+    // Answered, the end row's tap asks the next older page, and discovery or the path change nothing more.
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 5 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil, nil, nil, 100])
+    await sync.publish { $0.paused = .networkPathDown }
+    await sync.publish { $0.paused = nil }
+    await sync.statesSettled()
+    #expect(model.pagesFetched == 5)
+  }
+
+  /// An older page that failed shows nothing more: the posts below the bound stay hidden.
+  @Test func aFailedOlderPageKeepsTheBound() async throws {
+    backend.timelineStore = RecordingStore([note(50), note(100)] + (4...6).map { note(Int64($0) * 100) })
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([page(400), page(nil, answered: false)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    #expect(shownPosts(model.shown) == [600, 500, 400])
+    let shown = try #require(model.shown)
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 2 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, 400])
+    #expect(model.bound == .down(to: 400))
+    #expect(shownPosts(model.shown) == [600, 500, 400], "the posts below the bound showed")
+    #expect(end(model.shown) == .failed("No relay answered"))
+  }
+
+  /// The profile reads context for the author's posts only: a home batch of other authors reads nothing.
+  @Test func otherAuthorsBatchesReadNoContext() async throws {
+    let bob = TestSigner(label: "profile-model-bob")
+    let store = RecordingStore((1...3).map { note(Int64($0) * 100) })
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([page(nil)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    let readsBefore = store.reads.count
+    let home =
+      (1...5).map { bob.sign(createdAt: 400 + Int64($0), kind: 1, content: "home \($0)") }
+      + [bob.sign(createdAt: 410, kind: 0, content: #"{"name":"Bob"}"#)]
+    store.add(home)
+    await sync.store(home)
+    // The author's next post, after them, says when the batch before it was dealt with.
+    let own = note(500)
+    store.add([own])
+    await sync.store([own])
+    await eventually { model.replies?.materializer.post(own.id) != nil }
+    let bobIDs = Set(home.map(\.id.hex))
+    let named = store.reads.dropFirst(readsBefore).filter { read in
+      (read.filter.authors ?? []).contains(bob.publicKey)
+        || read.filter.tagValues.values.contains { !bobIDs.isDisjoint(with: $0) }
+        || (read.filter.ids ?? []).contains { bobIDs.contains($0.hex) }
+    }
+    #expect(named.isEmpty, "the profile read the store for another author's batch: \(named.map(\.filter))")
+  }
+
   @Test func thePostsTabLeavesRepliesOutAndBothListsTakeTheBio() async throws {
     let root = note(100)
     let reply = note(200, tags: [["e", root.id.hex, "", "reply"]])

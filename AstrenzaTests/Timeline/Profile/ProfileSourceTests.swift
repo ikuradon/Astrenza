@@ -191,12 +191,26 @@ struct ProfileSourceTests {
   }
 
   @Test func theBoundNeverRisesAndAPageWithoutOneShowsAll() {
-    let full = AuthorPages.Result(lowerBound: 500, asked: [], answered: [])
+    let relay = FakeSync.pageRelay
+    let full = AuthorPages.Result(lowerBound: 500, asked: [relay], answered: [relay])
     #expect(ProfileBound.after(nil, full) == .down(to: 500))
     #expect(ProfileBound.after(.down(to: 400), full) == .down(to: 400))
-    #expect(ProfileBound.after(.down(to: 400), AuthorPages.Result()) == .all)
+    #expect(ProfileBound.after(.down(to: 400), AuthorPages.Result(asked: [relay], answered: [relay])) == .all)
     #expect(ProfileBound.after(.all, full) == .all)
     #expect(ProfileBound.down(to: 500).contains(500) && !ProfileBound.down(to: 500).contains(499))
+  }
+
+  /// A page that failed proved nothing: the bound stays, and the store's posts below it stay hidden.
+  @Test func aFailedPageKeepsTheBound() {
+    let relay = FakeSync.pageRelay
+    for failed in [
+      AuthorPages.Result(), AuthorPages.Result(asked: [relay]), AuthorPages.Result(asked: [relay], offline: true),
+    ] {
+      #expect(failed.failure != nil)
+      #expect(ProfileBound.after(.down(to: 400), failed) == .down(to: 400))
+      #expect(ProfileBound.after(.all, failed) == .all)
+      #expect(ProfileBound.after(nil, failed) == .all, "a failed first page shows what the store holds")
+    }
   }
 }
 

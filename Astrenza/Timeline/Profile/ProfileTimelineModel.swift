@@ -26,6 +26,8 @@ final class ProfileTimelineModel {
   @ObservationIgnored private(set) var bound: ProfileBound?
   /// Batches the store inserted before the first page ended: they show once it did, within its bound.
   @ObservationIgnored private var early: [[Event]] = []
+  /// The newest page ended with an answer: until then the end row's tap asks the newest page again, not an older one.
+  @ObservationIgnored private(set) var newestAnswered = false
   /// A page is being fetched.
   @ObservationIgnored private(set) var fetching = false
   /// The pages fetched so far. Only tests read it.
@@ -45,6 +47,7 @@ final class ProfileTimelineModel {
   func run() async {
     for list in lists { list.stop() }
     (posts, replies, feed, sync, bound, early, problem) = (nil, nil, nil, nil, nil, [], nil)
+    newestAnswered = false
     let inputs: ProfileTimelineInputs
     do {
       guard let read = try await session.profileInputs() else { return }
@@ -72,7 +75,11 @@ final class ProfileTimelineModel {
       resolved?.end()
     }
     let first = Task { await self.fetch(until: nil) }
-    defer { first.cancel() }
+    let retry = Task { await self.retryNewest(after: inputs.sync) }
+    defer {
+      first.cancel()
+      retry.cancel()
+    }
     for await batch in inputs.events where !batch.isEmpty {
       guard bound != nil else {
         early.append(batch)
@@ -95,6 +102,7 @@ final class ProfileTimelineModel {
     let result = await sync.fetchAuthorPage(author, until: until)
     pagesFetched += 1
     guard !Task.isCancelled, self.feed === feed else { return }
+    if until == nil, result.failure == nil { newestAnswered = true }
     let previous = bound
     let next = ProfileBound.after(previous, result)
     do {
@@ -119,18 +127,35 @@ final class ProfileTimelineModel {
     for list in lists { list.setEnd(end) }
   }
 
-  /// A batch the store inserted: its posts within the bound, and everything else (profiles, contact lists,
-  /// deletions) as it is.
+  /// The newest page again when it ended without an answer and discovery then finished (no relay to ask before) or
+  /// the network path came back. Changes only: the state the stream starts with may be older than the first page.
+  private func retryNewest(after sync: any AccountSync) async {
+    var before: (finished: Bool, online: Bool)?
+    for await state in await sync.states() {
+      let now = (finished: state.discovery.phase == .finished, online: state.paused != .networkPathDown)
+      defer { before = now }
+      guard let before, (now.finished && !before.finished) || (now.online && !before.online),
+        bound != nil, !newestAnswered, !fetching
+      else { continue }
+      await fetch(until: nil)
+    }
+  }
+
+  /// A batch the store inserted: the author's posts within the bound, and everything else (profiles, contact lists,
+  /// deletions, other authors' notes a repost may show) as it is. Only the author's posts and deletions read context
+  /// from the store: the lists take no other author's post, and the Profile tab sees every batch of the home sync.
   private func show(_ batch: [Event]) async {
     guard let feed, let bound else { return }
     let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || bound.contains($0.createdAt) }
     guard !events.isEmpty else { return }
-    let context: [Event]
-    do {
-      context = try await feed.context(for: events)
-    } catch {
-      problem = Self.readProblem
-      context = []
+    let own = events.filter { $0.pubkey == author && [1, 5, 6].contains($0.kind) }
+    var context: [Event] = []
+    if !own.isEmpty {
+      do {
+        context = try await feed.context(for: own)
+      } catch {
+        problem = Self.readProblem
+      }
     }
     guard self.feed === feed else { return }
     for list in lists { list.receive(events, context: context) }
@@ -146,8 +171,8 @@ final class ProfileTimelineModel {
     case .expandBio(let open): for list in lists { list.setBioOpen(open) }
     case .showTab(let tab): show(tab)
     case .loadOlder:
-      // With no post shown, the newest page again.
-      let until = bound?.since ?? oldestShown
+      // Until the newest page was answered, the newest page again; with no post shown too.
+      let until = newestAnswered ? bound?.since ?? oldestShown : nil
       Task { await fetch(until: until) }
     }
   }
@@ -196,8 +221,10 @@ enum ProfileBound: Hashable, Sendable {
 
   func contains(_ time: Int64) -> Bool { since.map { time >= $0 } ?? true }
 
-  /// The bound after a page: it never rises.
+  /// The bound after a page: it never rises, and a page that failed keeps it (it proved nothing, so it must not show
+  /// the holes the bound hides).
   static func after(_ previous: ProfileBound?, _ result: AuthorPages.Result) -> ProfileBound {
+    if result.failure != nil, let previous { return previous }
     guard let reached = result.lowerBound else { return .all }
     guard case .down(let before) = previous else { return previous == .all ? .all : .down(to: reached) }
     return .down(to: min(before, reached))

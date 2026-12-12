@@ -783,10 +783,15 @@ row opens a thread.
     paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored
     posts show only once a page reached them, so the list shows no hole that the store's other posts would hide. A
     page that brought no post older than the list's oldest from any relay that answered shows "No older posts found";
-    one that no relay answered shows its reason.
+    one that failed (no relay to ask, none answered, no connection) shows its reason and keeps the bound it had: it
+    proved nothing, so it must not show the holes the bound hides.
   - *When.* The first page when the profile opens (the list shows the header and the end row's loading state until
     it ended, then the stored posts down to its bound, read off the main actor), later pages only on the end row's tap.
-    Nothing is streamed: posts the home sync or another fetch stores later reach the list as late inserts.
+    Until a newest page was answered, the tap asks the newest page again (it alone brings newer posts and the
+    author's kind 0, 3 and 10002), and so do discovery finishing (no relay to ask before) and the network path coming
+    back. Nothing is streamed: posts the home sync or another fetch stores later reach the list as late
+    inserts. A batch of other authors' events (the home sync's) reaches the lists without a store read: only the
+    author's posts and deletions read their context.
 - **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
