@@ -250,6 +250,15 @@ struct NostrReferenceTests {
     #expect(parts(fill(template)) == expected.map(fill))
   }
 
+  @Test func findsURIsInText() {
+    let text = "hi nostr:\(npub), see Nostr:\(note).\nnostr:npub1invalid nostr: nostr:nsec1x 日本nostr:\(npub)"
+    #expect(
+      parts(text) == [
+        "text:hi ", "ref:nostr:\(npub)", "text:, see ", "quote:Nostr:\(note)",
+        "text:.\nnostr:npub1invalid nostr: nostr:nsec1x 日本", "ref:nostr:\(npub)",
+      ])
+  }
+
   @Test func aPrivateKeyStaysTextWithOrWithoutTheScheme() {
     for text in ["nostr:\(exampleNsec)", exampleNsec, "nostr:\(exampleNsec.uppercased())"] {
       #expect(parts(text) == ["text:\(text)"])

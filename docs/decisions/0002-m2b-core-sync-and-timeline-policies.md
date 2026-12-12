@@ -733,7 +733,7 @@ never disagree (owner decision 2026-12-12).
   - **Roles.** A web URL is an image, a video or a link, with its `imeta` entry; a media URL seen before is marked as a
     repeat (no second box); the first link that is not media is marked as the link card. The reference that became the
     quote card is marked. So the display rules of the next step need no second parse, and a display string is derived
-    from the parts alone (`displayText`, today's row text).
+    from the parts alone (`displayText`, the row's text).
   - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `hasQuote`
     (a quote card) are exactly what the row shows. A repost's come from its stored target's content, never from the
     kind 6 content.
@@ -810,7 +810,7 @@ never disagree (owner decision 2026-12-12).
   | `nostr:` reference, its schemes included | 2,048 bytes | Text. |
   | Hashtag, `#` included | 256 bytes | Text. |
   | Custom emoji | 50 drawn, 20 different | Text (as before). |
-  | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian wide character (CJK, kana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
+  | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian character (CJK, kana, half-width katakana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
   | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`); the one-line name line truncates far earlier. |
   | Relay hints the `p` and `q` tags add | 3 per key, event or address, each once (compared by bytes) | Left out; the entity's own hints are bounded by the reference cap. Indexed once per parse, so thousands of repeated tags stay linear. |
 

@@ -250,6 +250,14 @@ struct DisplayTextTests {
   func mediaURLsLeaveTheTextWithOneSpace(_ text: String, _ expected: String) {
     #expect(NoteContent(text).displayText == expected)
   }
+
+  /// Japanese text is never cut, half-width katakana included: a line may break between any two of its characters.
+  @Test(arguments: ["日本語", "ｱｲｳｴｵ", "カタカナ", "한국어", "＃１２３"])
+  func wideTextIsNeverCut(_ unit: String) {
+    let run = String(repeating: unit, count: 2_000)
+    #expect(run.utf8.count > 4_096)
+    #expect(NoteContent.cuttingUnbrokenRuns(run, bytes: 4_096) == run)
+  }
 }
 
 /// Runs that start like a token and fail: each character is looked at a bounded number of times, whatever repeats.

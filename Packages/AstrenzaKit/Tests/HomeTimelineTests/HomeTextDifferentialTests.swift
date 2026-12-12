@@ -25,20 +25,20 @@ private struct Row: Equatable {
   var emoji: [String: String]
   var runs: [HomeTextRun]
 
-  init(legacy event: Event) {
-    let parsed = LegacyHomeText(event: event)
+  init(reference event: Event) {
+    let parsed = WordSplitHomeText(event: event)
     let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
     text = parsed.text
     media = parsed.media
     link = parsed.link
     quote = parsed.quote
-    runs = LegacyEmojiText.runs(parsed.text, emoji: emoji)
+    runs = WordSplitEmojiText.runs(parsed.text, emoji: emoji)
     self.emoji = runs.reduce(into: [:]) { drawn, run in
       if case .emoji(let shortcode, let url) = run { drawn[shortcode] = url }
     }
   }
 
-  init(current event: Event) {
+  init(parsed event: Event) {
     let post = HomePost(event: event)
     text = post?.text ?? ""
     if case .media(let boxes)? = post?.body { media = boxes } else { media = [] }
@@ -65,7 +65,8 @@ private struct Row: Equatable {
   }
 }
 
-/// A note of the corpus and how the row's content changes on the parser: no line where today's result stays.
+/// A note of the corpus and how the parser's row differs from the reference implementation's: one line per field that
+/// differs, none for a field that is the same.
 private struct Case: CustomTestStringConvertible, Sendable {
   let content: String
   let tags: [NostrKit.Tag]
@@ -83,7 +84,7 @@ private struct Case: CustomTestStringConvertible, Sendable {
 
 private let emojiTag: NostrKit.Tag = ["emoji", "blob", blob]
 
-/// Notes where today's rules and the parser agree.
+/// Notes where the reference implementation and the parser agree.
 private let unchanged: [Case] = [
   Case("plain text\nwith two lines"),
   Case("  padded  \n\n  text  "),
@@ -238,15 +239,15 @@ private let changed: [Case] = [
 
 struct HomeTextDifferentialTests {
   @Test(arguments: unchanged)
-  fileprivate func todaysResultStays(_ input: Case) {
+  fileprivate func theRowIsTheSame(_ input: Case) {
     let event = input.event
-    #expect(Row.changes(Row(legacy: event), Row(current: event)) == [])
+    #expect(Row.changes(Row(reference: event), Row(parsed: event)) == [])
   }
 
   @Test(arguments: changed)
   fileprivate func anIntendedChangeIsExactlyTheListedOne(_ input: Case) {
     let event = input.event
-    #expect(Row.changes(Row(legacy: event), Row(current: event)) == input.changes)
+    #expect(Row.changes(Row(reference: event), Row(parsed: event)) == input.changes)
   }
 
   // The caps change a row only past them (decision 0002, "Content parser", "Caps").
@@ -254,8 +255,8 @@ struct HomeTextDifferentialTests {
   @Test func aMediaURLPastTheParsedLengthStaysText() {
     let content = String(repeating: "word ", count: 4_000) + "https://media.example.com/late.jpg"
     let event = Case(content).event
-    #expect(Row(legacy: event).media.map(\.url) == ["https://media.example.com/late.jpg"])
-    let after = Row(current: event)
+    #expect(Row(reference: event).media.map(\.url) == ["https://media.example.com/late.jpg"])
+    let after = Row(parsed: event)
     #expect(after.media.isEmpty)
     #expect(after.text == content)
   }
@@ -265,8 +266,8 @@ struct HomeTextDifferentialTests {
     let urls = (0..<520).map { "https://example.com/\($0).jpg" }
     let event = Case(urls.joined(separator: " ")).event
     #expect(event.content.utf8.count < 16_384)
-    #expect(Row(legacy: event).media.count == 520)
-    let after = Row(current: event)
+    #expect(Row(reference: event).media.count == 520)
+    let after = Row(parsed: event)
     #expect(after.media.map(\.url) == Array(urls.prefix(500)))
     #expect(after.text == urls.dropFirst(500).joined(separator: " "))
   }
@@ -274,16 +275,16 @@ struct HomeTextDifferentialTests {
   @Test func aURLPastItsCapIsNoLink() {
     let url = "https://example.com/" + String(repeating: "a", count: 3_000)
     let event = Case("long " + url).event
-    #expect(Row(legacy: event).link == url)
-    let after = Row(current: event)
+    #expect(Row(reference: event).link == url)
+    let after = Row(parsed: event)
     #expect(after.link == nil)
     #expect(after.text == "long " + url)
   }
 
   @Test func anUnbrokenRunPastItsCapIsCut() {
     let event = Case(String(repeating: "x", count: 5_000)).event
-    #expect(Row(legacy: event).text.count == 5_000)
-    #expect(Row(current: event).text == String(repeating: "x", count: 4_096) + "…")
+    #expect(Row(reference: event).text.count == 5_000)
+    #expect(Row(parsed: event).text == String(repeating: "x", count: 4_096) + "…")
   }
 
   @Test func aDisplayNamePastItsCapIsCut() {
@@ -308,7 +309,7 @@ struct HomeTextDifferentialTests {
       let notes = events.filter { $0.kind == 1 }
       #expect(notes.count > 50)
       for note in notes {
-        #expect(Row.changes(Row(legacy: note), Row(current: note)) == [], "\(note.content.debugDescription)")
+        #expect(Row.changes(Row(reference: note), Row(parsed: note)) == [], "\(note.content.debugDescription)")
       }
     }
   #endif

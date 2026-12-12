@@ -71,13 +71,14 @@ extension NoteContent {
     return result
   }
 
-  /// A character a line may break before or after without a space: East Asian wide (CJK, kana, Hangul, full-width
-  /// forms) or an emoji shown as one.
+  /// A character a line may break before or after without a space: East Asian (CJK, kana, half-width katakana, Hangul,
+  /// full-width forms) or an emoji shown as one.
   static func isWide(_ character: Character) -> Bool {
     guard let scalar = character.unicodeScalars.first else { return false }
     switch scalar.value {
     case 0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xA000...0xA4CF,
-      0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x20000...0x3FFFD:
+      0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60, 0xFF61...0xFF9F,
+      0xFFE0...0xFFE6, 0x20000...0x3FFFD:
       return true
     default:
       return scalar.properties.isEmojiPresentation

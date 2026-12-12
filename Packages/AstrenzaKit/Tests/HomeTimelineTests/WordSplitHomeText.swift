@@ -2,9 +2,10 @@ import NostrKit
 
 @testable import HomeTimeline
 
-/// The home row's content rules that the shared parser replaced, kept unchanged as the reference the differential test
-/// compares the parser with.
-struct LegacyHomeText {
+/// A reference implementation of the home row's content rules that splits the content into words at spaces and line
+/// breaks: a word that starts with `http://` or `https://` is a URL, and a `nostr:` URI is found anywhere. The
+/// differential test compares the parser with it, so every row the parser shows differently is a listed case.
+struct WordSplitHomeText {
   static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic"]
   static let videoExtensions: Set<String> = ["mp4", "mov", "webm", "m4v", "m3u8"]
 
@@ -30,7 +31,7 @@ struct LegacyHomeText {
       }.first
     if quote == nil {
       quote =
-        NostrURI.references(in: event.content).lazy.compactMap { reference -> EventID? in
+        WordSplitReferences.find(in: event.content).lazy.compactMap { reference -> EventID? in
           switch reference.entity {
           case .note(let id): id
           case .nevent(let pointer): pointer.id
@@ -98,8 +99,8 @@ extension String {
   }
 }
 
-/// The emoji runs the shared parser replaced, kept unchanged as the differential test's reference.
-enum LegacyEmojiText {
+/// A reference implementation of a text's emoji runs: each colon may open a shortcode, scanned up to the next colon.
+enum WordSplitEmojiText {
   static func runs(_ text: String, emoji: [String: String]) -> [HomeTextRun] {
     guard !emoji.isEmpty, text.contains(":") else { return text.isEmpty ? [] : [.text(text)] }
     var runs: [HomeTextRun] = []
@@ -130,5 +131,53 @@ enum LegacyEmojiText {
     plain += rest
     if !plain.isEmpty { runs.append(.text(plain)) }
     return runs
+  }
+}
+
+/// A reference implementation of finding `nostr:` URIs in text: a scheme (any case) anywhere, then bech32 characters
+/// that decode; a doubled scheme yields the inner URI.
+enum WordSplitReferences {
+  struct Reference {
+    var range: Range<String.Index>
+    var entity: NIP19Entity
+  }
+
+  static func find(in text: String) -> [Reference] {
+    let utf8 = text.utf8
+    let schemeBytes = Array("nostr:".utf8)
+    var references: [Reference] = []
+    var index = utf8.startIndex
+    while index < utf8.endIndex {
+      guard let afterScheme = matchScheme(utf8, at: index, schemeBytes) else {
+        index = utf8.index(after: index)
+        continue
+      }
+      var end = afterScheme
+      while end < utf8.endIndex, isBech32Character(utf8[end]) { end = utf8.index(after: end) }
+      if end > afterScheme, let entity = try? NIP19Entity(bech32: String(text[afterScheme..<end])) {
+        references.append(Reference(range: index..<end, entity: entity))
+        index = end
+      } else {
+        index = afterScheme
+      }
+    }
+    return references
+  }
+
+  private static func matchScheme(_ utf8: String.UTF8View, at index: String.Index, _ scheme: [UInt8]) -> String.Index? {
+    var current = index
+    for expected in scheme {
+      guard current < utf8.endIndex else { return nil }
+      let byte = utf8[current]
+      let lowered = (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte) ? byte + 32 : byte
+      guard lowered == expected else { return nil }
+      current = utf8.index(after: current)
+    }
+    return current
+  }
+
+  private static func isBech32Character(_ byte: UInt8) -> Bool {
+    (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
+      || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
   }
 }
