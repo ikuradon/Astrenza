@@ -761,19 +761,31 @@ for an account without a usable stored result.
   relays still planned, closes the dropped ones before it opens the new ones, and a relay new to the routes brings its
   stored coverage, so it resumes from it. The swap is not a restart and runs no discovery again. Request ids of
   discovery runs continue across runs, so an answer to an interrupted run is never taken for a later one's.
-- **The timeline across a swap (TL-1 b).** Home's rows depend only on the follows and the store, so only a result
-  with other follows rebuilds the timeline (`AccountSession.homeStarts`); one that changed only routes or own relays
-  does not touch it. The rebuild is the restart's path made in place: the shown list stays on screen while the new one
-  is built. It is built only while the shown list is at rest (no finger on it, no momentum, no pull spinning, checked
-  once per frame), from the reading position saved just before; when that list moved while the new first page was
-  read, the page is read again from where it rests now. The new list is restored where the post being read was,
-  before its first presented frame, by the relaunch restore ("Reading position and unread badge"), and replaces the
-  shown one in one update. The container's anchoring and hold rules are unchanged: the post being read keeps its place
-  within 1 pt, and the late resolves and top inserts after the swap go through the container's batches as always. A
-  rebuild is a new list, like a relaunch: posts of a new follow show above and below the post being read with it, and
-  posts of an author no longer followed leave. The frame-stepped simulation swaps two lists of the real container
-  through `HomeTimelineModel` with late resolves and top inserts before and after, and checks the post being read
-  within 1 pt; a mutant that drops the rebuild's restore must fail. A UI test checks the same on the fixture.
+- **The timeline across a swap (TL-1 b, R11; owner decision 2026-12-12).** Home's rows depend only on the follows
+  and the store, so only a result with other follows rebuilds the timeline (`AccountSession.followsSwaps`); one that
+  changed only routes or own relays switches the sync quietly and does not touch it. A rebuild changes rows on screen
+  without an action of the user's, so it is never made while Home is on screen: a follows swap then waits until Home
+  leaves the screen (another tab, a pushed screen, the app in the background) or the next pull to refresh, and only
+  then rebuilds, once, for the newest follows (several swaps meanwhile make one rebuild). While Home is not on screen a
+  swap rebuilds at once. The rebuild is the restart's path made in place, within the same run of the timeline: the
+  shown list stays, and keeps working ("N new", the unread badge, gap rows, resolves), until the new one replaces it.
+  It is built only while the shown list is at rest (no finger on it, no momentum, no pull spinning, checked once per
+  frame: a rebuild taken at a pull waits until the pull ended), from the reading position saved just before; when
+  that list moved while the new first page was read, the page is read again from where it rests now. The new list's
+  first page applies and its reading position is restored before it replaces the shown one, so its first presented
+  frame has its rows and the restored position, never an empty or unrestored list; it replaces the shown one in one
+  update. A gap row's load running at the rebuild goes on in the new list: it shows loading there and ends there when
+  the fill ended and what it stored arrived. The post being read is restored where it was; when it left (its author
+  was unfollowed), the next post below takes its place at its saved offset, the removed-anchor rule (a relaunch puts
+  that post's top at the ruler). The container's anchoring and hold rules are unchanged: the post being read keeps its
+  place within 1 pt, and the late resolves and top inserts after the swap go through the container's batches as
+  always. A rebuild is a new list, like a relaunch: posts of a new follow show above and below the post being read
+  with it, and posts of an author no longer followed leave. The frame-stepped simulation swaps two lists of the real
+  container through `HomeTimelineModel` with late resolves and top inserts before and after, for a rebuild at once and
+  for one that waited for each of leaving, the background and a pull, and checks the post being read within 1 pt.
+  Mutants that must fail: the rebuild drops its restore, a swap rebuilds while Home is on screen, the rebuilt list
+  shows before its first page applied, and a rebuild replaces a list whose pull spins. A UI test checks on the fixture
+  that Home does not change while shown and keeps the post being read within 1 pt after leaving it.
 - **Pull to refresh.** A pull starts a background discovery when none runs and the last one in this run of the sync
   finished more than 15 minutes ago (or none did), measured on the monotonic clock. The refresh does not wait for it.
   A run cut short does not count as finished: its result was not used, so the next pull runs one again.
@@ -965,7 +977,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
 | M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
-| M2b-L | Home from the stored discovery snapshot at launch, discovery in the background, swap of a newer result (see "Launch from the stored discovery snapshot (M2b-L)") | Sync tests on fake I/O; the swap simulation with its mutant; UI tests locally; `gate-local` 20/20 |
+| M2b-L | Home from the stored discovery snapshot at launch, discovery in the background, swap of a newer result, rebuilt once Home is off screen or at the next pull (see "Launch from the stored discovery snapshot (M2b-L)") | Sync tests on fake I/O; the swap simulation with its mutants; UI tests locally; `gate-local` 20/20 |
 | M2c | NIP-77, mobile data mode, own-relays mode | same store with and without NIP-77 in world-loop scenarios |
 
 V1-1 (cold start and hitches on the owner's iPhone) is measured by hand when M2b closes, not per pull request.

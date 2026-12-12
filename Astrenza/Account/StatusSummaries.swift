@@ -172,7 +172,7 @@ struct DiagnosticsSummary: Equatable {
     case .retentionFailed: "Retention failed."
     case .snapshotUnusable: "The stored discovery result could not be used; discovery ran first."
     case .snapshotSaveFailed: "The discovery result could not be saved for the next launch."
-    case .backgroundDiscoveryCutShort: "A background discovery ran out of sockets; its result was not used."
+    case .backgroundDiscoveryCutShort: "A background discovery could not ask every relay; its result was not used."
     }
   }
 }

@@ -64,9 +64,9 @@ struct AccountSessionLaunchTests {
     #expect(!HomeView.showsLoadingCard(session.state))
   }
 
-  /// A background result with other follows rebuilds the timeline once, on the same home sync; a result that changed
-  /// only routes, and later states, rebuild nothing.
-  @Test func aSwapWithOtherFollowsRebuildsTheTimelineOnce() async throws {
+  /// A background result with other follows counts one follows swap, on the same home sync (Home rebuilds for it, not a
+  /// new home sync); a result that changed only routes, and later states, count nothing.
+  @Test func aSwapWithOtherFollowsCountsOneFollowsSwap() async throws {
     let launch = try await launched()
     let (session, sync) = (launch.session, launch.sync)
     await sync.publish(Self.fromSnapshot)
@@ -77,11 +77,12 @@ struct AccountSessionLaunchTests {
       $0.discovery.changes = 1
       $0.discovery.followsChanges = 1
     }
-    await eventually { session.homeStarts == 2 }
+    await eventually { session.followsSwaps == 1 }
     await sync.publish { $0.notes = [] }
     await sync.publish { $0.discovery.changes = 2 }
     await sync.statesSettled()
-    #expect(session.homeStarts == 2, "the timeline was rebuilt again")
+    #expect(session.followsSwaps == 1, "another follows swap was counted")
+    #expect(session.homeStarts == 1, "the swap started another timeline run")
     #expect(await sync.count("startHome") == 1, "the swap started another home sync")
     #expect(await sync.count("launch") == 1)
     #expect(await sync.count("discover") == 0)
@@ -106,6 +107,7 @@ struct AccountSessionLaunchTests {
     await sync.publish { $0.notes = [] }
     await sync.statesSettled()
     #expect(session.homeStarts == 1)
+    #expect(session.followsSwaps == 0)
   }
 
   /// A settings restart starts the new sync from the snapshot too; its own count of follow changes starts again.
@@ -115,7 +117,7 @@ struct AccountSessionLaunchTests {
     await first.publish(Self.fromSnapshot)
     await eventually { session.homeStarts == 1 }
     await first.publish { $0.discovery.followsChanges = 1 }
-    await eventually { session.homeStarts == 2 }
+    await eventually { session.followsSwaps == 1 }
     var settings = session.settings
     settings.outboxBudget = 12
     try await session.apply(settings)
@@ -123,8 +125,8 @@ struct AccountSessionLaunchTests {
     #expect(await second.calls == ["followLifecycle", "launch"])
     await second.publish(Self.fromSnapshot)
     await eventually { await second.count("startHome") == 1 }
-    await eventually { session.homeStarts == 3 }
+    await eventually { session.homeStarts == 2 }
     await second.publish { $0.discovery.followsChanges = 1 }
-    await eventually { session.homeStarts == 4 }
+    await eventually { session.followsSwaps == 2 }
   }
 }

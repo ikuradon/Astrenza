@@ -15,9 +15,13 @@ final class AccountSession {
   private(set) var state = SyncState()
   /// Set when a restart could not make a new sync: the session then has no running sync until the app is relaunched.
   private(set) var syncProblem: String?
-  /// Counts the home timelines asked for: each home sync started (a restart starts another), and each newer discovery
-  /// result that changed its follows (decision 0002, M2b-L). The Home tab builds its timeline for each.
+  /// Counts the home syncs started (a restart starts another): the Home tab runs its timeline for each.
   private(set) var homeStarts = 0
+  /// Counts the newer discovery results that changed the running home sync's follows (decision 0002, "Launch from the
+  /// stored discovery snapshot"): Home rebuilds its timeline for the newest once it is off screen or at the next pull.
+  @ObservationIgnored private(set) var followsSwaps = 0
+  /// Told after each follows swap (Home's timeline).
+  @ObservationIgnored var followsSwapped: (@MainActor () -> Void)?
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: any AccountSync
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -153,7 +157,8 @@ final class AccountSession {
     // The home sync moved to a newer result with other follows: Home builds its timeline again for them.
     if homeStarted, state.discovery.followsChanges != followsChanges {
       followsChanges = state.discovery.followsChanges
-      homeStarts += 1
+      followsSwaps += 1
+      followsSwapped?()
     }
     await startHomeIfReady()
   }
