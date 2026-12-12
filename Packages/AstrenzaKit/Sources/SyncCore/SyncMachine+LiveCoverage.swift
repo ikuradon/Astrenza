@@ -10,9 +10,9 @@ extension SyncMachine {
   /// The stream reports and the relay's other signs of life.
   mutating func liveInput(_ input: SyncInput, _ output: inout [SyncCommand]) {
     switch input {
-    case .streamServed(let relay, let id):
+    case .streamServed(let relay, let id, let hints):
       heardFrom(relay)
-      served(relay, id)
+      served(relay, id, hints: hints)
     case .streamInterrupted(let relay, let id, let reason):
       // A CLOSED or a NOTICE came from the relay; a connection that went away says nothing.
       if reason != nil { heardFrom(relay) }
@@ -43,11 +43,17 @@ extension SyncMachine {
   }
 
   /// Every chunk of the current send answered EOSE: a piece starts, when the stream went out (or, served again after an
-  /// interruption, now), above the oldest event of a full backlog and above any event the store did not write.
-  private mutating func served(_ relay: RelayURL, _ id: RequestID) {
+  /// interruption, now), above the oldest event of a full backlog and above any event the store did not write. None
+  /// when an EOSE hinted `auth`: the relay may have sent an unauthenticated reader less, as for a page (`fetchedTops`).
+  private mutating func served(_ relay: RelayURL, _ id: RequestID, hints: [EOSEHint]) {
     guard let state = relays[relay], state.live == id, state.pieceStart == nil,
       statuses[relay]?.link == .open, !(statuses[relay]?.authQuestionOpen ?? false)
     else { return }
+    guard !hints.contains(.auth) else {
+      relays[relay]?.liveServedOnce = true
+      relays[relay]?.liveBacklog = []
+      return
+    }
     var start = state.liveServedOnce ? unixNow : (state.liveSent ?? unixNow)
     let full = backlogLimit(relay)
     if state.liveBacklog.count >= full { start = max(start, state.liveBacklog[full - 1] + 1) }

@@ -129,8 +129,9 @@ public enum RequestCommand: Hashable, Sendable {
   /// A stream reached EOSE (`.eose`) or its idle timeout (`.timedOut`, partial); it stays open.
   case caughtUp(RequestID, ChunkEnd)
   /// Every chunk of a stream has its subscription open and answered with EOSE since it was last sent: from here on the
-  /// relay sends each new matching event it accepts. Reported again after a chunk was sent again and answered.
-  case streamServed(RequestID)
+  /// relay sends each new matching event it accepts. Reported again after a chunk was sent again and answered. With the
+  /// NIP-67 hints of those EOSEs (`auth`: the relay may have sent an unauthenticated reader less).
+  case streamServed(RequestID, [EOSEHint])
   /// A chunk of a stream stopped being served: the relay closed it (`CLOSED`, with its reason, whether the chunk is sent
   /// again later or ends), a NOTICE closed it (the NOTICE's text), or the connection went away (nil). What the relay
   /// accepted until it is sent again and answered never reaches this stream.

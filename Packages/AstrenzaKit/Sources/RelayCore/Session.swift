@@ -53,7 +53,7 @@ public enum SessionCommand: Hashable, Sendable {
   case event(RequestID, Event)
   case caughtUp(RequestID, ChunkEnd)
   /// `RequestCommand.streamServed`.
-  case streamServed(RequestID)
+  case streamServed(RequestID, [EOSEHint])
   /// `RequestCommand.streamInterrupted`.
   case streamInterrupted(RequestID, RelayReason?)
   case finished(RequestID, RequestOutcome)
@@ -238,7 +238,7 @@ public struct RelaySession: Hashable, Sendable {
     switch command {
     case .event(let id, let event): .event(id, event)
     case .caughtUp(let id, let end): .caughtUp(id, end)
-    case .streamServed(let id): .streamServed(id)
+    case .streamServed(let id, let hints): .streamServed(id, hints)
     case .streamInterrupted(let id, let reason): .streamInterrupted(id, reason)
     case .finished(let id, let outcome): .finished(id, outcome)
     default: nil

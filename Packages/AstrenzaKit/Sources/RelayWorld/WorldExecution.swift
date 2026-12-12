@@ -33,9 +33,9 @@ import SyncCore
     /// Whether a stream is served, for the sync machine's live coverage (as the shell passes it on).
     private mutating func streamReport(_ command: SessionCommand, relay: RelayURL) {
       switch command {
-      case .streamServed(let id):
+      case .streamServed(let id, let hints):
         records.requestTrail[id, default: []].append("served")
-        if Self.isSync(id) { deferred.append(.sync(.streamServed(relay, id))) }
+        if Self.isSync(id) { deferred.append(.sync(.streamServed(relay, id, hints))) }
       case .streamInterrupted(let id, let reason):
         records.requestTrail[id, default: []].append("interrupted \(reason?.raw ?? "connection")")
         if Self.isSync(id) { deferred.append(.sync(.streamInterrupted(relay, id, reason))) }

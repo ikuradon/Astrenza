@@ -1,0 +1,29 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "stream-served-auth-hint",
+  "summary": "One chunk of a two-chunk stream ends its backlog with a NIP-67 auth hint and no CLOSED: the stream is reported served with that hint, so the sync records nothing of it, and it stays open and delivers.",
+  "relay": "wss://hinting-split-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic hinting split relay", "limitation": {"max_filters": 1, "max_subscriptions": 10}},
+  "events": {
+    "n1": {"label": "trace-author-b", "created_at": 1700000700, "kind": 1, "content": "synthetic note after the hint"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [
+      {"authors": ["$pubkey:trace-author-a"], "kinds": [1]},
+      {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]}},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author-a"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-s2", {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"relay": ["EOSE", "rc-s2", ["auth"]]},
+    {"expect_output": "caught_up home eose(auth)"},
+    {"expect_output": "stream_served home (auth)"},
+    {"relay": ["EVENT", "rc-s2", "$n1"]},
+    {"expect_output": "events home [\"n1\"]"},
+    {"expect_never": "stream_interrupted home*"},
+    {"expect_never": "finished home*"},
+    {"expect_quiet": true}
+  ]
+}

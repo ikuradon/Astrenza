@@ -22,6 +22,8 @@ public struct RequestMachine: Hashable, Sendable {
     var sequence: Int
     var phase: Phase
     var eoseReceived = false
+    /// The NIP-67 hints of the EOSE of the current send (read only while `eoseReceived`).
+    var eoseHints: [EOSEHint] = []
     /// A stream passed its EOSE idle timeout (reported partial); its real EOSE may still come.
     var idleTimedOut = false
     var answered = false

@@ -7,8 +7,8 @@ extension Sync {
   /// pongs, a sign its connection was open.
   func streamReport(_ event: PoolEvent) async {
     switch event {
-    case .streamServed(let key, let id) where key.account == account:
-      await feedSync(.streamServed(key.relay, id))
+    case .streamServed(let key, let id, let hints) where key.account == account:
+      await feedSync(.streamServed(key.relay, id, hints))
     case .streamInterrupted(let key, let id, let reason) where key.account == account:
       await feedSync(.streamInterrupted(key.relay, id, reason))
     case .connection(let key, .pong) where key.account == account:

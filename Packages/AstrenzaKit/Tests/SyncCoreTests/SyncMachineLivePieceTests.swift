@@ -61,6 +61,25 @@ struct SyncMachineLivePieceTests {
     #expect(Live.recorded(driver, after: mark).isEmpty)
   }
 
+  /// The relay ends a chunk's backlog with a NIP-67 `auth` hint and no CLOSED: it may have sent an unauthenticated
+  /// reader less, so nothing of the stream is recorded, as for a page with that hint; also not once it is served again
+  /// without the hint after an interruption.
+  @Test func anAuthHintOnTheStreamsEOSERecordsNothing() throws {
+    var (driver, live) = try Live.started()
+    let mark = driver.commands.count
+    driver.send(.streamServed(Fix.relayA, live, [.auth]))
+    #expect(driver.machine.relays[Fix.relayA]?.pieceStart == nil)
+    driver.unix = Live.start + 300
+    Live.deliver(&driver, live, [Live.start + 300])
+    driver.send(.streamInterrupted(Fix.relayA, live, RelayReason("rate-limited: slow down")))
+    driver.unix = Live.start + 360
+    driver.send(.streamServed(Fix.relayA, live))
+    driver.unix = Live.start + 900
+    Live.deliver(&driver, live, [Live.start + 900])
+    driver.send(.background)
+    #expect(Live.recorded(driver, after: mark).isEmpty)
+  }
+
   /// A replan gives relay A a second author: the old stream's piece is recorded under its own shape, the new stream's
   /// under the new one.
   @Test func aNewFilterRecordsEachPieceUnderItsOwnShape() throws {

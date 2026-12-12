@@ -73,8 +73,10 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   previous session), its two newest pages could not reach back over an hour of live reading, and the gap row landed
   below every post already read, not where the list jumps. A piece of the stream is recorded only when all of this
   holds:
-  - *Served.* The relay answered EOSE on every chunk of the stream's current send (RelayCore's `streamServed`). Until
-    then nothing counts; a chunk that only reached its EOSE idle timeout is not served.
+  - *Served.* The relay answered EOSE on every chunk of the stream's current send (RelayCore's `streamServed`, with
+    the NIP-67 hints of those EOSEs). Until then nothing counts; a chunk that only reached its EOSE idle timeout is not
+    served. A NIP-67 `auth` hint on any chunk's EOSE leaves the send unrecorded, as it does a page: the relay may have
+    sent an unauthenticated reader less.
   - *Start.* The piece starts when the stream went out on an open connection (`liveSent`), where `homeGaps` already
     counts the running stream from: the relay answers the backlog newest first, so the seconds between sending and
     EOSE are in it. When the backlog came back full (as many events as the smallest of the page limit, the relay's

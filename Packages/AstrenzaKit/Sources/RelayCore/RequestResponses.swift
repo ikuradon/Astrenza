@@ -50,6 +50,7 @@ extension RequestMachine {
     }
     subscriptions[id]?.answered = true
     subscriptions[id]?.eoseReceived = true
+    subscriptions[id]?.eoseHints = hints ?? []
     // The relay served it. Earlier concurrency refusals stop counting only once the stream stays open a while (L5).
     subscriptions[id]?.servedAt = now
     commands.append(.cancel(.eoseIdle(subscriptionID: id)))
@@ -57,17 +58,24 @@ extension RequestMachine {
     shapesServed(subscription, &commands)
     if subscription.mode == .stream {
       commands.append(.caughtUp(subscription.request, .eose(hints: hints)))
-      if isServed(subscription.request) { commands.append(.streamServed(subscription.request)) }
+      if let hints = servedHints(subscription.request) { commands.append(.streamServed(subscription.request, hints)) }
     } else {
       commands.append(.send(.close(subscriptionID: id)))
       end(id, .eose(hints: hints), &commands)
     }
   }
 
-  /// Every chunk of the stream is open and answered with EOSE since it was last sent.
-  private func isServed(_ request: RequestID) -> Bool {
-    guard let chunks = requests[request]?.chunks, !chunks.isEmpty else { return false }
-    return chunks.allSatisfy { subscriptions[$0]?.phase == .active && subscriptions[$0]?.eoseReceived == true }
+  /// When every chunk of the stream is open and answered with EOSE since it was last sent: the hints of those EOSEs, in
+  /// chunk order, each once. Nil while one is not.
+  private func servedHints(_ request: RequestID) -> [EOSEHint]? {
+    guard let chunks = requests[request]?.chunks, !chunks.isEmpty,
+      chunks.allSatisfy({ subscriptions[$0]?.phase == .active && subscriptions[$0]?.eoseReceived == true })
+    else { return nil }
+    var hints: [EOSEHint] = []
+    for hint in chunks.flatMap({ subscriptions[$0]?.eoseHints ?? [] }) where !hints.contains(hint) {
+      hints.append(hint)
+    }
+    return hints
   }
 
   private mutating func receivedClosed(

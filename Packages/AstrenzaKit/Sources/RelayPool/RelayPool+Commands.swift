@@ -24,7 +24,7 @@ extension RelayPool {
   private func report(_ command: SessionCommand, key: SessionKey, incarnation: Int) {
     switch command {
     case .caughtUp(let id, let end): emit(.caughtUp(key, id, end))
-    case .streamServed(let id): emit(.streamServed(key, id))
+    case .streamServed(let id, let hints): emit(.streamServed(key, id, hints))
     case .streamInterrupted(let id, let reason): emit(.streamInterrupted(key, id, reason))
     case .finished(let id, let outcome): emit(.finished(key, id, outcome))
     case .diagnostic(let diagnostic): emit(.diagnostic(key, diagnostic))

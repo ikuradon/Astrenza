@@ -161,8 +161,9 @@ public enum SyncInput: Hashable, Sendable {
   /// The shell closed the relay's session and opened it again (with another role): the requests it held were dropped
   /// with it. The live stream goes out again and the pages that ran end as interrupted.
   case sessionReplaced(RelayURL)
-  /// Every chunk of the request's stream answered EOSE since it was last sent (the pool's `streamServed`).
-  case streamServed(RelayURL, RequestID)
+  /// Every chunk of the request's stream answered EOSE since it was last sent, with the NIP-67 hints of those EOSEs (the
+  /// pool's `streamServed`).
+  case streamServed(RelayURL, RequestID, [EOSEHint] = [])
   /// A chunk of the request's stream stopped being served: closed by the relay (its reason), by a NOTICE (its text), or
   /// with the connection (nil) (the pool's `streamInterrupted`).
   case streamInterrupted(RelayURL, RequestID, RelayReason?)

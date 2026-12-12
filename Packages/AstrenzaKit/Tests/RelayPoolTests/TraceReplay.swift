@@ -325,7 +325,8 @@ enum TraceOutput {
     case .events(_, let request, let events): return "events \(request.raw) \(events.map { name($0.id) })"
     case .rejected(_, let request, let id, let result): return "rejected \(request.raw) \(name(id)) \(result)"
     case .caughtUp(_, let request, let end): return "caught_up \(request.raw) \(self.end(end))"
-    case .streamServed(_, let request): return "stream_served \(request.raw)"
+    case .streamServed(_, let request, let hints):
+      return "stream_served \(request.raw)" + (hints.isEmpty ? "" : " (\(hints.map(hint).joined(separator: ",")))")
     case .streamInterrupted(_, let request, let reason):
       return "stream_interrupted \(request.raw) " + (reason.map { "(\($0.raw))" } ?? "connection")
     case .finished(_, let request, let outcome):

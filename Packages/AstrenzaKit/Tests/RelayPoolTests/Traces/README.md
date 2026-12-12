@@ -58,7 +58,8 @@ Checking:
 - `expect_quiet`: the client did nothing more.
 - `expect_output`: a pool output line, searched forward from the last one matched (a trailing `*` matches a prefix),
   for example `events home ["n1"]`, `caught_up home eose(finish)`, `finished home refused(AUTH needs a signer)`,
-  `diagnostic rate_limited(REQ, 5000ms)`, `auth_question`, `authenticated`, `stream_served home`,
+  `diagnostic rate_limited(REQ, 5000ms)`, `auth_question`, `authenticated`, `stream_served home` (with the hints of
+  its chunks' EOSEs, if any: `stream_served home (auth)`),
   `stream_interrupted home (rate-limited: slow down)` (`connection` instead of a reason when the socket went away).
   See `TraceOutput` for every line.
 - `expect_never`: no pool output line so far matches.

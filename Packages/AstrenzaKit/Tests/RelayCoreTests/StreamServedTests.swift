@@ -20,7 +20,7 @@ struct StreamServedTests {
   }
 
   static func served(_ commands: [RequestCommand]) -> Int {
-    commands.count { $0 == .streamServed(live) }
+    commands.count { $0 == .streamServed(live, []) }
   }
 
   static func interruptions(_ commands: [RequestCommand]) -> [RelayReason?] {
@@ -68,6 +68,19 @@ struct StreamServedTests {
     // The chunk that ended is never served again, so neither is the stream.
     harness.receive(.eose(subscriptionID: "rc-s2", hints: nil))
     #expect(Self.served(harness.commands) == 1)
+  }
+
+  /// The hints of every chunk's EOSE of the current send come with the report, each once: an `auth` hint on one chunk
+  /// says the relay may have sent an unauthenticated reader less of the stream.
+  @Test func theReportCarriesTheHintsOfEveryChunksEOSE() {
+    var harness = Self.twoChunks()
+    harness.receive(.eose(subscriptionID: "rc-s1", hints: [.auth]))
+    let served = harness.receive(.eose(subscriptionID: "rc-s2", hints: [.finish, .auth]))
+    #expect(served.contains(.streamServed(Self.live, [.auth, .finish])))
+    harness.send(.disconnected)
+    harness.send(.connected)
+    harness.receive(.eose(subscriptionID: "rc-s1", hints: nil))
+    #expect(harness.receive(.eose(subscriptionID: "rc-s2", hints: nil)).contains(.streamServed(Self.live, [])))
   }
 
   @Test func fetchesReportNeitherServedNorInterrupted() {

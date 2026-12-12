@@ -133,7 +133,7 @@ public enum PoolEvent: Hashable, Sendable {
   case rejected(SessionKey, RequestID, EventID, EventVerificationResult)
   case caughtUp(SessionKey, RequestID, ChunkEnd)
   /// Every chunk of a stream is open and answered since it was last sent (`RequestCommand.streamServed`).
-  case streamServed(SessionKey, RequestID)
+  case streamServed(SessionKey, RequestID, [EOSEHint])
   /// A chunk of a stream stopped being served (`RequestCommand.streamInterrupted`).
   case streamInterrupted(SessionKey, RequestID, RelayReason?)
   case finished(SessionKey, RequestID, RequestOutcome)
