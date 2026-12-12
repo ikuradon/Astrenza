@@ -68,8 +68,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// The oldest second an author's gaps may reach (set at start, `gapReach` before it, never after `windowStart`).
   public internal(set) var reachStart: Int64 = 0
   /// The coverage the store held when the sync started, and what newer discovery results added: where each author's
-  /// gaps start below the window (`gapLowerBounds`). What this run records is not in it, so the floor changes only at a
-  /// launch and when discovery adds a relay the run has not loaded: a relay dropped and added again does not change it.
+  /// gaps start below the window (`gapLowerBounds`). It changes only then, so this run's coverage (also of a relay
+  /// dropped and added again) never moves an author's floor during the run.
   public internal(set) var storedCoverage: CoverageSnapshot
   /// The relays whose stored coverage `storedCoverage` holds: a relay a newer discovery result drops and adds again is
   /// loaded again with this run's pages in it, which it must not take.

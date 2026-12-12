@@ -97,6 +97,47 @@ struct SyncMachineRelaunchGapTests {
     #expect(Absence.rows(driver).first == row, "\(Absence.rows(driver))")
   }
 
+  /// The coverage this run records does not move the floor during the run. Author 0 has stored coverage on relay A
+  /// with a hole below the window; author 1 has none, and its first resume stops at its page budget. Loading the hole's
+  /// row also pages author 1 there, below the window; then a newer discovery result moves both authors to relay B and
+  /// back, A's coverage loaded again with this run's pages. The one row left still starts at the window's start.
+  @Test func thisRunsCoverageDoesNotMoveTheFloorDuringTheRun() throws {
+    var driver = SyncDriver()
+    let (first, second) = (Fix.authors[0].publicKey, Fix.authors[1].publicKey)
+    driver.relayEvents[Fix.relayA] = Fix.notes(1, count: 200, newest: Fix.now - 10, step: 30)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    let stored = Absence.coverage([
+      .init(0, Fix.relayA, (Fix.now - 6 * 3600)...(Fix.now - 4 * 3600)),
+      .init(0, Fix.relayA, (Fix.now - 2 * 3600)...(Fix.now - 60)),
+    ])
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayA]], coverage: stored)))
+    Absence.answerAll(&driver)
+    let paged = try #require(driver.machine.coverage.covered(second, on: Fix.relayA).first)
+    #expect(paged.lowerBound > driver.machine.windowStart, "author 1's resume stopped at its page budget")
+    let hole = try #require(Absence.rows(driver).first)
+    #expect(hole.upperBound < driver.machine.windowStart)
+    driver.send(.fillGap(hole))
+    Absence.answerAll(&driver)
+    #expect(driver.machine.coverage.covered(second, on: Fix.relayA).first?.lowerBound ?? .max < hole.upperBound)
+    let row = driver.machine.windowStart...(paged.lowerBound - 1)
+    #expect(Absence.rows(driver) == [row])
+
+    var again = CoverageSnapshot(kinds: SyncConfig().kinds)
+    for (index, author) in [first, second].enumerated() {
+      for range in driver.machine.coverage.covered(author, on: Fix.relayA) {
+        again.record(
+          CoverageInterval(
+            relay: Fix.relayA, shape: Absence.shape(index), since: range.lowerBound, until: range.upperBound))
+      }
+    }
+    let empty = CoverageSnapshot(kinds: SyncConfig().kinds)
+    driver.send(.routesChanged(Absence.routes([0: [Fix.relayB], 1: [Fix.relayB]], coverage: empty)))
+    Absence.answerAll(&driver)
+    driver.send(.routesChanged(Absence.routes([0: [Fix.relayA], 1: [Fix.relayA]], coverage: again)))
+    Absence.answerAll(&driver)
+    #expect(Absence.rows(driver) == [row], "\(Absence.rows(driver))")
+  }
+
   /// The time between two stretches covered on route relays is a gap row, wherever each stretch was covered; a relay
   /// that is no route says nothing.
   @Test func aHoleBetweenTwoCoveredStretchesIsARow() {

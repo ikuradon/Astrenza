@@ -59,9 +59,11 @@ extension SyncMachine {
   /// up to when it was sent, the stream returns only its newest page of what the relay stored (its limit), so posts
   /// made while the relay was away beyond that page stay a gap (UX-3).
   ///
-  /// An author's gaps start at its oldest stored coverage (`gapLowerBounds`), not at the window's start, so every hole
-  /// between the stretches the app covered within the reach is a gap row, on every launch: the older part of an
-  /// absence too, which the resume does not page (only its newest pages) and a gap row loads only its own range of.
+  /// An author's gaps start at the window's start, or at its oldest stored coverage when that is below the window
+  /// (`gapLowerBounds`), so every hole between the stretches the app covered within the reach is a gap row, on every
+  /// launch: the older part of an absence too, which the resume does not page (only its newest pages) and a gap row
+  /// loads only its own range of. A row below an author's oldest stored coverage, the part of a first resume cut short
+  /// that the window no longer reaches, does not come back.
   public func homeGaps(unixNow: Int64) -> GapReport {
     var coverage = coverage
     for (relay, state) in relays where state.live != nil && statuses[relay]?.link == .open {
