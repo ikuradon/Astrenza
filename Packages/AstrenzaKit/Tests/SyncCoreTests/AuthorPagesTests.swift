@@ -175,7 +175,7 @@ struct AuthorPagesTests {
     let (fetch, requests) = pages.start(
       author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB])
     _ = pages.finished(requests[0].spec.id, answered: true)
-    let expired = pages.expire(fetch)
+    let expired = pages.expire(fetch, at: .seconds(0))
     #expect(expired.map(\.relay) == [Self.relayB])
     #expect(expired.map(\.id) == [requests[1].spec.id])
     #expect(!pages.isRunning(fetch))
@@ -231,7 +231,7 @@ struct AuthorPagesTests {
       #expect(end == Instant.seconds(5) + AuthorPages.grace)
     }
     // A follow-up round waits for its own first answer.
-    _ = pages.expire(fetch)
+    _ = pages.expire(fetch, at: Instant.seconds(5) + AuthorPages.grace)
     let second = pages.followUp(fetch, relays: [Self.relayC])
     #expect(second.count == 1)
     let secondEnd = pages.waits(fetch, from: .seconds(20))
@@ -289,5 +289,68 @@ struct AuthorPagesTests {
     let result = try #require(ended)
     #expect(result.posts == 1)
     #expect(result.lowerBound == nil)
+  }
+}
+
+// MARK: Requests the grace cut short
+
+extension AuthorPagesTests {
+  /// The grace ends the round and the page for display; the relay it cut short runs on, and the page's final result
+  /// counts what it brought: its claim may lie above the display's, never below what a relay that filled proved.
+  @Test func aRequestTheGraceCutShortRunsOnAndCountsInTheFinalResult() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB])
+    let (onA, onB) = (requests[0].spec.id, requests[1].spec.id)
+    _ = pages.waits(fetch, from: .seconds(100))
+    pages.received(onA, Self.notes(3, newest: 500))
+    _ = pages.finished(onA, answered: true)
+    let answer = pages.answered(onA, at: .seconds(101))
+    let grace = try #require(answer).end
+    let cancelled = pages.expire(fetch, at: grace)
+    #expect(cancelled.isEmpty, "relay B was cancelled at the grace")
+    #expect(!pages.isRunning(fetch) && pages.hasLate(fetch))
+    #expect(pages.lateDeadline(fetch) == Instant.seconds(100) + AuthorPages.deadline)
+
+    let ended = pages.end(fetch)
+    let shown = try #require(ended)
+    #expect(shown.lowerBound == 480 && shown.answered == [Self.relayA] && shown.rest == fetch)
+    let early = pages.endRest(fetch)
+    #expect(early == nil, "the page ended while relay B runs")
+
+    pages.received(onB, Self.notes(3, newest: 900))
+    let round = pages.finished(onB, answered: true)
+    #expect(round == nil, "a late request ended a round")
+    let rest = pages.endRest(fetch)
+    let final = try #require(rest)
+    #expect(final.lowerBound == 880)
+    #expect(final.answered == [Self.relayA, Self.relayB])
+    #expect(final.posts == 6 && final.rest == nil)
+    #expect(pages.fetches.isEmpty)
+  }
+
+  /// A late request still running at its deadline is cancelled; what it brought counts only when it filled the page.
+  @Test func aLateRequestIsCancelledAtItsDeadline() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB])
+    let (onA, onB) = (requests[0].spec.id, requests[1].spec.id)
+    _ = pages.waits(fetch, from: .seconds(100))
+    pages.received(onA, Self.notes(3, newest: 500))
+    _ = pages.finished(onA, answered: true)
+    _ = pages.expire(fetch, at: .seconds(104))
+    _ = pages.end(fetch)
+    pages.received(onB, Self.notes(2, newest: 900))
+    let deadline = Instant.seconds(100) + AuthorPages.deadline
+    let early = pages.expireLate(fetch, at: deadline - .milliseconds(1))
+    #expect(early.isEmpty)
+    let due = pages.expireLate(fetch, at: deadline)
+    #expect(due.map(\.id) == [onB])
+    let round = pages.finished(onB, answered: false)
+    #expect(round == nil)
+    let rest = pages.endRest(fetch)
+    let final = try #require(rest)
+    #expect(final.lowerBound == 480, "two posts of a cut request held the claim")
+    #expect(final.answered == [Self.relayA] && final.posts == 5)
   }
 }

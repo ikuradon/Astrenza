@@ -10,8 +10,10 @@ import SyncCore
 // is written to coverage.
 extension Sync {
   /// Fetches a page of `author`'s posts older than `until` (inclusive; the newest page with its lists when `nil`) and
-  /// returns how it ended once its rounds ended (`AuthorPages`: every request ended, the grace after the first answer
-  /// or the deadline passed). Returns at once after `stop()` and without a network path.
+  /// returns how it ended for display once its rounds ended (`AuthorPages`: every request ended, the grace after the
+  /// first answer or the deadline passed). Requests a grace cut short run on, holding their sessions, until their
+  /// deadline: the result then names the page (`rest`) and `authorPageRest` gives its final result. Returns at once
+  /// after `stop()` and without a network path.
   public func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result {
     guard !stopped else { return AuthorPages.Result() }
     guard pathAvailable else { return AuthorPages.Result(offline: true) }
@@ -42,8 +44,33 @@ extension Sync {
     }
     var result = authorPages.end(fetch) ?? AuthorPages.Result()
     result.offline = !pathAvailable
-    await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
+    if result.rest == nil {
+      await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
+    } else if let deadline = authorPages.lateDeadline(fetch) {
+      timers.schedule(.authorPageRest(fetch), at: deadline)
+    }
     return result
+  }
+
+  /// The final result of a page whose display result named it (`AuthorPages.Result.rest`): what every request of it
+  /// brought once those a grace cut short ended, at their deadline at the latest. `nil` after `stop()` and for a page
+  /// not known (also one asked for twice).
+  public func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? {
+    if let result = authorRests.removeValue(forKey: fetch) { return result }
+    guard !stopped, authorPages.fetches[fetch] != nil, authorRestWaiters[fetch] == nil else { return nil }
+    await withCheckedContinuation { authorRestWaiters[fetch] = $0 }
+    return authorRests.removeValue(forKey: fetch)
+  }
+
+  /// A page's late requests ended: its final result waits for `authorPageRest` (a few are kept: the caller may have
+  /// gone), and its sessions are released.
+  private func endAuthorRest(_ fetch: Int) async {
+    guard let result = authorPages.endRest(fetch) else { return }
+    timers.cancel(.authorPageRest(fetch))
+    authorRests[fetch] = result
+    while authorRests.count > 16, let oldest = authorRests.keys.min() { authorRests[oldest] = nil }
+    authorRestWaiters.removeValue(forKey: fetch)?.resume()
+    await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
   }
 
   /// Opens a session for each relay that has none, with the discovery role (the socket cap, not the relay budget),
@@ -96,39 +123,61 @@ extension Sync {
   }
 
   /// A page's request ended, however it ended.
-  func authorRequestFinished(_ id: RequestID, answered: Bool) {
+  func authorRequestFinished(_ id: RequestID, answered: Bool) async {
+    let page = authorPages.fetch(of: id)
     guard let fetch = authorPages.finished(id, answered: answered) else {
       if answered, let (fetch, end) = authorPages.answered(id, at: now) { timers.schedule(.authorPage(fetch), at: end) }
+      if let page { await endAuthorRest(page) }
       return
     }
     timers.cancel(.authorPage(fetch))
     authorWaiters.removeValue(forKey: fetch)?.resume()
   }
 
-  /// The network path went away: every round running ends now, as at its deadline (a request queued on a socket that
-  /// cannot open would not end otherwise).
+  /// The network path went away: every round running and every late request ends now, as at its deadline (a request
+  /// queued on a socket that cannot open would not end otherwise).
   func endAuthorRoundsOffline() async {
-    for fetch in authorPages.fetches.keys.sorted() where authorPages.isRunning(fetch) {
+    for fetch in authorPages.fetches.keys.sorted() {
       timers.cancel(.authorPage(fetch))
-      await authorPageExpired(fetch)
+      let waiter = authorWaiters.removeValue(forKey: fetch)
+      let ending = authorPages.expire(fetch, at: now) + authorPages.expireLate(fetch, at: nil)
+      for (relay, id) in ending { await pool.cancel(id, on: key(relay)) }
+      waiter?.resume()
+      await endAuthorRest(fetch)
     }
   }
 
-  /// A page's round reached its end (the grace after its first answer, or its deadline): its requests still running
-  /// are cancelled, and the round ends.
+  /// A page's round reached its end (the grace after its first answer, or its deadline): its requests whose deadline
+  /// came are cancelled, the others run on as late requests, and the round ends.
   func authorPageExpired(_ fetch: Int) async {
     let waiter = authorWaiters.removeValue(forKey: fetch)
-    for (relay, id) in authorPages.expire(fetch) { await pool.cancel(id, on: key(relay)) }
+    for (relay, id) in authorPages.expire(fetch, at: now) { await pool.cancel(id, on: key(relay)) }
     waiter?.resume()
+  }
+
+  /// A page's late request reached its deadline: it is cancelled, and the page ends when it was the last.
+  func authorPageRestExpired(_ fetch: Int) async {
+    for (relay, id) in authorPages.expireLate(fetch, at: now) { await pool.cancel(id, on: key(relay)) }
+    if let next = authorPages.lateDeadline(fetch) {
+      timers.schedule(.authorPageRest(fetch), at: next)
+    } else {
+      await endAuthorRest(fetch)
+    }
   }
 
   func wakeAuthorWaiters() {
     let waiters = authorWaiters
-    authorWaiters = [:]
-    for fetch in authorPages.fetches.keys { timers.cancel(.authorPage(fetch)) }
+    let restWaiters = authorRestWaiters
+    (authorWaiters, authorRestWaiters, authorRests) = ([:], [:], [:])
+    for fetch in authorPages.fetches.keys {
+      timers.cancel(.authorPage(fetch))
+      timers.cancel(.authorPageRest(fetch))
+    }
     authorPages = AuthorPages()
     authorSessionUsers = [:]
+    authorPageRelays = [:]
     for fetch in waiters.keys.sorted() { waiters[fetch]?.resume() }
+    for fetch in restWaiters.keys.sorted() { restWaiters[fetch]?.resume() }
   }
 
   /// Whether a page holds the relay's session (discovery leaves it open when it finishes).

@@ -171,34 +171,6 @@ struct ProfileTimelineModelTests {
     #expect(model.pagesFetched == 5)
   }
 
-  /// The newest page that answers after its first try failed lands above the stored posts the list already shows: the
-  /// next tap asks from where that page reached, not from the oldest post shown, so the range between is asked for and
-  /// the end row never claims it.
-  @Test func aNewestPageAfterAFailedOneLeavesNoHoleAboveTheStoredPosts() async throws {
-    backend.timelineStore = RecordingStore([note(100), note(200)])
-    let (session, sync) = try await session()
-    let relay = FakeSync.pageRelay
-    let reached = AuthorPages.Result(lowerBound: 900, asked: [relay], answered: [relay], posts: 50)
-    await sync.setAuthorPages([page(nil, answered: false), ([note(950), note(900)], reached), page(nil)])
-    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
-    let task = await running(model)
-    defer { task.cancel() }
-    let shown = try #require(model.shown)
-    func held() -> [Int64] { model.replies?.materializer.order.map(\.createdAt) ?? [] }
-    shown.tick(now: 1)
-    #expect(end(shown) == .failed("No relay answered"))
-    #expect(held() == [200, 100])
-
-    shown.loadGap(end)
-    await eventually { model.pagesFetched == 2 && !model.fetching && held().count == 4 }
-    #expect(held() == [950, 900, 200, 100])
-    shown.tick(now: 2)
-    #expect(end(shown) == .more, "the end row claimed the range between the newest page and the stored posts")
-    shown.loadGap(end)
-    await eventually { model.pagesFetched == 3 && !model.fetching }
-    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil, 900])
-  }
-
   /// An older page that failed shows nothing more: the posts below the bound stay hidden.
   @Test func aFailedOlderPageKeepsTheBound() async throws {
     backend.timelineStore = RecordingStore([note(50), note(100)] + (4...6).map { note(Int64($0) * 100) })
@@ -247,31 +219,6 @@ struct ProfileTimelineModelTests {
     #expect(named.isEmpty, "the profile read the store for another author's batch: \(named.map(\.filter))")
   }
 
-  /// A repost's note that was not stored comes in a later batch of the home sync: its author's stored kind 0 names the
-  /// card, read with it, since the store never hands a stored kind 0 to the lists again.
-  @Test func aRepostedNoteFromALaterBatchShowsItsAuthorsStoredName() async throws {
-    let bob = TestSigner(label: "profile-model-bob")
-    let target = bob.sign(createdAt: 50, kind: 1, content: "bob's note")
-    let repost = alice.sign(createdAt: 200, kind: 6, tags: [["e", target.id.hex]], content: "")
-    let store = RecordingStore([repost, bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob of the example"}"#)])
-    backend.timelineStore = store
-    let (session, sync) = try await session()
-    await sync.setAuthorPages([page(nil)])
-    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
-    let task = await running(model)
-    defer { task.cancel() }
-    func card() -> HomeRepostedNote? {
-      guard case .repost(_, _, let note) = model.replies?.materializer.post(repost.id)?.body else { return nil }
-      return note
-    }
-    await eventually { model.replies?.materializer.post(repost.id) != nil }
-    #expect(card() == nil, "the note was shown before it was stored")
-    store.add([target])
-    await sync.store([target])
-    await eventually { card() != nil }
-    #expect(card()?.profile?.name == "Bob of the example")
-  }
-
   @Test func thePostsTabLeavesRepliesOutAndBothListsTakeTheBio() async throws {
     let root = note(100)
     let reply = note(200, tags: [["e", root.id.hex, "", "reply"]])
@@ -298,5 +245,93 @@ struct ProfileTimelineModelTests {
     model.shown?.perform(.showTab(.replies))
     #expect(model.tab == .replies)
     #expect(model.shown === model.replies)
+  }
+}
+
+// MARK: Pages that end late or fail first, and reposts
+
+extension ProfileTimelineModelTests {
+  /// A repost's note that was not stored comes in a later batch of the home sync: its author's stored kind 0 names the
+  /// card, read with it, since the store never hands a stored kind 0 to the lists again.
+  @Test func aRepostedNoteFromALaterBatchShowsItsAuthorsStoredName() async throws {
+    let bob = TestSigner(label: "profile-model-bob")
+    let target = bob.sign(createdAt: 50, kind: 1, content: "bob's note")
+    let repost = alice.sign(createdAt: 200, kind: 6, tags: [["e", target.id.hex]], content: "")
+    let store = RecordingStore([repost, bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob of the example"}"#)])
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([page(nil)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    func card() -> HomeRepostedNote? {
+      guard case .repost(_, _, let note) = model.replies?.materializer.post(repost.id)?.body else { return nil }
+      return note
+    }
+    await eventually { model.replies?.materializer.post(repost.id) != nil }
+    #expect(card() == nil, "the note was shown before it was stored")
+    store.add([target])
+    await sync.store([target])
+    await eventually { card() != nil }
+    #expect(card()?.profile?.name == "Bob of the example")
+  }
+
+  /// The newest page that answers after its first try failed lands above the stored posts the list already shows: the
+  /// next tap asks from where that page reached, not from the oldest post shown, so the range between is asked for and
+  /// the end row never claims it.
+  @Test func aNewestPageAfterAFailedOneLeavesNoHoleAboveTheStoredPosts() async throws {
+    backend.timelineStore = RecordingStore([note(100), note(200)])
+    let (session, sync) = try await session()
+    let relay = FakeSync.pageRelay
+    let reached = AuthorPages.Result(lowerBound: 900, asked: [relay], answered: [relay], posts: 50)
+    await sync.setAuthorPages([page(nil, answered: false), ([note(950), note(900)], reached), page(nil)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    let shown = try #require(model.shown)
+    func held() -> [Int64] { model.replies?.materializer.order.map(\.createdAt) ?? [] }
+    shown.tick(now: 1)
+    #expect(end(shown) == .failed("No relay answered"))
+    #expect(held() == [200, 100])
+
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 2 && !model.fetching && held().count == 4 }
+    #expect(held() == [950, 900, 200, 100])
+    shown.tick(now: 2)
+    #expect(end(shown) == .more, "the end row claimed the range between the newest page and the stored posts")
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 3 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, nil, 900])
+  }
+
+  /// A relay the grace cut short answers after the page ended for display: its post reaches the list, and the page's
+  /// final claim (800, above the display's 500) is where the next tap starts, so the range its relay did not send yet
+  /// is asked for; the bound and the rows shown stay.
+  @Test func aRelayThatAnsweredAfterTheGraceMovesWhereTheNextPageStarts() async throws {
+    backend.timelineStore = RecordingStore((5...10).map { note(Int64($0) * 100) })
+    let (session, sync) = try await session()
+    let relay = FakeSync.pageRelay
+    var shownResult = AuthorPages.Result(lowerBound: 500, asked: [relay], answered: [relay], posts: 50)
+    shownResult.rest = 1
+    let final = AuthorPages.Result(lowerBound: 800, asked: [relay], answered: [relay], posts: 100)
+    await sync.setAuthorPages([([], shownResult), page(nil)])
+    await sync.setAuthorPageRests([1: ([note(850)], final)], hold: true)
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    func held() -> [Int64] { model.replies?.materializer.order.map(\.createdAt) ?? [] }
+    #expect(held() == [1000, 900, 800, 700, 600, 500])
+    #expect(model.cursor == 500)
+
+    await sync.finishAuthorPageRests()
+    await eventually { model.cursor == 800 && held().count == 7 }
+    #expect(held() == [1000, 900, 850, 800, 700, 600, 500])
+    #expect(model.bound == .down(to: 500))
+    let shown = try #require(model.shown)
+    shown.tick(now: 1)
+    #expect(end(shown) == .more)
+    shown.loadGap(end)
+    await eventually { model.pagesFetched == 2 && !model.fetching }
+    #expect(await sync.authorPageCalls.map(\.until) == [nil, 800])
   }
 }

@@ -45,6 +45,7 @@ public actor Sync {
     case discovery
     case profileLookup(Int)
     case authorPage(Int)
+    case authorPageRest(Int)
   }
 
   public let account: PublicKey
@@ -94,10 +95,13 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
-  /// A profile's pages of an author's posts (`fetchAuthorPage`), the calls waiting for a round to end, the relays each
+  /// A profile's pages of an author's posts (`fetchAuthorPage`), the calls waiting for a round to end, the calls
+  /// waiting for a page's final result and the final results not asked for yet (`authorPageRest`), the relays each
   /// page holds a session on, and how many pages hold each relay's session.
   var authorPages = AuthorPages()
   var authorWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  var authorRestWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  var authorRests: [Int: AuthorPages.Result] = [:]
   var authorPageRelays: [Int: [RelayURL]] = [:]
   var authorSessionUsers: [RelayURL: Int] = [:]
   var nip05Queue: [PublicKey] = []

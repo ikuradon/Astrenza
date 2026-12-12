@@ -97,6 +97,31 @@ actor FakeSync: AccountSync {
     return page.result
   }
 
+  /// The final results `authorPageRest` gives, by page number (none: `nil`); each one's events reach the stored-events
+  /// subscribers before it returns. A held one waits for `finishAuthorPageRests()`.
+  var authorPageRests: [Int: (events: [Event], result: AuthorPages.Result)] = [:]
+  private(set) var authorPageRestCalls: [Int] = []
+  var holdAuthorPageRests = false
+  private var heldAuthorPageRests: [CheckedContinuation<Void, Never>] = []
+
+  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? {
+    authorPageRestCalls.append(fetch)
+    if holdAuthorPageRests { await withCheckedContinuation { heldAuthorPageRests.append($0) } }
+    guard let rest = authorPageRests.removeValue(forKey: fetch) else { return nil }
+    if !rest.events.isEmpty { store(rest.events) }
+    return rest.result
+  }
+
+  func setAuthorPageRests(_ rests: [Int: (events: [Event], result: AuthorPages.Result)], hold: Bool) {
+    (authorPageRests, holdAuthorPageRests) = (rests, hold)
+  }
+
+  func finishAuthorPageRests() {
+    holdAuthorPageRests = false
+    for waiter in heldAuthorPageRests { waiter.resume() }
+    heldAuthorPageRests = []
+  }
+
   func setAuthorPages(_ pages: [(events: [Event], result: AuthorPages.Result)]) { authorPages = pages }
   func setHoldAuthorPages(_ hold: Bool) { holdAuthorPages = hold }
 

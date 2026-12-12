@@ -765,25 +765,34 @@ row opens a thread.
     once more on them (one follow-up round per page, within the same limits).
   - *Sessions.* A relay with a session already (the home plan's, discovery's) is asked on it. Any other relay gets a
     session with the discovery role, which counts toward the socket cap and not the relay budget (as discovery); it
-    closes when no running page fetch uses it, unless the plan reads the relay or discovery runs. A relay whose
-    session the socket cap refuses is not asked. Requests share a relay's subscription slots with the home sync like
-    any request (one-slot relays included: the deadline below ends a page waiting behind the live stream).
+    closes when no page fetch uses it (a request the grace cut short holds it until it ended), unless the plan reads
+    the relay or discovery runs. A relay whose session the socket cap refuses is not asked. Requests share a relay's
+    subscription slots with the home sync like any request (one-slot relays included: a request waiting behind the
+    live stream is cancelled at its deadline, and does not hold the page: the page ends for display the grace after
+    another relay answered, or at that deadline when none did).
   - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), the pool's EOSE idle timeout per request. A
     round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
-    answered, or at its 10 s deadline when none answered by then; requests still running are cancelled. A page ends
-    at once when the sync stops, and fails at once ("No connection") without a network path: one that goes away ends
-    the rounds running, since a request queued on a socket that cannot open would not end before the deadline.
-    The grace is the choice over showing the stored posts before the page ended: the first page decides how far down
-    the list shows, and a list shown first would have to remove the stored posts below the bound when the page ended,
-    on screen. One relay of an author's three that is down or slow is common, and waiting for it would show an empty
-    profile for 10 s (20 s with the follow-up round). What a relay cut short would have sent comes with a later page;
-    the bound comes from the relays that answered.
+    answered, or at its 10 s deadline when none answered by then, and the page ends for display when its rounds
+    ended. At the deadline the requests still running are cancelled; a request the grace cut short runs on, holding
+    its session, until it ends or its own deadline (10 s after its round began to wait), and is cancelled only then.
+    What it brings is stored and reaches the lists like every stored event: its posts within the bound as late
+    inserts (never moving a shown post), those below it with a later page. The page's final result, once those
+    requests ended, counts them: its claim moves the cursor up (see "What a page claims"), never the bound. A page
+    ends at once when the sync stops, and fails at once ("No connection") without a network path: one that goes away
+    ends the rounds running and the requests running on, since a request queued on a socket that cannot open would
+    not end before the deadline. The grace is the choice over showing the stored posts before the page ended: the
+    first page decides how far down the list shows, and a list shown first would have to remove the stored posts
+    below the bound when the page ended, on screen. One relay of an author's three that is down or slow is common,
+    and waiting for it would show an empty profile for 10 s (20 s with the follow-up round). Known limit: a relay that
+    has not answered by its deadline brings nothing to this page, as without the grace; what it holds comes only with
+    the pages the cursor asks for, from wherever the relays that answered reached.
   - *What a page claims.* How far down the list may show: among the relays that filled the page, the newest of the
     oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's older post, the
     paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored
     posts show only once a page reached them, so the list shows no hole that the store's other posts would hide.
     Where the next page starts (its `until`, the cursor) is kept apart from that bound: the claim of the last page that
-    answered. The bound only falls and rows shown stay, so a newest page that answers only after older stored posts
+    answered, raised by a page's final result that counts the requests the grace cut short (a relay that filled the
+    page proved everything above its oldest post; one that sent fewer than the limit does not hold the cursor down). The bound only falls and rows shown stay, so a newest page that answers only after older stored posts
     showed (its first try failed) lands above them with the cursor above them too: the next pages ask the range
     between, and its posts arrive as late inserts. The end row offers an older page while there is a cursor and shows
     "No older posts found" when no relay filled the last page that answered, or its claim did not get below where it

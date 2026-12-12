@@ -13,6 +13,7 @@ extension Sync {
     case .discovery: await feedDiscovery(.timer)
     case .profileLookup(let lookup): await profileLookupExpired(lookup)
     case .authorPage(let fetch): await authorPageExpired(fetch)
+    case .authorPageRest(let fetch): await authorPageRestExpired(fetch)
     }
   }
 

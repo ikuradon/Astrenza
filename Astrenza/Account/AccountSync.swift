@@ -24,9 +24,12 @@ protocol AccountSync: AnyObject, Sendable {
   /// returns the authors whose profile the store holds once it ended.
   func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
   /// A profile's page of one author's posts (decision 0002, "Profiles"): asks the author's relays for the posts older
-  /// than `until` (the newest page, with the author's lists, when `nil`) and returns how it ended once the store holds
-  /// what they sent.
+  /// than `until` (the newest page, with the author's lists, when `nil`) and returns how it ended for display once the
+  /// store holds what they sent so far. A result that names the page (`rest`) has requests still running.
   func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result
+  /// The final result of a page whose display result named it, once its requests still running ended (at their
+  /// deadline at the latest): what every relay asked brought. `nil` when there is none.
+  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result?
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
@@ -40,6 +43,11 @@ protocol AccountSync: AnyObject, Sendable {
 }
 
 extension Sync: AccountSync {}
+
+extension AccountSync {
+  /// No page of this sync runs on after its display result.
+  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? { nil }
+}
 
 /// Where the accounts live: the current account, one store per account (its settings with it), the NIP-05 lookups,
 /// the syncs, and the lifecycle and network path sources they follow.

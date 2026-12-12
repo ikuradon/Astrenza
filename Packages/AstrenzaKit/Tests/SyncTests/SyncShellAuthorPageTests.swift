@@ -97,7 +97,8 @@ struct SyncShellAuthorPageTests {
     #expect(result.failure == .noAnswer)
   }
 
-  /// One write relay answers and the other never does: the page ends the grace after the answer, not at the deadline.
+  /// One write relay answers and the other never does: the page ends for display the grace after the answer, not at
+  /// the deadline; the other relay's request runs on, holding its session, and is cancelled at its deadline.
   @Test func aPageEndsAGraceAfterItsFirstRelayAnswered() async throws {
     let author = Fix.authors[0]
     let notes = Fix.notes(author, count: 5)
@@ -110,22 +111,77 @@ struct SyncShellAuthorPageTests {
         Fix.relay(Fix.relayB, notes) { $0.neverAnswer = true },
       ])
     await bed.discoverAndStart()
-    let page = Task { await bed.sync.fetchAuthorPage(author.publicKey, until: nil) }
+    let ended = PageEnd()
+    let page = Task {
+      let result = await bed.sync.fetchAuthorPage(author.publicKey, until: nil)
+      await ended.set()
+      return result
+    }
     guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
     await bed.settle()
-    #expect(await bed.sync.authorPages.fetches.count == 1, "the page ended without waiting for relay B")
+    #expect(await !ended.value, "the page ended without waiting for relay B")
     await bed.advance(by: .milliseconds(AuthorPages.grace.milliseconds - 1))
-    #expect(await bed.sync.authorPages.fetches.count == 1, "the page ended before its grace")
+    #expect(await !ended.value, "the page ended before its grace")
     await bed.advance(by: .milliseconds(1))
-    guard await spin(until: { await bed.sync.authorPages.fetches.isEmpty }) else {
-      Issue.record("the page did not end at its grace")
-      return
-    }
+    guard await spin(until: { await ended.value }, "the page did not end at its grace") else { return }
     let result = await page.value
     #expect(result.asked == [Fix.relayA, Fix.relayB])
     #expect(result.answered == [Fix.relayA])
     #expect(result.posts == 5)
     #expect(result.failure == nil)
+    let rest = try #require(result.rest, "relay B's request was cancelled at the grace")
+    #expect(await bed.sync.authorPages.hasLate(rest))
+
+    await bed.advance(by: .milliseconds(AuthorPages.deadline.milliseconds - AuthorPages.grace.milliseconds - 1))
+    #expect(await bed.sync.authorPages.hasLate(rest), "relay B's request was cancelled before its deadline")
+    await bed.advance(by: .milliseconds(1))
+    let final = await bed.sync.authorPageRest(rest)
+    #expect(final?.answered == [Fix.relayA])
+    #expect(await bed.sync.authorPages.fetches.isEmpty)
+  }
+
+  /// A relay that answers after the grace still brings its posts: they reach the store (the lists take them from
+  /// there as late inserts), the page's final result counts them, and its session closes after.
+  @Test func aRelayThatAnswersAfterTheGraceStillBringsItsPosts() async throws {
+    let stranger = Self.stranger
+    let relayE = RelayURL("wss://relay-e.example.com")
+    let list = stranger.sign(
+      createdAt: Fix.now - 4000, kind: 10_002,
+      tags: [["r", Self.relayD.string, "write"], ["r", relayE.string, "write"]],
+      content: "")
+    let older = (0..<3).map { stranger.sign(createdAt: Fix.now - 1000 - Int64($0), kind: 1, content: "older \($0)") }
+    let newer = (0..<4).map { stranger.sign(createdAt: Fix.now - 100 - Int64($0), kind: 1, content: "newer \($0)") }
+    let bed = try SyncWorld.make()
+    bed.network.add(Fix.relay(Self.relayD, older))
+    bed.network.add(Fix.relay(relayE, newer) { $0.neverAnswer = true })
+    await bed.discoverAndStart()
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: list))], from: Fix.own)
+    let ended = PageEnd()
+    let page = Task {
+      let result = await bed.sync.fetchAuthorPage(stranger.publicKey, until: nil)
+      await ended.set()
+      return result
+    }
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.settle()
+    await bed.advance(by: AuthorPages.grace)
+    guard await spin(until: { await ended.value }, "the page did not end at its grace") else { return }
+    let result = await page.value
+    #expect(result.answered == [Self.relayD] && result.posts == 3)
+    let rest = try #require(result.rest, "relay E's request was cancelled at the grace")
+    func stored() throws -> Set<EventID> {
+      Set(try bed.store.events(matching: Filter(authors: [stranger.publicKey], kinds: [1])).map(\.id))
+    }
+    #expect(try stored() == Set(older.map(\.id)))
+
+    await bed.advance(by: .seconds(2))
+    await bed.answerHeld(on: relayE)
+    #expect(try stored() == Set((older + newer).map(\.id)), "relay E's posts did not reach the store")
+    let final = await bed.sync.authorPageRest(rest)
+    #expect(final?.answered == [Self.relayD, relayE])
+    #expect(final?.posts == 7)
+    #expect(await bed.sync.sessions[relayE] == nil, "the late relay's session stayed open")
+    #expect(await bed.sync.authorSessionUsers.isEmpty)
   }
 
   @Test func withoutANetworkPathAPageFailsAtOnce() async throws {

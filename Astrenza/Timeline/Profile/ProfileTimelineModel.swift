@@ -29,6 +29,9 @@ final class ProfileTimelineModel {
   /// came once older stored posts showed (its first try failed), the cursor sits above them and the pages it asks
   /// fill the range between as late inserts.
   @ObservationIgnored private(set) var cursor: Int64?
+  /// The highest claim a page's final result brought while another page was fetched: it still holds when that one
+  /// ends, since that page asked only below where it started.
+  @ObservationIgnored private var raised: Int64?
   /// Batches the store inserted before the first page ended: they show once it did, within its bound.
   @ObservationIgnored private var early: [[Event]] = []
   /// The newest page ended with an answer: until then the end row's tap asks the newest page again, not an older one.
@@ -101,13 +104,14 @@ final class ProfileTimelineModel {
   /// Fetches a page older than `until` (the newest when `nil`), then shows the stored posts it reached.
   private func fetch(until: Int64?) async {
     guard let sync, let feed, !fetching else { return }
-    fetching = true
+    (fetching, raised) = (true, nil)
     defer { fetching = false }
     for list in lists { list.setEnd(.loading) }
     let result = await sync.fetchAuthorPage(author, until: until)
     pagesFetched += 1
     guard !Task.isCancelled, self.feed === feed else { return }
     answered(result, until: until)
+    if let rest = result.rest { Task { [weak self] in await self?.takeRest(rest, from: sync, feed: feed) } }
     let previous = bound
     let next = ProfileBound.after(previous, result)
     do {
@@ -135,7 +139,23 @@ final class ProfileTimelineModel {
   private func answered(_ result: AuthorPages.Result, until: Int64?) {
     guard result.failure == nil else { return }
     if until == nil { newestAnswered = true }
-    cursor = ProfileBound.cursor(after: result, until: until)
+    cursor = [ProfileBound.cursor(after: result, until: until), raised].compactMap(\.self).max()
+  }
+
+  /// The final result of a page whose requests a grace cut short ran on: its claim counts what they brought, and
+  /// raises the cursor, never below what any relay that filled the page proved, so the next page asks from there and
+  /// the range between arrives as late inserts. The bound does not move: rows shown stay. What they brought reached
+  /// the lists as store batches already, within the bound.
+  private func takeRest(_ fetch: Int, from sync: any AccountSync, feed: ProfileFeed) async {
+    guard let final = await sync.authorPageRest(fetch), self.feed === feed, let reached = final.lowerBound else {
+      return
+    }
+    cursor = max(cursor ?? reached, reached)
+    if fetching {
+      raised = max(raised ?? reached, reached)
+    } else {
+      for list in lists { list.setEnd(.more) }
+    }
   }
 
   /// The newest page again when it ended without an answer and discovery then finished (no relay to ask before) or

@@ -111,6 +111,17 @@ final class RelayNetwork: Sendable {
     }
   }
 
+  /// A relay that held its REQs answers them now (`FakeRelay.answerHeld`).
+  func answerHeld(on url: RelayURL) -> [Delivery] {
+    state.withLock { state in
+      guard var fake = state.relays[url] else { return [] }
+      let messages = fake.answerHeld()
+      state.relays[url] = fake
+      guard let socket = state.live.first(where: { $0.value == url })?.key else { return [] }
+      return messages.map { .event(socket, .message($0.encoded())) }
+    }
+  }
+
   /// The relay drops its connection.
   func drop(_ url: RelayURL) -> [Delivery] {
     state.withLock { state in
@@ -211,6 +222,11 @@ struct SyncTestBed {
 
   func drop(_ relay: RelayURL) async {
     await deliver(network.drop(relay))
+    await settle()
+  }
+
+  func answerHeld(on relay: RelayURL) async {
+    await deliver(network.answerHeld(on: relay))
     await settle()
   }
 

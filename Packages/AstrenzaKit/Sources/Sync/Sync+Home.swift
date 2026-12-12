@@ -275,7 +275,7 @@ extension Sync {
     if ProfileLookups.isLookup(id) {
       profileRequestFinished(id)
     } else if AuthorPages.isAuthorPage(id) {
-      authorRequestFinished(id, answered: outcome.allEOSE)
+      await authorRequestFinished(id, answered: outcome.allEOSE)
     } else if id.isDiscovery {
       // Only an answer (EOSE on every filter) says what the relay holds; any other end leaves its authors to the next
       // step (decision 0002, cheap refetch).
