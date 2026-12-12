@@ -112,6 +112,57 @@ struct SyncShellSharedSessionTests {
     #expect(await bed.sync.machine?.relays[Fix.bootA]?.live != nil, "the live stream did not go out again")
   }
 
+  /// What the client sent the relay, in order: a stream REQ (home kinds, no upper end), a discovery fetch's REQ (other
+  /// kinds), and the CLOSE of a discovery fetch.
+  enum Frame: Equatable {
+    case stream
+    case fetch
+    case fetchClosed
+  }
+
+  static func frames(to relay: RelayURL, in bed: SyncTestBed) -> [Frame] {
+    var connections: Set<Int> = []
+    var fetches: Set<String> = []
+    var frames: [Frame] = []
+    for action in bed.transport.actions {
+      switch action {
+      case .open(let connection, let url) where url == relay.string: connections.insert(connection)
+      case .send(let connection, let text) where connections.contains(connection):
+        switch try? ClientMessage(json: Array(text.utf8)) {
+        case .req(_, let filters) where filters.contains { $0.kinds?.contains(1) == true }:
+          if filters.allSatisfy({ $0.until == nil }) { frames.append(.stream) }
+        case .req(let id, _):
+          fetches.insert(id)
+          frames.append(.fetch)
+        case .close(let id) where fetches.contains(id): frames.append(.fetchClosed)
+        default: continue
+        }
+      default: continue
+      }
+    }
+    return frames
+  }
+
+  /// Boot A holds one subscription at a time, and the background discovery fetches there in several steps: once the
+  /// first fetch ran, the stream stays away until the run ends and goes out again once, not between the steps (each
+  /// time a CLOSE and a REQ of the stream, and seconds without it).
+  @Test func aLiveStreamYieldsOnceForTheWholeRun() async throws {
+    let (store, _) = try await Launch.firstRun()
+    let bed = try SyncWorld.make(configure: [Fix.bootA: { $0.maxSubscriptions = 1 }], store: store)
+    await bed.sync.launch()
+    await bed.sync.startHome()
+    await bed.settle()
+    await bed.advance(by: .seconds(60))
+    try #require(await bed.state.discovery.background == nil, "the discovery did not finish")
+    #expect(await bed.sync.machine?.relays[Fix.bootA]?.live != nil, "the live stream did not go out again")
+    let frames = Self.frames(to: Fix.bootA, in: bed)
+    let firstRan = try #require(frames.firstIndex(of: .fetchClosed), "no discovery fetch ran on boot A")
+    let after = frames[firstRan...]
+    try #require(after.filter { $0 == .fetch }.count >= 2, "the run fetched on boot A in one step: \(frames)")
+    #expect(after.filter { $0 == .stream }.count == 1, "the stream went out between the run's steps: \(frames)")
+    #expect(after.last == .stream, "the stream did not go out after the run: \(frames)")
+  }
+
   /// A run cut short (no socket left for its fetches: the home plan holds the cap) is not a finished discovery: a pull to
   /// refresh within 15 minutes runs one again.
   @Test func aRunCutShortDoesNotCountForTheFifteenMinuteRule() async throws {

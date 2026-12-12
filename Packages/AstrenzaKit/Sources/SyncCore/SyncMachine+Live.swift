@@ -97,6 +97,9 @@ extension SyncMachine {
       yieldSlotsToPages(relay, &output)
     } else {
       guard slotWanted.remove(relay) != nil else { return }
+      // The seconds the stream was away for the fetch are paged when it goes out again, with a new follow-up budget:
+      // counted against the resume's, a few fetches would use it up and leave those seconds a gap row for good.
+      if relays[relay]?.liveWanted == true { relays[relay]?.followUps = 0 }
       liveAfterRanges(relay, &output)
     }
   }

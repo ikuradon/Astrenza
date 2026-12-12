@@ -56,6 +56,22 @@ struct SyncMachineSharedSessionTests {
     #expect(driver.machine.relays[Fix.relayA]?.live == live)
   }
 
+  /// A stream that yields to one fetch after another leaves no gap row: the seconds it was away are paged each time
+  /// it goes out again, however many fetches came before.
+  @Test func aStreamThatYieldsToManyFetchesLeavesNoGap() throws {
+    var (driver, _) = try Self.streaming()
+    for round in 1...6 {
+      driver.unix += 5
+      driver.send(.slotWanted(Fix.relayA, true))
+      #expect(driver.machine.relays[Fix.relayA]?.live == nil, "round \(round): the stream kept the slot")
+      driver.unix += 5
+      driver.send(.slotWanted(Fix.relayA, false))
+      #expect(driver.machine.ranges.isEmpty)
+      #expect(driver.machine.relays[Fix.relayA]?.live != nil, "round \(round): the stream did not go out again")
+      #expect(SyncMachineLiveGapTests.rows(driver).isEmpty, "round \(round) left a gap row")
+    }
+  }
+
   /// The relay's session was replaced: the stream goes out again under a new id, and the resume that paged there
   /// pages again from its start on the new session. Nothing reports the relay unreachable.
   @Test func aReplacedSessionPagesItsResumeAgainWithoutAStop() throws {

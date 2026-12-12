@@ -534,7 +534,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   coverage above a resume that paused, stopped or ran out of time with nothing would make the next resume start above
   it, and the resume's range would never be paged again. Then they stay a gap until the next resume, which pages from
   the old coverage. On a one-slot relay each such page makes the stream wait again, so a relay gets at most
-  `liveFollowUps` (3) of them per resume; what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
+  `liveFollowUps` (3) of them per resume, and again after each background discovery run its stream yielded to
+  ("Subscription slots"); what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
   the app shows.
 - **Known limit.** The row that closes the window (`gap-end`) is not one of the sync's gaps and has no tap: older posts
   below a closed window are not loaded in M2b.
@@ -748,9 +749,12 @@ for an account without a usable stored result.
   cut short too). Without this the run would wait for an answer that cannot come and never finish.
 - **Subscription slots.** On a relay of the home plan the live stream can hold every subscription slot (a relay of
   `max_subscriptions` 1), and a discovery fetch sent there would queue behind it for good. While a discovery fetch
-  runs on such a relay, the sync yields the stream's slots as it does for pages (`SyncInput.slotWanted`), and sends
-  the stream again when the fetch ended. A deadline that ends the queued fetch as cut short was rejected: on a
-  one-slot relay every background run would be cut short.
+  runs on such a relay, the sync yields the stream's slots as it does for pages (`SyncInput.slotWanted`). The relay
+  stays yielded until the background run ends, not only while one fetch runs: the run fetches there in steps, and
+  sending the stream back between them would close and send it again for each step. The stream then goes out again
+  with a new follow-up budget for the seconds it was away (`liveFollowUps`): counted against the resume's, a few runs
+  would use it up and leave those seconds a gap row. A deadline that ends the queued fetch as cut short was
+  rejected: on a one-slot relay every background run would be cut short.
 - **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while
   discovery holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no
   discovery fetch runs on it, such a session is closed and opened again with the role the plan gives it, and the sync

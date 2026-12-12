@@ -204,10 +204,14 @@ extension Sync {
   }
 
   /// The home sync's relays a discovery fetch runs on want a subscription slot (`SyncInput.slotWanted`): a live stream
-  /// that holds every slot there yields, as it does for pages, so the fetch is never queued behind it for good. Queued
-  /// after the work running now, like the discovery's own failures.
+  /// that holds every slot there yields, as it does for pages, so the fetch is never queued behind it for good. A relay
+  /// stays wanted until the background run ends: the discovery fetches there in steps, and letting the stream back in
+  /// between them would close and send it again for each step. Queued after the work running now, like the
+  /// discovery's own failures.
   func wantSlots() {
-    let wanted = Set(discoveryFetches.values).filter { machine?.relays[$0] != nil }
+    let fetching = Set(discoveryFetches.values)
+    let kept = discoveryInBackground ? slotsWanted : []
+    let wanted = fetching.union(kept).filter { machine?.relays[$0] != nil }
     for relay in wanted.subtracting(slotsWanted).sorted() { inbox.append(.sync(.slotWanted(relay, true))) }
     for relay in slotsWanted.subtracting(wanted).sorted() { inbox.append(.sync(.slotWanted(relay, false))) }
     slotsWanted = wanted
@@ -234,9 +238,9 @@ extension Sync {
     nip05Queue = []
     waitingDiscovery = []
     discoveryFetches = [:]
-    wantSlots()
     let background = discoveryInBackground
     discoveryInBackground = false
+    wantSlots()
     state.discovery.background = nil
     defer { discoveryCutShort = false }
     if background, discoveryCutShort {
