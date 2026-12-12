@@ -19,6 +19,7 @@ struct ContentScanner {
   private(set) var parts: [ContentPart] = []
   private(set) var isComplete = true
   private var attachments: [[UInt8]: MediaAttachment] = [:]
+  private let hints: ReferenceHints
   private var seenMedia = Set<[UInt8]>()
   private var hasCard = false
   private var tokens = 0
@@ -34,6 +35,7 @@ struct ContentScanner {
     self.limits = limits
     end = Self.parseEnd(of: text, bytes: limits.contentBytes)
     isWholeText = end == text.endIndex
+    hints = ReferenceHints(context)
     for attachment in context.attachments where attachments[Array(attachment.url.utf8)] == nil {
       attachments[Array(attachment.url.utf8)] = attachment
     }
@@ -216,7 +218,9 @@ struct ContentScanner {
       text.utf8.distance(from: index, to: runEnd) <= limits.referenceBytes,
       let decoded = try? NIP19Entity(bech32: String(entity))
     else { return .skip(to: lastColon) }
-    return .token(index..<runEnd, .reference(NostrReference(entity: decoded, isQuoteCard: false)))
+    return .token(
+      index..<runEnd,
+      .reference(NostrReference(entity: decoded, relays: hints.relays(for: decoded), isQuoteCard: false)))
   }
 
   /// `nsec1` in any case: the text is never handed to the decoder.

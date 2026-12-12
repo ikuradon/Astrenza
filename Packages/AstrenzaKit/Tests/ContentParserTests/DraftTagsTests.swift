@@ -35,10 +35,12 @@ private let draft = """
   https://media.example.com/up.png https://media.example.com/plain.jpg https://example.com/page
   """
 
-private func tags(_ text: String = draft) -> [NostrKit.Tag] {
+private let both = DraftTags.ReferenceTags(mentions: true, quotes: true)
+
+private func tags(_ text: String = draft, references: DraftTags.ReferenceTags = both) -> [NostrKit.Tag] {
   guard
     case .tags(let tags) = DraftTags.tags(
-      for: text, emoji: ["blob": blob], media: [upload, unusedUpload].compactMap { $0 })
+      for: text, emoji: ["blob": blob], media: [upload, unusedUpload].compactMap { $0 }, references: references)
   else { return [] }
   return tags
 }
@@ -59,6 +61,14 @@ private func expectedKey(_ kind: ContentPart.Kind) -> [String]? {
   case .url(let link): link.attachment == nil ? nil : ["imeta", "url " + link.url]
   case .text: nil
   }
+}
+
+/// A part with its reference's relay hints left out: a posted tag may add one.
+private func withoutRelays(_ part: ContentPart) -> ContentPart {
+  guard case .reference(let reference) = part.kind else { return part }
+  var part = part
+  part.kind = .reference(NostrReference(entity: reference.entity, relays: [], isQuoteCard: reference.isQuoteCard))
+  return part
 }
 
 struct DraftTagsTests {
@@ -92,7 +102,7 @@ struct DraftTagsTests {
   ])
   func aDraftHoldingAPrivateKeyIsRefused(_ text: String) {
     #expect(
-      DraftTags.tags(for: text, emoji: [:], media: []) == .refused(.containsPrivateKey))
+      DraftTags.tags(for: text, emoji: [:], media: [], references: both) == .refused(.containsPrivateKey))
   }
 
   @Test func somethingShorterThanAKeyIsNoRefusal() {
@@ -111,17 +121,26 @@ struct DraftTagsTests {
     #expect(built.count == expected.count)
   }
 
-  /// The posted event, with these tags, parses into the same parts as the draft did.
-  @Test func thePostedEventParsesLikeTheDraft() {
+  /// The posted event, with or without the reference tags, parses into the same parts as the draft did; a tag only
+  /// adds its relay hint to a reference.
+  @Test(arguments: [both, DraftTags.ReferenceTags(mentions: false, quotes: false)])
+  func thePostedEventParsesLikeTheDraft(_ references: DraftTags.ReferenceTags) {
     let media = [upload, unusedUpload].compactMap { $0 }
     let draftContent = DraftTags.content(of: draft, emoji: ["blob": blob], media: media)
-    let posted = alice.sign(createdAt: 3, kind: 1, tags: tags(), content: draft)
+    let posted = alice.sign(createdAt: 3, kind: 1, tags: tags(references: references), content: draft)
     let postedContent = NoteContent(event: posted)
-    #expect(postedContent.parts == draftContent.parts)
+    #expect(postedContent.parts.map(withoutRelays) == draftContent.parts.map(withoutRelays))
     #expect(postedContent.media == draftContent.media)
     #expect(postedContent.link == draftContent.link)
     #expect(postedContent.quote == draftContent.quote)
-    #expect(DraftTags.tags(for: postedContent) == tags())
+    #expect(DraftTags.tags(for: postedContent, references: references) == tags(references: references))
+  }
+
+  @Test func withoutReferenceTagsOnlyTheOtherTagsAreBuilt() {
+    let built = tags(references: DraftTags.ReferenceTags(mentions: false, quotes: false))
+    #expect(built.map { $0.name ?? "" } == ["t", "t", "emoji", "imeta"])
+    #expect(tags(references: DraftTags.ReferenceTags(mentions: true, quotes: false)).filter { $0.name == "q" }.isEmpty)
+    #expect(tags(references: DraftTags.ReferenceTags(mentions: false, quotes: true)).filter { $0.name == "p" }.isEmpty)
   }
 
   @Test func anUploadTheTextNoLongerHoldsIsNotPostedOrShown() {

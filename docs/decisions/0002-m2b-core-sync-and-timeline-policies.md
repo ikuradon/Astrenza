@@ -756,6 +756,14 @@ never disagree (owner decision 2026-12-12).
     media; the `imeta` MIME type, when it has one, decides video, else the extension. Each media URL gets one box; an
     `imeta` entry whose URL the text does not hold gets a box after the text's (a received event; a draft does not, see
     "Composer").
+- **References come from the content alone (owner decision 2026-12-12).** Some clients write only a `nostr:` URI,
+  without the matching `p` or `q` tag (for example so the person is not notified). Every part comes from the content:
+  a mention (`npub`, `nprofile`) or a referenced note (`note`, `nevent`, `naddr`) is found, later shows as `@name` or a
+  link, and gives the quote card, whether or not a tag names it. Tags only add to a part: a `p` or `q` tag for the same
+  key, event or address adds its relay hint to the reference (after the entity's own hints, each once), and `imeta`
+  and `emoji` tags work as above. A `p` tag whose URI the text does not hold adds nothing inline. A `q` tag whose URI
+  the text does not hold adds nothing inline either, but still gives the quote card (owner decision 2026-12-12, as
+  before the parser). Tests cover content only, tag only and both.
 - **`nostr:` references (NIP-21, NIP-27).** The scheme in any case, then a NIP-19 entity of ASCII letters and digits,
   decoded with `NIP19Entity`: `npub`, `nprofile`, `note`, `nevent` and `naddr`. A doubled scheme (`nostr:nostr:...`,
   a common paste mistake) is one reference covering both schemes, so a later rewrite leaves no stray `nostr:`. No word
@@ -796,14 +804,16 @@ never disagree (owner decision 2026-12-12).
   one after), so the words around it keep one space between them; one written against other text (`見てhttps://...`)
   takes none. Then the ends are trimmed and over-long runs cut (see "Caps").
 - **Composer (`DraftTags`).** The same parse of a draft (the user's emoji set and the uploaded media's `imeta` as its
-  context) gives the tags to send, each once, in this order: `p` for every `npub` and `nprofile` (with the nprofile's
-  first relay as the hint), `q` for every `note`, `nevent` and `naddr` (NIP-18: relay hint, and an nevent's author when
-  it names one), `t` for every hashtag (lowercased), `emoji` for every drawn shortcode, `imeta` for every media URL with
-  upload metadata; within a kind in text order, the first part of a key deciding its tag. An upload whose URL the
-  draft no longer holds is neither posted nor shown in the draft's preview. A draft that holds `nsec1` and 58 bech32
+  context) gives the tags to send, each once, in this order: `p` for every `npub` and `nprofile` (with its first relay
+  hint) and `q` for every `note`, `nevent` and `naddr` (NIP-18: relay hint, and an nevent's author when it names one),
+  only when the caller asks for them; `t` for every hashtag (lowercased), `emoji` for every drawn shortcode, `imeta` for
+  every media URL with upload metadata; within a kind in text order, the first part of a key deciding its tag. Whether
+  the composer adds `p` and `q` tags is a later owner decision (a `p` tag notifies the person; a reference shows without
+  one): the function takes the choice for each with no default, so no caller gets one by accident. An upload whose URL
+  the draft no longer holds is neither posted nor shown in the draft's preview. A draft that holds `nsec1` and 58 bech32
   characters (any case, with or without `nostr:`) gives a refusal instead of tags; it is checked on the characters only,
   never decoded. No signing or posting: the app stays read-only. Tests show the tags and the draft's parts agree one for
-  one, and an event posted with them parses into the same parts as the draft.
+  one, and an event posted with them, or without the reference tags, parses into the same parts as the draft.
 - **Rows that change.** Every other note keeps its row exactly: a differential test compares the rules before the
   parser with it over a corpus of tricky notes and over every note of the seeded home worlds (seeds 1-20), and fails on
   any difference that is not one of these (each listed with its before and after in `HomeTextDifferentialTests`):

@@ -20,6 +20,8 @@ private let naddr =
   (try? NIP19Entity.naddr(
     AddressPointer(coordinate: EventCoordinate(kind: 30_023, pubkey: author.publicKey, identifier: "article"))
   ).bech32()) ?? ""
+private let relay = "wss://relay.example.com"
+private let address = EventCoordinate(kind: 30_023, pubkey: author.publicKey, identifier: "article").description
 /// The NIP-19 example private key, the one the fixture scrub allows.
 let exampleNsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
 private let blob = "https://emoji.example.com/blob.png"
@@ -207,6 +209,44 @@ struct NostrReferenceTests {
     }
     #expect(ContentScanner.isPrivateKeyPrefix("NSEC1abc"))
     #expect(!ContentScanner.isPrivateKeyPrefix(Substring(npub)))
+  }
+
+  /// Some clients write only the URI, without a `p` or `q` tag: the parts come from the content alone.
+  @Test func referencesComeFromTheContentAloneWithoutTags() {
+    let content = NoteContent("a nostr:\(npub) b nostr:\(nprofile) c nostr:\(note) d nostr:\(nevent) e nostr:\(naddr)")
+    let references = content.parts.compactMap { part -> NostrReference? in
+      if case .reference(let reference) = part.kind { reference } else { nil }
+    }
+    #expect(references.count == 5)
+    #expect(content.quote == quoted.id)
+    #expect(references.map(\.relays) == [[], [relay], [], [], []])
+  }
+
+  /// A `p` or `q` tag whose URI the text does not hold adds nothing inline; a `q` tag still gives the quote card
+  /// (owner decision 2026-12-12).
+  @Test func aTagWithoutItsURIAddsNoPart() {
+    let tagged = author.sign(
+      createdAt: 4, kind: 1, tags: [["p", author.publicKey.hex, relay], ["q", other.id.hex, relay], ["q", address]],
+      content: "plain text")
+    let content = NoteContent(event: tagged)
+    #expect(describe(content) == ["text:plain text"])
+    #expect(content.quote == other.id)
+  }
+
+  /// With both the URI and its tag, the reference keeps the entity's hints and adds the tag's, each once.
+  @Test func aTagForAURIInTheTextAddsItsRelayHint() {
+    let hint = "wss://hint.example.com"
+    let tagged = author.sign(
+      createdAt: 5, kind: 1,
+      tags: [
+        ["p", author.publicKey.hex, hint], ["p", author.publicKey.hex, relay], ["p", author.publicKey.hex],
+        ["q", quoted.id.hex, hint], ["q", other.id.hex, ""], ["q", address, hint],
+      ],
+      content: "nostr:\(npub) nostr:\(nprofile) nostr:\(note) nostr:\(nevent) nostr:\(naddr)")
+    let relays = NoteContent(event: tagged).parts.compactMap { part -> [String]? in
+      if case .reference(let reference) = part.kind { reference.relays } else { nil }
+    }
+    #expect(relays == [[hint, relay], [relay, hint], [hint], [], [hint]])
   }
 
   @Test func aShortcodeRightAfterAFailedSchemeStillDraws() {

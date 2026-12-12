@@ -8,6 +8,21 @@ public enum DraftTags {
     case refused(Refusal)
   }
 
+  /// Which references also get a tag. A mention or quote is found from the content alone whether or not it has one, so
+  /// a `p` tag only notifies the person and a `q` tag only marks the note as quoted. Whether the composer adds them is
+  /// a later owner decision: every caller says so, and neither has a default.
+  public struct ReferenceTags: Hashable, Sendable {
+    /// `p` for every `npub` and `nprofile`.
+    public var mentions: Bool
+    /// `q` for every `note`, `nevent` and `naddr`.
+    public var quotes: Bool
+
+    public init(mentions: Bool, quotes: Bool) {
+      self.mentions = mentions
+      self.quotes = quotes
+    }
+  }
+
   public enum Refusal: Hashable, Sendable {
     /// The draft holds what looks like a private key (`nsec1` and 58 bech32 characters, with or without `nostr:`).
     case containsPrivateKey
@@ -25,21 +40,23 @@ public enum DraftTags {
 
   /// The draft's tags, or a refusal when it holds a private key.
   public static func tags(
-    for draft: String, emoji: [String: String], media: [MediaAttachment], limits: ContentLimits = .standard
+    for draft: String, emoji: [String: String], media: [MediaAttachment], references: ReferenceTags,
+    limits: ContentLimits = .standard
   ) -> Outcome {
     if containsPrivateKey(draft) { return .refused(.containsPrivateKey) }
-    return .tags(tags(for: content(of: draft, emoji: emoji, media: media, limits: limits)))
+    return .tags(tags(for: content(of: draft, emoji: emoji, media: media, limits: limits), references: references))
   }
 
-  /// The tags of a parsed draft, each once, in this order: `p` for every `npub` and `nprofile` (with the nprofile's
-  /// first relay as the hint), `q` for every `note`, `nevent` and `naddr` (NIP-18: relay hint, and the author of an
-  /// nevent that names one), `t` for every hashtag (lowercased, NIP-24), `emoji` for every drawn shortcode (NIP-30),
+  /// The tags of a parsed draft, each once, in this order: when `references` asks for them, `p` for every `npub` and
+  /// `nprofile` (with its first relay hint) and `q` for every `note`, `nevent` and `naddr` (NIP-18: relay hint, and the
+  /// author of an nevent that names one); `t` for every hashtag (lowercased, NIP-24), `emoji` for every drawn shortcode (NIP-30),
   /// `imeta` for every media URL with uploaded metadata (NIP-92). Within a kind, in the order of the text; the first
   /// part of a key decides its tag.
-  public static func tags(for content: NoteContent) -> [Tag] {
+  public static func tags(for content: NoteContent, references: ReferenceTags) -> [Tag] {
     var lists = Array(repeating: TagList(), count: Group.allCases.count)
     for part in content.parts {
       guard let entry = entry(for: part.kind) else { continue }
+      if entry.group == .mention && !references.mentions || entry.group == .quote && !references.quotes { continue }
       lists[entry.group.rawValue].add(entry.key, entry.tag)
     }
     return lists.flatMap(\.tags)
@@ -61,7 +78,7 @@ public enum DraftTags {
   private static func entry(for kind: ContentPart.Kind) -> Entry? {
     switch kind {
     case .reference(let reference):
-      referenceEntry(reference.entity)
+      referenceEntry(reference)
     case .hashtag(let hashtag):
       Entry(group: .hashtag, key: hashtag.tagValue, tag: ["t", hashtag.tagValue])
     case .emoji(let shortcode, let url):
@@ -75,26 +92,22 @@ public enum DraftTags {
     }
   }
 
-  private static func referenceEntry(_ entity: NIP19Entity) -> Entry {
-    switch entity {
+  /// The reference's first relay hint goes into its tag.
+  private static func referenceEntry(_ reference: NostrReference) -> Entry {
+    let hint = reference.relays.prefix(1)
+    switch reference.entity {
     case .npub(let key):
-      return Entry(group: .mention, key: key.hex, tag: ["p", key.hex])
+      return Entry(group: .mention, key: key.hex, tag: Tag(["p", key.hex] + hint))
     case .nprofile(let pointer):
-      return Entry(
-        group: .mention, key: pointer.pubkey.hex, tag: Tag(["p", pointer.pubkey.hex] + pointer.relays.prefix(1)))
+      return Entry(group: .mention, key: pointer.pubkey.hex, tag: Tag(["p", pointer.pubkey.hex] + hint))
     case .note(let id):
-      return Entry(group: .quote, key: id.hex, tag: ["q", id.hex])
+      return Entry(group: .quote, key: id.hex, tag: Tag(["q", id.hex] + hint))
     case .nevent(let pointer):
-      var fields = ["q", pointer.id.hex]
-      if let author = pointer.author {
-        fields += [pointer.relays.first ?? "", author.hex]
-      } else if let relay = pointer.relays.first {
-        fields.append(relay)
-      }
-      return Entry(group: .quote, key: pointer.id.hex, tag: Tag(fields))
+      let author = pointer.author.map { [hint.first ?? "", $0.hex] } ?? Array(hint)
+      return Entry(group: .quote, key: pointer.id.hex, tag: Tag(["q", pointer.id.hex] + author))
     case .naddr(let pointer):
       let address = pointer.coordinate.description
-      return Entry(group: .quote, key: address, tag: Tag(["q", address] + pointer.relays.prefix(1)))
+      return Entry(group: .quote, key: address, tag: Tag(["q", address] + hint))
     }
   }
 

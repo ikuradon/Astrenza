@@ -40,32 +40,75 @@ public struct ContentLimits: Hashable, Sendable {
   public static let standard = ContentLimits()
 }
 
-/// What the event says that classifying its content needs.
+/// What the event says that classifying its content needs. Every part comes from the content alone: tags only add to
+/// what a part says (an `imeta` entry, a relay hint, an emoji picture), and a tag whose URI the text does not hold
+/// adds no part.
 public struct ContentContext: Sendable {
   /// NIP-92 `imeta` entries; the first one for a URL (compared by bytes) wins.
   public var attachments: [MediaAttachment]
   /// NIP-30 custom emoji: shortcode to picture URL.
   public var emoji: [String: String]
-  /// NIP-18 `q` tags; the first quoted event becomes the quote card.
+  /// NIP-18 `q` tags: a reference to the same event or address gets the relay hint, and the first quoted event becomes
+  /// the quote card, also when the text does not name it (owner decision 2026-12-12). A `q` tag adds no part.
   public var quotes: [QuoteReference]
+  /// `p` tags, with their relay hint: a reference to the same key gets the hint. A `p` tag adds no part.
+  public var mentions: [ProfilePointer]
   /// An attachment whose URL the text does not hold still gets a media box (a received event). A draft sets it off:
   /// an upload removed from the text is not posted.
   public var boxesAttachmentsWithoutURL: Bool
 
   public init(
     attachments: [MediaAttachment] = [], emoji: [String: String] = [:], quotes: [QuoteReference] = [],
-    boxesAttachmentsWithoutURL: Bool = true
+    mentions: [ProfilePointer] = [], boxesAttachmentsWithoutURL: Bool = true
   ) {
     self.attachments = attachments
     self.emoji = emoji
     self.quotes = quotes
+    self.mentions = mentions
     self.boxesAttachmentsWithoutURL = boxesAttachmentsWithoutURL
   }
 
   public init(event: Event) {
     self.init(
       attachments: event.mediaAttachments, emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
-      quotes: event.quotes)
+      quotes: event.quotes, mentions: event.tags.compactMap(Self.mention))
+  }
+
+  /// `["p", <pubkey>, <relay>]`; nil for any other tag or an unreadable key.
+  static func mention(_ tag: Tag) -> ProfilePointer? {
+    guard tag.name == "p", let key = tag.value.flatMap(PublicKey.init(hex:)) else { return nil }
+    return ProfilePointer(pubkey: key, relays: tag[2].map { $0.isEmpty ? [] : [$0] } ?? [])
+  }
+}
+
+/// The relay hints the event's `p` and `q` tags give, by key, event and address, read once per parse.
+struct ReferenceHints {
+  private var profiles: [PublicKey: [String]] = [:]
+  private var events: [EventID: [String]] = [:]
+  private var addresses: [EventCoordinate: [String]] = [:]
+
+  init(_ context: ContentContext) {
+    for mention in context.mentions { profiles[mention.pubkey, default: []] += mention.relays }
+    for quote in context.quotes {
+      switch quote {
+      case .event(let id, let relay, _): events[id, default: []] += relay.map { [$0] } ?? []
+      case .address(let coordinate, let relay): addresses[coordinate, default: []] += relay.map { [$0] } ?? []
+      }
+    }
+  }
+
+  /// The entity's own hints, then the tags' hints for the same key, event or address, each once (compared by bytes).
+  func relays(for entity: NIP19Entity) -> [String] {
+    let (own, tagged): ([String], [String]) =
+      switch entity {
+      case .npub(let key): ([], profiles[key] ?? [])
+      case .nprofile(let pointer): (pointer.relays, profiles[pointer.pubkey] ?? [])
+      case .note(let id): ([], events[id] ?? [])
+      case .nevent(let pointer): (pointer.relays, events[pointer.id] ?? [])
+      case .naddr(let pointer): (pointer.relays, addresses[pointer.coordinate] ?? [])
+      }
+    var seen = Set<[UInt8]>()
+    return (own + tagged).filter { seen.insert(Array($0.utf8)).inserted }
   }
 }
 
@@ -94,6 +137,8 @@ public struct WebLink: Hashable, Sendable {
 /// A NIP-21 `nostr:` URI in the content.
 public struct NostrReference: Hashable, Sendable {
   public let entity: NIP19Entity
+  /// The entity's relay hints, then those the event's `p` or `q` tag for it adds.
+  public let relays: [String]
   /// The note or nevent that became the quote card.
   public let isQuoteCard: Bool
 }
@@ -149,7 +194,8 @@ public struct NoteContent: Hashable, Sendable {
     if let quote, let index = parts.firstIndex(where: { Self.quotable($0.kind) == quote }),
       case .reference(let reference) = parts[index].kind
     {
-      parts[index].kind = .reference(NostrReference(entity: reference.entity, isQuoteCard: true))
+      parts[index].kind = .reference(
+        NostrReference(entity: reference.entity, relays: reference.relays, isQuoteCard: true))
     }
     self.text = text
     self.parts = parts
