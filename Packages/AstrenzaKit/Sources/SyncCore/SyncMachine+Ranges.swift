@@ -273,45 +273,69 @@ extension SyncMachine {
         ? CoverageInterval(relay: interval.relay, shape: interval.shape, since: newest + 1, until: interval.until) : nil
       output.append(.report(.coverageCut(interval, kept: kept, unstored: range.unstored)))
     }
-    if let kept { output.append(.recordCompleted(kept)) }
+    if let kept {
+      // A part of the range's authors (`fetchedTops`): its shape was never sent, so the store learns it here.
+      if kept.shape != range.pager.filter.shape { output.append(.recordFilterShape(kept.relay, kept.shape)) }
+      output.append(.recordCompleted(kept))
+    }
     return kept
   }
 
   /// A range that stopped with part of it fetched (out of pages, out of time, or at a second too busy to page): the top
-  /// it fetched is recorded, and the rest below is a gap (S2, UX-3); true when that top reaches the range's upper end.
+  /// each author's pieces fetched is recorded, and the rest below is a gap (S2, UX-3); true when every author of the
+  /// range was recorded up to its upper end.
   private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) -> Bool {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
     if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
-    let kept = Self.fetchedTop(of: range).flatMap { record($0, of: range, &output) }
-    let reachedTop = (kept?.until ?? range.since - 1) >= range.until
+    let kept = Self.fetchedTops(of: range).compactMap { record($0, of: range, &output) }
+    let recorded = Set(kept.filter { $0.until >= range.until }.flatMap { $0.shape.authors ?? [] })
+    let reachedTop = !recorded.isEmpty && Set(range.pager.filter.authors ?? []).isSubset(of: recorded)
     guard range.purpose == .resume else { return reachedTop }
-    let lower = kept?.since ?? range.until + 1
+    let lower = reachedTop ? kept.map(\.since).max() ?? range.until + 1 : range.until + 1
     output.append(
       .report(.resumed(range.relay, lower > range.since ? .gap(range.since...(lower - 1)) : .complete)))
     return reachedTop
   }
 
-  /// The top of the range every piece fetched, down to the newest of the pieces' oldest events (that second may be cut)
-  /// and above any saturated second. A finished piece fetched all of it. Nil when a piece has not answered a page with
-  /// EOSE yet (nothing is known about its part of the range), or when a piece's relay hinted `auth` (NIP-67).
-  static func fetchedTop(of range: SyncRange) -> CoverageInterval? {
-    var lower = range.since
-    for piece in range.pager.pieces {
-      // An `auth` hint: what the relay sent an unauthenticated reader may be filtered, so nothing is complete.
-      if piece.authHinted { return nil }
-      var bound: Int64
+  /// The top of the range each author's pieces fetched (decision 0002, "Coverage per author"). A piece fetched down to
+  /// its oldest event (that second may be cut) and above any saturated second; a finished piece fetched all of it. An
+  /// author is covered down to the highest bound among the pieces that name it, and not at all while one of them has
+  /// not answered a page with EOSE (nothing is known about its part of the range). The authors go in groups by that
+  /// bound, each under a shape naming only them: a piece that lost its answer costs its own authors, not the relay's.
+  /// Nothing when a piece's relay hinted `auth` (NIP-67).
+  static func fetchedTops(of range: SyncRange) -> [CoverageInterval] {
+    let pieces = range.pager.pieces
+    // An `auth` hint: what the relay sent an unauthenticated reader may be filtered, so nothing is complete.
+    guard !pieces.isEmpty, !pieces.contains(where: \.authHinted) else { return [] }
+    let authors = range.pager.filter.authors ?? []
+    var lower: [PublicKey: Int64] = [:]
+    var unanswered: Set<PublicKey> = []
+    for piece in pieces {
+      var bound: Int64?
       if piece.status == .done {
         bound = range.since
       } else if let oldest = piece.oldest {
         bound = oldest + 1
-      } else {
-        return nil
       }
-      if let saturated = piece.saturatedSeconds.max() { bound = max(bound, saturated + 1) }
-      lower = max(lower, bound)
+      if let fetched = bound, let saturated = piece.saturatedSeconds.max() { bound = max(fetched, saturated + 1) }
+      for author in piece.filter.authors ?? authors {
+        if let bound {
+          lower[author] = max(lower[author] ?? range.since, bound)
+        } else {
+          unanswered.insert(author)
+        }
+      }
     }
-    guard lower <= range.until, !range.pager.pieces.isEmpty else { return nil }
-    return CoverageInterval(relay: range.relay, shape: range.pager.filter.shape, since: lower, until: range.until)
+    var groups: [Int64: [PublicKey]] = [:]
+    for author in authors where !unanswered.contains(author) {
+      guard let since = lower[author], since <= range.until else { continue }
+      groups[since, default: []].append(author)
+    }
+    return groups.keys.sorted().map { since in
+      CoverageInterval(
+        relay: range.relay, shape: Filter(authors: groups[since] ?? [], kinds: range.pager.filter.kinds).shape,
+        since: since, until: range.until)
+    }
   }
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
