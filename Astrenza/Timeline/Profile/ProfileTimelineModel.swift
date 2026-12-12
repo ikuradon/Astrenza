@@ -25,9 +25,10 @@ final class ProfileTimelineModel {
   /// How far down the lists may show the author's stored posts: `nil` before the first page ended.
   @ObservationIgnored private(set) var bound: ProfileBound?
   /// Where the next older page starts (its `until`), apart from the bound: the claim of the last page that answered,
-  /// `nil` when its relays had nothing older. The bound only falls and rows shown stay, so after a newest page that
-  /// came once older stored posts showed (its first try failed), the cursor sits above them and the pages it asks
-  /// fill the range between as late inserts.
+  /// else, when no relay filled it, how far its relays reached (one may cap its answers without saying so); `nil` when
+  /// its relays had nothing older. The bound only falls and rows shown stay, so after a newest page that came once
+  /// older stored posts showed (its first try failed), or a page no relay filled that shows every stored post, the
+  /// cursor sits above them and the pages it asks fill the range between as late inserts.
   @ObservationIgnored private(set) var cursor: Int64?
   /// The highest claim a page's final result brought while another page was fetched: it still holds when that one
   /// ends, since that page asked only below where it started.
@@ -267,11 +268,17 @@ enum ProfileBound: Hashable, Sendable {
   }
 
   /// The next older page's `until` after a page that answered (asked older than `until`; the newest when `nil`): the
-  /// page's claim, `nil` when no relay filled it or the claim did not get below `until` (nothing older to ask for).
+  /// page's claim, else how far its relays reached (`reach`); `nil` when it did not get below `until` (nothing older to
+  /// ask for).
   static func cursor(after result: AuthorPages.Result, until: Int64?) -> Int64? {
-    guard let reached = result.lowerBound else { return nil }
+    guard let reached = reach(of: result) else { return nil }
     return until.map { reached < $0 } ?? true ? reached : nil
   }
+
+  /// Where a page leaves the next one to start: its claim, else how far its relays reached. A relay that sent fewer
+  /// events than it asked claims nothing, but may have cut its answer short: the next page starts above its oldest
+  /// post, not below the stored posts the list shows.
+  static func reach(of result: AuthorPages.Result) -> Int64? { result.lowerBound ?? result.reached }
 
   /// The end row after a page: its failure, else whether there is an older page to ask (`more`: a cursor).
   static func end(_ result: AuthorPages.Result, more: Bool) -> ProfileEnd {

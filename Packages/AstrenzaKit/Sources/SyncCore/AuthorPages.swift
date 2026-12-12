@@ -8,7 +8,8 @@ import RelayCore
 /// the store like any event, and nothing here is written to coverage.
 ///
 /// - A page asks each relay for the author's notes, deletions and reposts older than `until` (inclusive; the newest
-///   page has none), `limit` of them; the newest page also asks for the author's kind 0, 3 and 10002.
+///   page has none), `limit` of them, or the relay's `max_limit` when that is lower (the pool would lower it so); the
+///   newest page also asks for the author's kind 0, 3 and 10002.
 /// - Its relays: the write relays of the author's stored kind 10002, else of the stored kind 3 relay map, else the
 ///   relays the home plan reads the author from, else the account's own read relays; never an index relay; at most
 ///   `relayLimit` (fewer in mobile data mode), relays with an open session first. A round ends when every request of it
@@ -18,8 +19,10 @@ import RelayCore
 /// - A page ends for display when its rounds ended (`end`). Requests a grace cut short keep running to their own
 ///   deadline (`deadline` after their round began to wait), and are cancelled only then: what they bring is stored and
 ///   reaches the lists as late inserts, and the page's final result (`endRest`) counts them.
-/// - What it claims (`Result.lowerBound`): among the requests that filled the page, the newest of the oldest event each
-///   sent, so a relay that sent fewer is never skipped by another relay's older post; no bound when none filled it.
+/// - What it claims (`Result.lowerBound`): among the requests that filled the limit they asked, the newest of the oldest
+///   event each sent, so a relay that sent fewer is never skipped by another relay's older post; no bound when none
+///   filled it. How far the relays reached (`Result.reached`) counts every request that sent something older than
+///   `until`: a relay may cut its answer below the limit without saying so.
 public struct AuthorPages: Hashable, Sendable {
   public static let requestPrefix = "author-"
   public static let deadline: Interval = .seconds(10)
@@ -51,6 +54,10 @@ public struct AuthorPages: Hashable, Sendable {
   public struct Result: Hashable, Sendable {
     /// The profile list may show the author's stored posts down to this time (inclusive); `nil`: no bound.
     public var lowerBound: Int64?
+    /// Among the requests that sent events older than `until` (any for the newest page), filled or not, the newest of
+    /// the oldest each sent; `nil` when none did. Fewer events than the limit prove nothing (a relay can cap its
+    /// answers without saying so), so this claims nothing: the next page may start there when no request filled it.
+    public var reached: Int64?
     /// Relays asked, in the order they were asked, and those that answered every filter with EOSE.
     public var asked: [RelayURL] = []
     public var answered: [RelayURL] = []
@@ -64,9 +71,11 @@ public struct AuthorPages: Hashable, Sendable {
     public var rest: Int?
 
     public init(
-      lowerBound: Int64? = nil, asked: [RelayURL] = [], answered: [RelayURL] = [], posts: Int = 0, offline: Bool = false
+      lowerBound: Int64? = nil, reached: Int64? = nil, asked: [RelayURL] = [], answered: [RelayURL] = [],
+      posts: Int = 0, offline: Bool = false
     ) {
       self.lowerBound = lowerBound
+      self.reached = reached
       self.asked = asked
       self.answered = answered
       self.posts = posts
@@ -106,6 +115,8 @@ public struct AuthorPages: Hashable, Sendable {
     let relay: RelayURL
     let fetch: Int
     let round: Int
+    /// The limit it asked: the page's, or the relay's lower `max_limit`. A relay that sent this many filled the page.
+    let limit: Int
     /// When it is cancelled at the latest: `deadline` after its round began to wait.
     var deadline: Instant?
     /// The distinct events counted: a relay that sends one event again (the pool reports every copy) fills no page.
@@ -152,26 +163,31 @@ public struct AuthorPages: Hashable, Sendable {
   // MARK: Rounds
 
   /// Starts a page of `author` older than `until` (the newest page when `nil`) on `relays`: its number and one fetch
-  /// per relay. A page with no relay is not kept; its number ends at once with `Failure.noRelay`.
+  /// per relay. `maxLimits`: the `max_limit` each relay's session plans with (the pool lowers a larger `limit` to it).
+  /// A page with no relay is not kept; its number ends at once with `Failure.noRelay`.
   public mutating func start(
-    author: PublicKey, until: Int64?, limit: Int, relays: [RelayURL]
+    author: PublicKey, until: Int64?, limit: Int, relays: [RelayURL], maxLimits: [RelayURL: Int] = [:]
   ) -> (fetch: Int, requests: [(relay: RelayURL, spec: RequestSpec)]) {
     nextFetch += 1
     let number = nextFetch
     guard !relays.isEmpty else { return (number, []) }
     fetches[number] = Fetch(author: author, until: until, limit: max(1, limit))
-    return (number, round(number, on: relays))
+    return (number, round(number, on: relays, maxLimits: maxLimits))
   }
 
   /// A follow-up round of a running page on relays not asked yet (the shell passes the relays the newest page's kind
   /// 10002 named, within the relay limit): one fetch per new relay. None when the page is unknown or a round runs.
-  public mutating func followUp(_ fetch: Int, relays: [RelayURL]) -> [(relay: RelayURL, spec: RequestSpec)] {
+  public mutating func followUp(
+    _ fetch: Int, relays: [RelayURL], maxLimits: [RelayURL: Int] = [:]
+  ) -> [(relay: RelayURL, spec: RequestSpec)] {
     guard let page = fetches[fetch], page.running.isEmpty else { return [] }
     let new = RouteDiscovery.unique(relays.filter { !page.asked.contains($0) && !BootstrapRelays.isIndex($0) })
-    return new.isEmpty ? [] : round(fetch, on: new)
+    return new.isEmpty ? [] : round(fetch, on: new, maxLimits: maxLimits)
   }
 
-  private mutating func round(_ fetch: Int, on relays: [RelayURL]) -> [(relay: RelayURL, spec: RequestSpec)] {
+  private mutating func round(
+    _ fetch: Int, on relays: [RelayURL], maxLimits: [RelayURL: Int]
+  ) -> [(relay: RelayURL, spec: RequestSpec)] {
     guard var page = fetches[fetch] else { return [] }
     page.rounds += 1
     (page.waitingSince, page.firstAnswer) = (nil, nil)
@@ -179,9 +195,10 @@ public struct AuthorPages: Hashable, Sendable {
     for relay in relays {
       nextRequest += 1
       let id = RequestID("\(Self.requestPrefix)\(nextRequest)")
-      var filters = [Filter(authors: [page.author], kinds: Self.postKinds, until: page.until, limit: page.limit)]
+      let limit = min(page.limit, maxLimits[relay].map { max(1, $0) } ?? page.limit)
+      var filters = [Filter(authors: [page.author], kinds: Self.postKinds, until: page.until, limit: limit)]
       if page.isNewest { filters.append(Filter(authors: [page.author], kinds: Self.listKinds, limit: 3)) }
-      requests[id] = Request(relay: relay, fetch: fetch, round: page.rounds)
+      requests[id] = Request(relay: relay, fetch: fetch, round: page.rounds, limit: limit)
       page.running.insert(id)
       page.requests.append(id)
       page.asked.append(relay)
@@ -312,9 +329,9 @@ public struct AuthorPages: Hashable, Sendable {
       guard let request = requests[id] else { continue }
       if request.answered { result.answered.append(request.relay) }
       result.posts += request.posts
-      if request.seen.count >= page.limit, let oldest = request.oldest {
-        result.lowerBound = max(result.lowerBound ?? oldest, oldest)
-      }
+      guard let oldest = request.oldest else { continue }
+      if request.seen.count >= request.limit { result.lowerBound = max(result.lowerBound ?? oldest, oldest) }
+      if oldest < page.until ?? .max { result.reached = max(result.reached ?? oldest, oldest) }
     }
     return result
   }

@@ -18,35 +18,35 @@ struct ProfileTimelineModelTests {
   let header = ProfileListState.headerRowID
   let end = HomeTimelineSource.gapRowID
 
-  private func note(_ second: Int64, tags: [NostrKit.Tag] = []) -> Event {
+  func note(_ second: Int64, tags: [NostrKit.Tag] = []) -> Event {
     alice.sign(createdAt: second, kind: 1, tags: tags, content: "note \(second)")
   }
 
-  private func session() async throws -> (AccountSession, FakeSync) {
+  func session() async throws -> (AccountSession, FakeSync) {
     let session = try AccountSession(account: FixtureData.account, backend: backend)
     await session.start()
     let sync = try #require(backend.lastSync)
     return (session, sync)
   }
 
-  private func page(_ bound: Int64?, answered: Bool = true) -> (events: [Event], result: AuthorPages.Result) {
+  func page(_ bound: Int64?, answered: Bool = true) -> (events: [Event], result: AuthorPages.Result) {
     let relay = FakeSync.pageRelay
     return ([], AuthorPages.Result(lowerBound: bound, asked: [relay], answered: answered ? [relay] : []))
   }
 
   /// Runs the model until both lists exist and the first page has ended.
-  private func running(_ model: ProfileTimelineModel) async -> Task<Void, Never> {
+  func running(_ model: ProfileTimelineModel) async -> Task<Void, Never> {
     let task = Task { await model.run() }
     await eventually { model.bound != nil && !model.fetching }
     return task
   }
 
-  private func shownPosts(_ source: HomeTimelineSource?) -> [Int64] {
+  func shownPosts(_ source: HomeTimelineSource?) -> [Int64] {
     source?.tick(now: 1)
     return (source?.rowIDs ?? []).compactMap { source?.post($0)?.createdAt }
   }
 
-  private func end(_ source: HomeTimelineSource?) -> ProfileEnd? {
+  func end(_ source: HomeTimelineSource?) -> ProfileEnd? {
     guard case .profileEnd(let end) = source?.row(end)?.content else { return nil }
     return end
   }

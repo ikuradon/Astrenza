@@ -281,6 +281,63 @@ struct SyncShellAuthorPageTests {
   }
 }
 
+// MARK: Relays that cap their answers
+
+extension SyncShellAuthorPageTests {
+  /// Pages a stranger whose only write relay is relay D (it holds 60 posts) as the profile does: each page starts where
+  /// the last one claimed, else where its relays reached (`ProfileBound.cursor`), until a page brings nothing older.
+  private func pagesOfAStrangerOnRelayD(
+    _ bed: SyncTestBed, _ stranger: TestSigner
+  ) async throws -> [AuthorPages.Result]? {
+    let list = stranger.sign(
+      createdAt: Fix.now - 4000, kind: 10_002, tags: [["r", Self.relayD.string, "write"]], content: "")
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: list))], from: Fix.own)
+    var results: [AuthorPages.Result] = []
+    var until: Int64?
+    repeat {
+      guard let result = await page(bed, of: stranger, until: until) else { return nil }
+      results.append(result)
+      until = result.lowerBound ?? result.reached
+    } while until != nil && results.count < 10
+    return results
+  }
+
+  /// Relay D advertises a `max_limit` of 20: a page asks it 20 posts, and 20 fill the page, so each page claims how
+  /// far it reached and the next starts there, down to the last of the 60 posts.
+  @Test func aRelaysLowerMaxLimitFillsThePageAndPagingReachesEveryPost() async throws {
+    let stranger = TestSigner(label: "shell-capped-stranger")
+    let notes = Fix.notes(stranger, count: 60)
+    let bed = try SyncWorld.make()
+    bed.network.add(Fix.relay(Self.relayD, notes) { $0.maxLimit = 20 })
+    bed.fetcher.set(RelayInformationDocument(maxLimit: 20), for: Self.relayD)
+    await bed.discoverAndStart()
+    // The relay's NIP-11 document is known before the first page: the pool reads it when a session opens.
+    #expect(await bed.sync.ensureSession(Self.relayD, role: .discovery))
+    await bed.settle()
+    let results = try #require(try await pagesOfAStrangerOnRelayD(bed, stranger))
+    #expect(results.map(\.lowerBound) == [notes[19], notes[38], notes[57]].map(\.createdAt) + [nil, nil])
+    #expect(results.map(\.reached) == [notes[19], notes[38], notes[57], notes[59]].map(\.createdAt) + [nil])
+    #expect(results.allSatisfy { $0.failure == nil })
+    let stored = try bed.store.events(matching: Filter(authors: [stranger.publicKey], kinds: [1]))
+    #expect(Set(stored.map(\.id)) == Set(notes.map(\.id)))
+  }
+
+  /// Relay D sends at most 20 posts whatever the limit and does not say so: no page is filled, so none claims a
+  /// bound, but each next page starts where the relay reached, and paging reaches every post.
+  @Test func aRelayThatCapsItsAnswersSilentlyIsPagedFromWhereItReached() async throws {
+    let stranger = TestSigner(label: "shell-silent-stranger")
+    let notes = Fix.notes(stranger, count: 60)
+    let bed = try SyncWorld.make()
+    bed.network.add(Fix.relay(Self.relayD, notes) { $0.silentCap = 20 })
+    await bed.discoverAndStart()
+    let results = try #require(try await pagesOfAStrangerOnRelayD(bed, stranger))
+    #expect(results.allSatisfy { $0.lowerBound == nil }, "a page claimed a bound from fewer posts than it asked")
+    #expect(results.map(\.reached) == [notes[19], notes[38], notes[57], notes[59]].map(\.createdAt) + [nil])
+    let stored = try bed.store.events(matching: Filter(authors: [stranger.publicKey], kinds: [1]))
+    #expect(Set(stored.map(\.id)) == Set(notes.map(\.id)))
+  }
+}
+
 private actor PageEnd {
   private(set) var value = false
   func set() { value = true }

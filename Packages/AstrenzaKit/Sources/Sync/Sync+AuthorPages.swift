@@ -28,7 +28,7 @@ extension Sync {
     let opened = await openAuthorSessions(relays)
     let (fetch, requests) = authorPages.start(
       author: author, until: until, limit: mobileData ? AuthorPages.mobileDataPageLimit : AuthorPages.pageLimit,
-      relays: opened)
+      relays: opened, maxLimits: await maxLimits(opened))
     authorPageRelays[fetch] = opened
     await runAuthorRound(fetch, requests)
     if until == nil, !stopped, pathAvailable, let page = authorPages.fetches[fetch] {
@@ -39,7 +39,7 @@ extension Sync {
         let new = writeAfter.filter { !page.asked.contains($0) }.prefix(limit)
         let opened = await openAuthorSessions(Array(new))
         authorPageRelays[fetch, default: []] += opened
-        await runAuthorRound(fetch, authorPages.followUp(fetch, relays: opened))
+        await runAuthorRound(fetch, authorPages.followUp(fetch, relays: opened, maxLimits: await maxLimits(opened)))
       }
     }
     var result = authorPages.end(fetch) ?? AuthorPages.Result()
@@ -83,6 +83,14 @@ extension Sync {
       opened.append(relay)
     }
     return opened
+  }
+
+  /// The `max_limit` each relay's session plans with now. One the relay's NIP-11 document brings after this lowers the
+  /// request's limit in the pool: its full answer then counts as fewer events than the limit, which claims nothing.
+  private func maxLimits(_ relays: [RelayURL]) async -> [RelayURL: Int] {
+    var limits: [RelayURL: Int] = [:]
+    for relay in relays { limits[relay] = await pool.limits(key(relay))?.maxLimit }
+    return limits
   }
 
   /// Submits a round's requests and waits until it ended.

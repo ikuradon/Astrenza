@@ -781,7 +781,9 @@ row opens a thread.
     and the page goes on at once instead of waiting for its deadline. A swap's new role for a relay waits for the
     pages on it ("Roles after a swap"): closing the session would end their requests there as unanswered on a relay
     that is fine.
-  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), the pool's EOSE idle timeout per request. A
+  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), or the relay's `max_limit` when its session
+    plans with a lower one (the pool would lower the request's limit to it, so the page asks that many and a full
+    answer of that many fills it), the pool's EOSE idle timeout per request. A
     round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
     answered, or at its 10 s deadline when none answered by then, and the page ends for display when its rounds
     ended. At the deadline the requests still running are cancelled; a request the grace cut short runs on, holding
@@ -797,19 +799,26 @@ row opens a thread.
     and waiting for it would show an empty profile for 10 s (20 s with the follow-up round). Known limit: a relay that
     has not answered by its deadline brings nothing to this page, as without the grace; what it holds comes only with
     the pages the cursor asks for, from wherever the relays that answered reached.
-  - *What a page claims.* How far down the list may show: among the relays that filled the page, the newest of the
-    oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's older post, the
-    paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored
-    posts show only once a page reached them, so the list shows no hole that the store's other posts would hide.
-    Where the next page starts (its `until`, the cursor) is kept apart from that bound: the claim of the last page that
-    answered, raised by a page's final result that counts the requests the grace cut short (a relay that filled the
-    page proved everything above its oldest post; one that sent fewer than the limit does not hold the cursor down).
-    The bound only falls and rows shown stay, so a newest page that answers only after older stored posts showed (its
-    first try failed) lands above them with the cursor above them too: the next pages ask the range between, and its
-    posts arrive as late inserts. The end row offers an older page while there is a cursor and shows
-    "No older posts found" when no relay filled the last page that answered, or its claim did not get below where it
-    asked. A page that failed (no relay to ask, none answered, no connection) shows its reason and keeps the bound and
-    the cursor it had: it proved nothing, so it must not show the holes the bound hides.
+  - *What a page claims.* How far down the list may show: among the relays that filled the limit they were asked, the
+    newest of the oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's
+    older post, the paging rule); when no relay filled it, no bound, and the list shows what the store holds below.
+    Fewer posts than the limit prove nothing (the completeness rule above): a relay may cap its answers below the limit
+    without saying so. Where the next page starts (its `until`, the cursor) is kept apart from that bound: the claim of
+    the last page that answered, or, when no relay filled it, how far its relays reached (the newest of the oldest post
+    each sent older than where the page asked; it moves the cursor, never the bound), raised by a page's final result
+    that counts the requests the grace cut short (a relay that filled the page proved everything above its oldest post;
+    one that sent fewer than the limit does not hold the cursor below a claim). The bound only falls and rows shown
+    stay, so a newest page that answers only after older stored posts showed (its first try failed), and a page no relay
+    filled, which shows every stored post, leave the cursor above stored posts the list shows: the next pages ask the
+    range between, and its posts arrive as late inserts; a tap never asks below the oldest post shown while there is a
+    cursor. So the list holds no hole for good that the store's other posts would hide, but until that tap, a relay's
+    posts in the range between can be missing between the rows shown. Known limit: a relay that caps its answers
+    silently while another relay fills the page is paged on from that claim, below where it reached: the posts it alone
+    holds in between are not asked for. The end row offers an older page while there is a cursor and shows "No older
+    posts found" when the last page that answered brought nothing older than where it asked (a filled page whose claim
+    did not get below it included); its tap then asks below the oldest post shown. A page that failed (no relay to ask,
+    none answered, no connection) shows its reason and keeps the bound and the cursor it had: it proved nothing, so it
+    must not show the holes the bound hides.
   - *When.* The first page when the profile opens (the list shows the header and the end row's loading state until
     it ended, then the stored posts down to its bound, read off the main actor), later pages only on the end row's tap.
     Until a newest page was answered, the tap asks the newest page again (it alone brings newer posts and the

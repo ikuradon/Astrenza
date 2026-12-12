@@ -354,3 +354,42 @@ extension AuthorPagesTests {
     #expect(final.answered == [Self.relayA] && final.posts == 5)
   }
 }
+
+// MARK: Relays that send fewer than the page's limit
+
+extension AuthorPagesTests {
+  /// A relay whose session plans with a `max_limit` below the page's limit is asked that many (the pool would lower the
+  /// limit so), and a full answer of that many fills the page; another relay is asked the page's limit.
+  @Test func aRelaysLowerMaxLimitIsAskedAndAFullAnswerOfItFillsThePage() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: nil, limit: 5, relays: [Self.relayA, Self.relayB],
+      maxLimits: [Self.relayA: 2, Self.relayB: 10])
+    #expect(requests.map { $0.spec.filters[0].limit } == [2, 5])
+    pages.received(requests[0].spec.id, Self.notes(2, newest: 1_000))
+    pages.received(requests[1].spec.id, Self.notes(3, newest: 1_000))
+    _ = pages.finished(requests[0].spec.id, answered: true)
+    _ = pages.finished(requests[1].spec.id, answered: true)
+    let ended = pages.end(fetch)
+    let result = try #require(ended)
+    #expect(result.lowerBound == 990, "relay A sent the two it was asked for")
+    #expect(result.reached == 990)
+  }
+
+  /// No relay filled the page: it claims nothing, and how far its relays reached is the newest of the oldest post each
+  /// sent older than the page's `until` (a relay may cap its answers without saying so). One that sent nothing older
+  /// does not count.
+  @Test func aPageNoRelayFilledReachesTheNewestOldestPostOlderThanItsUntil() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: 900, limit: 5, relays: [Self.relayA, Self.relayB, Self.relayC])
+    pages.received(requests[0].spec.id, Self.notes(3, newest: 900, step: 100))
+    pages.received(requests[1].spec.id, Self.notes(2, newest: 880))
+    pages.received(requests[2].spec.id, Self.notes(1, newest: 900))
+    for request in requests { _ = pages.finished(request.spec.id, answered: true) }
+    let ended = pages.end(fetch)
+    let result = try #require(ended)
+    #expect(result.lowerBound == nil)
+    #expect(result.reached == 870, "relay B reached 870, relay A 700; relay C sent only the post at the page's until")
+  }
+}
