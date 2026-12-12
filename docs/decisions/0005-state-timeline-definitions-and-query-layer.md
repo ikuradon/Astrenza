@@ -325,9 +325,8 @@ are identical before and after data arrives. In particular:
 
 ## How today's code maps
 
-Read on `main` together with the profile screen and the launch snapshot changes, which are not on `main` yet: this
-record merges after them, and the items that name `AuthorPages`, `isProfile`, the `discovery` blob, the "Profiles"
-entry or the launch snapshot entry of 0002 refer to that code.
+Read on `main`, which includes the profile screen (`AuthorPages`, `isProfile`, the "Profiles" entry of 0002) and the
+launch snapshot (the `discovery` blob and its entry of 0002).
 
 **Already fits:**
 
