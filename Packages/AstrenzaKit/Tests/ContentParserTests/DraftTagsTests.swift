@@ -163,6 +163,21 @@ struct DraftTagsTests {
     #expect(tags(references: DraftTags.ReferenceTags(mentions: false, quotes: true)).filter { $0.name == "p" }.isEmpty)
   }
 
+  /// The tags follow the display caps: an emoji past the first 50 drawn or the first 20 shortcodes gets no tag.
+  @Test func anEmojiPastTheDisplayCapsGetsNoTag() {
+    let emoji = Dictionary(uniqueKeysWithValues: (0..<21).map { ("e\($0)", blob) }).merging(["b": blob]) { $1 }
+    func emojiTags(_ text: String) -> [String] {
+      guard
+        case .tags(let tags) = DraftTags.tags(
+          for: text, emoji: emoji, media: [], references: DraftTags.ReferenceTags(mentions: false, quotes: false))
+      else { return [] }
+      return tags.filter { $0.name == "emoji" }.compactMap { $0.value }
+    }
+    #expect(emojiTags(String(repeating: ":e0:", count: 50) + ":b:") == ["e0"])
+    #expect(emojiTags(String(repeating: ":e0:", count: 49) + ":b:") == ["e0", "b"])
+    #expect(emojiTags((0..<21).map { ":e\($0):" }.joined()) == (0..<20).map { "e\($0)" })
+  }
+
   @Test func anUploadTheTextNoLongerHoldsIsNotPostedOrShown() {
     let content = DraftTags.content(of: "no url", emoji: [:], media: [upload].compactMap { $0 })
     #expect(content.media.isEmpty)

@@ -827,6 +827,7 @@ never disagree (owner decision 2026-12-12).
   | `nostr:` reference, its schemes included | 2,048 bytes | Text. |
   | Hashtag, `#` included | 256 bytes | Text. |
   | Custom emoji | 50 drawn, 20 different | Text (as before). |
+  | Comparing listed `imeta` URLs, and looking past a match | 16,384 bytes per parse | The run rule alone, so a listed URL it does not give whole (raw Unicode, `\|`, a trailing `!`, such a host) stays in the row's text beside its box, which its entry still gives. Each URL start compares the listed URLs longest first until one matches, so the budget lasts for fewer pictures the more of them share a long start: of 40 such pictures named like `https://media.example.com/写真1000.jpg`, the 30th and later stay in the text; with a 64-character path segment, the 18th and later. |
   | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian character (CJK, kana, half-width katakana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
   | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`); the one-line name line truncates far earlier. |
   | Relay hints the `p` and `q` tags add | 3 per key, event or address, each once (compared by bytes) | Left out; the entity's own hints are bounded by the reference cap. Indexed once per parse, so thousands of repeated tags stay linear. |
@@ -851,9 +852,10 @@ never disagree (owner decision 2026-12-12).
   that turns a parse into tags without the check is internal. No signing or posting: the app stays read-only. Tests show
   the tags and the draft's parts agree one for one, and an event posted with them, or without the reference tags, parses
   into the same parts as the draft. The tags follow the display caps (`ContentLimits.standard`): past 16,384 bytes or
-  500 parts a draft's later hashtags, references, emoji and media get no tag, and past 20 different shortcodes an emoji
-  gets none, so other clients would show it as text. The composer must parse a draft with posting limits that cover all
-  it may post, or refuse a draft past them; there is no composer yet.
+  500 parts a draft's later hashtags, references, emoji and media get no tag, and an emoji past the first 50 drawn or
+  the first 20 different shortcodes gets none (50 `:a:` and then `:b:` give no `emoji` tag for `b`), so other clients
+  would show it as text. The composer must parse a draft with posting limits that cover all it may post, or refuse a
+  draft past them; there is no composer yet.
 - **Rows that change.** Every other note keeps its row exactly: a differential test compares the rules before the
   parser (a reference implementation that splits the content into words) with it over a corpus of tricky notes, over
   3,000 fixed-seed notes mixed from the corpus's fragments, and over every note of the seeded home worlds (seeds 1-20),
@@ -893,9 +895,10 @@ never disagree (owner decision 2026-12-12).
   - `via:nostr:note1...` with an emoji named `nostr` draws no emoji (before: it drew `:nostr:`); the quote card stays;
   - past the caps (before: no caps but the emoji's): after the first 16,384 bytes, a media URL stays text with no box, a
     link gives no link card, a `nostr:note` no quote card and a `:shortcode:` no emoji; past the 500th part, media URLs
-    and shortcodes stay text; a URL over 2,048 bytes is text (no link card, and no box for a media URL); a `nostr:`
-    reference over 2,048 bytes gives no quote card; an unbroken run over 4,096 bytes is cut; a name over 256 bytes is
-    cut.
+    and shortcodes stay text; past the comparison budget, a listed `imeta` URL the run rule does not give whole stays in
+    the row's text beside its box (before: it left the text; see "Caps" for when); a URL over 2,048 bytes is text (no
+    link card, and no box for a media URL); a `nostr:` reference over 2,048 bytes gives no quote card; an unbroken run
+    over 4,096 bytes is cut; a name over 256 bytes is cut.
 
 ### Launch from the stored discovery snapshot (M2b-L)
 

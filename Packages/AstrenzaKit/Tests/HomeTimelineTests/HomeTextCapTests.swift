@@ -48,6 +48,20 @@ struct HomeTextCapTests {
     #expect(RowFields(parsed: event).text == String(repeating: "x", count: 4_096) + "…")
   }
 
+  /// Each URL start compares the listed `imeta` URLs, longest first, up to the one written there, so the comparison
+  /// budget runs out after a number of pictures set by how many share how long a start.
+  @Test(arguments: [("", 29), (String(repeating: "p", count: 64), 17)])
+  func listedURLsPastTheComparisonBudgetStayInTheTextBesideTheirBoxes(_ segment: String, _ outOfText: Int) {
+    let urls = (0..<40).map { "https://media.example.com/\(segment)写真\(1_000 + $0).jpg" }
+    let event = note(urls.joined(separator: " "), tags: urls.map { ["imeta", "url \($0)"] })
+    let before = RowFields(reference: event)
+    #expect(before.media.map(\.url) == urls)
+    #expect(before.text.isEmpty)
+    let after = RowFields(parsed: event)
+    #expect(after.media.map(\.url) == urls)
+    #expect(after.text == urls.dropFirst(outOfText).joined(separator: " "))
+  }
+
   @Test func aDisplayNamePastItsCapIsCut() {
     let name = String(repeating: "n", count: 300)
     #expect(HomeProfile(name: name, picture: nil).name == String(repeating: "n", count: 256))
