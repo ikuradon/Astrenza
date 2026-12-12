@@ -54,6 +54,10 @@ Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenario
 - [0003](docs/decisions/0003-crypto-dependencies.md): swift-secp256k1 and swift-crypto for `NostrCrypto`, pins,
   version policy, event id serialization.
 - [0004](docs/decisions/0004-grdb.md): GRDB for `Store`, version policy, schema changes after release.
+- [0005](docs/decisions/0005-state-timeline-definitions-and-query-layer.md): state lives only in the store and in
+  per-screen windows; a timeline is a definition (source, predicate, order, live or bounded) read by one materializer;
+  mutes are negated predicates at read time; restore is an anchor plus a window read; the requirements for the
+  local-first query layer.
 
 A new dependency or a new use of UIKit gets a record in `docs/decisions/`. A change to a decided rule updates its
 document in the same pull request.
