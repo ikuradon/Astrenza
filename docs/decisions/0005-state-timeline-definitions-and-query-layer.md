@@ -1,9 +1,10 @@
 # 0005: Two places for state, timelines as definitions, and the local-first query layer
 
-Status: proposed, pending owner. The owner agreed the principles in sections 1 to 9 in principle; this record states
-them against the code and lists what conflicts with them.
-Date: 2026-12-12. Applies to the local-first query layer and to every timeline built after Home. Changes, once
-accepted, plan sections 4.5, 5.2, 5.3 and 6 and decision 0002, as listed under "Changes to other documents".
+Status: accepted (owner decisions 2026-12-12: the principles of sections 1 to 9, and the nine questions under
+"Owner decisions", each with the recommended answer).
+Date: 2026-12-12. Applies to the local-first query layer and to every timeline built after Home. Changes plan
+sections 4.5, 5.2, 5.3 and 6 here, and decision 0002 with the code that follows it, as listed under "Changes to other
+documents".
 
 ## Owner requirement (verbatim)
 
@@ -43,14 +44,14 @@ will hold:
 | Settings | `account_settings` (named JSON blobs; `sync` today) |
 | Relay limits learned from refusals (disposable: losing them only means learning again) | `learned_limit` |
 | When a replaceable kind of an author was last checked on a relay (disposable, like `learned_limit`) | a new table, added with the query layer (a schema change) |
-| Mutes | kind 10000 events in `event` (NIP-51); local-only items: open question 1 |
+| Mutes | kind 10000 events in `event` (NIP-51); local-only items: owner decision 1 |
 | An author's relays found through their NIP-05 address (route source `nip05`), which no stored event holds | not stored on `main` (the discovery result in memory); see "How today's code maps", 3 |
 | Events the user signed and has not yet sent (plan 5.4, with signing) | stored as pending events |
 | AUTH answers remembered per relay and account (R13, with signing) | the account's settings |
 
 Outside the per-account store, by necessity: secrets (private keys, signer secrets) live in the Keychain, because the
 store is not encrypted and is not the place for credentials; app-wide state (the account registry and, later, the one
-tab order for the whole app) has no per-account store to live in (open question 3).
+tab order for the whole app) has no per-account store to live in (owner decision 3).
 
 **(b) Per-screen windows.** A window is everything one screen shows and remembers while it lives: the rows built from
 the store by a timeline definition (section 3), their measured heights, and the screen's own state: changes waiting
@@ -81,7 +82,7 @@ derivation too: it is rebuilt by decrypting the stored event again.
 They can be dropped at any time and only change what a reserved box draws (or, for NIP-11, a hint the relay limits
 also learn from refusals); they never decide which posts a timeline holds or which relays are read. A network fact
 that does decide something (an author's NIP-05 relays, which feed routes) is written to the store. Whether this
-category is acceptable is open question 2.
+category is accepted (owner decision 2).
 
 **Why this prevents the projection failure.** Nothing besides the store records which posts a timeline holds or in
 which order. A deletion, a late event, a follow change or a mute is written once, to the store, and the next
@@ -123,8 +124,9 @@ details, meets the requirements below, and records its rules in decision 0002:
   outbox routes); ids from the relay hints of `e` and `q` tags and `nevent`, the relays the store saw the referencing
   event on, the author's write relays, the account's read relays, then the bootstrap relays (R10, links without
   hints). Every hint comes from an untrusted event: it passes the relay URL and public-host rules and is never an
-  index relay. In "own relays" mode (R8, R9) the query layer follows the mode as the owner decides (open question 9),
-  and in mobile data mode it keeps the mode's smaller budget.
+  index relay. In "own relays" mode (R8, R9) the query layer follows the mode too: it reads only the account's read
+  relays, and what is not there stays "not found" (owner decision 9). In mobile data mode it keeps the mode's smaller
+  budget.
   Replaceable kinds (kind 0, 3, 10002, 10000) are refreshed when their last check on that relay is older than a
   freshness rule, never in mobile data mode. A lookup of one replaceable event returns fewer events than its limit,
   so it never completes a coverage range; its check time is a record of its own (section 1), not coverage.
@@ -209,11 +211,11 @@ The names are illustrative; the shape is the decision.
   the budget runs out before the window is full, the window ends with a row that reads further in the store.
 - **Gaps.** Home keeps decision 0002's gap rows: per author, from coverage, anywhere in the list, with stored posts
   below them. A row once shown is never removed because coverage turned out shorter. How a bounded list (a profile, a
-  hashtag) shows its stored posts before its first page has answered is open question 7; the recommendation is the
-  local-first form: the stored matches show at once, and a range that a later page proves missing gets a gap row in
-  the list at that point, placed like any late insert (R11). A thread shows what the store holds of it at once; its
-  parents and replies arrive as inserts under decision 0002's thread rule, with no coverage gap rows. The scan-budget
-  row and the gap row are different rows with the same fixed height. A `localOnly` window has no coverage gaps.
+  hashtag) shows its stored posts before its first page has answered is owner decision 7, the local-first form: the
+  stored matches show at once, and a range that a later page proves missing gets a gap row in the list at that point,
+  placed like any late insert (R11). A thread shows what the store holds of it at once; its parents and replies arrive
+  as inserts under decision 0002's thread rule, with no coverage gap rows. The scan-budget row and the gap row are
+  different rows with the same fixed height. A `localOnly` window has no coverage gaps.
 - **References resolve when a window is built.** `follows(of:)` reads the stored kind 3, and `threadOf(focused)` and
   `rootOf(focused)` read the stored focused post's NIP-10 tags (the focused post is fetched by id first when it is
   not stored), when the window is built; `.thread(focused:)` orders the parent chain above the focused post and its
@@ -244,13 +246,14 @@ The names are illustrative; the shape is the decision.
 (`authorIn`, `textContains` for words, `hashtag`, `regex`, `language`, `spamScore`, `thread`). Every window build
 applies `.and([definition.predicate, .not(mutes)])`, and the same mute predicate is evaluated for each event a row draws
 inside it (a repost target, a quote, a parent): a muted one keeps its reserved box and draws "muted" at the same size.
-For a repost, the predicates read the stored target, not the kind 6 event's content. In lists that show what the user
-asked for by name (a muted author's profile, a thread with muted replies), hiding the posts may not be what the user
-wants; how they show there is open question 8. A mute never rewrites or deletes stored events, so unmuting needs no
-refetch, and a mute verdict is never stored. A mute change does not rebuild a shown window: the rows it affects dim at
-once at the same size (window state) and collapse on the next pull to refresh or relaunch, as plan section 4.5 decides.
-A timed mute that expires changes nothing on screen until then either. Whether a mute or a follows change should also
-apply when a screen is left is open question 5.
+For a repost, the predicates read the stored target, not the kind 6 event's content. In a thread and on a muted author's
+profile, which the user opened by name, muted posts show as fixed-height collapsed rows ("muted", tap to show; a
+declared, user-started height change); everywhere else they are left out (owner decision 8). A mute never rewrites or
+deletes stored events, so unmuting needs no refetch, and a mute verdict is never stored. A mute change does not rebuild
+a shown window: the rows it affects dim at once at the same size (window state) and collapse on the next pull to refresh
+or relaunch, as plan section 4.5 decides. A timed mute that expires changes nothing on screen until then either. A mute,
+an expired timed mute and a kind 3 change seen in another window apply only at a pull to refresh or a relaunch, never on
+leaving a screen (owner decision 5).
 
 **Unread counts keep decision 0002's single count.** The unread badge and the "N new" pill count the posts newer
 than the read marker that the window shows or holds, so the pill never exceeds the badge; deleted posts are not
@@ -359,10 +362,10 @@ entry or the launch snapshot entry of 0002 refer to that code.
    from the stored lists and keep only the NIP-05 results in the snapshot. To keep the cut-short rule, the snapshot also
    keeps the time of the last complete discovery and the authors whose lists it reached. An author with a stored relay
    list uses it; an author with none stored and outside that set counts as not yet known (bootstrap route until a
-   complete run reaches it), never as having no list. Open question 6. Home's follows then come from the stored kind 3
+   complete run reaches it), never as having no list. Owner decision 6. Home's follows then come from the stored kind 3
    (item 1).
 4. **NIP-05 badge verdicts and link previews live in memory only** (`ResolverMemory`) and are lost on relaunch. They
-   only draw, so they stay network caches (open question 2).
+   only draw, so they stay network caches (owner decision 2).
 5. **Quotes and repost targets are read from the store only;** nothing fetches an event by id. They become by-id
    queries with relay hints.
 6. **Restore reads down to the saved post with a cap.** `HomeStoreReads.firstPage(_:authors:through:)` reads the posts
@@ -372,13 +375,18 @@ entry or the launch snapshot entry of 0002 refer to that code.
    on the oldest post shown, newer than the saved one: the reader lands at the bottom of the newest 500. Section 6's
    window read replaces it; the pull request that changes it adds a test that fails on today's read.
 7. **The account registry is outside the store.** The current and confirmed accounts are in `UserDefaults`
-   (`LiveAccountBackend.swift`). Open question 3.
+   (`LiveAccountBackend.swift`). Owner decision 3.
 
-## Changes to other documents (made in this pull request once the owner accepts)
+## Changes to other documents
+
+The plan and the list of decisions in `AGENTS.md` change in this pull request. Decision 0002 and the pitfalls in
+`AGENTS.md` record how the code works, so each item below for them changes in the pull request that changes that code
+(the query layer, the restore window, the launch snapshot follow-up).
 
 - Plan section 4.5 (the "Mute evaluation" row) and section 6: the mute predicate is applied when a window is built
   and to what a row draws; a verdict computed at ingest (for notifications) is never stored; a timed mute's expiry
-  waits, like a new mute's collapse, for the next pull to refresh or relaunch.
+  waits, like a new mute's collapse, for the next pull to refresh or relaunch; local-only mute items are an account
+  settings entry; muted posts in a thread and on a muted author's profile are collapsed rows (owner decisions 1, 8).
 - Plan section 5.2: "one long-lived live subscription per timeline" becomes: Home (and later the mentions and
   notifications feeds) keeps a live subscription; a bounded definition is filled by query pages, and newer events
   reach it through the store's announcements.
@@ -389,59 +397,61 @@ entry or the launch snapshot entry of 0002 refer to that code.
   - "Sync, coverage and gaps": the shared coverage recorder and the retention rule of section 2;
   - "Home kinds": the fetch companions;
   - "Resolvers": kind 0 lookups for rows stay on open sessions, but by-id reads of quotes and repost targets go
-    through the query layer, which may open sessions within the socket cap (open question 4);
+    through the query layer, which may open sessions within the socket cap (owner decision 4);
   - "Profiles": the profile's pages move onto the query layer and write coverage (the profile entry says nothing is
     written to coverage);
   - the launch snapshot entry: routes computed from the stored lists, the snapshot keeping the NIP-05 routes, the last
-    complete discovery's time and the authors it reached (open question 6);
+    complete discovery's time and the authors it reached (owner decision 6);
   - "Gap load": the store-read row of section 6 keeps the post below it, unlike a sync gap row;
   - "Outbox, relays and modes" (R10): the index relays may also answer the bounded follow-list lookups of another
-    user's home (section 2), and "own relays" mode as the owner decides (open question 9);
+    user's home (section 2), and "own relays" mode also limits the query layer (owner decision 9);
   - the query layer pull request records its own rules there (section 2).
 - `AGENTS.md`, "Pitfalls": the gap-load bullet names the store-read row's opposite anchoring.
 - `AGENTS.md`: this record in the decisions list.
 
-## Open questions for the owner
+## Owner decisions (2026-12-12)
+
+The owner chose the recommended answer to each question; the alternatives are kept for the record.
 
 1. **Local-only mute items** (regex, timed mutes; plan section 6, D11 device-local in v1) have no NIP-51 form, so
-   they cannot be kind 10000 events. Recommendation: store them in the store as an account settings entry, next to
+   they cannot be kind 10000 events. Decided: store them in the store as an account settings entry, next to
    the kind 10000 event, and compile both into the one mute predicate. Alternatives: an unsigned local event of kind
    10000's shape (mixes unsigned data into the event table), or private NIP-51 items with non-standard tags (D11 said
    no for v1).
 2. **Network caches as a category** (pictures, NIP-05 badge verdicts, link previews, NIP-11 documents).
-   Recommendation: accept them as caches outside the two places, allowed only to change what a reserved box draws;
+   Decided: accept them as caches outside the two places, allowed only to change what a reserved box draws;
    anything that decides what a timeline holds or which relays are read goes into the store. Alternative: persist
    badge verdicts and link previews in the store too (they would survive relaunch, at some database size).
-3. **The account registry.** Recommendation: keep it in `UserDefaults` until multiple accounts (M4), then move it into
+3. **The account registry.** Decided: keep it in `UserDefaults` until multiple accounts (M4), then move it into
    a small app-level database, which the store rule then covers. Alternative: move it now.
 4. **Relay hints from other people's notes.** Fetching a quoted note from the relay its hint names connects to a relay
-   the user never chose, which sees the user's IP address. Recommendation: allow it for by-id reads only, after the
+   the user never chose, which sees the user's IP address. Decided: allow it for by-id reads only, after the
    relay URL and public-host rules, on short-lived sessions within the socket cap, and add a setting to turn it off
    later. Alternative: read by id only from known routes, the account's relays and the bootstrap relays (more quotes
    stay "not found").
 5. **When a follow or mute change may move rows.** Today a follows change found while Home is shown waits until Home
    leaves the screen or the next pull (owner, 2026-12-12), and a new mute dims rows at once and collapses them on the
-   next refresh (plan 4.5); switching tabs keeps every list (0002). Question: should a mute, an expired timed mute and
-   a kind 3 change seen in another window (another user's home) also apply when a screen is left? Recommendation:
-   no; keep the pull to refresh and the relaunch as the only points for mutes and other windows, so a tab switch
-   never changes a list behind the user's back. Alternative: apply them on leaving the screen, like Home's follows.
-6. **The launch snapshot after the query layer** (Must move 3), to confirm the direction already given. Recommendation:
+   next refresh (plan 4.5); switching tabs keeps every list (0002). The question was whether a mute, an expired timed
+   mute and a kind 3 change seen in another window (another user's home) also apply when a screen is left. Decided: no;
+   keep the pull to refresh and the relaunch as the only points for mutes and other windows, so a tab switch never
+   changes a list behind the user's back. Alternative: apply them on leaving the screen, like Home's follows.
+6. **The launch snapshot after the query layer** (Must move 3), to confirm the direction already given. Decided:
    compute routes from the stored lists, keeping in the snapshot the NIP-05 routes, the last complete discovery's time
    and the authors it reached, so a cut-short run is still never read as "no list". Alternative: keep the whole
    snapshot as the recorded result of a complete discovery, as now (simpler, but follows and routes stay a second copy
    of what kind 3 and 10002 say).
-7. **How a profile or hashtag list shows before its first page answers.** (a) Local first (recommended): the stored
+7. **How a profile or hashtag list shows before its first page answers.** (a) Local first (decided): the stored
    matches show at once; a range a later page proves missing gets a gap row at that point, placed like a late insert,
    and no shown row is removed. Opening a profile is instant and works offline; a gap row can appear mid-list after
    the first page. (b) Wait for the first page, as the profile screen does now: nothing shows until the first page
    ends (up to the page deadline, a few seconds on a slow link), then the stored posts down to what it proved, so no
    gap row is needed at first. Offline, (b) shows the stored posts once the page has failed.
-8. **Muted content where the user asked for it by name.** (a) Recommended: in a thread and on a muted author's
+8. **Muted content where the user asked for it by name.** (a) Decided: in a thread and on a muted author's
    profile, muted posts show as fixed-height collapsed rows ("muted", tap to show), a declared, user-started height
    change; everywhere else they are left out. (b) Leave them out everywhere (a muted author's profile shows an empty
    list with a note). (c) Show them normally on the muted author's own profile, collapsed in threads.
 9. **"Own relays" mode for the query layer.** The mode reads timelines only from the account's own read relays and
-   says that authors who never publish there are not shown (R8, R9). (a) Recommended: the query layer follows it too:
+   says that authors who never publish there are not shown (R8, R9). (a) Decided: the query layer follows it too:
    profiles, quotes, threads and hashtags read only the account's read relays, and what is not there stays "not
    found". (b) The mode limits the timelines only; profile pages, quotes and threads still use the authors' relays
    and relay hints. (c) Ask per screen.
