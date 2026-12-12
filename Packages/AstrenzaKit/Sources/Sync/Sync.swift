@@ -35,6 +35,10 @@ public actor Sync {
     case discovery(DiscoveryMachine.Input)
     case timer(TimerKey, TimerToken)
     case startDiscovery
+    /// Takes the stored discovery snapshot as the result, or runs discovery when there is no usable one.
+    case launch
+    /// Pull to refresh: a background discovery when the last one finished long enough ago.
+    case discoverIfDue
     case startHome
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
@@ -56,7 +60,23 @@ public actor Sync {
 
   var machine: SyncMachine?
   var discovery: DiscoveryMachine?
+  /// The result the home sync reads: the stored snapshot's, or the last discovery's.
   public internal(set) var discoveryResult: DiscoveryResult?
+  /// The discovery running now runs in the background: a result is in use, and stays until it finished.
+  var discoveryInBackground = false
+  /// A background discovery waits to start: for the home sync's start, or for the foreground and a network path after
+  /// the background or a lost path cut one short.
+  var backgroundDiscoveryPending = false
+  /// The running background discovery lost a fetch for want of a socket: its result is not used.
+  var discoveryCutShort = false
+  /// When the last discovery finished in this run (pull to refresh's rule).
+  var lastDiscoveryFinish: Instant?
+  /// The last request number a discovery used: the next one numbers its requests after it.
+  var discoveryRequests = 0
+  /// Discovery fetches sent and not ended, with their relay.
+  var discoveryFetches: [RequestID: RelayURL] = [:]
+  /// Discovery fetches waiting for a socket, in order.
+  var waitingDiscovery: [(relay: RelayURL, spec: RequestSpec)] = []
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
   /// Ids of events whose store write failed in the pool output batch being handled. The pool reports a batch's
@@ -162,6 +182,13 @@ public actor Sync {
     await enqueue(.startDiscovery)
   }
 
+  /// The account screen's start (decision 0002, "Launch from the stored discovery snapshot"): the stored snapshot
+  /// becomes the result at once, so the home sync can start before any relay answered, and discovery runs again in the
+  /// background once it started. Without a usable snapshot, discovery runs first (`discover()`).
+  public func launch() async {
+    await enqueue(.launch)
+  }
+
   /// Starts the home sync from the discovery result. Does nothing before discovery finished.
   public func startHome() async {
     await enqueue(.startHome)
@@ -189,6 +216,9 @@ public actor Sync {
     for task in tasks.values { task.cancel() }
     machine = nil
     discovery = nil
+    discoveryFetches = [:]
+    waitingDiscovery = []
+    backgroundDiscoveryPending = false
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
@@ -277,6 +307,8 @@ public actor Sync {
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
     case .startDiscovery: await beginDiscovery()
+    case .launch: await launchFromSnapshot()
+    case .discoverIfDue: await discoverIfDue()
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     }
@@ -286,8 +318,12 @@ public actor Sync {
   /// fill it took).
   private func performSync(_ input: SyncInput) async {
     remember(input)
+    // The background or a lost path ends a background discovery before the pool closes its sockets; it runs again
+    // once the app is back with a path.
+    if discoveryInBackground, !foreground || !pathAvailable { await interruptBackgroundDiscovery() }
     let fills = machine?.fills
     await feedSync(input)
+    await startPendingDiscovery()
     if case .resume = input { resumesHandled += 1 }
     if case .fillGap = input {
       gapFillsHandled += 1

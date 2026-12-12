@@ -41,6 +41,21 @@ extension Sync {
     return true
   }
 
+  /// A session for the home sync, which comes before discovery: when the socket cap refuses it, a session held for
+  /// discovery alone gives its socket (an idle one first; taking a busy one cuts the background discovery short, so
+  /// its result is not used).
+  func ensureHomeSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
+    if await ensureSession(relay, role: role) { return true }
+    guard !stopped, sessions.count >= settings.socketCap else { return false }
+    let candidates = discoveryOnlySessions.filter { $0 != relay }
+    guard let victim = candidates.first(where: { !busyDiscoverySessions.contains($0) }) ?? candidates.first else {
+      return false
+    }
+    if busyDiscoverySessions.contains(victim), discoveryInBackground { discoveryCutShort = true }
+    await closeSession(victim)
+    return await ensureSession(relay, role: role)
+  }
+
   func holdSessionChecks(with hook: @escaping @Sendable () async -> Void) {
     beforeSessionCheck = hook
   }

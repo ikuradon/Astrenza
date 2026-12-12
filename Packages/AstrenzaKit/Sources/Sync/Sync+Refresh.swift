@@ -15,8 +15,10 @@ extension Sync {
   /// handled): every relay paged its newest pages, or paging is held (no path, the background), or the sync stopped.
   /// Before it returns, every `storedEvents()` subscriber gets an empty batch after the batches the resume stored
   /// (`StoreWriter.markRefreshEnded`): a timeline reads up to it to have them all. Returns that mark's number
-  /// (`storedEventsCountingMarks()`).
+  /// (`storedEventsCountingMarks()`). It also starts a background discovery when the last one finished more than 15
+  /// minutes ago (`discoverIfDue`), and does not wait for it.
   @discardableResult public func refresh() async -> Int {
+    await enqueue(.discoverIfDue)
     await resume()
     let asked = resumesAsked
     while !stopped, resumesHandled < asked || state.resuming {
