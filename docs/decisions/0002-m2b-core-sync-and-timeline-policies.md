@@ -787,7 +787,9 @@ row opens a thread.
     round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
     answered, or at its 10 s deadline when none answered by then, and the page ends for display when its rounds
     ended. At the deadline the requests still running are cancelled; a request the grace cut short runs on, holding
-    its session, until it ends or its own deadline (10 s after its round began to wait), and is cancelled only then.
+    its session, until it ends or its own deadline (10 s after its round began to wait), and is cancelled then, or,
+    for a first round's request while the follow-up round runs, when that round ended: its deadline is timed only once
+    the page ended for display, so it can run a few seconds past it.
     What it brings is stored and reaches the lists like every stored event: its posts within the bound as late
     inserts (never moving a shown post), those below it with a later page. The page's final result, once those
     requests ended, counts them: its claim moves the cursor up (see "What a page claims"), never the bound. A page
