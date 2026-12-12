@@ -24,10 +24,11 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
-- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, settings, diagnostics.
+- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, profile, settings, diagnostics.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
-  `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps.
+  `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps;
+  `Timeline/Profile/`: a profile's lists (the home source over one author, with its header and end row) and model.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
@@ -54,6 +55,10 @@ Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenario
 - [0003](docs/decisions/0003-crypto-dependencies.md): swift-secp256k1 and swift-crypto for `NostrCrypto`, pins,
   version policy, event id serialization.
 - [0004](docs/decisions/0004-grdb.md): GRDB for `Store`, version policy, schema changes after release.
+- [0005](docs/decisions/0005-state-timeline-definitions-and-query-layer.md): state lives only in the store and in
+  per-screen windows; a timeline is a definition (source, predicate, order, live or bounded) read by one materializer;
+  mutes are negated predicates at read time; restore is an anchor plus a window read; the requirements for the
+  local-first query layer.
 
 A new dependency or a new use of UIKit gets a record in `docs/decisions/`. A change to a decided rule updates its
 document in the same pull request.
@@ -94,11 +99,11 @@ make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'  # the live timel
 
 The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; override it with `DESTINATION`.
 
-`make check` is a local loop only. It leaves out the six suites that take most of an app test run (`TIMELINE_SUITES`
-in the Makefile), so before a pull request run the full `make test-app TEST_ONLY=AstrenzaTests` (or `make check`
-and `make test-timeline`), as CI does. `make test-app-ci-runtime` reproduces a failure that only CI's text layout
-shows: it runs on an existing iPhone 17 Pro simulator on iOS 26.5 (what CI picks) and, when there is none, fails and
-prints the `xcrun simctl create` command for one.
+`make check` is a local loop only. It leaves out the eight suites that take most of an app test run
+(`TIMELINE_SUITES` in the Makefile), so before a pull request run the full `make test-app TEST_ONLY=AstrenzaTests`
+(or `make check` and `make test-timeline`), as CI does. `make test-app-ci-runtime` reproduces a failure that only
+CI's text layout shows: it runs on an existing iPhone 17 Pro simulator on iOS 26.5 (what CI picks) and, when there is
+none, fails and prints the `xcrun simctl create` command for one.
 
 `make gate-local` (`GATE_MODE=synthetic`, `real` or `both`, the default; `GATE_SEEDS=1-20`, `GATE_IMPL=collection`)
 runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`). Every pull

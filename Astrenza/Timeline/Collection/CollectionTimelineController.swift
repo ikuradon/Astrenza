@@ -14,6 +14,8 @@ final class CollectionTimelineController: UIViewController {
   let mutant: CollectionTimelineMutant?
   private(set) var dynamicTypeSize: DynamicTypeSize
   private(set) var activation: TimelineRowActivation
+  /// How the screen around the list opens an author's profile, read at the tap.
+  var openAuthor = TimelineOpenAuthor.none
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
@@ -218,7 +220,10 @@ final class CollectionTimelineController: UIViewController {
     cell.contentConfiguration = UIHostingConfiguration {
       CollectionRowContent(
         row: row, dynamicTypeSize: dynamicTypeSize, activation: activation,
-        gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id) }
+        gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id) },
+        actions: TimelineRowActions(
+          perform: { [weak self] action in self?.source.perform(action) },
+          openAuthor: { [weak self] author in self?.openAuthor.handler(author) })
       )
       // The cell is exactly the measured height; keep the row at its top in any case.
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

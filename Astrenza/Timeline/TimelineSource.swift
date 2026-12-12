@@ -15,6 +15,10 @@ enum TimelineRowContent: Sendable {
   case post(HomePost)
   /// A gap row of the home timeline, which loads its range when tapped (UX-3); a fixed height whatever its state.
   case homeGap(HomeGap)
+  /// The header of a profile list (decision 0002, "Profiles"): a fixed height but for the bio the user opens.
+  case profileHeader(ProfileHeaderRow)
+  /// The last row of a profile list, which loads older posts when tapped; a fixed height whatever its state.
+  case profileEnd(ProfileEnd)
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
@@ -107,6 +111,8 @@ protocol TimelineSource: AnyObject {
   func refresh()
   /// The user tapped the gap row `id`: a real source loads its range (UX-3); the synthetic one has no such tap.
   func loadGap(_ id: TimelineRowID)
+  /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
+  func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
   /// control keeps spinning until it ended and what waited when the user pulled is shown. A change that arrives
   /// meanwhile and waits under rule R11 does not keep it spinning; it stays counted in the pill.
@@ -130,4 +136,5 @@ extension TimelineSource {
   var unreadCount: Int { 0 }
   func jumpToNewest() {}
   func loadGap(_ id: TimelineRowID) {}
+  func perform(_ action: TimelineRowAction) {}
 }

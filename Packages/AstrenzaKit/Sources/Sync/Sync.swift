@@ -38,6 +38,9 @@ public actor Sync {
     case startHome
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
+    /// A profile's page ended (its late requests too): the sessions it held for these relays are released, and the
+    /// re-roles that waited for it run.
+    case authorPageEnded([RelayURL])
   }
 
   /// A step of the shell's discovery run.
@@ -55,6 +58,8 @@ public actor Sync {
     case sync(SyncTimer)
     case discovery
     case profileLookup(Int)
+    case authorPage(Int)
+    case authorPageRest(Int)
   }
 
   public let account: PublicKey
@@ -126,6 +131,15 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  /// A profile's pages of an author's posts (`fetchAuthorPage`), the calls waiting for a round to end, the calls
+  /// waiting for a page's final result and the final results not asked for yet (`authorPageRest`), the relays each
+  /// page holds a session on, and how many pages hold each relay's session.
+  var authorPages = AuthorPages()
+  var authorWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  var authorRestWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  var authorRests: [Int: AuthorPages.Result] = [:]
+  var authorPageRelays: [Int: [RelayURL]] = [:]
+  var authorSessionUsers: [RelayURL: Int] = [:]
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
@@ -237,37 +251,8 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
+    wakeAuthorWaiters()
     for relay in open { await pool.closeSession(key(relay)) }
-    wakeRefreshWaiters()
-  }
-
-  // MARK: - Observing
-
-  /// The current state, then every new one.
-  public func states() -> AsyncStream<SyncState> {
-    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
-    nextSubscriber += 1
-    let number = nextSubscriber
-    subscribers[number] = continuation
-    continuation.yield(state)
-    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(number) } }
-    return stream
-  }
-
-  private func unsubscribe(_ number: Int) {
-    subscribers[number] = nil
-  }
-
-  func publish() {
-    if let machine {
-      let report = machine.homeGaps(unixNow: unixNow)
-      state.gaps = report.rows
-      state.authorsWithGaps = report.missing.count
-      showDegraded(machine)
-    }
-    state.resuming = machine?.isResuming ?? false
-    state.fillingGap = machine?.isFillingGap ?? false
-    for continuation in subscribers.values { continuation.yield(state) }
     wakeRefreshWaiters()
   }
 
@@ -324,6 +309,7 @@ public actor Sync {
     case .discoveryStep(let step): await perform(step)
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
+    case .authorPageEnded(let relays): await releaseAuthorSessions(relays)
     }
   }
 
@@ -331,6 +317,7 @@ public actor Sync {
   /// fill it took).
   private func performSync(_ input: SyncInput) async {
     remember(input)
+    if case .networkPath(available: false) = input { await endAuthorRoundsOffline() }
     // The background or a lost path ends a background discovery before the pool closes its sockets; it runs again
     // once the app is back with a path.
     if discoveryInBackground, !foreground || !pathAvailable { await interruptBackgroundDiscovery() }
@@ -370,5 +357,37 @@ public actor Sync {
 
   func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
     change(&state.relays[relay, default: RelayDiagnostics()])
+  }
+}
+
+// MARK: - Observing
+
+extension Sync {
+  /// The current state, then every new one.
+  public func states() -> AsyncStream<SyncState> {
+    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
+    nextSubscriber += 1
+    let number = nextSubscriber
+    subscribers[number] = continuation
+    continuation.yield(state)
+    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(number) } }
+    return stream
+  }
+
+  private func unsubscribe(_ number: Int) {
+    subscribers[number] = nil
+  }
+
+  func publish() {
+    if let machine {
+      let report = machine.homeGaps(unixNow: unixNow)
+      state.gaps = report.rows
+      state.authorsWithGaps = report.missing.count
+      showDegraded(machine)
+    }
+    state.resuming = machine?.isResuming ?? false
+    state.fillingGap = machine?.isFillingGap ?? false
+    for continuation in subscribers.values { continuation.yield(state) }
+    wakeRefreshWaiters()
   }
 }

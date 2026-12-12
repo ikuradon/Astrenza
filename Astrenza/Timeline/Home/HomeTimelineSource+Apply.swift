@@ -27,9 +27,11 @@ extension HomeTimelineSource {
     return low
   }
 
-  /// Where a shown row sorts: a post by its order, a gap row by its key; `nil` for the row that closes the window.
+  /// Where a shown row sorts: a post by its order, a gap row by its key, a profile's header first; `nil` for the row
+  /// that closes the window.
   func sortKey(_ id: TimelineRowID) -> HomeOrder? {
-    order(id) ?? HomeGap.lowerBound(of: id).map(HomeGapKeys.key)
+    if id == ProfileListState.headerRowID { return ProfileListState.headerKey }
+    return order(id) ?? HomeGap.lowerBound(of: id).map(HomeGapKeys.key)
   }
 
   func order(_ id: TimelineRowID) -> HomeOrder? {
@@ -135,6 +137,7 @@ extension HomeTimelineSource {
     for post in ids.compactMap({ materializer.post($0) }) {
       insert(post, at: landingIndex(post.order, from: 0), &builder)
     }
+    if gap, isProfile { profileCapped() }
     if gap, modelsByID[Self.gapRowID] == nil {
       let model = TimelineRowModel(id: Self.gapRowID, content: .gap)
       rows.append(model)
@@ -163,4 +166,6 @@ struct HomeBatchBuilder {
   var inserted: [TimelineRowID] = []
   var removed: [TimelineRowID] = []
   var updated: Set<TimelineRowID> = []
+  /// A profile's bio opened or closed: measured in this batch (`nil`).
+  var heightChanges: [TimelineRowID: Double?] = [:]
 }

@@ -1,25 +1,42 @@
+import NostrKit
 import Observation
 
-/// The account's tabs: the tab shown, and the Home and Settings models, made once for the session and kept while the
-/// account is open, so another tab and back keeps Home's timeline, its list and its pending changes. Home's timeline
-/// runs once per home sync (`homeRunKey`), never because the tab shown changed.
+/// The account's tabs, in a fixed order (Home, Profile, Settings): the tab shown, each tab's pushed profiles, and the
+/// Home, Profile and Settings models, made once for the session and kept while the account is open, so another tab and
+/// back keeps Home's timeline and the account's profile, their lists and their pending changes. The models of the
+/// pushed profiles live here too, as long as their route is on a stack: a screen pushed over one, or another tab, does
+/// not end it. Every model runs once per home sync (`homeRunKey`), never because the tab shown changed.
 @MainActor @Observable
 final class AccountTabsModel {
   enum Tab: Hashable {
     case home
+    case profile
     case settings
   }
 
   var selection = Tab.home
+  /// The profiles pushed on each tab's navigation stack.
+  var homePath: [ProfileRoute] = [] { didSet { dropPopped() } }
+  var profilePath: [ProfileRoute] = [] { didSet { dropPopped() } }
   let home: HomeTimelineModel
+  /// The account's own profile (decision 0002, "Profiles").
+  let profile: ProfileTimelineModel
   let settings: SettingsModel
   /// The runs of Home's timeline started (`runHome()`). Only tests read it.
   @ObservationIgnored private(set) var homeRuns = 0
   @ObservationIgnored let session: AccountSession
+  /// The pushed profiles' models and their runs, by route.
+  @ObservationIgnored private var pushed: [Int: ProfileTimelineModel] = [:]
+  @ObservationIgnored private var pushedRuns: [Int: Task<Void, Never>] = [:]
+  @ObservationIgnored private var routes = 0
+  /// Counts `runPushed()` calls; `nil` while none runs.
+  @ObservationIgnored private var pushedRun: Int?
+  @ObservationIgnored private var pushedRunsStarted = 0
 
   init(session: AccountSession) {
     self.session = session
     home = HomeTimelineModel(session: session)
+    profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
   }
 
@@ -32,5 +49,62 @@ final class AccountTabsModel {
     guard session.homeStarts > 0 else { return }
     homeRuns += 1
     await home.run()
+  }
+
+  /// Runs the account's profile for the sync running now, until the task is cancelled (with Home's run: a restart
+  /// with new settings builds it again).
+  func runProfile() async {
+    guard session.homeStarts > 0 else { return }
+    await profile.run()
+  }
+
+  // MARK: Pushed profiles
+
+  /// Pushes `author`'s profile on `tab`'s stack, with a model of its own (another push of the same author gets another).
+  func open(_ author: PublicKey, on tab: Tab) {
+    routes += 1
+    let route = ProfileRoute(author: author, number: routes)
+    pushed[route.number] = ProfileTimelineModel(session: session, author: author)
+    if pushedRun != nil { startRun(route.number) }
+    if tab == .profile { profilePath.append(route) } else { homePath.append(route) }
+  }
+
+  /// The model of a pushed profile while its route is on a stack.
+  func model(for route: ProfileRoute) -> ProfileTimelineModel? { pushed[route.number] }
+
+  /// Runs the pushed profiles on the sync running now until the task is cancelled (with Home's run: a restart with
+  /// new settings builds each again on the new sync); a profile pushed meanwhile starts at once.
+  func runPushed() async {
+    guard session.homeStarts > 0 else { return }
+    pushedRunsStarted += 1
+    let run = pushedRunsStarted
+    pushedRun = run
+    for number in pushed.keys.sorted() { startRun(number) }
+    // Waits until the task is cancelled: a stream's iteration ends then.
+    let (wait, _) = AsyncStream.makeStream(of: Never.self)
+    for await _ in wait {}
+    // A newer run may have started before this one saw its cancellation: its runs stay.
+    guard pushedRun == run else { return }
+    pushedRun = nil
+    for task in pushedRuns.values { task.cancel() }
+    pushedRuns = [:]
+  }
+
+  /// The runs pushed profiles started. Only tests read it.
+  var pushedRunCount: Int { pushedRuns.count }
+
+  private func startRun(_ number: Int) {
+    guard let model = pushed[number] else { return }
+    pushedRuns.removeValue(forKey: number)?.cancel()
+    pushedRuns[number] = Task { await model.run() }
+  }
+
+  /// A route popped off its stack ends its model and its run.
+  private func dropPopped() {
+    let shown = Set((homePath + profilePath).map(\.number))
+    for number in pushed.keys.sorted() where !shown.contains(number) {
+      pushed[number] = nil
+      pushedRuns.removeValue(forKey: number)?.cancel()
+    }
   }
 }
