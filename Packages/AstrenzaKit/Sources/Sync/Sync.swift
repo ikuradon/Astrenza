@@ -34,10 +34,21 @@ public actor Sync {
     case sync(SyncInput)
     case discovery(DiscoveryMachine.Input)
     case timer(TimerKey, TimerToken)
-    case startDiscovery
+    case discoveryStep(DiscoveryStep)
     case startHome
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
+  }
+
+  /// A step of the shell's discovery run.
+  enum DiscoveryStep: Sendable {
+    case start
+    /// Takes the stored discovery snapshot as the result, or runs discovery when there is no usable one.
+    case launch
+    /// Pull to refresh: a background discovery when the last one finished long enough ago.
+    case ifDue
+    /// Discovery fetches that waited for a socket go out (a session closed under others).
+    case placeWaiting
   }
 
   enum TimerKey: Hashable, Sendable {
@@ -58,7 +69,29 @@ public actor Sync {
 
   var machine: SyncMachine?
   var discovery: DiscoveryMachine?
+  /// The result the home sync reads: the stored snapshot's, or the last discovery's.
   public internal(set) var discoveryResult: DiscoveryResult?
+  /// The discovery running now runs in the background: a result is in use, and stays until it finished.
+  var discoveryInBackground = false
+  /// A background discovery waits to start: for the home sync's start, or for the foreground and a network path after
+  /// the background or a lost path cut one short.
+  var backgroundDiscoveryPending = false
+  /// The running background discovery lost a fetch (no socket, or its session closed under it): its result is not
+  /// used.
+  var discoveryCutShort = false
+  /// When the last discovery whose result was used finished in this run (pull to refresh's rule); a background run
+  /// cut short does not count.
+  var lastDiscoveryFinish: Instant?
+  /// The last request number a discovery used: the next one numbers its requests after it.
+  var discoveryRequests = 0
+  /// Discovery fetches sent and not ended, with their relay.
+  var discoveryFetches: [RequestID: RelayURL] = [:]
+  /// Discovery fetches waiting for a socket, in order.
+  var waitingDiscovery: [(relay: RelayURL, spec: RequestSpec)] = []
+  /// The home sync's relays told that a discovery fetch wants a subscription slot there.
+  var slotsWanted: Set<RelayURL> = []
+  /// Sessions a swap left with another role than the plan gives them, to open again once no discovery fetch runs there.
+  var pendingReroles: Set<RelayURL> = []
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
   /// Ids of events whose store write failed in the pool output batch being handled. The pool reports a batch's
@@ -170,7 +203,14 @@ public actor Sync {
   /// Runs discovery for the account on the bootstrap relays of the settings (the entry screen). Progress and the
   /// result are in `state.discovery`.
   public func discover() async {
-    await enqueue(.startDiscovery)
+    await enqueue(.discoveryStep(.start))
+  }
+
+  /// The account screen's start (decision 0002, "Launch from the stored discovery snapshot"): the stored snapshot
+  /// becomes the result at once, so the home sync can start before any relay answered, and discovery runs again in the
+  /// background once it started. Without a usable snapshot, discovery runs first (`discover()`).
+  public func launch() async {
+    await enqueue(.discoveryStep(.launch))
   }
 
   /// Starts the home sync from the discovery result. Does nothing before discovery finished.
@@ -200,41 +240,16 @@ public actor Sync {
     for task in tasks.values { task.cancel() }
     machine = nil
     discovery = nil
+    discoveryFetches = [:]
+    waitingDiscovery = []
+    slotsWanted = []
+    pendingReroles = []
+    backgroundDiscoveryPending = false
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
     wakeAuthorWaiters()
     for relay in open { await pool.closeSession(key(relay)) }
-    wakeRefreshWaiters()
-  }
-
-  // MARK: - Observing
-
-  /// The current state, then every new one.
-  public func states() -> AsyncStream<SyncState> {
-    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
-    nextSubscriber += 1
-    let number = nextSubscriber
-    subscribers[number] = continuation
-    continuation.yield(state)
-    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(number) } }
-    return stream
-  }
-
-  private func unsubscribe(_ number: Int) {
-    subscribers[number] = nil
-  }
-
-  func publish() {
-    if let machine {
-      let report = machine.homeGaps(unixNow: unixNow)
-      state.gaps = report.rows
-      state.authorsWithGaps = report.missing.count
-      showDegraded(machine)
-    }
-    state.resuming = machine?.isResuming ?? false
-    state.fillingGap = machine?.isFillingGap ?? false
-    for continuation in subscribers.values { continuation.yield(state) }
     wakeRefreshWaiters()
   }
 
@@ -288,7 +303,7 @@ public actor Sync {
     case .sync(let input): await performSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
-    case .startDiscovery: await beginDiscovery()
+    case .discoveryStep(let step): await perform(step)
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     }
@@ -299,8 +314,12 @@ public actor Sync {
   private func performSync(_ input: SyncInput) async {
     remember(input)
     if case .networkPath(available: false) = input { await endAuthorRoundsOffline() }
+    // The background or a lost path ends a background discovery before the pool closes its sockets; it runs again
+    // once the app is back with a path.
+    if discoveryInBackground, !foreground || !pathAvailable { await interruptBackgroundDiscovery() }
     let fills = machine?.fills
     await feedSync(input)
+    await startPendingDiscovery()
     if case .resume = input { resumesHandled += 1 }
     if case .fillGap = input {
       gapFillsHandled += 1
@@ -334,5 +353,37 @@ public actor Sync {
 
   func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
     change(&state.relays[relay, default: RelayDiagnostics()])
+  }
+}
+
+// MARK: - Observing
+
+extension Sync {
+  /// The current state, then every new one.
+  public func states() -> AsyncStream<SyncState> {
+    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
+    nextSubscriber += 1
+    let number = nextSubscriber
+    subscribers[number] = continuation
+    continuation.yield(state)
+    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(number) } }
+    return stream
+  }
+
+  private func unsubscribe(_ number: Int) {
+    subscribers[number] = nil
+  }
+
+  func publish() {
+    if let machine {
+      let report = machine.homeGaps(unixNow: unixNow)
+      state.gaps = report.rows
+      state.authorsWithGaps = report.missing.count
+      showDegraded(machine)
+    }
+    state.resuming = machine?.isResuming ?? false
+    state.fillingGap = machine?.isFillingGap ?? false
+    for continuation in subscribers.values { continuation.yield(state) }
+    wakeRefreshWaiters()
   }
 }

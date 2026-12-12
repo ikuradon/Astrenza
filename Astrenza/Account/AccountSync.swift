@@ -10,6 +10,9 @@ import SyncCore
 /// fixture use their own.
 protocol AccountSync: AnyObject, Sendable {
   func discover() async
+  /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
+  /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
+  func launch() async
   func startHome() async
   /// Pull-to-refresh: resumes and returns once that resume has ended, with the number of the empty batch that marks
   /// the end of what it stored (`storedEventsCountingMarks()`).

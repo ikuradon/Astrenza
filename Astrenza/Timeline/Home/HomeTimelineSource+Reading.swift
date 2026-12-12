@@ -19,7 +19,8 @@ extension HomeTimelineSource {
   /// A relaunch restore whose post a deletion removed before its row showed (it never will, and the list reports no
   /// reading position while the restore waits): once the first page applied (`restore(_:)` follows `start`, so every
   /// tick after it), it moves to the nearest older post that has a row, at the ruler (`HomeRestore`'s fallback, among
-  /// the posts shown: one still waiting as a late insert has no row), else the oldest post shown; it is dropped only
+  /// the posts shown: one still waiting as a late insert has no row; at the saved offset for a rebuild), else the oldest
+  /// post shown; it is dropped only
   /// when no post has a row.
   func retargetGoneRestore() {
     guard let anchor = pendingRestore, pendingRestoreHolds, index(of: anchor.rowID) == nil,
@@ -35,7 +36,7 @@ extension HomeTimelineSource {
       return
     }
     let restore = restoreRequest
-    requestRestore(TimelineAnchor(rowID: row, offset: 0), holdsPosition: true)
+    requestRestore(TimelineAnchor(rowID: row, offset: restore?.replacementOffset ?? 0), holdsPosition: true)
     restoreRequest = restore
   }
 

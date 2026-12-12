@@ -137,7 +137,7 @@ final class ProfileUITests: XCTestCase {
     XCTAssertTrue(header.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Example Reader").waitForExistence(timeout: 10))
     let posts = list(app)
-    XCTAssertTrue(element(app, containing: "Synthetic note 2058").waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 3058").waitForExistence(timeout: 10))
     XCTAssertFalse(element(app, containing: "Synthetic reply").exists, "a reply shows under Posts")
     attach(app, "profile-posts")
 

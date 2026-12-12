@@ -24,6 +24,8 @@ extension Sync {
     if !foreground { await feedSync(.background) }
     // The machine plans with every session's status it knows of.
     await feedSync(.start(setup))
+    // A launch from the snapshot: discovery runs now, in the sockets the plan left.
+    await startPendingDiscovery()
   }
 
   /// The degraded relays with the end of their cooldown as a wall time, for relay diagnostics.
@@ -120,11 +122,11 @@ extension Sync {
     }
     for relay in plan.relays {
       updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count ?? 0 }
-      _ = await ensureSession(relay, role: sessions[relay] ?? role(of: relay))
+      _ = await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
     }
   }
 
-  private func role(of relay: RelayURL) -> RelayRole {
+  func role(of relay: RelayURL) -> RelayRole {
     (machine?.ownReadRelays.contains(relay) ?? false) ? .own : .outbox
   }
 
@@ -133,7 +135,7 @@ extension Sync {
   ) async {
     switch command {
     case .submit(let relay, let spec):
-      guard await ensureSession(relay, role: sessions[relay] ?? role(of: relay)),
+      guard await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay)),
         await pool.submit(spec, to: key(relay))
       else {
         // No session there (the session limits refused it): the request ends at once as refused.
@@ -277,9 +279,13 @@ extension Sync {
     } else if AuthorPages.isAuthorPage(id) {
       await authorRequestFinished(id, answered: outcome.allEOSE)
     } else if id.isDiscovery {
+      discoveryFetches[id] = nil
+      wantSlots()
       // Only an answer (EOSE on every filter) says what the relay holds; any other end leaves its authors to the next
       // step (decision 0002, cheap refetch).
       await feedDiscovery(outcome.allEOSE ? .finished(id) : .failed(id))
+      await placeWaitingDiscovery()
+      await reroleSessions()
     } else {
       await feedSync(.finished(relay, id, outcome))
     }

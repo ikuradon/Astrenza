@@ -23,6 +23,14 @@ extension HomeTimelineSource {
     reportedGaps = gaps
   }
 
+  /// A rebuilt timeline takes over the gap loads of the one it replaces (call before its first page applies): a load
+  /// running at the rebuild ends on it (`gapLoadEnded`), and a failed gap keeps its reason.
+  func takeGapLoads(from shown: HomeTimelineSource) {
+    loadingGaps = shown.loadingGaps
+    failedGaps = shown.failedGaps
+    finishingGapLoads = shown.finishingGapLoads
+  }
+
   /// The user tapped gap row `id`: its range loads unless a load of it runs. A profile list's end row loads the next
   /// older page.
   func loadGap(_ id: TimelineRowID) {

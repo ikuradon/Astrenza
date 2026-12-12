@@ -1,6 +1,28 @@
 #if DEBUG
+  import Foundation
   import NostrKit
   import SyncCore
+
+  /// How the fixture's launch finds the account's follows (`AccountSync.launch()`).
+  enum FixtureLaunch: Sendable {
+    /// Discovery first, finishing at once, as without a stored result.
+    case discover
+    /// A stored result at once; the background discovery never ends.
+    case snapshot
+    /// No stored result, and a discovery that never ends.
+    case noSnapshot
+    /// A stored result at once; the background discovery ends later with one more follow.
+    case swap
+
+    init(mode: String) {
+      switch mode {
+      case "account-snapshot": self = .snapshot
+      case "account-no-snapshot": self = .noSnapshot
+      case "account-swap": self = .swap
+      default: self = .discover
+      }
+    }
+  }
 
   /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles and a repost, with ids and
   /// signatures that are plain numbers (never verified, never a real event).
@@ -36,7 +58,7 @@
         author: author, at: start, kind: 3, tags: FixtureData.follows.map { ["p", $0.hex] }, content: "")
       let posts = (0..<accountPosts).map { number in
         let time = start + 30_000 + Int64(number) * 300
-        guard number % 10 == 9 else { return note(2_000 + number, author: author, at: time, words: 5 + number % 20) }
+        guard number % 10 == 9 else { return note(3_000 + number, author: author, at: time, words: 5 + number % 20) }
         return event(
           author: author, at: time, kind: 1, tags: [["e", target.id.hex, "", "reply"], ["p", target.pubkey.hex]],
           content: "Synthetic reply \(number)")
@@ -46,6 +68,16 @@
 
     /// The account's posts: more than one profile page (`AuthorPages.pageLimit`).
     static let accountPosts = 60
+
+    /// The follow the `account-swap` fixture's background discovery adds, and its posts: newer than every stored post,
+    /// older than every refreshed one.
+    static let swapAuthor = FixtureData.key(122)
+    static let swapped: [Event] = (0..<3).map { offset in
+      note(2_000 + offset, author: 122, at: start + 50_000 + Int64(offset) * 60, words: 10 + offset * 8)
+    }
+    /// How long after the home sync started the `account-swap` fixture's background discovery ends: time for a UI test
+    /// to scroll and note the post it reads.
+    static let swapSeconds = 15.0
 
     /// How long a refresh takes before it stores its posts.
     static let refreshSeconds = 5.0
