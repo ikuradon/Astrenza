@@ -105,7 +105,8 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     its own piece under its own shape. So a drop records only up to the last message heard before it, never across
     it.
   - *Not voided.* An `auth-required` CLOSED, an AUTH question opening and a relay found unable to serve the account
-    void the piece: nothing of it is recorded, since the relay may have sent an unauthenticated reader less.
+    void the piece: nothing of it is recorded, since the relay may have sent an unauthenticated reader less. Retention
+    voids every running piece too: it may have evicted events of it, and coverage never claims evicted events.
   - *Stored.* A live event the store did not write ends the piece one second below its `created_at`, and nothing above
     it is recorded until the next resume, which starts below the event and fetches it again: a piece above it would
     make that resume start above the event. A backlog event the store did not write moves the piece's start above its

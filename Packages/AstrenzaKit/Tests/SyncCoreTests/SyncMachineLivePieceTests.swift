@@ -187,8 +187,35 @@ struct SyncMachineLivePieceTests {
     driver.unix = Live.start + 3600
     driver.send(.heard(Fix.relayA))
     driver.unix += 100
+    driver.autoAnswer = false
+    let mark = driver.commands.count
     driver.send(.resume)
+    // The piece is recorded in the same step and not confirmed yet: the resume and the new stream start above it.
+    let piece = Live.interval(Live.start...(Live.start + 3600 - Live.overlap))
+    #expect(Live.recorded(driver, after: mark) == [piece])
+    #expect(driver.machine.ranges.values.map(\.since) == [piece.until + 1])
+    #expect(driver.machine.relays[Fix.relayA]?.liveSince == piece.until - Live.overlap)
+    driver.autoAnswer = true
+    for id in driver.pending.keys.sorted(by: { $0.description < $1.description }) { driver.answer(id) }
     #expect(driver.machine.ranges.isEmpty)
     #expect(driver.machine.homeGaps(unixNow: driver.unix).rows.isEmpty)
+  }
+
+  /// Retention ran while the stream was served: it may have evicted events of the running piece, so the piece is
+  /// dropped, as coverage is never recorded over evicted events.
+  @Test func retentionDropsTheRunningPiece() throws {
+    var (driver, live) = try Live.started()
+    driver.send(.streamServed(Fix.relayA, live))
+    driver.unix = Live.start + 300
+    Live.deliver(&driver, live, [Live.start + 300])
+    driver.send(.requestRetention)
+    #expect(driver.commands.contains(.runRetention))
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: CoverageSnapshot(kinds: SyncConfig().kinds)))
+    #expect(driver.machine.relays[Fix.relayA]?.pieceStart == nil)
+    driver.unix = Live.start + 900
+    Live.deliver(&driver, live, [Live.start + 900])
+    let mark = driver.commands.count
+    driver.send(.background)
+    #expect(Live.recorded(driver, after: mark).isEmpty)
   }
 }

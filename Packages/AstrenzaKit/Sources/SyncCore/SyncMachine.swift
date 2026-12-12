@@ -355,6 +355,8 @@ public struct SyncMachine: Hashable, Sendable {
     coverage = snapshot
     // The coverage read back holds every write that succeeded; a piece whose write failed stays unrecorded.
     unconfirmedLive = []
+    // Retention may have evicted events of a running piece, and coverage never claims evicted events.
+    for relay in relays.keys.sorted() { voidPiece(relay) }
     for shape in shapes { output.append(.report(.undecodableCoverageShape(shape))) }
     let waiting = held
     held = []
