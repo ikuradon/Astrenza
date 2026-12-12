@@ -114,4 +114,41 @@ final class HomeLaunchUITests: XCTestCase {
       "the new follow's posts are not shown")
     attach(app, "swap-newest")
   }
+
+  /// The same swap, with a row's name tapped instead of another tab: the pushed profile counts as leaving Home, so the
+  /// waiting swap rebuilds under it, and back on Home the post being read is where it was.
+  @MainActor
+  func testAPushedProfileCountsAsLeavingHomeForAWaitingSwap() throws {
+    let app = launch("account-swap")
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    list.swipeUp(velocity: .slow)
+    list.swipeUp(velocity: .slow)
+    sleep(2)
+    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
+    let badge = app.descendants(matching: .any)["timeline.unreadBadge"]
+    let unread = badge.exists ? badge.label : nil
+    // The fixture's background discovery ends 15 s after the home sync started; Home stays as it is past that.
+    sleep(20)
+    XCTAssertEqual(badge.exists ? badge.label : nil, unread, "Home changed under the reader")
+    // A name between the bars: one under the navigation bar counts as hittable, but the bar takes the tap.
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let bottom = app.tabBars.firstMatch.frame.minY
+    let name = list.buttons.matching(identifier: "row.name").allElementsBoundByIndex.first {
+      $0.frame.minY > top + 4 && $0.frame.maxY < bottom - 4
+    }
+    try XCTUnwrap(name, "no row's name to tap").tap()
+    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10), "no profile opened")
+    attach(app, "swap-profile")
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    let deadline = Date().addingTimeInterval(10)
+    while Date() < deadline && (badge.exists ? badge.label : nil) == unread { usleep(200_000) }
+    XCTAssertNotEqual(badge.exists ? badge.label : nil, unread, "the unread count did not change: no rebuild")
+    attach(app, "swap-back")
+    let shown = element(app, containing: read.prefix)
+    XCTAssertTrue(shown.exists, "\(read.prefix) is gone after the rebuild")
+    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved across the rebuild")
+  }
 }

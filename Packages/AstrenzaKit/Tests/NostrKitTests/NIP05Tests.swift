@@ -57,6 +57,10 @@ struct NIP05Tests {
     #expect(metadata.name == "alice" && metadata.displayName == "Alice" && metadata.shownName == "Alice")
     #expect(metadata.picture == "https://example.com/a.png")
     #expect(metadata.nip05 == nil, "a field of the wrong type reads as absent")
+    #expect(metadata.about == nil, "a field of the wrong type reads as absent")
+    let bio = try #require(
+      ProfileMetadata(event: Synthetic.event(kind: 0, content: #"{"about":"line one\nline two"}"#)))
+    #expect(bio.about == "line one\nline two")
     #expect(ProfileMetadata(event: Synthetic.event(kind: 0, content: "not json")) == nil)
     #expect(ProfileMetadata(event: Synthetic.event(kind: 1, content: content)) == nil)
     let empty = try #require(

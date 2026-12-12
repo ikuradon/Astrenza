@@ -181,6 +181,17 @@ import RelayCore
       subscriptions[id] = filters
       peakSubscriptions = max(peakSubscriptions, subscriptions.count)
       if config.neverAnswer { return [] }
+      return answer(id, filters)
+    }
+
+    /// A relay that held its REQs (`neverAnswer`) answers them now, as it would have at once, and every later one at
+    /// once: a relay that answers late.
+    public mutating func answerHeld() -> [RelayMessage] {
+      config.neverAnswer = false
+      return subscriptions.keys.sorted().flatMap { answer($0, subscriptions[$0] ?? []) }
+    }
+
+    private func answer(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
       let (matched, complete) = stored(matching: filters)
       let hints: [EOSEHint]? = config.sendsHints ? [complete ? .finish : .more] : nil
       return matched.map { .event(subscriptionID: id, event: $0) } + [.eose(subscriptionID: id, hints: hints)]

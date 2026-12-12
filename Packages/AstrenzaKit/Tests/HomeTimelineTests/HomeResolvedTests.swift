@@ -236,6 +236,30 @@ struct HomeResolvedTests {
     #expect(HomeEmojiText.waitingForTap(text, emoji: emoji, ready: { $1 == .emoji }, loadable: loadable).isEmpty)
   }
 
+  /// The post's text has no load button: the avatar's asks for the text's emoji too, each picture once, and not for
+  /// a text the row does not draw.
+  @Test func theAvatarsButtonAlsoAsksForTheTextsEmoji() throws {
+    let loadable = { (url: String) in url.hasPrefix("https://") }
+    let none = { (_: String, _: ImageUse) in false }
+    let wave = "https://example.com/wave.png"
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let plain = note(alice, 100, "hi :blob: :wave:", tags: [["emoji", "blob", blob], ["emoji", "wave", wave]])
+    let covered = note(
+      alice, 110, "hi :wave:", tags: [["emoji", "wave", wave], ["content-warning", "spoiler"]])
+    _ = home.start([plain, covered], cut: false)
+    let text = try #require(home.post(plain.id))
+    #expect(text.waitingForAvatarTap(ready: none, loadable: loadable) == [.image(blob, .emoji), .image(wave, .emoji)])
+    _ = home.ingest([profile(alice, 50, nip05: "alice@example.com", tags: [["emoji", "blob", blob]])])
+    let named = try #require(home.post(plain.id))
+    #expect(
+      named.waitingForAvatarTap(ready: none, loadable: loadable)
+        == [.image(avatar, .avatar), .image(blob, .emoji), .image(wave, .emoji)])
+    #expect(named.waitingForAvatarTap(ready: { _, _ in true }, loadable: loadable).isEmpty)
+    let cover = try #require(home.post(covered.id))
+    #expect(
+      cover.waitingForAvatarTap(ready: none, loadable: loadable) == [.image(avatar, .avatar), .image(blob, .emoji)])
+  }
+
   @Test func aNoteAndANameWithThousandsOfDifferentEmojiAskForTheLimitEach() throws {
     let shortcodes = (0..<3_000).map { "e\($0)" }
     let tags: [NostrKit.Tag] = shortcodes.map { ["emoji", $0, "https://example.com/\($0).png"] }

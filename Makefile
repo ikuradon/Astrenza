@@ -103,11 +103,12 @@ test-app-shard:
 	$(SHARD_CHECK)$(call APP_TESTS,$(SHARD_ONLY_$(SHARD)),$(SHARD_SKIP_$(SHARD)))
 
 # The app unit test suites that drive the timeline container frame by frame or measure its rows: the container
-# simulation, the gap load sweep, the home workload, the row layout policy and the two home replays. They take most of
-# an app test run. `make test-timeline` runs only them, and `make check` runs the rest of AstrenzaTests.
+# simulation, the gap load sweep, the home and profile workloads, the row and profile header layouts and the two home
+# replays. They take most of an app test run. `make test-timeline` runs only them, and `make check` runs the rest of
+# AstrenzaTests.
 TIMELINE_SUITES := AstrenzaTests/ContainerSimulationTests AstrenzaTests/GapLoadSweepTests \
-  AstrenzaTests/HomeWorkloadTests AstrenzaTests/TimelineRowLayoutPolicyTests AstrenzaTests/HomeReplayTests \
-  AstrenzaTests/HomeReplayGapTests
+  AstrenzaTests/HomeWorkloadTests AstrenzaTests/ProfileWorkloadTests AstrenzaTests/TimelineRowLayoutPolicyTests \
+  AstrenzaTests/ProfileLayoutTests AstrenzaTests/HomeReplayTests AstrenzaTests/HomeReplayGapTests
 
 # A quicker local loop while working: lint, then the package tests, then the app unit tests without TIMELINE_SUITES
 # (in that order; it stops at the first failure). Local convenience only: CI and the checks before a pull request run

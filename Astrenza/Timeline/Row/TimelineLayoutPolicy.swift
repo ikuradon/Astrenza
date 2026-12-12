@@ -18,6 +18,16 @@ enum TimelineLayoutPolicy {
   static let gapRowHeight: CGFloat = 48
   /// A home gap row (UX-3): its range line and a line reserved for why its last load failed.
   static let homeGapRowHeight: CGFloat = 52
+  /// A profile header (decision 0002, "Profiles"): the banner's aspect (width / height), the avatar, the name line
+  /// with its badge slot, the address line, the bio's lines before "more", the line of "more" and the follow count, and
+  /// the tab bar.
+  static let profileBannerAspect: CGFloat = 3
+  static let profileAvatarSize: CGFloat = 72
+  static let profileNameLineHeight: CGFloat = 28
+  static let profileAddressLineHeight: CGFloat = 18
+  static let profileBioLines = 4
+  static let profileMoreLineHeight: CGFloat = 22
+  static let profileTabBarHeight: CGFloat = 40
   /// Lines of a long text body before "show more".
   static let collapsedLineLimit = 6
   /// Lines of a home post's text (decision 0002, M2b-6b layout policy): measured once, at first layout, and never

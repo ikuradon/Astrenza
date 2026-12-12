@@ -1,8 +1,10 @@
 import Foundation
 import NostrKit
+import RelayCore
 import RelayPool
 import StoreCore
 import Sync
+import SyncCore
 import Testing
 
 @testable import Astrenza
@@ -77,6 +79,59 @@ actor FakeSync: AccountSync {
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func homeAuthors() -> [PublicKey]? { authors }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+
+  /// What the next `fetchAuthorPage` calls answer, in order (none left: a page no relay answered); each page's events
+  /// reach the stored-events subscribers before it returns, as the sync's do. A held page waits for
+  /// `finishAuthorPages()` before it stores and returns.
+  var authorPages: [(events: [Event], result: AuthorPages.Result)] = []
+  private(set) var authorPageCalls: [(author: PublicKey, until: Int64?)] = []
+  var holdAuthorPages = false
+  private var heldAuthorPages: [CheckedContinuation<Void, Never>] = []
+  var heldAuthorPageCount: Int { heldAuthorPages.count }
+
+  func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result {
+    authorPageCalls.append((author, until))
+    if holdAuthorPages { await withCheckedContinuation { heldAuthorPages.append($0) } }
+    guard !authorPages.isEmpty else { return AuthorPages.Result(asked: [Self.pageRelay]) }
+    let page = authorPages.removeFirst()
+    if !page.events.isEmpty { store(page.events) }
+    return page.result
+  }
+
+  /// The final results `authorPageRest` gives, by page number (none: `nil`); each one's events reach the stored-events
+  /// subscribers before it returns. A held one waits for `finishAuthorPageRests()`.
+  var authorPageRests: [Int: (events: [Event], result: AuthorPages.Result)] = [:]
+  private(set) var authorPageRestCalls: [Int] = []
+  var holdAuthorPageRests = false
+  private var heldAuthorPageRests: [CheckedContinuation<Void, Never>] = []
+
+  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? {
+    authorPageRestCalls.append(fetch)
+    if holdAuthorPageRests { await withCheckedContinuation { heldAuthorPageRests.append($0) } }
+    guard let rest = authorPageRests.removeValue(forKey: fetch) else { return nil }
+    if !rest.events.isEmpty { store(rest.events) }
+    return rest.result
+  }
+
+  func setAuthorPageRests(_ rests: [Int: (events: [Event], result: AuthorPages.Result)], hold: Bool) {
+    (authorPageRests, holdAuthorPageRests) = (rests, hold)
+  }
+
+  func finishAuthorPageRests() {
+    holdAuthorPageRests = false
+    for waiter in heldAuthorPageRests { waiter.resume() }
+    heldAuthorPageRests = []
+  }
+
+  func setAuthorPages(_ pages: [(events: [Event], result: AuthorPages.Result)]) { authorPages = pages }
+  func setHoldAuthorPages(_ hold: Bool) { holdAuthorPages = hold }
+
+  func finishAuthorPages() {
+    for waiter in heldAuthorPages { waiter.resume() }
+    heldAuthorPages = []
+  }
+
+  static let pageRelay = RelayURL("wss://relay.example.com")
 
   func storedEventsCountingMarks() -> StoredEvents {
     let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
