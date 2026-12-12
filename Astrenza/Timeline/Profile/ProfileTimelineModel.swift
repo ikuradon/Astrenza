@@ -39,8 +39,9 @@ final class ProfileTimelineModel {
   @ObservationIgnored private(set) var newestAnswered = false
   /// A page is being fetched.
   @ObservationIgnored private(set) var fetching = false
-  /// The pages fetched so far. Only tests read it.
+  /// The pages fetched so far, and the final results taken. Only tests read them.
   @ObservationIgnored private(set) var pagesFetched = 0
+  @ObservationIgnored private(set) var restsTaken = 0
 
   static let readProblem = ProfileTimelineModel.text("The profile could not read this device's store.")
 
@@ -112,7 +113,10 @@ final class ProfileTimelineModel {
     pagesFetched += 1
     guard !Task.isCancelled, self.feed === feed else { return }
     answered(result, until: until)
-    if let rest = result.rest { Task { [weak self] in await self?.takeRest(rest, from: sync, feed: feed) } }
+    if let rest = result.rest {
+      let shown = ProfileBound.reach(of: result)
+      Task { [weak self] in await self?.takeRest(rest, shown: shown, from: sync, feed: feed) }
+    }
     let previous = bound
     let next = ProfileBound.after(previous, result)
     do {
@@ -143,14 +147,18 @@ final class ProfileTimelineModel {
     cursor = [ProfileBound.cursor(after: result, until: until), raised].compactMap(\.self).max()
   }
 
-  /// The final result of a page whose requests a grace cut short ran on: its claim counts what they brought, and
-  /// raises the cursor, never below what any relay that filled the page proved, so the next page asks from there and
-  /// the range between arrives as late inserts. The bound does not move: rows shown stay. What they brought reached
-  /// the lists as store batches already, within the bound.
-  private func takeRest(_ fetch: Int, from sync: any AccountSync, feed: ProfileFeed) async {
-    guard let final = await sync.authorPageRest(fetch), self.feed === feed, let reached = final.lowerBound else {
-      return
-    }
+  /// The final result of a page whose requests a grace cut short ran on: its claim counts what they brought. Only when
+  /// it reaches above where the page left the next one to start (`shown`, when the page ended for display), a late
+  /// relay proved a range it was not asked for yet: the cursor rises there, never below what any relay that filled the
+  /// page proved, so the next page asks from there and the range between arrives as late inserts. A final result that
+  /// proves no more leaves the cursor where later pages took it. The bound does not move: rows shown stay. What they
+  /// brought reached the lists as store batches already, within the bound.
+  private func takeRest(_ fetch: Int, shown: Int64?, from sync: any AccountSync, feed: ProfileFeed) async {
+    let final = await sync.authorPageRest(fetch)
+    restsTaken += 1
+    guard let final, self.feed === feed, let reached = ProfileBound.reach(of: final),
+      shown.map({ reached > $0 }) ?? true
+    else { return }
     cursor = max(cursor ?? reached, reached)
     if fetching {
       raised = max(raised ?? reached, reached)
