@@ -67,4 +67,16 @@ struct HomeTextCapTests {
     #expect(HomeProfile(name: name, picture: nil).name == String(repeating: "n", count: 256))
     #expect(HomeProfile(name: "short", picture: nil).name == "short")
   }
+
+  /// A name whose first character is over the cap leaves nothing: the row shows the short key, not a blank name.
+  @Test func aNameWithNothingLeftAfterTheCutIsNoName() {
+    let name = "a" + String(repeating: "\u{301}", count: 200)
+    #expect(name.count == 1 && name.utf8.count > 256)
+    let kind0 = author.sign(createdAt: 1, kind: 0, content: #"{"name":"\#(name)"}"#)
+    let post = note("hello")
+    var home = HomeMaterializer(authors: [author.publicKey])
+    _ = home.start([post, kind0], cut: false)
+    #expect(home.post(post.id)?.profile != nil)
+    #expect(home.post(post.id)?.profile?.name == nil)
+  }
 }

@@ -835,7 +835,7 @@ never disagree (owner decision 2026-12-12).
   | Custom emoji | 50 drawn, 20 different | Text (as before). |
   | Comparing listed `imeta` URLs, and looking past a match | 16,384 bytes per parse | The run rule alone, so a listed URL it does not give whole (raw Unicode, `\|`, a trailing `!`, such a host) stays in the row's text beside its box, which its entry still gives. Each URL start compares the listed URLs longest first until one matches, so the budget lasts for fewer pictures the more of them share a long start: of 40 such pictures named like `https://media.example.com/写真1000.jpg`, the 30th and later stay in the text; with a 64-character path segment, the 18th and later. |
   | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian character (CJK, kana, half-width katakana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
-  | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`); the one-line name line truncates far earlier. |
+  | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`, in rows, repost cards and the profile header); the one-line name line truncates far earlier. A name whose first character is past the cap leaves nothing and counts as no name, so the short key shows. |
   | Relay hints the `p` and `q` tags add | 3 per key, event or address, each once (compared by bytes) | Left out; the entity's own hints are bounded by the reference cap. Indexed once per parse, so thousands of repeated tags stay linear. |
 
   Tests show content at and past each cap parsing within it and giving the same parse and the same `HomePost` every
@@ -938,6 +938,8 @@ row opens a thread.
   (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars (scalars, not
   characters: one character can hold any number of combining marks), like the other caps on what an event or a page
   brings ("Resolvers": 50 and 20 emoji, a 300-character title, 2,048-byte image URLs); "more" opens what is kept.
+  The name is cut at 256 bytes as in a row, and one with nothing left after the cut shows the short key; the name's and
+  the bio's emoji follow "Content parser" (no emoji inside a URL or where a `nostr:` URI begins, the parse caps).
 - **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
   in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
   declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;

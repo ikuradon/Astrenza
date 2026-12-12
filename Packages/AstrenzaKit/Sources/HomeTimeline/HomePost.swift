@@ -34,7 +34,8 @@ public struct HomeProfile: Hashable, Sendable {
   public init(
     name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:]
   ) {
-    self.name = name.map { NoteContent.displayName($0) }
+    // A name whose first character is past the cap leaves nothing: the short key shows, never a blank name.
+    self.name = name.map { NoteContent.displayName($0) }.flatMap { $0.isEmpty ? nil : $0 }
     self.picture = picture
     self.banner = banner
     self.nip05 = nip05
