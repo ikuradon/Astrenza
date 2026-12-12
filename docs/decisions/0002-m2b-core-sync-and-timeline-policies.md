@@ -754,7 +754,9 @@ for an account without a usable stored result.
 - **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while
   discovery holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no
   discovery fetch runs on it, such a session is closed and opened again with the role the plan gives it, and the sync
-  machine sends its live stream again (`SyncInput.sessionReplaced`; its pages end as interrupted and are paged again).
+  machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session, a
+  resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
+  wrong with the relay, and ending the range as interrupted would report it unreachable and stop the gap load.
 - **The result.** One that reads like the result in use (the same follows, own read relays and routes) only renews the
   snapshot's finish time. One that differs is saved, then swapped in on the running sync (`SyncInput.routesChanged`):
   the sync machine plans again over the new follows and routes, the plan's diff keeps the sessions and streams of the

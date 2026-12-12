@@ -8,7 +8,7 @@ import Testing
 
 /// A background discovery shares the home sync's sessions (decision 0002, "Launch from the stored discovery
 /// snapshot"): a discovery fetch that waits for a slot makes the live stream yield the slots it holds, as a page does,
-/// and a session replaced for its role has its stream sent again and its pages ended.
+/// and a session replaced for its role has its stream sent again and its ranges paged again.
 struct SyncMachineSharedSessionTests {
   typealias Fix = SyncFixtures
   static let oneSlot = RelayInformation(maxSubscriptions: 1)
@@ -56,19 +56,51 @@ struct SyncMachineSharedSessionTests {
     #expect(driver.machine.relays[Fix.relayA]?.live == live)
   }
 
-  /// The relay's session was replaced: the stream goes out again under a new id, and a page that ran ends as
-  /// interrupted (its range does not wait for an answer that never comes).
-  @Test func aReplacedSessionSendsTheStreamAgainAndEndsItsPages() throws {
+  /// The relay's session was replaced: the stream goes out again under a new id, and the resume that paged there
+  /// pages again from its start on the new session. Nothing reports the relay unreachable.
+  @Test func aReplacedSessionPagesItsResumeAgainWithoutAStop() throws {
     var driver = SyncDriver()
     driver.autoAnswer = false
     driver.send(.start(Fix.setup([0: [Fix.relayA]])))
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
     let live = try #require(driver.machine.relays[Fix.relayA]?.live)
+    let before = try #require(driver.machine.ranges.values.first)
     let pages = Set(driver.machine.owners.keys.filter { $0 != live })
     #expect(!pages.isEmpty, "no page ran")
     driver.send(.sessionReplaced(Fix.relayA))
     let again = try #require(driver.machine.relays[Fix.relayA]?.live, "the stream did not go out again")
     #expect(again != live)
     #expect(pages.allSatisfy { driver.machine.owners[$0] == nil }, "a page of the old session still waits")
+    let after = try #require(driver.machine.ranges.values.first, "the resume was not paged again")
+    #expect(after.id != before.id && after.purpose == .resume)
+    #expect(after.since == before.since && after.until == before.until)
+    #expect(!driver.pending.keys.filter { !pages.contains($0) }.isEmpty, "no page went out on the new session")
+    SyncMachineLiveGapTests.answerAll(&driver)
+    #expect(!driver.reports.contains { if case .rangeStopped = $0 { true } else { false } }, "a stop was reported")
+    #expect(driver.machine.ranges.isEmpty)
+    #expect(SyncMachineLiveGapTests.rows(driver).isEmpty)
+  }
+
+  /// A gap fill paging on a session that is replaced goes on: its range pages again on the new session, and the fill
+  /// ends without a stop once that range completes.
+  @Test func aGapFillOnAReplacedSessionGoesOnAndCompletes() throws {
+    var driver = SyncDriver()
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 30)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    let report = driver.machine.gaps(in: driver.machine.windowStart...driver.unix)
+    let gap = try #require(report.missing[Fix.authors[0].publicKey]?.last, "no gap to fill")
+    driver.autoAnswer = false
+    driver.send(.fillGap(gap))
+    let fill = driver.machine.fills
+    let before = try #require(driver.machine.ranges.values.first { $0.fills == [fill] })
+    driver.send(.sessionReplaced(Fix.relayA))
+    #expect(driver.machine.isFilling(fill), "the fill ended with the old session")
+    let after = try #require(driver.machine.ranges.values.first { $0.fills == [fill] }, "the fill's range was dropped")
+    #expect(after.id != before.id && after.since == before.since && after.until == before.until)
+    SyncMachineLiveGapTests.answerAll(&driver)
+    #expect(!driver.machine.isFilling(fill))
+    #expect(driver.machine.gapStops.stops(of: fill).isEmpty, "the replaced session stopped the fill")
+    #expect(driver.machine.gaps(in: gap).missing[Fix.authors[0].publicKey] == nil, "the gap was not filled")
   }
 }

@@ -80,9 +80,9 @@ extension SyncMachine {
     slotWanted.contains(relay) || ranges.values.contains(where: { $0.relay == relay })
   }
 
-  /// A background discovery fetch shares the relay's session (decision 0002, "Launch from the stored discovery
-  /// snapshot"): while it waits, the stream yields its slots as it does for pages, and goes out again after it.
-  /// The shell's other requests on the home sync's sessions (a background discovery's fetches).
+  /// The shell's other requests on the home sync's sessions: a background discovery fetch shares the relay's session
+  /// (decision 0002, "Launch from the stored discovery snapshot"); while it waits, the stream yields its slots as it
+  /// does for pages, and goes out again after it.
   mutating func sharedSessions(_ input: SyncInput, _ output: inout [SyncCommand]) {
     switch input {
     case .slotWanted(let relay, let wanted): slotWanted(relay, wanted, &output)
@@ -101,9 +101,9 @@ extension SyncMachine {
     }
   }
 
-  /// The relay's session was replaced: what it held is gone. Each page that ran ends as interrupted (its range goes on
-  /// as after a dropped connection), and the stream goes out again on the new session (`submitLive` decides whether it
-  /// waits for the pages).
+  /// The relay's session was replaced for its role: what it held is gone, but nothing is wrong with the relay. Each
+  /// range that paged there pages again from its start on the new session (`restartRange`), and the stream goes out
+  /// again, or waits for those pages on a relay whose slots it would take (`submitLive`).
   mutating func sessionReplaced(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard relays[relay] != nil else { return }
     if let id = relays[relay]?.live {
@@ -111,13 +111,7 @@ extension SyncMachine {
       relays[relay]?.live = nil
       relays[relay]?.liveWanted = true
     }
-    let pages = owners.compactMap { id, owner -> RequestID? in
-      guard case .page(let range, _) = owner, ranges[range]?.relay == relay else { return nil }
-      return id
-    }
-    for id in pages.sorted(by: { $0.raw < $1.raw }) {
-      finished(relay, id, RequestOutcome(ends: [.interrupted]), &output)
-    }
+    for id in ranges.values.filter({ $0.relay == relay }).map(\.id).sorted() { restartRange(id, &output) }
     guard relays[relay]?.liveWanted == true, relays[relay]?.live == nil, pathAvailable, foreground,
       statuses[relay]?.link != .closedForGood
     else { return }
