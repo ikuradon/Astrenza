@@ -1,6 +1,8 @@
+import AstrenzaCore
 import Foundation
 import NostrKit
 import RelayPool
+import Resolvers
 import Store
 import StoreCore
 import Sync
@@ -29,6 +31,20 @@ final class LiveAccountBackend: AccountBackend {
   nonisolated static var defaultDirectory: URL {
     URL.applicationSupportDirectory.appending(path: "Accounts", directoryHint: .isDirectory)
   }
+
+  /// The resolvers of a home timeline on `sync`: kind 0 lookups through it, NIP-05 badges through this backend's
+  /// lookups, and the app's picture cache, link page loader and resolver memory, which every home timeline shares.
+  func makeResolvers(for sync: any AccountSync) -> Resolvers? {
+    ResolverDisplay.shared.images = .app
+    let environment = Resolvers.Environment(
+      lookUpProfiles: { [sync] authors in await sync.lookUpProfiles(authors) }, nip05: resolver, images: .app,
+      previews: Self.previews, memory: .app,
+      now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
+    return Resolvers(environment: environment)
+  }
+
+  /// The app's link page loader: its own session with the short timeout (`LinkPreviewLoader`).
+  static let previews = LinkPreviewLoader.standard(userAgent: RelayPoolConfiguration(seed: 0).userAgent)
 
   var currentAccount: PublicKey? {
     get { defaults.string(forKey: Self.currentAccountKey).flatMap(PublicKey.init(hex:)) }

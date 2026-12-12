@@ -120,6 +120,15 @@ protocol TimelineGrowthHold: AnyObject {
   /// Ends a deceleration where the content is now (the user asked for a jump); the next `pollMomentum()` then reports
   /// the momentum's end.
   func stopMomentum()
+  /// The rows the resolvers serve now (decision 0002, "Resolvers"); nil without a list geometry.
+  func resolveWindow() -> TimelineResolveWindow?
+}
+
+/// The rows the resolvers serve: the visible rows from the top, then the rows within a few screens above and below,
+/// nearest the visible rows first (plan 4.5 c, prefetch).
+struct TimelineResolveWindow: Equatable, Sendable {
+  var visible: [TimelineRowID]
+  var ahead: [TimelineRowID]
 }
 
 extension TimelineGrowthHold {
@@ -128,6 +137,9 @@ extension TimelineGrowthHold {
 
   /// A hold without a list (test fakes) has no deceleration to end.
   func stopMomentum() {}
+
+  /// A hold without a list geometry (test fakes) shows no rows.
+  func resolveWindow() -> TimelineResolveWindow? { nil }
 
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
   var isDecelerating: Bool { scrollState.isCoasting }

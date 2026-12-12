@@ -19,6 +19,8 @@
 		A1000000000000000000B00A /* DebugTimelineWorld in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00A /* DebugTimelineWorld */; };
 		A1000000000000000000B00B /* DebugTimelineWorld in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00B /* DebugTimelineWorld */; };
 		A1000000000000000000B00C /* HTTPFetch in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00C /* HTTPFetch */; };
+		A1000000000000000000B00D /* ResolverCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00D /* ResolverCore */; };
+		A1000000000000000000B00E /* Resolvers in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00E /* Resolvers */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -78,6 +80,8 @@
 				A1000000000000000000B008 /* Sync in Frameworks */,
 				A1000000000000000000B009 /* HomeTimeline in Frameworks */,
 				A1000000000000000000B00C /* HTTPFetch in Frameworks */,
+				A1000000000000000000B00D /* ResolverCore in Frameworks */,
+				A1000000000000000000B00E /* Resolvers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -159,6 +163,8 @@
 				A1000000000000000000C008 /* Sync */,
 				A1000000000000000000C009 /* HomeTimeline */,
 				A1000000000000000000C00C /* HTTPFetch */,
+				A1000000000000000000C00D /* ResolverCore */,
+				A1000000000000000000C00E /* Resolvers */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -684,6 +690,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = HTTPFetch;
+		};
+		A1000000000000000000C00D /* ResolverCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = ResolverCore;
+		};
+		A1000000000000000000C00E /* Resolvers */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = Resolvers;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,5 +1,6 @@
 import NostrKit
 import RelayPool
+import Resolvers
 import Store
 import StoreCore
 import Sync
@@ -18,6 +19,9 @@ protocol AccountSync: AnyObject, Sendable {
   func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
+  /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
+  /// returns the authors whose profile the store holds once it ended.
+  func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
@@ -53,4 +57,11 @@ protocol AccountBackend: AnyObject {
   func discardUnconfirmed(_ account: PublicKey)
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
+  /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
+  func makeResolvers(for sync: any AccountSync) -> Resolvers?
+}
+
+extension AccountBackend {
+  /// Backends without network loads (the fixture account, test fakes) resolve nothing.
+  func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }
 }

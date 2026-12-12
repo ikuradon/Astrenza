@@ -208,6 +208,7 @@
     }
 
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? FixtureData.follows : nil }
+    func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
     func storedEventsCountingMarks() -> StoredEvents {
       let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)

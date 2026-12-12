@@ -75,6 +75,7 @@ actor FakeSync: AccountSync {
   func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func homeAuthors() -> [PublicKey]? { authors }
+  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
   func storedEventsCountingMarks() -> StoredEvents {
     let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)

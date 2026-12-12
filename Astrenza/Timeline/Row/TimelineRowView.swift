@@ -1,5 +1,7 @@
+import HTTPFetch
 import SwiftUI
 import TimelineSpikeKit
+import UIKit
 
 /// Called when a row first appears, so its resolves start (environment, set by `TimelineListView`).
 struct TimelineRowActivation: Sendable {
@@ -69,7 +71,45 @@ private struct AvatarView: View {
   var body: some View {
     Circle()
       .fill(resolved ? TimelineAvatarPlaceholder.color(seed: seed) : Color.gray.opacity(0.25))
+      .overlay {
+        if resolved, let picture = SyntheticPictures.avatar(seed: seed) {
+          Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+        }
+      }
       .frame(width: size, height: size)
+      .clipShape(Circle())
+  }
+}
+
+/// The synthetic source's resolved pictures, drawn the way the home rows draw what the resolvers bring (the avatar
+/// cropped into its circle, media cropped into `MediaBox` cells), so the synthetic scenarios exercise that drawing too.
+/// Tall, wide and tiny ones: none may change a box's size.
+@MainActor
+enum SyntheticPictures {
+  static let media = [(10, 3_000), (3_000, 10), (1, 1), (800, 600)].enumerated().compactMap {
+    picture(width: $0.element.0, height: $0.element.1, hue: Double($0.offset) / 4)
+  }
+  private static let avatars = [(40, 2_000), (2_000, 40), (64, 64)].enumerated().compactMap {
+    picture(width: $0.element.0, height: $0.element.1, hue: 0.55 + Double($0.offset) / 10)
+  }
+
+  static func avatar(seed: Int) -> DecodedImage? {
+    avatars.isEmpty ? nil : avatars[abs(seed) % avatars.count]
+  }
+
+  private static func picture(width: Int, height: Int, hue: Double) -> DecodedImage? {
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+    let image = renderer.image { context in
+      UIColor(hue: hue, saturation: 0.5, brightness: 0.85, alpha: 1).setFill()
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    return image.cgImage.map(DecodedImage.init(cgImage:))
+  }
+
+  private static var format: UIGraphicsImageRendererFormat {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    return format
   }
 }
 
@@ -198,7 +238,8 @@ private struct NoteContent: View {
   @ViewBuilder private var revealedContent: some View {
     BodyText(textBody: event.body, state: state)
     if let media = event.media {
-      MediaBox(media: media, resolved: state.isResolved(.media))
+      let resolved = state.isResolved(.media)
+      MediaBox(media: media, resolved: resolved, pictures: resolved ? SyntheticPictures.media : [])
     }
     if let preview = event.linkPreview {
       LinkPreviewCard(preview: preview, resolved: state.isResolved(.linkPreview))
@@ -247,7 +288,8 @@ extension Text {
     case .text(let string):
       self = Text(verbatim: string)
     case .customEmoji:
-      // Fixed box sized to the line: the same symbol before and after the image "loads".
+      // Fixed box sized to the line: the same symbol before and after the image "loads". Not `EmojiGlyph` (the home
+      // rows' custom emoji): its other metrics would change the layout of every synthetic seed.
       let loaded = state.isResolved(.customEmoji)
       self = Text(Image(systemName: "square.fill"))
         .foregroundStyle(loaded ? Color.orange : Color.gray.opacity(0.3))

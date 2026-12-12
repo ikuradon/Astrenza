@@ -21,6 +21,11 @@ enum HomeTimelineMutant: String, Sendable {
   case gapAnchorStale
   /// A gap load puts the posts it brings right below the gap row instead of where their order puts them.
   case fillBelowGap
+  /// A loaded picture grows its row by 40 pt, announced as content-only (a box sized from the picture: the layout
+  /// policy broken).
+  case pictureGrowsRow
+  /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
+  case resolvesWhileMoving
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is

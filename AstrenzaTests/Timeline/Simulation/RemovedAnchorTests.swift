@@ -82,6 +82,31 @@ struct RemovedAnchorTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
+  /// The anchored row's removal waits on screen, then applies in the frame a scroll takes the row off screen: the row
+  /// was no longer the anchor then, so the row below keeps its own place, moved only by the scroll, and the simulation
+  /// expects it there rather than in the removed row's place.
+  @Test func aRemovalAppliedOffScreenByAScrollMovesNoRowBelow() throws {
+    let sim = LateChangeTests.placed(Self.anchor, offset: -20)
+    defer { sim.tearDown() }
+    let store = sim.store
+    let next = try #require(LateChangeTests.row(after: Self.anchor, in: sim))
+    #expect(sim.controller.currentReference()?.id == Self.anchor, "\(sim.state())")
+    sim.begin("the removal waits on screen", moving: false)
+    store.enqueue(.removeLate(Self.anchor), request: 1)
+    sim.idle(5)
+    #expect(store.waitingLateCount == 1, "the removal did not wait")
+    let scroll = (LateChangeTests.height(Self.anchor, in: sim) + sim.controller.barInsets.top).rounded(.up)
+    let before = Self.offset(next, in: sim)
+    sim.begin("the scroll takes the row off screen", moving: true)
+    sim.step(scroll: scroll)
+    #expect(store.index(of: Self.anchor) == nil, "the removal did not apply off screen")
+    #expect(sim.anchorRemovals == 0, "the simulation saw an anchored row removed")
+    let after = Self.offset(next, in: sim)
+    #expect(abs(after - (before - scroll)) <= ContainerSimulation.threshold, "\(after), not \(before - scroll)")
+    sim.idle(5)
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
   /// The row's laid-out top minus the ruler.
   static func offset(_ id: TimelineRowID, in sim: ContainerSimulation) -> CGFloat {
     guard let index = sim.controller.indexByID[id] else { return .nan }

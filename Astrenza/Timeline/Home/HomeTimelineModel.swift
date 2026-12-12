@@ -3,6 +3,8 @@ import HomeTimeline
 import NostrKit
 import Observation
 import RelayCore
+import ResolverCore
+import Resolvers
 import Sync
 import SyncCore
 
@@ -58,23 +60,21 @@ final class HomeTimelineModel {
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     self.marks = marks
     let source = Self.source(inputs, marks: marks)
-    // The gaps the sync knows now show with the first page. A run cancelled while it waited for them shows nothing
-    // (the next run shows its own).
-    let known = await Self.gapsNow(inputs.sync)
+    // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
+    let first = await Self.firstState(inputs.sync)
     guard !Task.isCancelled else { return }
-    source.showGaps(known)
+    Self.show(first, on: source)
     source.start(page.events, context: page.context, cut: page.cut)
     if let restore { source.restore(restore) }
     self.source = source
     self.feed = feed
     if visible { source.start() }
-    // The gap rows follow the sync's gaps.
-    let gaps = Task { [sync = inputs.sync, weak source] in
-      for await state in await sync.states() { source?.showGaps(state.gaps) }
-    }
+    let resolved = Self.connect(inputs.resolvers, to: source)
+    let gaps = Self.follow(inputs.sync, into: source, mobileData: first.mobileData)
     defer {
       marks.end()
       gaps.cancel()
+      resolved?.end()
     }
     for await batch in inputs.events {
       if batch.isEmpty {
@@ -91,6 +91,23 @@ final class HomeTimelineModel {
       source.receive(batch, context: context)
     }
     source.stop()
+  }
+
+  /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7), told `mobileData`
+  /// already.
+  private static func follow(
+    _ sync: any AccountSync, into source: HomeTimelineSource, mobileData told: Bool
+  ) -> Task<Void, Never> {
+    Task { [weak source] in
+      var mobileData = told
+      for await state in await sync.states() {
+        source?.showGaps(state.gaps)
+        guard state.mobileData != mobileData else { continue }
+        mobileData = state.mobileData
+        ResolverDisplay.shared.mobileData = mobileData
+        source?.setMobileData(mobileData)
+      }
+    }
   }
 
   /// The source of a run: a pull refreshes the sync this feed lists and waits for its own mark in this feed; a gap
@@ -112,10 +129,31 @@ final class HomeTimelineModel {
     return source
   }
 
-  /// The sync's gaps now: its first state's.
-  private static func gapsNow(_ sync: any AccountSync) async -> [ClosedRange<Int64>] {
-    for await state in await sync.states() { return state.gaps }
-    return []
+  /// The run's resolvers (decision 0002, "Resolvers"): the source sends them its rows' jobs in order, a box's tap in
+  /// mobile data mode reaches them, and what they bring reaches the source, which applies it in its next tick.
+  private static func connect(_ resolvers: Resolvers?, to source: HomeTimelineSource) -> ResolversFeed? {
+    guard let resolvers else { return nil }
+    let feed = ResolversFeed(resolvers)
+    source.resolverFeed = feed
+    ResolverDisplay.shared.tap = { [weak source] job in source?.resolverFeed?.send(.tapped(job)) }
+    feed.results = Task { [weak source] in
+      for await results in await resolvers.results() { source?.receive(resolved: results) }
+    }
+    return feed
+  }
+
+  /// The sync's first state on a new source: its gaps show with the first page, and its mobile data mode holds from
+  /// the first window on.
+  private static func show(_ first: SyncState, on source: HomeTimelineSource) {
+    source.showGaps(first.gaps)
+    ResolverDisplay.shared.mobileData = first.mobileData
+    source.setMobileData(first.mobileData)
+  }
+
+  /// The sync's first state (none: an empty one).
+  private static func firstState(_ sync: any AccountSync) async -> SyncState {
+    for await state in await sync.states() { return state }
+    return SyncState()
   }
 
   /// The first page with the saved reading position to restore; a page that cannot be read is empty.
@@ -222,5 +260,37 @@ final class HomeFeedMarks {
     let released = waiters
     waiters = []
     for waiter in released { waiter.continuation.resume() }
+  }
+}
+
+/// Sends a home timeline's inputs to its resolvers in the order the source made them (one task forwards them), and
+/// ends them with the run.
+@MainActor
+final class ResolversFeed: HomeResolverFeed {
+  private let resolvers: Resolvers
+  private let continuation: AsyncStream<ResolveScheduler.Input>.Continuation
+  private let forwarding: Task<Void, Never>
+  /// Reads the resolvers' results into the source.
+  var results: Task<Void, Never>?
+
+  init(_ resolvers: Resolvers) {
+    self.resolvers = resolvers
+    let (stream, continuation) = AsyncStream.makeStream(of: ResolveScheduler.Input.self)
+    self.continuation = continuation
+    forwarding = Task {
+      for await input in stream { await resolvers.send(input) }
+    }
+  }
+
+  func send(_ input: ResolveScheduler.Input) {
+    continuation.yield(input)
+  }
+
+  /// The run ended: no input goes out any more, and every job ends.
+  func end() {
+    continuation.finish()
+    results?.cancel()
+    forwarding.cancel()
+    Task { [resolvers] in await resolvers.stop() }
   }
 }

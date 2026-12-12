@@ -178,6 +178,26 @@ struct PublicHTTPSLoaderTests {
     #expect(exact.body.count == 1024)
   }
 
+  /// A link preview reads only the head of a page: a prefix load stops at the cap instead of failing, even on a body
+  /// that never ends or a declared length over the cap.
+  @Test func aPrefixLoadStopsAtTheCap() async throws {
+    StubHTTPS.reset([
+      "endless.example.com": .endless,
+      "declared.example.com": .body(
+        status: 200, headers: ["Content-Length": "\(1024 * 1024)"], Data(repeating: 1, count: 4096)),
+      "short.example.com": .body(status: 200, headers: [:], Data(repeating: 1, count: 100)),
+    ])
+    let loader = Self.loader()
+    for host in ["endless", "declared"] {
+      let page = try await loader.loadPrefix(
+        try Self.url("https://\(host).example.com/a"), accept: "text/html", maximumSize: 1024)
+      #expect(page.body.count == 1024, "\(host)")
+    }
+    let short = try await loader.loadPrefix(
+      try Self.url("https://short.example.com/a"), accept: "text/html", maximumSize: 1024)
+    #expect(short.body.count == 100)
+  }
+
   @Test func aDeclaredLengthOverTheCapIsRefused() async throws {
     StubHTTPS.reset([
       "declared.example.com": .body(status: 200, headers: ["Content-Length": "\(1024 * 1024)"], Data(count: 16))

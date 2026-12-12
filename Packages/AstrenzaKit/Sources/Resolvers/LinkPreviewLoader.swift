@@ -1,0 +1,77 @@
+import Foundation
+import HTTPFetch
+import NostrKit
+import ResolverCore
+import Sync
+
+/// Reads a link's page for its card (decision 0002, "Resolvers"): through the public loader (HTTPS, public hosts,
+/// redirects refused, no cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it
+/// runs: `OpenGraph` reads the title and the image from the bytes.
+public struct LinkPreviewLoader: Sendable {
+  public static let maximumSize = 256 * 1024
+  public static let timeout: TimeInterval = 5
+
+  public enum Outcome: Hashable, Sendable {
+    /// The page was read (or cannot be): its preview, or `nil` when it names none. Not asked again.
+    case read(LinkPreview?)
+    /// No answer (the network, a timeout, a server error): asked again later.
+    case failed
+  }
+
+  private let fetch: @Sendable (URL) async throws(HTTPSLoadError) -> HTTPSResource
+
+  public init(fetch: @escaping @Sendable (URL) async throws(HTTPSLoadError) -> HTTPSResource) {
+    self.fetch = fetch
+  }
+
+  /// The loader the app uses: its own session with the short timeout.
+  public static func standard(userAgent: String) -> LinkPreviewLoader {
+    let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout)
+    return LinkPreviewLoader { url throws(HTTPSLoadError) in
+      try await loader.loadPrefix(url, accept: "text/html,application/xhtml+xml", maximumSize: maximumSize)
+    }
+  }
+
+  public func preview(_ url: String) async -> Outcome {
+    guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else {
+      return .read(nil)
+    }
+    let page: HTTPSResource
+    do {
+      page = try await fetch(loadable)
+    } catch {
+      return Self.isTransient(error) ? .failed : .read(nil)
+    }
+    guard let type = page.mediaType, type == "text/html" || type == "application/xhtml+xml" else { return .read(nil) }
+    return .read(OpenGraph.preview(html: Array(page.body), pageURL: url))
+  }
+
+  static func isTransient(_ error: HTTPSLoadError) -> Bool {
+    switch error {
+    case .network, .timedOut: true
+    case .status(let code): code >= 500 || code == 429
+    case .notHTTPS, .notAPublicHost, .redirectRefused, .tooLarge: false
+    }
+  }
+}
+
+/// The badge's verdict from a NIP-05 lookup (decision 0002, "Resolvers"): verified only when the document names this
+/// author; a document that names no one or someone else, or an address that cannot be asked, is not verified; no
+/// answer gives no verdict (asked again later).
+enum NIP05Check {
+  static func verdict(
+    for author: PublicKey, _ result: Result<NIP05Resolution, NIP05LookupError>
+  ) -> NIP05Verdict? {
+    switch result {
+    case .success(let resolution): return resolution.publicKey == author ? .verified : .notVerified
+    case .failure(let error):
+      switch error {
+      case .network, .timedOut: return nil
+      case .status(let code) where code >= 500 || code == 429: return nil
+      case .notAPublicHost, .redirectRefused, .notHTTPS, .status, .tooLarge, .invalidDocument, .nameNotFound,
+        .otherKey:
+        return .notVerified
+      }
+    }
+  }
+}

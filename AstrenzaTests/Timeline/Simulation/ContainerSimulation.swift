@@ -223,7 +223,7 @@ final class ContainerSimulation {
     window.layoutIfNeeded()
     activateVisibleRows()
     let scripted = frameBatches.reduce(0) { $0 + Double($1.scrollDelta) }
-    checkAnchor(expectedMotion: -Double(scroll) - scripted, rowsBefore: rowsBefore)
+    checkAnchor(expectedMotion: -Double(scroll) - scripted, userMotion: -Double(scroll), rowsBefore: rowsBefore)
     if checking { checkCellsAtLayoutFrames() }
     if coasting {
       checkHeldHeights(heights)
@@ -279,7 +279,7 @@ final class ContainerSimulation {
   /// Floating point noise of content coordinates far down the list.
   static let geometryNoise: CGFloat = 1e-6
 
-  private func checkAnchor(expectedMotion: Double, rowsBefore: RowsBefore) {
+  private func checkAnchor(expectedMotion: Double, userMotion: Double, rowsBefore: RowsBefore) {
     guard checking else { return }
     guard var current = pin else {
       repin()
@@ -289,9 +289,12 @@ final class ContainerSimulation {
       // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
       gapAnchorHolds += 1
       current = Pin(id: above.id, minY: current.minY + current.expected - above.height, expected: 0)
-    } else if let survivor = survivorBelow(removed: current.id, rowsBefore: rowsBefore) {
-      // The container puts the survivor (below, else above) where the removed row was.
-      anchorRemovals += 1
+    } else if let survivor = survivor(
+      removed: current.id, top: current.minY + current.expected, motion: userMotion, rowsBefore: rowsBefore)
+    {
+      // The container puts the survivor (below, else above) where the removed row was, unless the motion took that
+      // row off screen first.
+      if survivor.inPlace { anchorRemovals += 1 }
       current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)
     }
     current.expected += expectedMotion

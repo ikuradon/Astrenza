@@ -17,8 +17,8 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
-| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails) | Apple-only |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
 
@@ -142,6 +142,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   changes content, never height, and a loaded image never resizes its box. Text cannot rewrap either: inline mentions
   are fixed-size images, because equal-width text still broke lines differently. Only a Dynamic Type or width change
   and a user-started expand may change a shown row's height, each as a declared, compensated change.
+- **Resolvers fill reserved boxes.** A profile, a NIP-05 verdict, a picture, a custom emoji or a link preview changes
+  what a row draws, never its size, and no resolver job starts while the list moves. A new resolver gets a case in
+  `HomeResolverLayoutTests` and a path in the home workload's scripted resolvers.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
   offset compensation in the same layout update, because a correction one frame later is a visible jump.
 - **The anchor is R6; use `AnchorPicker.topAnchor`, never a local rule.** The row at the top edge stays the anchor

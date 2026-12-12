@@ -24,6 +24,9 @@ var products: [Product] = [
   // The home timeline's rows from stored events: order, top and late inserts, deletions, profiles (decision 0002,
   // M2b-6b); pure.
   .library(name: "HomeTimeline", targets: ["HomeTimeline"]),
+  // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
+  // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.
+  .library(name: "ResolverCore", targets: ["ResolverCore"]),
 ]
 
 var dependencies: [Package.Dependency] = [
@@ -63,9 +66,13 @@ var targets: [Target] = [
   .testTarget(
     name: "SyncCoreTests",
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
-  .target(name: "HomeTimeline", dependencies: ["NostrKit"]),
+  .target(name: "HomeTimeline", dependencies: ["NostrKit", "ResolverCore"]),
   .testTarget(
-    name: "HomeTimelineTests", dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "SyncCore", "NostrTestSupport"]),
+    name: "HomeTimelineTests",
+    dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "SyncCore", "NostrTestSupport"]),
+  .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
+  .testTarget(
+    name: "ResolverCoreTests", dependencies: ["ResolverCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
   // app project only inside the debug harness product (`DebugTimelineWorld`, test bundles only).
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
@@ -209,6 +216,25 @@ var targets: [Target] = [
         "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore",
         "Store",
         "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
+      ]),
+  ]
+#endif
+
+// The resolver shell runs ResolverCore over the public loader, the image cache on disk and the sync's lookups, so it is
+// Apple-only (R2).
+#if !os(Linux)
+  products += [
+    // Profiles, NIP-05 badges, the image cache, custom emoji and link previews for the timeline (decision 0002,
+    // "Resolvers").
+    .library(name: "Resolvers", targets: ["Resolvers"])
+  ]
+  targets += [
+    .target(name: "Resolvers", dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Sync"]),
+    .testTarget(
+      name: "ResolversTests",
+      dependencies: [
+        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Sync",
+        "NostrTestSupport",
       ]),
   ]
 #endif

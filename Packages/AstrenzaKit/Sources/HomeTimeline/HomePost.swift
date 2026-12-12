@@ -16,19 +16,34 @@ public struct HomeOrder: Hashable, Comparable, Sendable {
   }
 }
 
-/// What a home row shows of its author's stored profile (kind 0). Loading the picture is not part of the timeline yet
-/// (M2b-R): the avatar is a placeholder of a fixed size either way.
+/// What a home row shows of its author's stored profile (kind 0): the name and the NIP-30 emoji it uses, the avatar,
+/// and the NIP-05 address its badge verifies. The banner is kept for the profile screen. Every part has a reserved box
+/// in the row (decision 0002, "Resolvers"): the avatar, the name line with its badge slot, emoji the size of a line.
 public struct HomeProfile: Hashable, Sendable {
   public let name: String?
+  /// The avatar URL as written.
   public let picture: String?
+  public let banner: String?
+  /// The NIP-05 address, when it parses (`NIP05Address`); the badge shows once it is verified for this author.
+  public let nip05: NIP05Address?
+  /// The kind 0's custom emoji (NIP-30) that the name draws, by shortcode (`HomeEmojiText.drawn`): an event can tag
+  /// thousands, and every picture that becomes ready is matched against them.
+  public let emoji: [String: String]
 
-  public init(name: String?, picture: String?) {
+  public init(
+    name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:]
+  ) {
     self.name = name
     self.picture = picture
+    self.banner = banner
+    self.nip05 = nip05
+    self.emoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
   }
 
-  public init(_ metadata: ProfileMetadata) {
-    self.init(name: metadata.shownName, picture: metadata.picture)
+  public init(_ metadata: ProfileMetadata, emoji: [String: String] = [:]) {
+    self.init(
+      name: metadata.shownName, picture: metadata.picture, banner: metadata.banner,
+      nip05: metadata.nip05.flatMap(NIP05Address.init), emoji: emoji)
   }
 }
 
@@ -105,12 +120,17 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let quote: EventID?
   /// The author's stored profile; `nil` until one is stored (the name line shows the short key, same height).
   public var profile: HomeProfile?
+  /// The post's custom emoji (NIP-30) that the text draws, by shortcode (`HomeEmojiText.drawn`): `:shortcode:` in the
+  /// text draws as a picture the size of a glyph.
+  public let emoji: [String: String]
+  /// What the resolvers brought for the row (decision 0002, "Resolvers"): content only, never a height.
+  public var resolved = HomeResolved()
 
   public var order: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
 
   public init(
     id: EventID, author: PublicKey, createdAt: Int64, text: String, contentWarning: String? = nil, body: Body = .text,
-    link: String? = nil, quote: EventID? = nil, profile: HomeProfile? = nil
+    link: String? = nil, quote: EventID? = nil, profile: HomeProfile? = nil, emoji: [String: String] = [:]
   ) {
     self.id = id
     self.author = author
@@ -121,6 +141,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     self.link = link
     self.quote = quote
     self.profile = profile
+    self.emoji = HomeEmojiText.drawn(in: text, emoji: emoji)
   }
 
   /// The row of a kind 1 or kind 6 event; `nil` for any other kind.
@@ -131,7 +152,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
       self.init(
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
         contentWarning: event.contentWarning.map { $0.reason ?? "" },
-        body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote)
+        body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote,
+        emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
     case 6:
       let repost = Repost(event: event)
       self.init(

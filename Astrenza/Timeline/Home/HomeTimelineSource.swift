@@ -3,6 +3,7 @@ import HomeTimeline
 import NostrKit
 import Observation
 import QuartzCore
+import ResolverCore
 import TimelineSpikeKit
 
 /// The home timeline on real data (decision 0002, M2b-6b): a `TimelineSource` over the materializer
@@ -68,7 +69,7 @@ final class HomeTimelineSource: TimelineSource {
 
   @ObservationIgnored var materializer: HomeMaterializer
   /// Materialized updates not applied yet (applied in the next tick).
-  @ObservationIgnored private var pending: [HomeUpdate] = []
+  @ObservationIgnored var pending: [HomeUpdate] = []
   @ObservationIgnored var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
   @ObservationIgnored var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
@@ -97,6 +98,16 @@ final class HomeTimelineSource: TimelineSource {
   /// Loads the gap row's range (the sync's gap fill): the app's model, or a workload. It calls `gapLoadEnded` when
   /// the fill ended and what it stored reached this source.
   @ObservationIgnored var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
+
+  // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
+  /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
+  /// feed hears the mode first (`setMobileData`), before any window.
+  @ObservationIgnored var resolverFeed: (any HomeResolverFeed)? {
+    didSet { resolverFeed?.send(.mobileData(resolverState.mobileData)) }
+  }
+  @ObservationIgnored var resolverState = HomeResolverState()
+  /// Whether a picture is ready to draw (the app's image cache).
+  @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool = { ResolverDisplay.shared.image($0, $1) != nil }
 
   /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
   @ObservationIgnored let mutant: HomeTimelineMutant?
@@ -264,6 +275,7 @@ final class HomeTimelineSource: TimelineSource {
     guard !work.isEmpty || !late.isEmpty || jumps else {
       retargetGoneRestore()
       recount()
+      feedResolvers(changed: nil)
       return
     }
     var builder = HomeBatchBuilder()
@@ -282,6 +294,8 @@ final class HomeTimelineSource: TimelineSource {
       updatedIDs: builder.updated, heightChanges: [:])
     batch.filledGaps = work.filledGaps
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
+    resolverState.pictureResolved = []
+    feedResolvers(changed: batch)
   }
 
   /// One materialized update into this tick's work: top posts (counted, held during a momentum), late inserts (waiting

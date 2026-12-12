@@ -99,11 +99,12 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host
   checked before anything is asked (the host rule below), every redirect refused by the session's
   delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
-  streams (8 MiB for an image, 64 KiB for a NIP-05 document, 256 KiB for a NIP-11 document) and on a declared
-  `Content-Length`, one 10 s deadline for the host check and the request together (a load that has not finished by
-  then fails as `timedOut`, in either step; the session's own 10 s timeouts for the request stay as a second bound), no
-  cookies, credentials or URL cache. Redirects are refused, not checked and followed: a public host that redirects into
-  the local network is what the rule exists to stop, and the cost is that an image behind a redirect does not load.
+  streams (8 MiB for an image, 1 MiB for an avatar, 256 KiB for a custom emoji, 64 KiB for a NIP-05 document, 256 KiB
+  for a NIP-11 document) and on a declared `Content-Length`, one 10 s deadline for the host check and the request together
+  (a load that has not finished by then fails as `timedOut`, in either step; the session's own 10 s timeouts for the
+  request stay as a second bound), no cookies, credentials or URL cache. Redirects are refused, not checked and
+  followed: a public host that redirects into the local network is what the rule exists to stop, and the cost is that
+  an image behind a redirect does not load.
   Errors carry no text. Images decode as thumbnails sized for the box that shows them (ImageIO), never the full image:
   an image drawn to fill a square box (an avatar) is decoded so that its shorter side covers the box, since fitting
   its longer side into the box would leave filling to scale it up, and its longer side is at most 4 times the box's
@@ -188,7 +189,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 | --- | --- |
 | R10 | **Default bootstrap relays:** yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es, directory.yabu.me (at least one non-Japanese relay stays in the defaults). They are used for discovery only: kind 10002, 3 and 0 of a newly entered npub, followees' kind 10002 through the index relays, a fallback for authors without kind 10002, and links without relay hints. They are not used for normal outbox reads or for writes. The user can edit the list in settings. **Index relays** (owner decision 2026-12-08, after S1): purplepag.es and directory.yabu.me are asked for kind 10002, 3 and 0 in discovery and are never a read route: they hold relay lists, not notes, so they are left out of every route step (an author's kind 10002 or kind 3 map or NIP-05 relays naming them included), of the account's own read relays, and of the bootstrap fallback route (a fallback route is a read route, and the owner's rule is "never as a read route"); any spelling counts, compared by host whatever the scheme, port or path. For the followees, discovery asks purplepag.es first, then directory.yabu.me for the authors it had nothing for, then the other bootstrap relays for those still missing. In the S1 data, measured with purplepag.es not used, directory.yabu.me raised the share of authors with a kind 10002 from 36.0% to 51.2% and cut the authors left on the bootstrap route from 45.5% to 21.3%; its gain on top of purplepag.es was not measured. |
 | S1 | **Outbox relay budget is a setting:** default 20 relays, 8 in mobile data mode, each followed author read from 2 relays where possible (greedy set cover under the budget), a smaller budget for resume bursts. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
-| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, does not autoload media or link previews (tap to load), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height. The settings screen shows the cost of each option. |
+| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height. The settings screen shows the cost of each option. |
 | R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget or the chosen mode are listed in relay diagnostics, not as gaps. |
 | R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
@@ -215,7 +216,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - the media boxes: one box from NIP-92 `imeta dim`, else 4:3 for images and 16:9 for video, clamped to 0.75-3 and cropped to fit; several items get a fixed grid;
     - the link card (72 pt, the URL until previews are fetched) and the quote card (112 pt, the stored note's text clamped to the card, else a placeholder);
   - the text is measured once, at first layout, clamped to 12 lines, and never changes; the full note opens in its thread (M2b-7);
-  - nothing loads in M2b-6b (no pictures, media or previews), and mobile data mode never changes a reserved size;
+  - nothing loaded in M2b-6b (no pictures, media or previews); since M2b-R pictures, the NIP-05 badge, custom emoji and
+    link previews load into these boxes (see "Resolvers"), and mobile data mode never changes a reserved size;
   - all sizes scale with Dynamic Type and are fixed for a given size.
 
   What can still change a shown row's height:
@@ -601,6 +603,111 @@ on the profile, which draw resolved rows and so follow the resolvers.
   a refusal is one VoiceOver element. The relay editing must work at an accessibility text size on the smallest
   supported screen with the keyboard up: the reason, the field and the rows it changes stay reachable.
 
+### Resolvers (M2b-R)
+
+What a home row shows after its first frame (TL-1 a), fetched while the list is read. Everything stays inside the box
+the row reserved; a resolve changes content, never a height.
+
+- **Layering (R1).** `ResolverCore` (pure, also built on Linux) decides: `ResolveScheduler` (what starts when),
+  `NIP05Verdicts` (verdicts with their expiry), `OpenGraph` (a page's title and image), and the results.
+  `HomePost.resolveJobs` lists a row's jobs (under a content warning only the name line's: the cover hides the text, the
+  media and the link card), and `HomeMaterializer.apply` puts results into the posts. The `Resolvers` actor runs the
+  jobs: profiles through the sync, NIP-05 documents and pictures through `PublicHTTPSLoader` (see "Loads from untrusted
+  URLs"), link pages through `LinkPreviewLoader`. The home source sends it the rows' jobs, the list's motion and mobile
+  data mode, and applies what comes back in its next tick, with every other change, as one content-only resolve of the
+  posts it reaches (one snapshot per frame, plan 4.5 c).
+- **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows, and the notes
+  repost cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
+  authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
+  reads each author from that are open now (two at most), else the account's open read relays. It never opens a session
+  (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
+  one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
+  store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
+  one that is not shows nothing, and is asked for again only after the wait of a failed job.
+- **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
+  fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
+  (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
+  At most 2 profile batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
+  jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A refused one (a
+  download too large for its use, bytes that are not a picture, a picture the cache does not hold in mobile data mode
+  before a tap, below) would be refused again: it is not started again until mobile data mode changes or the user taps
+  it. A job that succeeded is not asked for again while a row of the window still draws its result: the rows ask again when a row that
+  draws it comes on screen, or after it left the window (`HomeResolveWindow`). Asking again whenever the memory cache
+  evicted a picture never settled when the window's pictures did not fit in it: each load evicted another wanted
+  picture, its result changed a row, and the changed row sent the window again. The window reads the cache for the rows
+  on screen last, so the pictures a load ahead evicts are theirs last. This replaces the outside note's "visible rows
+  only, after scrolling stops" (see "Outside design note"): starts wait for rest, and the prefetch keeps the rows ahead
+  resolved before they scroll in.
+- **NIP-05 badge.** The name line has a fixed slot for the badge, empty until the address the newest kind 0 names is
+  verified for that author (the lookup of "Loads from untrusted URLs": redirects refused, the host rule, 64 KiB).
+  Verdicts are kept in memory for the app's run, keyed by author and address: "verified" for 24 hours, "not verified"
+  (the document answered without this key, or not as JSON) for 1 hour, at most 2,000, the soonest to expire evicted
+  first. A network failure or a timeout records no verdict and is retried after 5 minutes. Not on disk: a verdict is
+  cheap to check again and would otherwise outlive a changed document. A home timeline keeps the verdicts it applied for
+  its life: a shown badge changes when the author's address changes or the timeline is built again (a new sync, a
+  relaunch), not when the verdict expires in memory.
+- **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
+  (each use's box at 3x: avatar 240 px, emoji 160, a single media box 1,320, a cell of a grid of two to four 880
+  (the tallest cell, the left of three, is two thirds of the box's width), preview 320; an avatar and a preview
+  picture fill their square box, so their shorter side covers it, while an emoji, shown whole, a media picture, in a
+  box of its own aspect, and a cell's picture fit their longer side into it, since filling a cell would make a
+  panorama several times its width), least recently used out first past
+  48 MB. Disk: the downloaded bytes in `Caches/ResolverImages` (never backed up, and the system may purge it), named by
+  the SHA-256 of the URL, at most 100 MB, trimmed to 80 % by oldest use. No store table and no schema change: pictures
+  are not timeline data, and the system may reclaim them like any cache. A picture is ready in memory before its result
+  is announced, so a row draws it in the frame it is resolved.
+- **Custom emoji (NIP-30).** A shortcode with an `emoji` tag, in a name or a note, is drawn as one inline image of a
+  fixed square (the style's line height), with a placeholder until its picture loads. One glyph of one size in both
+  states keeps line breaks the same (the reason inline mentions are images). A shortcode without a tag stays text, and
+  so does every shortcode past the first 50 of a text or past its first 20 different ones: a row draws its text as one
+  paragraph of runs, an author can repeat a shortcode thousands of times, and each different one is a download. The runs are joined as a balanced tree, since joining them one after the
+  other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
+  the main thread's stack).
+- **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page is
+  read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
+  `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`) and
+  `og:image` (an absolute HTTPS URL, or one relative to the page), the title cut at 300 characters. A tag, title, script
+  or style that does not end runs to the end of the bytes and ends the scan, so a page is scanned once: the parse is
+  synchronous, and neither the deadline nor a cancellation would stop a scan that went over the rest of the page again
+  for each such tag. The card shows the title (two lines at most), the host and the picture cropped into its square. A
+  page that names neither keeps the URL. Read pages are kept in memory for 1 hour (500 at most); a failure that may pass
+  (network, timeout, 5xx, 429) is not kept. A home timeline keeps the pages it applied for its life, like the verdicts;
+  an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
+- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media
+  and link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
+  shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box:
+  a button inside the avatar's circle loads the avatar and the name's emoji, a tap on a post's text loads its emoji,
+  and the media box's load button loads its pictures, each an overlay that changes no size (the media button may show
+  for a moment on a row whose picture is on disk, until the cache read ends). A link card's page is read only from the
+  network, so it waits for a tap on the card's button, which loads its picture too once the page names one. A video or
+  a URL the public loader refuses gets no button. The picture jobs still start in mobile data mode, so the cache can
+  serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the disk only
+  (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses never nest
+  one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`), not by
+  the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was read,
+  the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline then
+  sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in its
+  name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for an
+  avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
+- **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
+  mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
+  Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
+  scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
+  mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
+  of load button once: a media or preview box's, an avatar's and a post text's, and what they load applies through the
+  hold like every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
+  not decide the exercises: the run's first picture always fails, its first NIP-05 check always succeeds, and with the
+  mode on from the launch the list scrolls to each kind of button not tapped by then (the world's notes draw no emoji,
+  so for the text's button the workload posts one note that does). Its frame checks catch a result that changes a
+  height (the `pictureGrowsRow` mutant) and a start while the list moves (`resolvesWhileMoving`).
+- **The replay stays as it was.** The home replay has no resolvers: no network, store or keychain is reached from it.
+  Its rows show stored profiles and placeholders, which is what its trace judges. So `gate-local` has no mobile data
+  phase: its synthetic rows have no load buttons, and in the replay mobile data mode would show only the media boxes'
+  and link cards' buttons, never an avatar's or a text's, because the world's profiles name no picture and its notes
+  draw no custom emoji. Those two would need new trace content (or resolvers) in the replay, which changes what every
+  seed's trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
+  hand on a device, with smoothness.
+
 ### Assumptions made for M2b
 
 - Not held during momentum (accepted by the owner 2026-12-08): an older page appended below the last row (holding it would end a downward fling at a false end of the list; it moves no shown row), the "N new" count (no layout), and a row measured for the first time just before it scrolls into view (it must have its height before it shows, so its estimate-to-measured change is compensated at once; measuring ahead keeps this rare).
@@ -641,6 +748,8 @@ on the profile, which draw resolved rows and so follow the resolvers.
 
 ### Recorded for later milestones
 
+- Image compression proxy (owner decision 2026-12-12, nothing built): the planned image compression proxy
+  (user-hostable) gets a compression strength setting that differs for Wi-Fi and mobile data.
 - Writes (M3): yabu.me accepts most kinds only from Japanese IP addresses (kinds 0, 3, 5, 7 and ephemeral events from anywhere), 100 events per minute per pubkey, and rejects events more than 15 minutes in the future; `OK false` messages are shown to the user.
 - M3 UX proposal: whether height changes and inserts should also wait while a long-press preview or a swipe action is open (UX-1, UX-7).
 - M3 (AUTH and publishes, found in M2b-2):
@@ -747,7 +856,7 @@ The owner shared an outside design note on relay transport and sync. Its points 
   - A long absence fetches only the newest page and leaves the rest as a gap row (S2). Reaching the page limit is a gap, not an automatic deep fetch.
 - Not adopted:
   - A background grace period (10-20 s) before closing sockets. "Everything closes on background" is decided. A grace period would need a background task. Proposed for the owner with a device measurement, together with the lifecycle device check (M2b-5c).
-  - Resolving profiles, reactions and zaps for visible rows only, after scrolling stops. Resolves for rows within a few screens are prefetched, and every height change waits during momentum (Hold, TL-1). Waiting for scrolling to stop would resolve rows while they are on screen, which means more visible growth. M2b fetches no reaction or zap counts; when they come, they use the same resolver rules and reserved slots.
+  - Resolving profiles, reactions and zaps for visible rows only, after scrolling stops. Resolves for rows within a few screens are prefetched, and every height change waits during momentum (Hold, TL-1). Waiting for scrolling to stop would resolve rows while they are on screen, which means more visible growth. M2b fetches no reaction or zap counts; when they come, they use the same resolver rules and reserved slots. The resolvers start nothing while the list moves, but at rest they cover the rows within two screens, not only the visible ones (see "Resolvers").
 - Later milestones (notes for their briefs, not decided here):
   - NIP-77 in M2c: collect the needed ids from all relays first, then fetch each body once in batches; detect support from NIP-11 and NEG-ERR, cache "unsupported" with a TTL, and fall back to REQ for that sync.
   - Posting in M3: a persistent outbox queue per event and relay, with state, retries and expiry, and a "sending" mark.

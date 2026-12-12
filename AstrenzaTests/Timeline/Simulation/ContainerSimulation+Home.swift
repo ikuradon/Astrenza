@@ -21,20 +21,39 @@ extension ContainerSimulation {
   /// The rows and their laid-out heights at the start of a frame.
   typealias RowsBefore = (ids: [TimelineRowID], heights: [CGFloat])
 
-  /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see, or a loaded gap row),
-  /// the row that takes over and where it must be, relative to the removed row's top before the frame (decision
-  /// 0002, "Removed anchor"): the next surviving row below takes the removed row's place (0); with none below, the
-  /// nearest surviving row above does.
-  func survivorBelow(removed id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, below: Double)? {
+  /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see, a loaded gap row, or a
+  /// removal that waited on screen until this frame's motion took the row off it), the row that takes over and where it
+  /// must be, relative to the removed row's top `top` (window coordinates, before the frame's motion `motion`). A row
+  /// still on screen after the motion is replaced in place (decision 0002, "Removed anchor", `inPlace`): the next
+  /// surviving row below takes its place; with none below, the nearest surviving row above does. A row the motion took
+  /// off screen was no longer the anchor when its removal applied, so the survivor keeps its own place, moved only by
+  /// the motion.
+  func survivor(removed id: TimelineRowID, top: Double, motion: Double, rowsBefore: RowsBefore) -> Survivor? {
     let removed = Set(frameBatches.flatMap(\.removedIDs))
     guard removed.contains(id), rowsBefore.heights.count == rowsBefore.ids.count,
       let index = rowsBefore.ids.firstIndex(of: id)
     else { return nil }
-    if let survivor = rowsBefore.ids[(index + 1)...].first(where: { !removed.contains($0) }) {
-      return (survivor, 0)
+    let survivorIndex =
+      rowsBefore.ids.indices[(index + 1)...].first { !removed.contains(rowsBefore.ids[$0]) }
+      ?? rowsBefore.ids.indices[..<index].last { !removed.contains(rowsBefore.ids[$0]) }
+    guard let survivorIndex else { return nil }
+    let screen = collectionView.convert(collectionView.bounds, to: window)
+    let moved = top + motion
+    let height = Double(rowsBefore.heights[index])
+    guard moved + height <= Double(screen.minY) || moved >= Double(screen.maxY) else {
+      return Survivor(id: rowsBefore.ids[survivorIndex], below: 0, inPlace: true)
     }
-    guard let above = rowsBefore.ids[..<index].last(where: { !removed.contains($0) }) else { return nil }
-    return (above, 0)
+    let between = rowsBefore.heights[min(index, survivorIndex)..<max(index, survivorIndex)].reduce(0) {
+      $0 + Double($1)
+    }
+    return Survivor(
+      id: rowsBefore.ids[survivorIndex], below: survivorIndex > index ? between : -between, inPlace: false)
+  }
+
+  struct Survivor {
+    let id: TimelineRowID
+    let below: Double
+    let inPlace: Bool
   }
 
   /// When a batch of this frame loads gap row `id` and that row is the anchor, the row right above it before the frame

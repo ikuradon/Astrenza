@@ -53,6 +53,11 @@ final class HomeWorkloadSimulation {
   var shownGaps: [ClosedRange<Int64>] = []
   /// The range each tapped gap row asked to load.
   var gapLoadRanges: [TimelineRowID: ClosedRange<Int64>] = [:]
+  /// The resolvers (`HomeWorkloadSimulation+Resolvers.swift`), and whether the list moved at the end of the last frame.
+  let resolvers: WorkloadResolvers
+  private var movedLastFrame = false
+  /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
+  var scrolledToWaitingBox = false
 
   struct Tally: CustomStringConvertible {
     var frames = 0
@@ -107,6 +112,7 @@ final class HomeWorkloadSimulation {
     self.homeMutant = homeMutant
     motion = SeededRandom(seed: seed).fork(0x6B_0D0F)
     world = HomeWorld(plan: HomeWorldPlan(seed: seed))
+    resolvers = WorkloadResolvers(seed: seed)
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
     let first = try HomeStoreReads.firstPage(world.store, authors: HomeWorld.follows)
@@ -117,7 +123,10 @@ final class HomeWorkloadSimulation {
     configure()
   }
 
-  func tearDown() { sim.tearDown() }
+  func tearDown() {
+    sim.tearDown()
+    detachResolvers()
+  }
 
   var violations: [SimulationViolation] { retiredViolations + sim.violations + worldViolations }
   private var worldViolations: [SimulationViolation] = []
@@ -137,6 +146,7 @@ final class HomeWorkloadSimulation {
         tapPill()
         continue
       }
+      followMobileData()
       switch motion.int64(in: 0...9) {
       case 0...2: read()
       case 3...5: drag()
@@ -174,8 +184,13 @@ final class HomeWorkloadSimulation {
   func frame(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
     tally.frames += 1
     if source.waitingLateCount > 0 { tally.waitingFrames += 1 }
+    // A start in the first frame of a drag, or in the frame a momentum ends, is the scheduler hearing of the change
+    // in that frame's tick: only a start while the list moved in the frame before and still moves is judged.
+    resolvers.listMoves = movedLastFrame && listMoves
+    let startedWhileMoving = resolvers.tally.startedWhileMoving
     sim.step(scroll: clamped(scroll), userAction: userAction) {
       worldTime += Self.worldStep
+      answerResolvers()
       let events = world.advance(to: worldTime)
       if !events.isEmpty,
         let context = try? HomeStoreReads.context(
@@ -186,17 +201,10 @@ final class HomeWorkloadSimulation {
       followGaps()
       before()
     }
+    movedLastFrame = listMoves
+    checkResolverStarts(before: startedWhileMoving)
     checkUnread()
     checkGapPlacement()
-  }
-
-  /// A post's row: not the row that closes the window, nor a gap row.
-  static func isPostRow(_ id: TimelineRowID) -> Bool {
-    id != HomeTimelineSource.gapRowID && HomeGap.lowerBound(of: id) == nil
-  }
-
-  func frames(_ count: Int) {
-    for _ in 0..<count { frame() }
   }
 
   /// The user's motion kept inside the content (no bounce: the simulation has none).
@@ -320,6 +328,15 @@ final class HomeWorkloadSimulation {
 // MARK: Containers
 
 extension HomeWorkloadSimulation {
+  /// A post's row: not the row that closes the window, nor a gap row.
+  static func isPostRow(_ id: TimelineRowID) -> Bool {
+    id != HomeTimelineSource.gapRowID && HomeGap.lowerBound(of: id) == nil
+  }
+
+  func frames(_ count: Int) {
+    for _ in 0..<count { frame() }
+  }
+
   fileprivate func count(_ batch: TimelineApplyBatch) {
     let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
     tally.late += late
@@ -338,7 +355,8 @@ extension HomeWorkloadSimulation {
   /// The line the test prints per seed (compared between runs like the synthetic workload's lines).
   var summary: String {
     let deviation = max(retiredDeviation, sim.maxDeviation.values.max() ?? 0)
-    return "home workload seed \(seed): \(tally), max deviation \(ContainerSimulation.format(deviation)) pt, "
+    return
+      "home workload seed \(seed): \(tally), \(resolvers.tally), max deviation \(ContainerSimulation.format(deviation)) pt, "
       + "violations \(violations.count)"
   }
 
@@ -354,6 +372,7 @@ extension HomeWorkloadSimulation {
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
     shownGaps = []
+    attachResolvers()
   }
 
   /// Relaunch (the relaunch exercise): a new source given the first page `first` read from the same store, with its
