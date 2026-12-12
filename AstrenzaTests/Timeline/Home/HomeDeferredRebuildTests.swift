@@ -21,27 +21,10 @@ struct HomeDeferredRebuildTests {
   let gap: ClosedRange<Int64> = 2_050...2_450
   var gapRow: TimelineRowID { HomeGap.rowID(lowerBound: gap.lowerBound) }
 
-  /// Home's tabs on a session whose home sync started, run as the view runs them, with the timeline shown (`onScreen`)
-  /// or not, its frames stepped by the test.
   private func home(
     onScreen: Bool, gaps: [ClosedRange<Int64>] = [], configure: (HomeTimelineModel) -> Void = { _ in }
   ) async throws -> ShownHome {
-    let store = RecordingStore(world.stored())
-    backend.timelineStore = store
-    let (session, sync) = try await world.homeSession()
-    await sync.publish { $0.gaps = gaps }
-    let tabs = AccountTabsModel(session: session)
-    let model = tabs.home
-    model.startFrames = { _ in }
-    model.now = { 1 }
-    model.nextFrame = { await Task.yield() }
-    configure(model)
-    if onScreen { model.appeared() }
-    let driver = HomeRunDriver(tabs: tabs)
-    await eventually { model.source != nil }
-    let shown = try #require(model.source)
-    shown.tick(now: 1)
-    return ShownHome(driver: driver, sync: sync, shown: shown)
+    try await world.home(onScreen: onScreen, gaps: gaps, configure: configure)
   }
 
   private func store(_ events: [Event], _ sync: FakeSync) async throws {

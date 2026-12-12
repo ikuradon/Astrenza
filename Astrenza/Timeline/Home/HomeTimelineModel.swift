@@ -20,7 +20,8 @@ import SyncCore
 /// A newer discovery result with other follows (`AccountSession.followsSwaps`) rebuilds the timeline within the run,
 /// but not while Home is on screen: only once it leaves the screen (another tab, a pushed screen, the app in the
 /// background) or at the next pull to refresh (decision 0002, "Launch from the stored discovery snapshot"). Until the
-/// rebuilt list replaces it, the shown one keeps working.
+/// rebuilt list replaces it, the shown one keeps working. A rebuild taken when Home left that finds Home on screen
+/// again replaces nothing and waits for the next leave; one that fails (the store cannot be read) keeps the shown list.
 @MainActor @Observable
 final class HomeTimelineModel {
   /// `nil` until the first page is read.
@@ -40,6 +41,9 @@ final class HomeTimelineModel {
   @ObservationIgnored private var wake: AsyncStream<Void>.Continuation?
   /// The follows swaps (`AccountSession.followsSwaps`) the timeline shows or is being rebuilt for.
   @ObservationIgnored private(set) var swapsTaken = 0
+  /// The rebuild that waits was taken by a pull the user started after the swap was found: it replaces the list on
+  /// screen once the pull ended. Taken when Home left, it replaces the list only while Home is still off screen.
+  @ObservationIgnored private var takenByPull = false
   /// Timelines built and shown. Only tests read it.
   @ObservationIgnored private(set) var builds = 0
   /// Told each source as it replaces the one shown, before anything draws it. Only tests set it.
@@ -70,46 +74,82 @@ final class HomeTimelineModel {
 
   init(session: AccountSession) {
     self.session = session
-    session.followsSwapped = { [weak self] in self?.followsSwapped() }
   }
 
   func run() async {
     let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     defer { wake.finish() }
+    // The model that runs takes the swaps (a model whose run ended does not).
+    session.followsSwapped = { [weak self] in self?.followsSwapped() }
     swapsTaken = session.followsSwaps
+    takenByPull = false
     var woken = wakes.makeAsyncIterator()
-    while !Task.isCancelled {
-      guard let run = await show(waking: wake) else { break }
-      // `nil`: the task was cancelled.
-      guard await woken.next() != nil, !run.feedEnded else { break }
+    var current = await show(rebuilding: nil)
+    var last = current
+    // `nil` from the wakes: the task was cancelled.
+    while let run = current, !Task.isCancelled, await woken.next() != nil, !run.feedEnded {
+      current = await show(rebuilding: run)
+      last = current ?? last
     }
-    // A restart or the closed account: the sync of the timeline shown is stopped. Its list stays until the next run's
-    // replaces it, or Home goes.
-    if Task.isCancelled { shown?.endFeeding() }
+    // A restart, the closed account or the sync's end: nothing feeds the timeline shown any more (its sync is
+    // stopped), and its resolvers end. Its list stays until the next run's replaces it, or Home goes.
+    last?.endFeeding()
   }
 
-  /// Builds the timeline for the sync's follows now and shows it in place of the one shown (a restart's, or the one a
-  /// follows swap replaces), restored where that was read. `nil` when the store could not be read or the task was
-  /// cancelled first.
-  private func show(waking wake: AsyncStream<Void>.Continuation) async -> HomeShownRun? {
+  /// Builds the timeline for the sync's follows now and shows it in place of the one shown (a restart's, or `kept`,
+  /// the one a follows swap rebuilds), restored where that was read. A rebuild reads the follows once the list is at
+  /// rest and replaces it only if it may (`mayReplaceShown`); one that may not, or that cannot read the store, keeps
+  /// `kept` and returns it. `nil` when the task was cancelled first, or the first timeline of the run could not be
+  /// read.
+  private func show(rebuilding kept: HomeShownRun?) async
+    -> HomeShownRun?
+  {
     let previous = shown
-    problem = nil
-    let inputs: HomeTimelineInputs
+    if let kept {
+      guard await waitForRest(kept.source) else { return nil }
+      guard mayReplaceShown else { return keep(kept) }
+    } else {
+      problem = nil
+    }
+    let swaps = session.followsSwaps
+    guard let inputs = await readInputs() else { return kept.map(keep) }
+    guard !Task.isCancelled else { return nil }
+    let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
+    let marks = HomeFeedMarks(before: inputs.marksBefore)
+    let run = HomeShownRun(source: makeSource(inputs, marks: marks), feed: feed, marks: marks, swaps: swaps)
+    switch await build(run, replacing: previous?.source, inputs: inputs, rebuild: kept != nil) {
+    case .ready(let first):
+      present(run, replacing: previous, rebuilt: kept != nil, inputs: inputs, first: first)
+      return run
+    case .kept: return kept.map(keep)
+    case .cancelled: return nil
+    }
+  }
+
+  /// The sync's timeline inputs; `nil` when the session stopped or a restart replaced the sync, or (said on Home) the
+  /// store cannot be opened.
+  private func readInputs() async -> HomeTimelineInputs? {
     do {
-      guard let read = try await session.timelineInputs() else { return nil }
-      inputs = read
+      return try await session.timelineInputs()
     } catch {
       problem = Self.readProblem
       return nil
     }
-    let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
-    let marks = HomeFeedMarks(before: inputs.marksBefore)
-    let run = HomeShownRun(source: makeSource(inputs, marks: marks), feed: feed, marks: marks)
-    guard let first = await build(run, replacing: previous?.source, inputs: inputs) else { return nil }
+  }
+
+  /// Shows the built run in place of `previous` and starts feeding it.
+  private func present(
+    _ run: HomeShownRun, replacing previous: HomeShownRun?, rebuilt: Bool, inputs: HomeTimelineInputs,
+    first: SyncState
+  ) {
+    let wake = wake
     previous?.end()
     shown = run
     source = run.source
+    swapsTaken = max(swapsTaken, run.swaps)
+    takenByPull = false
+    if rebuilt { problem = nil }
     builds += 1
     if visible, !inBackground { startFrames(run.source) }
     run.gaps = Self.follow(inputs.sync, into: run.source, mobileData: first.mobileData)
@@ -118,9 +158,8 @@ final class HomeTimelineModel {
       guard !Task.isCancelled else { return }
       run.feedEnded = true
       run.marks.end()
-      wake.yield()
+      wake?.yield()
     }
-    return run
   }
 
   /// Hands the store's batches to the run's source, with their context; an empty batch is a refresh mark.
@@ -142,50 +181,95 @@ final class HomeTimelineModel {
     }
   }
 
+  /// What `build` left: the source ready to replace the one shown, with the sync's first state; the shown list kept (a
+  /// rebuild that may no longer replace it, or whose first page could not be read); or the run cancelled (the next run
+  /// shows its own).
+  private enum Built {
+    case ready(SyncState)
+    case kept
+    case cancelled
+  }
+
   /// Fills the run's source with its first page and the reading position restored, ready to replace the timeline
   /// `shown` in one update. With a timeline shown, it is built while that list is at rest (no finger, no momentum, no
   /// pull spinning: replacing a moving list would stop it where it is), from the position saved just before, and built
   /// again when the list moved meanwhile, so the restored post lands where it was read (TL-1 b). The first page applies
-  /// here, so the list never shows empty or unrestored. `nil` when the run was cancelled first (the next run shows its
-  /// own).
+  /// here, so the list never shows empty or unrestored. A `rebuild` checks again, after its reads, that it may still
+  /// replace the list, and never replaces it with a page that could not be read.
   private func build(
-    _ run: HomeShownRun, replacing shown: HomeTimelineSource?, inputs: HomeTimelineInputs
-  ) async -> SyncState? {
+    _ run: HomeShownRun, replacing shown: HomeTimelineSource?, inputs: HomeTimelineInputs, rebuild: Bool
+  ) async -> Built {
     while true {
-      while !atRest(shown) {
-        await nextFrame()
-        guard !Task.isCancelled else { return nil }
-      }
+      guard await waitForRest(shown) else { return .cancelled }
       let position = shown?.savedPosition
       // The new run reads the position this one saves.
       await savePositionNow()
-      let (page, saved) = await firstPage(run.feed)
-      guard !Task.isCancelled else { return nil }
+      let read = await firstPage(run.feed)
+      guard !Task.isCancelled else { return .cancelled }
       // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
       let first = await Self.firstState(inputs.sync)
-      guard !Task.isCancelled else { return nil }
+      guard !Task.isCancelled else { return .cancelled }
       guard atRest(shown), shown?.savedPosition == position else { continue }
-      let source = run.source
-      Self.show(first, on: source)
-      if let shown { source.takeGapLoads(from: shown) }
-      run.resolved = Self.connect(inputs.resolvers, to: source)
-      source.start(page.events, context: page.context, cut: page.cut)
-      if var restore = saved {
-        // A rebuild keeps the reading position's offset also when the post being read left (its author unfollowed):
-        // the next post below takes its place, as for a removed anchor.
-        restore.keepsOffset = shown != nil
-        #if DEBUG
-          if !(dropsRestoreOnRebuild && shown != nil) { source.restore(restore) }
-        #else
-          source.restore(restore)
-        #endif
+      if rebuild {
+        guard mayReplaceShown, read != nil else { return .kept }
       }
-      #if DEBUG
-        if showsBeforeFirstPage { return first }
-      #endif
-      source.tick(now: now())
-      return first
+      fill(
+        run, with: read ?? (HomeStorePage(events: [], context: [], cut: false), nil), first: first,
+        replacing: shown, resolvers: inputs.resolvers)
+      return .ready(first)
     }
+  }
+
+  /// Applies the first page, the sync's first state and the restore to the run's source, and connects its resolvers.
+  private func fill(
+    _ run: HomeShownRun, with read: (page: HomeStorePage, saved: HomeRestore?), first: SyncState,
+    replacing shown: HomeTimelineSource?, resolvers: Resolvers?
+  ) {
+    let source = run.source
+    Self.show(first, on: source)
+    if let shown { source.takeGapLoads(from: shown) }
+    run.resolved = Self.connect(resolvers, to: source)
+    source.start(read.page.events, context: read.page.context, cut: read.page.cut)
+    if var restore = read.saved {
+      // A rebuild keeps the reading position's offset also when the post being read left (its author unfollowed):
+      // the next post below takes its place, as for a removed anchor.
+      restore.keepsOffset = shown != nil
+      #if DEBUG
+        if !(dropsRestoreOnRebuild && shown != nil) { source.restore(restore) }
+      #else
+        source.restore(restore)
+      #endif
+    }
+    #if DEBUG
+      if showsBeforeFirstPage { return }
+    #endif
+    source.tick(now: now())
+  }
+
+  /// Waits frame by frame until the list is at rest. False when the run was cancelled meanwhile.
+  private func waitForRest(_ source: HomeTimelineSource?) async -> Bool {
+    while !atRest(source) {
+      await nextFrame()
+      guard !Task.isCancelled else { return false }
+    }
+    return !Task.isCancelled
+  }
+
+  /// A rebuild may replace the list shown while Home is off screen, or at a pull the user started after the swap was
+  /// found. Taken when Home left, it would otherwise replace the list under a reader who came back (R11).
+  private var mayReplaceShown: Bool {
+    var may = !visible || inBackground || takenByPull
+    #if DEBUG
+      may = may || rebuildsFollowsAtOnce
+    #endif
+    return may
+  }
+
+  /// The rebuild replaced nothing: the swaps it took wait again, for the next time Home leaves the screen or a pull.
+  private func keep(_ run: HomeShownRun) -> HomeShownRun {
+    swapsTaken = run.swaps
+    takenByPull = false
+    return run
   }
 
   /// The list shows no finger and no momentum, and no pull spins on it (a list not shown is at rest).
@@ -199,23 +283,6 @@ final class HomeTimelineModel {
     return !motion.tracking && !motion.decelerating && !pulling
   }
 
-  /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7), told `mobileData`
-  /// already.
-  private static func follow(
-    _ sync: any AccountSync, into source: HomeTimelineSource, mobileData told: Bool
-  ) -> Task<Void, Never> {
-    Task { [weak source] in
-      var mobileData = told
-      for await state in await sync.states() {
-        source?.showGaps(state.gaps)
-        guard state.mobileData != mobileData else { continue }
-        mobileData = state.mobileData
-        ResolverDisplay.shared.mobileData = mobileData
-        source?.setMobileData(mobileData)
-      }
-    }
-  }
-
   /// The source of a run: a pull takes the follows swaps that wait (the rebuild follows once the pull ended), refreshes
   /// the sync this feed lists and waits for its own mark in this feed; a gap row's load runs the sync's fill, and the
   /// batches it stored reach the timeline shown before the load ends there (its own mark: another request's mark read
@@ -223,7 +290,7 @@ final class HomeTimelineModel {
   private func makeSource(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(inputs.authors))
     source.refreshAction = { [weak self, sync = inputs.sync] in
-      self?.takeSwaps()
+      self?.takeSwaps(byPull: true)
       let mark = await sync.refresh()
       await marks.wait(for: mark)
     }
@@ -246,45 +313,20 @@ final class HomeTimelineModel {
     }
   }
 
-  /// The run's resolvers (decision 0002, "Resolvers"): the source sends them its rows' jobs in order, a box's tap in
-  /// mobile data mode reaches them, and what they bring reaches the source, which applies it in its next tick.
-  private static func connect(_ resolvers: Resolvers?, to source: HomeTimelineSource) -> ResolversFeed? {
-    guard let resolvers else { return nil }
-    let feed = ResolversFeed(resolvers)
-    source.resolverFeed = feed
-    ResolverDisplay.shared.tap = { [weak source] job in source?.resolverFeed?.send(.tapped(job)) }
-    feed.results = Task { [weak source] in
-      for await results in await resolvers.results() { source?.receive(resolved: results) }
-    }
-    return feed
-  }
-
-  /// The sync's first state on a new source: its gaps show with the first page, and its mobile data mode holds from
-  /// the first window on.
-  private static func show(_ first: SyncState, on source: HomeTimelineSource) {
-    source.showGaps(first.gaps)
-    ResolverDisplay.shared.mobileData = first.mobileData
-    source.setMobileData(first.mobileData)
-  }
-
-  /// The sync's first state (none: an empty one).
-  private static func firstState(_ sync: any AccountSync) async -> SyncState {
-    for await state in await sync.states() { return state }
-    return SyncState()
-  }
-
-  /// The first page with the saved reading position to restore; a page that cannot be read is empty.
-  private func firstPage(_ feed: HomeFeed) async -> (HomeStorePage, HomeRestore?) {
+  /// The first page with the saved reading position to restore; `nil` when it cannot be read.
+  private func firstPage(_ feed: HomeFeed) async -> (HomeStorePage, HomeRestore?)? {
     do {
       return try await feed.restoringFirstPage()
     } catch {
       problem = Self.readProblem
-      return (HomeStorePage(events: [], context: [], cut: false), nil)
+      return nil
     }
   }
+}
 
-  // MARK: - On screen
+// MARK: - On screen
 
+extension HomeTimelineModel {
   func appeared() {
     visible = true
     if let source { startFrames(source) }
@@ -318,8 +360,10 @@ final class HomeTimelineModel {
     if atOnce { takeSwaps() }
   }
 
-  /// Takes the follows swaps that wait: the run rebuilds once, for the newest follows.
-  private func takeSwaps() {
+  /// Takes the follows swaps that wait: the run rebuilds once, for the newest follows. A pull also makes a rebuild
+  /// already taken its own: the user pulled after the swap was found.
+  private func takeSwaps(byPull: Bool = false) {
+    if byPull, swapsTaken != shown?.swaps || swapsTaken != session.followsSwaps { takenByPull = true }
     guard swapsTaken != session.followsSwaps else { return }
     swapsTaken = session.followsSwaps
     wake?.yield()
@@ -338,37 +382,5 @@ final class HomeTimelineModel {
     waitsForSave = true
     defer { waitsForSave = false }
     await feed.save(position)
-  }
-}
-
-/// Why a gap row's load failed, in a few words (UX-3).
-enum HomeGapReason {
-  static func text(_ stop: RangeStop) -> String { text(failure(stop)) }
-
-  /// The failure a stop shows (the real-data replay's recorder maps stops the same way).
-  static func failure(_ stop: RangeStop) -> HomeGapFailure {
-    switch stop {
-    case .paused(.networkPathDown): .noConnection
-    case .paused(.background): .background
-    case .stalled(.unreachable): .unreachable
-    case .stalled(.silent), .timeLimit: .silent
-    case .stalled(.auth): .auth
-    case .stalled(.refused), .cannotServe: .refused
-    case .stalled(.saturatedSecond): .saturated
-    case .stalled(.relayHasMore), .stalled(.pageBudget), .stalled(.limitsChanged), .replanned: .incomplete
-    }
-  }
-
-  static func text(_ failure: HomeGapFailure) -> String {
-    switch failure {
-    case .noConnection: String(localized: "No connection")
-    case .background: String(localized: "Paused in the background")
-    case .unreachable: String(localized: "A relay could not be reached")
-    case .silent: String(localized: "A relay did not answer in time")
-    case .auth: String(localized: "A relay asks to sign in")
-    case .refused: String(localized: "A relay refused to send them")
-    case .saturated: String(localized: "Too many posts at one time to load")
-    case .incomplete: String(localized: "Could not load all of them")
-    }
   }
 }

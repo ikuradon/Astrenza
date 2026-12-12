@@ -75,6 +75,29 @@ struct HomeRebuildWorld {
     return (task, model.source)
   }
 
+  /// Home's tabs on a session whose home sync started, run as the view runs them (`HomeRunDriver`), with the timeline
+  /// shown (`onScreen`) or not, its frames stepped by the test, on a `RecordingStore` of the stored posts.
+  func home(
+    onScreen: Bool, gaps: [ClosedRange<Int64>] = [], configure: (HomeTimelineModel) -> Void = { _ in }
+  ) async throws -> ShownHome {
+    let store = RecordingStore(stored())
+    backend.timelineStore = store
+    let (session, sync) = try await homeSession()
+    await sync.publish { $0.gaps = gaps }
+    let tabs = AccountTabsModel(session: session)
+    let model = tabs.home
+    model.startFrames = { _ in }
+    model.now = { 1 }
+    model.nextFrame = { await Task.yield() }
+    configure(model)
+    if onScreen { model.appeared() }
+    let driver = HomeRunDriver(tabs: tabs)
+    await eventually { model.source != nil }
+    let shown = try #require(model.source)
+    shown.tick(now: 1)
+    return ShownHome(driver: driver, sync: sync, shown: shown)
+  }
+
   /// A model whose frames the test steps: no display link, and the rebuilt list's first page applies at the
   /// simulation's clock.
   func steppedModel(_ session: AccountSession) -> HomeTimelineModel {

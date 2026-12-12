@@ -773,8 +773,15 @@ for an account without a usable stored result.
   without an action of the user's, so it is never made while Home is on screen: a follows swap then waits until Home
   leaves the screen (another tab, a pushed screen, the app in the background) or the next pull to refresh, and only
   then rebuilds, once, for the newest follows (several swaps meanwhile make one rebuild). While Home is not on screen a
-  swap rebuilds at once. The rebuild is the restart's path made in place, within the same run of the timeline: the
-  shown list stays, and keeps working ("N new", the unread badge, gap rows, resolves), until the new one replaces it.
+  swap rebuilds at once. A rebuild taken when Home left reads the follows only once the shown list is at rest, so it
+  builds for the newest, and checks again before it replaces the list: when Home is on screen again by then, it
+  replaces nothing and waits for the next time Home leaves. Only a pull the user started after the swap was found
+  rebuilds while Home is on screen; a pull that already spun when the swap came does not. A rebuild that cannot read
+  the store (its inputs or its first page) keeps the shown list, says so on Home, and waits for the next time Home
+  leaves or a pull; it never replaces a list with an empty one. When the timeline's run ends for whatever reason, the
+  feed and the resolvers of the list it shows end with it. The rebuild is the restart's path made in place, within
+  the same run of the timeline: the shown list stays, and keeps working ("N new", the unread badge, gap rows,
+  resolves), until the new one replaces it.
   It is built only while the shown list is at rest (no finger on it, no momentum, no pull spinning, checked once per
   frame: a rebuild taken at a pull waits until the pull ended), from the reading position saved just before; when
   that list moved while the new first page was read, the page is read again from where it rests now. The new list's
