@@ -711,6 +711,117 @@ the row reserved; a resolve changes content, never a height.
   seed's trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
   hand on a device, with smoothness.
 
+### Content parser (M2b-P)
+
+A note's content is split once into ordered parts, and the row, the later display rules, the composer and the
+timeline predicates of decision 0005 all read that one parse, so what is shown, what is filtered and what is posted
+never disagree (owner decision 2026-12-12).
+
+- **Layering (R1, R2).** `ContentParser` is a pure target (NostrKit only, no Foundation; built and tested on Linux):
+  `NoteContent` parses, `DraftTags` builds a draft's tags. `HomeText` (the row's text, media boxes, link card and
+  quote) and `HomeEmojiText.runs` (a text's emoji runs, also the name's) read `NoteContent`. Nothing renders
+  differently from it in M2b-P: mentions, hashtags and links stay plain text in the row (see "Recorded for later
+  milestones").
+- **Input and output.** The content and what the event says that classifying needs (`ContentContext`: the `imeta`
+  entries, the `emoji` tags as a shortcode map, the `q` tags). The output is the parts in order (text, web URL,
+  `nostr:` reference, hashtag, custom emoji) with their ranges into the original text, the media of `imeta` entries
+  whose URL the text does not hold, the quote card's note, and whether the whole text was looked at. The parts cover
+  the text exactly, in order, without overlap.
+  - **Range unit.** `Range<String.Index>` into the parsed text, always on character boundaries (the scanner walks
+    characters, so no part splits a character such as `e` and a combining accent or `\r\n`). `utf16Ranges()` gives the
+    same ranges in UTF-16 code units for attributed text.
+  - **Roles.** A web URL is an image, a video or a link, with its `imeta` entry; a media URL seen before is marked as a
+    repeat (no second box); the first link that is not media is marked as the link card. The reference that became the
+    quote card is marked. So the display rules of the next step need no second parse, and a display string is derived
+    from the parts alone (`displayText`, today's row text).
+  - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `hasQuote`
+    (a quote card) are exactly what the row shows. A repost's come from its stored target's content, never from the
+    kind 6 content.
+- **Web URLs.**
+  - Start: `http://` or `https://`, the scheme in any case (RFC 3986), not right after an ASCII letter, a digit, `+`,
+    `-` or `.` (so `xhttps://` and `git+https://` are not web URLs). Any other character may come before it, Japanese
+    text and brackets included. A full-width `ｈｔｔｐｓ` is no scheme.
+  - Body: ASCII URL characters only (RFC 3986 unreserved and reserved, and `%`). The URL ends at the first other
+    character: a space of any kind (a full-width space and a tab included), a line break (`\r\n` included), a quote,
+    `<`, `>`, and any character that is not ASCII, so Japanese text written right after a URL is not part of it. An
+    internationalized path written in raw Unicode is cut there; such links are written percent-encoded by most
+    clients, and Japanese text right after a link is far more common.
+  - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL.
+  - Trailing `.`, `,`, `:`, `;`, `!`, `?`, `'` and `*` are left out, and so is a trailing `)` or `]` while the URL holds
+    more closing than opening ones (`https://example.org/wiki/Foo_(bar)` keeps its parenthesis, `(https://example.com)`
+    does not).
+  - Nothing starts inside a URL: a `#` in it is its fragment, not a hashtag, and a `:shortcode:` or a `nostr:` in it
+    is text.
+  - Classification is unchanged: a URL with an `imeta` entry (compared by bytes) or an image or video extension is
+    media; the `imeta` MIME type, when it has one, decides video, else the extension. Each media URL gets one box; an
+    `imeta` entry whose URL the text does not hold gets a box after the text's (a received event; a draft does not, see
+    "Composer").
+- **`nostr:` references (NIP-21, NIP-27).** The scheme in any case, then a NIP-19 entity of ASCII letters and digits,
+  decoded with `NIP19Entity`: `npub`, `nprofile`, `note`, `nevent` and `naddr`. A doubled scheme (`nostr:nostr:...`,
+  a common paste mistake) is one reference covering both schemes, so a later rewrite leaves no stray `nostr:`. No word
+  boundary is needed before it (`見てnostr:note1...です` is a reference). Anything that does not decode stays text.
+  An `nsec` (any case) is never handed to the decoder: it stays text. A bare entity without the scheme (`npub1...`,
+  `@npub1...`, `note1...`) stays text: NIP-27 references are `nostr:` URIs, and a bare string is often a key or id
+  being discussed or a fragment of something else. The quote card is the first event the `q` tags quote, else the first
+  `note` or `nevent` reference of the parsed parts; a `q` tag's note that the text also names marks that reference as
+  the card.
+- **Hashtags.** `#` or the full-width `＃`, after the start of the text, a space, a line break or any character that
+  is not a letter, a mark, a digit, `_`, `&`, `/`, `#` or `＃` (of any script: `日本語#タグ`, `C#`, `a#b`, `&#123;`
+  and `example.com/#x` are not hashtags; `「#タグ」` and `テスト #タグ` are). Then letters, marks and decimal digits of
+  any script and `_`, at least one of them neither a digit nor `_` (`#123`, `#１２３` and `#_` stay text). Japanese text
+  right after a hashtag continues it (`#nostrです` is the tag `nostrです`), as on other services: a space or
+  punctuation ends it. The `t` tag value is the name lowercased (NIP-24).
+- **Custom emoji (NIP-30).** `:shortcode:` (ASCII letters, digits, `-` and `_`) whose shortcode the event's `emoji`
+  tags name, the first 50 drawn of the first 20 different shortcodes, as before (see "Resolvers"). An unknown shortcode
+  leaves its first colon as text and the next colon may open one, so `:a::b:` is two emoji and `:unknown:blob:` draws
+  `blob`. No boundary is needed (`見て:blob:です` draws). A shortcode inside a URL is text.
+- **Caps (owner decision 2026-12-12).** Parsing and the row's layout stay bounded whatever an event holds. Lengths are
+  UTF-8 bytes (`ContentLimits`):
+
+  | Cap | Value | Past it |
+  | --- | --- | --- |
+  | Content parsed | 16,384 bytes | The rest is one text part. A token that the cap cuts stays text (its real end is unknown). |
+  | Parts other than text | 500 (so at most 1,001 parts) | The rest is one text part. |
+  | URL | 2,048 bytes | The run is text, and nothing inside it is looked at. |
+  | `nostr:` reference, its schemes included | 2,048 bytes | Text. |
+  | Hashtag, `#` included | 256 bytes | Text. |
+  | Custom emoji | 50 drawn, 20 different | Text (as before). |
+  | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian wide character (CJK, kana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
+  | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`); the one-line name line truncates far earlier. |
+
+  Tests show content at and past each cap parsing within it and giving the same parse and the same `HomePost` every
+  time, and a fixed-seed fuzz of random content that never traps and keeps every invariant.
+- **The row's text (`displayText`).** The content without its media URLs, as before: a media URL that stands alone
+  between spaces or line ends takes one space with it (the one before it, unless the URL before took that one, else the
+  one after), so the words around it keep one space between them; one written against other text (`見てhttps://...`)
+  takes none. Then the ends are trimmed and over-long runs cut (see "Caps").
+- **Composer (`DraftTags`).** The same parse of a draft (the user's emoji set and the uploaded media's `imeta` as its
+  context) gives the tags to send, each once, in this order: `p` for every `npub` and `nprofile` (with the nprofile's
+  first relay as the hint), `q` for every `note`, `nevent` and `naddr` (NIP-18: relay hint, and an nevent's author when
+  it names one), `t` for every hashtag (lowercased), `emoji` for every drawn shortcode, `imeta` for every media URL with
+  upload metadata; within a kind in text order, the first part of a key deciding its tag. An upload whose URL the
+  draft no longer holds is neither posted nor shown in the draft's preview. A draft that holds `nsec1` and 58 bech32
+  characters (any case, with or without `nostr:`) gives a refusal instead of tags; it is checked on the characters only,
+  never decoded. No signing or posting: the app stays read-only. Tests show the tags and the draft's parts agree one for
+  one, and an event posted with them parses into the same parts as the draft.
+- **Rows that change.** Every other note keeps its row exactly: a differential test compares the rules before the
+  parser with it over a corpus of tricky notes and over every note of the seeded home worlds (seeds 1-20), and fails on
+  any difference that is not one of these (each listed with its before and after in `HomeTextDifferentialTests`):
+  - trailing punctuation leaves a link: `https://example.com/page,` and `...page?` become `https://example.com/page`;
+    `https://media.example.com/a.jpg!` becomes a media box (before: a link card with the `!`), and its `!` stays text;
+  - a URL in brackets or quotes (`<...>`, `"..."`, `[...]`, `「...」`) becomes a link card (before: text);
+  - Japanese text, a full-width space, a tab or a `\r\n` line end next to a URL ends it: `これ見てhttps://.../a.jpg`
+    and `画像　https://.../a.jpg` and `a<tab>https://.../a.jpg` become a media box (before: text);
+    `https://.../a.jpg見て` becomes a box and `見て` (before: a link card of the whole run); `https://example.com/日本語`
+    links `https://example.com/` (before: the whole run); `https://example.com/page　次` links the page (before: the
+    page, the space and `次`); a `\r\n` after a media URL no longer joins the next line to it;
+  - a combining accent after the URL's last letter ends the URL before that letter;
+  - an upper-case scheme becomes a link card (before: text); `https://` alone is no link card (before: it was);
+  - a `:shortcode:` or a `nostr:note` inside a URL draws no emoji and is no quote (before: both were);
+  - past the caps: a media URL after the first 16,384 bytes stays text with no box; media URLs past the 500th part stay
+    text; a URL over 2,048 bytes is no link card; an unbroken run over 4,096 bytes is cut; a name over 256 bytes is cut
+    (before: no caps but the emoji's).
+
 ### Launch from the stored discovery snapshot (M2b-L)
 
 Decided by the owner: every launch shows Home from the stored discovery result at once and always runs discovery again
@@ -852,6 +963,17 @@ for an account without a usable stored result.
 
 - Image compression proxy (owner decision 2026-12-12, nothing built): the planned image compression proxy
   (user-hostable) gets a compression strength setting that differs for Wi-Fi and mobile data.
+- The planned image proxy also returns a picture's dimensions, so a post without NIP-92 `dim` can get a box of the
+  picture's real aspect before it is shown (owner idea 2026-12-12, a later milestone).
+- Display rules on the content parser (owner approval 2026-12-12; the step after M2b-P, nothing built in M2b-P): media
+  URLs stay out of the text (as now); the link that became the card stays in the text shortened (host and a short path
+  with an ellipsis), tappable, with the card; the `note` or `nevent` that became the quote card leaves the text; other
+  `note` and `nevent` become a short `note1abc…` link; `npub` and `nprofile` become `@name` in a fixed-width box that
+  opens the profile; hashtags stay text, coloured, and a tap goes to search later; `:shortcode:` stays the emoji
+  picture. A composer draft stays raw text; only its preview uses these rules. Every rewrite keeps line breaks and the
+  row's height the same before and after names or pictures arrive.
+- M2b-D (owner decision 2026-12-12): a note longer than 10 lines folds at 10 lines with a "Read more" label; "Read
+  more" or a tap on the text opens the post detail screen instead of expanding inline.
 - Writes (M3): yabu.me accepts most kinds only from Japanese IP addresses (kinds 0, 3, 5, 7 and ephemeral events from anywhere), 100 events per minute per pubkey, and rejects events more than 15 minutes in the future; `OK false` messages are shown to the user.
 - M3 UX proposal: whether height changes and inserts should also wait while a long-press preview or a swipe action is open (UX-1, UX-7).
 - M3 (AUTH and publishes, found in M2b-2):
@@ -990,6 +1112,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
 | M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
+| M2b-P | The shared content parser (`ContentParser`): parts with ranges, the composer's tags, `HomeText` and the emoji runs on it, the caps (see "Content parser (M2b-P)") | parser and composer tests on Linux and macOS, a differential test where only the listed rows change; `gate-local` 20/20 |
 | M2b-L | Home from the stored discovery snapshot at launch, discovery in the background, swap of a newer result, rebuilt once Home is off screen or at the next pull (see "Launch from the stored discovery snapshot (M2b-L)") | Sync tests on fake I/O; the swap simulation with its mutants; UI tests locally; `gate-local` 20/20 |
 | M2c | NIP-77, mobile data mode, own-relays mode | same store with and without NIP-77 in world-loop scenarios |
 
