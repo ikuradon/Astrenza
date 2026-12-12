@@ -1,3 +1,4 @@
+import ContentParser
 import NostrKit
 import ResolverCore
 
@@ -25,41 +26,27 @@ public enum HomeTextRun: Hashable, Sendable {
 public enum HomeEmojiText {
   /// Emoji drawn in one text, at most: a row draws its text as one paragraph of runs, and an author can repeat a
   /// shortcode thousands of times.
-  public static let maximumDrawn = 50
+  public static let maximumDrawn = ContentLimits.standard.emojiDrawn
   /// Different emoji drawn in one text, at most: each is a picture to download, and an author can tag thousands.
-  public static let maximumDistinct = 20
+  public static let maximumDistinct = ContentLimits.standard.emojiDistinct
 
-  /// `text` split into runs: each `:shortcode:` whose shortcode `emoji` names becomes an emoji run, the first
+  /// `text` split into runs by the shared parse (`NoteContent`): each emoji part becomes an emoji run, the first
   /// `maximumDrawn` of them, of the first `maximumDistinct` shortcodes; anything else (unknown shortcodes, stray
-  /// colons, the shortcodes past a limit) stays text.
+  /// colons, shortcodes inside a URL, the shortcodes past a limit) stays text.
   public static func runs(_ text: String, emoji: [String: String]) -> [HomeTextRun] {
     guard !emoji.isEmpty, text.contains(":") else { return text.isEmpty ? [] : [.text(text)] }
+    let content = NoteContent(text, context: ContentContext(emoji: emoji))
     var runs: [HomeTextRun] = []
     var plain = ""
-    var drawn = 0
-    var distinct = Set<String>()
-    var rest = text[...]
-    while drawn < maximumDrawn, let colon = rest.firstIndex(of: ":") {
-      let afterColon = rest.index(after: colon)
-      let candidate = rest[afterColon...].prefix { $0 != ":" && CustomEmoji.isValidShortcode(String($0)) }
-      let close = candidate.endIndex
-      let shortcode = String(candidate)
-      if !candidate.isEmpty, close < rest.endIndex, rest[close] == ":", let url = emoji[shortcode],
-        distinct.contains(shortcode) || distinct.count < maximumDistinct
-      {
-        distinct.insert(shortcode)
-        plain += rest[..<colon]
+    for part in content.parts {
+      if case .emoji(let shortcode, let url) = part.kind {
         if !plain.isEmpty { runs.append(.text(plain)) }
         plain = ""
         runs.append(.emoji(shortcode: shortcode, url: url))
-        drawn += 1
-        rest = rest[rest.index(after: close)...]
       } else {
-        plain += rest[...colon]
-        rest = rest[afterColon...]
+        plain += content[part]
       }
     }
-    plain += rest
     if !plain.isEmpty { runs.append(.text(plain)) }
     return runs
   }
