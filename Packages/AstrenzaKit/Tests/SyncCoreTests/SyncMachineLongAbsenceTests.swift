@@ -56,12 +56,14 @@ struct SyncMachineLongAbsenceTests {
 
   /// Author 0 on relay A, its coverage ending three hours ago (the window is one hour), and sixty notes since, more
   /// than the resume's two pages fetch.
-  static func relaunch(coveredUntil left: Int64, config: SyncConfig = Fix.config) -> (SyncDriver, [Event]) {
+  static func relaunch(
+    coveredUntil left: Int64, since: Int64? = nil, config: SyncConfig = Fix.config
+  ) -> (SyncDriver, [Event]) {
     var driver = SyncDriver(config: config)
     let notes = Fix.notes(0, count: 60, newest: Fix.now - 10, step: 180)
     driver.relayEvents[Fix.relayA] = notes
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
-    let coverage = Self.coverage([Covered(0, Fix.relayA, (left - 3600)...left)])
+    let coverage = Self.coverage([Covered(0, Fix.relayA, (since ?? left - 3600)...left)])
     driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))
     answerAll(&driver)
     return (driver, notes)
@@ -131,9 +133,11 @@ struct SyncMachineLongAbsenceTests {
     #expect(Self.rows(driver).first?.lowerBound == Fix.now - Self.reach)
   }
 
+  /// Coverage inside the window only: the row starts at the window's start, so the time below that coverage is a gap
+  /// too.
   @Test func coverageEndingInsideTheWindowKeepsTheWindowStart() {
-    let (driver, _) = Self.relaunch(coveredUntil: Fix.now - 1800)
-    #expect(Self.rows(driver).first?.lowerBound ?? .max >= driver.machine.windowStart)
+    let (driver, _) = Self.relaunch(coveredUntil: Fix.now - 1800, since: Fix.now - 2400)
+    #expect(Self.rows(driver).first?.lowerBound == driver.machine.windowStart)
   }
 
   /// The relay's stored coverage as a newer discovery result carries it (what the store holds now).

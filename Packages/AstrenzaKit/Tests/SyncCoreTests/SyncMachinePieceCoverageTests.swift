@@ -191,6 +191,40 @@ struct SyncMachinePieceCoverageTests {
     #expect(driver.recorded.isEmpty, "\(driver.recorded)")
   }
 
+  /// Both kind pieces of the author answer, at different depths, and the time limit stops the fill: the author is
+  /// covered down to the shallower piece's bound only.
+  @Test func anAuthorInTwoPiecesTakesTheShallowerDepth() throws {
+    var config = Fix.config
+    config.kinds = [1, 5, 6, 7]
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    var coverage = CoverageSnapshot(kinds: config.kinds)
+    coverage.record(
+      CoverageInterval(
+        relay: Fix.relayA, shape: Filter(authors: [Fix.authors[0].publicKey], kinds: config.kinds).shape,
+        since: Fix.now - 3600, until: Fix.now))
+    driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))
+    driver.send(.fillGap(Self.older))
+    let range = try #require(driver.machine.ranges.values.first)
+    #expect(range.pager.pieces.map { $0.filter.kinds ?? [] } == [[1, 5, 6], [7]])
+    // Notes every minute, reactions every twenty: one page of reactions reaches far deeper than one of notes.
+    let newest = Self.older.upperBound - 5
+    driver.relayEvents[Fix.relayA] =
+      Fix.notes(0, count: 100, newest: newest, step: 60)
+      + (0..<9).map { Fix.authors[0].sign(createdAt: newest - Int64($0) * 1200, kind: 7, content: "+") }
+    driver.answer(try #require(Self.pending(driver, range, piece: 0)))
+    driver.answer(try #require(Self.pending(driver, range, piece: 1)))
+    let before = try #require(driver.machine.ranges[range.id])
+    let notes = try #require(before.pager.pieces[0].oldest)
+    let reactions = try #require(before.pager.pieces[1].oldest)
+    #expect(reactions < notes)
+    driver.send(.timer(.range(range.id)))
+    #expect(driver.machine.ranges.isEmpty)
+    #expect(driver.recorded.map { $0.since...$0.until } == [(notes + 1)...Self.older.upperBound])
+    #expect(Self.unsound(driver.recorded, driver).isEmpty)
+  }
+
   /// A part's shape is stored before its coverage, so a launch that loads the coverage from the store sees it.
   @Test func aPartsShapeIsStoredWithItsCoverage() throws {
     var (driver, range) = try Self.fill()
