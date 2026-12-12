@@ -694,18 +694,19 @@ the row reserved; a resolve changes content, never a height.
   Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
   mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
-  of load button once: a media or preview box's, an avatar's and a post text's, and what they load applies through the
-  hold like every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
+  of load button once: a media or preview box's, an avatar's, and an avatar's on a row whose text draws emoji not
+  loaded (since M2b-7b the avatar's button loads the text's emoji), and what they load applies through the hold like
+  every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
   not decide the exercises: the run's first picture always fails, its first NIP-05 check always succeeds, and with the
   mode on from the launch the list scrolls to each kind of button not tapped by then (the world's notes draw no emoji,
-  so for the text's button the workload posts one note that does). Its frame checks catch a result that changes a
+  so for the text's emoji the workload posts one note that does). Its frame checks catch a result that changes a
   height (the `pictureGrowsRow` mutant) and a start while the list moves (`resolvesWhileMoving`).
 - **The replay stays as it was.** The home replay has no resolvers: no network, store or keychain is reached from it.
   Its rows show stored profiles and placeholders, which is what its trace judges. So `gate-local` has no mobile data
   phase: its synthetic rows have no load buttons, and in the replay mobile data mode would show only the media boxes'
-  and link cards' buttons, never an avatar's or a text's, because the world's profiles name no picture and its notes
-  draw no custom emoji. Those two would need new trace content (or resolvers) in the replay, which changes what every
-  seed's trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
+  and link cards' buttons, never an avatar's, because the world's profiles name no picture and its notes draw no
+  custom emoji. That would need new trace content (or resolvers) in the replay, which changes what every seed's
+  trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
   hand on a device, with smoothness.
 
 ### Profiles (M2b-7b)

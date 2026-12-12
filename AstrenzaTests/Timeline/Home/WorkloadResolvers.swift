@@ -51,7 +51,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     case box
     /// The avatar's: the avatar and the name's emoji.
     case avatar
-    /// A post text's: its emoji.
+    /// The avatar's on a row whose text draws emoji not loaded: the text's emoji with the avatar's pictures.
     case text
 
     var description: String {

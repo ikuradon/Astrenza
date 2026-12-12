@@ -135,7 +135,6 @@ final class HomeTimelineModel {
     guard let resolvers else { return nil }
     let feed = ResolversFeed(resolvers)
     source.resolverFeed = feed
-    ResolverDisplay.shared.tap = { [weak source] job in source?.resolverFeed?.send(.tapped(job)) }
     feed.results = Task { [weak source] in
       for await results in await resolvers.results() { source?.receive(resolved: results) }
     }

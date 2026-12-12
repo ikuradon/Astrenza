@@ -117,6 +117,20 @@ extension HomeMedia {
 }
 
 extension HomePost {
+  /// The pictures a tap on the avatar's load button asks for in mobile data mode (R7): the avatar and the name's emoji,
+  /// and the emoji of the text the row draws (none under a content warning's cover or in a repost card), each once.
+  /// The text has no button of its own, so the avatar's loads it too. None: the avatar offers no button.
+  public func waitingForAvatarTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
+    var jobs = profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
+    if case .repost = body { return jobs }
+    guard contentWarning == nil else { return jobs }
+    for job in HomeEmojiText.waitingForTap(text, emoji: emoji, ready: ready, loadable: loadable)
+    where !jobs.contains(job) {
+      jobs.append(job)
+    }
+    return jobs
+  }
+
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
   /// repost card's author's), the badge, the avatar, the name's and the text's emoji, the media pictures, the link's
   /// preview and its picture (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL

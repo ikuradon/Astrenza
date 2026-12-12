@@ -13,7 +13,7 @@ import TimelineSpikeKit
 /// list already moved in the frame before breaks plan 4.5 c. Mobile data mode (R7) is on from the launch for the first
 /// third of the plan in odd seeds, and for the middle third in even ones, with a tap on each kind of load button.
 extension HomeWorkloadSimulation {
-  /// The rows draw the workload's pictures, and a box's tap reaches its resolvers, as in the app.
+  /// The rows draw the workload's pictures, and a box's tap reaches its resolvers through the source, as in the app.
   func attachResolvers() {
     let resolvers = self.resolvers
     let display = ResolverDisplay.shared
@@ -22,14 +22,12 @@ extension HomeWorkloadSimulation {
     source.resolverFeed = resolvers
     source.pictureReady = { [images = resolvers.images] in images.image($0, $1) != nil }
     display.images = resolvers.images
-    display.tap = { [weak resolvers] job in resolvers?.send(.tapped(job)) }
   }
 
   /// The app's display as it was before the workload.
   func detachResolvers() {
     let display = ResolverDisplay.shared
     display.images = nil
-    display.tap = nil
     display.mobileData = false
   }
 
@@ -62,7 +60,8 @@ extension HomeWorkloadSimulation {
   static let noteEmoji = "https://emoji.example.com/note.png"
 
   /// R7: mobile data mode when `mobileDataNow`, and one tap on each kind of load button on screen: a media or preview
-  /// box's, an avatar's (the avatar and the name's emoji) and a post text's (its emoji). What they load applies as a
+  /// box's, an avatar's (the avatar and the name's emoji), and an avatar's on a row whose text draws emoji not loaded
+  /// (the text has no button; the avatar's loads them too). What they load applies as a
   /// content-only resolve through the hold, like every result. With the mode on from the launch (odd seeds), each
   /// kind not tapped by `waitingBoxLead` before the mode ends is reached: the list scrolls to the nearest row with that
   /// button, picked from the live list, and taps it (which rows the reading shows follows the OS's text layout). The
@@ -93,7 +92,7 @@ extension HomeWorkloadSimulation {
   private func tap(_ kind: WorkloadResolvers.LoadButton, in rows: [TimelineRowID]) -> Bool {
     guard let jobs = rows.lazy.compactMap({ self.waiting(kind, in: $0) }).first else { return false }
     resolvers.count(kind)
-    for job in jobs { ResolverDisplay.shared.tap?(job) }
+    for job in jobs { source.perform(.load(job)) }
     return true
   }
 
@@ -136,12 +135,14 @@ extension HomeWorkloadSimulation {
     let jobs: [ResolveJob]
     switch kind {
     case .box: jobs = waitingBox(in: [row]).map { [$0] } ?? []
-    case .avatar: jobs = post.profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
+    case .avatar: jobs = post.waitingForAvatarTap(ready: ready, loadable: loadable)
     case .text:
       // The row draws the text only for a note's own body, not under a content warning's cover.
       guard post.contentWarning == nil, post.text.isEmpty == false else { return nil }
       if case .repost = post.body { return nil }
-      jobs = HomeEmojiText.waitingForTap(post.text, emoji: post.emoji, ready: ready, loadable: loadable)
+      guard !HomeEmojiText.waitingForTap(post.text, emoji: post.emoji, ready: ready, loadable: loadable).isEmpty
+      else { return nil }
+      jobs = post.waitingForAvatarTap(ready: ready, loadable: loadable)
     }
     return jobs.isEmpty ? nil : jobs
   }

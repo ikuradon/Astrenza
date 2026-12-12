@@ -49,6 +49,14 @@ extension HomeTimelineSource {
     resolverFeed?.send(.mobileData(on))
   }
 
+  /// A row's tap: a load button's job starts on this list's resolvers (R7), as a tap, so it downloads in mobile data
+  /// mode.
+  func perform(_ action: TimelineRowAction) {
+    switch action {
+    case .load(let job): resolverFeed?.send(.tapped(job))
+    }
+  }
+
   /// Once per tick, after the batch: the list's motion, and at rest the rows' jobs when the window or its rows changed
   /// (plan 4.5 c: the visible rows first, then the rows within a few screens; nothing starts while the list moves).
   func feedResolvers(changed batch: TimelineApplyBatch?) {
