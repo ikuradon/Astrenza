@@ -10,7 +10,8 @@ import TimelineSpikeKit
 
 // MARK: Where the next page starts
 
-/// Relays that send fewer posts than asked, and final results that prove no more than their page showed.
+/// Relays that send fewer posts than asked, final results that prove no more than their page showed, and reposted notes
+/// older than the bound.
 extension ProfileTimelineModelTests {
   /// A page no relay filled claims nothing, so the list shows every stored post, the older ones too; but a relay may
   /// have cut its answer short without saying so: the end row still offers an older page, and its tap asks from where
@@ -71,5 +72,38 @@ extension ProfileTimelineModelTests {
       await eventually { model.pagesFetched == 3 && !model.fetching }
       #expect(await sync.authorPageCalls.map(\.until) == [nil, 500, 300])
     }
+  }
+
+  /// A reposted note older than the profile's bound (500) that the store inserts later fills the repost's card with
+  /// its author's stored name; the author's own note a self-repost shows fills its card and becomes no row below the
+  /// bound.
+  @Test func aRepostedNoteBelowTheBoundFromALaterBatchFillsItsCard() async throws {
+    let bob = TestSigner(label: "profile-model-bob")
+    let target = bob.sign(createdAt: 50, kind: 1, content: "bob's note")
+    let own = note(40)
+    let repost = alice.sign(createdAt: 600, kind: 6, tags: [["e", target.id.hex]], content: "")
+    let selfRepost = alice.sign(createdAt: 700, kind: 6, tags: [["e", own.id.hex]], content: "")
+    let store = RecordingStore([
+      repost, selfRepost, note(500), bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob of the example"}"#),
+    ])
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    await sync.setAuthorPages([page(500)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    func card(_ post: Event) -> HomeRepostedNote? {
+      guard case .repost(_, _, let note) = model.replies?.materializer.post(post.id)?.body else { return nil }
+      return note
+    }
+    func held() -> [Int64] { model.replies?.materializer.order.map(\.createdAt) ?? [] }
+    #expect(model.bound == .down(to: 500))
+    #expect(held() == [700, 600, 500])
+    #expect(card(repost) == nil && card(selfRepost) == nil, "a note was shown before it was stored")
+    store.add([target, own])
+    await sync.store([target, own])
+    await eventually { card(repost) != nil && card(selfRepost) != nil }
+    #expect(card(repost)?.profile?.name == "Bob of the example")
+    #expect(held() == [700, 600, 500], "a reposted note below the bound became a row")
   }
 }
