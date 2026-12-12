@@ -1,10 +1,9 @@
 # 0005: Two places for state, timelines as definitions, and the local-first query layer
 
-Status: proposed, pending owner. The owner agreed the principles in sections 1 to 8 in principle; this record states
+Status: proposed, pending owner. The owner agreed the principles in sections 1 to 9 in principle; this record states
 them against the code and lists what conflicts with them.
-Date: 2026-12-12. Before the query layer (the next pull request after M2b-7b and the launch snapshot); applies to
-every later milestone. Changes, once accepted, plan sections 4.5, 5.3 and 6 and decision 0002 ("Reading position and
-unread badge"), as listed under "Changes to other documents".
+Date: 2026-12-12. Applies to the local-first query layer and to every timeline built after Home. Changes, once
+accepted, plan sections 4.5, 5.2, 5.3 and 6 and decision 0002, as listed under "Changes to other documents".
 
 ## Owner requirement (verbatim)
 
@@ -18,9 +17,9 @@ and after data arrives.
 Home already reads locally first: its first frame comes from the store, the sync machine asks each relay only for what
 coverage lacks, and every event reaches the timeline through the verified ingest and the store (decision 0002). That
 machinery serves one long-running plan. The next features read other slices of the same data: a profile's posts, a
-quoted note by id, a thread's parent and replies, hashtags, search, another user's home, media-only or links-only
+quoted note by id, a thread's parents and replies, hashtags, search, another user's home, media-only or links-only
 views, and mutes over all of them. Built one by one, each would bring its own fetch path, its own notion of what is
-loaded and its own row rules; the profile pager in M2b-7b already does (`AuthorPages`, its bound kept per screen).
+loaded and its own row rules; the profile pager already does (`AuthorPages`, its loaded depth kept per screen).
 
 An earlier attempt at this app (outside this repository) built a projection layer for fast timeline restore: a
 stored, precomputed timeline kept next to the events. Every change to the events had to be applied twice, once to the
@@ -32,38 +31,47 @@ because both were written as truth. This record forbids that shape.
 
 ### 1. State lives in exactly two places
 
-**(a) The store is the single source of truth.** One GRDB database per account (`Schema.swift`). What it holds:
+**(a) The store is the single source of truth.** One GRDB database per account (`Schema.swift`). What it holds, or
+will hold:
 
-| Truth | Where today |
+| Truth | Where |
 | --- | --- |
 | Events (raw JSON and the columns read by queries); the newest replaceable or addressable version only | `event` |
 | Which relay sent an event (a routing hint, not proof) | `event_seen` |
 | What each relay answered: the filter shapes sent and the completed ranges | `filter_shape`, `coverage` |
-| Reading position and read marker per timeline | `timeline_anchor`, `read_marker` |
+| Reading position (anchor) and read marker per timeline | `timeline_anchor`, `read_marker` |
 | Settings | `account_settings` (named JSON blobs; `sync` today) |
 | Relay limits learned from refusals (disposable: losing them only means learning again) | `learned_limit` |
 | Mutes | kind 10000 events in `event` (NIP-51); local-only items: open question 1 |
-| Discovery results that no stored event holds: NIP-05 relays and verdicts used for routes | not stored yet (see "How today's code maps", 3 and 4) |
+| An author's relays found through their NIP-05 address (route source `nip05`), which no stored event holds | not stored on `main` (the discovery result in memory); see "How today's code maps", 3 |
+| Events the user signed and has not yet sent (plan 5.4, with signing) | stored as pending events |
 
-**(b) Per-screen windows materialized from the store.** A window is the rows one screen shows, built from the store by
-a timeline definition (section 3), with the row heights the list measured. It is ephemeral: dropping it loses
-nothing, and building it again from the store and the saved anchor gives the same rows.
+**(b) Per-screen windows.** A window is everything one screen shows and remembers while it lives: the rows built from
+the store by a timeline definition (section 3), their measured heights, and the screen's own state: changes waiting
+under R11 or the hold, the "N new" pill, rows dimmed by a mute made while they were shown, a search result id list
+(section 4), a profile's open tab. All of it is lost when the window is dropped, and nothing in it is truth. Building
+a window again from the store and the saved anchor gives the rows the store holds for that definition now; the
+screen's own state starts empty. A window is dropped only where the timeline rules already allow rows to change
+(leaving the screen, a pull to refresh, a relaunch; decision 0002), so a rebuild never moves a post the user is
+reading.
 
 **No third source of truth.** Indexes and caches added for speed are derivations: each can be deleted at any time and
 rebuilt from the store, is never written back as truth, and never decides anything the store would decide differently.
 Today's derivations: `event_tag` and `deletion_target` (from the events), the sync machine's `CoverageSnapshot` (from
-`coverage`), the list's `RowHeightCache` (from measuring).
+`coverage`), the list's `RowHeightCache` (from measuring). Decrypted content (private mute items, DM plaintext) is a
+derivation too: it is rebuilt by decrypting the stored event again.
 
-**Network caches are not state.** Picture bytes (`ImageCache`), fetched link pages and NIP-05 documents
-(`ResolverMemory`) and NIP-11 documents (`RelayPool.information`) hold bytes from outside Nostr events. They can be
-dropped at any time and only change what a reserved box draws; they never decide which posts a timeline holds or which
-relays are read. A network fact that does decide something (an author's NIP-05 relays, which feed routes) is written
-to the store. Whether this category is acceptable is open question 2.
+**Network caches are not state.** Picture bytes (`ImageCache`), NIP-05 badge verdicts and link previews
+(`ResolverMemory`) and NIP-11 documents (`RelayPool.information`) hold what was fetched from outside Nostr events.
+They can be dropped at any time and only change what a reserved box draws (or, for NIP-11, a hint the relay limits
+also learn from refusals); they never decide which posts a timeline holds or which relays are read. A network fact
+that does decide something (an author's NIP-05 relays, which feed routes) is written to the store. Whether this
+category is acceptable is open question 2.
 
 **Why this prevents the projection failure.** Nothing besides the store records which posts a timeline holds or in
-which order. A deletion, a late event, a follow change or a mute is written once, to the store or to the definition's
-inputs, and the next materialization sees it, because there is no second copy to update. Restore keeps only the anchor
-(section 6), which names a post and an offset, never a list of posts.
+which order. A deletion, a late event, a follow change or a mute is written once, to the store, and the next
+materialization sees it, because there is no second copy to update. Restore keeps only the anchor and the read marker
+(section 6), which name a post, an offset and a time, never a list of posts.
 
 ### 2. Layers, one line each
 
@@ -72,44 +80,60 @@ inputs, and the next materialization sees it, because there is no second copy to
 | Store | Holds the truth; writes only what the verified ingest hands it, and announces each committed write |
 | Fetch: sync machine | Keeps Home's relays live and fills Home's coverage gaps, writing only to the store |
 | Fetch: query layer | `query(filters, policy)`: the local result at once, relays fill only what coverage lacks, writing only to the store |
-| Timeline definition | A value naming what a timeline shows: a source and a predicate |
+| Timeline definition | A value naming what a timeline shows and in which order |
 | Materializer | Reads the store by a definition, applies its predicate and the mutes, and produces the window's rows |
 | List container (UIKit) | Lays out the rows: reserved heights, anchoring, R6, R11 and the hold (decisions 0001 and 0002) |
 
 The fetch layer never feeds the UI. The UI learns of new events only from the store's announcement of a committed
 write, and only through a materializer. Resolvers (decision 0002, "Resolvers") are not a layer of their own: the
-events they need (kind 0, quoted notes) come through the query layer into the store, and their HTTP results are
-network caches that fill reserved boxes.
+events they need (kind 0, quoted notes, repost targets) come through the query layer into the store, and their HTTP
+results are network caches that fill reserved boxes.
 
-The query layer, as designed for its pull request:
+The query layer:
 
 - `query(filters, policy)` returns a stream: the local result first (what the store holds, at once), then each batch
   the store writes that matches the filters, then an end state: complete, or partial with its reasons (no relay,
-  relays failed, deadline, mobile data mode, local only).
-- A pure planner in `SyncCore` decides per filter which relays to ask (authors: their write relays; ids: the relay
-  hints of `e` and `q` tags and `nevent`, the relays the store saw the event on, the author's write relays, then the
-  account's read relays), what is missing (time ranges not covered for that shape on that relay, ids not stored,
-  replaceable kinds older than a freshness rule, never refreshed in mobile data mode), batching and a deadline.
-- The shell runs the plan on the account's pool within the socket cap, records coverage only as decision 0002 allows
-  (EOSE, stored, the completeness rule), and writes through the same verified ingest. Identical running queries share
-  one fetch; cancelling the last subscriber cancels its requests.
-- Coverage correctness is the sharp point: a wrong "covered" claim hides events silently and no later read finds them.
-  The query layer's tests keep mutants of every coverage claim (claim without EOSE, claim past a failed store write,
-  claim of a cut range, claim from fewer events than the limit), and its review has coverage as a named focus.
+  relays failed, deadline, mobile data mode, local only). Identical running queries share one fetch; cancelling the
+  last subscriber cancels its requests.
+- **What is fetched is more than what is shown.** A definition names the kinds its rows show; the fetch asks for what
+  those rows need with them: the deletions of the same authors (kind 5, as Home fetches `[1, 5, 6]` today,
+  `SyncConfig.kinds`) or, for results by other authors such as a hashtag, deletions by `#e`; the authors' kind 0;
+  repost and quote targets by id. Coverage records the shape actually fetched, so Home's coverage keeps its kinds.
+- **Relay choice.** A pure planner in `SyncCore` decides per filter: authors are read from their write relays (the
+  outbox routes); ids from the relay hints of `e` and `q` tags and `nevent`, the relays the store saw the event on,
+  the author's write relays, the account's read relays, then the bootstrap relays (R10, links without hints). Every
+  hint comes from an untrusted event: it passes the relay URL and public-host rules and is never an index relay.
+  Replaceable kinds are refreshed when their last check is older than a freshness rule, never in mobile data mode;
+  the last check is recorded as coverage of that author and kind up to the check time, so it needs no new place.
+- **Priority.** The query layer runs within the account's socket cap after the home plan, on its own sessions or on
+  open ones; on a relay whose only slot the live stream holds, it waits for the stream to yield the slot, as
+  background discovery does.
+- **Coverage, the sharp point.** A wrong "covered" claim hides events silently, and no later read finds them. Every
+  claim goes through one recorder shared with the sync machine and keeps 0002's rules: only after EOSE and a stored
+  batch, never after CLOSED or a timeout, never from fewer events than the limit (only a NIP-67 `finish` hint or two
+  empty pages complete a range), a cut range records at most its top, and retention stays serialized with every pager:
+  today's retention slot waits only for the sync machine's own ranges (`SyncMachine.swift`, `startRetentionIfIdle`),
+  so it must also wait for the query layer's, or a query could claim a range over events retention just evicted.
+  `CoverageSnapshot.covers` judges author shapes with the home kinds only (`Coverage.swift`); the layer extends it to
+  other kinds and to tag shapes (ids need no coverage: an event is stored or not). The query layer's tests keep a
+  mutant for each forbidden claim (no EOSE, CLOSED, timeout, failed store write, evicted events, cut range, fewer
+  events than the limit, a relay's `max_limit` below the request), and its review has coverage as a named focus.
 
 ### 3. A timeline is a definition
 
-A definition is a plain value: a **source** and a **predicate**.
+A definition is a plain value: a **source**, a **predicate**, an **order** and how it **updates**.
 
 ```swift
 struct TimelineDefinition: Hashable, Sendable, Codable {
   var source: TimelineSource
   var predicate: Predicate  // .all when the source says everything
+  var order: TimelineOrder  // .newestFirst, or .thread(root:): parents above, oldest first
+  var updates: Updates      // .live: newer posts insert at the top; .bounded: pages only, a newer post waits (R11)
 }
 
 struct TimelineSource: Hashable, Sendable, Codable {
   var filters: [SourceFilter]  // a union, as in one REQ
-  var fetch: Fetch             // .relays: the query layer or the sync machine fills it; .localOnly: the store only
+  var fetch: Fetch             // .relays: the sync machine or the query layer fills it; .localOnly: the store only
 }
 
 /// A NIP-01 filter without since, until and limit (those belong to a window read or a page).
@@ -122,7 +146,7 @@ struct SourceFilter: Hashable, Sendable, Codable {
 
 enum AuthorSet: Hashable, Sendable, Codable {
   case keys([PublicKey])
-  case follows(of: PublicKey)  // the stored kind 3 of that key, read when the window is materialized
+  case follows(of: PublicKey)  // the stored kind 3 of that key
 }
 
 indirect enum Predicate: Hashable, Sendable, Codable {
@@ -137,42 +161,52 @@ indirect enum Predicate: Hashable, Sendable, Codable {
 
 The names are illustrative; the shape is the decision.
 
-- **The source narrows the set and is what relays are asked for.** Its filters are NIP-01 filters, so the fetch layer
-  sends them as they are (with `AuthorSet` resolved to keys and routed by the outbox rules). A `localOnly` source reads
-  the store and asks no relay.
+- **The source narrows the set and is what relays are asked for,** with the companions of section 2. A `localOnly`
+  source reads the store and asks no relay (a local search is a `localOnly` definition with `textContains`).
 - **The predicate is evaluated locally.** The materializer compiles what the store's indexes can serve (kinds,
   authors, single-letter tags, time) into the SQL of the window read (`FilterSQL`), and evaluates the rest in memory
   over the rows the source narrowed. A window read has a scan budget: when the in-memory part rejects so many rows that
-  the budget runs out before the window is full, the window ends with a gap row that loads more, never a stall.
-- **References resolve at read time.** `follows(of:)` reads the stored kind 3 when the window is materialized, so a
-  follow change needs no edit of the definition, and the same value with another key is another user's home.
-- **No per-timeline-type code paths.** Where timelines behave differently (whether a post newer than every shown post
-  is a top insert or waits under R11, whether an unread badge is kept, whether a header is shown), the difference is a
-  property of the definition (a live source or a bounded one) or of the screen that hosts it, never a check of which
-  timeline it is.
+  the budget runs out before the window is full, the window ends with a row that reads further in the store.
+- **A window shows only what coverage proves.** Below the oldest range its source's coverage holds, a window ends with
+  a gap row that fetches (decision 0002, gap load), even when older matching posts are stored, because a stored post
+  past a hole would hide the hole. The scan-budget row and the coverage gap row are different rows with the same
+  fixed height. A `localOnly` window has no coverage gaps.
+- **References resolve when a window is built.** `follows(of:)` reads the stored kind 3 when the window is built, so
+  the same value with another key is another user's home. A newer kind 3 does not change a shown window: it applies
+  at the next rebuild the rules allow (leaving the screen, a pull to refresh, a relaunch), as the owner decided for a
+  follows change found while Home is shown (2026-12-12).
+- **The anchor and the read marker are kept per definition,** under a stable key derived from the definition's
+  canonical encoding; Home keeps its key `home`.
+- **No per-timeline-type code paths.** Where timelines behave differently, the difference is a field of the definition
+  (`order`, `updates`) or a property of the screen that hosts the window (a header above the rows, an unread badge on
+  the tab), never a check of which timeline it is.
 
-| Timeline | Source | Predicate |
-| --- | --- | --- |
-| Home | `authors: follows(of: account), kinds: [1, 6]`, relays (sync machine) | `.all` |
-| Profile, posts | `authors: keys([p]), kinds: [1, 6]`, relays (query layer) | `.not(.isReply)` |
-| Profile, posts and replies | the same | `.all` |
-| Another user's home | `authors: follows(of: p), kinds: [1, 6]`, relays (query layer) | `.all` |
-| Hashtag | `kinds: [1], tags: [t: [tag]]`, relays (query layer) | `.all` |
-| Home, media only / links only / reposts only | Home's source | `.hasMedia` / `.hasLink` / `.kinds([6])` |
+| Timeline | Source | Predicate | Order, updates |
+| --- | --- | --- | --- |
+| Home | `authors: follows(of: account), kinds: [1, 6]`, relays (sync machine) | `.all` | newest first, live |
+| Profile, posts | `authors: keys([p]), kinds: [1, 6]`, relays (query layer) | `.not(.isReply)` | newest first, bounded |
+| Profile, posts and replies | the same | `.all` | newest first, bounded |
+| Another user's home | `authors: follows(of: p), kinds: [1, 6]`, relays (query layer) | `.all` | newest first, bounded |
+| Hashtag | `kinds: [1], tags: [t: [tag]]`, relays (query layer) | `.all` | newest first, bounded |
+| Thread | `ids: [focused]` and `kinds: [1], tags: [e: [root]]`, relays (query layer) | `.thread(root:)` | thread, bounded |
+| Home, media only / links only / reposts only | Home's source | `.hasMedia` / `.hasLink` / `.kinds([6])` | as Home |
 
 **Mutes are the same mechanism, negated, applied at read time.** The account's mutes compile to one predicate
-(`authorIn`, `textContains` for words, `hashtag`, `regex`, `language`, `spamScore`, `thread`), and every
-materialization applies `.and([definition.predicate, .not(mutes)])`. A mute never rewrites or deletes stored events,
-so unmuting needs no refetch. A mute verdict is never stored. Counts that must leave muted posts out (the unread
-badge, later notifications) are computed from the materialized result, not from a verdict made at ingest. How a mute
-shows on rows already on screen keeps the plan's rule (section 4.5: the affected rows dim at once at the same size and
-collapse on the next refresh), so a mute never moves a visible row.
+(`authorIn`, `textContains` for words, `hashtag`, `regex`, `language`, `spamScore`, `thread`). Every window build
+applies `.and([definition.predicate, .not(mutes)])`, and the same mute predicate is evaluated for each event a row
+draws inside it (a repost target, a quote, a parent): a muted one keeps its reserved box and draws "muted" at the
+same size. A mute never rewrites or deletes stored events, so unmuting needs no refetch, and a mute verdict is never
+stored. A mute change does not rebuild a shown window: the rows it affects dim at once at the same size (window state)
+and leave at the next rebuild the rules allow, as plan section 4.5 decides. A timed mute that expires changes nothing
+on screen until such a rebuild. Counts that leave muted posts out (the unread badge, later notifications) are computed
+by a store read of the definition and the mutes from the read marker, not from the window (a window is capped and
+would undercount); a count past the scan budget shows as "N+".
 
 ### 4. Search is the one exception
 
 The order of NIP-50 search results is the relay's; no local predicate reproduces its ranking. A search screen holds
-only the ordered list of result ids, in its window (place (b)), for as long as the screen lives. The events themselves
-go through the verified ingest into the store like every other event, and the rows are drawn from the store. The id
+only the ordered list of result ids, in its window, for as long as the screen lives. The events themselves go
+through the verified ingest into the store like every other event, and the rows are drawn from the store. The id
 list is never stored.
 
 ### 5. Derived per-event attributes
@@ -186,10 +220,15 @@ They are derivations (section 1), never truth: no rule reads a stored attribute 
 
 ### 6. Restore is an anchor plus a window read around it
 
-Restore stores only the anchor (event id and offset, `timeline_anchor`) and re-materializes a window around it through
-indexed store queries: the posts at and below the anchor (newest first from the anchor down) and the posts above it
-(oldest first from the anchor up), each a page, with a gap row where a read was cut. If that is too slow, the fix is
-an index (a derivation), never a stored projection.
+Restore stores the anchor (event id and offset, `timeline_anchor`) and the read marker (event id and time,
+`read_marker`), and builds the window again through indexed store reads around the anchor: the posts at and below the
+anchor (newest first from the anchor down, one page) and the posts above it (oldest first from the anchor up, one
+page). When the read above is cut, the window also holds the newest page, with a gap row between it and the
+anchor's posts, the same shape as a resume gap: live top inserts still land at the top, Jump to newest still goes
+there, the unread badge counts from the read marker (section 3), and the gap row loads as any gap does. When the
+saved post is gone, the read marker's time places the window. The upward read needs a store read in ascending order
+(`EventStore` reads newest first only), on the same time index. If a read is too slow, the fix is an index (a
+derivation), never a stored projection.
 
 ### 7. Query language later, not now
 
@@ -210,13 +249,17 @@ redesign of it. The language is not built now.
 
 The query layer only delivers data. Its pushes come in the store writer's batches. Every caller that draws rows keeps
 the rules of decisions 0001 and 0002: the first frame is the local result; network additions go through the
-materializer and the container (late inserts under R11, declared height changes, the hold); a quote or parent still
-missing fills a reserved placeholder whose "not found" state has the loading state's height; a query ending never
-resizes a row; line breaks and row height are identical before and after data arrives.
+materializer and the container (late inserts under R11, declared height changes, the hold); line breaks and row height
+are identical before and after data arrives. In particular:
+
+- a quote, repost target or parent still missing fills a reserved placeholder, and its "not found" and "muted" states
+  have the loading state's height; a query ending never resizes a row;
+- rows dimmed by a mute keep their height until a rebuild the rules allow removes them;
+- thread parents that arrive load above the focused post while it stays put (decision 0002);
+- search results that arrive later append below the shown rows, never between them;
+- a header above the rows (a profile's) has fixed boxes, and a change of its height is declared and compensated.
 
 ## How today's code maps
-
-Read on `main` and the two open pull requests (M2b-7b profiles, the launch snapshot).
 
 **Already fits:**
 
@@ -226,45 +269,54 @@ Read on `main` and the two open pull requests (M2b-7b profiles, the launch snaps
   path, and stays.
 - No timeline is stored: only the anchor and the read marker per timeline (`HomeReadingPosition.swift`).
 - `HomeMaterializer` and `HomeTimelineSource` already build Home's rows from store reads plus announced batches; the
-  profile pull request reuses them for an author. They are the seed of the materializer.
-- Kind 0 lookups (`ProfileLookups`) write to the store only. Coverage and the store tables are already generic over
-  filter shapes (`CoverageStore`), so the query layer needs no schema change for coverage.
-- Muted events stay in the store and the materializer applies the verdict (decision 0002, "Store"); mutes themselves
-  do not exist yet.
+  profile screen reuses them for one author. They are the seed of the materializer, which will also apply
+  the mute predicate (it applies none today; mutes do not exist yet).
+- Kind 0 lookups (`ProfileLookups`) write to the store only. The coverage tables already take any filter shape, so
+  the query layer needs no schema change for coverage.
+- Muted events stay in the store and the materializer applies the verdict (decision 0002, "Store").
 
 **Must move** (where each goes):
 
-1. **Home's membership is spread out.** The authors come from `Sync.homeAuthors()` (discovery's follows), the read
-   kinds `[1, 6]` are written in `HomeStoreReads` and in `HomeMaterializer` (`kind == 1 || kind == 6`), the fetch
-   kinds in `SyncConfig.kinds`. They become Home's definition, which the materializer and the sync machine both read.
-   In the query layer pull request or the one after it.
-2. **Profiles (M2b-7b) branch on the timeline type.** `HomeTimelineSource.isProfile` decides the header, the gap row's
-   action, the top-insert rule and the unread badge in seven places. These become properties of the definition or the
-   screen. `AuthorPages` and the page bound kept per screen (`ProfileTimelineModel.bound`, no coverage) become a query
-   with coverage, so a reopened profile asks only for what is missing. First user of the query layer.
-3. **The launch snapshot holds derivable data.** The `discovery` settings blob (launch snapshot pull request) stores
-   follows, own read relays and routes. Follows, own read relays and the routes from kind 10002 and kind 3 can be
-   computed from the stored events at launch; only the NIP-05 results (relays and verdicts) cannot, and stay stored.
-   The follow-up after the query layer (the owner's order).
-4. **NIP-05 verdicts live in memory only** (`ResolverMemory`) and are lost on relaunch. Those that feed routes are
-   written to the store with item 3; the ones that only draw a badge stay network caches (open question 2).
+1. **Home's membership is spread out.** The authors come from `Sync.homeAuthors()` (the discovery result's follows,
+   not the stored kind 3), the shown kinds `[1, 6]` are written in `HomeStoreReads` and in `HomeMaterializer`
+   (`kind == 1 || kind == 6`), the fetched kinds `[1, 5, 6]` in `SyncConfig.kinds`. They become Home's definition,
+   with the fetch companions of section 2, which the materializer and the sync machine both read.
+2. **The profile screen branches on the timeline type.** `HomeTimelineSource.isProfile` decides the
+   header, the gap row's action, the top-insert rule and the unread count in seven places. These become the definition's
+   `updates` field and properties of the screen. `AuthorPages` and the loaded depth kept per screen
+   (`ProfileTimelineModel.bound`, no coverage written) become a query with coverage, so a reopened profile asks only
+   for what is missing and shows stored posts only down to what coverage proves.
+3. **The launch snapshot holds derivable data.** The launch snapshot stores follows, own read relays and
+   routes in the `discovery` settings blob. Follows, own read relays and the routes from kind 10002 and kind 3 can be
+   computed from the stored events at launch; only the routes found through NIP-05 (relays from HTTP documents,
+   `Sync+Discovery.swift`, NIP-05 lookups) cannot, and only they stay stored. With that, Home's follows come from the
+   stored kind 3 (item 1).
+4. **NIP-05 badge verdicts and link previews live in memory only** (`ResolverMemory`) and are lost on relaunch. They
+   only draw, so they stay network caches (open question 2).
 5. **Quotes and repost targets are read from the store only;** nothing fetches an event by id. They become by-id
-   queries with relay hints. First user of the query layer.
+   queries with relay hints.
 6. **Restore reads down to the saved post with a cap.** `HomeStoreReads.firstPage(_:authors:through:)` reads the posts
-   newer than the saved one newest first, at most 500 (decision 0002, "Reading position": "every post down to the
-   saved one ... at most the 500-row cap"). By reading the code, with more than 500 newer posts stored the read stops
-   before the saved post and the restore falls back to the nearest older shown post. Section 6's window read around
-   the anchor (oldest first upward) removes the cap's effect. Checked by a test in the pull request that changes it.
+   at or newer than the saved one's second newest first, at most 500 (decision 0002, "Reading position": "every post
+   down to the saved one ... at most the 500-row cap"). By reading the code, with 500 or more such posts stored the
+   read stops before the saved post, and `HomeRestore.anchor(in:)` finds no shown post older than it and lands on the
+   oldest post shown, newer than the saved one: the reader lands at the bottom of the newest 500. Section 6's window
+   read replaces it; the pull request that changes it adds a test that fails on today's read.
 7. **The account registry is outside the store.** The current and confirmed accounts are in `UserDefaults`
    (`LiveAccountBackend.swift`). Open question 3.
 
 ## Changes to other documents (made in this pull request once the owner accepts)
 
+- Plan section 4.5 (the "Mute evaluation" row) and section 6: the mute predicate is applied when a window is built
+  and to what a row draws; a verdict computed at ingest (for notifications) is never stored; unread counts come from a
+  store read with the mutes; a timed mute's expiry waits for a rebuild.
+- Plan section 5.2: "one long-lived live subscription per timeline" becomes: Home (and later the mentions and
+  notifications feeds) keeps a live subscription; a bounded definition is filled by query pages, and newer events
+  reach it through the store's announcements.
 - Plan section 5.3: "per-account tables for timelines" becomes "no timeline tables: only anchors and read markers";
   the DM plaintext cache is a derivation keyed by event id (rebuilt by decrypting again).
-- Plan sections 4.5 (the "Mute evaluation" row) and 6: the mute engine is applied by the materializer at read time; a
-  verdict computed at ingest (for notifications) is never stored, and unread counts come from the materialized result.
-- Decision 0002, "Reading position and unread badge": the restore read becomes section 6's window around the anchor.
+- Decision 0002: "Reading position and unread badge" takes section 6's window around the anchor; "Sync, coverage and
+  gaps" takes the shared coverage recorder and the retention rule of section 2; "Home kinds" names the fetch
+  companions; the launch snapshot entry keeps only the routes found through NIP-05.
 - `AGENTS.md`: this record in the decisions list.
 
 ## Open questions for the owner
@@ -274,12 +326,20 @@ Read on `main` and the two open pull requests (M2b-7b profiles, the launch snaps
    the kind 10000 event, and compile both into the one mute predicate. Alternatives: an unsigned local event of kind
    10000's shape (mixes unsigned data into the event table), or private NIP-51 items with non-standard tags (D11 said
    no for v1).
-2. **Network caches as a category** (pictures, link pages, NIP-05 and NIP-11 documents). Recommendation: accept them
-   as caches outside the two places, allowed only to change what a reserved box draws; anything that decides what a
-   timeline holds or which relays are read goes into the store. Alternative: persist link previews and NIP-05
-   verdicts in the store too (they would survive relaunch, at some database size).
+2. **Network caches as a category** (pictures, NIP-05 badge verdicts, link previews, NIP-11 documents).
+   Recommendation: accept them as caches outside the two places, allowed only to change what a reserved box draws;
+   anything that decides what a timeline holds or which relays are read goes into the store. Alternative: persist
+   badge verdicts and link previews in the store too (they would survive relaunch, at some database size).
 3. **The account registry.** Recommendation: keep it in `UserDefaults` until multiple accounts (M4), then move it into
    a small app-level database, which the store rule then covers. Alternative: move it now.
+4. **Relay hints from other people's notes.** Fetching a quoted note from the relay its hint names connects to a relay
+   the user never chose, which sees the user's IP address. Recommendation: allow it for by-id reads only, after the
+   relay URL and public-host rules, on short-lived sessions within the socket cap, and add a setting to turn it off
+   later. Alternative: read by id only from known routes, the account's relays and the bootstrap relays (more quotes
+   stay "not found").
+5. **When a follow or mute change may move rows.** Recommendation: as decision B for follows: never under the reader;
+   a shown window keeps its rows (muted ones dim at once) and the change applies at the next rebuild the rules allow.
+   Alternative: apply off-screen parts at once under R11.
 
 ## Not adopted
 
@@ -291,7 +351,7 @@ Read on `main` and the two open pull requests (M2b-7b profiles, the launch snaps
 
 ## Consequences
 
-- The query layer pull request implements section 2's query layer with two first users (quotes and repost targets by
-  id; the profile author pages), and section 3's definition at least for Home and profiles.
-- Threads (7c), hashtags, search, mutes and other timelines are definitions on that layer, not new paths.
+- The query layer is built first with two users (quotes and repost targets by id; the profile's posts) and section 3's
+  definition at least for Home and profiles.
+- Threads, hashtags, search, mutes and other timelines are definitions on that layer, not new paths.
 - Every new state proposal names which of the two places it lives in, or which derivation or network cache it is.
