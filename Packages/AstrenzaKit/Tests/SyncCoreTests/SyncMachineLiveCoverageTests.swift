@@ -158,28 +158,32 @@ struct SyncMachineLiveCoverageTests {
     #expect(!Self.unsound([pastHeard], driver).isEmpty, "a span claimed beyond the last message heard")
   }
 
-  /// A live note the store did not write: the piece is cut above it.
-  @Test func anUnstoredLiveEventCutsThePieceAboveIt() throws {
+  /// A live note the store did not write ends the piece below it, and nothing above it is recorded: the next resume
+  /// starts below the note and fetches it again.
+  @Test func anUnstoredLiveEventEndsThePieceBelowIt() throws {
     var (driver, live) = try Self.started()
     driver.send(.streamServed(Fix.relayA, live))
     driver.unix = Self.start + 300
     Self.deliver(&driver, live, [Self.start + 300])
-    driver.unix = Self.start + 400
-    Self.deliver(&driver, live, [Self.start + 400], unstored: true)
+    driver.unix = Self.start + 500
+    let mark = driver.commands.count
+    Self.deliver(&driver, live, [Self.start + 420], unstored: true)
+    let piece = Self.interval(Self.start...(Self.start + 419))
+    #expect(Self.recorded(driver, after: mark) == [piece])
     driver.unix = Self.start + 800
     Self.deliver(&driver, live, [Self.start + 790])
-    let mark = driver.commands.count
     driver.send(.background)
-    let piece = Self.interval((Self.start + 401)...(Self.start + 800 - Self.overlap))
-    #expect(Self.recorded(driver, after: mark) == [piece])
+    #expect(Self.recorded(driver, after: mark) == [piece], "nothing above the note")
     #expect(Self.unsound([piece], driver).isEmpty)
     #expect(driver.reports.contains { if case .liveUnstored = $0 { true } else { false } })
-    let overFailure = Self.interval(Self.start...(Self.start + 800 - Self.overlap))
+    let overFailure = Self.interval(Self.start...(Self.start + 500 - Self.overlap))
     #expect(!Self.unsound([overFailure], driver).isEmpty, "a span recorded over a store failure")
+    #expect(Self.resumeStart(&driver) == piece.until + 1)
   }
 
-  /// A backlog note the store did not write, before the stream was served: the piece starts above it.
-  @Test func anUnstoredBacklogEventStartsThePieceAboveIt() throws {
+  /// A backlog note the store did not write, before the stream was served: the piece would start above it, over a
+  /// second no page covered, so nothing is recorded and the next resume fetches the note again.
+  @Test func anUnstoredBacklogEventLeavesThePieceUnrecorded() throws {
     var (driver, live) = try Self.started()
     driver.unix = Self.start + 2
     Self.deliver(&driver, live, [Self.start + 1], unstored: true)
@@ -188,44 +192,54 @@ struct SyncMachineLiveCoverageTests {
     driver.send(.heard(Fix.relayA))
     let mark = driver.commands.count
     driver.send(.background)
-    #expect(Self.recorded(driver, after: mark) == [Self.interval((Self.start + 2)...(Self.start + 540))])
+    #expect(Self.recorded(driver, after: mark).isEmpty)
+    #expect(Self.resumeStart(&driver) == Self.start + 1)
+  }
+
+  /// Back in the foreground with every page held: where the relay's resume starts.
+  static func resumeStart(_ driver: inout SyncDriver) -> Int64? {
+    driver.autoAnswer = false
+    driver.unix += 600
+    driver.send(.foreground)
+    return driver.machine.ranges.values.filter { $0.relay == Fix.relayA && $0.purpose == .resume }.map(\.since).min()
   }
 
   // MARK: - Where a piece starts
 
   /// A slow relay answers the backlog full (the page limit, 5) with notes posted after the stream went out: the piece
-  /// starts above the oldest of them, not when the stream went out, since the two oldest notes were cut.
-  @Test func aFullBacklogStartsThePieceAboveItsOldestEvent() throws {
+  /// would start above the oldest of them, not when the stream went out, since the two oldest notes were cut. No page
+  /// covered the seconds between, so nothing is recorded and the next resume pages them.
+  @Test func aFullBacklogAboveTheSendLeavesThePieceUnrecorded() throws {
     var (driver, live) = try Self.started()
     driver.unix = Self.start + 10
     Self.posted(&driver, [Self.start + 1, Self.start + 2])
     Self.deliver(&driver, live, (3...7).map { Self.start + $0 }.reversed())
     driver.send(.streamServed(Fix.relayA, live))
+    #expect(driver.machine.relays[Fix.relayA]?.pieceStart == Self.start + 4)
     driver.unix = Self.start + 2000
     driver.send(.heard(Fix.relayA))
     let mark = driver.commands.count
     driver.send(.background)
-    let piece = Self.interval((Self.start + 4)...(Self.start + 2000 - Self.overlap))
-    #expect(Self.recorded(driver, after: mark) == [piece])
-    #expect(Self.unsound([piece], driver).isEmpty)
-    let fromSent = Self.interval(Self.start...piece.until)
+    #expect(Self.recorded(driver, after: mark).isEmpty)
+    let fromSent = Self.interval(Self.start...(Self.start + 2000 - Self.overlap))
     #expect(!Self.unsound([fromSent], driver).isEmpty, "a span from the send below a full backlog")
+    #expect(Self.resumeStart(&driver) == Self.start + 1)
   }
 
   /// A backlog under the limit starts the piece when the stream went out; the relay's `max_limit` lowers the limit, so
-  /// three notes fill it and the piece starts above the oldest of them.
+  /// three notes fill it, the piece would start above the oldest of them, and nothing is recorded.
   @Test(arguments: [(nil, 4), (3, 3)] as [(Int?, Int)])
   func theBacklogIsFullAtTheRelaysLimit(maxLimit: Int?, count: Int) throws {
-    let expected = maxLimit == nil ? Self.start : Self.start + 5
     var (driver, live) = try Self.started(information: RelayInformation(maxLimit: maxLimit))
     driver.unix = Self.start + 10
     Self.deliver(&driver, live, (0..<count).map { Self.start + 10 - Int64($0) * 3 })
     driver.send(.streamServed(Fix.relayA, live))
+    #expect(driver.machine.relays[Fix.relayA]?.pieceStart == (maxLimit == nil ? Self.start : Self.start + 5))
     driver.unix = Self.start + 600
     driver.send(.heard(Fix.relayA))
     let mark = driver.commands.count
     driver.send(.background)
-    #expect(Self.recorded(driver, after: mark).map(\.since) == [expected])
+    #expect(Self.recorded(driver, after: mark).map(\.since) == (maxLimit == nil ? [Self.start] : []))
   }
 
   /// A stream never served (a chunk that never answered) records nothing, however long it ran.

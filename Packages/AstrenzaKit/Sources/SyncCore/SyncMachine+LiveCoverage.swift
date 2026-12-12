@@ -3,8 +3,9 @@ import NostrKit
 import RelayCore
 
 // What a live stream covered (decision 0002, "Live coverage"): one piece per continuous served stretch, from when the
-// stream was served to the last message heard from the relay, recorded when the piece ends. Kept in one place so the
-// query layer's shared coverage recorder can take it over (decision 0005).
+// stream was served to the last message heard from the relay, recorded when the piece ends for the authors whose
+// coverage on the relay already reaches its start. Kept in one place so the query layer's shared coverage recorder can
+// take it over (decision 0005).
 extension SyncMachine {
   /// The stream reports and the relay's other signs of life.
   mutating func liveInput(_ input: SyncInput, _ output: inout [SyncCommand]) {
@@ -63,29 +64,43 @@ extension SyncMachine {
     return max(1, caps.compactMap { $0 }.min() ?? config.pageLimit)
   }
 
-  /// Events of the relay's stream: while it is not served they are its backlog; one the store did not write moves the
-  /// piece's start above it.
-  mutating func liveReceived(_ relay: RelayURL, _ events: [Event], unstored: Set<EventID>) {
+  /// Events of the relay's stream: while it is not served they are its backlog. One the store did not write ends the
+  /// piece just below it; nothing above it is recorded until a page covers it (`endPiece`). Not a piece above it: the
+  /// next resume would start above the event and never fetch it again.
+  mutating func liveReceived(
+    _ relay: RelayURL, _ events: [Event], unstored: Set<EventID>, _ output: inout [SyncCommand]
+  ) {
     guard let state = relays[relay] else { return }
     if state.pieceStart == nil {
       let backlog = (state.liveBacklog + events.map(\.createdAt)).sorted(by: >)
       let limit = backlogLimit(relay)
       relays[relay]?.liveBacklog = Array(backlog.prefix(limit))
     }
-    guard let newest = events.filter({ unstored.contains($0.id) }).map(\.createdAt).max() else { return }
+    let times = events.filter { unstored.contains($0.id) }.map(\.createdAt)
+    guard let newest = times.max() else { return }
     relays[relay]?.liveUnstoredNewest = max(state.liveUnstoredNewest ?? newest, newest)
-    if let start = state.pieceStart { relays[relay]?.pieceStart = max(start, newest + 1) }
+    if let start = state.pieceStart, let first = times.filter({ $0 >= start }).min() {
+      endPiece(relay, below: first, &output)
+    }
   }
 
   /// The current piece ends: it is recorded from its start to `liveOverlap` before the last message heard from the
-  /// relay, never later, under the stream's shape.
-  mutating func endPiece(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+  /// relay, never later (and below `below`), under the shape of the stream's authors whose coverage on the relay
+  /// reaches the second before its start. For the others it is dropped: their pages stopped below the stream (a resume
+  /// queued, held, still paging or cut short, the seconds up to a re-sent stream), and a piece above that hole would
+  /// make the next resume start above it, so the hole would never be paged again.
+  mutating func endPiece(_ relay: RelayURL, below: Int64? = nil, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], let start = state.pieceStart else { return }
     relays[relay]?.pieceStart = nil
-    guard let last = heard[relay], !state.liveAuthors.isEmpty else { return }
-    let end = min(last, unixNow) - config.liveOverlap
+    guard let last = heard[relay] else { return }
+    let end = min(min(last, unixNow) - config.liveOverlap, (below ?? .max) - 1)
     guard start <= end else { return }
-    let shape = Filter(authors: state.liveAuthors, kinds: config.kinds).shape
+    let known = knownCoverage
+    let authors = state.liveAuthors.filter { author in
+      known.covered(author, on: relay).contains { $0.lowerBound < start && $0.upperBound >= start - 1 }
+    }
+    guard !authors.isEmpty else { return }
+    let shape = Filter(authors: authors, kinds: config.kinds).shape
     let interval = CoverageInterval(relay: relay, shape: shape, since: start, until: end)
     unconfirmedLive.append(interval)
     output.append(.recordFilterShape(relay, shape))

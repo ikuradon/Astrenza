@@ -270,7 +270,8 @@ The testing rule, verbatim:
   coverage there would make the next resume start above the hole and never fill it. A live stream records only the
   stretch every chunk was served without interruption, up to the overlap before the last message heard from the relay:
   never up to the moment a drop was noticed, a cancel or the background, since a socket can die silently a ping
-  interval earlier.
+  interval earlier; and only above coverage the relay's pages already reached, never above a resume that is queued,
+  still paging or cut short, an interruption or an unstored event, for the same reason as a resume page.
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
   assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
 - **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.

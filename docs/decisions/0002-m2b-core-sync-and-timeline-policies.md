@@ -82,6 +82,13 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     piece starts above the oldest of that many newest backlog events, never at `liveSent` below it. After an
     interruption the stream is sent again at a moment the sync does not see, so the new piece starts when the stream
     is served again.
+  - *Above paged coverage.* A piece is recorded only for the stream's authors whose coverage on that relay (paged, or
+    an earlier piece) reaches the second before the piece's start; for the others it is dropped. Below the start lies
+    what the relay's resume and its pages up to the stream covered. While that resume is queued, held or still paging,
+    or when it or those pages stopped short (a time limit, a CLOSED, the app leaving), that is a hole, and a piece above
+    it would make every later resume (which starts above the newest coverage) skip the hole for good. A dropped piece
+    leaves the next resume where it was. So a piece whose start is above the send (a full backlog of newer events, a
+    re-send after an interruption) is recorded only where a page, such as a gap load, has covered the seconds below it.
   - *End, the last moment known open.* The piece ends `liveOverlap` (60 s) before the last message heard from that
     relay on the same connection: an event or EOSE of any of its requests, a CLOSED or NOTICE, or a pong (a quiet
     session pings every 2 minutes). Never the time of the cancel, the background or a drop: a socket that died
@@ -89,15 +96,18 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     overlap covers an event that reaches the relay up to a minute after its `created_at`; one published later with an
     older `created_at` is a known limit, as for pages.
   - *Continuous.* Any interruption of a chunk (a CLOSED of any reason, a NOTICE that closed it, the connection going
-    away; RelayCore's `streamInterrupted`) ends the piece at the last message heard, and the stream counts again only
-    once it is served again. A drop, a replaced session (a re-role), a new stream for a new filter (a replan, a
+    away; RelayCore's `streamInterrupted`) ends the piece at the last message heard. The stream served again after it
+    has the stretch it was away below it, which no page covered, so nothing more of it is recorded (above) until the
+    next resume pages from where the piece ended and sends a new stream. A drop, a replaced session (a re-role), a new stream for a new filter (a replan, a
     resume), a slot yield on a one-slot relay and a background each end the piece the same way; the next send starts
     its own piece under its own shape. So a drop records only up to the last message heard before it, never across
     it.
   - *Not voided.* An `auth-required` CLOSED, an AUTH question opening and a relay found unable to serve the account
     void the piece: nothing of it is recorded, since the relay may have sent an unauthenticated reader less.
-  - *Stored.* A live event the store did not write moves the piece's start above its `created_at`, as a page's
-    coverage is cut above an unstored event; this includes a backlog event.
+  - *Stored.* A live event the store did not write ends the piece one second below its `created_at`, and nothing above
+    it is recorded until the next resume, which starts below the event and fetches it again: a piece above it would
+    make that resume start above the event. A backlog event the store did not write moves the piece's start above its
+    `created_at`, so such a piece is recorded only above coverage that holds that second (above).
   - *When.* Each piece is recorded when it ends (above). There is no periodic record: it would need a moment known open
     between messages, which a quiet stream does not give, and iOS ends a backgrounded app only after the background,
     which ends the piece. A process killed in the foreground loses the piece it was in; the next resume pages from the

@@ -14,7 +14,7 @@ extension SyncMachine {
       let missing = Set(unstored)
       markUnstored(rangeID, events.filter { missing.contains($0.id) })
     case .live:
-      liveReceived(relay, events, unstored: Set(unstored))
+      liveReceived(relay, events, unstored: Set(unstored), &output)
       guard !unstored.isEmpty else { return }
       // A live event the store did not write may lie inside a range still paging on this relay, which must then not
       // record coverage over it.

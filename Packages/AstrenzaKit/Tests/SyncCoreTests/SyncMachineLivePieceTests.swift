@@ -15,30 +15,30 @@ struct SyncMachineLivePieceTests {
 
   // MARK: - Interruptions
 
-  /// One chunk is closed and later served again: each clean stretch is its own piece, and the stretch the chunk was
-  /// away is in neither.
-  @Test func anInterruptionSplitsTheSpanIntoItsCleanPieces() throws {
+  /// One chunk is closed (rate limited) and served again a minute later: the stretch before the interruption is
+  /// recorded, nothing after it, since no page covered the stretch the chunk was away. The next resume pages from the
+  /// first piece's end.
+  @Test func anInterruptionStopsRecordingUntilTheNextResume() throws {
     var (driver, live) = try Live.started()
     driver.send(.streamServed(Fix.relayA, live))
     driver.unix = Live.start + 300
     Live.deliver(&driver, live, [Live.start + 300])
-    driver.unix = Live.start + 400
     var mark = driver.commands.count
     driver.send(.streamInterrupted(Fix.relayA, live, RelayReason("rate-limited: slow down")))
-    let first = Live.interval(Live.start...(Live.start + 400 - Live.overlap))
+    let first = Live.interval(Live.start...(Live.start + 300 - Live.overlap))
     #expect(Live.recorded(driver, after: mark) == [first])
-    Live.posted(&driver, [Live.start + 450])
-    driver.unix = Live.start + 500
+    Live.posted(&driver, [Live.start + 330])
+    driver.unix = Live.start + 360
     driver.send(.streamServed(Fix.relayA, live))
     driver.unix = Live.start + 900
     Live.deliver(&driver, live, [Live.start + 900])
     mark = driver.commands.count
     driver.send(.background)
-    let second = Live.interval((Live.start + 500)...(Live.start + 900 - Live.overlap))
-    #expect(Live.recorded(driver, after: mark) == [second])
-    #expect(Live.unsound([first, second], driver).isEmpty)
-    let across = Live.interval(Live.start...second.until)
+    #expect(Live.recorded(driver, after: mark).isEmpty)
+    #expect(Live.unsound([first], driver).isEmpty)
+    let across = Live.interval(Live.start...(Live.start + 900 - Live.overlap))
     #expect(!Live.unsound([across], driver).isEmpty, "a span recorded across an interruption")
+    #expect(Live.resumeStart(&driver) == first.until + 1)
   }
 
   /// The relay closes a chunk as auth-required, an AUTH question opens, or the relay cannot serve the account: the
