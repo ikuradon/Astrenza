@@ -83,22 +83,38 @@ struct ProfileHeaderRowContent: View {
     }
   }
 
-  /// Four lines closed, whatever the bio holds; open, the whole bio it opened with, at least four lines.
+  /// Four lines that each hold an emoji glyph, the tallest four lines of the bio can be: the box of a closed bio, and
+  /// the least an open one takes. Not the bio itself with `lineLimit(_:reservesSpace:)`: an empty bio reserved no line,
+  /// and a line with an emoji is taller than a line of text, so a profile or a newer bio arriving changed the height.
+  private var reservedBio: some View {
+    let line: [HomeTextRun] = [.text("\u{2007}"), .emoji(shortcode: "", url: "")]
+    let lines = Array(
+      Array(repeating: line, count: TimelineLayoutPolicy.profileBioLines).joined(separator: [.text("\n")]))
+    return HomeRichText.text(lines, style: .subheadline, size: dynamicTypeSize) { _ in nil }
+      .fixedSize(horizontal: false, vertical: true)
+      .hidden()
+  }
+
+  /// Four lines closed, whatever the bio holds (drawn over the reserved box and clipped to it); open, the whole bio it
+  /// opened with, at least the reserved box.
   @ViewBuilder private var bio: some View {
     let current = ProfileBio(text: header.about, emoji: header.aboutEmoji)
     Group {
       if let opened = row.openedBio {
         ZStack(alignment: .topLeading) {
-          Text(verbatim: " ").lineLimit(TimelineLayoutPolicy.profileBioLines, reservesSpace: true).hidden()
+          reservedBio
           bioText(opened).fixedSize(horizontal: false, vertical: true)
         }
       } else {
-        bioText(current)
-          .lineLimit(TimelineLayoutPolicy.profileBioLines, reservesSpace: true)
+        reservedBio
+          .frame(maxWidth: .infinity, alignment: .leading)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
           } action: {
             boxHeight = $0
+          }
+          .overlay(alignment: .topLeading) {
+            bioText(current).lineLimit(TimelineLayoutPolicy.profileBioLines)
           }
           .background(alignment: .topLeading) {
             bioText(current)
