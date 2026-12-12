@@ -10,9 +10,11 @@ import SyncCore
 // is written to coverage.
 extension Sync {
   /// Fetches a page of `author`'s posts older than `until` (inclusive; the newest page with its lists when `nil`) and
-  /// returns how it ended once every request ended or the deadline passed. Returns at once after `stop()`.
+  /// returns how it ended once its rounds ended (`AuthorPages`: every request ended, the grace after the first answer
+  /// or the deadline passed). Returns at once after `stop()` and without a network path.
   public func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result {
     guard !stopped else { return AuthorPages.Result() }
+    guard pathAvailable else { return AuthorPages.Result(offline: true) }
     let mobileData = state.mobileData
     let limit = mobileData ? AuthorPages.mobileDataRelayLimit : AuthorPages.relayLimit
     let listsBefore = storedLists(of: author)
@@ -27,7 +29,7 @@ extension Sync {
       relays: opened)
     authorPageRelays[fetch] = opened
     await runAuthorRound(fetch, requests)
-    if until == nil, !stopped, let page = authorPages.fetches[fetch] {
+    if until == nil, !stopped, pathAvailable, let page = authorPages.fetches[fetch] {
       // The newest page brought the author's kind 10002: its write relays not asked yet are asked once more.
       let writeBefore = AuthorPages.writeRelays(of: author, lists: listsBefore)
       let writeAfter = AuthorPages.writeRelays(of: author, lists: storedLists(of: author))
@@ -38,7 +40,8 @@ extension Sync {
         await runAuthorRound(fetch, authorPages.followUp(fetch, relays: opened))
       }
     }
-    let result = authorPages.end(fetch) ?? AuthorPages.Result()
+    var result = authorPages.end(fetch) ?? AuthorPages.Result()
+    result.offline = !pathAvailable
     await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
     return result
   }
@@ -63,8 +66,8 @@ extension Sync {
       if !stopped, sessions[relay] != nil { submitted = await pool.submit(spec, to: key(relay)) }
       if !submitted { _ = authorPages.finished(spec.id, answered: false) }
     }
-    if authorPages.isRunning(fetch), !stopped {
-      timers.schedule(.authorPage(fetch), at: now + AuthorPages.deadline)
+    if !stopped, let end = authorPages.waits(fetch, from: now) {
+      timers.schedule(.authorPage(fetch), at: end)
       await withCheckedContinuation { authorWaiters[fetch] = $0 }
     }
   }
@@ -94,12 +97,25 @@ extension Sync {
 
   /// A page's request ended, however it ended.
   func authorRequestFinished(_ id: RequestID, answered: Bool) {
-    guard let fetch = authorPages.finished(id, answered: answered) else { return }
+    guard let fetch = authorPages.finished(id, answered: answered) else {
+      if answered, let (fetch, end) = authorPages.answered(id, at: now) { timers.schedule(.authorPage(fetch), at: end) }
+      return
+    }
     timers.cancel(.authorPage(fetch))
     authorWaiters.removeValue(forKey: fetch)?.resume()
   }
 
-  /// A page's round reached its deadline: its requests still running are cancelled, and the round ends.
+  /// The network path went away: every round running ends now, as at its deadline (a request queued on a socket that
+  /// cannot open would not end otherwise).
+  func endAuthorRoundsOffline() async {
+    for fetch in authorPages.fetches.keys.sorted() where authorPages.isRunning(fetch) {
+      timers.cancel(.authorPage(fetch))
+      await authorPageExpired(fetch)
+    }
+  }
+
+  /// A page's round reached its end (the grace after its first answer, or its deadline): its requests still running
+  /// are cancelled, and the round ends.
   func authorPageExpired(_ fetch: Int) async {
     let waiter = authorWaiters.removeValue(forKey: fetch)
     for (relay, id) in authorPages.expire(fetch) { await pool.cancel(id, on: key(relay)) }

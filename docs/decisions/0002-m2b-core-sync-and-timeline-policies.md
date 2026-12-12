@@ -765,9 +765,16 @@ Threads follow in M2b-7c; until then nothing in a row opens a thread.
     closes when no running page fetch uses it, unless the plan reads the relay or discovery runs. A relay whose
     session the socket cap refuses is not asked. Requests share a relay's subscription slots with the home sync like
     any request (one-slot relays included: the deadline below ends a page waiting behind the live stream).
-  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), a 10 s deadline per round (requests still
-    running are cancelled), the pool's EOSE idle timeout per request. A page ends when every request ended (EOSE,
-    CLOSED, a timeout, a refusal, no session) or at the deadline, and at once when the sync stops.
+  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), the pool's EOSE idle timeout per request. A
+    round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
+    answered, or at its 10 s deadline when none answered by then; requests still running are cancelled. A page ends
+    at once when the sync stops, and fails at once ("No connection") without a network path: one that goes away ends
+    the rounds running, since a request queued on a socket that cannot open would not end before the deadline.
+    The grace is the choice over showing the stored posts before the page ended: the first page decides how far down
+    the list shows, and a list shown first would have to remove the stored posts below the bound when the page ended,
+    on screen. One relay of an author's three that is down or slow is common, and waiting for it would show an empty
+    profile for 10 s (20 s with the follow-up round). What a relay cut short would have sent comes with a later page;
+    the bound comes from the relays that answered.
   - *What a page claims.* How far down the list may show: among the relays that filled the page, the newest of the
     oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's older post, the
     paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored

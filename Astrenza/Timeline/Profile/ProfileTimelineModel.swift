@@ -208,6 +208,7 @@ enum ProfileBound: Hashable, Sendable {
     switch result.failure {
     case .noRelay: return .failed(String(localized: "No relay to ask"))
     case .noAnswer: return .failed(String(localized: "No relay answered"))
+    case .noConnection: return .failed(String(localized: "No connection"))
     case nil: return foundOlder && result.lowerBound != nil ? .more : .exhausted
     }
   }

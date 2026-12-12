@@ -294,6 +294,7 @@ public actor Sync {
   /// fill it took).
   private func performSync(_ input: SyncInput) async {
     remember(input)
+    if case .networkPath(available: false) = input { await endAuthorRoundsOffline() }
     let fills = machine?.fills
     await feedSync(input)
     if case .resume = input { resumesHandled += 1 }

@@ -1,3 +1,4 @@
+import AstrenzaCore
 import NostrKit
 import NostrTestSupport
 import RelayCore
@@ -185,6 +186,62 @@ struct AuthorPagesTests {
     }
     let ended = pages.end(fetch)
     #expect(try #require(ended).answered == [Self.relayA])
+  }
+
+  @Test func aRoundEndsAGraceAfterItsFirstAnswerAndNeverPastItsDeadline() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB, Self.relayC])
+    let since = Instant.seconds(100)
+    let end = pages.waits(fetch, from: since)
+    #expect(end == since + AuthorPages.deadline, "no relay answered yet")
+    // A request that ended without an answer starts no grace.
+    _ = pages.finished(requests[0].spec.id, answered: false)
+    do {
+      let answer = pages.answered(requests[0].spec.id, at: .seconds(101))
+      #expect(answer == nil)
+    }
+    _ = pages.finished(requests[1].spec.id, answered: true)
+    let answer = pages.answered(requests[1].spec.id, at: .seconds(102))
+    let first = try #require(answer)
+    #expect(first.fetch == fetch)
+    #expect(first.end == Instant.seconds(102) + AuthorPages.grace)
+    #expect(pages.isRunning(fetch), "relay C still runs until the grace ends")
+
+    // An answer late in the round moves its end no later than the deadline.
+    var late = AuthorPages()
+    let (lateFetch, lateRequests) = late.start(
+      author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB])
+    _ = late.waits(lateFetch, from: since)
+    _ = late.finished(lateRequests[0].spec.id, answered: true)
+    let lateAnswer = late.answered(lateRequests[0].spec.id, at: since + .seconds(9))
+    let lateEnd = try #require(lateAnswer)
+    #expect(lateEnd.end == since + AuthorPages.deadline)
+  }
+
+  @Test func anAnswerBeforeTheRoundWaitsCountsItsGraceFromTheWait() throws {
+    var pages = AuthorPages()
+    let (fetch, requests) = pages.start(
+      author: Self.author.publicKey, until: nil, limit: 3, relays: [Self.relayA, Self.relayB])
+    _ = pages.finished(requests[0].spec.id, answered: true)
+    do {
+      let answer = pages.answered(requests[0].spec.id, at: .seconds(1))
+      #expect(answer == nil, "the round does not wait yet")
+      let end = pages.waits(fetch, from: .seconds(5))
+      #expect(end == Instant.seconds(5) + AuthorPages.grace)
+    }
+    // A follow-up round waits for its own first answer.
+    _ = pages.expire(fetch)
+    let second = pages.followUp(fetch, relays: [Self.relayC])
+    #expect(second.count == 1)
+    let secondEnd = pages.waits(fetch, from: .seconds(20))
+    #expect(secondEnd == Instant.seconds(20) + AuthorPages.deadline)
+  }
+
+  @Test func aPageWithoutANetworkPathFailsWithNoConnectionUnlessARelayAnswered() {
+    #expect(AuthorPages.Result(offline: true).failure == .noConnection)
+    #expect(AuthorPages.Result(asked: [Self.relayA], offline: true).failure == .noConnection)
+    #expect(AuthorPages.Result(asked: [Self.relayA], answered: [Self.relayA], offline: true).failure == nil)
   }
 
   @Test func aFollowUpRoundAsksOnlyRelaysNotAskedYet() throws {

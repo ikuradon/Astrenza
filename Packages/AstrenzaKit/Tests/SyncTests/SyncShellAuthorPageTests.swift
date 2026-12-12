@@ -2,6 +2,7 @@ import AstrenzaCore
 import NostrKit
 import NostrTestSupport
 import RelayCore
+import RelayPool
 import StoreCore
 import SyncCore
 import Testing
@@ -94,6 +95,70 @@ struct SyncShellAuthorPageTests {
     let result = await page.value
     #expect(result.asked == [Fix.relayA, Fix.relayB])
     #expect(result.failure == .noAnswer)
+  }
+
+  /// One write relay answers and the other never does: the page ends the grace after the answer, not at the deadline.
+  @Test func aPageEndsAGraceAfterItsFirstRelayAnswered() async throws {
+    let author = Fix.authors[0]
+    let notes = Fix.notes(author, count: 5)
+    let discovery =
+      Fix.accountEvents(follows: [author]) + [Fix.relayList(author, write: [Fix.relayA, Fix.relayB])]
+    let bed = try SyncTestBed(
+      account: Fix.account.publicKey, settings: Fix.settings,
+      relays: [
+        Fix.relay(Fix.bootA, discovery), Fix.relay(Fix.bootB), Fix.relay(Fix.own), Fix.relay(Fix.relayA, notes),
+        Fix.relay(Fix.relayB, notes) { $0.neverAnswer = true },
+      ])
+    await bed.discoverAndStart()
+    let page = Task { await bed.sync.fetchAuthorPage(author.publicKey, until: nil) }
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.settle()
+    #expect(await bed.sync.authorPages.fetches.count == 1, "the page ended without waiting for relay B")
+    await bed.advance(by: .milliseconds(AuthorPages.grace.milliseconds - 1))
+    #expect(await bed.sync.authorPages.fetches.count == 1, "the page ended before its grace")
+    await bed.advance(by: .milliseconds(1))
+    guard await spin(until: { await bed.sync.authorPages.fetches.isEmpty }) else {
+      Issue.record("the page did not end at its grace")
+      return
+    }
+    let result = await page.value
+    #expect(result.asked == [Fix.relayA, Fix.relayB])
+    #expect(result.answered == [Fix.relayA])
+    #expect(result.posts == 5)
+    #expect(result.failure == nil)
+  }
+
+  @Test func withoutANetworkPathAPageFailsAtOnce() async throws {
+    let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 5)])
+    await bed.discoverAndStart()
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
+    let ended = PageEnd()
+    let page = Task {
+      let result = await bed.sync.fetchAuthorPage(Fix.authors[0].publicKey, until: nil)
+      await ended.set()
+      return result
+    }
+    // A page that waited on its relays would never end here (the clock does not move): fail instead of waiting.
+    guard await spin(until: { await ended.value }, "the page waited without a network path") else { return }
+    let result = await page.value
+    #expect(result.failure == .noConnection)
+    #expect(result.asked.isEmpty)
+    #expect(await bed.sync.authorPages.fetches.isEmpty)
+  }
+
+  @Test func aPathThatGoesAwayEndsTheRoundsRunning() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 3, neverAnswer: true)
+    await bed.discoverAndStart()
+    let page = Task { await bed.sync.fetchAuthorPage(Fix.authors[0].publicKey, until: nil) }
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
+    guard await spin(until: { await bed.sync.authorPages.fetches.isEmpty }) else {
+      Issue.record("the page waited on its relays without a network path")
+      return
+    }
+    let result = await page.value
+    #expect(result.asked == [Fix.relayA, Fix.relayB])
+    #expect(result.failure == .noConnection)
   }
 
   @Test func aPageEndsWhenTheSyncStops() async throws {

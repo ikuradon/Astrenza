@@ -12,13 +12,19 @@ import RelayCore
 /// - Its relays: the write relays of the author's stored kind 10002, else of the stored kind 3 relay map, else the
 ///   relays the home plan reads the author from, else the account's own read relays; never an index relay; at most
 ///   `relayLimit` (fewer in mobile data mode), relays with an open session first. A round ends when every request of it
-///   ended, however it ended, or at `deadline` (its requests still running are cancelled). The shell may run one
-///   follow-up round on relays the first round's kind 10002 named (`followUp`).
+///   ended, however it ended, or `grace` after its first relay answered, or at `deadline` when none answered in time
+///   (its requests still running are cancelled). The shell may run one follow-up round on relays the first round's
+///   kind 10002 named (`followUp`).
 /// - What it claims (`Result.lowerBound`): among the requests that filled the page, the newest of the oldest event each
 ///   sent, so a relay that sent fewer is never skipped by another relay's older post; no bound when none filled it.
 public struct AuthorPages: Hashable, Sendable {
   public static let requestPrefix = "author-"
   public static let deadline: Interval = .seconds(10)
+  /// How long a round waits for its other relays once one answered. Not the whole deadline: the profile shows no post
+  /// until its first page ended, and one relay of an author's list that is down or slow is common, so waiting for it
+  /// would show an empty profile for the deadline, twice with a follow-up round. What a relay cut short would have
+  /// sent comes with a later page.
+  public static let grace: Interval = .seconds(3)
   public static let postKinds = [1, 5, 6]
   public static let listKinds = [0, 3, 10_002]
   public static let pageLimit = 50
@@ -34,6 +40,8 @@ public struct AuthorPages: Hashable, Sendable {
     case noRelay
     /// No relay answered (each closed, timed out, refused or went away before EOSE).
     case noAnswer
+    /// The device had no network path: the page asked no relay, or it went away before any answered.
+    case noConnection
   }
 
   /// How a page ended.
@@ -46,15 +54,21 @@ public struct AuthorPages: Hashable, Sendable {
     /// Posts (kinds 1 and 6) the relays sent: each relay's copies of one event count once, and an event two relays
     /// sent counts once per relay.
     public var posts = 0
+    /// No relay answered while the device had no network path.
+    public var offline = false
 
-    public init(lowerBound: Int64? = nil, asked: [RelayURL] = [], answered: [RelayURL] = [], posts: Int = 0) {
+    public init(
+      lowerBound: Int64? = nil, asked: [RelayURL] = [], answered: [RelayURL] = [], posts: Int = 0, offline: Bool = false
+    ) {
       self.lowerBound = lowerBound
       self.asked = asked
       self.answered = answered
       self.posts = posts
+      self.offline = offline
     }
 
     public var failure: Failure? {
+      if offline, answered.isEmpty { return .noConnection }
       if asked.isEmpty { return .noRelay }
       return answered.isEmpty ? .noAnswer : nil
     }
@@ -71,6 +85,9 @@ public struct AuthorPages: Hashable, Sendable {
     /// The requests of the round running now.
     fileprivate var running: Set<RequestID> = []
     fileprivate var requests: [RequestID] = []
+    /// When the round running began to wait for its relays, and when its first relay answered.
+    fileprivate var waitingSince: Instant?
+    fileprivate var firstAnswer: Instant?
 
     /// The newest page: it also asks for the author's lists.
     public var isNewest: Bool { until == nil }
@@ -145,6 +162,7 @@ public struct AuthorPages: Hashable, Sendable {
   private mutating func round(_ fetch: Int, on relays: [RelayURL]) -> [(relay: RelayURL, spec: RequestSpec)] {
     guard var page = fetches[fetch] else { return [] }
     page.rounds += 1
+    (page.waitingSince, page.firstAnswer) = (nil, nil)
     var started: [(relay: RelayURL, spec: RequestSpec)] = []
     for relay in relays {
       nextRequest += 1
@@ -183,7 +201,33 @@ public struct AuthorPages: Hashable, Sendable {
     return page.running.isEmpty ? request.fetch : nil
   }
 
-  /// The round running reached its deadline: it ends, and returns its requests still running, to cancel (by id order).
+  /// The round running of `fetch` waits for its relays from `now` (the shell submitted its requests): when it ends at
+  /// the latest, `deadline` later or `grace` after its first answer if that is sooner. `nil` when no round runs.
+  public mutating func waits(_ fetch: Int, from now: Instant) -> Instant? {
+    guard var page = fetches[fetch], !page.running.isEmpty else { return nil }
+    page.waitingSince = now
+    fetches[fetch] = page
+    return roundEnd(page)
+  }
+
+  /// A request of a round still running answered at `now`: when it is the round's first answer and the round waits,
+  /// its new end (`grace` later, never past its deadline). `nil` when the end did not change.
+  public mutating func answered(_ id: RequestID, at now: Instant) -> (fetch: Int, end: Instant)? {
+    guard let request = requests[id], request.answered, var page = fetches[request.fetch], !page.running.isEmpty,
+      page.firstAnswer == nil
+    else { return nil }
+    page.firstAnswer = now
+    fetches[request.fetch] = page
+    return roundEnd(page).map { (request.fetch, $0) }
+  }
+
+  private func roundEnd(_ page: Fetch) -> Instant? {
+    guard let since = page.waitingSince else { return nil }
+    let deadline = since + Self.deadline
+    return page.firstAnswer.map { min(deadline, max(since, $0) + Self.grace) } ?? deadline
+  }
+
+  /// The round running reached its end: it ends, and returns its requests still running, to cancel (by id order).
   public mutating func expire(_ fetch: Int) -> [(relay: RelayURL, id: RequestID)] {
     guard var page = fetches[fetch] else { return [] }
     let running = page.running.sorted { $0.raw < $1.raw }
