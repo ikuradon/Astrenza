@@ -134,6 +134,51 @@ struct SyncShellAuthorPageSessionTests {
     #expect(await bed.sync.sessions[Fix.relayA] == .own, "relay A kept its old role after the page")
     #expect(await bed.sync.machine?.relays[Fix.relayA]?.live != nil, "relay A's live stream did not go out")
   }
+
+  /// A page ends in its caller's task, outside the input queue: the sessions it held are released and the re-roles that
+  /// waited for it run as the queue's work, after the work the queue performs then. Here the queue waits on the session
+  /// check of relay B's new session (its stream goes out again) while the page's requests end: the page returns, and
+  /// relay A keeps its old role until that work is done; then relay A is opened again as an own relay.
+  @Test func aPagesEndReRolesItsRelaysAfterTheWorkTheInputQueuePerforms() async throws {
+    let bed = try await Shared.twoRelaysLaunched(
+      silent: [Fix.bootA],
+      changes: [
+        Fix.account.sign(
+          createdAt: Fix.now - 100, kind: 10_002,
+          tags: [["r", Fix.own.string, "read"], ["r", Fix.relayA.string, "read"]], content: "")
+      ])
+    Shared.silence([Fix.relayA, Fix.relayB], in: bed)
+    let (page, ended) = startPage(bed, of: Fix.authors[0].publicKey)
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.settle()
+    await bed.answerHeld(on: Fix.bootA)
+    #expect(await bed.state.discovery.changes == 1, "no swap")
+    #expect(await bed.sync.sessions[Fix.relayA] == .outbox, "relay A was opened again under the page")
+
+    let gate = Gate()
+    await bed.sync.holdSessionChecks { await gate.pass() }
+    await bed.sync.closeSession(Fix.relayB)
+    let queued = Task { await bed.sync.enqueue(.sync(.sessionReplaced(Fix.relayB))) }
+    guard await spin(until: { await gate.holding > 0 }) else { return }
+    for relay in [Fix.relayA, Fix.relayB] {
+      for id in await bed.sync.authorPages.requests(on: relay) {
+        await bed.sync.authorRequestFinished(id, answered: false)
+      }
+    }
+    guard await spin(until: { await ended.value }, "the page's end waited beside the input queue's work") else {
+      await gate.release()
+      return
+    }
+    #expect(await page.value.failure == .noAnswer)
+    #expect(await bed.sync.sessions[Fix.relayA] == .outbox, "the page's end re-roled relay A beside the queue's work")
+    #expect(await bed.sync.pumping)
+
+    await gate.release()
+    await queued.value
+    await bed.settle()
+    #expect(await bed.sync.sessions[Fix.relayA] == .own, "relay A kept its old role after the page")
+    #expect(await bed.sync.sessions[Fix.relayB] == .outbox)
+  }
 }
 
 private actor Ended {

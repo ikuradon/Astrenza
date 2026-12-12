@@ -38,6 +38,9 @@ public actor Sync {
     case startHome
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
+    /// A profile's page ended (its late requests too): the sessions it held for these relays are released, and the
+    /// re-roles that waited for it run.
+    case authorPageEnded([RelayURL])
   }
 
   /// A step of the shell's discovery run.
@@ -306,6 +309,7 @@ public actor Sync {
     case .discoveryStep(let step): await perform(step)
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
+    case .authorPageEnded(let relays): await releaseAuthorSessions(relays)
     }
   }
 

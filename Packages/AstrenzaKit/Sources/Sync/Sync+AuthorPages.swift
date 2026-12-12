@@ -45,7 +45,7 @@ extension Sync {
     var result = authorPages.end(fetch) ?? AuthorPages.Result()
     result.offline = !pathAvailable
     if result.rest == nil {
-      await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
+      await enqueue(.authorPageEnded(authorPageRelays.removeValue(forKey: fetch) ?? []))
     } else if let deadline = authorPages.lateDeadline(fetch) {
       timers.schedule(.authorPageRest(fetch), at: deadline)
     }
@@ -70,7 +70,7 @@ extension Sync {
     authorRests[fetch] = result
     while authorRests.count > 16, let oldest = authorRests.keys.min() { authorRests[oldest] = nil }
     authorRestWaiters.removeValue(forKey: fetch)?.resume()
-    await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
+    await enqueue(.authorPageEnded(authorPageRelays.removeValue(forKey: fetch) ?? []))
   }
 
   /// Opens a session for each relay that has none, with the discovery role (the socket cap, not the relay budget),
@@ -108,8 +108,10 @@ extension Sync {
   }
 
   /// A page's sessions it no longer uses close unless something else keeps them: the home plan reads the relay, its
-  /// role is no longer discovery's, discovery runs (it closes its own when it finishes) or another page uses it.
-  private func releaseAuthorSessions(_ relays: [RelayURL]) async {
+  /// role is no longer discovery's, discovery runs (it closes its own when it finishes) or another page uses it. Runs
+  /// as work of the input queue (`Work.authorPageEnded`), never beside it: the re-roles feed the sync machine, and a
+  /// page ends in the caller's task, outside the queue.
+  func releaseAuthorSessions(_ relays: [RelayURL]) async {
     for relay in relays {
       let users = (authorSessionUsers[relay] ?? 1) - 1
       authorSessionUsers[relay] = users > 0 ? users : nil
