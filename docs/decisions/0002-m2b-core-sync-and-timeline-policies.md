@@ -760,8 +760,9 @@ never disagree (owner decision 2026-12-12).
   - A URL an `imeta` entry lists is media whole, whatever characters it holds: at a URL start (the rules above), the
     listed URLs the run rule would not give whole (raw Unicode, `|`, a trailing `!`) are compared by bytes, longest
     first, and one matches when what follows it cannot continue a URL (no URL character, or only those left out at the
-    end, `.,:;!?'*)]`). Only then the run rule. The comparisons read at most 16,384 bytes per parse (the content cap);
-    past that, the run rule alone, so a note with many such entries stays linear.
+    end, `.,:;!?'*)]`). Only then the run rule. The comparisons, and the look at what follows each match, read at most
+    16,384 bytes per parse (the content cap); past that, the run rule alone, so a note with many such entries stays
+    linear.
   - Classification is unchanged: a URL with an `imeta` entry (compared by bytes) or an image or video extension is
     media; the `imeta` MIME type, when it has one, decides video, else the extension. Each media URL gets one box; an
     `imeta` entry whose URL the text does not hold gets a box after the text's (a received event; a draft does not, see

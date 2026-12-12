@@ -289,4 +289,17 @@ struct ScanLengthTests {
     let early = NoteContent("https://media.example.com/写真7.jpg", context: ContentContext(attachments: listed))
     #expect(early.media.first?.url == "https://media.example.com/写真7.jpg")
   }
+
+  /// Many `imeta` URLs that each end in more of what a URL leaves out at its end, and a long run of it in the text:
+  /// the characters looked at after each match count against the same budget.
+  @Test func whatFollowsAListedURLIsLookedAtWithinTheBudget() throws {
+    let listed = try (1...200).map { count in
+      try #require(
+        MediaAttachment(tag: ["imeta", "url https://a.example/" + String(repeating: "!", count: count)]))
+    }
+    let text = "https://a.example/" + String(repeating: "!", count: 16_000) + "x"
+    var scanner = ContentScanner(text: text, context: ContentContext(attachments: listed), limits: .standard)
+    scanner.scan()
+    #expect(scanner.steps <= 4 * text.count + ContentLimits.standard.contentBytes, "\(scanner.steps) steps")
+  }
 }

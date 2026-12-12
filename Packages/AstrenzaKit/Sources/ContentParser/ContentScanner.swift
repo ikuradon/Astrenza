@@ -22,7 +22,7 @@ struct ContentScanner {
   /// The `imeta` URLs the run rule would not give whole (they hold characters a URL in text cannot, or end in what it
   /// leaves out), longest first, each once.
   private let listedURLs: [[UInt8]]
-  /// Bytes left for comparing them at URL starts; past it, the run rule alone.
+  /// Bytes left for comparing them at URL starts and for looking at what follows a match; past it, the run rule alone.
   private var listedBudget: Int
   private var tokens = 0
   /// Characters looked at, counted where a loop moves past one: tests show the scan stays linear in the text.
@@ -154,7 +154,9 @@ struct ContentScanner {
       var after = urlEnd
       while after < end, let byte = text[after].singleByte, Self.isURLByte(byte) {
         guard Self.isLeftOutAtTheEnd(byte) else { continue candidates }
+        guard listedBudget > 0 else { return nil }
         steps += 1
+        listedBudget -= 1
         after = text.index(after: after)
       }
       if after == end && !isWholeText { return .skip(to: after) }
