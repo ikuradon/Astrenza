@@ -18,6 +18,13 @@ struct HomeSavedPosition: Hashable, Sendable {
 struct HomeRestore: Hashable, Sendable {
   var saved: HomeSavedPosition
   var order: HomeOrder?
+  /// A rebuild in place (decision 0002, "Launch from the stored discovery snapshot"): when the saved post is not
+  /// shown, the post taking its place keeps its saved offset (the removed-anchor rule), so the list does not move
+  /// under the reader. A relaunch puts that post's top at the ruler.
+  var keepsOffset = false
+
+  /// The offset of a post restored in place of the saved one.
+  var replacementOffset: CGFloat { keepsOffset ? CGFloat(saved.offset) : 0 }
 
   /// Where the restore reads down to: the saved post, else the newest post read.
   var through: HomeOrder? { order ?? saved.marker }
@@ -28,7 +35,7 @@ struct HomeRestore: Hashable, Sendable {
   /// The post to restore and its offset, once the first page applied: the saved post at its saved offset. When it is
   /// not shown (a deletion removed it, the store no longer holds it, or it lies past the rows read), the nearest post
   /// shown older than it (or, when the store no longer holds it, older than the newest post read) with its top at the
-  /// ruler; with no older post shown, the oldest post shown. `nil` on an empty timeline, or when neither the saved post
+  /// ruler (at the saved offset for a rebuild, `keepsOffset`); with no older post shown, the oldest post shown. `nil` on an empty timeline, or when neither the saved post
   /// nor a read marker gives a time. `offByOne`: the `restoreOffByOne` mutant (the post below the saved one).
   func anchor(in materializer: HomeMaterializer, offByOne: Bool = false) -> TimelineAnchor? {
     if let post = materializer.post(saved.post) {
@@ -38,7 +45,7 @@ struct HomeRestore: Hashable, Sendable {
     guard let through, let post = materializer.order.first(where: { through < $0 }) ?? materializer.order.last else {
       return nil
     }
-    return TimelineAnchor(rowID: HomeTimelineSource.rowID(post.id), offset: 0)
+    return TimelineAnchor(rowID: HomeTimelineSource.rowID(post.id), offset: replacementOffset)
   }
 }
 

@@ -13,7 +13,7 @@ struct HomeStatus: Equatable {
   var paused: String?
 
   init(_ state: SyncState) {
-    discovery = Self.describe(state.discovery.phase)
+    discovery = Self.describe(state.discovery)
     if let plan = state.plan {
       let mode = plan.mode == .outbox ? "outbox" : "own relays"
       self.plan = "\(plan.relays.count) relays, \(mode) mode"
@@ -21,6 +21,14 @@ struct HomeStatus: Equatable {
     }
     newestEvents = state.relays.values.reduce(0) { $0 + $1.events }
     paused = Self.describe(paused: state.paused, outage: state.outage)
+  }
+
+  /// The phase, where the result in use came from, and a discovery running in the background (decision 0002, M2b-L).
+  static func describe(_ discovery: DiscoveryState) -> String {
+    var text = describe(discovery.phase)
+    if discovery.phase == .finished, discovery.source == .snapshot { text += " (stored result)" }
+    if let step = discovery.background { text += "; running again in the background: \(describe(step))" }
+    return text
   }
 
   static func describe(_ phase: DiscoveryState.Phase) -> String {
@@ -162,6 +170,9 @@ struct DiagnosticsSummary: Equatable {
     case .retention(let evicted, let shrunk, let swept):
       "Retention removed \(evicted) events, shrank \(shrunk) coverage entries and swept \(swept) relay records."
     case .retentionFailed: "Retention failed."
+    case .snapshotUnusable: "The stored discovery result could not be used; discovery ran first."
+    case .snapshotSaveFailed: "The discovery result could not be saved for the next launch."
+    case .backgroundDiscoveryCutShort: "A background discovery could not ask every relay; its result was not used."
     }
   }
 }

@@ -149,6 +149,33 @@ public enum SyncInput: Hashable, Sendable {
   /// Mobile data mode turned on or off (R7: the network path became constrained or expensive, or the user's setting):
   /// the plan follows the mobile data budget, or the normal one again.
   case mobileData(Bool)
+  /// A newer discovery result changed the follows, the routes or the own read relays while the home sync runs: one
+  /// replan moves the sync to them (relays it drops stop, relays it adds or whose authors changed resume).
+  case routesChanged(SyncRoutes)
+  /// Another request of the shell (a background discovery fetch) waits for a subscription slot on the relay (true), or
+  /// no longer does (false): while it waits, the live stream yields every slot it holds, as it does for pages.
+  case slotWanted(RelayURL, Bool)
+  /// The shell closed the relay's session and opened it again (with another role): the requests it held were dropped
+  /// with it. The live stream goes out again and the pages that ran end as interrupted.
+  case sessionReplaced(RelayURL)
+}
+
+/// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).
+public struct SyncRoutes: Hashable, Sendable {
+  public var follows: [PublicKey]
+  public var routes: [PublicKey: AuthorRoute]
+  public var ownReadRelays: [RelayURL]
+  /// The stored coverage of the relays the sync did not read before: they resume from it, as at the start.
+  public var coverage: CoverageSnapshot
+
+  public init(
+    follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL], coverage: CoverageSnapshot
+  ) {
+    self.follows = follows
+    self.routes = routes
+    self.ownReadRelays = ownReadRelays
+    self.coverage = coverage
+  }
 }
 
 /// Timers of the sync machine, scheduled and cancelled through commands (R1: the machine has no clock).

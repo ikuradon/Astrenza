@@ -38,6 +38,7 @@ actor FakeSync: AccountSync {
   private(set) var heldStates = 0
 
   func discover() { calls.append("discover") }
+  func launch() { calls.append("launch") }
   func startHome() { calls.append("startHome") }
 
   /// As the sync's: once the resume ended, an empty batch marks the end of what it stored; returns its number.

@@ -282,7 +282,7 @@ enum SyncWorld {
   /// author 2 a verified NIP-05 address (relay C), author 3 nothing (the bootstrap relays).
   static func make(
     notes: [Int: [Event]] = [:], configure: [RelayURL: (inout FakeRelayConfig) -> Void] = [:],
-    settings: SyncSettings = Fix.settings
+    settings: SyncSettings = Fix.settings, store: GRDBStore? = nil
   ) throws -> SyncTestBed {
     let authors = Fix.authors
     let discovery =
@@ -307,17 +307,19 @@ enum SyncWorld {
     let resolution = NIP05Resolution(
       address: bob, publicKey: authors[2].publicKey, relays: [Fix.relayC.string, "wss" + "://127.0.0.1"])
     return try SyncTestBed(
-      account: Fix.account.publicKey, settings: settings, relays: relays, nip05: [bob: resolution])
+      account: Fix.account.publicKey, settings: settings, relays: relays, nip05: [bob: resolution], store: store)
   }
 
   /// One follow (author 0) who writes to relays A and B, with both budgets set to `budget`: the plan is the account's own
   /// relay plus relays A and B, as far as the budget allows. Relay A may ask for AUTH on reads; both may never answer.
   static func twoRelays(
-    budget: Int, authOnA: Bool = false, notes: [Event] = [], neverAnswer: Bool = false
+    budget: Int, authOnA: Bool = false, notes: [Event] = [], neverAnswer: Bool = false, store: GRDBStore? = nil,
+    adjust: (inout SyncSettings) -> Void = { _ in }
   ) throws -> SyncTestBed {
     var settings = Fix.settings
     settings.outboxBudget = budget
     settings.mobileDataBudget = budget
+    adjust(&settings)
     let author = Fix.authors[0]
     let discovery =
       Fix.accountEvents(follows: [author]) + [Fix.relayList(author, write: [Fix.relayA, Fix.relayB])]
@@ -329,7 +331,7 @@ enum SyncWorld {
       },
       Fix.relay(Fix.relayB, notes) { $0.neverAnswer = neverAnswer },
     ]
-    return try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays)
+    return try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays, store: store)
   }
 }
 

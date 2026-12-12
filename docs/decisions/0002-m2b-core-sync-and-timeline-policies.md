@@ -70,6 +70,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   `RelayPool` and the GRDB store, with injected clocks, timers, transport and NIP-05 resolver. Every input goes through
   one FIFO queue, so machine inputs never interleave across an await. Discovery uses discovery sessions of the same pool
   (they count toward the socket cap, not the relay budget), closed when discovery ends unless the plan reads the relay.
+  A discovery that runs beside the home sync shares the cap with it ("Launch from the stored discovery snapshot").
   Coverage is written only on the sync machine's `recordCompleted` command, and the machine takes it
   (`coverageRecorded`) only after the write succeeded. The published gaps treat the time since a relay's last resume as
   covered while that relay's live stream runs on an open connection; once the connection drops, the tail is a gap again.
@@ -164,8 +165,8 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   relays all pass `usableRelay`), so a relay whose name resolves to a local address loses only its document, and
   checking the socket's addresses too would need the transport of our own named above.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
-  user defaults; the next launch opens it without the entry screen, runs discovery again from the stored lists, then
-  starts the home sync. The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the
+  user defaults; the next launch opens it without the entry screen and starts the home sync from the stored discovery
+  result, with discovery running again in the background ("Launch from the stored discovery snapshot (M2b-L)"). The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the
   snapshot) and the network path. Mobile data mode is a setting (automatic, on, off; automatic is the default): in
   automatic, a constrained or expensive path turns it on, and the sync switches budgets while it runs (the plan is
   made again with the other budget; the pool's session limits change with it). Saving other settings restarts the
@@ -276,8 +277,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   compensation scrolled it there) is replaced by a new one: UIKit keeps an ended control's spinner turning out of view
   until it shows again. A refresh without a network path, or before the home sync started, returns once its input is
   handled. A restart with new settings starts another home sync, and Home builds the timeline
-  again for it from the first page, once the shown timeline saved its reading position (the new one restores it); a
-  build cancelled before it shows its timeline shows nothing. Until then a pull refreshes the sync the shown timeline lists, also when the
+  again for it from the first page, once the shown timeline saved its reading position (the new one restores it). The
+  shown timeline stays until the new one replaces it ("Launch from the stored discovery snapshot (M2b-L)"); a build
+  cancelled before it shows its timeline shows nothing of its own. Until then a pull refreshes the sync the shown timeline lists, also when the
   restart stopped it while the new one waits for its discovery: a stopped sync's refresh returns at once, still with
   its empty batch. The empty batches a timeline waits for are its own: a timeline replaced while it still reads a
   batch's context ends only its own refreshes. They are numbered over the sync's life (`Sync.refresh()` and a gap
@@ -532,7 +534,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   coverage above a resume that paused, stopped or ran out of time with nothing would make the next resume start above
   it, and the resume's range would never be paged again. Then they stay a gap until the next resume, which pages from
   the old coverage. On a one-slot relay each such page makes the stream wait again, so a relay gets at most
-  `liveFollowUps` (3) of them per resume; what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
+  `liveFollowUps` (3) of them per resume, and again after each background discovery run its stream yielded to
+  ("Subscription slots"); what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
   the app shows.
 - **Known limit.** The row that closes the window (`gap-end`) is not one of the sync's gaps and has no tap: older posts
   below a closed window are not loaded in M2b.
@@ -707,6 +710,105 @@ the row reserved; a resolve changes content, never a height.
   draw no custom emoji. Those two would need new trace content (or resolvers) in the replay, which changes what every
   seed's trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
   hand on a device, with smoothness.
+
+### Launch from the stored discovery snapshot (M2b-L)
+
+Decided by the owner: every launch shows Home from the stored discovery result at once and always runs discovery again
+in the background, with no staleness rule; a background result that differs is swapped in; the loading card is only
+for an account without a usable stored result.
+
+- **The snapshot.** The result of every discovery that finishes is saved per account as a named JSON blob in the
+  `account_settings` table, next to the sync settings (name `discovery`; no schema change): a format version (1), the
+  account, the finish time, the follows, the account's own read relays, and each follow's route with its relays and
+  source. The entry screen's discovery, a launch's without a usable snapshot and a background one save it; a
+  background discovery cut short does not (below).
+- **Loading it.** A snapshot is used only when it decodes, has this format version and this account, and is well formed
+  (valid keys, no follow listed twice, one route per follow and none for an author not followed, known sources).
+  Anything else makes it unusable, which is the same as having none: discovery runs first, with the loading card, and
+  diagnostics say why. Relays are loaded through today's rules, as discovery would take them: a relay that is not a
+  valid relay URL, fails `RouteDiscovery.usableRelay` or is an index relay is dropped, and a route left with no relay,
+  or saved with the bootstrap source, takes the current bootstrap fallback list. So a changed bootstrap list keeps the
+  snapshot usable: its bootstrap routes read the new list, and the background discovery confirms or swaps the rest.
+  The account's profile is read from the store's kind 0, not kept in the snapshot.
+- **Launch.** With a usable snapshot the sync takes it as its result, Home starts the home sync at once (no loading
+  card) and discovery starts in the background once the home sync runs. Without one, launch is as before: discovery
+  first behind the loading card, then the home sync. A settings restart launches the new sync the same way, and Home
+  stays up: the shown timeline stays until the new sync's one replaces it (below).
+- **Sockets.** The home plan comes first and keeps its full relay budget. A background discovery uses the sessions of
+  the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
+  socket cap. When none is left, an idle discovery session gives its socket, else the fetch waits until one of
+  discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
+  discovery session (an idle one first). A background fetch that cannot get a socket at all, or loses a busy one, cuts
+  the result short: it would read that relay's lists as absent, not unchanged, so it is neither used nor saved, and
+  diagnostics note it. Before the home sync runs (the entry screen, a launch without a snapshot) discovery has every
+  socket and a relay that still gets none fails as an unreachable one, as before.
+- **A session closed under a fetch.** The pool ends no request of a session it closes, so the shell ends each
+  discovery fetch of a session it closes itself as failed, whatever closed it: a replan that drops the relay (mobile
+  data mode, a degraded or cannot-serve relay), or a home session that takes a busy discovery socket. In the
+  background that cuts the run short, and the fetches waiting for a socket are placed again at once (they go out, or
+  cut short too). Without this the run would wait for an answer that cannot come and never finish.
+- **Subscription slots.** On a relay of the home plan the live stream can hold every subscription slot (a relay of
+  `max_subscriptions` 1), and a discovery fetch sent there would queue behind it for good. While a discovery fetch
+  runs on such a relay, the sync yields the stream's slots as it does for pages (`SyncInput.slotWanted`). The relay
+  stays yielded until the background run ends, not only while one fetch runs: the run fetches there in steps, and
+  sending the stream back between them would close and send it again for each step. The stream then goes out again
+  with a new follow-up budget for the seconds it was away (`liveFollowUps`): counted against the resume's, a few runs
+  would use it up and leave those seconds a gap row. A deadline that ends the queued fetch as cut short was
+  rejected: on a one-slot relay every background run would be cut short.
+- **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while
+  discovery holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no
+  discovery fetch runs on it, such a session is closed and opened again with the role the plan gives it, and the sync
+  machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session, a
+  resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
+  wrong with the relay, and ending the range as interrupted would report it unreachable and stop the gap load.
+- **The result.** One that reads like the result in use (the same follows, own read relays and routes) only renews the
+  snapshot's finish time. One that differs is saved, then swapped in on the running sync (`SyncInput.routesChanged`):
+  the sync machine plans again over the new follows and routes, the plan's diff keeps the sessions and streams of the
+  relays still planned, closes the dropped ones before it opens the new ones, and a relay new to the routes brings its
+  stored coverage, so it resumes from it. The swap is not a restart and runs no discovery again. Request ids of
+  discovery runs continue across runs, so an answer to an interrupted run is never taken for a later one's.
+- **The timeline across a swap (TL-1 b, R11; owner decision 2026-12-12).** Home's rows depend only on the follows
+  and the store, so only a result with other follows rebuilds the timeline (`AccountSession.followsSwaps`); one that
+  changed only routes or own relays switches the sync quietly and does not touch it. A rebuild changes rows on screen
+  without an action of the user's, so it is never made while Home is on screen: a follows swap then waits until Home
+  leaves the screen (another tab, a pushed screen, the app in the background) or the next pull to refresh, and only
+  then rebuilds, once, for the newest follows (several swaps meanwhile make one rebuild). While Home is not on screen a
+  swap rebuilds at once. A rebuild taken when Home left reads the follows only once the shown list is at rest, so it
+  builds for the newest, and checks again before it replaces the list: when Home is on screen again by then, it
+  replaces nothing and waits for the next time Home leaves. Only a pull the user started after the swap was found
+  rebuilds while Home is on screen; a pull that already spun when the swap came does not. A rebuild that cannot read
+  the store (its inputs or its first page) keeps the shown list, says so on Home, and waits for the next time Home
+  leaves or a pull; it never replaces a list with an empty one. When the timeline's run ends for whatever reason, the
+  feed and the resolvers of the list it shows end with it. The rebuild is the restart's path made in place, within
+  the same run of the timeline: the shown list stays, and keeps working ("N new", the unread badge, gap rows,
+  resolves), until the new one replaces it.
+  It is built only while the shown list is at rest (no finger on it, no momentum, no pull spinning, checked once per
+  frame: a rebuild taken at a pull waits until the pull ended), from the reading position saved just before; when
+  that list moved while the new first page was read, the page is read again from where it rests now. The new list's
+  first page applies and its reading position is restored before it replaces the shown one, so its first presented
+  frame has its rows and the restored position, never an empty or unrestored list; it replaces the shown one in one
+  update. A gap row's load running at the rebuild goes on in the new list: it shows loading there and ends there when
+  the fill ended and what it stored arrived. The post being read is restored where it was; when it left (its author
+  was unfollowed), the next post below takes its place at its saved offset, the removed-anchor rule (a relaunch puts
+  that post's top at the ruler). The container's anchoring and hold rules are unchanged: the post being read keeps its
+  place within 1 pt, and the late resolves and top inserts after the swap go through the container's batches as
+  always. A rebuild is a new list, like a relaunch: posts of a new follow show above and below the post being read
+  with it, and posts of an author no longer followed leave. The frame-stepped simulation swaps two lists of the real
+  container through `HomeTimelineModel` with late resolves and top inserts before and after, for a rebuild at once and
+  for one that waited for each of leaving, the background and a pull, and checks the post being read within 1 pt.
+  Mutants that must fail: the rebuild drops its restore, a swap rebuilds while Home is on screen, the rebuilt list
+  shows before its first page applied, and a rebuild replaces a list whose pull spins. A UI test checks on the fixture
+  that Home does not change while shown and keeps the post being read within 1 pt after leaving it.
+- **Pull to refresh.** A pull starts a background discovery when none runs and the last one in this run of the sync
+  finished more than 15 minutes ago (or none did), measured on the monotonic clock. The refresh does not wait for it.
+  A run cut short does not count as finished: its result was not used, so the next pull runs one again.
+- **Lifecycle.** `stop()` (use another account, a settings restart, the app's end) ends the background discovery and
+  a swap in progress with everything else: a session the swap was opening when the sync stopped is closed, and nothing
+  is handled after it. The background or a lost network path interrupts a background discovery (the pool closes its
+  sockets, so its answers would be missing) without using its result; it runs again in the foreground with a path.
+  Each session has one sync, and a restart's new sync starts its own count of follow changes, so the latest wins.
+  Relay diagnostics say when the result in use is the stored one and when discovery runs again behind it, without any
+  change to Home's layout.
 
 ### Assumptions made for M2b
 
@@ -888,6 +990,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
 | M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
+| M2b-L | Home from the stored discovery snapshot at launch, discovery in the background, swap of a newer result, rebuilt once Home is off screen or at the next pull (see "Launch from the stored discovery snapshot (M2b-L)") | Sync tests on fake I/O; the swap simulation with its mutants; UI tests locally; `gate-local` 20/20 |
 | M2c | NIP-77, mobile data mode, own-relays mode | same store with and without NIP-77 in world-loop scenarios |
 
 V1-1 (cold start and hitches on the owner's iPhone) is measured by hand when M2b closes, not per pull request.

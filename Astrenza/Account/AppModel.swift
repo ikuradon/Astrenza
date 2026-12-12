@@ -3,7 +3,8 @@ import Observation
 import Sync
 
 /// The app's account state: the entry screen until an account is confirmed, then that account's session. The
-/// confirmed account is remembered, so the next launch opens it (discovery from the stored lists, then the home sync).
+/// confirmed account is remembered, so the next launch opens it: Home from the stored discovery snapshot at once, with
+/// discovery in the background, or discovery first when there is no usable snapshot (decision 0002, M2b-L).
 @MainActor @Observable
 final class AppModel {
   enum Screen {
@@ -31,7 +32,7 @@ final class AppModel {
     guard !launched else { return }
     launched = true
     guard case .account(let session) = screen else { return }
-    await session.start()
+    await session.start(snapshot: true)
     await session.startHome()
   }
 

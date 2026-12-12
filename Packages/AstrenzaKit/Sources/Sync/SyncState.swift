@@ -47,6 +47,23 @@ public struct DiscoveryState: Hashable, Sendable {
   public var phase = Phase.idle
   /// Set when discovery finished.
   public var account: AccountSummary?
+  /// Where the result in use came from (decision 0002, "Launch from the stored discovery snapshot").
+  public var source: ResultSource?
+  /// When the result in use was found, in Unix seconds.
+  public var finishedAt: Int64?
+  /// A newer discovery runs in the background while the result in use stays, in this phase (relay diagnostics).
+  public var background: DiscoveryMachine.Phase?
+  /// Newer results that changed what the home sync reads (follows, routes or own read relays): it moved to each.
+  public var changes = 0
+  /// Newer results that changed the follows: the home timeline is built again for each.
+  public var followsChanges = 0
+
+  public enum ResultSource: Hashable, Sendable {
+    /// The account's stored snapshot, at launch or at a restart.
+    case snapshot
+    /// A discovery that finished in this run.
+    case discovery
+  }
 
   public init() {}
 }
@@ -161,4 +178,11 @@ public enum SyncNote: Hashable, Sendable {
   /// Retention ran: events evicted, coverage entries shrunk, relay records swept.
   case retention(evicted: Int, shrunkCoverage: Int, sweptRelayRecords: Int)
   case retentionFailed(String)
+  /// The stored discovery snapshot was not used (discovery ran first), and why.
+  case snapshotUnusable(String)
+  /// The discovery result could not be saved as the snapshot.
+  case snapshotSaveFailed(String)
+  /// A background discovery lost a fetch (no socket was left for it, or its session closed under it: the home sync's
+  /// sessions come first): its result was not used, and the next one runs at the next pull to refresh or launch.
+  case backgroundDiscoveryCutShort
 }

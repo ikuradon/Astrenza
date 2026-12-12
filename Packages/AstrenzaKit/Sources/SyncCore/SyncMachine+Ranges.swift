@@ -181,6 +181,29 @@ extension SyncMachine {
     startRetentionIfIdle(&output)
   }
 
+  /// Pages a range again from its start, as a new pager with the same plan and fills: its session was replaced, so the
+  /// answers of its pages never come. Ending it instead would report the relay unreachable and leave its fills with a
+  /// stop that only the replacement caused. A relay that can no longer serve ends the range as before.
+  mutating func restartRange(_ id: Int, _ output: inout [SyncCommand]) {
+    guard let range = ranges[id] else { return }
+    guard cannotServe[range.relay] == nil else {
+      end(id, .stalled(.unreachable), &output)
+      return
+    }
+    ranges[id] = nil
+    if range.timed { output.append(.cancelTimer(.range(id))) }
+    for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
+      owners[request] = nil
+      pageEvents[request] = nil
+      output.append(.cancel(range.relay, request))
+    }
+    startRange(
+      RangePlan(
+        relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
+        fills: range.fills),
+      restarts: range.restarts, &output)
+  }
+
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
   /// range's upper end was recorded, or a new pager took the range over.
   private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) -> Bool {
