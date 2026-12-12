@@ -27,9 +27,11 @@ import RelayCore
 ///   confirmations belong to that page. Complete means no gap; more events mean a gap row for the rest. Resumes run at
 ///   most `budget.resume` relays at once, in `OutboxPlanner.burstOrder`. The reading position is not this machine's.
 /// - Coverage is recorded only after EOSE and never over events that were not stored: a completed range records all of
-///   it; a range out of pages, out of time (every range has a time limit) or stalled on a saturated second records the
-///   top every piece fetched, from just above the newest of the pieces' oldest events and any second the relay was
-///   shown to cut. Other stops record nothing.
+///   it; a range out of pages, out of time (every range has a time limit) or stalled on a saturated second, and a gap
+///   fill whose relay went away or silent or whose app paused, records per author the top every piece naming the
+///   author fetched, from just above the newest of those pieces' oldest events and any second the relay was shown to
+///   cut (`fetchedTops`). An author with a piece that has not shown its oldest event claims nothing. Other stops record
+///   nothing.
 /// - A stopped range cancels its outstanding page requests, including those held for AUTH. A range on a relay with an
 ///   open AUTH question stalls for AUTH at once. A network path going down or the app going to the background stops
 ///   every range and is reported, instead of leaving pagers paging.
