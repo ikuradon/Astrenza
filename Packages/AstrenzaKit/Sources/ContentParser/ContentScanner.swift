@@ -4,9 +4,6 @@ import NostrKit
 /// falls on a character boundary, and each position is looked at a bounded number of times: a run that fails as a
 /// token is skipped whole, never scanned again from each of its characters.
 struct ContentScanner {
-  static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic"]
-  static let videoExtensions: Set<String> = ["mp4", "mov", "webm", "m4v", "m3u8"]
-
   private enum Match {
     case token(Range<String.Index>, ContentPart.Kind)
     /// Not a token: the characters up to here stay text and are not looked at again.
@@ -23,6 +20,8 @@ struct ContentScanner {
   private var seenMedia = Set<[UInt8]>()
   private var hasCard = false
   private var tokens = 0
+  /// Characters looked at, counted where a loop moves past one: tests show the scan stays linear in the text.
+  private(set) var steps = 0
   private var drawn = 0
   private var distinct = Set<String>()
   /// Where the parsed region ends, and whether that is the end of the text.
@@ -41,26 +40,13 @@ struct ContentScanner {
     }
   }
 
-  /// The end of the last character that fits in `bytes`.
-  static func parseEnd(of text: String, bytes: Int) -> String.Index {
-    guard text.utf8.count > bytes else { return text.endIndex }
-    var used = 0
-    var index = text.startIndex
-    while index < text.endIndex {
-      let size = text[index].utf8.count
-      guard used + size <= bytes else { break }
-      used += size
-      index = text.index(after: index)
-    }
-    return index
-  }
-
   mutating func scan() {
     isComplete = isWholeText
     var pending = text.startIndex
     var index = text.startIndex
     var previous: Character?
     while index < end {
+      steps += 1
       guard tokens < limits.tokens else {
         isComplete = false
         break
@@ -119,11 +105,16 @@ struct ContentScanner {
   private mutating func webURL(at index: String.Index, after previous: Character?) -> Match? {
     if let byte = previous?.singleByte, byte.isASCIIAlphanumeric || "+-.".utf8.contains(byte) { return nil }
     guard let afterScheme = matchASCII("https://", at: index) ?? matchASCII("http://", at: index) else { return nil }
-    var runEnd = afterScheme
-    while runEnd < end, let byte = text[runEnd].singleByte, Self.isURLByte(byte) { runEnd = text.index(after: runEnd) }
-    guard runEnd > afterScheme, let first = text[afterScheme].singleByte,
+    // The authority is checked before the run is scanned, not after: otherwise each scheme of a long run of schemes
+    // with a bad authority (`https:///https:///...`) would scan the rest of the run again.
+    guard afterScheme < end, let first = text[afterScheme].singleByte,
       first.isASCIIAlphanumeric || first == UInt8(ascii: "[")
     else { return nil }
+    var runEnd = afterScheme
+    while runEnd < end, let byte = text[runEnd].singleByte, Self.isURLByte(byte) {
+      steps += 1
+      runEnd = text.index(after: runEnd)
+    }
     // A run cut by the parsed region's end may go on past it: its real end is unknown.
     if runEnd == end && !isWholeText { return .skip(to: runEnd) }
     if text.utf8.distance(from: index, to: runEnd) > limits.urlBytes { return .skip(to: runEnd) }
@@ -169,34 +160,6 @@ struct ContentScanner {
       isRepeat: !seenMedia.insert(key).inserted, isCard: false)
   }
 
-  static func isVideo(_ url: String, _ attachment: MediaAttachment?) -> Bool {
-    if let mime = attachment?.mimeType, !mime.isEmpty { return mime.hasPrefix("video/") }
-    return videoExtensions.contains(pathExtension(url))
-  }
-
-  /// The lowercased extension of the URL's path (before any query or fragment).
-  static func pathExtension(_ url: String) -> String {
-    let path = url.split(separator: "?", maxSplits: 1).first.map { $0.split(separator: "#", maxSplits: 1) }?.first
-    guard let path, let dot = path.lastIndex(of: "."), !path[dot...].contains("/") else { return "" }
-    return path[path.index(after: dot)...].lowercased()
-  }
-
-  /// An `imeta` URL that may get a box: an `http` or `https` scheme (any case), an authority, within the URL cap.
-  static func isWebURL(_ url: String, limits: ContentLimits) -> Bool {
-    guard url.utf8.count <= limits.urlBytes else { return false }
-    let bytes = Array(url.utf8.prefix(9)).map { $0.asciiLowercased }
-    for scheme in ["https://", "http://"] {
-      let schemeBytes = Array(scheme.utf8)
-      if bytes.starts(with: schemeBytes), bytes.count > schemeBytes.count { return true }
-    }
-    return false
-  }
-
-  /// RFC 3986 unreserved, reserved and `%`.
-  static func isURLByte(_ byte: UInt8) -> Bool {
-    byte.isASCIIAlphanumeric || "-._~:/?#[]@!$&'()*+,;=%".utf8.contains(byte)
-  }
-
   // MARK: nostr: references
 
   /// One or more `nostr:` schemes (any case; a doubled scheme is a common paste mistake) and a NIP-19 entity. An
@@ -211,6 +174,7 @@ struct ContentScanner {
     guard let lastColon else { return nil }
     var runEnd = cursor
     while runEnd < end, let byte = text[runEnd].singleByte, byte.isASCIIAlphanumeric {
+      steps += 1
       runEnd = text.index(after: runEnd)
     }
     let entity = text[cursor..<runEnd]
@@ -223,21 +187,17 @@ struct ContentScanner {
       .reference(NostrReference(entity: decoded, relays: hints.relays(for: decoded), isQuoteCard: false)))
   }
 
-  /// `nsec1` in any case: the text is never handed to the decoder.
-  static func isPrivateKeyPrefix(_ entity: Substring) -> Bool {
-    Array(entity.utf8.prefix(5)).map(\.asciiLowercased) == Array("nsec1".utf8)
-  }
-
   // MARK: Hashtags
 
   /// `#` or `＃` after the start, a space or a character that is no letter, mark, digit, `_`, `&`, `/` or `#`; then
   /// letters, marks, digits and `_` of any script, at least one of them neither a digit nor `_`.
-  private func hashtag(at index: String.Index, after previous: Character?) -> Match? {
+  private mutating func hashtag(at index: String.Index, after previous: Character?) -> Match? {
     if let previous, Self.isHashtagCharacter(previous) || "&/#＃".contains(previous) { return nil }
     let start = text.index(after: index)
     var cursor = start
     var hasLetter = false
     while cursor < end, Self.isHashtagCharacter(text[cursor]) {
+      steps += 1
       if !Self.isDigitOrUnderscore(text[cursor]) { hasLetter = true }
       cursor = text.index(after: cursor)
     }
@@ -245,22 +205,6 @@ struct ContentScanner {
     if cursor == end && !isWholeText { return .skip(to: cursor) }
     guard text.utf8.distance(from: index, to: cursor) <= limits.hashtagBytes else { return .skip(to: cursor) }
     return .token(index..<cursor, .hashtag(Hashtag(name: String(text[start..<cursor]))))
-  }
-
-  static func isHashtagCharacter(_ character: Character) -> Bool {
-    if character == "_" { return true }
-    guard let scalar = character.unicodeScalars.first else { return false }
-    switch scalar.properties.generalCategory {
-    case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark,
-      .spacingMark, .enclosingMark, .decimalNumber:
-      return true
-    default:
-      return false
-    }
-  }
-
-  private static func isDigitOrUnderscore(_ character: Character) -> Bool {
-    character == "_" || character.unicodeScalars.first?.properties.generalCategory == .decimalNumber
   }
 
   // MARK: Custom emoji
@@ -272,6 +216,7 @@ struct ContentScanner {
     let start = text.index(after: index)
     var close = start
     while close < end, let byte = text[close].singleByte, Self.isShortcodeByte(byte) {
+      steps += 1
       close = text.index(after: close)
     }
     guard close > start, close < end, text[close] == ":" else { return nil }
@@ -283,37 +228,16 @@ struct ContentScanner {
     return .token(index..<text.index(after: close), .emoji(shortcode: shortcode, url: url))
   }
 
-  /// NIP-30: letters, digits, `-` and `_` (`CustomEmoji.isValidShortcode`).
-  static func isShortcodeByte(_ byte: UInt8) -> Bool {
-    byte.isASCIIAlphanumeric || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
-  }
-
   // MARK: Characters
 
   /// The index after `lowercase` (ASCII) at `index`, matched in any case, within the parsed region.
-  private func matchASCII(_ lowercase: String, at index: String.Index) -> String.Index? {
+  private mutating func matchASCII(_ lowercase: String, at index: String.Index) -> String.Index? {
     var cursor = index
     for expected in lowercase.utf8 {
+      steps += 1
       guard cursor < end, let byte = text[cursor].singleByte, byte.asciiLowercased == expected else { return nil }
       cursor = text.index(after: cursor)
     }
     return cursor
   }
-}
-
-extension Character {
-  /// The byte of a one-byte (ASCII) character; nil for any other, `\r\n` included.
-  var singleByte: UInt8? {
-    let utf8 = utf8
-    return utf8.count == 1 ? utf8.first : nil
-  }
-}
-
-extension UInt8 {
-  var isASCIIAlphanumeric: Bool {
-    (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(self) || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(self)
-      || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(self)
-  }
-
-  var asciiLowercased: UInt8 { (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(self) ? self + 32 : self }
 }

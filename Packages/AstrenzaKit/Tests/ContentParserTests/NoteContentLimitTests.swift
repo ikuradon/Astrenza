@@ -251,3 +251,19 @@ struct DisplayTextTests {
     #expect(NoteContent(text).displayText == expected)
   }
 }
+
+/// Runs that start like a token and fail: each character is looked at a bounded number of times, whatever repeats.
+private let failingRuns = [
+  "https:///", "https://_", "https://(", "http://-/", "nostr:nostr:", "nostr:x", "#1", ":a", "#", "https://a/",
+]
+
+struct ScanLengthTests {
+  @Test(arguments: failingRuns)
+  func aRepeatedRunIsLookedAtALinearNumberOfTimes(_ unit: String) {
+    let text = String(repeating: unit, count: 16_384 / unit.utf8.count)
+    var scanner = ContentScanner(
+      text: text, context: ContentContext(emoji: ["a": blob]), limits: .standard)
+    scanner.scan()
+    #expect(scanner.steps <= 4 * text.count, "\(scanner.steps) steps for \(text.count) characters")
+  }
+}
