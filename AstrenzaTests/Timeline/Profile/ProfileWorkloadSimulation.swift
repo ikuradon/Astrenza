@@ -18,6 +18,8 @@ import UIKit
 /// is checked like the home workload: the anchored post within 1 pt, no height or structure change while the list
 /// decelerates except a page appended above the end row, R11 for late inserts and removals, no height change a batch
 /// did not declare (the header's only declared one is the bio's), and no resolver job started while the list moves.
+/// Mobile data mode (R7) is on for a third of the run, the first in odd seeds and the middle one in even ones, with a
+/// tap on the header avatar's load button while the header shows it.
 ///
 /// The reader's motion and the feed are drawn from their own generators, derived from the seed.
 @MainActor
@@ -66,18 +68,25 @@ final class ProfileWorkloadSimulation {
     var failedPages = 0
     var bioOpens = 0
     var bioCloses = 0
+    /// "more" or "less" asked while the list decelerated.
+    var bioDuringMomentum = 0
     /// Bio changes that applied while the header was not the anchor (the header grew or shrank above it).
     var bioAboveAnchor = 0
     var momentums = 0
     var pillTaps = 0
+    /// Pill taps skipped at the container's limit (`removalsClampTheOffset()`).
+    var pillSkips = 0
     var waitingFrames = 0
     var endTaps = 0
+    var mobileDataFrames = 0
+    var headerLoadTaps = 0
 
     var description: String {
       "frames \(frames) late \(late) removed \(removed) resolved \(resolved) header resolves \(headerResolves) "
         + "pages \(pages) (posts \(appended), failed \(failedPages)) bio opens \(bioOpens) closes \(bioCloses) "
-        + "(above the anchor \(bioAboveAnchor)) momentums \(momentums) pill taps \(pillTaps) "
-        + "waiting frames \(waitingFrames) end taps \(endTaps)"
+        + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
+        + "pill taps \(pillTaps) (skipped \(pillSkips)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
+        + "header load taps \(headerLoadTaps)"
     }
   }
 
@@ -127,12 +136,7 @@ final class ProfileWorkloadSimulation {
     var turn = 0
     while tally.frames < Self.duration {
       if turn % 3 == 2 {
-        switch turn / 3 % 4 {
-        case 0: tapBio()
-        case 1: tapEnd()
-        case 2: tapPill()
-        default: toTop()
-        }
+        exercise(turn / 3)
       } else {
         switch motion.int64(in: 0...7) {
         case 0...2: read()
@@ -157,10 +161,22 @@ final class ProfileWorkloadSimulation {
     }
   }
 
+  /// The exercises, in turn.
+  private func exercise(_ number: Int) {
+    switch number % 5 {
+    case 0: tapBio()
+    case 1: tapEnd()
+    case 2: tapPill()
+    case 3: bioDuringMomentum()
+    default: toTop()
+    }
+  }
+
   /// One frame: the resolvers' due jobs end, the feed's events and the stored profiles reach the source, then the
   /// container's frame.
   func frame(scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}) {
     tally.frames += 1
+    followMobileData()
     if source.waitingLateCount > 0 { tally.waitingFrames += 1 }
     resolvers.listMoves = movedLastFrame && listMoves
     let startedWhileMoving = resolvers.tally.startedWhileMoving
@@ -193,6 +209,33 @@ final class ProfileWorkloadSimulation {
   }
 
   var listMoves: Bool { sim.momentum.isTracking || sim.momentum.isDecelerating }
+
+  /// R7: on for the first third of the run in odd seeds, for the middle third in even ones.
+  var mobileDataNow: Bool {
+    let third = Self.duration / 3
+    return seed % 2 == 1 ? tally.frames < third : tally.frames >= third && tally.frames < third * 2
+  }
+
+  /// Mobile data mode follows `mobileDataNow`; while it is on, the header avatar's load button is tapped once while the
+  /// list is still and the header shows it (it loads the banner, the avatar and the emoji, as the button does).
+  private func followMobileData() {
+    let on = mobileDataNow
+    let display = ResolverDisplay.shared
+    if on != display.mobileData {
+      display.mobileData = on
+      source.setMobileData(on)
+    }
+    guard on else { return }
+    tally.mobileDataFrames += 1
+    guard tally.headerLoadTaps == 0, !listMoves, onScreen(ProfileListState.headerRowID),
+      case .profileHeader(let row) = source.row(ProfileListState.headerRowID)?.content
+    else { return }
+    let waiting = row.header.waitingForTap(
+      ready: { [images = resolvers.images] in images.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
+    guard !waiting.isEmpty else { return }
+    tally.headerLoadTaps += 1
+    for job in waiting { source.perform(.load(job)) }
+  }
 
   /// The user's motion kept inside the content (no bounce: the simulation has none).
   func clamped(_ delta: CGFloat) -> CGFloat {
@@ -320,8 +363,8 @@ extension ProfileWorkloadSimulation {
       pageDue = tally.frames + Int(motion.int64(in: 10...60))
     }
     let display = ResolverDisplay.shared
-    display.mobileData = false
-    source.setMobileData(false)
+    display.mobileData = mobileDataNow
+    source.setMobileData(display.mobileData)
     source.resolverFeed = resolvers
     source.pictureReady = { [images = resolvers.images] in images.image($0, $1) != nil }
     display.images = resolvers.images

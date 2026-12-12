@@ -30,6 +30,8 @@ enum HomeTimelineMutant: String, Sendable {
   case headerGrows
   /// A profile's bio opens or closes without declaring the header's height change.
   case bioUndeclared
+  /// A profile's bio opens or closes while the list decelerates, instead of waiting for the momentum's end.
+  case bioIgnoresHold
   /// A profile list's newer posts are top inserts (Home's rule): they apply at once between the header and the first
   /// post, moving the posts below the header on screen.
   case profileTopInserts

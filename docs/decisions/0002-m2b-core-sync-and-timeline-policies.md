@@ -817,16 +817,18 @@ row opens a thread.
   accessibility sizes. `ProfileSourceTests` covers the source's rules one by one. The profile workload
   (`ProfileWorkloadTests`, seeds 1-4) shows a profile list in the frame-stepped container while a seeded reader
   reads, drags, flings, taps "more" and "less" (also with most of the header above the screen, so it changes above
-  the anchor), the pill and the end row; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
+  the anchor, and asked during a momentum, so it waits for the momentum's end), the pill and the end row, with mobile
+  data mode on for a third of the run (the first in odd seeds, the middle one in even ones) and the header avatar's
+  load button tapped; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
   the pages the end row asks for (one fails); the home workload's resolvers look up the profile and bring the badge,
   the pictures and the previews. Every frame is checked like the home workload's (anchor within 1 pt, hold, R11, no
   undeclared height change, no resolver start while the list moves). Its mutants must each fail: a header that grows
-  on a resolve, a bio change not declared, newer posts as top inserts, a resolve that grows a row, resolves while
-  moving, the uncompensated container and R11 ignored. The workload taps the pill only while the end row is off
-  screen: a tap that removes the anchored post and every post below it leaves the end row as the survivor, and the
-  content ends below it, so UIKit clamps the offset and the end row moves to the screen's bottom. That limit is the
-  container's at the end of any list (Home's end row too); the removed-anchor rule does not say where the survivor
-  goes when the content cannot hold it there.
+  on a resolve, a bio change not declared, a bio change applied during a momentum, newer posts as top inserts, a
+  resolve that grows a row, resolves while moving, the uncompensated container and R11 ignored. The workload skips a
+  pill tap whose removals leave less content below the screen's top than the screen shows (the anchored post and the
+  posts below it removed, near the end row): the content then ends above the screen's bottom, so UIKit clamps the
+  offset and the rows left move down. That limit is the container's at the end of any list (Home's end row too); the
+  removed-anchor rule does not say where the survivor goes when the content cannot hold it there.
 - **Local gate.** No profile mode. The profile list is the home source in the same container, which both gate modes
   already measure live; what is new (the header's boxes, the bio, the newer posts below the header, the end row's
   pages) is proven by the deterministic tests above. A live profile mode needs its own Debug-only replay feed,

@@ -93,7 +93,9 @@ extension HomeTimelineSource {
     work.profileInsert = !state.shown
     work.headerChanged = state.headerChanged
     work.endChanged = state.endChanged
-    if let change = state.bioRequest, !(growthHold?.holdsStructure() ?? false) { work.bioChange = change }
+    if let change = state.bioRequest, mutant == .bioIgnoresHold || !(growthHold?.holdsStructure() ?? false) {
+      work.bioChange = change
+    }
   }
 
   /// Inserts the header and the end row (the first tick), applies the header's and the end row's changes and the bio.

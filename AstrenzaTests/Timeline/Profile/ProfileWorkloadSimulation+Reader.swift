@@ -19,8 +19,9 @@ extension ProfileWorkloadSimulation {
     frames(4)
   }
 
-  /// A fling down the list (sometimes up), its deceleration and its end, on its own or by a touch.
-  func fling(direction: Double? = nil) {
+  /// A fling down the list (sometimes up), its deceleration and its end, on its own or by a touch; `coasting` runs in
+  /// each frame of the deceleration, with the frame's number.
+  func fling(direction: Double? = nil, coasting: (Int) -> Void = { _ in }) {
     sim.begin("fling", moving: true)
     let direction = direction ?? (motion.int64(in: 0...2) == 0 ? -1 : 1)
     var speed = direction * Double(motion.int64(in: 25...60))
@@ -33,7 +34,8 @@ extension ProfileWorkloadSimulation {
     while abs(speed) >= ScenarioSimulation.stopSpeed {
       if let touchAt, coastFrames >= touchAt { break }
       speed *= ScenarioSimulation.decay
-      frame(scroll: CGFloat(speed.rounded()))
+      let coasted = coastFrames
+      frame(scroll: CGFloat(speed.rounded())) { coasting(coasted) }
       coastFrames += 1
     }
     tally.momentums += 1
@@ -99,14 +101,34 @@ extension ProfileWorkloadSimulation {
     frames(20)
   }
 
-  /// The pill's tap: every waiting late change applies now (a user action). Not while the end row is on screen: a
-  /// tap there that removes the anchored post and every post below it leaves no row to keep in its place but the end
-  /// row, and the content ends below it, so UIKit clamps the offset into the shorter content and the end row moves
-  /// down to the screen's bottom. That limit is the container's at the end of any list (Home's end row included), not
-  /// a rule of the profile list.
+  /// "more" or "less" asked while the list decelerates (the other tab's header shares the state): it waits for the
+  /// momentum's end, then applies in the batch that releases the hold.
+  func bioDuringMomentum() {
+    guard case .profileHeader(let row) = source.row(ProfileListState.headerRowID)?.content,
+      row.openedBio != nil || row.header.about.split(separator: "\n").count > TimelineLayoutPolicy.profileBioLines
+    else { return fling() }
+    let open = row.openedBio == nil
+    let at = Int(motion.int64(in: 1...6))
+    fling { coasted in
+      guard coasted == at else { return }
+      tally.bioDuringMomentum += 1
+      if open { tally.bioOpens += 1 } else { tally.bioCloses += 1 }
+      source.setBioOpen(open)
+    }
+  }
+
+  /// The pill's tap: every waiting late change applies now (a user action). Not when its removals leave less content
+  /// below the screen's top than the screen shows (the anchored post and the posts below it removed, near the end
+  /// row): UIKit then clamps the offset into the shorter content and the rows left move down. That limit is the
+  /// container's at the end of any list (Home's end row included), not a rule of the profile list.
   func tapPill() {
     sim.begin("pill", moving: false)
-    guard source.waitingLateCount > 0, !onScreen(HomeTimelineSource.gapRowID) else {
+    guard source.waitingLateCount > 0 else {
+      frames(10)
+      return
+    }
+    guard !removalsClampTheOffset() else {
+      tally.pillSkips += 1
       frames(10)
       return
     }
@@ -130,6 +152,24 @@ extension ProfileWorkloadSimulation {
     tally.endTaps += 1
     frame(userAction: true) { source.loadGap(HomeTimelineSource.gapRowID) }
     frames(10)
+  }
+
+  /// The waiting removals leave the content too short for the offset (the inserts waiting with them ignored, which
+  /// can only lengthen it).
+  private func removalsClampTheOffset() -> Bool {
+    let removed = Set(
+      source.changes.waitingLate.compactMap { waiting -> TimelineRowID? in
+        guard case .remove(let id) = waiting.change else { return nil }
+        return id
+      })
+    guard !removed.isEmpty else { return false }
+    let heights = sim.controller.layout.heights
+    let rows = source.rowIDs
+    guard rows.count == heights.count else { return false }
+    let removedHeight = zip(rows, heights).filter { removed.contains($0.0) }.reduce(0) { $0 + $1.1 }
+    let view = sim.collectionView
+    let bottom = view.contentSize.height - removedHeight + view.adjustedContentInset.bottom - view.bounds.height
+    return view.contentOffset.y > bottom
   }
 
   func onScreen(_ id: TimelineRowID) -> Bool {
