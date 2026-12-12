@@ -79,8 +79,10 @@ public struct GapReport: Hashable, Sendable {
   /// The gap rows of the timeline: the union of every author's missing ranges.
   public var rows: [ClosedRange<Int64>] { ClosedRange.merged(missing.values.flatMap { $0 }) }
 
+  /// `lowerBounds` moves an author's start of the window (an author without one starts at the window's).
   public static func compute(
-    plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>
+    plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>,
+    lowerBounds: [PublicKey: Int64] = [:]
   ) -> GapReport {
     var report = GapReport()
     for author in plan.follows {
@@ -88,12 +90,21 @@ public struct GapReport: Hashable, Sendable {
         report.listed[author] = reason
         continue
       }
-      let relays = Set(routes[author]?.relays ?? []).union(plan.relaysByAuthor[author] ?? [])
-      let covered = ClosedRange.merged(relays.flatMap { coverage.covered(author, on: $0) })
-      let missing = subtract(covered, from: window)
+      let lower = lowerBounds[author] ?? window.lowerBound
+      guard lower <= window.upperBound else { continue }
+      let covered = ClosedRange.merged(
+        routeRelays(of: author, plan: plan, routes: routes).flatMap { coverage.covered(author, on: $0) })
+      let missing = subtract(covered, from: lower...window.upperBound)
       if !missing.isEmpty { report.missing[author] = missing }
     }
     return report
+  }
+
+  /// The relays whose coverage counts for the author: its routes and the relays the plan reads it from.
+  public static func routeRelays(
+    of author: PublicKey, plan: OutboxPlan, routes: [PublicKey: AuthorRoute]
+  ) -> Set<RelayURL> {
+    Set(routes[author]?.relays ?? []).union(plan.relaysByAuthor[author] ?? [])
   }
 
   /// The parts of `window` outside the sorted, merged `ranges`.

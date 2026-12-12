@@ -59,6 +59,12 @@ public struct SyncMachine: Hashable, Sendable {
   /// Where the home timeline starts: a relay with no coverage for its authors resumes down to here (set at start,
   /// `initialWindow` before it).
   public internal(set) var windowStart: Int64 = 0
+  /// The oldest second an author's gaps may reach (set at start, `gapReach` before it, never after `windowStart`).
+  public internal(set) var reachStart: Int64 = 0
+  /// The coverage the store held when the sync started, and what newer discovery results added: where each author's
+  /// gaps start (`gapLowerBounds`). What this run records is not in it, or a resume's newest page would move the start
+  /// of the gaps above the absence it left.
+  public internal(set) var storedCoverage: CoverageSnapshot
   public internal(set) var ranges: [Int: SyncRange] = [:]
   public internal(set) var pageCaps = ObservedPageCaps()
   /// Mobile data mode now (from `config.mobileData` at start; `SyncInput.mobileData` changes it).
@@ -85,6 +91,7 @@ public struct SyncMachine: Hashable, Sendable {
     self.config = config
     mobileData = config.mobileData
     coverage = CoverageSnapshot(kinds: config.kinds)
+    storedCoverage = coverage
   }
 
   /// Paging may run: the path is up, the app is in the foreground and retention is not waiting or running.
@@ -114,25 +121,6 @@ public struct SyncMachine: Hashable, Sendable {
     default: app(input, &output)
     }
     return output
-  }
-
-  /// A newer discovery result: the follows, routes and own read relays it gives, the stored coverage of the relays it
-  /// adds, and one replan. Before the start there is nothing to move: the shell starts with the newer result.
-  private mutating func routesChanged(_ new: SyncRoutes, _ output: inout [SyncCommand]) {
-    guard account != nil else { return }
-    follows = new.follows
-    routes = new.routes
-    ownReadRelays = new.ownReadRelays
-    for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
-      for (author, ranges) in authors {
-        let shape = Filter(authors: [author], kinds: coverage.kinds).shape
-        for range in ranges {
-          coverage.record(
-            CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
-        }
-      }
-    }
-    apply(replan(), &output)
   }
 
   /// Mobile data mode turned on or off: one replan under the other budget.
@@ -176,8 +164,10 @@ public struct SyncMachine: Hashable, Sendable {
     ownReadRelays = setup.ownReadRelays
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
+    storedCoverage = setup.coverage
     cannotServe = [:]
     windowStart = max(0, unixNow - config.initialWindow)
+    reachStart = min(windowStart, max(0, unixNow - config.gapReach))
     apply(replan(), &output)
   }
 
@@ -347,5 +337,27 @@ public struct SyncMachine: Hashable, Sendable {
     pumpResume(&output)
     // Pages up to a stream that could not start while retention ran (`canPage`) start now.
     for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
+  }
+}
+
+extension SyncMachine {
+  /// A newer discovery result: the follows, routes and own read relays it gives, the stored coverage of the relays it
+  /// adds, and one replan. Before the start there is nothing to move: the shell starts with the newer result.
+  private mutating func routesChanged(_ new: SyncRoutes, _ output: inout [SyncCommand]) {
+    guard account != nil else { return }
+    follows = new.follows
+    routes = new.routes
+    ownReadRelays = new.ownReadRelays
+    for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
+      for (author, ranges) in authors {
+        let shape = Filter(authors: [author], kinds: coverage.kinds).shape
+        for range in ranges {
+          let interval = CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound)
+          coverage.record(interval)
+          storedCoverage.record(interval)
+        }
+      }
+    }
+    apply(replan(), &output)
   }
 }
