@@ -113,6 +113,8 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored let mutant: HomeTimelineMutant?
   /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
   @ObservationIgnored var lateInsertedIDs: Set<TimelineRowID> = []
+  /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
+  @ObservationIgnored var profile: ProfileListState?
 
   init(
     authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
@@ -146,6 +148,7 @@ final class HomeTimelineSource: TimelineSource {
   /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
   /// (`HomeStoreReads.context`); they apply in the next tick.
   func receive(_ events: [Event], context: [Event] = []) {
+    if isProfile { ingestHeader(context + events) }
     let update = materializer.ingest(events, context: context)
     if !update.isEmpty { pending.append(update) }
   }
@@ -192,8 +195,10 @@ final class HomeTimelineSource: TimelineSource {
   }
   func didApplyScroll(_ id: Int) {}
 
-  /// Counts again (`HomeUnread.recount`) and publishes the counts; with nothing new, the pill's avatars go too.
+  /// Counts again (`HomeUnread.recount`) and publishes the counts; with nothing new, the pill's avatars go too. A
+  /// profile list counts nothing.
   func recount() {
+    guard !isProfile else { return }
     unread.recount(rows.lazy.map { self.order($0.id) })
     if unreadCount != unread.unreadCount { unreadCount = unread.unreadCount }
     if newPostsCount != unread.newCount { newPostsCount = unread.newCount }
@@ -260,8 +265,7 @@ final class HomeTimelineSource: TimelineSource {
       }
     }
     var fresh = HomeHeldWork(ids: [])
-    for update in pending { take(update, &work, fill: &fresh, now: now) }
-    pending.removeAll()
+    takePending(&work, fill: &fresh, now: now)
     finishGapLoads()
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)
@@ -279,6 +283,7 @@ final class HomeTimelineSource: TimelineSource {
       return
     }
     var builder = HomeBatchBuilder()
+    applyProfile(work, &builder)
     for id in work.resolved.sorted() { resolve(id, &builder) }
     insertTop(work.top, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
@@ -291,11 +296,22 @@ final class HomeTimelineSource: TimelineSource {
     recount()
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
-      updatedIDs: builder.updated, heightChanges: [:])
+      updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.filledGaps = work.filledGaps
+    if isProfile, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
     resolverState.pictureResolved = []
     feedResolvers(changed: batch)
+  }
+}
+
+// MARK: Taking updates
+extension HomeTimelineSource {
+  /// The materialized updates since the last tick, and a profile list's header and end row work.
+  private func takePending(_ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
+    for update in pending { take(update, &work, fill: &fill, now: now) }
+    pending.removeAll()
+    takeProfileWork(&work)
   }
 
   /// One materialized update into this tick's work: top posts (counted, held during a momentum), late inserts (waiting
@@ -304,7 +320,12 @@ final class HomeTimelineSource: TimelineSource {
     // A top post a deletion removed before it showed (held, or released in this tick) is never shown: it no longer
     // counts.
     for id in update.removed { unread.leftUnshown(id) }
-    work.top += queueTop(update.top, now: now)
+    if isProfile, mutant != .profileTopInserts {
+      // Below the header: a boundary between two shown rows.
+      for id in update.top { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
+    } else {
+      work.top += queueTop(update.top, now: now)
+    }
     for id in update.late {
       if let gap = loadingGap(of: id) {
         fill.ids.append(id)

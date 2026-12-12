@@ -6,6 +6,10 @@ import SwiftUI
 enum TimelineRowAction: Hashable, Sendable {
   /// A load button in mobile data mode (R7): the job starts on the resolvers of the list the row is in.
   case load(ResolveJob)
+  /// A profile header's "more" (true) or "less" (false).
+  case expandBio(Bool)
+  /// A profile header's list tab.
+  case showTab(ProfileListTab)
 }
 
 /// What a row's taps reach, set by the list for its rows. Rows are hosted by UIKit cells, which do not inherit the

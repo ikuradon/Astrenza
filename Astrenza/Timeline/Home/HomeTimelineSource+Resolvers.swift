@@ -31,6 +31,7 @@ extension HomeTimelineSource {
   /// content-only resolve of the posts it reaches.
   func receive(resolved results: [ResolveResult]) {
     resolverState.requests.received(results)
+    if isProfile { applyHeader(results) }
     var update = HomeUpdate()
     update.resolved = materializer.apply(results)
     if mutant == .pictureGrowsRow, results.contains(where: { if case .image = $0 { true } else { false } }) {
@@ -54,6 +55,7 @@ extension HomeTimelineSource {
   func perform(_ action: TimelineRowAction) {
     switch action {
     case .load(let job): resolverFeed?.send(.tapped(job))
+    case .expandBio, .showTab: performProfile(action)
     }
   }
 
@@ -77,7 +79,8 @@ extension HomeTimelineSource {
     let jobs = resolverState.requests.jobs(
       visible: window.visible.compactMap(post), ahead: window.ahead.compactMap(post), ready: pictureReady,
       loadable: Self.isLoadable)
-    feed.send(.window(visible: jobs.visible, ahead: jobs.ahead))
+    let header = headerJobs(in: window)
+    feed.send(.window(visible: header.visible + jobs.visible, ahead: header.ahead + jobs.ahead))
   }
 
   /// HTTPS and a public host as written: what the public loader may ask for.

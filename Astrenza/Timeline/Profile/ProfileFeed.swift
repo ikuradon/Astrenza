@@ -1,0 +1,52 @@
+import Dispatch
+import HomeTimeline
+import NostrKit
+import StoreCore
+
+/// A profile's store reads (decision 0002, "Profiles"), off the main actor like Home's (`HomeFeed`): the header's
+/// stored kind 0 and kind 3, the author's stored posts a page reached, and the context of every batch. It keeps the
+/// authors whose stored profile it already read, so a batch does not read them again.
+actor ProfileFeed {
+  private let store: any EventStore & Sendable
+  let author: PublicKey
+  private var knownProfiles: Set<PublicKey> = []
+
+  init(store: any EventStore & Sendable, author: PublicKey) {
+    self.store = store
+    self.author = author
+  }
+
+  /// The author's stored kind 0 and kind 3 (the header).
+  func lists() throws -> [Event] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let events = try store.events(matching: Filter(authors: [author], kinds: [0, 3]))
+    learnProfiles(events)
+    return events
+  }
+
+  /// The author's stored notes and reposts from `since` (inclusive; `nil`: no lower bound) down from `until`
+  /// (inclusive; `nil`: the newest), at most the list's row cap, with their context.
+  func posts(since: Int64?, until: Int64?) throws -> HomeStorePage {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let page = try store.timelineEvents(
+      matching: Filter(
+        authors: [author], kinds: [1, 6], since: since, until: until, limit: HomeMaterializer.defaultRowCap))
+    learnProfiles(page)
+    let context = try HomeStoreReads.context(for: page, in: store) { knownProfiles.contains($0) }
+    learnProfiles(context)
+    return HomeStorePage(events: page, context: context, cut: false)
+  }
+
+  /// The context of a batch the sync stored (`HomeStoreReads.context`).
+  func context(for batch: [Event]) throws -> [Event] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    learnProfiles(batch)
+    let context = try HomeStoreReads.context(for: batch, in: store) { knownProfiles.contains($0) }
+    learnProfiles(context)
+    return context
+  }
+
+  private func learnProfiles(_ events: [Event]) {
+    for event in events where event.kind == 0 { knownProfiles.insert(event.pubkey) }
+  }
+}

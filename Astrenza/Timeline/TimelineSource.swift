@@ -15,6 +15,10 @@ enum TimelineRowContent: Sendable {
   case post(HomePost)
   /// A gap row of the home timeline, which loads its range when tapped (UX-3); a fixed height whatever its state.
   case homeGap(HomeGap)
+  /// The header of a profile list (decision 0002, "Profiles"): a fixed height but for the bio the user opens.
+  case profileHeader(ProfileHeaderRow)
+  /// The last row of a profile list, which loads older posts when tapped; a fixed height whatever its state.
+  case profileEnd(ProfileEnd)
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve

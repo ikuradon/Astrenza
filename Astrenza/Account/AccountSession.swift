@@ -77,6 +77,18 @@ final class AccountSession {
       positions: try backend.positionStore(for: account), resolvers: backend.makeResolvers(for: sync))
   }
 
+  /// What a profile reads for the sync running now (decision 0002, "Profiles"): the sync, the store, the events the
+  /// store inserts from now on (subscribed before anything is read) and resolvers of its own. `nil` when the session
+  /// stopped or a restart replaced the sync meanwhile.
+  func profileInputs() async throws -> ProfileTimelineInputs? {
+    let sync = sync
+    let stored = await sync.storedEventsCountingMarks()
+    guard isCurrent(sync) else { return nil }
+    return ProfileTimelineInputs(
+      sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
+      resolvers: backend.makeResolvers(for: sync))
+  }
+
   func stop() async {
     guard !stopped else { return }
     stopped = true
@@ -161,6 +173,14 @@ final class AccountSession {
 }
 
 /// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).
+struct ProfileTimelineInputs: Sendable {
+  let sync: any AccountSync
+  let events: AsyncStream<[Event]>
+  let store: any EventStore & Sendable
+  /// The profile's resolvers; nil: the header and the rows show stored profiles only.
+  var resolvers: Resolvers?
+}
+
 struct HomeTimelineInputs: Sendable {
   /// The sync whose stored events `events` lists: a pull refreshes this one, whose refresh marks the end of what it
   /// stored in `events`, also while a restart's new sync waits for its discovery.

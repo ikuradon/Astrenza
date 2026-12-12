@@ -2,6 +2,7 @@ import NostrKit
 import RelayPool
 import StoreCore
 import Sync
+import SyncCore
 import Testing
 
 @testable import Astrenza
@@ -21,6 +22,7 @@ actor GatedSync: AccountSync {
   func fillGap(_ range: ClosedRange<Int64>) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+  func fetchAuthorPage(_ author: PublicKey, until: Int64?) -> AuthorPages.Result { AuthorPages.Result() }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
 
   func stop() async {

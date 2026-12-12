@@ -26,6 +26,13 @@ enum HomeTimelineMutant: String, Sendable {
   case pictureGrowsRow
   /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
   case resolvesWhileMoving
+  /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).
+  case headerGrows
+  /// A profile's bio opens or closes without declaring the header's height change.
+  case bioUndeclared
+  /// A profile list's newer posts are top inserts (Home's rule): they apply at once between the header and the first
+  /// post, moving the posts below the header on screen.
+  case profileTopInserts
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is

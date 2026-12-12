@@ -1,0 +1,214 @@
+import Foundation
+import HomeTimeline
+import NostrKit
+import Observation
+import SyncCore
+
+/// A profile screen's lists for one author (decision 0002, "Profiles"): `run()` builds the "Posts" and "With replies"
+/// lists, fetches the newest page of the author's posts (`AccountSync.fetchAuthorPage`), shows the stored posts down to
+/// where it reached, then every batch the store inserts, and returns when the task is cancelled or the sync stops.
+/// The end row's tap fetches the next older page. Only the list shown applies its changes, once per display frame,
+/// while the screen is on screen; the other waits, and shows with the header where it was in the list left.
+@MainActor @Observable
+final class ProfileTimelineModel {
+  let author: PublicKey
+  private(set) var tab = ProfileListTab.posts
+  /// `nil` until the run built them.
+  private(set) var posts: HomeTimelineSource?
+  private(set) var replies: HomeTimelineSource?
+  /// Set when the store could not be read: the list shows what it has, and the screen says so.
+  private(set) var problem: String?
+  @ObservationIgnored private let session: AccountSession
+  @ObservationIgnored private var visible = false
+  @ObservationIgnored private var feed: ProfileFeed?
+  @ObservationIgnored private var sync: (any AccountSync)?
+  /// How far down the lists may show the author's stored posts: `nil` before the first page ended.
+  @ObservationIgnored private(set) var bound: ProfileBound?
+  /// Batches the store inserted before the first page ended: they show once it did, within its bound.
+  @ObservationIgnored private var early: [[Event]] = []
+  /// A page is being fetched.
+  @ObservationIgnored private(set) var fetching = false
+  /// The pages fetched so far. Only tests read it.
+  @ObservationIgnored private(set) var pagesFetched = 0
+
+  static let readProblem = ProfileTimelineModel.text("The profile could not read this device's store.")
+
+  init(session: AccountSession, author: PublicKey) {
+    self.session = session
+    self.author = author
+  }
+
+  /// The list shown.
+  var shown: HomeTimelineSource? { tab == .posts ? posts : replies }
+  private var lists: [HomeTimelineSource] { [posts, replies].compactMap(\.self) }
+
+  func run() async {
+    for list in lists { list.stop() }
+    (posts, replies, feed, sync, bound, early, problem) = (nil, nil, nil, nil, nil, [], nil)
+    let inputs: ProfileTimelineInputs
+    do {
+      guard let read = try await session.profileInputs() else { return }
+      inputs = read
+    } catch {
+      problem = Self.readProblem
+      return
+    }
+    let feed = ProfileFeed(store: inputs.store, author: author)
+    var header = ProfileHeader(author: author)
+    _ = header.ingest((try? await feed.lists()) ?? [])
+    guard !Task.isCancelled else { return }
+    let posts = HomeTimelineSource(profile: header, tab: .posts)
+    let replies = HomeTimelineSource(profile: header, tab: .replies)
+    for list in [posts, replies] {
+      list.setTab(tab)
+      list.profile?.actions = { [weak self] in self?.perform($0) }
+    }
+    (self.posts, self.replies, self.feed, self.sync) = (posts, replies, feed, inputs.sync)
+    if visible { shown?.start() }
+    let resolved = ProfileResolvers.connect(inputs.resolvers, to: [posts, replies])
+    let mode = ProfileResolvers.follow(inputs.sync, into: [posts, replies])
+    defer {
+      mode.cancel()
+      resolved?.end()
+    }
+    let first = Task { await self.fetch(until: nil) }
+    defer { first.cancel() }
+    for await batch in inputs.events where !batch.isEmpty {
+      guard bound != nil else {
+        early.append(batch)
+        continue
+      }
+      await show(batch)
+    }
+    for list in lists { list.stop() }
+  }
+
+  // MARK: Pages
+
+  /// Fetches a page older than `until` (the newest when `nil`), then shows the stored posts it reached.
+  private func fetch(until: Int64?) async {
+    guard let sync, let feed, !fetching else { return }
+    fetching = true
+    defer { fetching = false }
+    for list in lists { list.setEnd(.loading) }
+    let oldestBefore = oldestShown
+    let result = await sync.fetchAuthorPage(author, until: until)
+    pagesFetched += 1
+    guard !Task.isCancelled, self.feed === feed else { return }
+    let previous = bound
+    let next = ProfileBound.after(previous, result)
+    do {
+      let page = try await feed.posts(since: next.since, until: previous == nil ? nil : until)
+      guard self.feed === feed else { return }
+      for list in lists {
+        if previous == nil {
+          list.start(page.events, context: page.context, cut: false)
+        } else {
+          list.receive(page.events, context: page.context)
+        }
+      }
+    } catch {
+      problem = Self.readProblem
+    }
+    bound = next
+    let waiting = early
+    early = []
+    for batch in waiting { await show(batch) }
+    let foundOlder = oldestShown.map { old in oldestBefore.map { old < $0 } ?? true } ?? false
+    let end = ProfileBound.end(result, foundOlder: foundOlder)
+    for list in lists { list.setEnd(end) }
+  }
+
+  /// A batch the store inserted: its posts within the bound, and everything else (profiles, contact lists,
+  /// deletions) as it is.
+  private func show(_ batch: [Event]) async {
+    guard let feed, let bound else { return }
+    let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || bound.contains($0.createdAt) }
+    guard !events.isEmpty else { return }
+    let context: [Event]
+    do {
+      context = try await feed.context(for: events)
+    } catch {
+      problem = Self.readProblem
+      context = []
+    }
+    guard self.feed === feed else { return }
+    for list in lists { list.receive(events, context: context) }
+  }
+
+  /// The oldest post the lists hold ("With replies" holds every post "Posts" does).
+  private var oldestShown: Int64? { replies?.materializer.order.last?.createdAt }
+
+  // MARK: Actions
+
+  private func perform(_ action: ProfileListAction) {
+    switch action {
+    case .expandBio(let open): for list in lists { list.setBioOpen(open) }
+    case .showTab(let tab): show(tab)
+    case .loadOlder:
+      // With no post shown, the newest page again.
+      let until = bound?.since ?? oldestShown
+      Task { await fetch(until: until) }
+    }
+  }
+
+  /// Shows the other list with the header where it is now (a restore that holds nothing), so the header and the tab
+  /// tapped do not move; the list left stops applying until it shows again.
+  func show(_ next: ProfileListTab) {
+    guard next != tab, let leaving = shown else { return }
+    let offset = leaving.rowPlacement?.rulerOffset(of: ProfileListState.headerRowID)
+    leaving.stop()
+    tab = next
+    for list in lists { list.setTab(next) }
+    guard let showing = shown else { return }
+    if let offset {
+      showing.requestRestore(
+        TimelineAnchor(rowID: ProfileListState.headerRowID, offset: offset), holdsPosition: false)
+    }
+    showing.resolverState.stale = true
+    if visible { showing.start() }
+  }
+
+  func appeared() {
+    visible = true
+    shown?.start()
+  }
+
+  func disappeared() {
+    visible = false
+    for list in lists { list.stop() }
+  }
+
+  private static func text(_ key: String.LocalizationValue) -> String { String(localized: key) }
+}
+
+/// How far down a profile's lists show the author's stored posts (decision 0002, "Profiles": what a page claims).
+enum ProfileBound: Hashable, Sendable {
+  /// Down to this time (inclusive): the newest of the oldest posts of the relays that filled a page.
+  case down(to: Int64)
+  /// Everything stored: no relay filled the last page, so the store holds no hole a relay left.
+  case all
+
+  var since: Int64? {
+    if case .down(let time) = self { return time }
+    return nil
+  }
+
+  func contains(_ time: Int64) -> Bool { since.map { time >= $0 } ?? true }
+
+  /// The bound after a page: it never rises.
+  static func after(_ previous: ProfileBound?, _ result: AuthorPages.Result) -> ProfileBound {
+    guard let reached = result.lowerBound else { return .all }
+    guard case .down(let before) = previous else { return previous == .all ? .all : .down(to: reached) }
+    return .down(to: min(before, reached))
+  }
+
+  /// The end row after a page: its failure, else whether it found older posts.
+  static func end(_ result: AuthorPages.Result, foundOlder: Bool) -> ProfileEnd {
+    switch result.failure {
+    case .noRelay: return .failed(String(localized: "No relay to ask"))
+    case .noAnswer: return .failed(String(localized: "No relay answered"))
+    case nil: return foundOlder && result.lowerBound != nil ? .more : .exhausted
+    }
+  }
+}

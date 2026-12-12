@@ -210,6 +210,18 @@
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? FixtureData.follows : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
+    /// The store holds every fixture post already: a page answers from it, as one relay that sent the author's posts
+    /// older than `until`, a page of them at most.
+    func fetchAuthorPage(_ author: PublicKey, until: Int64?) -> AuthorPages.Result {
+      let limit = AuthorPages.pageLimit
+      let posts =
+        (try? store.events(matching: Filter(authors: [author], kinds: [1, 6], until: until, limit: limit))) ?? []
+      let relay = FixtureData.relays[0]
+      return AuthorPages.Result(
+        lowerBound: posts.count == limit ? posts.last?.createdAt : nil, asked: [relay], answered: [relay],
+        posts: posts.count)
+    }
+
     func storedEventsCountingMarks() -> StoredEvents {
       let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
       storedSubscribers.append(continuation)
@@ -319,50 +331,5 @@
     func event(id: EventID) throws -> Event? { stored.withLock { $0.first { $0.id == id } } }
 
     func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
-  }
-
-  /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles and a repost, with ids and
-  /// signatures that are plain numbers (never verified, never a real event).
-  enum FixtureTimeline {
-    static let start: Int64 = 1_700_000_000
-
-    static let stored: [Event] = {
-      let notes = (0..<40).map { number in
-        note(number, author: 2 + number % 12, at: start + Int64(number) * 600, words: 6 + (number * 7) % 30)
-      }
-      let profiles = (2...13).map { author in
-        event(author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Author \#(author)"}"#)
-      }
-      let target = notes[3]
-      let repost = event(
-        author: 9, at: start + 40 * 600, kind: 6,
-        tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
-      return profiles + notes + [repost]
-    }()
-
-    /// How long a refresh takes before it stores its posts.
-    static let refreshSeconds = 5.0
-
-    /// The posts the `round`th refresh stores: newer than every stored one.
-    static func refreshed(_ round: Int) -> [Event] {
-      (0..<2).map { offset in
-        let number = 1_000 + round * 2 + offset
-        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 8 + offset * 10)
-      }
-    }
-
-    static func note(_ number: Int, author: Int, at time: Int64, words: Int) -> Event {
-      let text = (0..<words).map { "word\($0 + 1)" }.joined(separator: " ")
-      return event(author: author, at: time, kind: 1, tags: [], content: "Synthetic note \(number): \(text)")
-    }
-
-    /// An event whose id is its kind, author and time written out as a number (unique in the fixture).
-    static func event(author: Int, at time: Int64, kind: Int, tags: [Tag], content: String) -> Event {
-      let id = String(format: "%016llx%016llx%032llx", Int64(kind), Int64(author), time)
-      return Event(
-        id: FixtureData.fixed(EventID(hex: id)), pubkey: FixtureData.key(author),
-        createdAt: time, kind: kind, tags: tags, content: content,
-        sig: FixtureData.fixed(Signature(hex: String(repeating: "c", count: 128))))
-    }
   }
 #endif
