@@ -34,14 +34,21 @@ public actor Sync {
     case sync(SyncInput)
     case discovery(DiscoveryMachine.Input)
     case timer(TimerKey, TimerToken)
-    case startDiscovery
-    /// Takes the stored discovery snapshot as the result, or runs discovery when there is no usable one.
-    case launch
-    /// Pull to refresh: a background discovery when the last one finished long enough ago.
-    case discoverIfDue
+    case discoveryStep(DiscoveryStep)
     case startHome
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
+  }
+
+  /// A step of the shell's discovery run.
+  enum DiscoveryStep: Sendable {
+    case start
+    /// Takes the stored discovery snapshot as the result, or runs discovery when there is no usable one.
+    case launch
+    /// Pull to refresh: a background discovery when the last one finished long enough ago.
+    case ifDue
+    /// Discovery fetches that waited for a socket go out (a session closed under others).
+    case placeWaiting
   }
 
   enum TimerKey: Hashable, Sendable {
@@ -67,9 +74,11 @@ public actor Sync {
   /// A background discovery waits to start: for the home sync's start, or for the foreground and a network path after
   /// the background or a lost path cut one short.
   var backgroundDiscoveryPending = false
-  /// The running background discovery lost a fetch for want of a socket: its result is not used.
+  /// The running background discovery lost a fetch (no socket, or its session closed under it): its result is not
+  /// used.
   var discoveryCutShort = false
-  /// When the last discovery finished in this run (pull to refresh's rule).
+  /// When the last discovery whose result was used finished in this run (pull to refresh's rule); a background run
+  /// cut short does not count.
   var lastDiscoveryFinish: Instant?
   /// The last request number a discovery used: the next one numbers its requests after it.
   var discoveryRequests = 0
@@ -77,6 +86,10 @@ public actor Sync {
   var discoveryFetches: [RequestID: RelayURL] = [:]
   /// Discovery fetches waiting for a socket, in order.
   var waitingDiscovery: [(relay: RelayURL, spec: RequestSpec)] = []
+  /// The home sync's relays told that a discovery fetch wants a subscription slot there.
+  var slotsWanted: Set<RelayURL> = []
+  /// Sessions a swap left with another role than the plan gives them, to open again once no discovery fetch runs there.
+  var pendingReroles: Set<RelayURL> = []
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
   /// Ids of events whose store write failed in the pool output batch being handled. The pool reports a batch's
@@ -179,14 +192,14 @@ public actor Sync {
   /// Runs discovery for the account on the bootstrap relays of the settings (the entry screen). Progress and the
   /// result are in `state.discovery`.
   public func discover() async {
-    await enqueue(.startDiscovery)
+    await enqueue(.discoveryStep(.start))
   }
 
   /// The account screen's start (decision 0002, "Launch from the stored discovery snapshot"): the stored snapshot
   /// becomes the result at once, so the home sync can start before any relay answered, and discovery runs again in the
   /// background once it started. Without a usable snapshot, discovery runs first (`discover()`).
   public func launch() async {
-    await enqueue(.launch)
+    await enqueue(.discoveryStep(.launch))
   }
 
   /// Starts the home sync from the discovery result. Does nothing before discovery finished.
@@ -218,6 +231,8 @@ public actor Sync {
     discovery = nil
     discoveryFetches = [:]
     waitingDiscovery = []
+    slotsWanted = []
+    pendingReroles = []
     backgroundDiscoveryPending = false
     let open = sessions.keys.sorted()
     sessions = [:]
@@ -306,9 +321,7 @@ public actor Sync {
     case .sync(let input): await performSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
-    case .startDiscovery: await beginDiscovery()
-    case .launch: await launchFromSnapshot()
-    case .discoverIfDue: await discoverIfDue()
+    case .discoveryStep(let step): await perform(step)
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     }

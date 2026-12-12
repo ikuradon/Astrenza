@@ -741,6 +741,20 @@ for an account without a usable stored result.
   the result short: it would read that relay's lists as absent, not unchanged, so it is neither used nor saved, and
   diagnostics note it. Before the home sync runs (the entry screen, a launch without a snapshot) discovery has every
   socket and a relay that still gets none fails as an unreachable one, as before.
+- **A session closed under a fetch.** The pool ends no request of a session it closes, so the shell ends each
+  discovery fetch of a session it closes itself as failed, whatever closed it: a replan that drops the relay (mobile
+  data mode, a degraded or cannot-serve relay), or a home session that takes a busy discovery socket. In the
+  background that cuts the run short, and the fetches waiting for a socket are placed again at once (they go out, or
+  cut short too). Without this the run would wait for an answer that cannot come and never finish.
+- **Subscription slots.** On a relay of the home plan the live stream can hold every subscription slot (a relay of
+  `max_subscriptions` 1), and a discovery fetch sent there would queue behind it for good. While a discovery fetch
+  runs on such a relay, the sync yields the stream's slots as it does for pages (`SyncInput.slotWanted`), and sends
+  the stream again when the fetch ended. A deadline that ends the queued fetch as cut short was rejected: on a
+  one-slot relay every background run would be cut short.
+- **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while
+  discovery holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no
+  discovery fetch runs on it, such a session is closed and opened again with the role the plan gives it, and the sync
+  machine sends its live stream again (`SyncInput.sessionReplaced`; its pages end as interrupted and are paged again).
 - **The result.** One that reads like the result in use (the same follows, own read relays and routes) only renews the
   snapshot's finish time. One that differs is saved, then swapped in on the running sync (`SyncInput.routesChanged`):
   the sync machine plans again over the new follows and routes, the plan's diff keeps the sessions and streams of the
@@ -762,6 +776,7 @@ for an account without a usable stored result.
   within 1 pt; a mutant that drops the rebuild's restore must fail. A UI test checks the same on the fixture.
 - **Pull to refresh.** A pull starts a background discovery when none runs and the last one in this run of the sync
   finished more than 15 minutes ago (or none did), measured on the monotonic clock. The refresh does not wait for it.
+  A run cut short does not count as finished: its result was not used, so the next pull runs one again.
 - **Lifecycle.** `stop()` (use another account, a settings restart, the app's end) ends the background discovery and
   a swap in progress with everything else: a session the swap was opening when the sync stopped is closed, and nothing
   is handled after it. The background or a lost network path interrupts a background discovery (the pool closes its

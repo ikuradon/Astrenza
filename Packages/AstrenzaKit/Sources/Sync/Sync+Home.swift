@@ -126,7 +126,7 @@ extension Sync {
     }
   }
 
-  private func role(of relay: RelayURL) -> RelayRole {
+  func role(of relay: RelayURL) -> RelayRole {
     (machine?.ownReadRelays.contains(relay) ?? false) ? .own : .outbox
   }
 
@@ -278,10 +278,12 @@ extension Sync {
       profileRequestFinished(id)
     } else if id.isDiscovery {
       discoveryFetches[id] = nil
+      wantSlots()
       // Only an answer (EOSE on every filter) says what the relay holds; any other end leaves its authors to the next
       // step (decision 0002, cheap refetch).
       await feedDiscovery(outcome.allEOSE ? .finished(id) : .failed(id))
       await placeWaitingDiscovery()
+      await reroleSessions()
     } else {
       await feedSync(.finished(relay, id, outcome))
     }

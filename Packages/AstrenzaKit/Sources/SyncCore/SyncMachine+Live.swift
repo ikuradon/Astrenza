@@ -14,7 +14,7 @@ extension SyncMachine {
     let since = max(0, upper - config.liveOverlap)
     let filter = Filter(authors: state.authors, kinds: config.kinds, since: since, limit: config.pageLimit)
     let requests = reqCount(filter, on: relay)
-    if requests >= slots(relay), ranges.values.contains(where: { $0.relay == relay }) {
+    if requests >= slots(relay), othersWaitForSlots(relay) {
       relays[relay]?.liveWanted = true
       return
     }
@@ -59,8 +59,7 @@ extension SyncMachine {
   /// Cancels the live stream while ranges page on the relay if it holds every subscription slot (it is sent again when
   /// they end), so a page is never queued behind it for good.
   mutating func yieldSlotsToPages(_ relay: RelayURL, _ output: inout [SyncCommand]) {
-    guard let state = relays[relay], state.live != nil, state.liveREQs >= slots(relay),
-      ranges.values.contains(where: { $0.relay == relay })
+    guard let state = relays[relay], state.live != nil, state.liveREQs >= slots(relay), othersWaitForSlots(relay)
     else { return }
     cancelLive(relay, &output)
     relays[relay]?.liveWanted = true
@@ -70,7 +69,57 @@ extension SyncMachine {
   /// queued stream is what makes a lazy session reconnect), unless the relay is closed for good.
   mutating func liveAfterRanges(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], state.liveWanted, state.live == nil, pathAvailable, foreground,
-      statuses[relay]?.link != .closedForGood, !ranges.values.contains(where: { $0.relay == relay })
+      statuses[relay]?.link != .closedForGood, !othersWaitForSlots(relay)
+    else { return }
+    submitLive(relay, &output)
+  }
+
+  /// A range pages on the relay, or another request of the shell waits for a slot there: a stream holding every slot
+  /// would queue them behind it for good.
+  func othersWaitForSlots(_ relay: RelayURL) -> Bool {
+    slotWanted.contains(relay) || ranges.values.contains(where: { $0.relay == relay })
+  }
+
+  /// A background discovery fetch shares the relay's session (decision 0002, "Launch from the stored discovery
+  /// snapshot"): while it waits, the stream yields its slots as it does for pages, and goes out again after it.
+  /// The shell's other requests on the home sync's sessions (a background discovery's fetches).
+  mutating func sharedSessions(_ input: SyncInput, _ output: inout [SyncCommand]) {
+    switch input {
+    case .slotWanted(let relay, let wanted): slotWanted(relay, wanted, &output)
+    case .sessionReplaced(let relay): sessionReplaced(relay, &output)
+    default: break
+    }
+  }
+
+  mutating func slotWanted(_ relay: RelayURL, _ wanted: Bool, _ output: inout [SyncCommand]) {
+    if wanted {
+      guard slotWanted.insert(relay).inserted else { return }
+      yieldSlotsToPages(relay, &output)
+    } else {
+      guard slotWanted.remove(relay) != nil else { return }
+      liveAfterRanges(relay, &output)
+    }
+  }
+
+  /// The relay's session was replaced: what it held is gone. Each page that ran ends as interrupted (its range goes on
+  /// as after a dropped connection), and the stream goes out again on the new session (`submitLive` decides whether it
+  /// waits for the pages).
+  mutating func sessionReplaced(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+    guard relays[relay] != nil else { return }
+    if let id = relays[relay]?.live {
+      owners[id] = nil
+      relays[relay]?.live = nil
+      relays[relay]?.liveWanted = true
+    }
+    let pages = owners.compactMap { id, owner -> RequestID? in
+      guard case .page(let range, _) = owner, ranges[range]?.relay == relay else { return nil }
+      return id
+    }
+    for id in pages.sorted(by: { $0.raw < $1.raw }) {
+      finished(relay, id, RequestOutcome(ends: [.interrupted]), &output)
+    }
+    guard relays[relay]?.liveWanted == true, relays[relay]?.live == nil, pathAvailable, foreground,
+      statuses[relay]?.link != .closedForGood
     else { return }
     submitLive(relay, &output)
   }

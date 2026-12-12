@@ -73,6 +73,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
   public internal(set) var fills = 0
   var owners: [RequestID: RequestOwner] = [:]
+  /// Relays where another request of the shell waits for a subscription slot (`SyncInput.slotWanted`).
+  var slotWanted: Set<RelayURL> = []
   var pageEvents: [RequestID: [Event]] = [:]
   var nextRange = 0
   var nextRequest = 0
@@ -161,7 +163,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .coverageRecorded(let interval): coverage.record(interval)
     case .requestRetention: requestRetention(&output)
     case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
-    default: break
+    default: sharedSessions(input, &output)
     }
   }
 

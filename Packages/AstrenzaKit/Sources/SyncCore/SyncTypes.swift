@@ -152,6 +152,12 @@ public enum SyncInput: Hashable, Sendable {
   /// A newer discovery result changed the follows, the routes or the own read relays while the home sync runs: one
   /// replan moves the sync to them (relays it drops stop, relays it adds or whose authors changed resume).
   case routesChanged(SyncRoutes)
+  /// Another request of the shell (a background discovery fetch) waits for a subscription slot on the relay (true), or
+  /// no longer does (false): while it waits, the live stream yields every slot it holds, as it does for pages.
+  case slotWanted(RelayURL, Bool)
+  /// The shell closed the relay's session and opened it again (with another role): the requests it held were dropped
+  /// with it. The live stream goes out again and the pages that ran end as interrupted.
+  case sessionReplaced(RelayURL)
 }
 
 /// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).

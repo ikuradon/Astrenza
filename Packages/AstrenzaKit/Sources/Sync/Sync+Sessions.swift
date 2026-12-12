@@ -56,12 +56,35 @@ extension Sync {
     return await ensureSession(relay, role: role)
   }
 
+  /// The home plan's relays whose session has another role than the plan gives them: discovery's sessions are lazy and
+  /// outside the relay budget, an outbox one is not kept open as the account's own read relays are.
+  func misroledSessions() -> Set<RelayURL> {
+    guard let machine else { return [] }
+    return Set(machine.plan.relays.filter { relay in sessions[relay].map { $0 != role(of: relay) } ?? false })
+  }
+
+  /// The sessions a swap left with another role (`pendingReroles`) are opened again with their plan role once no
+  /// discovery fetch runs on them, and the sync machine sends what they held again (`SyncInput.sessionReplaced`). A
+  /// session whose fetch still runs waits: closing it would end the fetch and cut the discovery short.
+  func reroleSessions() async {
+    for relay in pendingReroles.sorted() where !stopped && !busyDiscoverySessions.contains(relay) {
+      pendingReroles.remove(relay)
+      guard machine?.plan.relays.contains(relay) == true, let held = sessions[relay], held != role(of: relay) else {
+        continue
+      }
+      await closeSession(relay)
+      _ = await ensureHomeSession(relay, role: role(of: relay))
+      await feedSync(.sessionReplaced(relay))
+    }
+  }
+
   func holdSessionChecks(with hook: @escaping @Sendable () async -> Void) {
     beforeSessionCheck = hook
   }
 
   func closeSession(_ relay: RelayURL) async {
     guard sessions.removeValue(forKey: relay) != nil else { return }
+    discoverySessionClosed(relay)
     await pool.closeSession(key(relay))
     updateRelay(relay) {
       $0.role = nil

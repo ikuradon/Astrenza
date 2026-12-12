@@ -182,7 +182,7 @@ public enum SyncNote: Hashable, Sendable {
   case snapshotUnusable(String)
   /// The discovery result could not be saved as the snapshot.
   case snapshotSaveFailed(String)
-  /// A background discovery lost a fetch for want of a socket (the home sync's sessions come first): its result was not
-  /// used, and the next one runs at the next pull to refresh or launch.
+  /// A background discovery lost a fetch (no socket was left for it, or its session closed under it: the home sync's
+  /// sessions come first): its result was not used, and the next one runs at the next pull to refresh or launch.
   case backgroundDiscoveryCutShort
 }

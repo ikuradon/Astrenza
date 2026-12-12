@@ -18,7 +18,7 @@ extension Sync {
   /// (`storedEventsCountingMarks()`). It also starts a background discovery when the last one finished more than 15
   /// minutes ago (`discoverIfDue`), and does not wait for it.
   @discardableResult public func refresh() async -> Int {
-    await enqueue(.discoverIfDue)
+    await enqueue(.discoveryStep(.ifDue))
     await resume()
     let asked = resumesAsked
     while !stopped, resumesHandled < asked || state.resuming {

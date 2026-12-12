@@ -17,6 +17,15 @@ extension Sync {
   /// How long after a discovery finished a pull to refresh starts another in the background.
   static let discoveryRefreshInterval = Interval.minutes(15)
 
+  func perform(_ step: DiscoveryStep) async {
+    switch step {
+    case .start: await beginDiscovery()
+    case .launch: await launchFromSnapshot()
+    case .ifDue: await discoverIfDue()
+    case .placeWaiting: await placeWaitingDiscovery()
+    }
+  }
+
   func beginDiscovery() async {
     // A discovery that is running goes on; a new one starts after it finished.
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
@@ -93,6 +102,7 @@ extension Sync {
     waitingDiscovery = []
     let fetches = discoveryFetches.sorted { $0.key.raw < $1.key.raw }
     discoveryFetches = [:]
+    wantSlots()
     for (id, relay) in fetches { await pool.cancel(id, on: key(relay)) }
     await closeDiscoverySessions()
     backgroundDiscoveryPending = true
@@ -136,6 +146,7 @@ extension Sync {
     if await openDiscoverySession(relay) {
       guard await pool.submit(spec, to: key(relay)) else { return false }
       discoveryFetches[spec.id] = relay
+      wantSlots()
       return true
     }
     guard !stopped, discoveryInBackground else { return false }
@@ -165,6 +176,7 @@ extension Sync {
       if await openDiscoverySession(relay) {
         if await pool.submit(spec, to: key(relay)) {
           discoveryFetches[spec.id] = relay
+          wantSlots()
         } else {
           await feedDiscovery(.failed(spec.id))
         }
@@ -191,20 +203,47 @@ extension Sync {
     for relay in discoveryOnlySessions { await closeSession(relay) }
   }
 
+  /// The home sync's relays a discovery fetch runs on want a subscription slot (`SyncInput.slotWanted`): a live stream
+  /// that holds every slot there yields, as it does for pages, so the fetch is never queued behind it for good. Queued
+  /// after the work running now, like the discovery's own failures.
+  func wantSlots() {
+    let wanted = Set(discoveryFetches.values).filter { machine?.relays[$0] != nil }
+    for relay in wanted.subtracting(slotsWanted).sorted() { inbox.append(.sync(.slotWanted(relay, true))) }
+    for relay in slotsWanted.subtracting(wanted).sorted() { inbox.append(.sync(.slotWanted(relay, false))) }
+    slotsWanted = wanted
+  }
+
+  /// The relay's session closed under discovery fetches (a replan dropped the relay, the home sync took the socket):
+  /// the pool ends nothing it held, so each fetch fails here, as an unreachable relay's would, and the fetches that
+  /// waited for a socket are placed. A background discovery's result is cut short: those lists would read as absent.
+  func discoverySessionClosed(_ relay: RelayURL) {
+    let ended = discoveryFetches.filter { $0.value == relay }.keys.sorted { $0.raw < $1.raw }
+    guard !ended.isEmpty else { return }
+    for id in ended {
+      discoveryFetches[id] = nil
+      inbox.append(.discovery(.failed(id)))
+    }
+    if discoveryInBackground { discoveryCutShort = true }
+    wantSlots()
+    inbox.append(.discoveryStep(.placeWaiting))
+  }
+
   // MARK: - The result
 
   private func discoveryFinished(_ result: DiscoveryResult) async {
     nip05Queue = []
     waitingDiscovery = []
     discoveryFetches = [:]
-    lastDiscoveryFinish = now
+    wantSlots()
     let background = discoveryInBackground
     discoveryInBackground = false
     state.discovery.background = nil
     defer { discoveryCutShort = false }
     if background, discoveryCutShort {
+      // Not a finished discovery for pull to refresh's rule: the next pull runs one again.
       note(.backgroundDiscoveryCutShort)
     } else {
+      lastDiscoveryFinish = now
       save(DiscoverySnapshot(result: result, finishedAt: unixNow))
       if background, let old = discoveryResult {
         await replace(old, with: result)
@@ -230,6 +269,8 @@ extension Sync {
         SyncRoutes(
           follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
           coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds))))
+    pendingReroles.formUnion(misroledSessions())
+    await reroleSessions()
   }
 
   private func use(_ result: DiscoveryResult, finishedAt: Int64, source: DiscoveryState.ResultSource) {
