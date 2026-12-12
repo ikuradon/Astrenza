@@ -39,11 +39,14 @@ struct HomeWorkloadTests {
       #expect(
         resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0 && resolved.failed > 0,
         "seed \(seed): \(resolved)")
-      // Mobile data mode from the launch: a box on screen waited for a tap, and the tap loaded it.
-      #expect(seed % 2 == 0 || resolved.tapped > 0, "seed \(seed): no box was tapped in mobile data mode")
+      // Mobile data mode from the launch: each kind of load button was tapped (a box's, an avatar's, a text's).
+      #expect(
+        seed % 2 == 0 || WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
+        "seed \(seed): not every load button was tapped in mobile data mode: \(resolved)")
       resolverTotals.previews += resolved.previews
       resolverTotals.tapped += resolved.tapped
       resolverTotals.missed += resolved.missed
+      resolverTotals.tappedLoaded.merge(resolved.tappedLoaded, uniquingKeysWith: +)
       totals.gapPositions += tally.gapPositions
       totals.heldTop += tally.heldTop
       totals.waitingFrames += tally.waitingFrames
@@ -57,7 +60,11 @@ struct HomeWorkloadTests {
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
     #expect(resolverTotals.previews > 0, "no link preview resolved")
     #expect(resolverTotals.tapped > 0, "no box was tapped in mobile data mode")
-    #expect(resolverTotals.missed > 0, "no avatar or emoji missed the cache in mobile data mode")
+    #expect(resolverTotals.missed > 0, "no picture missed the cache in mobile data mode")
+    // The taps' pictures came back and applied through the hold, like every result.
+    #expect(
+      resolverTotals.tappedLoaded[.avatar, default: 0] > 0 && resolverTotals.tappedLoaded[.emoji, default: 0] > 0,
+      "no tapped avatar or emoji loaded: \(resolverTotals.tappedLoaded)")
     // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row.
     #expect(
       Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
@@ -66,7 +73,7 @@ struct HomeWorkloadTests {
 
   /// The resolver exercises run whatever the frames before them, which stand in for the text layout of another OS
   /// (with these warm-ups, chance left a seed without a failed job: the rows on screen, and so the jobs, differ). Every
-  /// seed has a failed job and a verdict, and an odd seed taps a box in mobile data mode.
+  /// seed has a failed job and a verdict, and an odd seed taps each kind of load button in mobile data mode.
   @Test(arguments: [(seed: UInt64(4), warmUp: 45), (5, 0), (4, 60), (5, 45)])
   func theResolverExercisesRunWhateverTheFramesBeforeThem(_ run: (seed: UInt64, warmUp: Int)) throws {
     let workload = try HomeWorkloadSimulation(seed: run.seed, warmUpFrames: run.warmUp)
@@ -75,7 +82,9 @@ struct HomeWorkloadTests {
     #expect(workload.violations.isEmpty, "seed \(run.seed): \(workload.violations.prefix(5))")
     let resolved = workload.resolvers.tally
     #expect(resolved.failed > 0 && resolved.verdicts > 0, "seed \(run.seed): \(resolved)")
-    #expect(run.seed % 2 == 0 || resolved.tapped > 0, "seed \(run.seed): no box was tapped in mobile data mode")
+    #expect(
+      run.seed % 2 == 0 || WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
+      "seed \(run.seed): not every load button was tapped in mobile data mode: \(resolved)")
   }
 
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in

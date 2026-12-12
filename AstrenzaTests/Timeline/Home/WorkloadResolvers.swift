@@ -29,16 +29,43 @@ final class WorkloadResolvers: HomeResolverFeed {
     var tapped = 0
     /// Pictures the cache did not hold in mobile data mode before a tap: nothing downloaded.
     var missed = 0
+    /// Taps on each kind of load button in mobile data mode.
+    var buttonTaps: [LoadButton: Int] = [:]
+    /// Tapped pictures whose result came back, by use.
+    var tappedLoaded: [ImageUse: Int] = [:]
     /// Starts while the list moved (a drag or a momentum that was already going in the frame before).
     var startedWhileMoving = 0
 
     var description: String {
       "resolver jobs \(started) (profiles \(profiles), verdicts \(verdicts), pictures \(pictures), "
-        + "previews \(previews), failed \(failed), tapped \(tapped), missed \(missed))"
+        + "previews \(previews), failed \(failed), tapped \(tapped), missed \(missed), "
+        + "taps box \(buttonTaps[.box, default: 0]) avatar \(buttonTaps[.avatar, default: 0]) "
+        + "text \(buttonTaps[.text, default: 0]), tapped loaded avatar \(tappedLoaded[.avatar, default: 0]) "
+        + "emoji \(tappedLoaded[.emoji, default: 0]))"
+    }
+  }
+
+  /// The load buttons of a row in mobile data mode (R7).
+  enum LoadButton: CaseIterable, CustomStringConvertible {
+    /// A media box's or a link card's.
+    case box
+    /// The avatar's: the avatar and the name's emoji.
+    case avatar
+    /// A post text's: its emoji.
+    case text
+
+    var description: String {
+      switch self {
+      case .box: "box"
+      case .avatar: "avatar"
+      case .text: "text"
+      }
     }
   }
 
   private(set) var scheduler = ResolveScheduler()
+  /// Jobs a tap asked for.
+  private var tappedJobs: Set<ResolveJob> = []
   private(set) var tally = Tally()
   /// The pictures the rows draw (set on `ResolverDisplay.shared` while the workload runs).
   let images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
@@ -64,7 +91,10 @@ final class WorkloadResolvers: HomeResolverFeed {
   }
 
   func send(_ input: ResolveScheduler.Input) {
-    if case .tapped = input { tally.tapped += 1 }
+    if case .tapped(let job) = input {
+      tally.tapped += 1
+      tappedJobs.insert(job)
+    }
     run(scheduler.handle(input, now: Instant(milliseconds: now)))
   }
 
@@ -87,6 +117,7 @@ final class WorkloadResolvers: HomeResolverFeed {
         send(.cacheMiss(job))
       case .start(let job):
         if let result = finish(job) {
+          if case .image(_, let use) = job, tappedJobs.contains(job) { tally.tappedLoaded[use, default: 0] += 1 }
           results.append(result)
           send(.finished(job, succeeded: true))
         } else {
@@ -122,6 +153,12 @@ final class WorkloadResolvers: HomeResolverFeed {
     guard case .image(let url, let use) = job else { return true }
     return images.image(url, use) != nil
   }
+
+  /// Whether a `kind` load button was tapped in this run.
+  func tapped(_ kind: LoadButton) -> Bool { tally.buttonTaps[kind, default: 0] > 0 }
+
+  /// A tap on a `kind` load button (its jobs reach `send` as taps).
+  func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
 
   /// One in ten authors has no profile on any relay.
   private func lookUp(_ authors: [PublicKey], world: inout HomeWorld) -> Set<PublicKey> {

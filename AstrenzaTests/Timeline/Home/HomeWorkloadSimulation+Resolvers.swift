@@ -11,7 +11,7 @@ import TimelineSpikeKit
 /// previews reach the source while the list is read, dragged and flung. Every frame is checked like the rest of the
 /// workload, so a result that changes a row's height is an undeclared height change, and a job that starts while the
 /// list already moved in the frame before breaks plan 4.5 c. Mobile data mode (R7) is on from the launch for the first
-/// third of the plan in odd seeds, and for the middle third in even ones, with a tap on a box that waits for one.
+/// third of the plan in odd seeds, and for the middle third in even ones, with a tap on each kind of load button.
 extension HomeWorkloadSimulation {
   /// The rows draw the workload's pictures, and a box's tap reaches its resolvers, as in the app.
   func attachResolvers() {
@@ -55,13 +55,18 @@ extension HomeWorkloadSimulation {
     return seed % 2 == 1 ? worldTime < third : worldTime > third && worldTime < third * 2
   }
 
-  /// How long before mobile data mode ends, from the launch, the list scrolls to a box that waits for a tap.
+  /// How long before mobile data mode ends, from the launch, the list scrolls to the load buttons not tapped yet.
   static let waitingBoxLead: Int64 = 10_000
 
-  /// R7: mobile data mode when `mobileDataNow`, and one tap on a box on screen that waits for it. With the mode on from
-  /// the launch (odd seeds), when no such box came on screen by `waitingBoxLead` before the mode ends, the list
-  /// scrolls to the nearest row with one, picked from the live list, and taps it: which rows the reading shows follows
-  /// the OS's text layout.
+  /// The emoji of the note the workload posts for a text's load button (the world's notes draw none).
+  static let noteEmoji = "https://emoji.example.com/note.png"
+
+  /// R7: mobile data mode when `mobileDataNow`, and one tap on each kind of load button on screen: a media or preview
+  /// box's, an avatar's (the avatar and the name's emoji) and a post text's (its emoji). What they load applies as a
+  /// content-only resolve through the hold, like every result. With the mode on from the launch (odd seeds), each
+  /// kind not tapped by `waitingBoxLead` before the mode ends is reached: the list scrolls to the nearest row with that
+  /// button, picked from the live list, and taps it (which rows the reading shows follows the OS's text layout). The
+  /// world's notes draw no emoji, so for the text's button the workload first posts one that does.
   func followMobileData() {
     let on = mobileDataNow
     let display = ResolverDisplay.shared
@@ -69,32 +74,76 @@ extension HomeWorkloadSimulation {
       display.mobileData = on
       source.setMobileData(on)
     }
-    guard on, resolvers.tally.tapped == 0 else { return }
-    if let waiting = waitingBox(in: sim.visibleRows().map(\.rowID)) {
-      display.tap?(waiting)
-      return
+    guard on else { return }
+    for kind in WorkloadResolvers.LoadButton.allCases where !resolvers.tapped(kind) {
+      tap(kind, in: sim.visibleRows().map(\.rowID))
     }
     guard seed % 2 == 1, !scrolledToWaitingBox,
       worldTime >= HomeWorldPlan.duration / 3 - Self.waitingBoxLead
     else { return }
     scrolledToWaitingBox = true
+    for kind in WorkloadResolvers.LoadButton.allCases where !resolvers.tapped(kind) {
+      if kind == .text { postEmojiNote() }
+      scrollAndTap(kind)
+    }
+  }
+
+  /// Taps the first `kind` load button of `rows`, as the row's button does. False when none shows.
+  @discardableResult
+  private func tap(_ kind: WorkloadResolvers.LoadButton, in rows: [TimelineRowID]) -> Bool {
+    guard let jobs = rows.lazy.compactMap({ self.waiting(kind, in: $0) }).first else { return false }
+    resolvers.count(kind)
+    for job in jobs { ResolverDisplay.shared.tap?(job) }
+    return true
+  }
+
+  private func scrollAndTap(_ kind: WorkloadResolvers.LoadButton) {
     let ids = source.rowIDs
     let shown = Set(sim.visibleRows().map(\.rowID))
     let reading = ids.firstIndex { shown.contains($0) } ?? 0
-    let nearest = ids.indices.filter { waitingBox(in: [ids[$0]]) != nil }.min { abs($0 - reading) < abs($1 - reading) }
+    let nearest = ids.indices.filter { waiting(kind, in: ids[$0]) != nil }.min { abs($0 - reading) < abs($1 - reading) }
     guard let nearest else {
-      sim.record(.workloadMissing, "no row has a box that waits for a tap in mobile data mode")
+      sim.record(.workloadMissing, "no row has a \(kind) load button in mobile data mode")
       return
     }
     sim.begin("mobile-data-scroll", moving: true)
     scroll(ids[nearest], to: .onScreen)
     sim.begin("mobile-data-tap", moving: false)
     frames(4)
-    if let waiting = waitingBox(in: sim.visibleRows().map(\.rowID)) {
-      display.tap?(waiting)
-    } else {
-      sim.record(.workloadMissing, "the row scrolled on screen has no box that waits for a tap")
+    if !tap(kind, in: sim.visibleRows().map(\.rowID)) {
+      sim.record(.workloadMissing, "the row scrolled on screen shows no \(kind) load button")
     }
+  }
+
+  /// A home author posts a note newer than every accepted post whose text draws a custom emoji, and the list runs until
+  /// it is a row.
+  private func postEmojiNote() {
+    let now = World.epoch + worldTime / 1000
+    let createdAt = max(now + 1, (source.materializer.order.first?.createdAt ?? now) + 1)
+    let note = HomeWorldPlan.authors[0].sign(
+      createdAt: createdAt, kind: 1, tags: [["emoji", "note", Self.noteEmoji]],
+      content: "mobile data :note: \(createdAt)")
+    world.publish(note)
+    sim.begin("mobile-data-note", moving: false)
+    for _ in 0..<180 where source.index(of: HomeTimelineSource.rowID(note.id)) == nil { frames(1) }
+  }
+
+  /// The jobs the row's `kind` load button asks for, as the row draws it in mobile data mode; `nil` when it shows none.
+  private func waiting(_ kind: WorkloadResolvers.LoadButton, in row: TimelineRowID) -> [ResolveJob]? {
+    guard let post = source.post(row) else { return nil }
+    let ready = source.pictureReady
+    let loadable = HomeTimelineSource.isLoadable
+    let jobs: [ResolveJob]
+    switch kind {
+    case .box: jobs = waitingBox(in: [row]).map { [$0] } ?? []
+    case .avatar: jobs = post.profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
+    case .text:
+      // The row draws the text only for a note's own body, not under a content warning's cover.
+      guard post.contentWarning == nil, post.text.isEmpty == false else { return nil }
+      if case .repost = post.body { return nil }
+      jobs = HomeEmojiText.waitingForTap(post.text, emoji: post.emoji, ready: ready, loadable: loadable)
+    }
+    return jobs.isEmpty ? nil : jobs
   }
 
   /// The first job of `rows` whose box shows its load button in mobile data mode: a media or link preview picture not
