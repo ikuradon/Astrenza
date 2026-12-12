@@ -1,0 +1,138 @@
+import AstrenzaCore
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import StoreCore
+import SyncCore
+import Testing
+
+@testable import Sync
+
+/// A profile's pages of an author's posts on the sync shell (decision 0002, "Profiles"): which relays they ask, what
+/// they store and claim, the sessions they open and close, and how they end.
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct SyncShellAuthorPageTests {
+  typealias Fix = SyncFixtures
+
+  static let stranger = TestSigner(label: "shell-stranger")
+  static let relayD = RelayURL("wss://relay-d.example.com")
+
+  /// Fetches a page and settles the network until it ended: its requests go out after awaits a settle does not wait
+  /// for (the session opens and submits, a follow-up round). `nil` when the test was stopped first.
+  private func page(_ bed: SyncTestBed, of author: TestSigner, until: Int64? = nil) async -> AuthorPages.Result? {
+    let ended = PageEnd()
+    let page = Task {
+      let result = await bed.sync.fetchAuthorPage(author.publicKey, until: until)
+      await ended.set()
+      return result
+    }
+    guard
+      await spin(until: {
+        await bed.settle()
+        return await ended.value
+      })
+    else { return nil }
+    return await page.value
+  }
+
+  @Test func aFollowedAuthorsPageAsksItsWriteRelayAndClaimsHowFarItReached() async throws {
+    let notes = Fix.notes(Fix.authors[0], count: 60)
+    let bed = try SyncWorld.make(notes: [0: notes])
+    await bed.discoverAndStart()
+    let result = try #require(await page(bed, of: Fix.authors[0]))
+    #expect(result.asked == [Fix.relayA] && result.answered == [Fix.relayA])
+    #expect(result.lowerBound == notes[AuthorPages.pageLimit - 1].createdAt)
+    #expect(result.failure == nil)
+    let stored = try bed.store.events(matching: Filter(authors: [Fix.authors[0].publicKey], kinds: [1]))
+    #expect(stored.count >= AuthorPages.pageLimit)
+
+    let next = try #require(await page(bed, of: Fix.authors[0], until: result.lowerBound))
+    #expect(next.lowerBound == nil, "the relay sent the last 11 posts, fewer than a page")
+    #expect(next.posts == 11)
+    #expect(try bed.store.events(matching: Filter(authors: [Fix.authors[0].publicKey], kinds: [1])).count == 60)
+  }
+
+  /// A stranger has no route yet: the account's own read relay is asked, its kind 10002 comes back with the page, and
+  /// the write relay it names is asked once more on a session of its own that closes when the page ended.
+  @Test func aStrangersPageFollowsTheRelayListItBringsOnASessionThatClosesAfter() async throws {
+    let stranger = Self.stranger
+    let list = stranger.sign(
+      createdAt: Fix.now - 4000, kind: 10_002, tags: [["r", Self.relayD.string, "write"]], content: "")
+    let early = (0..<3).map { stranger.sign(createdAt: Fix.now - 100 - Int64($0), kind: 1, content: "early \($0)") }
+    let later = (0..<4).map { stranger.sign(createdAt: Fix.now - 200 - Int64($0), kind: 1, content: "later \($0)") }
+    let bed = try SyncWorld.make()
+    bed.network.add(Fix.relay(Fix.own, [list] + early))
+    bed.network.add(Fix.relay(Self.relayD, later))
+    await bed.discoverAndStart()
+    #expect(await bed.sync.sessions[Self.relayD] == nil)
+    let result = try #require(await page(bed, of: stranger))
+    #expect(result.asked == [Fix.own, Self.relayD])
+    #expect(result.answered == [Fix.own, Self.relayD])
+    #expect(result.posts == 7)
+    let stored = try bed.store.events(matching: Filter(authors: [stranger.publicKey], kinds: [1]))
+    #expect(Set(stored.map(\.id)) == Set((early + later).map(\.id)))
+    #expect(await bed.sync.sessions[Self.relayD] == nil, "the page's own session stayed open")
+    #expect(await bed.sync.sessions[Fix.own] == .own, "the plan's session was closed")
+    #expect(await bed.sync.authorSessionUsers.isEmpty)
+  }
+
+  @Test func aPageNoRelayAnswersEndsAtItsDeadline() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 3, neverAnswer: true)
+    await bed.discoverAndStart()
+    let page = Task { await bed.sync.fetchAuthorPage(Fix.authors[0].publicKey, until: nil) }
+    // The deadline counts from when the page waits on its relays, after its submits.
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.settle()
+    await bed.advance(by: .seconds(9))
+    #expect(await bed.sync.authorPages.fetches.count == 1, "the page ended before its deadline")
+    await bed.advance(by: .seconds(1))
+    // Without the deadline the page would wait for good: fail on that instead of waiting with it.
+    guard await spin(until: { await bed.sync.authorPages.fetches.isEmpty }) else {
+      Issue.record("the page did not end at its deadline")
+      return
+    }
+    let result = await page.value
+    #expect(result.asked == [Fix.relayA, Fix.relayB])
+    #expect(result.failure == .noAnswer)
+  }
+
+  @Test func aPageEndsWhenTheSyncStops() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 3, neverAnswer: true)
+    await bed.discoverAndStart()
+    let page = Task { await bed.sync.fetchAuthorPage(Fix.authors[0].publicKey, until: nil) }
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    await bed.sync.stop()
+    #expect(await page.value.lowerBound == nil)
+    #expect(await bed.sync.fetchAuthorPage(Fix.authors[0].publicKey, until: nil).failure == .noRelay)
+  }
+
+  @Test func withoutARelayToAskAPageFailsAtOnce() async throws {
+    let bed = try SyncWorld.make()
+    #expect(await bed.sync.fetchAuthorPage(Self.stranger.publicKey, until: nil).failure == .noRelay)
+    #expect(await bed.sync.authorPages.fetches.isEmpty)
+  }
+
+  @Test func inMobileDataModeAPageAsksFewerPostsOnFewerRelays() async throws {
+    var settings = Fix.settings
+    settings.mobileData = true
+    let bed = try SyncWorld.make(notes: [0: Fix.notes(Fix.authors[0], count: 30)], settings: settings)
+    await bed.discoverAndStart()
+    let page = Task { await bed.sync.fetchAuthorPage(Fix.authors[0].publicKey, until: nil) }
+    guard await spin(until: { await !bed.sync.authorWaiters.isEmpty }) else { return }
+    let fetch = await bed.sync.authorPages.fetches.values.first
+    #expect(fetch?.limit == AuthorPages.mobileDataPageLimit)
+    #expect(fetch?.asked == [Fix.relayA])
+    guard
+      await spin(until: {
+        await bed.settle()
+        return await bed.sync.authorWaiters.isEmpty
+      })
+    else { return }
+    #expect(await page.value.lowerBound != nil)
+  }
+}
+
+private actor PageEnd {
+  private(set) var value = false
+  func set() { value = true }
+}

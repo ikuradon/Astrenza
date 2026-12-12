@@ -44,6 +44,7 @@ public actor Sync {
     case sync(SyncTimer)
     case discovery
     case profileLookup(Int)
+    case authorPage(Int)
   }
 
   public let account: PublicKey
@@ -93,6 +94,12 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  /// A profile's pages of an author's posts (`fetchAuthorPage`), the calls waiting for a round to end, the relays each
+  /// page holds a session on, and how many pages hold each relay's session.
+  var authorPages = AuthorPages()
+  var authorWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  var authorPageRelays: [Int: [RelayURL]] = [:]
+  var authorSessionUsers: [RelayURL: Int] = [:]
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
@@ -192,6 +199,7 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
+    wakeAuthorWaiters()
     for relay in open { await pool.closeSession(key(relay)) }
     wakeRefreshWaiters()
   }

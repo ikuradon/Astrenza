@@ -51,7 +51,8 @@ extension Sync {
     state.discovery.account = AccountSummary(result)
     nip05Queue = []
     let planned = Set(machine?.plan.relays ?? [])
-    for (relay, role) in sessions.sorted(by: { $0.key < $1.key }) where role == .discovery && !planned.contains(relay) {
+    for (relay, role) in sessions.sorted(by: { $0.key < $1.key })
+    where role == .discovery && !planned.contains(relay) && !authorPageUses(relay) {
       await closeSession(relay)
     }
   }

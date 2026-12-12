@@ -1,0 +1,126 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import StoreCore
+import SyncCore
+
+// A profile's pages of one author's posts (decision 0002, "Profiles"): `AuthorPages` decides the relays and judges the
+// answers; the shell opens the sessions, submits the requests and returns when the page ended. What the relays send
+// goes through the pool's verification into the store, and from there to the lists like every stored event. Nothing
+// is written to coverage.
+extension Sync {
+  /// Fetches a page of `author`'s posts older than `until` (inclusive; the newest page with its lists when `nil`) and
+  /// returns how it ended once every request ended or the deadline passed. Returns at once after `stop()`.
+  public func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result {
+    guard !stopped else { return AuthorPages.Result() }
+    let mobileData = state.mobileData
+    let limit = mobileData ? AuthorPages.mobileDataRelayLimit : AuthorPages.relayLimit
+    let listsBefore = storedLists(of: author)
+    let relays = AuthorPages.relays(
+      for: author, lists: listsBefore,
+      fallbacks: [machine?.plan.relaysByAuthor[author] ?? [], discoveryResult?.ownReadRelays ?? []],
+      open: Set(sessions.keys), limit: limit)
+    // Only relays whose session opened are asked: one the socket cap refuses ends nothing and claims nothing.
+    let opened = await openAuthorSessions(relays)
+    let (fetch, requests) = authorPages.start(
+      author: author, until: until, limit: mobileData ? AuthorPages.mobileDataPageLimit : AuthorPages.pageLimit,
+      relays: opened)
+    authorPageRelays[fetch] = opened
+    await runAuthorRound(fetch, requests)
+    if until == nil, !stopped, let page = authorPages.fetches[fetch] {
+      // The newest page brought the author's kind 10002: its write relays not asked yet are asked once more.
+      let writeBefore = AuthorPages.writeRelays(of: author, lists: listsBefore)
+      let writeAfter = AuthorPages.writeRelays(of: author, lists: storedLists(of: author))
+      if writeAfter != writeBefore {
+        let new = writeAfter.filter { !page.asked.contains($0) }.prefix(limit)
+        let opened = await openAuthorSessions(Array(new))
+        authorPageRelays[fetch, default: []] += opened
+        await runAuthorRound(fetch, authorPages.followUp(fetch, relays: opened))
+      }
+    }
+    let result = authorPages.end(fetch) ?? AuthorPages.Result()
+    await releaseAuthorSessions(authorPageRelays.removeValue(forKey: fetch) ?? [])
+    return result
+  }
+
+  /// Opens a session for each relay that has none, with the discovery role (the socket cap, not the relay budget),
+  /// and holds every opened one for the page: the relays whose session is open, in order.
+  private func openAuthorSessions(_ relays: [RelayURL]) async -> [RelayURL] {
+    var opened: [RelayURL] = []
+    for relay in relays where !stopped {
+      guard await ensureSession(relay, role: sessions[relay] ?? .discovery) else { continue }
+      authorSessionUsers[relay, default: 0] += 1
+      opened.append(relay)
+    }
+    return opened
+  }
+
+  /// Submits a round's requests and waits until it ended.
+  private func runAuthorRound(_ fetch: Int, _ requests: [(relay: RelayURL, spec: RequestSpec)]) async {
+    for (relay, spec) in requests {
+      // A session that went away meanwhile (a replan, `stop()`) takes no request: it ends without an answer.
+      var submitted = false
+      if !stopped, sessions[relay] != nil { submitted = await pool.submit(spec, to: key(relay)) }
+      if !submitted { _ = authorPages.finished(spec.id, answered: false) }
+    }
+    if authorPages.isRunning(fetch), !stopped {
+      timers.schedule(.authorPage(fetch), at: now + AuthorPages.deadline)
+      await withCheckedContinuation { authorWaiters[fetch] = $0 }
+    }
+  }
+
+  /// A page's sessions it no longer uses close unless something else keeps them: the home plan reads the relay, its
+  /// role is no longer discovery's, discovery runs (it closes its own when it finishes) or another page uses it.
+  private func releaseAuthorSessions(_ relays: [RelayURL]) async {
+    for relay in relays {
+      let users = (authorSessionUsers[relay] ?? 1) - 1
+      authorSessionUsers[relay] = users > 0 ? users : nil
+      guard users <= 0, !stopped, sessions[relay] == .discovery, !discoveryRuns,
+        !(machine?.plan.relays.contains(relay) ?? false)
+      else { continue }
+      await closeSession(relay)
+    }
+  }
+
+  private var discoveryRuns: Bool {
+    guard let phase = discovery?.phase else { return false }
+    return phase != .idle && phase != .done
+  }
+
+  /// Events of a page's request: counted for its claim unless the store failed to write them.
+  func authorPageReceived(_ id: RequestID, _ events: [Event]) {
+    authorPages.received(id, events.filter { !unstored.contains($0.id) })
+  }
+
+  /// A page's request ended, however it ended.
+  func authorRequestFinished(_ id: RequestID, answered: Bool) {
+    guard let fetch = authorPages.finished(id, answered: answered) else { return }
+    timers.cancel(.authorPage(fetch))
+    authorWaiters.removeValue(forKey: fetch)?.resume()
+  }
+
+  /// A page's round reached its deadline: its requests still running are cancelled, and the round ends.
+  func authorPageExpired(_ fetch: Int) async {
+    let waiter = authorWaiters.removeValue(forKey: fetch)
+    for (relay, id) in authorPages.expire(fetch) { await pool.cancel(id, on: key(relay)) }
+    waiter?.resume()
+  }
+
+  func wakeAuthorWaiters() {
+    let waiters = authorWaiters
+    authorWaiters = [:]
+    for fetch in authorPages.fetches.keys { timers.cancel(.authorPage(fetch)) }
+    authorPages = AuthorPages()
+    authorSessionUsers = [:]
+    for fetch in waiters.keys.sorted() { waiters[fetch]?.resume() }
+  }
+
+  /// Whether a page holds the relay's session (discovery leaves it open when it finishes).
+  func authorPageUses(_ relay: RelayURL) -> Bool { authorSessionUsers[relay] != nil }
+
+  private func storedLists(of author: PublicKey) -> [Event] {
+    (try? store.events(
+      matching: Filter(authors: [author], kinds: [RelayLists.contactListKind, RelayLists.relayListKind])))
+      ?? []
+  }
+}
