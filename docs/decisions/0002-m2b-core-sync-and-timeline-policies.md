@@ -676,11 +676,11 @@ the row reserved; a resolve changes content, never a height.
 - **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media
   and link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box:
-  a button inside the avatar's circle loads the avatar and the name's emoji, a tap on a post's text loads its emoji,
-  and the media box's load button loads its pictures, each an overlay that changes no size (the media button may show
-  for a moment on a row whose picture is on disk, until the cache read ends). A link card's page is read only from the
-  network, so it waits for a tap on the card's button, which loads its picture too once the page names one. A video or
-  a URL the public loader refuses gets no button. The picture jobs still start in mobile data mode, so the cache can
+  a button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (since M2b-7b; the
+  text had a button of its own before, see "Profiles"), and the media box's load button loads its pictures, each an
+  overlay that changes no size (the media button may show for a moment on a row whose picture is on disk, until the
+  cache read ends). A link card's page is read only from the network, so it waits for a tap on the card's button,
+  which loads its picture too once the page names one. A video or a URL the public loader refuses gets no button. The picture jobs still start in mobile data mode, so the cache can
   serve them: a job that may not download (`ResolveScheduler.mayDownload`) reads memory and the disk only
   (`ImageCache.loadOutcome(_:_:mayDownload:)`). A miss ends in the job's own task, so thousands of misses never nest
   one start inside another, and the scheduler judges it when it arrives (`ResolveScheduler.Input.cacheMiss`), not by
@@ -707,6 +707,90 @@ the row reserved; a resolve changes content, never a height.
   draw no custom emoji. Those two would need new trace content (or resolvers) in the replay, which changes what every
   seed's trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
   hand on a device, with smoothness.
+
+### Profiles (M2b-7b)
+
+M2b-7b adds the profile screen (UX decision "Profile"), the Profile tab and the taps that open a profile from a row.
+Threads follow in M2b-7c; until then nothing in a row opens a thread.
+
+- **One list per tab.** A profile shows two lists, "Posts" (the author's notes that are not NIP-10 replies, and their
+  reposts) and "With replies" (every note and repost), each a `HomeTimelineSource` over that author alone
+  (`HomeMaterializer(authors:includesReplies:)`) in the collection container, so every timeline rule holds unchanged
+  (layout policy, R6, R11, the hold, removed anchor, gap load). The first row of each list is the header, the last
+  the end row (the row that closes the window, `gap-end`). Switching tabs shows the other tab's list, built with the
+  header at the offset from the ruler it has in the list left (a restore that holds nothing), so the header and the
+  tab the user tapped do not move; the list left stops its display-frame applies until it shows again. Each tab
+  starts at its newest post; the profile list's position is not saved and does not survive a relaunch (it would need
+  a position per author in the store).
+- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the banner box at 3:1
+  of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar
+  circle; the 28 pt name line with the NIP-05 badge slot; an 18 pt line for the address; the bio box, four lines of
+  its font whatever the bio holds (the text is drawn over a box of four empty lines and clipped to it, so neither the
+  kind 0 arriving nor custom emoji in the bio can change its height); one 22 pt line with "more" (shown only when the
+  bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the badge verdict, the follow
+  count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves of the header row.
+  What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less", which the user
+  starts.
+- **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
+  in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
+  declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;
+  otherwise the post being read stays and the header grows above it. A tap ends a momentum, so the change never
+  applies while the list decelerates; one that arrives during a momentum waits for its end like any held resize. Both
+  tabs' headers take the state. No anchoring or hold rule of the container changes.
+- **New posts are late inserts.** A post newer than every shown post lands between the header and the first post,
+  a boundary between two shown rows, so it is an R11 late insert: it waits while that boundary is on screen and
+  applies at once, compensated, when it is not; the pill shows it as waiting, and its tap or a pull to refresh shows
+  it. Home's top insert rule ("applies at once above the anchor, even at the very top") would move the posts below the
+  header on screen. A profile list counts no "N new" and has no unread badge.
+- **End row and older pages.** The end row has a fixed height: "Load older posts", loading, a failed load's short
+  reason, "No older posts found" (tappable again), or, once the window holds 500 posts, "Showing the newest 500 posts"
+  without an action. A tap loads the next older page; its posts land above the end row where their order puts them,
+  and the batch names the end row as the gap row it fills, so when the end row is the anchor the post above it stays.
+  An older page below the last post moves no shown post and is not held (as Home's append).
+- **Fetching an author's posts (`AuthorPages` in SyncCore, `Sync.fetchAuthorPage`).** Read-only, through the pool's
+  verification and the store writer like every event; no schema change, nothing written to coverage (coverage stays
+  the home sync's). A page is one request per relay: `{authors: [A], kinds: [1, 5, 6], until, limit}` (deletions
+  ride along as in Home's notes class) and, on the first page only, `{authors: [A], kinds: [0, 3, 10002], limit: 3}`
+  (the header's profile and follow count, and the author's relay list).
+  - *Relays.* The write relays of the author's stored kind 10002, else of the stored kind 3 relay map (route steps 1
+    and 2), else the relays the home plan reads the author from (a followed author), else the account's own read
+    relays; never an index relay. At most 3 (2 in mobile data mode), relays with an open session first, then in the
+    list's order. When the first page stores a kind 10002 that names write relays not asked yet, the page is asked
+    once more on them (one follow-up round per page, within the same limits).
+  - *Sessions.* A relay with a session already (the home plan's, discovery's) is asked on it. Any other relay gets a
+    session with the discovery role, which counts toward the socket cap and not the relay budget (as discovery); it
+    closes when no running page fetch uses it, unless the plan reads the relay or discovery runs. A relay whose
+    session the socket cap refuses is not asked. Requests share a relay's subscription slots with the home sync like
+    any request (one-slot relays included: the deadline below ends a page waiting behind the live stream).
+  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), a 10 s deadline per round (requests still
+    running are cancelled), the pool's EOSE idle timeout per request. A page ends when every request ended (EOSE,
+    CLOSED, a timeout, a refusal, no session) or at the deadline, and at once when the sync stops.
+  - *What a page claims.* How far down the list may show: among the relays that filled the page, the newest of the
+    oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's older post, the
+    paging rule); when no relay filled it, no bound, and the list shows what the store holds below. Older stored
+    posts show only once a page reached them, so the list shows no hole that the store's other posts would hide. A
+    page that brought no post older than the list's oldest from any relay that answered shows "No older posts found";
+    one that no relay answered shows its reason.
+  - *When.* The first page when the profile opens (the list shows the header and the end row's loading state until
+    it ended, then the stored posts down to its bound, read off the main actor), later pages only on the end row's tap.
+    Nothing is streamed: posts the home sync or another fetch stores later reach the list as late inserts.
+- **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
+  names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
+  visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
+  mode (R7) shows them from the cache only, and the header avatar's load button loads both pictures.
+- **Taps on a row.** The avatar and the name (with its badge) are buttons that push the author's profile on the tab's
+  `NavigationStack` (a typed route by public key). In mobile data mode, while the avatar's circle shows its load icon,
+  a tap on the circle loads instead: the avatar, the name's emoji and the post text's emoji, all three, then the
+  circle opens the profile like the name; the name always opens it. The post text has no button any more (it stays
+  free for the link, mention and thread taps of later steps). A corner badge button on the circle was rejected: it
+  would be smaller than the touch target guideline. A load goes to the resolvers of the list it was tapped in, not to
+  one handler for the app, so a profile pushed over Home loads into its own list. Reserved sizes are unchanged.
+- **Profile tab.** The account's own profile, between Home and Settings in the fixed order. Its model lives with the
+  tabs (`AccountTabsModel`), so switching tabs keeps its list and position; leaving it stops its display-frame applies,
+  as leaving Home does. A sync restarted with new settings builds it again.
+- **Home under a pushed profile.** Home's list stays in the navigation stack: leaving it for a profile pauses its
+  applies and saves its reading position (as switching tabs does), and coming back shows the same list at the same
+  place.
 
 ### Assumptions made for M2b
 
