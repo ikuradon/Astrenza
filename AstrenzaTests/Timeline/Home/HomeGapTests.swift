@@ -51,6 +51,26 @@ struct HomeGapTests {
     #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
   }
 
+  /// A gap after a week away (as far back as the sync reports one): one row at the oldest end of its range, below
+  /// every stored post of the range and above the older ones, like any other gap.
+  @Test func aWeekLongGapIsOneRowAtTheOldestEndOfItsRange() {
+    let newest: Int64 = 1_700_000_000
+    let week = (newest - 7 * 86_400)...(newest - 3_600)
+    let page =
+      (0..<30).map { Fix.event(alice, newest - 600 * Int64($0)) }
+      + (0..<10).map { Fix.event(alice, week.lowerBound - 1 - 60 * Int64($0)) }
+    let source = HomeTimelineSource(authors: [alice, bob])
+    let recorder = GapRecorder()
+    source.addApplyObserver { recorder.batches.append($0) }
+    source.showGaps([week])
+    source.start(page, cut: false)
+    recorder.tick(source)
+    let id = HomeGap.rowID(lowerBound: week.lowerBound)
+    #expect(source.index(of: id) == 30)
+    #expect(source.rowIDs.count == 41)
+    #expect(gapState(source, id) == HomeGap(range: week, load: .idle))
+  }
+
   @Test func aGapReportedLaterWaitsOnScreenLikeALateInsert() {
     let hold = FakeHold()
     let (source, recorder) = start(gaps: [], hold: hold)

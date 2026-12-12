@@ -104,7 +104,9 @@ struct SyncMachineReviewRangeTests {
 
   enum GapStop: Sendable { case interrupted, timedOut, background }
 
-  @Test func aPieceThatNeverAnsweredClaimsNothing() throws {
+  /// Only piece 0 answers: its authors record the top it fetched, and the authors of the pieces that never answered
+  /// claim nothing.
+  @Test func aPieceThatNeverAnsweredClaimsNothingForItsAuthors() throws {
     var driver = SyncDriver()
     driver.autoAnswer = false
     let authors = [0, 1, 2, 3]
@@ -121,8 +123,15 @@ struct SyncMachineReviewRangeTests {
       driver.answer(id)
     }
     #expect(driver.machine.ranges.isEmpty)
-    #expect(driver.recorded.isEmpty, "\(driver.recorded)")
+    let answered = Set(range.pager.pieces[0].filter.authors ?? [])
+    #expect(!answered.isEmpty)
+    #expect(!driver.recorded.isEmpty)
+    #expect(Set(driver.recorded.flatMap { $0.shape.authors ?? [] }) == answered, "\(driver.recorded)")
     #expect(Self.gapReports(driver) == [(Fix.now - 3600)...Fix.now])
+    let gaps = driver.machine.gaps(in: (Fix.now - 3600)...Fix.now)
+    for author in authors.map({ Fix.authors[$0].publicKey }) where !answered.contains(author) {
+      #expect(gaps.missing[author] == [(Fix.now - 3600)...Fix.now])
+    }
   }
 
   // MARK: - F10

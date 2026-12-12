@@ -16,6 +16,8 @@ struct SyncDriver {
   var relayEvents: [RelayURL: [Event]] = [:]
   /// Events the "store" fails to write.
   var unstored: Set<EventID> = []
+  /// Events the answers delivered and the "store" wrote.
+  var stored: Set<EventID> = []
   var autoAnswer = true
   /// Fetches submitted and not answered (when `autoAnswer` is off) or not yet cancelled.
   var pending: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
@@ -64,6 +66,7 @@ struct SyncDriver {
       events += matching.prefix(filter.limit ?? .max)
     }
     let failed = events.map(\.id).filter(unstored.contains)
+    stored.formUnion(events.map(\.id).filter { !unstored.contains($0) })
     var produced = machine.handle(.events(relay, id, events, unstored: failed), now: now, unixTime: unix)
     commands += produced
     let outcome = RequestOutcome(ends: ends ?? spec.filters.map { _ in .eose(hints: nil) })
