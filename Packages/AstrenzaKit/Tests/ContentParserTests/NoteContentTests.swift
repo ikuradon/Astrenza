@@ -360,6 +360,12 @@ struct HashtagTests {
     #expect(parts(fill(template)) == expected.map(fill))
   }
 
+  /// A private key written as a hashtag never becomes a part or a `t` tag.
+  @Test(arguments: ["#\(exampleNsec)", "#\(exampleNsec.uppercased())", "＃Nsec1abc", "#nsec1"])
+  func aHashtagThatStartsLikeAPrivateKeyIsText(_ text: String) {
+    #expect(parts("see " + text) == ["text:see " + text])
+  }
+
   @Test func theTagValueIsLowercased() {
     #expect(Hashtag(name: "NoStr").tagValue == "nostr")
   }

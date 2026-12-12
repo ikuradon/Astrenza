@@ -24,7 +24,8 @@ public enum DraftTags {
   }
 
   public enum Refusal: Hashable, Sendable {
-    /// The draft holds what looks like a private key (`nsec1` and 58 bech32 characters, with or without `nostr:`).
+    /// The draft, or a tag it would be posted with (an upload's metadata, a drawn emoji), holds what looks like a
+    /// private key (`nsec1` and 58 bech32 characters, with or without `nostr:`).
     case containsPrivateKey
   }
 
@@ -38,21 +39,24 @@ public enum DraftTags {
       limits: limits)
   }
 
-  /// The draft's tags, or a refusal when it holds a private key.
+  /// The draft's tags, or a refusal when the draft or one of its tags holds a private key.
   public static func tags(
     for draft: String, emoji: [String: String], media: [MediaAttachment], references: ReferenceTags,
     limits: ContentLimits = .standard
   ) -> Outcome {
     if containsPrivateKey(draft) { return .refused(.containsPrivateKey) }
-    return .tags(tags(for: content(of: draft, emoji: emoji, media: media, limits: limits), references: references))
+    let tags = tags(for: content(of: draft, emoji: emoji, media: media, limits: limits), references: references)
+    if tags.contains(where: { $0.fields.contains(where: containsPrivateKey) }) { return .refused(.containsPrivateKey) }
+    return .tags(tags)
   }
 
   /// The tags of a parsed draft, each once, in this order: when `references` asks for them, `p` for every `npub` and
   /// `nprofile` (with its first relay hint) and `q` for every `note`, `nevent` and `naddr` (NIP-18: relay hint, and the
   /// author of an nevent that names one); `t` for every hashtag (lowercased, NIP-24), `emoji` for every drawn shortcode (NIP-30),
   /// `imeta` for every media URL with uploaded metadata (NIP-92). Within a kind, in the order of the text; the first
-  /// part of a key decides its tag.
-  public static func tags(for content: NoteContent, references: ReferenceTags) -> [Tag] {
+  /// part of a key decides its tag. Internal: callers go through `tags(for:emoji:media:references:limits:)`, which
+  /// refuses a private key.
+  static func tags(for content: NoteContent, references: ReferenceTags) -> [Tag] {
     var lists = Array(repeating: TagList(), count: Group.allCases.count)
     for part in content.parts {
       guard let entry = entry(for: part.kind) else { continue }

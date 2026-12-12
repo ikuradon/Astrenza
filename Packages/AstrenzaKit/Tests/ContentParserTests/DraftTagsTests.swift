@@ -105,6 +105,26 @@ struct DraftTagsTests {
       DraftTags.tags(for: text, emoji: [:], media: [], references: both) == .refused(.containsPrivateKey))
   }
 
+  /// The upload's metadata and the drawn emoji are posted with the draft, so a key in them is refused too; what the
+  /// draft does not use is not posted.
+  @Test func aPrivateKeyInAPostedUploadOrEmojiIsRefused() throws {
+    let url = "https://media.example.com/a.jpg"
+    let fields = [
+      "alt my key \(exampleNsec)", "summary \(exampleNsec)", "\(exampleNsec) value",
+      "fallback \(url)?k=\(exampleNsec)",
+    ]
+    for field in fields {
+      let upload = try #require(MediaAttachment(tag: ["imeta", "url \(url)", field]))
+      let outcome = DraftTags.tags(for: "look \(url)", emoji: [:], media: [upload], references: both)
+      #expect(outcome == .refused(.containsPrivateKey), "\(field)")
+      #expect(DraftTags.tags(for: "look", emoji: [:], media: [upload], references: both) == .tags([]))
+    }
+    let keyed = ["blob": "https://emoji.example.com/\(exampleNsec).png"]
+    #expect(
+      DraftTags.tags(for: "hi :blob:", emoji: keyed, media: [], references: both) == .refused(.containsPrivateKey))
+    #expect(DraftTags.tags(for: "hi", emoji: keyed, media: [], references: both) == .tags([]))
+  }
+
   @Test func somethingShorterThanAKeyIsNoRefusal() {
     #expect(!DraftTags.containsPrivateKey(String(exampleNsec.dropLast(5))))
     #expect(!DraftTags.containsPrivateKey("nsec1 is the private key prefix"))

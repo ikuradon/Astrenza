@@ -744,11 +744,11 @@ never disagree (owner decision 2026-12-12).
   - Body: ASCII URL characters only (RFC 3986 unreserved and reserved, and `%`). The URL ends at the first other
     character: a space of any kind (a full-width space and a tab included), a line break (`\r\n` included), a quote,
     `<`, `>`, and any character that is not ASCII, so Japanese text written right after a URL is not part of it.
-  - An address written with characters a URL cannot hold stays text, so no link card points at a cut address the
-    author did not write: a run that ends right after a `/` at a letter, mark or digit that is not ASCII
-    (`https://example.com/写真.jpg`, `https://example.com/wiki/日本`), or at `|`, `\`, `^`, a backtick, `{` or `}`.
-    Without an `imeta` entry such a picture gets no box; most clients write these paths percent-encoded, and the media
-    they upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far more
+  - An address written with characters a URL cannot hold stays text, so no link card points at a cut address the author
+    did not write: a run that ends right after a `/` at a letter, mark or digit that is not ASCII
+    (`https://example.com/写真.jpg`, `https://example.com/wiki/日本`), or at `|`, `\`, `^`, a backtick, `{` or `}`. Without
+    an `imeta` entry such a picture gets no box; most clients write these paths percent-encoded, and the media they
+    upload is listed in `imeta` (below). Elsewhere the cut stays, since Japanese text right after a link is far more
     common: `https://example.com/page見て` links the page. A path cut elsewhere by raw Unicode
     (`https://example.com/search?q=日本`) links its ASCII start.
   - After the scheme, the authority must start with an ASCII letter, a digit or `[`; `https://` alone is no URL.
@@ -791,8 +791,9 @@ never disagree (owner decision 2026-12-12).
   punctuation ends it. So does the start of a token a letter run would otherwise swallow: a `nostr:` URI (one or more
   schemes and `npub1`, `nprofile1`, `note1`, `nevent1` or `naddr1`, any case; `#日本nostr:note1...` is the tag `日本`
   and a reference, while `#Nostr: text` keeps the tag `Nostr`), and a web URL after a character that is not ASCII
-  (`#写真https://...` is the tag `写真` and the URL; `#photohttps://...` stays one tag, as `xhttps://` is no URL). The
-  `t` tag value is the name lowercased (NIP-24).
+  (`#写真https://...` is the tag `写真` and the URL; `#photohttps://...` stays one tag, as `xhttps://` is no URL). A
+  name that starts with `nsec1` (any case) stays text, so a private key never becomes a part or a `t` tag. The `t` tag
+  value is the name lowercased (NIP-24).
 - **Custom emoji (NIP-30).** `:shortcode:` (ASCII letters, digits, `-` and `_`) whose shortcode the event's `emoji`
   tags name, the first 50 drawn of the first 20 different shortcodes, as before (see "Resolvers"). An unknown shortcode
   leaves its first colon as text and the next colon may open one, so `:a::b:` is two emoji and `:unknown:blob:` draws
@@ -826,9 +827,12 @@ never disagree (owner decision 2026-12-12).
   the composer adds `p` and `q` tags is a later owner decision (a `p` tag notifies the person; a reference shows without
   one): the function takes the choice for each with no default, so no caller gets one by accident. An upload whose URL
   the draft no longer holds is neither posted nor shown in the draft's preview. A draft that holds `nsec1` and 58 bech32
-  characters (any case, with or without `nostr:`) gives a refusal instead of tags; it is checked on the characters only,
-  never decoded. No signing or posting: the app stays read-only. Tests show the tags and the draft's parts agree one for
-  one, and an event posted with them, or without the reference tags, parses into the same parts as the draft.
+  characters (any case, with or without `nostr:`) gives a refusal instead of tags, and so does a draft one of whose tags
+  would hold one (an upload's metadata such as `alt`, a drawn emoji's URL; an upload or emoji the draft does not use is
+  not posted); it is checked on the characters only, never decoded. Only that function builds a draft's tags: the one
+  that turns a parse into tags without the check is internal. No signing or posting: the app stays read-only. Tests show
+  the tags and the draft's parts agree one for one, and an event posted with them, or without the reference tags, parses
+  into the same parts as the draft.
 - **Rows that change.** Every other note keeps its row exactly: a differential test compares the rules before the
   parser with it over a corpus of tricky notes and over every note of the seeded home worlds (seeds 1-20), and fails on
   any difference that is not one of these (each listed with its before and after in `HomeTextDifferentialTests`):

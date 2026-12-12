@@ -221,6 +221,8 @@ struct ContentScanner {
       cursor = text.index(after: cursor)
     }
     guard cursor > start, hasLetter else { return nil }
+    // A private key is never a part or a tag.
+    if Self.isPrivateKeyPrefix(text[start..<cursor]) { return .skip(to: cursor) }
     if cursor == end && !isWholeText { return .skip(to: cursor) }
     guard text.utf8.distance(from: index, to: cursor) <= limits.hashtagBytes else { return .skip(to: cursor) }
     return .token(index..<cursor, .hashtag(Hashtag(name: String(text[start..<cursor]))))
