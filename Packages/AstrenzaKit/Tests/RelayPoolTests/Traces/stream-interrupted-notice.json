@@ -1,0 +1,30 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "stream-interrupted-notice",
+  "summary": "A NOTICE naming one chunk of a served two-chunk stream closes that chunk: the stream is reported interrupted with the NOTICE's text, the chunk ends refused, and the other chunk still delivers.",
+  "relay": "wss://chatty-split-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic chatty split relay", "limitation": {"max_filters": 1, "max_subscriptions": 10}},
+  "events": {
+    "n1": {"label": "trace-author-a", "created_at": 1700000700, "kind": 1, "content": "synthetic note after the notice"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [
+      {"authors": ["$pubkey:trace-author-a"], "kinds": [1]},
+      {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]}},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author-a"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-s2", {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"relay": ["EOSE", "rc-s2"]},
+    {"expect_output": "stream_served home"},
+    {"relay": ["NOTICE", "ERROR: bad req: rc-s2: unrecognised filter item"]},
+    {"expect_output": "stream_interrupted home (ERROR: bad req: rc-s2: unrecognised filter item)"},
+    {"expect_client": ["CLOSE", "rc-s2"]},
+    {"relay": ["EVENT", "rc-s1", "$n1"]},
+    {"expect_output": "events home [\"n1\"]"},
+    {"expect_never": "finished home*"},
+    {"expect_quiet": true}
+  ]
+}

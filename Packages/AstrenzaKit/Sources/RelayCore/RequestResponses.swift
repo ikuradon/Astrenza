@@ -57,10 +57,17 @@ extension RequestMachine {
     shapesServed(subscription, &commands)
     if subscription.mode == .stream {
       commands.append(.caughtUp(subscription.request, .eose(hints: hints)))
+      if isServed(subscription.request) { commands.append(.streamServed(subscription.request)) }
     } else {
       commands.append(.send(.close(subscriptionID: id)))
       end(id, .eose(hints: hints), &commands)
     }
+  }
+
+  /// Every chunk of the stream is open and answered with EOSE since it was last sent.
+  private func isServed(_ request: RequestID) -> Bool {
+    guard let chunks = requests[request]?.chunks, !chunks.isEmpty else { return false }
+    return chunks.allSatisfy { subscriptions[$0]?.phase == .active && subscriptions[$0]?.eoseReceived == true }
   }
 
   private mutating func receivedClosed(
@@ -73,6 +80,7 @@ extension RequestMachine {
     }
     guard let subscription = subscriptions[id], subscription.phase == .active else { return }
     let activeBefore = activeCount
+    if subscription.mode == .stream { commands.append(.streamInterrupted(subscription.request, reason)) }
     if !subscription.eoseReceived { commands.append(.cancel(.eoseIdle(subscriptionID: id))) }
     // The relay closed it: the slot is free from here on.
     subscriptions[id]?.phase = .queued(notBefore: nil)
@@ -141,6 +149,7 @@ extension RequestMachine {
     }
     if RefusalText.isTooManySubscriptions(text), let newest = waiting.first {
       let activeBefore = activeCount
+      if newest.mode == .stream { commands.append(.streamInterrupted(newest.request, RelayReason(text))) }
       closeIfActive(newest.id, &commands)
       subscriptions[newest.id]?.phase = .queued(notBefore: nil)
       concurrencyRefused(newest.id, activeBefore: activeBefore, endAs: .refused(text), now: now, &commands)
@@ -157,6 +166,7 @@ extension RequestMachine {
       if let target = preferred ?? candidates.first { named = [target] }
     }
     for subscription in named {
+      if subscription.mode == .stream { commands.append(.streamInterrupted(subscription.request, RelayReason(text))) }
       closeIfActive(subscription.id, &commands)
       commands.append(.diagnostic(.requestRefusedByNotice(subscription.request, text)))
       end(subscription.id, .refused(text), &commands)

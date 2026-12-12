@@ -128,6 +128,13 @@ public enum RequestCommand: Hashable, Sendable {
   case event(RequestID, Event)
   /// A stream reached EOSE (`.eose`) or its idle timeout (`.timedOut`, partial); it stays open.
   case caughtUp(RequestID, ChunkEnd)
+  /// Every chunk of a stream has its subscription open and answered with EOSE since it was last sent: from here on the
+  /// relay sends each new matching event it accepts. Reported again after a chunk was sent again and answered.
+  case streamServed(RequestID)
+  /// A chunk of a stream stopped being served: the relay closed it (`CLOSED`, with its reason, whether the chunk is sent
+  /// again later or ends), a NOTICE closed it (the NOTICE's text), or the connection went away (nil). What the relay
+  /// accepted until it is sent again and answered never reaches this stream.
+  case streamInterrupted(RequestID, RelayReason?)
   /// A request ended for good: a fetch or count after all its chunks, a stream when closed, refused or cancelled.
   case finished(RequestID, RequestOutcome)
   case published(EventID, accepted: Bool, reason: RelayReason)
