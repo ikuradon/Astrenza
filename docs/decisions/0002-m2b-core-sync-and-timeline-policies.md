@@ -733,7 +733,10 @@ Threads follow in M2b-7c; until then nothing in a row opens a thread.
   bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the badge verdict, the follow
   count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves of the header row.
   What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less", which the user
-  starts.
+  starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at every draw
+  (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars (scalars, not
+  characters: one character can hold any number of combining marks), like the other caps on what an event or a page
+  brings ("Resolvers": 50 and 20 emoji, a 300-character title, 2,048-byte image URLs); "more" opens what is kept.
 - **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
   in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
   declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;

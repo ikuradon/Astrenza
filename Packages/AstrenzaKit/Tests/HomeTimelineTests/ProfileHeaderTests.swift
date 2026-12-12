@@ -38,6 +38,21 @@ struct ProfileHeaderTests {
     #expect(header.profile?.name == "alice")
   }
 
+  /// A bio is untrusted and unbounded: the header keeps its first `bioCap` Unicode scalars, so a single character of
+  /// thousands of combining marks is cut too.
+  @Test func theBioIsCutAtItsCap() {
+    let cap = ProfileHeader.bioCap
+    for (length, kept) in [(cap - 1, cap - 1), (cap, cap), (cap + 1, cap), (cap * 25, cap)] {
+      var header = ProfileHeader(author: alice.publicKey)
+      _ = header.ingest([profile(100, #"{"about":"\#(String(repeating: "a", count: length))"}"#)])
+      #expect(header.about.unicodeScalars.count == kept, "a bio of \(length)")
+    }
+    var marks = ProfileHeader(author: alice.publicKey)
+    _ = marks.ingest([profile(100, #"{"about":"e\#(String(repeating: "\u{301}", count: cap * 2))"}"#)])
+    #expect(marks.about.unicodeScalars.count == cap)
+    #expect(marks.about.count == 1)
+  }
+
   @Test func theBadgeFollowsTheCurrentAddress() throws {
     let address = try #require(NIP05Address("alice@names.example.com"))
     let other = try #require(NIP05Address("alice@other.example.com"))

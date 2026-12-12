@@ -9,8 +9,12 @@ public struct ProfileHeader: Hashable, Sendable {
   public let author: PublicKey
   /// The newest stored kind 0 that is a profile; `nil` until one is stored (the header shows the short key).
   public private(set) var profile: HomeProfile?
-  /// The bio as written (empty without one).
+  /// The bio as written, at most its first `bioCap` Unicode scalars (empty without one).
   public private(set) var about = ""
+  /// A kind 0's bio is untrusted and has no bound but a relay's message size, and the header lays it out at every
+  /// draw (to know whether "more" shows) and in full when open. Counted in Unicode scalars, not characters: one
+  /// character can hold any number of combining marks.
+  public static let bioCap = 4_000
   /// The kind 0's custom emoji that the bio draws, by shortcode (`HomeEmojiText.drawn`).
   public private(set) var aboutEmoji: [String: String] = [:]
   /// The follows of the newest stored kind 3; `nil` until one is stored.
@@ -49,7 +53,7 @@ public struct ProfileHeader: Hashable, Sendable {
         let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
         let profile = HomeProfile(metadata, emoji: emoji)
         self.profile = profile
-        about = metadata.about ?? ""
+        about = String(String.UnicodeScalarView((metadata.about ?? "").unicodeScalars.prefix(Self.bioCap)))
         aboutEmoji = HomeEmojiText.drawn(in: about, emoji: emoji)
         nip05 = verdict.flatMap { $0.address == profile.nip05 ? $0.value : nil }
       case 3:
