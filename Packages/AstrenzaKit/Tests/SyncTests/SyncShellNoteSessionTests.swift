@@ -156,6 +156,58 @@ struct SyncShellNoteSessionTests {
     #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
   }
 
+  /// A hint relay whose URL sorts after relay C's: sorted by URL alone, a query's session on relay C comes first.
+  static let lateHint = RelayURL("wss://relay-z.example.com")
+
+  /// The home plan holds three sockets of five, a query pages on silent relay C and a lookup waits on a silent relay
+  /// that sorts after C. The home sync needs a socket for another relay (with the discovery role, outside the relay
+  /// budget): it takes the lookup's, not the query's.
+  @Test func theHomeSyncTakesTheSocketOfALookupBeforeAQuerys() async throws {
+    let bed = try await QueryWorld.besideHome(socketCap: 5, silentC: true)
+    bed.network.add(Fix.relay(Self.lateHint, [Notes.target]) { $0.neverAnswer = true })
+    let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    await bed.settle()
+    try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
+    let call = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Self.lateHint.string])], in: bed)
+    guard await Self.asked(Self.lateHint, in: bed) else { return }
+    try #require(await bed.sync.sessions.count == 5, "the cap has room")
+    #expect(await bed.sync.ensureHomeSessionAsQueuedWork(Fix.bootA, role: .discovery))
+    #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the home sync took the query's socket")
+    let taken = await bed.sync.sessions[Self.lateHint] == nil
+    #expect(taken, "the lookup kept its socket")
+    guard taken else { return }
+    await bed.settle()
+    #expect(reader.end == nil, "the query ended")
+    // No time passes: a lookup that kept its socket would end only at its deadline.
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
+  /// Six sockets: the home plan holds three, a background discovery's fetches on the silent bootstrap relays two and a
+  /// lookup on the silent hint relay the last (it asks silent boot A too, on discovery's session). The home sync needs
+  /// a socket for another relay: it takes the lookup's, and the discovery goes on, not cut short.
+  @Test func theHomeSyncTakesTheSocketOfALookupBeforeABusyDiscoverys() async throws {
+    let bed = try await SyncShellSharedSessionTests.twoRelaysLaunched(silent: [Fix.bootA, Fix.bootB]) {
+      $0.socketCap = 6
+    }
+    bed.network.add(Fix.relay(Notes.hint, [Notes.target]) { $0.neverAnswer = true })
+    bed.network.add(Fix.relay(Fix.relayC))
+    try #require(
+      await Set(bed.sync.discoveryFetches.values) == [Fix.bootA, Fix.bootB], "a boot relay has no discovery fetch")
+    let call = Notes.call(in: bed)
+    guard await Self.asked(Notes.hint, in: bed) else { return }
+    try #require(await bed.sync.sessions.count == 6, "the cap has room")
+    #expect(await bed.sync.ensureHomeSessionAsQueuedWork(Fix.relayC, role: .discovery))
+    await bed.settle()
+    #expect(await Set(bed.sync.discoveryFetches.values) == [Fix.bootA, Fix.bootB], "a discovery fetch ended")
+    #expect(await !bed.sync.discoveryCutShort, "the home sync cut the discovery short")
+    #expect(await bed.sync.sessions[Notes.hint] == nil, "the lookup kept its socket")
+    #expect(await !bed.sync.noteLookups.relays.contains(Notes.hint), "the lookup's request there did not end")
+    // Both waves end at their deadlines: the silent boot relays are the lookup's other candidates.
+    await bed.advance(by: NoteLookups.deadline)
+    await bed.advance(by: NoteLookups.deadline)
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
   /// Settles until a REQ by id went to the relay.
   static func asked(_ relay: RelayURL, in bed: SyncTestBed, sourceLocation: SourceLocation = #_sourceLocation) async
     -> Bool
@@ -165,6 +217,19 @@ struct SyncShellNoteSessionTests {
         await bed.settle()
         return Notes.idRequests(bed, on: relay) == 1
       }, "\(relay) was never asked", sourceLocation: sourceLocation)
+  }
+}
+
+extension Sync {
+  /// Tests: a home session asked for as the input queue's work asks for it (a replan's): what comes meanwhile, such as
+  /// the next wave of a lookup whose session closed, waits in the queue until it is open.
+  func ensureHomeSessionAsQueuedWork(_ relay: RelayURL, role: RelayRole) async -> Bool {
+    precondition(!pumping, "the queue is pumped already")
+    pumping = true
+    let opened = await ensureHomeSession(relay, role: role)
+    pumping = false
+    await pump()
+    return opened
   }
 }
 

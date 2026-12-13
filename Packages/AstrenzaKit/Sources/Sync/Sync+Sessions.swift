@@ -42,15 +42,17 @@ extension Sync {
     return true
   }
 
-  /// A session for the home sync, which comes before discovery and queries: when the socket cap refuses it, a session
-  /// held for discovery alone gives its socket (an idle one first; taking a busy one cuts the background discovery
-  /// short, so its result is not used), else one queries alone use (their requests there end as refused).
+  /// A session for the home sync, which comes before discovery, queries and by-id lookups: when the socket cap refuses
+  /// it, an idle session held for discovery alone gives its socket, else one by-id lookups alone use (their requests
+  /// there end unanswered), else a busy discovery one (taking it cuts the background discovery short, so its result is
+  /// not used), else one queries use (their requests there end as refused).
   func ensureHomeSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
     if await ensureSession(relay, role: role) { return true }
     guard !stopped, sessions.count >= settings.socketCap else { return false }
-    let candidates = discoveryOnlySessions.filter { $0 != relay }
+    let discovery = discoveryOnlySessions.filter { $0 != relay }
     guard
-      let victim = candidates.first(where: { !busyDiscoverySessions.contains($0) }) ?? candidates.first
+      let victim = discovery.first(where: { !busyDiscoverySessions.contains($0) })
+        ?? lookupOnlySessions.first(where: { $0 != relay }) ?? discovery.first
         ?? queryOnlySessions.first(where: { $0 != relay })
     else { return false }
     if busyDiscoverySessions.contains(victim), discoveryInBackground { discoveryCutShort = true }
