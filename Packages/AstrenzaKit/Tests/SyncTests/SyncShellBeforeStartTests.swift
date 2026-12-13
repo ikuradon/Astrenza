@@ -44,4 +44,25 @@ struct SyncShellBeforeStartTests {
     let plan = try #require(await bed.sync.machine?.plan.relays)
     #expect(plan.sorted() == [Fix.own, Self.alpha].sorted())
   }
+
+  /// Queries opened relay A (author 0's) and the account's own read relay (author 1's, by its stored kind 10002) with
+  /// the discovery role before the home sync started, and still run at the start: once they end, the plan's roles
+  /// hold, the own read relay's session kept open as `.own` and relay A's as `.outbox`.
+  @Test func sessionsQueriesOpenedBeforeTheStartTakeTheirHomeRoles() async throws {
+    let silent: (inout FakeRelayConfig) -> Void = { $0.neverAnswer = true }
+    let bed = try await QueryWorld.discovered(configure: [Fix.relayA: silent, Fix.own: silent])
+    try await QueryWorld.storeList(Fix.relayList(Fix.authors[1], write: [Fix.own]), in: bed)
+    let first = await QueryWorld.read(QueryWorld.spec(), in: bed)
+    let second = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    await bed.settle()
+    #expect(await bed.sync.sessions[Fix.relayA] == .discovery)
+    #expect(await bed.sync.sessions[Fix.own] == .discovery)
+    await bed.sync.startHome()
+    await bed.settle()
+    #expect(await bed.sync.sessions[Fix.relayA] == .discovery, "a re-role ended a running query")
+    await bed.advance(by: .seconds(SyncConfig().queryTimeLimit.milliseconds / 1000))
+    #expect(first.end != nil && second.end != nil, "the queries did not end")
+    #expect(await bed.sync.sessions[Fix.own] == .own)
+    #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
+  }
 }

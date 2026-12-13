@@ -89,9 +89,12 @@ extension Sync {
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
     // A command list still running when `stop()` came is dropped there.
     commandLists += 1
+    var replanned = false
     for command in commands where !stopped {
       switch command {
-      case .report(.planned(let plan)): await planned(plan, machine: machine)
+      case .report(.planned(let plan)):
+        replanned = true
+        await planned(plan, machine: machine)
       case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
       default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
@@ -100,6 +103,12 @@ extension Sync {
     if retentionDue, !stopped {
       retentionDue = false
       await runRetention()
+    }
+    // A plan keeps the role of a relay's open session (`planned`): one a query opened before the start or before this
+    // plan has the discovery role, so it is opened again with its plan role, once no query uses it.
+    if replanned, !stopped {
+      pendingReroles.formUnion(misroledSessions())
+      await reroleSessions()
     }
     if !stopped { await releaseQuerySessions() }
   }

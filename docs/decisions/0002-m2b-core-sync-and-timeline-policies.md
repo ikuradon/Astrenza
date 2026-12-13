@@ -338,7 +338,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   discovery's and profile pages' do; the query's requests there end as refused at once. A query's session closes after
   the input in which no query range pages or waits for retention on it, unless the home plan reads the relay,
   discovery runs or a profile's page uses it. Discovery and profile pages do not close a session a query uses, and a
-  re-role waits for the queries on its relay, as for a discovery fetch or a page.
+  re-role waits for the queries on its relay, as for a discovery fetch or a page. A plan (the start or a replan) keeps
+  the role of a session open on its relay, so after its commands the sessions whose role is not their plan role (one a
+  query opened before it) are re-roled: the account's own read relay kept open, an outbox relay in the relay budget.
 - **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
   page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole
   window, a range cut short recording its tops without the query's tags, an unstored event ignored, retention running
