@@ -26,7 +26,12 @@ struct QueryHomeTests {
     var loaded = ShapeCoverage()
     let shape = Filter(authors: [Query.alice.publicKey], kinds: Query.kinds).shape
     loaded.record(CoverageInterval(relay: Fix.relayB, shape: shape, since: old.lowerBound, until: old.upperBound))
+    driver.autoAnswer = false
     Query.start(&driver, 1, Query.spec(since: Fix.now - 3600), lists: Query.lists([Fix.relayB]), coverage: loaded)
+    // Only the floor takes the query's coverage: it may predate a retention, so the coverage claims are judged
+    // against must not hold it.
+    #expect(driver.machine.coverage.covered(Query.alice.publicKey, on: Fix.relayB).isEmpty)
+    while let id = driver.pending.keys.min(by: { $0.description < $1.description }) { driver.answer(id) }
     #expect(Query.ended(driver) == .complete)
     #expect(driver.recorded.contains { $0.relay == Fix.relayB }, "the query did not claim on relay B")
     let reloaded = SyncMachineLongAbsenceTests.reloaded(driver, Fix.relayB)
