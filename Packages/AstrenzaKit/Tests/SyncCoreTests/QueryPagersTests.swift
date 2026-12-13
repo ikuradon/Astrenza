@@ -236,6 +236,26 @@ struct QueryPagersTests {
     #expect(driver.machine.relays[Fix.relayA]?.live != nil, "the stream did not go out again")
   }
 
+  /// A one-slot relay whose stream yielded to a query range turns out unable to serve the account: the range ends and
+  /// no stream goes out to the relay that refused, not even one cancelled in the same batch.
+  @Test func aRelayThatCannotServeGetsNoStreamAfterTheQueryRange() throws {
+    var driver = SyncDriver()
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 5)
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open, information: RelayInformation(maxSubscriptions: 1))))
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil)
+    driver.autoAnswer = false
+    Query.start(&driver)
+    #expect(driver.machine.relays[Fix.relayA]?.live == nil, "the stream kept the only slot")
+    let before = driver.commands.count
+    driver.send(.routeCannotServe(Fix.relayA, reason: "paid"))
+    let streams = driver.commands[before...].filter { command in
+      if case .submit(Fix.relayA, let spec) = command { spec.mode == .stream } else { false }
+    }
+    #expect(streams.isEmpty, "a stream went out to a relay that cannot serve")
+    #expect(Query.ended(driver) == .partial([.stopped(Fix.relayA, .cannotServe)]))
+  }
+
   /// An AUTH question stalls the query's range: nothing is recorded, and the query ends partial.
   @Test func anAuthQuestionStallsAQueryRange() {
     var driver = Query.driver(notes: 30)

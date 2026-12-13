@@ -253,8 +253,9 @@ public struct SyncMachine: Hashable, Sendable {
     guard cannotServe[relay] == nil else { return }
     cannotServe[relay] = reason
     output.append(.report(.routeCannotServe(relay, reason: reason)))
-    stopQueryRanges(.cannotServe, on: relay, &output)
     stopRelay(relay, .cannotServe, &output)
+    // After the stream is given up: a query range ending first would send the stream that waited for it.
+    stopQueryRanges(.cannotServe, on: relay, &output)
     apply(replan(), &output)
   }
 
