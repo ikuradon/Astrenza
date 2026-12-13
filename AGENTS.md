@@ -158,8 +158,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   post being read when a row scrolled almost past grows. After a restore the restored row, not the R6 pick, is kept
   until the first touch or scroll (`compensationReference()`).
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
-  position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator. A post newer than
-  every shown post is a top insert: it applies at once above the anchor, compensated, even at the very top.
+  position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
+  that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
+  applies at once above the anchor, compensated, even at the very top.
 - **Hold during momentum.** While the list decelerates, height changes, top inserts, gap loads and R11 changes wait,
   then apply, compensated, in one batch when it stops or a touch begins (an R11 change still on screen keeps
   waiting). Not held: an older page appended below the last row, and a row's first measurement just before it
