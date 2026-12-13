@@ -102,11 +102,6 @@ public struct HomeMaterializer: Sendable {
     removed.contains(id) ? nil : posts[id]
   }
 
-  /// Whether an accepted repost waits for this note as its target (the note was not stored when the repost came).
-  public func waitsForTarget(_ id: EventID) -> Bool {
-    waitingCards[id]?.contains { posts[$0]?.repostTarget == id } ?? false
-  }
-
   /// Whether an accepted post's card (a quote's or a repost's) waits for this note.
   public func waitsForCard(_ id: EventID) -> Bool { waitingCards[id] != nil }
 

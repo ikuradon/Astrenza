@@ -15,7 +15,8 @@ import TimelineSpikeKit
 ///   out of what applies;
 /// - an older post below the last row is appended at once (not held, decision 0002 "Hold"), and so is the gap row
 ///   that closes the window;
-/// - a profile or a repost's stored target is a content-only resolve: it changes no height (UX-2 counts: `HomeUnread`).
+/// - a profile, or a stored note a quote or repost card shows, is a content-only resolve: it changes no height (UX-2
+///   counts: `HomeUnread`).
 @MainActor @Observable
 final class HomeTimelineSource: TimelineSource {
   /// The container's diagnostics name (never an account key).
@@ -137,8 +138,8 @@ final class HomeTimelineSource: TimelineSource {
   // MARK: Feed
 
   /// The first page from the store (`HomeStoreReads.firstPage`): its posts, and apart from them the stored deletions,
-  /// profiles and repost targets they need (never shown as posts). `cut`: the page reached its limit. Its rows apply
-  /// in the next tick, appended to the empty list.
+  /// profiles and the quoted and reposted notes they need (never shown as posts). `cut`: the page reached its limit.
+  /// Its rows apply in the next tick, appended to the empty list.
   func start(_ events: [Event], context: [Event] = [], cut: Bool) {
     var update = HomeUpdate()
     update.appended = materializer.start(events, context: context, cut: cut).compactMap {

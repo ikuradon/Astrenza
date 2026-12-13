@@ -48,7 +48,6 @@ struct HomeCardNoteTests {
     #expect(card(home, post)?.id == quoted.id)
     #expect(card(home, post)?.state == .loading)
     #expect(home.waitsForCard(quoted.id))
-    #expect(!home.waitsForTarget(quoted.id))
     let update = home.ingest([quoted])
     #expect(update.resolved == [post.id])
     #expect(update.top.isEmpty && update.late.isEmpty && update.appended.isEmpty)
