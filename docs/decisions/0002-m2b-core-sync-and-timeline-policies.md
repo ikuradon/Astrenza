@@ -971,12 +971,13 @@ the row reserved; a resolve changes content, never a height.
     Inside a gap row's stretch it shows above the gap row like a live or backfill post of that stretch, and the gap row
     keeps its place, range and state: a read by id claims no coverage (`HomeGapTests`). A followed author's note that a
     card looked up is a home post like any stored note: while the Home window is not yet closed (a new account, or too
-    few stored posts to close it), one older than the oldest accepted post is appended below the last row, and the older
-    pages after it land as late inserts above it (R11) until the window closes. On a profile, a quoted note of the
-    profile's author that arrives while an older query runs, at or below that query's upper end, shows as a post instead
-    of only filling the card. Nothing on screen moves in either case. A quote of another kind than 1, an article for
-    example, shows as not found until the cards draw that kind. The embedded event of a kind 6 stays unused. Not found
-    and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks again at once.
+    few stored posts to close it), one older than the oldest accepted post is appended below the last row, and older
+    pages between it and the previous oldest row land as late inserts above it (R11), also after the window closed. On a
+    profile, a quoted note of the profile's author that arrives while an older query runs, at or below that query's
+    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. A quote of
+    another kind than 1, an article for example, shows as not found until the cards draw that kind. The embedded event
+    of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
+    again at once.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
