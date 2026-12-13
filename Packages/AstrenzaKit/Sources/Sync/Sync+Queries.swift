@@ -1,0 +1,251 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import RelayPool
+import Store
+import StoreCore
+import SyncCore
+
+/// What a query stream (`Sync.query`) sends, in this order: the local result once, then the matching events of each
+/// batch the store writes, with the fetch's end among them after every batch written before it.
+public enum QueryUpdate: Hashable, Sendable {
+  /// What the store held for the query when the stream started (none for a search: the store cannot search).
+  case local([Event])
+  /// The events of a batch the store wrote that match the query. A batch written while the local result was read may
+  /// repeat events of it.
+  case stored([Event])
+  /// The fetch ended: complete, or partial with its reasons. The stream goes on with `.stored` until the caller stops
+  /// reading it, since a bounded list still takes what the store writes later.
+  case ended(QueryEnd)
+}
+
+/// A query stream's work in the shell's input queue.
+enum QueryWork: Sendable {
+  /// The stream's local result went out: it waits for the running fetch of its spec, or starts one.
+  case joined(Int, QuerySpec)
+  /// The stream terminated.
+  case left(Int)
+}
+
+/// The query streams of the shell: which running fetch each stream waits for, the streams of each fetch, and the
+/// requests and sessions of the fetches.
+struct QueryStreams {
+  /// Streams that have not terminated.
+  var alive: Set<Int> = []
+  var lastStream = 0
+  var lastQuery = 0
+  /// The running fetches, with their spec and the streams waiting for their end.
+  var running: [QueryID: (spec: QuerySpec, streams: Set<Int>)] = [:]
+  /// Query requests sent and not ended, with their relay and number of filters.
+  var requests: [RequestID: (relay: RelayURL, filters: Int)] = [:]
+  /// Discovery-role sessions a query used: closed once no query uses them (`Sync.releaseQuerySessions`).
+  var sessions: Set<RelayURL> = []
+  /// The relays queries used after the last input (`QueryPagers.relays`).
+  var relaysInUse: Set<RelayURL> = []
+
+  /// The running fetch of a spec: identical running specs share one.
+  func fetch(of spec: QuerySpec) -> QueryID? {
+    running.first { $0.value.spec == spec }?.key
+  }
+
+  mutating func start(_ spec: QuerySpec, stream: Int) -> QueryID {
+    lastQuery += 1
+    let id = QueryID(lastQuery)
+    running[id] = (spec, [stream])
+    return id
+  }
+
+  /// A stream left: the fetch to cancel when it was the last one waiting for it.
+  mutating func leave(_ stream: Int) -> QueryID? {
+    alive.remove(stream)
+    guard let id = running.first(where: { $0.value.streams.contains(stream) })?.key else { return nil }
+    running[id]?.streams.remove(stream)
+    guard running[id]?.streams.isEmpty == true else { return nil }
+    running[id] = nil
+    return id
+  }
+
+  /// A fetch ended: the streams that waited for it.
+  mutating func end(_ id: QueryID) -> [Int] {
+    (running.removeValue(forKey: id)?.streams ?? []).sorted()
+  }
+}
+
+// The query layer's shell (decision 0005, section 2; decision 0002, "Sync shell"): the streams, sharing, and the
+// sessions of the relays queries read beside the home plan.
+extension Sync {
+  /// Reads `spec` from the store at once and fetches what its relays' coverage lacks (`SyncMachine` pages it beside
+  /// the home sync). The stream sends `.local`, then the matching batches the store writes, with the fetch's `.ended`
+  /// among them. An identical spec whose fetch runs shares it; when the last stream waiting for a fetch terminates,
+  /// its requests are cancelled. Works before the home sync starts. After `stop()` the stream ends at once, and
+  /// `stop()` ends every stream.
+  public func query(_ spec: QuerySpec) async -> AsyncStream<QueryUpdate> {
+    let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
+    guard !stopped else {
+      continuation.finish()
+      return stream
+    }
+    queryStreams.lastStream += 1
+    let number = queryStreams.lastStream
+    queryStreams.alive.insert(number)
+    continuation.onTermination = { [weak self] _ in Task { await self?.queryStreamEnded(number) } }
+    let filter = Self.storedFilter(spec)
+    await writer.addQueryFeed(number, matching: filter, continuation)
+    if let beforeQueryRead { await beforeQueryRead() }
+    guard !stopped, queryStreams.alive.contains(number) else {
+      await writer.removeQueryFeed(number)
+      continuation.finish()
+      return stream
+    }
+    // A store that cannot be read gives an empty local result; the fetch and the stored batches still come.
+    continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? []))
+    await writer.releaseQueryFeed(number)
+    queueJoin(number, spec)
+    return stream
+  }
+
+  /// Queued in this turn, ahead of the stream's `.left`, but handled by a pump of its own: a caller that started the
+  /// pump would get the stream only once the whole queue was handled. A `stop()` during the stream's last await comes
+  /// before this: the pump then handles nothing and only wakes the `drain()` callers.
+  func queueJoin(_ number: Int, _ spec: QuerySpec) {
+    inbox.append(.query(.joined(number, spec)))
+    track { [weak self] in await self?.pump() }
+  }
+
+  /// What the store reads and announces for a spec: its filter over its window. A search has none.
+  static func storedFilter(_ spec: QuerySpec) -> Filter? {
+    guard spec.search == nil else { return nil }
+    return Filter(
+      authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags,
+      since: spec.since, until: spec.until)
+  }
+
+  private func queryStreamEnded(_ number: Int) async {
+    guard queryStreams.alive.remove(number) != nil else { return }
+    await enqueue(.query(.left(number)))
+  }
+
+  func perform(_ work: QueryWork) async {
+    switch work {
+    case .joined(let number, let spec): await joinQuery(number, spec)
+    case .left(let number): await leaveQuery(number)
+    }
+  }
+
+  /// A stream waits for the running fetch of its spec, or starts one: its relays' stored lists and coverage are read in
+  /// this input, so the plan the machine makes is the one they were read for.
+  func joinQuery(_ number: Int, _ spec: QuerySpec) async {
+    guard queryStreams.alive.contains(number), let machine else { return }
+    if let id = queryStreams.fetch(of: spec) {
+      queryStreams.running[id]?.streams.insert(number)
+      return
+    }
+    let id = queryStreams.start(spec, stream: number)
+    let lists = storedLists(of: spec.authors)
+    let coverage = loadShapeCoverage(machine.queryRelays(spec, lists: lists))
+    await feedSync(.query(.start(id, spec, lists: lists, coverage: coverage)))
+  }
+
+  /// A stream terminated: it no longer gets updates, and the last stream of a fetch cancels it.
+  func leaveQuery(_ number: Int) async {
+    await writer.removeQueryFeed(number)
+    guard let id = queryStreams.leave(number) else { return }
+    await feedSync(.query(.cancel(id)))
+  }
+
+  /// The machine ended a fetch: each stream that waited for it gets its end after the batches stored before it.
+  func queryEnded(_ id: QueryID, _ end: QueryEnd) async {
+    for number in queryStreams.end(id) { await writer.endQueryFeed(number, end) }
+  }
+
+  /// The stored coverage of the relays a query reads, every shape, relay by relay: a relay whose coverage cannot be
+  /// read starts with none, which only fetches more, and is noted.
+  private func loadShapeCoverage(_ relays: [RelayURL]) -> ShapeCoverage {
+    var coverage = ShapeCoverage()
+    for relay in Set(relays).sorted() {
+      do {
+        let loaded = try ShapeCoverage.load(from: store, account: account, relays: [relay])
+        for (shape, ranges) in loaded.ranges[relay] ?? [:] {
+          for range in ranges {
+            coverage.record(
+              CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+          }
+        }
+      } catch {
+        note(.coverageStoreFailed("\(relay): \(error)"))
+      }
+    }
+    return coverage
+  }
+
+  /// The stored kind 3 and kind 10002 of the authors, for the query planner's routes.
+  private func storedLists(of authors: [PublicKey]) -> [Event] {
+    guard !authors.isEmpty else { return [] }
+    return
+      (try? store.events(
+        matching: Filter(authors: authors, kinds: [RelayLists.contactListKind, RelayLists.relayListKind]))) ?? []
+  }
+
+  // MARK: - Sessions
+
+  /// The relays the query layer pages on or waits to page on.
+  func queryUses(_ relay: RelayURL) -> Bool {
+    machine?.queries.relays.contains(relay) ?? false
+  }
+
+  /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
+  /// not the relay budget) when the cap has room. A query takes no socket from another: the home plan comes first
+  /// (decision 0005, "Priority"), and discovery and profile pages run for the screen in use as well.
+  func ensureQuerySession(_ relay: RelayURL) async -> Bool {
+    let role = sessions[relay] ?? .discovery
+    guard await ensureSession(relay, role: role) else { return false }
+    if sessions[relay] == .discovery { queryStreams.sessions.insert(relay) }
+    return true
+  }
+
+  /// After each input: the discovery-role sessions queries used that no query uses now close, unless the home plan
+  /// reads the relay, discovery runs (it closes its own when it finishes) or a profile's page uses it. A re-role that
+  /// waited for a query runs once the query left the relay.
+  func releaseQuerySessions() async {
+    let used = machine?.queries.relays ?? []
+    let left = queryStreams.relaysInUse.subtracting(used)
+    queryStreams.relaysInUse = used
+    for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
+      queryStreams.sessions.remove(relay)
+      guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning,
+        !authorPageUses(relay)
+      else { continue }
+      await closeSession(relay)
+    }
+    if !stopped, !pendingReroles.isDisjoint(with: left) { await reroleSessions() }
+  }
+
+  /// Sessions held for queries alone: the last the home sync takes a socket from.
+  var queryOnlySessions: [RelayURL] {
+    queryStreams.sessions.filter { relay in
+      sessions[relay] == .discovery && !(machine?.plan.relays.contains(relay) ?? false) && !authorPageUses(relay)
+        && !busyDiscoverySessions.contains(relay)
+    }.sorted()
+  }
+
+  /// The relay's session closed under query requests: the pool ends nothing it held, so each ends here as refused, as
+  /// one sent without a session does, after the work running now.
+  func querySessionClosed(_ relay: RelayURL) {
+    queryStreams.sessions.remove(relay)
+    let ended = queryStreams.requests.filter { $0.value.relay == relay }.sorted { $0.key.raw < $1.key.raw }
+    for (id, request) in ended {
+      queryStreams.requests[id] = nil
+      let outcome = RequestOutcome(ends: (0..<request.filters).map { _ in .refused("no session: session closed") })
+      inbox.append(.sync(.finished(relay, id, outcome)))
+    }
+  }
+
+  func holdQueryReads(with hook: @escaping @Sendable () async -> Void) {
+    beforeQueryRead = hook
+  }
+}
+
+extension RequestID {
+  /// The sync machine numbers its query pages `sync-query-n` (`SyncMachine.newRequestID`).
+  var isQuery: Bool { raw.hasPrefix("sync-query-") }
+}

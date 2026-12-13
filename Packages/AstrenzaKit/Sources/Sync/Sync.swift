@@ -28,6 +28,10 @@ import SyncCore
 /// - `.resumed` and `.rangeStopped` come per resume group and are kept as lists per relay, never as one result.
 /// - A relay that could not serve the account is fed back as `routeUsable` when it can again (it authenticated, the
 ///   user allowed AUTH there, or `routeUsable(_:)` is called when a route changed).
+/// - The sync machine exists from the start of the shell: queries (`query(_:)`) run before the home sync starts, and
+///   `startHome()` starts the same machine. A query stream subscribes to the store before it reads its local result.
+///   Queries take sockets only within the cap left after the home plan, and their sessions close when no query uses
+///   them (`Sync+Queries`).
 public actor Sync {
   enum Work: Sendable {
     case pool([PoolEvent])
@@ -41,6 +45,7 @@ public actor Sync {
     /// A profile's page ended (its late requests too): the sessions it held for these relays are released, and the
     /// re-roles that waited for it run.
     case authorPageEnded([RelayURL])
+    case query(QueryWork)
   }
 
   /// A step of the shell's discovery run.
@@ -70,6 +75,8 @@ public actor Sync {
   var store: GRDBStore { environment.store }
   var timers: HostedTimerDriver<TimerKey>
 
+  /// Created with the shell, so queries run before the home sync starts (`.start` makes it the home sync); `nil` after
+  /// `stop()`.
   var machine: SyncMachine?
   var discovery: DiscoveryMachine?
   /// The result the home sync reads: the stored snapshot's, or the last discovery's.
@@ -143,6 +150,10 @@ public actor Sync {
   var authorRests: [Int: AuthorPages.Result] = [:]
   var authorPageRelays: [Int: [RelayURL]] = [:]
   var authorSessionUsers: [RelayURL: Int] = [:]
+  /// The query streams, their fetches, requests and sessions (`query(_:)`).
+  var queryStreams = QueryStreams()
+  /// Tests: awaited between a query stream's subscription to the store and its local read.
+  var beforeQueryRead: (@Sendable () async -> Void)?
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
@@ -176,6 +187,9 @@ public actor Sync {
     state.mobileData = settings.mobileData
     self.environment = environment
     writer = StoreWriter(store: environment.store)
+    var syncConfig = settings.syncConfig
+    adjustConfig(&syncConfig)
+    machine = SyncMachine(config: syncConfig)
     var configuration = RelayPoolConfiguration(seed: seed)
     configuration.sessionLimits = Self.sessionLimits(settings)
     let output = PoolOutputForwarder()
@@ -236,7 +250,8 @@ public actor Sync {
   }
 
   /// Stops for good: drops the queued inputs and NIP-05 lookups, cancels the timers and running lookups, closes every
-  /// session and ends the machines. Inputs, commands still running and the pool's late output are ignored after it.
+  /// session, ends the machines and every query stream. Inputs, commands still running and the pool's late output are
+  /// ignored after it.
   public func stop() async {
     guard !stopped else { return }
     stopped = true
@@ -255,7 +270,9 @@ public actor Sync {
     sessions = [:]
     wakeProfileWaiters()
     wakeAuthorWaiters()
+    queryStreams = QueryStreams()
     for relay in open { await pool.closeSession(key(relay)) }
+    await writer.finishQueryFeeds()
     wakeRefreshWaiters()
   }
 
@@ -286,6 +303,12 @@ public actor Sync {
   func enqueue(_ work: Work) async {
     guard !stopped else { return }
     inbox.append(work)
+    await pump()
+  }
+
+  /// Handles everything queued in order, unless a pump runs already. After `stop()` it handles nothing but still wakes
+  /// the `drain()` callers that waited for the work queued before it.
+  func pump() async {
     guard !pumping else { return }
     pumping = true
     while !stopped, !inbox.isEmpty {
@@ -313,6 +336,7 @@ public actor Sync {
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     case .authorPageEnded(let relays): await releaseAuthorSessions(relays)
+    case .query(let work): await perform(work)
     }
   }
 
@@ -360,37 +384,5 @@ public actor Sync {
 
   func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
     change(&state.relays[relay, default: RelayDiagnostics()])
-  }
-}
-
-// MARK: - Observing
-
-extension Sync {
-  /// The current state, then every new one.
-  public func states() -> AsyncStream<SyncState> {
-    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
-    nextSubscriber += 1
-    let number = nextSubscriber
-    subscribers[number] = continuation
-    continuation.yield(state)
-    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(number) } }
-    return stream
-  }
-
-  private func unsubscribe(_ number: Int) {
-    subscribers[number] = nil
-  }
-
-  func publish() {
-    if let machine {
-      let report = machine.homeGaps(unixNow: unixNow)
-      state.gaps = report.rows
-      state.authorsWithGaps = report.missing.count
-      showDegraded(machine)
-    }
-    state.resuming = machine?.isResuming ?? false
-    state.fillingGap = machine?.isFillingGap ?? false
-    for continuation in subscribers.values { continuation.yield(state) }
-    wakeRefreshWaiters()
   }
 }

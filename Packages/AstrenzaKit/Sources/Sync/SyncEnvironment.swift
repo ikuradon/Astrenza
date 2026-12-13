@@ -99,10 +99,15 @@ actor StoreWriter: PoolEventStore {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
     let result = try store.insert(events, from: relay)
-    guard !result.inserted.isEmpty, !storedSubscribers.isEmpty else { return }
+    guard !result.inserted.isEmpty, !storedSubscribers.isEmpty || !queryFeeds.isEmpty else { return }
     let inserted = Set(result.inserted)
-    let stored = events.lazy.filter { inserted.contains($0.id) }.map(\.event)
-    for continuation in storedSubscribers.values { continuation.yield(Array(stored)) }
+    let stored = Array(events.lazy.filter { inserted.contains($0.id) }.map(\.event))
+    for continuation in storedSubscribers.values { continuation.yield(stored) }
+    for number in queryFeeds.keys.sorted() {
+      guard let filter = queryFeeds[number]?.filter else { continue }
+      let matching = stored.filter(filter.matches)
+      if !matching.isEmpty { send(.stored(matching), to: number) }
+    }
   }
 
   /// Tests: a pool write without the pool.
@@ -144,6 +149,57 @@ actor StoreWriter: PoolEventStore {
 
   private func unsubscribeStored(_ number: Int) {
     storedSubscribers[number] = nil
+  }
+
+  /// A query stream's updates after its local read (`Sync.query`): the events of each batch written that match its
+  /// filter (none without one), and its end. Held from the subscription until the local read went out, so the stream
+  /// starts with it; the end follows every batch written before it, since the pool reports a request's end only after
+  /// it stored the events before it.
+  private struct QueryFeed {
+    let filter: Filter?
+    let continuation: AsyncStream<QueryUpdate>.Continuation
+    var held: [QueryUpdate]? = []
+  }
+
+  private var queryFeeds: [Int: QueryFeed] = [:]
+
+  /// The query streams subscribed (tests: a terminated stream leaves none behind).
+  var queryFeedCount: Int { queryFeeds.count }
+
+  /// Subscribes a query stream before its local read: a batch written between the two is in both, never in neither.
+  func addQueryFeed(_ number: Int, matching filter: Filter?, _ continuation: AsyncStream<QueryUpdate>.Continuation) {
+    queryFeeds[number] = QueryFeed(filter: filter, continuation: continuation)
+  }
+
+  /// The local read went out: what was held follows it, and later updates go out as they come.
+  func releaseQueryFeed(_ number: Int) {
+    guard let held = queryFeeds[number]?.held else { return }
+    queryFeeds[number]?.held = nil
+    for update in held { queryFeeds[number]?.continuation.yield(update) }
+  }
+
+  func endQueryFeed(_ number: Int, _ end: QueryEnd) {
+    send(.ended(end), to: number)
+  }
+
+  func removeQueryFeed(_ number: Int) {
+    queryFeeds[number] = nil
+  }
+
+  /// `Sync.stop()`: every query stream ends.
+  func finishQueryFeeds() {
+    let feeds = queryFeeds
+    queryFeeds = [:]
+    for number in feeds.keys.sorted() { feeds[number]?.continuation.finish() }
+  }
+
+  private func send(_ update: QueryUpdate, to number: Int) {
+    guard queryFeeds[number] != nil else { return }
+    if queryFeeds[number]?.held != nil {
+      queryFeeds[number]?.held?.append(update)
+    } else {
+      queryFeeds[number]?.continuation.yield(update)
+    }
   }
 
   /// What an eviction did, and the coverage it left.

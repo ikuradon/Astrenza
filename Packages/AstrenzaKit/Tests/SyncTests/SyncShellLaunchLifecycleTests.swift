@@ -20,6 +20,23 @@ struct SyncShellLaunchLifecycleTests {
   typealias Fix = SyncFixtures
   typealias Launch = SyncShellLaunchTests
 
+  /// The sync machine exists before the home sync starts and takes the app's inputs, but the background discovery of a
+  /// launch waits for the start: a network path that comes first opens no socket.
+  @Test func theBackgroundDiscoveryWaitsForTheHomeSyncsStart() async throws {
+    let (store, _) = try await Launch.firstRun()
+    let bed = try SyncWorld.make(store: store)
+    await bed.sync.launch()
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: true, interfaces: ["wifi"]))
+    await bed.settle()
+    #expect(await bed.sync.discoveryRunning == false, "discovery ran before the home sync started")
+    #expect(bed.transport.actions.isEmpty, "a socket opened before the home sync started")
+    await bed.sync.startHome()
+    await bed.settle()
+    #expect(await bed.sync.homeRuns)
+    #expect(await bed.state.discovery.background == nil, "the background discovery did not finish")
+    #expect(await bed.sync.lastDiscoveryFinish != nil, "the background discovery did not run after the start")
+  }
+
   /// `stop()` while the background discovery runs: no session stays open, and nothing is handled after it.
   @Test func aStopDuringTheBackgroundDiscoveryEndsEverything() async throws {
     let (store, _) = try await Launch.firstRun()

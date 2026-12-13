@@ -8,23 +8,19 @@ import SyncCore
 
 // The home sync: the sync machine's inputs from the pool, the app and the store, and its commands.
 extension Sync {
+  /// The home sync runs: the machine was started (`startHome()`).
+  var homeRuns: Bool { machine?.account != nil }
+
   func beginHome() async {
-    guard let result = discoveryResult, machine == nil else { return }
-    var config = settings.syncConfig
-    config.mobileData = state.mobileData
-    adjustConfig(&config)
+    // The machine already had the lifecycle, the path and every session's status: it starts paused when it should,
+    // and plans with what it knows of the sessions.
+    guard let result = discoveryResult, let machine, machine.account == nil else { return }
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
-    let reserved = Set(sessions.filter { $0.value == .discovery }.keys)
+    // A query's session is no reserved socket: the home plan comes first and takes it when it needs it.
+    let reserved = Set(sessions.filter { $0.value == .discovery }.keys).subtracting(queryOnlySessions)
     let setup = SyncSetup(
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
-      coverage: loadCoverage(relays.sorted(), kinds: config.kinds), reservedSockets: reserved)
-    machine = SyncMachine(config: config)
-    // The lifecycle and path set before the home sync, so the machine starts paused when it should.
-    if !pathAvailable { await feedSync(.networkPath(available: false)) }
-    if !foreground { await feedSync(.background) }
-    if !meteredPath { await feedSync(.meteredPath(false)) }
-    if !gapsOnScreen.isEmpty { await feedSync(.gapsOnScreen(gapsOnScreen)) }
-    // The machine plans with every session's status it knows of.
+      coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     await feedSync(.start(setup))
     // A launch from the snapshot: discovery runs now, in the sockets the plan left.
     await startPendingDiscovery()
@@ -52,7 +48,7 @@ extension Sync {
     await enqueue(.sync(.mobileData(on)))
   }
 
-  /// Keeps the lifecycle and path values the shell handled, for the next sync machine.
+  /// Keeps the lifecycle and path values the shell handled, for discovery and profile pages.
   func remember(_ input: SyncInput) {
     switch input {
     case .foreground: foreground = true
@@ -93,11 +89,14 @@ extension Sync {
     state.paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
     // A command list still running when `stop()` came is dropped there.
     commandLists += 1
+    var replanned = false
     for command in commands where !stopped {
-      if case .report(.planned(let plan)) = command {
+      switch command {
+      case .report(.planned(let plan)):
+        replanned = true
         await planned(plan, machine: machine)
-      } else {
-        await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
+      case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
+      default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
     commandLists -= 1
@@ -105,6 +104,13 @@ extension Sync {
       retentionDue = false
       await runRetention()
     }
+    // A plan keeps the role of a relay's open session (`planned`): one a query opened before the start or before this
+    // plan has the discovery role, so it is opened again with its plan role, once no query uses it.
+    if replanned, !stopped {
+      pendingReroles.formUnion(misroledSessions())
+      await reroleSessions()
+    }
+    if !stopped { await releaseQuerySessions() }
   }
 
   private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {
@@ -139,15 +145,20 @@ extension Sync {
   ) async {
     switch command {
     case .submit(let relay, let spec):
-      guard await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay)),
-        await pool.submit(spec, to: key(relay))
-      else {
+      let query = spec.id.isQuery
+      let opened =
+        query
+        ? await ensureQuerySession(relay) : await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
+      guard opened, await pool.submit(spec, to: key(relay)) else {
         // No session there (the session limits refused it): the request ends at once as refused.
         let outcome = RequestOutcome(ends: spec.filters.map { _ in .refused("no session: session limit") })
         inbox.append(.sync(.finished(relay, spec.id, outcome)))
         return
       }
-    case .cancel(let relay, let id): await pool.cancel(id, on: key(relay))
+      if query { queryStreams.requests[spec.id] = (relay, spec.filters.count) }
+    case .cancel(let relay, let id):
+      queryStreams.requests[id] = nil
+      await pool.cancel(id, on: key(relay))
     case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command)
     case .runRetention: retentionDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
@@ -260,7 +271,11 @@ extension Sync {
       note(.storeFailed(relay, events: ids.count, error: error))
     case .outage(let value): state.outage = value
     // `sessionClosed` only reports a close the shell made, through the pool's pipeline: it may come after the shell
-    // reopened the relay's session, so it never changes `sessions`.
+    // reopened the relay's session, so it never changes `sessions`. It comes after every status of the closed session,
+    // so a status that was queued before the shell's close and fed back is dropped here, unless the relay has a
+    // session again.
+    case .sessionClosed(let key) where key.account == account:
+      if sessions[key.relay] == nil { forgetStatus(of: key.relay) }
     default: break
     }
   }
@@ -279,6 +294,7 @@ extension Sync {
       await placeWaitingDiscovery()
       await reroleSessions()
     } else {
+      queryStreams.requests[id] = nil
       await feedSync(.finished(relay, id, outcome))
     }
   }

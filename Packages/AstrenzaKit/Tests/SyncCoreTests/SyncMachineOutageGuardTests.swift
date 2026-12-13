@@ -49,6 +49,24 @@ struct SyncMachineOutageGuardTests {
     #expect(Set(driver.machine.plan.relays) == [Fix.relayC, Self.relayD, Self.relayE])
   }
 
+  /// The shell closes the session of a relay degraded out of the plan: its failing status stays. When the plan's one
+  /// relay fails as well, the two failing statuses read as the app's own network and the degradation is lifted; with
+  /// the degraded relay's status gone, one status alone never would.
+  @Test func aDegradedRelaysStatusOutlivesItsSessionForTheOutageGuard() {
+    var driver = Self.driver([0: [Fix.relayA, Fix.relayC]])
+    driver.send(.relayStatus(Fix.relayC, SyncDriver.status(.open)))
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayA, Self.failing(failures))) }
+    driver.send(.timer(.replan))
+    #expect(driver.machine.degraded.keys.sorted() == [Fix.relayA])
+    #expect(driver.machine.plan.relays == [Fix.relayC])
+    #expect(driver.send(.sessionClosed(Fix.relayA)).isEmpty)
+    #expect(driver.machine.statuses[Fix.relayA]?.failures == 4)
+    for failures in 1...4 { driver.send(.relayStatus(Fix.relayC, Self.failing(failures))) }
+    #expect(driver.machine.degraded.isEmpty)
+    driver.send(.timer(.replan))
+    #expect(driver.machine.plan.relays.contains(Fix.relayA))
+  }
+
   /// A was degraded long ago and its session closed: its old failing status must not hide that B is dead now.
   @Test func aSecondDeadRelayIsDegradedWhileAnotherRelayOfThePlanIsOpen() {
     var driver = Self.driver([0: [Fix.relayA, Fix.relayC], 1: [Fix.relayB, Self.relayD], 2: [Self.relayE]])

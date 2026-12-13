@@ -108,25 +108,21 @@ extension Sync {
   }
 
   /// A page's sessions it no longer uses close unless something else keeps them: the home plan reads the relay, its
-  /// role is no longer discovery's, discovery runs (it closes its own when it finishes) or another page uses it. Runs
+  /// role is no longer discovery's, discovery runs (it closes its own when it finishes), another page or a query uses
+  /// it. Runs
   /// as work of the input queue (`Work.authorPageEnded`), never beside it: the re-roles feed the sync machine, and a
   /// page ends in the caller's task, outside the queue.
   func releaseAuthorSessions(_ relays: [RelayURL]) async {
     for relay in relays {
       let users = (authorSessionUsers[relay] ?? 1) - 1
       authorSessionUsers[relay] = users > 0 ? users : nil
-      guard users <= 0, !stopped, sessions[relay] == .discovery, !discoveryRuns,
-        !(machine?.plan.relays.contains(relay) ?? false)
+      guard users <= 0, !stopped, sessions[relay] == .discovery, !discoveryRunning,
+        !(machine?.plan.relays.contains(relay) ?? false), !queryUses(relay)
       else { continue }
       await closeSession(relay)
     }
     // A swap's new role waited for the pages on the relay.
     if !pendingReroles.isEmpty { await reroleSessions() }
-  }
-
-  private var discoveryRuns: Bool {
-    guard let phase = discovery?.phase else { return false }
-    return phase != .idle && phase != .done
   }
 
   /// Events of a page's request: counted for its claim unless the store failed to write them.

@@ -63,6 +63,33 @@ struct SyncShellDegradedTests {
   }
 }
 
+/// Relays A, B and the own relay fail one after another, 20 s apart: A and B are degraded on the way, and their
+/// sessions closed, but each keeps its status, so once the own relay fails too the failures read as the app's own
+/// network and every degradation is lifted (decision 0002, outage guard).
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct SyncShellOutageGuardTests {
+  typealias Fix = SyncFixtures
+
+  @Test func relaysThatFailOneAfterAnotherAreLiftedOnceTheOwnRelayFails() async throws {
+    let bed = try SyncShellDegradedTests.bed()
+    await bed.discoverAndStart()
+    #expect(try #require(await bed.sync.machine).plan.relays.sorted() == [Fix.own, Fix.relayA].sorted())
+    for relay in [Fix.relayA, Fix.relayB] {
+      bed.network.setReachable(relay, false)
+      await bed.drop(relay)
+      await bed.advance(by: .seconds(20))
+      #expect(await bed.sync.machine?.degraded[relay] != nil, "\(relay) was not degraded")
+      #expect(await bed.sync.sessions[relay] == nil, "the degraded relay's session stayed open")
+    }
+    bed.network.setReachable(Fix.own, false)
+    await bed.drop(Fix.own)
+    await bed.advance(by: .seconds(20))
+    let machine = try #require(await bed.sync.machine)
+    #expect(machine.degraded.isEmpty, "\(machine.degraded.keys.sorted())")
+    #expect(machine.plan.relays.sorted() == [Fix.own, Fix.relayA].sorted())
+  }
+}
+
 /// Mobile data mode through the shell (R7): the pool's relay budget and the plan follow it.
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct SyncShellMobileDataTests {

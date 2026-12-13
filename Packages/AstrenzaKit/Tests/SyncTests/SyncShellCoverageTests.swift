@@ -52,7 +52,7 @@ struct SyncShellCoverageTests {
     #expect(result.routes[author.publicKey]?.relays == [Fix.relayB], "the newer list from the next step")
   }
 
-  /// On cellular the path arrives while discovery runs, before the home sync exists: the home sync plans with the
+  /// On cellular the path arrives while discovery runs, before the home sync starts: the home sync plans with the
   /// mobile data budget from its first plan.
   @Test func theHomeSyncTakesMobileDataModeSetDuringDiscovery() async throws {
     var settings = Fix.settings
@@ -64,7 +64,7 @@ struct SyncShellCoverageTests {
     await bed.sync.startHome()
     await bed.settle()
     let machine = try #require(await bed.sync.machine)
-    #expect(machine.config.mobileData)
+    #expect(machine.mobileData)
     #expect(await bed.state.plan?.relays.count == 2)
     #expect(await bed.sync.pool.sessionLimits.relayBudget == 2)
   }

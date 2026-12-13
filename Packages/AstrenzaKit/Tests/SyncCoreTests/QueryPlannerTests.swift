@@ -34,6 +34,24 @@ struct QueryPlannerTests {
   }
 
   /// The author's relay list wins; the index relay it names is never read, and nor is an address on the local network.
+  /// Specs compare tag values and the search text by their UTF-8 bytes, as relays do, and equal specs hash alike.
+  @Test func specsCompareTagsAndSearchByBytes() {
+    let base = QuerySpec(authors: [Self.alice.publicKey], kinds: [1])
+    func spec(tag: String? = nil, search: String? = nil) -> QuerySpec {
+      var spec = base
+      if let tag { spec.tags = ["t": [tag]] }
+      spec.search = search
+      return spec
+    }
+    let composed = "caf\u{E9}"
+    let decomposed = "cafe\u{301}"
+    #expect(spec(tag: composed) != spec(tag: decomposed))
+    #expect(spec(search: composed) != spec(search: decomposed))
+    #expect(spec(tag: composed) == spec(tag: composed))
+    #expect(Set([spec(tag: composed), spec(tag: composed), spec(tag: decomposed)]).count == 2)
+    #expect(Set([spec(search: composed), spec(search: decomposed)]).count == 2)
+  }
+
   @Test func theRelayListWinsWithoutIndexOrLocalRelays() {
     let list = Self.relayList(
       Self.alice, write: [Self.index.string, refused("127.0.0.1"), refused("relay.local"), Self.relayA.string])

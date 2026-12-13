@@ -68,4 +68,35 @@ struct QueryScenarioTests {
     #expect(ranges.contains { $0.lowerBound <= World.epoch - 6 * 3600 }, "seed \(seed): \(ranges)")
     #expect(try world.syncViolations().isEmpty, "seed \(seed)")
   }
+
+  /// The machine runs a query before the home sync starts (the shell creates it first): the query reads relay lists
+  /// alone, keeps on paging through the start, and neither it nor the home sync claims an event the store lacks.
+  @Test(arguments: [false, true], Pool.seeds)
+  func aQueryBeforeTheStartRunsThroughIt(limited: Bool, seed: UInt64) throws {
+    let setups = SyncPool.setups(Self.table, relayCount: 2, seed: seed) { index, config in
+      guard limited else { return }
+      if index == 0 { config.maxLimit = 20 } else { config.silentCap = 15 }
+    }
+    var world = World(seed: seed, relays: setups, signer: nil)
+    world.broadcast(.foreground)
+    world.createSync(config: SyncPool.config)
+    let lists = [
+      SyncPool.authors[1].sign(
+        createdAt: World.epoch - 7 * 86_400, kind: 10_002,
+        tags: SyncPool.relays.prefix(2).map { ["r", $0.string, "write"] }, content: "")
+    ]
+    let spec = QuerySpec(
+      authors: [SyncPool.keys[1]], kinds: SyncPool.config.kinds, since: World.epoch - 6 * 3600, pages: 3)
+    world.syncInput(.query(.start(QueryID(1), spec, lists: lists, coverage: ShapeCoverage())))
+    world.run(for: .seconds(1))
+    world.startSync(SyncPool.setup(Self.table), config: SyncPool.config)
+    world.run(for: .minutes(2))
+    let problems = try world.syncViolations()
+    #expect(problems.isEmpty, "seed \(seed): \(problems)")
+    #expect(Self.ended(world) != nil, "seed \(seed): the query did not end")
+    if !limited { #expect(Self.ended(world) == .complete, "seed \(seed)") }
+    let sync = try #require(world.sync)
+    #expect(sync.account == World.account, "seed \(seed): the home sync did not start")
+    #expect(sync.queries.isEmpty, "seed \(seed): a query range still pages")
+  }
 }
