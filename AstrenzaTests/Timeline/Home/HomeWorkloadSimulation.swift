@@ -26,6 +26,9 @@ final class HomeWorkloadSimulation {
   /// Virtual milliseconds of the world per display frame.
   static let worldStep: Int64 = 50
 
+  /// Seeded signed histories are immutable. Each reader still needs its own store, relay world and clock.
+  private static var plans: [UInt64: HomeWorldPlan] = [:]
+
   let seed: UInt64
   var world: HomeWorld
   /// The source and the container shown; the relaunch exercise replaces both.
@@ -75,7 +78,9 @@ final class HomeWorkloadSimulation {
     self.mutant = mutant
     self.homeMutant = homeMutant
     motion = SeededRandom(seed: seed).fork(0x6B_0D0F)
-    world = HomeWorld(plan: HomeWorldPlan(seed: seed))
+    let plan = Self.plans[seed] ?? HomeWorldPlan(seed: seed)
+    Self.plans[seed] = plan
+    world = HomeWorld(plan: plan)
     resolvers = WorkloadResolvers(seed: seed)
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
@@ -97,27 +102,19 @@ final class HomeWorkloadSimulation {
 
   // MARK: Run
 
-  /// Reads until the plan's time is over, then settles.
-  func run() throws {
+  /// Only a mutant with its specific violation already recorded may skip the remaining exercises.
+  func run(until expected: Set<SimulationViolation.Kind> = []) throws {
+    func caught() -> Bool {
+      !expected.isEmpty && sim.violations.contains { expected.contains($0.kind) }
+    }
     sim.begin("start", moving: false)
     frames(warmUpFrames)
     newestRemovalExercise()
     while worldTime < HomeWorldPlan.duration {
-      // One pill tap per seed at least, past the middle of the plan, once something waits or is new.
-      if tally.pillTaps == 0, worldTime > HomeWorldPlan.duration / 2,
-        source.waitingLateCount > 0 || source.newPostsCount > 0
-      {
-        tapPill()
-        continue
-      }
-      followMobileData()
-      switch motion.int64(in: 0...9) {
-      case 0...2: read()
-      case 3...5: drag()
-      case 6...8: fling()
-      default: tapPill()
-      }
+      if caught() { return }
+      nextReaderAction()
     }
+    if caught() { return }
     sim.begin("settle", moving: false)
     frames(60)
     // The waiting changes apply (a user action), then no row shows a post a stored deletion removed.
@@ -140,11 +137,29 @@ final class HomeWorkloadSimulation {
     } else {
       gapExercises()
     }
+    if caught() { return }
     jumpExercise()
     try relaunchExercise()
     for problem in world.violations {
       worldViolations.append(
         SimulationViolation(frame: sim.frame, phase: "world", kind: .workloadMissing, detail: problem))
+    }
+  }
+
+  private func nextReaderAction() {
+    // One pill tap per seed at least, past the middle of the plan, once something waits or is new.
+    if tally.pillTaps == 0, worldTime > HomeWorldPlan.duration / 2,
+      source.waitingLateCount > 0 || source.newPostsCount > 0
+    {
+      tapPill()
+      return
+    }
+    followMobileData()
+    switch motion.int64(in: 0...9) {
+    case 0...2: read()
+    case 3...5: drag()
+    case 6...8: fling()
+    default: tapPill()
     }
   }
 

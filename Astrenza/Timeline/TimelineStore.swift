@@ -74,17 +74,27 @@ final class TimelineStore: TimelineSource {
   /// Timestamp of the latest tick; resolves are scheduled relative to it.
   @ObservationIgnored private(set) var currentTime: Double
 
-  init(
+  convenience init(
     seed: UInt64, eventCount: Int = SyntheticTimeline.defaultEventCount, timeScale: Double = 1,
     coalescing: CoalescingMode = .everyTick, resolvesEnabled: Bool = true, persistenceScope: String = "default"
   ) {
-    self.seed = seed
+    self.init(
+      timeline: SyntheticTimeline(seed: seed, count: eventCount), timeScale: timeScale, coalescing: coalescing,
+      resolvesEnabled: resolvesEnabled, persistenceScope: persistenceScope)
+  }
+
+  init(
+    timeline: SyntheticTimeline, timeScale: Double = 1, coalescing: CoalescingMode = .everyTick,
+    resolvesEnabled: Bool = true,
+    persistenceScope: String
+  ) {
+    self.seed = timeline.seed
     self.timeScale = timeScale
     self.persistenceScope = persistenceScope
     self.resolvesEnabled = resolvesEnabled
-    self.timeline = SyntheticTimeline(seed: seed, count: eventCount)
+    self.timeline = timeline
     self.coalescer = ResolveCoalescer(mode: coalescing)
-    self.lateInserts = SyntheticEventFactory(seed: seed, idPrefix: "l", authors: timeline.authors)
+    self.lateInserts = SyntheticEventFactory(seed: timeline.seed, idPrefix: "l", authors: timeline.authors)
     self.currentTime = CACurrentMediaTime()
     self.rows = []
     self.rows = makeModels(timeline.events)

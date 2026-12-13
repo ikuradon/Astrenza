@@ -89,8 +89,8 @@ test-app:
 # new suite lands there and none is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores them.
 #   make test-app-shard SHARD=container|gap-replay|rest
 SHARD ?=
-SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests
-SHARD_GAP_REPLAY := AstrenzaTests/GapLoadSweepTests AstrenzaTests/HomeReplayTests AstrenzaTests/HomeReplayGapTests
+SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests AstrenzaTests/TimelineRowLayoutPolicyTests
+SHARD_GAP_REPLAY := AstrenzaTests/GapLoadSweepTests AstrenzaTests/HomeReplayGapTests AstrenzaTests/ProfileWorkloadTests
 SHARDS := container gap-replay rest
 SHARD_ONLY_container  := $(SHARD_CONTAINER)
 SHARD_ONLY_gap-replay := $(SHARD_GAP_REPLAY)

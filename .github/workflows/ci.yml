@@ -97,6 +97,12 @@ jobs:
       - name: Pick simulator destination
         run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
 
+      - name: Cache SwiftPM repositories
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/repositories
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+
       - name: Test AstrenzaKit (swift test)
         run: make test-package
 
@@ -129,11 +135,16 @@ jobs:
       - name: Pick simulator destination
         run: .github/scripts/pick-simulator.sh >> "$GITHUB_ENV"
 
+      # Share source repositories with the package job. Each build still resolves its pins and compiles from
+      # scratch so a changed toolchain or a removed source cannot leave stale products in the tests.
+      - name: Cache SwiftPM repositories
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/repositories
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+
       - name: Resolve packages
-        # Each shard starts with an empty SwiftPM cache, and xcodebuild's own fetch can stall and fail the test step
-        # before anything builds. This runs the same resolution on its own (`make resolve-packages`: xcodebuild's
-        # resolver, SwiftPM's shared repository cache and the DerivedData checkouts the test action reuses), so a failed
-        # fetch is retried instead of failing the shard. Three attempts at most; a third failure fails the job.
+        # On a cache miss a fetch can stall. Retry resolution separately before the test action builds anything.
         timeout-minutes: 15
         run: |
           for attempt in 1 2 3; do

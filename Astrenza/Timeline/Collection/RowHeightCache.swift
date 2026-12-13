@@ -14,6 +14,10 @@ final class RowHeightCache {
 
   private(set) var key: Key
   private let scale: CGFloat
+  #if DEBUG
+    typealias MeasurementReuse = @MainActor (TimelineRowModel, Key, CGFloat, () -> CGFloat) -> CGFloat
+    var reuseMeasurement: MeasurementReuse?
+  #endif
   private var heights: [TimelineRowID: CGFloat] = [:]
   private let host = UIHostingController<MeasuredRow?>(rootView: nil)
   /// Identity of the measured view; changes when the row the host shows is measured again.
@@ -68,6 +72,17 @@ final class RowHeightCache {
   /// Measures the row in its current state and caches the result.
   @discardableResult
   func measure(_ row: TimelineRowModel) -> CGFloat {
+    #if DEBUG
+      let height = reuseMeasurement?(row, key, scale) { fit(row) } ?? fit(row)
+    #else
+      let height = fit(row)
+    #endif
+    heights[row.id] = height
+    stale.remove(row.id)
+    return height
+  }
+
+  private func fit(_ row: TimelineRowModel) -> CGFloat {
     let start = CACurrentMediaTime()
     // The host shows the row it measured last. When that row changed in this frame, the host has not
     // processed the change yet and an equal root view is not re-evaluated (it would return the old
@@ -81,8 +96,6 @@ final class RowHeightCache {
     #if DEBUG
       verify(height, of: row)
     #endif
-    heights[row.id] = height
-    stale.remove(row.id)
     measurements += 1
     measuringSeconds += CACurrentMediaTime() - start
     return height

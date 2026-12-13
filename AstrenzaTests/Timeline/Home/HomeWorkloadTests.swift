@@ -115,7 +115,7 @@ struct HomeWorkloadTests {
     let mutant = try HomeWorkloadSimulation(
       seed: 6, mutant: .survivorStays, warmUpFrames: 90, removesAnchorAtPill: true)
     defer { mutant.tearDown() }
-    try mutant.run()
+    try mutant.run(until: [.anchorLost, .anchorMoved])
     let kinds = Set(mutant.violations.map(\.kind))
     #expect(!kinds.isDisjoint(with: [.anchorLost, .anchorMoved]), "survivorStays: \(mutant.violations.prefix(3))")
   }
@@ -141,7 +141,7 @@ struct HomeWorkloadTests {
     for seed in Self.seeds {
       let workload = try HomeWorkloadSimulation(seed: seed, mutant: mutant, homeMutant: homeMutant)
       defer { workload.tearDown() }
-      try workload.run()
+      try workload.run(until: [expected])
       caught = workload.violations.map(\.kind)
       if caught.contains(expected) { break }
     }
