@@ -147,15 +147,16 @@ private struct HomePostBody: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       switch post.body {
-      case .repost(_, let targetAuthor, _):
+      case .repost:
         Label("reposted", systemImage: "arrow.2.squarepath")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .frame(height: headerHeight)
-        HomeNoteCard(
-          content: .repost(post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData))
+        if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
+          HomeNoteCard(content: card)
+        }
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)
@@ -192,8 +193,8 @@ private struct HomePostBody: View {
     if let link = post.link {
       HomeLinkCard(url: link, resolved: post.resolved)
     }
-    if post.quote != nil {
-      HomeNoteCard(content: .quote(post, mobileData: ResolverDisplay.shared.mobileData))
+    if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
+      HomeNoteCard(content: card)
     }
   }
 }
@@ -307,9 +308,9 @@ struct HomeNoteCard: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           ZStack(alignment: .top) {
-            if let id = content.load {
+            if content.load != nil {
               Button {
-                actions.perform(.load(.note(id)))
+                HomeNoteCardContent.tapLoad(content, actions: actions)
               } label: {
                 Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
               }

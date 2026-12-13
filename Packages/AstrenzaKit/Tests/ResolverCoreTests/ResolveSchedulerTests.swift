@@ -303,6 +303,24 @@ struct ResolveSchedulerTests {
     #expect(scheduler.handle(window, now: now).isEmpty, "a full-plan lookup that fails waits")
   }
 
+  /// A tap on a note while both note batches run is kept: it starts, with the full plan, when a batch ends, also when
+  /// the row left the window.
+  @Test func aTapWhileBothNoteBatchesRunIsKept() {
+    var scheduler = ResolveScheduler()
+    let ids = notes(101)
+    let tappedNote = ids[100]
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let full = scheduler.handle(.window(visible: ids.prefix(100).map(ResolveJob.note), ahead: []), now: now)
+    #expect(full.count == 2)
+    #expect(scheduler.handle(.tapped(.note(tappedNote)), now: now).isEmpty)
+    _ = scheduler.handle(.window(visible: [], ahead: []), now: now)
+    let first = Array(ids.prefix(50))
+    #expect(
+      scheduler.handle(.notesFinished(first, found: Set(first)), now: now) == [
+        .lookUpNotes([tappedNote], tapped: true)
+      ])
+  }
+
   @Test func aJobWantedTwiceStartsOnce() {
     var scheduler = ResolveScheduler()
     let commands = scheduler.handle(.window(visible: [image(1), image(1)], ahead: [image(1)]), now: now)

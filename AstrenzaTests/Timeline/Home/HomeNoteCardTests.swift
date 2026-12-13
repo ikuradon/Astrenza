@@ -100,6 +100,38 @@ struct HomeNoteCardTests {
     #expect(shown.text == "the card's note")
   }
 
+  /// The row's card follows the list's mobile data mode: the load button shows only while the mode is on.
+  @Test(arguments: Kind.allCases)
+  func theRowsCardFollowsTheListsMobileDataMode(kind: Kind) throws {
+    let display = ResolverDisplay()
+    let post = Self.post(kind, .notFound)
+    #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == nil)
+    display.mobileData = true
+    #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == Self.noteID)
+  }
+
+  /// The row's repost card is built from the card's state and names the repost's target author until the note is
+  /// stored; a post without a quote or a repost has no card.
+  @Test func theRowsRepostCardComesFromTheCardState() throws {
+    let display = ResolverDisplay()
+    let repost = try #require(
+      HomeNoteCardContent.card(of: Self.post(.repost, .notFound, body: Self.note("the body's copy")), display: display))
+    #expect(repost.text == nil && repost.status.text == "Note not found")
+    #expect(repost.title == HomeKeyLabel.short(Self.named))
+    let plain = HomePost(id: HomeFixtures.event(Self.poster, 300).id, author: Self.poster, createdAt: 300, text: "hi")
+    #expect(HomeNoteCardContent.card(of: plain, display: display) == nil)
+  }
+
+  /// The load button's tap asks the row's list to load the card's note; a card without the button sends nothing.
+  @Test func theLoadButtonsTapLoadsTheNote() {
+    let sent = SentActions()
+    let actions = TimelineRowActions(perform: { sent.actions.append($0) }, openAuthor: { _ in })
+    HomeNoteCardContent.tapLoad(Self.content(.quote, .notFound), actions: actions)
+    #expect(sent.actions.isEmpty)
+    HomeNoteCardContent.tapLoad(Self.content(.repost, .failed, mobileData: true), actions: actions)
+    #expect(sent.actions == [.load(.note(Self.noteID))])
+  }
+
   /// The drawn card keeps the button's slot in every state: the text, long enough to fill every line, leaves the slot
   /// blank when no button shows (so it breaks lines the same way in every state), and the button draws there when the
   /// content shows it.
@@ -149,4 +181,10 @@ struct HomeNoteCardTests {
     }
     return (inked(slotStart..<slotEnd), inked((slotStart - 24)..<(slotStart - 2)))
   }
+}
+
+/// The row actions a test's card sent.
+@MainActor
+private final class SentActions {
+  var actions: [TimelineRowAction] = []
 }
