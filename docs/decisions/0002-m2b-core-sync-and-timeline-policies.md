@@ -930,7 +930,9 @@ the row reserved; a resolve changes content, never a height.
   - Own-relays mode: the account's read relays only. Mobile data mode (R7): open sessions only, two relays per note,
     one wave. A card left not found or failed in mobile data mode shows a load button in its reserved slot; the tap
     (`.tapped(.note(id))`) starts the lookup at once, within the wait, in a batch of its own that runs the full plan
-    (`lookUpNotes(tapped: true)`), and the note stays allowed the full plan when a later window asks again.
+    (`lookUpNotes(tapped: true)`), and the note stays allowed the full plan when a later window asks again. A tap whose
+    note an automatic lookup in mobile data mode is still asking for waits for it, then asks again with the full plan
+    for what it did not find.
   - Each wave ends at its deadline, 8 s: requests still running are cancelled, so a one-slot relay busy with its live
     stream ends the lookup failed instead of holding it (the stream keeps its slot).
   - Found: the store holds the note when the lookup ends. Not found: every relay asked, in every wave, answered (EOSE)
@@ -954,15 +956,17 @@ the row reserved; a resolve changes content, never a height.
     event is stored only when its id and signature verify. A verified event is the note asked for (the id is its hash),
     so a wrong author in a hint shows the note's real author. A note a running lookup asks for waits for that lookup
     instead of a second request.
-  - Known limits: the deletion of a note whose author the referencing event does not name is not fetched (it shows once
-    it is stored some other way). Retention keeps nothing for a card: a looked-up note, often old and by a stranger, can
-    be evicted while its card shows; the card keeps it in memory, and only a rebuilt timeline shows the placeholder and
-    asks again (no app code runs retention yet; the shown cards' ids would go into `keptEvents`). A looked-up note by a
-    home author inside the window becomes a row as a late insert (R11, the hold). Inside a gap row's stretch it shows
-    above the gap row like a live or backfill post of that stretch, and the gap row keeps its place, range and state: a
-    read by id claims no coverage (`HomeGapTests`). A quote of another kind than 1, an article for example, shows as not
-    found until the cards draw that kind. The embedded event of a kind 6 stays unused. Not found and failed are kept per
-    timeline's resolvers, in memory: a rebuilt timeline asks again at once.
+  - Known limits: a caller that waits for a running lookup adds no hints to it: the lookup asks where its first caller's
+    hints point, and a timeline whose rows name other relays asks them only when its card's job starts again, 5 minutes
+    after that end at the earliest. The deletion of a note whose author the referencing event does not name is not
+    fetched (it shows once it is stored some other way). Retention keeps nothing for a card: a looked-up note, often old
+    and by a stranger, can be evicted while its card shows; the card keeps it in memory, and only a rebuilt timeline
+    shows the placeholder and asks again (no app code runs retention yet; the shown cards' ids would go into
+    `keptEvents`). A looked-up note by a home author inside the window becomes a row as a late insert (R11, the hold).
+    Inside a gap row's stretch it shows above the gap row like a live or backfill post of that stretch, and the gap row
+    keeps its place, range and state: a read by id claims no coverage (`HomeGapTests`). A quote of another kind than 1,
+    an article for example, shows as not found until the cards draw that kind. The embedded event of a kind 6 stays
+    unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks again at once.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.

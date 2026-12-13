@@ -262,6 +262,21 @@ struct SyncShellNoteTests {
     #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
   }
 
+  /// R7: a tap whose note a mobile data lookup is already asking for waits for it, then asks again with the full plan:
+  /// the automatic lookup ends not found, the tap finds the note on the hint relay.
+  @Test func aTapWaitingForAMobileDataLookupThenRunsTheFullPlan() async throws {
+    let bed = try await Self.world()
+    await bed.sync.setMobileData(true)
+    await bed.settle()
+    let automatic = Self.call(in: bed)
+    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
+    let tapped = Self.call(tapped: true, in: bed)
+    #expect(await spin(until: { await bed.sync.noteReaders.values.reduce(0, +) == 2 }), "the tap did not wait")
+    #expect(await Self.returned(tapped, in: bed, "the tap did not end") == NoteLookupResult(found: [Self.target.id]))
+    #expect(await Self.returned(automatic, in: bed) == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) == 1)
+  }
+
   /// `stop()` wakes a call that waits for its lookup's end: the note fails. A call after the stop returns at once.
   @Test func aLookupEndsWhenTheSyncStops() async throws {
     let bed = try await Self.world(configureHint: { $0.neverAnswer = true })
