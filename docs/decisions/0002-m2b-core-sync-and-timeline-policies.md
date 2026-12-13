@@ -932,7 +932,8 @@ the row reserved; a resolve changes content, never a height.
     it is stored some other way). Retention keeps nothing for a card: a looked-up note, often old and by a stranger, can
     be evicted while its card shows; the card keeps it in memory, and only a rebuilt timeline shows the placeholder and
     asks again (no app code runs retention yet; the shown cards' ids would go into `keptEvents`). A looked-up note by a
-    home author inside the window becomes a row as a late insert (R11, the hold). The embedded event of a kind 6 stays
+    home author inside the window becomes a row as a late insert (R11, the hold). A quote of another kind than 1, an
+    article for example, shows as not found until the cards draw that kind. The embedded event of a kind 6 stays
     unused. `Sync.lookUpNotes` is not called by the app yet: until the resolvers run note jobs, a card whose note is not
     stored keeps its placeholder.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
