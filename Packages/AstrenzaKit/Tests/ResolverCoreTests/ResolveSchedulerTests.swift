@@ -288,6 +288,21 @@ struct ResolveSchedulerTests {
     #expect(scheduler.handle(window, now: now) == [.lookUpNotes([id], tapped: false)])
   }
 
+  /// Leaving mobile data mode while a card's restricted lookup runs: that lookup ends without the note and sets no
+  /// wait, so the next window asks with the full plan.
+  @Test func aRestrictedLookupEndingAfterMobileDataModeEndedSetsNoWait() {
+    var scheduler = ResolveScheduler()
+    let id = notes(1)[0]
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: [.note(id)], ahead: [])
+    #expect(scheduler.handle(window, now: now) == [.lookUpNotes([id], tapped: false)])
+    #expect(scheduler.handle(.mobileData(false), now: now).isEmpty)
+    _ = scheduler.handle(.notesFinished([id], found: []), now: now)
+    #expect(scheduler.handle(window, now: now) == [.lookUpNotes([id], tapped: false)])
+    _ = scheduler.handle(.notesFinished([id], found: []), now: now)
+    #expect(scheduler.handle(window, now: now).isEmpty, "a full-plan lookup that fails waits")
+  }
+
   @Test func aJobWantedTwiceStartsOnce() {
     var scheduler = ResolveScheduler()
     let commands = scheduler.handle(.window(visible: [image(1), image(1)], ahead: [image(1)]), now: now)

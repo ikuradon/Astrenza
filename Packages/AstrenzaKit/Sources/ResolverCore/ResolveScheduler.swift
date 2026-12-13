@@ -140,6 +140,8 @@ public struct ResolveScheduler: Sendable {
   public private(set) var failedUntil: [ResolveJob: Instant] = [:]
   /// Jobs the shell refused, until mobile data mode changes or the user taps them.
   public private(set) var refused: Set<ResolveJob> = []
+  /// Note jobs that ran with the restricted plan when mobile data mode ended: they get no wait when they end.
+  private var leftRestricted: Set<ResolveJob> = []
 
   public init(config: Config = Config()) {
     self.config = config
@@ -199,10 +201,13 @@ public struct ResolveScheduler: Sendable {
 
   /// A change of mode lets every refused job start again: what was refused may be answered otherwise now. Leaving
   /// mobile data mode also ends the notes' waits: a lookup in that mode asked only the open sessions, so a card left not
-  /// found or failed asks with the full plan at the next window.
+  /// found or failed asks with the full plan at the next window, also when its restricted lookup ends after the change.
   private mutating func setMobileData(_ on: Bool) {
     if on != mobileData { refused.removeAll() }
-    if mobileData, !on { failedUntil = failedUntil.filter { $0.key.kind != .note } }
+    if mobileData, !on {
+      failedUntil = failedUntil.filter { $0.key.kind != .note }
+      leftRestricted.formUnion(running.filter { $0.kind == .note && !allowed.contains($0) })
+    }
     mobileData = on
   }
 
@@ -228,7 +233,8 @@ public struct ResolveScheduler: Sendable {
     visible.removeAll { $0 == job }
     ahead.removeAll { $0 == job }
     if succeeded { tapped.removeAll { $0 == job } }
-    failedUntil[job] = succeeded || tapped.contains(job) ? nil : now + config.retryAfterFailure
+    let restricted = leftRestricted.remove(job) != nil
+    failedUntil[job] = succeeded || restricted || tapped.contains(job) ? nil : now + config.retryAfterFailure
   }
 
   /// The jobs to start now, in priority order, within the limits.

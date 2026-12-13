@@ -936,7 +936,8 @@ the row reserved; a resolve changes content, never a height.
     a lookup in mobile data mode still asks for the note (the card's own retry, or another timeline's lookup the sync
     shares) waits for it, then asks again with the full plan when it did not find the note: the scheduler keeps the tap
     until the job ends, and the sync asks again after a shared lookup. Leaving mobile data mode ends the notes' waits,
-    so a card that had only the restricted lookup asks with the full plan at the next window.
+    also of a restricted lookup still running then, so a card that had only the restricted lookup asks with the full
+    plan at the next window.
   - Each wave ends at its deadline, 8 s: requests still running are cancelled, so a one-slot relay busy with its live
     stream ends the lookup failed instead of holding it (the stream keeps its slot).
   - Found: the store holds the note when the lookup ends. Not found: every relay asked, in every wave, answered (EOSE)
