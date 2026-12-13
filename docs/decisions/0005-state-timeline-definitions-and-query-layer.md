@@ -365,8 +365,10 @@ launch snapshot (the `discovery` blob and its entry of 0002).
    (item 1).
 4. **NIP-05 badge verdicts and link previews live in memory only** (`ResolverMemory`) and are lost on relaunch. They
    only draw, so they stay network caches (owner decision 2).
-5. **Quotes and repost targets are read from the store only;** nothing fetches an event by id. They become by-id
-   reads with relay hints.
+5. **Quotes and repost targets are read by id** (decision 0002, "Resolvers", by-id reads). A card whose note is not
+   stored asks for it by id with the relay hints of the events that reference it, beside the query layer on sessions
+   within the socket cap, and the note reaches the card from the store; a read by id records no coverage. Still read
+   from the store only: `a`-tag references, a reply's parents (the thread definition) and the event a kind 6 embeds.
 6. **Restore reads down to the saved post with a cap.** `HomeStoreReads.firstPage(_:authors:through:)` reads the posts
    at or newer than the saved one's second newest first, at most 500 (decision 0002, "Reading position": "every post
    down to the saved one ... at most the 500-row cap"). By reading the code, with 500 or more posts sorting ahead of

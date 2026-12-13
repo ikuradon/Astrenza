@@ -888,10 +888,27 @@ the row reserved; a resolve changes content, never a height.
   content-warning cover, or, for a kind other than 1 that the store holds some other way, an unsupported note with its
   kind; a repost's body shows kind 1 only.
   Every state is drawn inside the card's fixed box (the quote card's 112 pt and the repost card's box of "Home timeline
-  on real data"): a state change is a content-only resolve, never a height. A note the store holds fills its cards
-  from the store, also after it ended not found or failed (`HomeMaterializer.notesEnded`). A card's note brings only its
-  author's profile job (the card's name line); the card draws no avatar, emoji pictures or media.
+  on real data"): a state change is a content-only resolve, never a height. `HomeNoteCard` draws each state in an
+  overlay of that frame, clipped to it: the placeholder ("Quoted note", "Reposted note" with the author the repost
+  names), the note's author name on one line and its text on four, "Deleted note", the content-warning cover,
+  "Unsupported note (kind N)", "Note not found", "Couldn't load note". A trailing slot of a fixed width is reserved in
+  every state for mobile data mode's load button (below), so the text keeps its width, and so its line breaks, in
+  every state. A note the store holds fills its cards from the store, also after it ended not found or failed
+  (`HomeMaterializer.notesEnded`). A card's note brings only its author's profile job (the card's name line); the card
+  draws no avatar, emoji pictures or media.
+  - The store reads give each batch its cards' notes as context (`HomeStoreReads.context`): the notes by id, any kind
+    (a quote card shows another kind as unsupported), the deletions naming them and their authors' stored profiles,
+    since the store never feeds a stored event again. A profile list takes a note a shown card waits for that is below
+    its shown floor (a quoted or reposted note is often older than the post) as context only: it fills the cards and
+    never becomes a row below the floor.
 - **By-id reads (`IdPlanner`, `NoteLookups`, `Sync.lookUpNotes`).** A card whose note is not stored is looked up by id.
+  The row wants a `.note(id)` job while its card shows no note (loading, not found or failed; none under a content
+  warning's cover, which hides the card), and the scheduler starts it like every job: only from the resolve window at
+  rest, in batches of 50 ids, two batches at once (`lookUpNotes`). The jobs are keyed by id, so two rows quoting one
+  note share a lookup; the source sends the hints of the window's cards beside the jobs, merged across the rows that
+  reference each note in the window's order, and each batch takes its notes' hints. A lookup's end without a note
+  comes back as a result (`ResolveResult.notes`) the materializer applies to the waiting cards; a found note reaches
+  them from the store.
   The hints (`NoteHints`) come from the referencing event: the relays it names for the note (the `q` tag's relay, the
   `nevent` relays, the repost's `e` tag relay; three at most, compared by UTF-8 bytes), the note's author when it names
   one (the `q` tag's or `nevent`'s author, the repost's `p` tag), and the referencing event itself.
@@ -911,7 +928,9 @@ the row reserved; a resolve changes content, never a height.
     and three new sessions per wave, relays ranked by how many notes they serve, then by first appearance. A note
     whose candidates were cut by a cap moves to the next wave.
   - Own-relays mode: the account's read relays only. Mobile data mode (R7): open sessions only, two relays per note,
-    one wave.
+    one wave. A card left not found or failed in mobile data mode shows a load button in its reserved slot; the tap
+    (`.tapped(.note(id))`) starts the lookup at once, within the wait, in a batch of its own that runs the full plan
+    (`lookUpNotes(tapped: true)`), and the note stays allowed the full plan when a later window asks again.
   - Each wave ends at its deadline, 8 s: requests still running are cancelled, so a one-slot relay busy with its live
     stream ends the lookup failed instead of holding it (the stream keeps its slot).
   - Found: the store holds the note when the lookup ends. Not found: every relay asked, in every wave, answered (EOSE)
@@ -939,14 +958,15 @@ the row reserved; a resolve changes content, never a height.
     it is stored some other way). Retention keeps nothing for a card: a looked-up note, often old and by a stranger, can
     be evicted while its card shows; the card keeps it in memory, and only a rebuilt timeline shows the placeholder and
     asks again (no app code runs retention yet; the shown cards' ids would go into `keptEvents`). A looked-up note by a
-    home author inside the window becomes a row as a late insert (R11, the hold). A quote of another kind than 1, an
-    article for example, shows as not found until the cards draw that kind. The embedded event of a kind 6 stays
-    unused. `Sync.lookUpNotes` is not called by the app yet: until the resolvers run note jobs, a card whose note is not
-    stored keeps its placeholder.
+    home author inside the window becomes a row as a late insert (R11, the hold). Inside a gap row's stretch it shows
+    above the gap row like a live or backfill post of that stretch, and the gap row keeps its place, range and state: a
+    read by id claims no coverage (`HomeGapTests`). A quote of another kind than 1, an article for example, shows as not
+    found until the cards draw that kind. The embedded event of a kind 6 stays unused. Not found and failed are kept per
+    timeline's resolvers, in memory: a rebuilt timeline asks again at once.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
-  At most 2 profile batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
+  At most 2 profile batches, 2 note batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
   jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A refused one (a
   download too large for its use, bytes that are not a picture, a picture the cache does not hold in mobile data mode
   before a tap, below) would be refused again: it is not started again until mobile data mode changes or the user taps
@@ -1009,8 +1029,10 @@ the row reserved; a resolve changes content, never a height.
   its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for
   an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
-  mobile data and all together) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic
-  Type sizes, with tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
+  mobile data and all together; for a quote and a repost every card state: a long note by an author with a long name,
+  not found, failed, deleted, a content warning, an unsupported kind, and not found or failed with mobile data mode's
+  load button) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic Type sizes, with
+  tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
   mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
   of load button once: a media or preview box's, an avatar's, and an avatar's on a row whose text draws emoji not
@@ -1018,10 +1040,15 @@ the row reserved; a resolve changes content, never a height.
   every result. Which rows show, and so which jobs run, follows the OS's text layout, so chance alone does
   not decide the exercises: the run's first picture always fails, its first NIP-05 check always succeeds, and with the
   mode on from the launch the list scrolls to each kind of button not tapped by then (the world's notes draw no emoji,
-  so for the text's emoji the workload posts one note that does). Its frame checks catch a result that changes a
-  height (the `pictureGrowsRow` mutant) and a start while the list moves (`resolvesWhileMoving`).
+  so for the text's emoji the workload posts one note that does). Every other quote of the world's history quotes a
+  stranger's note no relay holds (`HomeWorldPlan.lookedUp`): the scripted note lookups store some, end some not found
+  and fail some (the run's first stored, its second not found, its third failed, the rest seeded), and end any other
+  note not stored not found. Its frame checks catch a result that changes a height (the `pictureGrowsRow`,
+  `repostCardGrows`, `quoteCardGrows` and `notFoundCardShrinks` mutants) and a start while the list moves
+  (`resolvesWhileMoving`); no note lookup starts while the list moves.
 - **The replay stays as it was.** The home replay has no resolvers: no network, store or keychain is reached from it.
-  Its rows show stored profiles and placeholders, which is what its trace judges. So `gate-local` has no mobile data
+  Its rows show stored profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder),
+  which is what its trace judges. So `gate-local` has no mobile data
   phase: its synthetic rows have no load buttons, and in the replay mobile data mode would show only the media boxes'
   and link cards' buttons, never an avatar's, because the world's profiles name no picture and its notes draw no
   custom emoji. That would need new trace content (or resolvers) in the replay, which changes what every seed's
