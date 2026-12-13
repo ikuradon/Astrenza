@@ -6,7 +6,9 @@ import TimelineSpikeKit
 extension HomeTimelineSource {
   /// The materialized updates since the last tick, and a profile list's header and end row work.
   func takePending(_ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
-    for update in pending { take(update, &work, fill: &fill, now: now) }
+    for (index, update) in pending.enumerated() {
+      take(update, fillsEnd: fillsEnd(update: index), &work, fill: &fill, now: now)
+    }
     pending.removeAll()
     takeProfileWork(&work)
   }
@@ -14,7 +16,9 @@ extension HomeTimelineSource {
   /// One materialized update into this tick's work: top posts (counted, held during a momentum), late inserts (waiting
   /// under R11, except what a gap load brings: `fill`), removals, appends and resolves. While the end row's load fills
   /// an empty profile list, every post it takes is that fill (`beginEndFill()`).
-  private func take(_ update: HomeUpdate, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
+  private func take(
+    _ update: HomeUpdate, fillsEnd: Bool, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double
+  ) {
     // A top post a deletion removed before it showed (held, or released in this tick) is never shown: it no longer
     // counts.
     for id in update.removed { unread.leftUnshown(id) }

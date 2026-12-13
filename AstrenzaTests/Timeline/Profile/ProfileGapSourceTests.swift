@@ -139,6 +139,22 @@ struct ProfileGapSourceTests {
     #expect(source.waitingLateCount == 1, "a newer post after the load is a late insert")
   }
 
+  /// A list that does not tick (a hidden tab) when the load ends: the posts received before the end apply as its fill,
+  /// the ones received after it wait under R11, however late the next tick comes.
+  @Test func aHiddenListsFillEndsWithItsLoad() {
+    let (source, recorder) = makeSource([])
+    source.beginEndFill()
+    hold.onScreen = true
+    let during = [Fix.event(alice, 200), Fix.event(alice, 100)]
+    source.receive(during)
+    source.endFillEnded()
+    let after = Fix.event(alice, 300)
+    source.receive([after])
+    recorder.tick(source)
+    #expect(source.rowIDs == [header] + ids(during) + [end])
+    #expect(source.waitingLateCount == 1, "a post received after the load ended took its fill")
+  }
+
   /// A list that shows posts takes no fill: its newer posts stay late inserts.
   @Test func aListWithPostsTakesNoFill() {
     let shown = [Fix.event(alice, 200)]

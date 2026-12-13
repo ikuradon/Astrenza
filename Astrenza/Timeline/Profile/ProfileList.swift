@@ -81,11 +81,12 @@ struct ProfileListState {
   }()
 }
 
-/// The end row's load on a list that showed no post: it runs, or it ended and the posts received before its end still
-/// take the fill in the next tick.
+/// The end row's load on a list that showed no post: it runs, or it ended and the updates received before its end (the
+/// first `updates` the list holds) still take the fill in the next tick, however late that tick comes (a hidden tab
+/// does not tick); those received after it are late inserts again.
 enum ProfileEndFill: Hashable, Sendable {
   case running
-  case finishing
+  case finishing(updates: Int)
 }
 
 /// The user opened ("more") or closed ("less") the bio.

@@ -95,11 +95,18 @@ extension HomeTimelineSource {
   /// The end row's load ended: the posts received before this still take its fill, in the next tick.
   func endFillEnded() {
     guard profile?.endFill == .running else { return }
-    profile?.endFill = .finishing
+    profile?.endFill = .finishing(updates: pending.count)
   }
 
-  /// Posts the list takes are the end row's fill (`beginEndFill()`).
-  var fillsEnd: Bool { profile?.endFill != nil && mutant != .profileEmptyLoadLate }
+  /// Whether the posts of the list's `index`th pending update are the end row's fill (`beginEndFill()`).
+  func fillsEnd(update index: Int) -> Bool {
+    guard mutant != .profileEmptyLoadLate else { return false }
+    switch profile?.endFill {
+    case .running: return true
+    case .finishing(let updates): return index < updates
+    case nil: return false
+    }
+  }
 
   /// The end row's tap: the model fetches the next older page.
   func loadOlder() {
@@ -110,7 +117,7 @@ extension HomeTimelineSource {
   /// The header and end row work of this tick: whether it has any.
   func takeProfileWork(_ work: inout HomeTickWork) {
     guard var state = profile else { return }
-    if state.endFill == .finishing {
+    if case .finishing = state.endFill {
       state.endFill = nil
       profile = state
     }
