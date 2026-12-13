@@ -62,15 +62,36 @@ extension SyncMachine {
   /// A relay the home sync has not loaded yet counts as loaded from the coverage the query was given, which the store
   /// held before this query claimed anything: a newer discovery result that routes the relay later loads it again with
   /// this run's claims in it, which must not move the gap floor (`storedCoverage`, decision 0002). Only the floor takes
-  /// it: the query's coverage may predate a retention, and the coverage the machine claims over must not.
+  /// it: the query's coverage may predate a retention, and the coverage the machine claims over must not. Before the
+  /// start the relay is noted, and the start keeps it loaded with this floor (`QueryPagers.readBeforeStart`).
   private mutating func loadStoredFloor(_ relay: RelayURL, from coverage: ShapeCoverage) {
-    guard account != nil, storedRelays.insert(relay).inserted else { return }
+    guard storedRelays.insert(relay).inserted else { return }
+    if account == nil { queries.readBeforeStart.insert(relay) }
     for (shape, ranges) in (coverage.ranges[relay] ?? [:]).sorted(by: { $0.key < $1.key }) {
       for range in ranges {
         storedCoverage.record(
           CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
       }
     }
+  }
+
+  /// At the start, the floor is the setup's stored coverage, and the relays it was loaded for; the relays queries read
+  /// before the start stay loaded, with the floor their coverage gave.
+  mutating func loadStoredFloor(_ setup: SyncSetup) {
+    let floor = storedCoverage
+    storedCoverage = setup.coverage
+    storedRelays = Self.relays(setup.routes, setup.ownReadRelays, setup.coverage)
+    for relay in queries.readBeforeStart.subtracting(storedRelays).sorted() {
+      storedRelays.insert(relay)
+      for (author, ranges) in floor.ranges[relay] ?? [:] {
+        let shape = Filter(authors: [author], kinds: storedCoverage.kinds).shape
+        for range in ranges {
+          storedCoverage.record(
+            CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+        }
+      }
+    }
+    queries.readBeforeStart = []
   }
 
   /// The relay's ranges of a query: for each author (or the query as a whole without authors) the range from the

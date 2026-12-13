@@ -58,6 +58,9 @@ public struct QueryPagers: Hashable, Sendable {
   /// Ranges asked for while retention waits or runs: they start when it finished.
   var held: [QueryRangePlan] = []
   var nextRange = 0
+  /// Relays queries read before the home sync started, with the floor their coverage gave (`storedCoverage` until
+  /// then): the start keeps them loaded, since the store the start reads may already hold those queries' claims.
+  var readBeforeStart: Set<RelayURL> = []
 
   /// Ranges page or wait for retention.
   public var isEmpty: Bool { ranges.isEmpty && held.isEmpty }

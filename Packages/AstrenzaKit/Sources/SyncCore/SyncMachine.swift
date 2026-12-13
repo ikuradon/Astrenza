@@ -207,8 +207,7 @@ public struct SyncMachine: Hashable, Sendable {
     ownReadRelays = setup.ownReadRelays
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
-    storedCoverage = setup.coverage
-    storedRelays = Self.relays(setup.routes, setup.ownReadRelays, setup.coverage)
+    loadStoredFloor(setup)
     cannotServe = [:]
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))

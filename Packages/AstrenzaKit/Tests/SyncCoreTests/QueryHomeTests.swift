@@ -34,6 +34,33 @@ struct QueryHomeTests {
     #expect(driver.machine.storedCoverage.covered(Query.alice.publicKey, on: Fix.relayB) == [old])
   }
 
+  /// The same before the home sync starts: a query reads relay B first, then the start (whose coverage does not hold
+  /// B), then a newer discovery result routes the author to B with B's coverage holding the query's claim. B counts as
+  /// loaded from the start on, with the coverage the query was given.
+  @Test func aRelayAQueryReadBeforeTheStartKeepsTheFloor() throws {
+    var driver = SyncDriver()
+    driver.relayEvents[Fix.relayB] = Fix.notes(0, count: 30)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    let old = (Fix.now - 9 * 3600)...(Fix.now - 8 * 3600)
+    let shape = Filter(authors: [Query.alice.publicKey], kinds: Query.kinds).shape
+    var loaded = ShapeCoverage()
+    loaded.record(CoverageInterval(relay: Fix.relayB, shape: shape, since: old.lowerBound, until: old.upperBound))
+    Query.start(&driver, 1, Query.spec(since: Fix.now - 3600), lists: Query.lists([Fix.relayB]), coverage: loaded)
+    #expect(Query.ended(driver) == .complete)
+    let claims = driver.recorded.filter { $0.relay == Fix.relayB }
+    #expect(!claims.isEmpty, "the query did not claim on relay B")
+    driver.send(.start(Fix.setup([0: [Fix.relayA]])))
+    var stored = CoverageSnapshot(kinds: Query.kinds)
+    for claim in claims + [
+      CoverageInterval(relay: Fix.relayB, shape: shape, since: old.lowerBound, until: old.upperBound)
+    ] {
+      stored.record(claim)
+    }
+    driver.send(.routesChanged(SyncMachineLongAbsenceTests.routes([0: [Fix.relayA, Fix.relayB]], coverage: stored)))
+    #expect(driver.machine.storedCoverage.covered(Query.alice.publicKey, on: Fix.relayB) == [old])
+  }
+
   /// A confirmed query claim of a followed author's home shape fills that author's home gap: the home gaps only shrink,
   /// and the floor the run started with (`storedCoverage`) does not move.
   @Test func aConfirmedQueryClaimOnlyShrinksHomeGaps() throws {
