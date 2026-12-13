@@ -193,9 +193,7 @@ extension SyncMachine {
   /// the input that ended them, where the backfill may start. A write that failed is not loaded again by this return's
   /// backfill; its gap row stays.
   var askedCoverage: CoverageSnapshot {
-    var asked = knownCoverage
-    for interval in unconfirmedPaged { asked.record(interval) }
-    return asked
+    recorder.asked
   }
 
   /// Stops the backfill's ranges (they record what their pages fetched). `again`: the range is loaded again once the

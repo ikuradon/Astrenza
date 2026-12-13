@@ -48,7 +48,13 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var ownReadRelays: [RelayURL] = []
   public internal(set) var reservedSockets: Set<RelayURL> = []
   public internal(set) var plan = OutboxPlan()
-  public internal(set) var coverage: CoverageSnapshot
+  /// Every coverage claim goes through it (`CoverageRecorder`).
+  var recorder: CoverageRecorder
+  /// The coverage of the home kinds the shell confirmed.
+  public internal(set) var coverage: CoverageSnapshot {
+    get { recorder.coverage }
+    set { recorder.coverage = newValue }
+  }
   /// Relays that cannot serve this account, with the reason (listed in relay diagnostics).
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
@@ -94,12 +100,11 @@ public struct SyncMachine: Hashable, Sendable {
   /// When each relay last sent a message on its open connection (Unix seconds): the last moment its live stream is known
   /// to have been served (decision 0002, "Live coverage"). Cleared when the connection leaves open.
   var heard: [RelayURL: Int64] = [:]
-  /// Live pieces the machine asked the shell to record that it has not confirmed (`coverageRecorded`): a resume and the
-  /// next stream start above them, as they would above stored coverage, while the gaps count only what was confirmed.
-  var unconfirmedLive: [CoverageInterval] = []
-  /// Paged intervals the machine asked the shell to record that it has not confirmed: the backfill starts above them
-  /// (`askedCoverage`), so it does not fetch again the pages the resume just recorded.
-  var unconfirmedPaged: [CoverageInterval] = []
+  /// Paged intervals asked to be recorded and not confirmed (`CoverageRecorder.unconfirmedPaged`).
+  var unconfirmedPaged: [CoverageInterval] {
+    get { recorder.unconfirmedPaged }
+    set { recorder.unconfirmedPaged = newValue }
+  }
   /// The path is metered (`SyncInput.meteredPath`): assumed until the shell says otherwise.
   public internal(set) var meteredPath = true
   /// The gap rows the app shows on screen (`SyncInput.gapsOnScreen`).
@@ -118,8 +123,8 @@ public struct SyncMachine: Hashable, Sendable {
   public init(config: SyncConfig = SyncConfig()) {
     self.config = config
     mobileData = config.mobileData
-    coverage = CoverageSnapshot(kinds: config.kinds)
-    storedCoverage = coverage
+    recorder = CoverageRecorder(coverage: CoverageSnapshot(kinds: config.kinds))
+    storedCoverage = recorder.coverage
   }
 
   /// Paging may run: the path is up, the app is in the foreground and retention is not waiting or running.
@@ -178,10 +183,7 @@ public struct SyncMachine: Hashable, Sendable {
       liftDegradations(&output)
       resumeAll(&output)
     case .fillGap(let range): fillGap(range, &output)
-    case .coverageRecorded(let interval):
-      coverage.record(interval)
-      unconfirmedLive.removeAll { $0 == interval }
-      unconfirmedPaged.removeAll { $0 == interval }
+    case .coverageRecorded(let interval): recorder.confirm(interval)
     case .requestRetention: requestRetention(&output)
     case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
     default: sharedSessions(input, &output)

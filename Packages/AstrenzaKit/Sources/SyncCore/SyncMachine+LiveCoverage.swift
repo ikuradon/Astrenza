@@ -107,18 +107,11 @@ extension SyncMachine {
     }
     guard !authors.isEmpty else { return }
     let shape = Filter(authors: authors, kinds: config.kinds).shape
-    let interval = CoverageInterval(relay: relay, shape: shape, since: start, until: end)
-    unconfirmedLive.append(interval)
-    output.append(.recordFilterShape(relay, shape))
-    output.append(.recordCompleted(interval))
+    recorder.recordLive(CoverageInterval(relay: relay, shape: shape, since: start, until: end), &output)
   }
 
   /// The coverage held, with the live pieces not yet confirmed: where a resume and a stream start.
-  var knownCoverage: CoverageSnapshot {
-    var known = coverage
-    for interval in unconfirmedLive { known.record(interval) }
-    return known
-  }
+  var knownCoverage: CoverageSnapshot { recorder.known }
 
   /// The current piece is dropped unrecorded (AUTH, a relay that cannot serve the account).
   mutating func voidPiece(_ relay: RelayURL) {

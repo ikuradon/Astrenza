@@ -212,9 +212,7 @@ extension SyncMachine {
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
   /// range's upper end was recorded, or a new pager took the range over.
   private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) -> Bool {
-    switch how {
-    case .completed(let interval): return completed(range, interval, &output)
-    case .stalled(.limitsChanged) where range.restarts < config.limitsRestarts:
+    if case .stalled(.limitsChanged) = how, range.restarts < config.limitsRestarts {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
       startRange(
         RangePlan(
@@ -222,33 +220,15 @@ extension SyncMachine {
           fills: range.fills),
         restarts: range.restarts + 1, &output)
       return true
-    case .stalled(.pageBudget): return partial(range, .stalled(.pageBudget), &output)
-    case .stopped(.timeLimit): return partial(range, .timeLimit, &output)
-    case .stalled(.saturatedSecond(let second)):
-      // A second holding more than a page stays a gap; what was fetched above it is recorded.
-      return partial(range, .stalled(.saturatedSecond(second)), &output)
-    case .stalled(let reason) where range.purpose == .gap && Self.keepsFetchedTop(.stalled(reason)):
-      return partial(range, .stalled(reason), &output)
-    case .stopped(let stop) where range.purpose == .gap && Self.keepsFetchedTop(stop):
-      return partial(range, stop, &output)
-    case .stalled(let reason):
-      stopped(range, .stalled(reason), &output)
-      return false
-    case .stopped(let stop):
+    }
+    // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next
+    // resume pages again from the coverage.
+    switch CoverageRecorder.claim(how, keepsTopWhenInterrupted: range.purpose == .gap) {
+    case .whole(let interval): return completed(range, interval, &output)
+    case .fetchedTops(let stop): return partial(range, stop, &output)
+    case .nothing(let stop):
       stopped(range, stop, &output)
       return false
-    }
-  }
-
-  /// A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE (decision 0002, "Gap load"): the
-  /// relay went away or went silent, the app paused, or the automatic backfill gave way or reached its bound, which says
-  /// nothing against what those pages showed. A refusal,
-  /// AUTH, a replan or a relay that cannot serve keeps the conservative rule (nothing recorded), and so does a resume:
-  /// the next resume pages again from the coverage.
-  static func keepsFetchedTop(_ stop: RangeStop) -> Bool {
-    switch stop {
-    case .stalled(.unreachable), .stalled(.silent), .paused, .backfillStopped: true
-    default: false
     }
   }
 
@@ -268,24 +248,13 @@ extension SyncMachine {
     return reachedTop
   }
 
-  /// Records an interval of the range, cut above the newest event of it that was not stored; returns what was recorded.
+  /// Records an interval of the range through the recorder; returns what was recorded.
   private mutating func record(
     _ interval: CoverageInterval, of range: SyncRange, _ output: inout [SyncCommand]
   ) -> CoverageInterval? {
-    var kept: CoverageInterval? = interval
-    if let newest = range.unstoredNewest, newest >= interval.since {
-      kept =
-        newest < interval.until
-        ? CoverageInterval(relay: interval.relay, shape: interval.shape, since: newest + 1, until: interval.until) : nil
-      output.append(.report(.coverageCut(interval, kept: kept, unstored: range.unstored)))
-    }
-    if let kept {
-      // A part of the range's authors (`fetchedTops`): its shape was never sent, so the store learns it here.
-      if kept.shape != range.pager.filter.shape { output.append(.recordFilterShape(kept.relay, kept.shape)) }
-      output.append(.recordCompleted(kept))
-      unconfirmedPaged.append(kept)
-    }
-    return kept
+    recorder.recordPaged(
+      interval, sent: range.pager.filter.shape, unstoredNewest: range.unstoredNewest, unstored: range.unstored,
+      &output)
   }
 
   /// A range that stopped with part of it fetched (out of pages, out of time, or at a second too busy to page): the top
@@ -304,45 +273,9 @@ extension SyncMachine {
     return reachedTop
   }
 
-  /// The top of the range each author's pieces fetched (decision 0002, "Coverage per author"). A piece fetched down to
-  /// its oldest event (that second may be cut) and above any saturated second; a finished piece fetched all of it. An
-  /// author is covered down to the highest bound among the pieces that name it, and not at all while one of them has
-  /// not answered a page with EOSE (nothing is known about its part of the range). The authors go in groups by that
-  /// bound, each under a shape naming only them: a piece that lost its answer costs its own authors, not the relay's.
-  /// Nothing when a piece's relay hinted `auth` (NIP-67).
+  /// The top of the range each author's pieces fetched (`CoverageRecorder.fetchedTops`).
   static func fetchedTops(of range: SyncRange) -> [CoverageInterval] {
-    let pieces = range.pager.pieces
-    // An `auth` hint: what the relay sent an unauthenticated reader may be filtered, so nothing is complete.
-    guard !pieces.isEmpty, !pieces.contains(where: \.authHinted) else { return [] }
-    let authors = range.pager.filter.authors ?? []
-    var lower: [PublicKey: Int64] = [:]
-    var unanswered: Set<PublicKey> = []
-    for piece in pieces {
-      var bound: Int64?
-      if piece.status == .done {
-        bound = range.since
-      } else if let oldest = piece.oldest {
-        bound = oldest + 1
-      }
-      if let fetched = bound, let saturated = piece.saturatedSeconds.max() { bound = max(fetched, saturated + 1) }
-      for author in piece.filter.authors ?? authors {
-        if let bound {
-          lower[author] = max(lower[author] ?? range.since, bound)
-        } else {
-          unanswered.insert(author)
-        }
-      }
-    }
-    var groups: [Int64: [PublicKey]] = [:]
-    for author in authors where !unanswered.contains(author) {
-      guard let since = lower[author], since <= range.until else { continue }
-      groups[since, default: []].append(author)
-    }
-    return groups.keys.sorted().map { since in
-      CoverageInterval(
-        relay: range.relay, shape: Filter(authors: groups[since] ?? [], kinds: range.pager.filter.kinds).shape,
-        since: since, until: range.until)
-    }
+    CoverageRecorder.fetchedTops(relay: range.relay, pager: range.pager, since: range.since, until: range.until)
   }
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
