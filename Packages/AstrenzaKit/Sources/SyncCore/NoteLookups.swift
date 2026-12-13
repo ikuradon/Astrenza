@@ -1,0 +1,232 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+
+/// How a by-id lookup ended for each note it asked for.
+public struct NoteLookupResult: Hashable, Sendable {
+  /// The store holds the note.
+  public var found: Set<EventID>
+  /// Every relay asked, in every wave, answered (EOSE) without it, and the store could be read.
+  public var notFound: Set<EventID>
+  /// Anything else: a relay refused, closed, timed out or went away, the deadline came, no relay could be asked, or
+  /// the store failed to write the note or to be read.
+  public var failed: Set<EventID>
+
+  public init(found: Set<EventID> = [], notFound: Set<EventID> = [], failed: Set<EventID> = []) {
+    self.found = found
+    self.notFound = notFound
+    self.failed = failed
+  }
+}
+
+/// One request of a lookup's wave: a fetch on one relay for its notes.
+public struct NoteRequest: Hashable, Sendable {
+  public let relay: RelayURL
+  public let spec: RequestSpec
+  public let ids: [EventID]
+}
+
+/// The resolvers' by-id reads of quoted and reposted notes (decision 0002, "Resolvers", by-id reads): the waves of
+/// each lookup, its requests, and how each note ended. Pure; the sync shell submits the requests on query sessions,
+/// feeds back their ends, reads which notes the store holds after each wave, and runs the deadline.
+///
+/// - A wave asks the notes still missing on the relays `IdPlanner` picks: one request per relay with an `{ids, kinds}` filter
+///   and, for the notes whose author a reference names, a `{kinds: [5], authors, #e}` filter for their deletions. The
+///   second wave asks only the notes the first did not find, on relays not asked yet, after the first ended. Mobile
+///   data mode has one wave.
+/// - A wave ends when every request of it ended, or at `deadline`, when its requests still running are cancelled: a
+///   one-slot relay may keep its only slot for the live stream, which the lookup does not make yield.
+/// - Nothing is paged and nothing claims coverage or records a filter shape: a note asked for by id is stored or not.
+///   What the relays send goes through the pool's filter check and verification into the store, and reaches the rows
+///   only from the store.
+public struct NoteLookups: Hashable, Sendable {
+  public static let requestPrefix = "note-"
+  public static let deadline: Interval = .seconds(8)
+  public static let waves = 2
+
+  /// What a lookup does next.
+  public enum Wave: Hashable, Sendable {
+    /// Send these requests, then end the wave at the deadline at the latest.
+    case requests([NoteRequest])
+    /// The lookup ended.
+    case ended(NoteLookupResult)
+  }
+
+  struct Lookup: Hashable, Sendable {
+    var ids: [EventID]
+    var hints: [EventID: NoteHints]
+    var waves = 0
+    var maxWaves: Int
+    /// The requests of the wave running now.
+    var running: Set<RequestID> = []
+    /// The relays each note was asked on, every wave.
+    var asked: [EventID: Set<RelayURL>] = [:]
+    /// Notes a relay asked for did not answer (any end but EOSE), or sent but the store did not write, and all of
+    /// them after a store read failed.
+    var unanswered: Set<EventID> = []
+  }
+
+  struct Request: Hashable, Sendable {
+    let lookup: Int
+    let relay: RelayURL
+    let ids: [EventID]
+  }
+
+  private(set) var lookups: [Int: Lookup] = [:]
+  private var requests: [RequestID: Request] = [:]
+  /// The running lookup that asks for each note: another caller asking for it waits for that lookup.
+  private var asking: [EventID: Int] = [:]
+  private var nextLookup = 0
+  private var nextRequest = 0
+
+  public init() {}
+
+  public static func isLookup(_ id: RequestID) -> Bool { id.raw.hasPrefix(requestPrefix) }
+
+  /// The running lookup that asks for `id`.
+  public func lookup(asking id: EventID) -> Int? { asking[id] }
+
+  public func isRunning(_ lookup: Int) -> Bool { lookups[lookup] != nil }
+
+  /// The lookups running now.
+  public var running: [Int] { lookups.keys.sorted() }
+
+  /// The notes a running lookup asks for, in order.
+  public func ids(of lookup: Int) -> [EventID] { lookups[lookup]?.ids ?? [] }
+
+  /// The hints of a running lookup's notes, in the notes' order.
+  public func hints(of lookup: Int) -> [NoteHints] {
+    guard let lookup = lookups[lookup] else { return [] }
+    return lookup.ids.compactMap { lookup.hints[$0] }
+  }
+
+  /// The running requests on a relay, by id order.
+  public func requests(on relay: RelayURL) -> [RequestID] {
+    requests.filter { $0.value.relay == relay }.keys.sorted { $0.raw < $1.raw }
+  }
+
+  /// The relays with running requests.
+  public var relays: Set<RelayURL> { Set(requests.values.map(\.relay)) }
+
+  /// Starts a lookup of `ids` (each once, none asked by a running lookup: see `lookup(asking:)`); its first wave comes
+  /// from `nextWave`.
+  public mutating func start(_ ids: [EventID], hints: [EventID: NoteHints], mobileData: Bool) -> Int {
+    nextLookup += 1
+    var unique: Set<EventID> = []
+    let ids = ids.filter { asking[$0] == nil && unique.insert($0).inserted }
+    lookups[nextLookup] = Lookup(ids: ids, hints: hints, maxWaves: mobileData ? 1 : Self.waves)
+    for id in ids { asking[id] = nextLookup }
+    return nextLookup
+  }
+
+  /// After the start, and after each wave ended: the next wave over the notes the store does not hold (`found`: the
+  /// notes of the lookup it holds now), or the lookup's end once every note is found, the waves are used up, or no
+  /// relay is left to ask.
+  public mutating func nextWave(_ number: Int, found: Set<EventID>, context: IdPlanner.Context) -> Wave {
+    guard var lookup = lookups[number] else { return .ended(NoteLookupResult()) }
+    let missing = lookup.ids.filter { !found.contains($0) }
+    var wave: [IdPlanner.Assignment] = []
+    if !missing.isEmpty, lookup.waves < lookup.maxWaves {
+      wave = IdPlanner.wave(missing, hints: lookup.hints, context: context, asked: lookup.asked)
+    }
+    guard !wave.isEmpty else { return .ended(end(number, found: found)) }
+    lookup.waves += 1
+    var sent: [NoteRequest] = []
+    for assignment in wave {
+      nextRequest += 1
+      let id = RequestID("\(Self.requestPrefix)\(nextRequest)")
+      requests[id] = Request(lookup: number, relay: assignment.relay, ids: assignment.ids)
+      lookup.running.insert(id)
+      for note in assignment.ids { lookup.asked[note, default: []].insert(assignment.relay) }
+      sent.append(
+        NoteRequest(relay: assignment.relay, spec: Self.spec(id, assignment.ids, lookup.hints), ids: assignment.ids))
+    }
+    lookups[number] = lookup
+    return .requests(sent)
+  }
+
+  /// The kinds a lookup asks for: a filter always names its kinds (decision 0002, transport), and a card draws the text
+  /// of a kind 1 only. A note of another kind is not asked for; one the store holds some other way still fills its card.
+  public static let kinds = [1]
+
+  /// The fetch of `ids`: the notes by id, and the deletions of those whose author a reference names, by that author.
+  static func spec(_ id: RequestID, _ ids: [EventID], _ hints: [EventID: NoteHints]) -> RequestSpec {
+    var filters = [Filter(ids: ids, kinds: kinds, limit: ids.count)]
+    let named = ids.filter { hints[$0]?.author != nil }
+    let authors = Array(Set(named.compactMap { hints[$0]?.author })).sorted()
+    if !named.isEmpty {
+      filters.append(Filter(authors: authors, kinds: [5], tagValues: ["e": named.map(\.hex)]))
+    }
+    return RequestSpec(id: id, mode: .fetch, filters: filters)
+  }
+
+  /// A request ended: `answered` when every chunk ended with EOSE. The lookup whose wave ended with it.
+  public mutating func finished(_ id: RequestID, answered: Bool) -> Int? {
+    guard let request = requests.removeValue(forKey: id), var lookup = lookups[request.lookup] else { return nil }
+    lookup.running.remove(id)
+    if !answered { lookup.unanswered.formUnion(request.ids) }
+    lookups[request.lookup] = lookup
+    return lookup.running.isEmpty ? request.lookup : nil
+  }
+
+  /// A request brought notes the store did not write: they count as not answered there, never as not found.
+  public mutating func unstored(_ notes: [EventID], by id: RequestID) {
+    guard let request = requests[id], var lookup = lookups[request.lookup] else { return }
+    let asked = Set(request.ids)
+    lookup.unanswered.formUnion(notes.filter { asked.contains($0) })
+    lookups[request.lookup] = lookup
+  }
+
+  /// A store read for the lookup failed: which of its notes the store holds is not known, so none of them ends not
+  /// found.
+  public mutating func storeUnread(_ number: Int) {
+    guard var lookup = lookups[number] else { return }
+    lookup.unanswered.formUnion(lookup.ids)
+    lookups[number] = lookup
+  }
+
+  /// The wave of a lookup reached its deadline: its requests still running count as not answered, and are returned to
+  /// cancel (by id order). The wave has ended; `nextWave` goes on.
+  public mutating func expire(_ number: Int) -> [(relay: RelayURL, id: RequestID)] {
+    guard var lookup = lookups[number] else { return [] }
+    let running = lookup.running.sorted { $0.raw < $1.raw }
+    lookup.running = []
+    var cancelled: [(relay: RelayURL, id: RequestID)] = []
+    for id in running {
+      guard let request = requests.removeValue(forKey: id) else { continue }
+      lookup.unanswered.formUnion(request.ids)
+      cancelled.append((request.relay, id))
+    }
+    lookups[number] = lookup
+    return cancelled
+  }
+
+  /// Whether a wave of the lookup has requests running.
+  public func waveRunning(_ number: Int) -> Bool { !(lookups[number]?.running.isEmpty ?? true) }
+
+  /// The lookup ends: a note the store holds is found; one asked on at least one relay, every one of which answered,
+  /// with the store's writes and reads for it all done, is not found; the rest failed.
+  private mutating func end(_ number: Int, found: Set<EventID>) -> NoteLookupResult {
+    guard let lookup = lookups.removeValue(forKey: number) else { return NoteLookupResult() }
+    var result = NoteLookupResult()
+    for id in lookup.ids {
+      if asking[id] == number { asking[id] = nil }
+      if found.contains(id) {
+        result.found.insert(id)
+      } else if !(lookup.asked[id] ?? []).isEmpty, !lookup.unanswered.contains(id) {
+        result.notFound.insert(id)
+      } else {
+        result.failed.insert(id)
+      }
+    }
+    return result
+  }
+
+  /// Every lookup ends (the shell stopped): their requests are forgotten. Request numbers go on, so a late end of a
+  /// forgotten request never matches a new one.
+  public mutating func removeAll() {
+    lookups = [:]
+    requests = [:]
+    asking = [:]
+  }
+}

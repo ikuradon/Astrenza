@@ -66,11 +66,11 @@ public struct HomeMedia: Hashable, Sendable {
   }
 }
 
-/// The note a repost (kind 6) shows in its fixed card: the stored target, never the event embedded in the repost's
+/// The note a quote or repost card shows in its fixed card: the stored note, never the event embedded in a repost's
 /// content (it carries no checked signature).
 public struct HomeRepostedNote: Hashable, Sendable {
   public let author: PublicKey
-  /// The note's text; empty once its author deleted it.
+  /// The note's text; empty once its author deleted it, and for a kind the card does not draw.
   public let text: String
   public var profile: HomeProfile?
   /// Its author deleted the note (NIP-09): the card keeps its size and shows that, never the text.
@@ -78,21 +78,65 @@ public struct HomeRepostedNote: Hashable, Sendable {
   /// NIP-36: the card shows the cover (its reason, which may be empty) instead of the text, as the note's own row
   /// does.
   public let contentWarning: String?
+  /// The stored event's kind. A card draws the text of a kind 1 only; any other kind shows as unsupported in the same
+  /// card. A verified event is the one referenced (its id is its hash), so a reference that names another kind is the
+  /// referencing event's error.
+  public let kind: Int
 
   public init(
     author: PublicKey, text: String, profile: HomeProfile? = nil, isDeleted: Bool = false,
-    contentWarning: String? = nil
+    contentWarning: String? = nil, kind: Int = 1
   ) {
+    let drawn = !isDeleted && kind == 1
     self.author = author
-    self.text = isDeleted ? "" : text
+    self.text = drawn ? text : ""
     self.profile = profile
     self.isDeleted = isDeleted
-    self.contentWarning = isDeleted ? nil : contentWarning
+    self.contentWarning = drawn ? contentWarning : nil
+    self.kind = kind
   }
 
+  /// The card draws the note's text (or its cover): a kind 1 its author did not delete.
+  public var isSupported: Bool { kind == 1 }
+
   /// The card of a note its author deleted.
-  public static func deleted(by author: PublicKey, profile: HomeProfile? = nil) -> Self {
-    Self(author: author, text: "", profile: profile, isDeleted: true)
+  public static func deleted(by author: PublicKey, profile: HomeProfile? = nil, kind: Int = 1) -> Self {
+    Self(author: author, text: "", profile: profile, isDeleted: true, kind: kind)
+  }
+}
+
+/// The card of a quoted note (a kind 1's quote) or a reposted note (a kind 6's target): the note it shows, or why it
+/// shows none (decision 0002, "Resolvers", by-id reads). Every state draws inside the card's fixed height, so a change
+/// of state is a content-only resolve.
+public struct HomeCardNote: Hashable, Sendable {
+  public enum State: Hashable, Sendable {
+    /// The note is not stored: a placeholder, asked for or not yet.
+    case loading
+    /// The stored note: its text, its deletion, its content warning's cover, or an unsupported kind
+    /// (`HomeRepostedNote`).
+    case note(HomeRepostedNote)
+    /// Every relay asked answered without it.
+    case notFound
+    /// The lookup ended otherwise: a refusal, a timeout, no relay to ask.
+    case failed
+  }
+
+  /// The note the card shows.
+  public let id: EventID
+  /// Where it may be found: what this post says about it.
+  public let hints: NoteHints
+  public var state: State
+
+  public init(id: EventID, hints: NoteHints = NoteHints(), state: State = .loading) {
+    self.id = id
+    self.hints = hints
+    self.state = state
+  }
+
+  /// The stored note, when the card shows one.
+  public var note: HomeRepostedNote? {
+    if case .note(let note) = state { return note }
+    return nil
   }
 }
 
@@ -127,12 +171,16 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let emoji: [String: String]
   /// What the resolvers brought for the row (decision 0002, "Resolvers"): content only, never a height.
   public var resolved = HomeResolved()
+  /// The card of the quoted note (a note) or the reposted note (a repost), with its hints and state; `nil` when the
+  /// post has none. A repost's `body` carries the same note once it is a stored kind 1.
+  public var card: HomeCardNote?
 
   public var order: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
 
   public init(
     id: EventID, author: PublicKey, createdAt: Int64, text: String, contentWarning: String? = nil, body: Body = .text,
-    link: String? = nil, quote: EventID? = nil, profile: HomeProfile? = nil, emoji: [String: String] = [:]
+    link: String? = nil, quote: EventID? = nil, profile: HomeProfile? = nil, emoji: [String: String] = [:],
+    card: HomeCardNote? = nil
   ) {
     self.id = id
     self.author = author
@@ -144,6 +192,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     self.quote = quote
     self.profile = profile
     self.emoji = HomeEmojiText.drawn(in: text, emoji: emoji)
+    self.card = card
   }
 
   /// The row of a kind 1 or kind 6 event; `nil` for any other kind.
@@ -155,12 +204,20 @@ public struct HomePost: Hashable, Sendable, Identifiable {
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
         contentWarning: event.contentWarning.map { $0.reason ?? "" },
         body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote,
-        emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
+        emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
+        card: parsed.quote.map { HomeCardNote(id: $0, hints: parsed.quoteHints) })
     case 6:
       let repost = Repost(event: event)
+      let card = repost?.target.map { target in
+        HomeCardNote(
+          id: target.id,
+          hints: NoteHints(
+            explicit: target.relay.map { [$0] } ?? [], author: repost?.targetAuthor ?? target.author,
+            referencing: [event.id]))
+      }
       self.init(
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: "",
-        body: .repost(target: repost?.target?.id, targetAuthor: repost?.targetAuthor, note: nil))
+        body: .repost(target: repost?.target?.id, targetAuthor: repost?.targetAuthor, note: nil), card: card)
     default:
       return nil
     }
@@ -180,6 +237,9 @@ struct HomeText {
   let media: [HomeMedia]
   let link: String?
   let quote: EventID?
+  /// Where the quoted note may be found: the quote card's reference's relays (its `nevent` relays, then the `q` tags'
+  /// for it) and author, then the `q` tags' for the quoted id; the note itself references it.
+  let quoteHints: NoteHints
 
   init(event: Event) {
     let content = NoteContent(event: event)
@@ -187,6 +247,20 @@ struct HomeText {
     media = content.media.map(HomeMedia.init)
     link = content.link
     quote = content.quote
+    var hints = NoteHints(referencing: [event.id])
+    if let quote = content.quote {
+      for part in content.parts {
+        guard case .reference(let reference) = part.kind, reference.isQuoteCard else { continue }
+        hints.add(explicit: reference.relays)
+        if case .nevent(let pointer) = reference.entity { hints.author = pointer.author }
+        break
+      }
+      for case .event(let id, let relay, let author) in event.quotes where id == quote {
+        hints.add(explicit: relay.map { [$0] } ?? [])
+        hints.author = hints.author ?? author
+      }
+    }
+    quoteHints = hints
   }
 }
 

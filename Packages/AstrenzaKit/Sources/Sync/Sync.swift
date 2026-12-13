@@ -23,7 +23,8 @@ import SyncCore
 ///   names the batch) are passed as `unstored` with their request, so no coverage covers them.
 /// - The socket cap and the relay budget are the pool's session limits, set from the same settings the planner uses.
 /// - `follow(lifecycle:)` subscribes before it reads the snapshot.
-/// - `event_seen` (which relay sent an event) is never read: it is a hint, not proof.
+/// - `event_seen` (which relay sent an event) is read only as a by-id hint (the relays that sent the event referencing a
+///   note looked up by id), never as proof that a relay holds an event.
 /// - A coverage shape the store cannot decode is listed in the diagnostics notes.
 /// - `.resumed` and `.rangeStopped` come per resume group and are kept as lists per relay, never as one result.
 /// - A relay that could not serve the account is fed back as `routeUsable` when it can again (it authenticated, the
@@ -32,6 +33,8 @@ import SyncCore
 ///   `startHome()` starts the same machine. A query stream subscribes to the store before it reads its local result.
 ///   Queries take sockets only within the cap left after the home plan, and their sessions close when no query uses
 ///   them (`Sync+Queries`).
+/// - By-id lookups of quoted and reposted notes (`lookUpNotes`) use query sessions and never reach the sync machine:
+///   nothing is paged, and no filter shape or coverage is recorded for them (`Sync+Notes`).
 public actor Sync {
   enum Work: Sendable {
     case pool([PoolEvent])
@@ -43,6 +46,7 @@ public actor Sync {
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
     case query(QueryWork)
+    case notes(NoteWork)
   }
 
   /// A step of the shell's discovery run.
@@ -60,6 +64,8 @@ public actor Sync {
     case sync(SyncTimer)
     case discovery
     case profileLookup(Int)
+    /// The deadline of a by-id lookup's wave.
+    case noteLookup(Int)
   }
 
   public let account: PublicKey
@@ -136,10 +142,22 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  /// The by-id lookups (`lookUpNotes`): their waves, the calls waiting for each lookup's end, the calls that will read
+  /// it, and the ends not read yet.
+  var noteLookups = NoteLookups()
+  var noteWaiters: [Int: [CheckedContinuation<Void, Never>]] = [:]
+  var noteReaders: [Int: Int] = [:]
+  var noteResults: [Int: NoteLookupResult] = [:]
+  #if DEBUG
+    /// Tests: a broken by-id rule (`NoteLookupMutant`).
+    var noteLookupMutant: NoteLookupMutant?
+  #endif
   /// The query streams, their fetches, requests and sessions (`query(_:)`).
   var queryStreams = QueryStreams()
   /// Tests: awaited between a query stream's subscription to the store and its local read.
   var beforeQueryRead: (@Sendable () async -> Void)?
+  /// Tests: called just before each read of a by-id lookup's notes from the store, with no suspension in between.
+  var beforeNoteRead: (@Sendable (NoteRead) -> Void)?
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
@@ -255,6 +273,7 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
+    wakeNoteWaiters()
     queryStreams = QueryStreams()
     for relay in open { await pool.closeSession(key(relay)) }
     await writer.finishQueryFeeds()
@@ -321,6 +340,7 @@ public actor Sync {
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     case .query(let work): await perform(work)
+    case .notes(let work): await perform(work)
     }
   }
 

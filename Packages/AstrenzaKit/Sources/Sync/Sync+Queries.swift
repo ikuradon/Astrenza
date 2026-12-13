@@ -40,8 +40,6 @@ struct QueryStreams {
   var requests: [RequestID: (relay: RelayURL, filters: Int)] = [:]
   /// Discovery-role sessions a query used: closed once no query uses them (`Sync.releaseQuerySessions`).
   var sessions: Set<RelayURL> = []
-  /// The relays queries used after the last input (`QueryPagers.relays`).
-  var relaysInUse: Set<RelayURL> = []
 
   /// The running fetch of a spec: identical running specs share one.
   func fetch(of spec: QuerySpec) -> QueryID? {
@@ -216,28 +214,56 @@ extension Sync {
 
   // MARK: - Sessions
 
-  /// The relays the query layer pages on or waits to page on.
+  /// The relays the query layer pages on or waits to page on, and the relays by-id lookups ask now.
   func queryUses(_ relay: RelayURL) -> Bool {
-    machine?.queries.relays.contains(relay) ?? false
+    (machine?.queries.relays.contains(relay) ?? false) || noteLookups.relays.contains(relay)
   }
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
-  /// not the relay budget) when the cap has room. A query takes no socket from another: the home plan comes first
-  /// (decision 0005, "Priority"), and discovery runs for the screen in use as well.
+  /// not the relay budget) when the cap has room, else one whose socket a by-id lookup gives (`takeLookupSocket`). A
+  /// query takes no other socket: the home plan comes first (decision 0005, "Priority"), and discovery runs for the
+  /// screen in use as well.
   func ensureQuerySession(_ relay: RelayURL) async -> Bool {
+    if await ensureSessionWithinCap(relay) { return true }
+    guard await takeLookupSocket(for: relay) else { return false }
+    return await ensureSessionWithinCap(relay)
+  }
+
+  /// The relay's open session, else a new one with the discovery role when the socket cap has room; held for queries
+  /// and lookups. A by-id lookup's request uses this alone: a lookup takes no socket from another user, since discovery
+  /// and queries keep priority.
+  func ensureSessionWithinCap(_ relay: RelayURL) async -> Bool {
     let role = sessions[relay] ?? .discovery
     guard await ensureSession(relay, role: role) else { return false }
     if sessions[relay] == .discovery { queryStreams.sessions.insert(relay) }
     return true
   }
 
-  /// After each input: the discovery-role sessions queries used that no query uses now close, unless the home plan
-  /// reads the relay or discovery runs (it closes its own when it finishes). A re-role that waited for a query runs once
-  /// the query left the relay.
+  /// The socket cap is full and `relay` needs a session for a query or a discovery fetch: a session by-id lookups alone
+  /// use closes, and the lookups' requests there end unanswered (their notes fail and are asked again later). False
+  /// when the cap has room (the refusal was another) or no such session is left.
+  func takeLookupSocket(for relay: RelayURL) async -> Bool {
+    guard !stopped, sessions.count >= settings.socketCap,
+      let victim = lookupOnlySessions.first(where: { $0 != relay })
+    else { return false }
+    await closeSession(victim)
+    return true
+  }
+
+  /// Sessions held for by-id lookups alone: no query pages or waits there.
+  var lookupOnlySessions: [RelayURL] {
+    queryOnlySessions.filter { relay in
+      noteLookups.relays.contains(relay) && !(machine?.queries.relays.contains(relay) ?? false)
+    }
+  }
+
+  /// After each input and each by-id wave: the discovery-role sessions queries or lookups used that none uses now
+  /// close, unless the home plan reads the relay or discovery runs (it closes its own when it finishes). A re-role that
+  /// waited for a query or a lookup runs once none uses the relay. Each call looks at what is used now, not at what
+  /// left since the last call: a lookup whose wave ended at its deadline while the wave was still being sent uses and
+  /// leaves its relay between two calls, and its re-role would wait for good.
   func releaseQuerySessions() async {
-    let used = machine?.queries.relays ?? []
-    let left = queryStreams.relaysInUse.subtracting(used)
-    queryStreams.relaysInUse = used
+    let used = (machine?.queries.relays ?? []).union(noteLookups.relays)
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
       queryStreams.sessions.remove(relay)
       guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {
@@ -245,7 +271,7 @@ extension Sync {
       }
       await closeSession(relay)
     }
-    if !stopped, !pendingReroles.isDisjoint(with: left) { await reroleSessions() }
+    if !stopped, pendingReroles.contains(where: { !queryUses($0) }) { await reroleSessions() }
   }
 
   /// Sessions held for queries alone: the last the home sync takes a socket from.

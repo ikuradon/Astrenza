@@ -43,6 +43,8 @@ import RelayCore
     /// Events that reach the relay just before it answers its n-th REQ (counted from 1 over the relay's life): an event
     /// published by someone else, or delivered late, between two pages.
     public var lateEvents: [Int: [Event]] = [:]
+    /// Events sent with the answer to every REQ, whatever its filters: a relay that pushes what nobody asked for.
+    public var unaskedEvents: [Event] = []
 
     public init(url: RelayURL) {
       self.url = url
@@ -194,7 +196,10 @@ import RelayCore
     private func answer(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
       let (matched, complete) = stored(matching: filters)
       let hints: [EOSEHint]? = config.sendsHints ? [complete ? .finish : .more] : nil
-      return matched.map { .event(subscriptionID: id, event: $0) } + [.eose(subscriptionID: id, hints: hints)]
+      let unasked = config.unaskedEvents.filter { event in !matched.contains { $0.id == event.id } }
+      return (matched + unasked).map { .event(subscriptionID: id, event: $0) } + [
+        .eose(subscriptionID: id, hints: hints)
+      ]
     }
 
     /// Stored events for the filters, newest first (ties by lower id first, NIP-01), each filter limited by its `limit`, the

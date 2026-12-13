@@ -120,7 +120,7 @@ extension HomePost {
 
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
   /// repost card's author's), the badge, the avatar, the name's and the text's emoji, the media pictures, the link's
-  /// preview and its picture (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL
+  /// preview and its picture, the quote card's author (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL
   /// may be asked for at all (HTTPS, a public host as written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
@@ -135,7 +135,15 @@ extension HomePost {
     } else if let image = resolved.linkPreview?.image, let job = wanted(image, .preview) {
       jobs.append(job)
     }
-    return jobs
+    if case .repost = body { return jobs }
+    return jobs + cardJobs
+  }
+
+  /// The profile of the card's note's author (the card's title). A card without its note shows no author: a profile
+  /// that arrived would have no note to reach.
+  private var cardJobs: [ResolveJob] {
+    guard let note = card?.note, note.profile == nil else { return [] }
+    return [.profile(note.author)]
   }
 
   /// The author's profile, else its badge, avatar and name emoji.
@@ -152,8 +160,8 @@ extension HomePost {
     switch body {
     case .repost(_, _, let note):
       // A card without its note shows no author: a profile that arrived would have no note to reach.
-      guard let note, note.profile == nil else { return [] }
-      return [.profile(note.author)]
+      guard let shown = card?.note ?? note, shown.profile == nil else { return [] }
+      return [.profile(shown.author)]
     case .media(let media):
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
         + media.prefix(4).filter { !$0.isVideo }.compactMap { wanted($0.url, HomeMedia.use(count: media.count)) }

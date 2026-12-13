@@ -153,6 +153,7 @@ import SyncCore
       records.outcomes[id] = outcome
       if Self.isSync(id) { deferred.append(.sync(.finished(relay, id, outcome))) }
       if Self.isDiscovery(id) { deferred.append(.discovery(.finished(id))) }
+      if NoteLookups.isLookup(id) { deferred.append(.noteFinished(id, answered: outcome.allEOSE)) }
       guard let index = pagerOfRequest.removeValue(forKey: id) else { return }
       let events = pageEvents.removeValue(forKey: id) ?? []
       deferred.append(.page(index, events, outcome))
@@ -191,6 +192,9 @@ import SyncCore
       case authPending(Int)
       case sync(SyncInput)
       case discovery(DiscoveryMachine.Input)
+      case noteWave(Int)
+      case noteFinished(RequestID, answered: Bool)
+      case noteExpired(Int)
     }
 
     mutating func runDeferred() {
@@ -207,6 +211,9 @@ import SyncCore
           runPager(index, pagers[index].handle(.authPending))
         case .sync(let input): runSync(input)
         case .discovery(let input): runDiscovery(input)
+        case .noteWave(let lookup): advanceNotes(lookup)
+        case .noteFinished(let id, let answered): noteRequestFinished(id, answered: answered)
+        case .noteExpired(let lookup): noteLookupExpired(lookup)
         }
       }
     }
