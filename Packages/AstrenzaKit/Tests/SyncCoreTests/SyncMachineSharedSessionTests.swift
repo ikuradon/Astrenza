@@ -89,6 +89,26 @@ struct SyncMachineSharedSessionTests {
     }
   }
 
+  /// A query range made the one-slot relay's stream yield; retention is asked for, the relay's limits change under the
+  /// range, so its restart waits for retention; the query is cancelled while retention runs. The stream must go out
+  /// again: no range or held plan is left to bring it back.
+  @Test func aQueryCancelledWhileItsRestartWaitsForRetentionGivesTheStreamBack() throws {
+    var (driver, _) = try Self.streaming()
+    driver.autoAnswer = false
+    QueryFixtures.start(&driver)
+    #expect(driver.machine.relays[Fix.relayA]?.live == nil, "the stream kept the only slot")
+    driver.send(.requestRetention)
+    let limited = RelayInformation(maxSubscriptions: 1, maxLimit: 2)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open, information: limited)))
+    driver.answer(try #require(driver.pending.keys.first))
+    #expect(driver.machine.queries.held.count == 1, "the restart did not wait for retention")
+    #expect(driver.commands.contains(.runRetention))
+    driver.send(.query(.cancel(QueryID(1))))
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(driver.machine.queries.held.isEmpty && driver.machine.queries.ranges.isEmpty)
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil, "the stream did not go out again")
+  }
+
   /// The relay's session was replaced: the stream goes out again under a new id, and the resume that paged there
   /// pages again from its start on the new session. Nothing reports the relay unreachable.
   @Test func aReplacedSessionPagesItsResumeAgainWithoutAStop() throws {

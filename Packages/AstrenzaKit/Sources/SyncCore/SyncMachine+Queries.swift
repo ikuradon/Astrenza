@@ -266,6 +266,8 @@ extension SyncMachine {
   /// The last subscriber left: the requests are cancelled and nothing more is recorded or reported.
   private mutating func cancelQuery(_ id: QueryID, _ output: inout [SyncCommand]) {
     guard queries.queries.removeValue(forKey: id) != nil else { return }
+    // A held plan (a restart waiting for retention) may be all that keeps a yielded stream off its relay.
+    let heldRelays = Set(queries.held.filter { $0.query == id }.map(\.relay))
     queries.held.removeAll { $0.query == id }
     for rangeID in queries.ranges(of: id) {
       guard let range = queries.ranges.removeValue(forKey: rangeID) else { continue }
@@ -273,6 +275,7 @@ extension SyncMachine {
       cancelRequests(of: range, &output)
       queryRangeLeft(range.relay, &output)
     }
+    for relay in heldRelays.sorted() { queryRangeLeft(relay, &output) }
     startRetentionIfIdle(&output)
   }
 
@@ -321,11 +324,12 @@ extension SyncMachine {
     for plan in queries.held where relay == nil || plan.relay == relay {
       queries.queries[plan.query]?.reasons.append(.stopped(plan.relay, stop))
     }
-    let dropped = Set(queries.held.filter { relay == nil || $0.relay == relay }.map(\.query))
+    let droppedPlans = queries.held.filter { relay == nil || $0.relay == relay }
     queries.held.removeAll { relay == nil || $0.relay == relay }
-    for query in dropped.sorted() { finishQueryIfDone(query, &output) }
+    for query in Set(droppedPlans.map(\.query)).sorted() { finishQueryIfDone(query, &output) }
     let ids = relay.map { queries.ranges(on: $0) } ?? queries.ranges.keys.sorted()
     for id in ids { endQueryRange(id, .stopped(stop), &output) }
+    for relay in Set(droppedPlans.map(\.relay)).sorted() { queryRangeLeft(relay, &output) }
   }
 
   /// The relay's session was replaced: each query range there pages again from its start on the new session (held
@@ -348,7 +352,13 @@ extension SyncMachine {
     queries.held = []
     let affected = Set(waiting.map(\.query)).sorted()
     for query in affected { queries.queries[query]?.starting = true }
-    for plan in waiting where queries.queries[plan.query] != nil { startQueryRange(plan, &output) }
+    for plan in waiting {
+      guard queries.queries[plan.query] != nil else {
+        queryRangeLeft(plan.relay, &output)
+        continue
+      }
+      startQueryRange(plan, &output)
+    }
     for query in affected {
       queries.queries[query]?.starting = false
       finishQueryIfDone(query, &output)
