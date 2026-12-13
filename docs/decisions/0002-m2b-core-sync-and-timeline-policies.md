@@ -163,7 +163,8 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   The shell passes the pool's `streamServed`, `streamInterrupted` and pongs of the home sync's sessions to the machine.
   The sync machine is created with the shell and takes every input from the first one (the lifecycle, the network
   path, mobile data mode, each session's status), so queries run before the home sync starts, and `startHome()` starts
-  that machine: a home sync started in the background or without a path does not page. A return to the foreground
+  that machine: a home sync started in the background or without a path does not page, and no input before the start
+  publishes a plan (a relay that cannot serve the account, or can again, included). A return to the foreground
   before the start arms no backfill (the start is the first return), and a launch's background discovery waits for the
   start. A session the shell closes takes its status out of the machine in the same turn (`sessionClosed`; the pool
   reports no status for it), so a plan's tie goes only to relays open now: never to a bootstrap relay whose discovery

@@ -45,4 +45,17 @@ struct SyncMachineBeforeStartTests {
     #expect(driver.send(.sessionClosed(Fix.relayC)).isEmpty)
     #expect(driver.machine.statuses[Fix.relayC]?.link == .open, "a replaced session's status went")
   }
+
+  /// A relay that cannot serve the account, or can again, before the start publishes no plan: the app shows a plan
+  /// only once the home sync started.
+  @Test func aRelayThatCannotServeBeforeTheStartPublishesNoPlan() {
+    var driver = SyncDriver(config: Fix.config)
+    let planned = { (commands: [SyncCommand]) in
+      commands.contains { if case .report(.planned) = $0 { true } else { false } }
+    }
+    #expect(!planned(driver.send(.routeCannotServe(Fix.relayA, reason: "auth-required"))))
+    #expect(!planned(driver.send(.routeUsable(Fix.relayA))))
+    #expect(driver.machine.plan.relays.isEmpty)
+    #expect(planned(driver.send(.start(Fix.setup([0: [Fix.relayA]])))))
+  }
 }
