@@ -231,6 +231,47 @@ struct SyncShellNoteSessionTests {
     #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
   }
 
+  /// Five sockets: the home plan holds three, an idle discovery session on relay C, which no lookup asks, holds one,
+  /// and a lookup waits on the silent hint relay in the last. The home sync needs a socket for relay D: it takes the
+  /// idle session's, and the lookup keeps its own.
+  @Test func theHomeSyncTakesTheSocketOfAnIdleDiscoverySessionBeforeALookups() async throws {
+    let bed = try await Notes.world(socketCap: 5, configureHint: { $0.neverAnswer = true })
+    bed.network.add(Fix.relay(Fix.relayC))
+    bed.network.add(Fix.relay(SyncShellQueryRuleTests.relayD))
+    try #require(await bed.sync.ensureSession(Fix.relayC, role: .discovery), "relay C got no session")
+    let call = Notes.call(in: bed)
+    guard await Self.asked(Notes.hint, in: bed) else { return }
+    try #require(await bed.sync.discoveryOnlySessions == [Fix.relayC], "relay C's session is not discovery's alone")
+    try #require(await bed.sync.sessions.count == 5, "the cap has room")
+    #expect(await bed.sync.ensureHomeSessionAsQueuedWork(SyncShellQueryRuleTests.relayD, role: .discovery))
+    #expect(await bed.sync.sessions[Fix.relayC] == nil, "the idle discovery session kept its socket")
+    #expect(await bed.sync.sessions[Notes.hint] == .discovery, "the home sync took the lookup's socket")
+    await bed.advance(by: NoteLookups.deadline)
+    await bed.advance(by: NoteLookups.deadline)
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
+  /// Six sockets: the home plan holds three, a query pages on silent relay C and a discovery's fetches on the silent
+  /// bootstrap relays hold the last two. The home sync needs a socket for relay D: it takes a busy discovery session's,
+  /// not the query's, and the query goes on.
+  @Test func theHomeSyncTakesTheSocketOfABusyDiscoverySessionBeforeAQuerys() async throws {
+    let bed = try await QueryWorld.besideHome(socketCap: 6, silentC: true)
+    bed.network.add(Fix.relay(SyncShellQueryRuleTests.relayD))
+    let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    await bed.settle()
+    try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
+    SyncShellSharedSessionTests.silence([Fix.bootA, Fix.bootB], in: bed)
+    await bed.sync.discover()
+    await bed.settle()
+    try #require(
+      await Set(bed.sync.discoveryFetches.values) == [Fix.bootA, Fix.bootB], "a boot relay has no discovery fetch")
+    try #require(await bed.sync.sessions.count == 6, "the cap has room")
+    #expect(await bed.sync.ensureHomeSessionAsQueuedWork(SyncShellQueryRuleTests.relayD, role: .discovery))
+    #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the home sync took the query's socket")
+    await bed.settle()
+    #expect(reader.end == nil, "the query ended")
+  }
+
   /// Settles until a REQ by id went to the relay.
   static func asked(_ relay: RelayURL, in bed: SyncTestBed, sourceLocation: SourceLocation = #_sourceLocation) async
     -> Bool
