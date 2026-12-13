@@ -109,6 +109,11 @@ actor FakeSync: AccountSync {
   var holdQueries = false
   private var heldQueries: [CheckedContinuation<Void, Never>] = []
   var heldQueryCount: Int { heldQueries.count }
+  /// Lets the `count` queries held longest answer.
+  func finishQueries(first count: Int) {
+    for waiter in heldQueries.prefix(count) { waiter.resume() }
+    heldQueries.removeFirst(min(count, heldQueries.count))
+  }
 
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
     queries.append((spec, readsLocal))

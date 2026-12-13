@@ -10,7 +10,8 @@ import TimelineSpikeKit
 /// How a profile's model runs its queries (decision 0002, "Profiles"): a cut page's real claim (from the second after
 /// its oldest post) and the gap row below it, the cut second's posts on the next open, the end row's "No older posts
 /// found" only after a complete end, the lists lookup, a tap while the newest query runs, the gap rows of the first
-/// frame, query ends handled one after another, and an older query's posts as they arrive.
+/// frame, query ends handled one after another, and an older query's posts as they arrive, with no gap row for the
+/// stretch it still loads.
 @MainActor @Suite(.hangCap)
 struct ProfileTimelineModelQueryTests {
   let harness = ProfileModelHarness(label: "profile-query-alice")
@@ -115,6 +116,34 @@ struct ProfileTimelineModelQueryTests {
     #expect(model.olderRunning)
     await sync.finishQueries()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
+  }
+
+  /// A reopen covered from 400, the newest query running; the end row's tap asks below 400 and its 300 and 200 show.
+  /// The newest query ends first: the stretch the older query still loads gets no gap row. Then the older one ends.
+  @Test func noGapRowStandsForTheStretchAnOlderQueryStillLoads() async throws {
+    let store = RecordingStore((4...6).map { note(Int64($0) * 100) })
+    let (session, sync) = try await harness.session(store)
+    await sync.setCovered([400...10_000])
+    await sync.setHoldQueries(true)
+    await sync.setPostAnswers([Answer(), Answer(coverage: [201...10_000], end: Self.cut)])
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually {
+      let held = await sync.heldQueryCount
+      return model.replies != nil && held == 2
+    }
+    model.shown?.loadGap(harness.end)
+    await eventually { await sync.heldQueryCount == 3 }
+    await harness.store([note(300), note(200)], in: store, sync, model: model)
+    #expect(harness.rows(model) == ["600", "500", "400", "300", "200"])
+    await sync.finishQueries(first: 2)
+    await eventually { model.endsHandled == 1 && !model.newestRunning }
+    #expect(model.olderRunning)
+    #expect(harness.rows(model) == ["600", "500", "400", "300", "200"], "a gap row for the stretch still loading")
+    await sync.finishQueries()
+    await eventually { model.endsHandled == 2 && !model.olderRunning }
+    #expect(harness.rows(model) == ["600", "500", "400", "300", "200"])
   }
 
   // MARK: The queries

@@ -133,9 +133,13 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// How a load ended, on the row it ran for; then the gap rows and the end row.
+  /// How a load ended, on the row it ran for; then the gap rows and the end row. While an older query runs, another
+  /// load's end adds no gap row at or below the second that query asks from: the posts it brought show before it
+  /// claims their stretch, and that stretch is still loading, not a hole. Every gap row there before the older query
+  /// lies above that second; the older query's own end leaves its gap rows as they are.
   private func finish(_ load: Load, end: QueryEnd, failure: String?) {
-    let gaps = coverage.gaps(shown: replies?.materializer.order.map(\.createdAt) ?? [])
+    var gaps = coverage.gaps(shown: replies?.materializer.order.map(\.createdAt) ?? [])
+    if load != .older, let olderUntil { gaps.removeAll { $0.lowerBound <= olderUntil } }
     switch load {
     case .newest:
       if failure == nil { newestAnswered = true }

@@ -1236,7 +1236,9 @@ row opens a thread.
   - *Gap rows.* The holes of the coverage between the newer of S and the oldest shown post and the top of the
     coverage: each lies below a stretch whose pages stopped before they reached down, so posts are proven to exist
     there. Above the top nothing is proven (the newest query is fetching it): no gap row ever stands for a stretch
-    that only has no coverage yet. Below S the end row stands for the rest. When a newest query cut short ends above
+    that only has no coverage yet. Nor while an older query runs for the stretch it asks: another load's end adds no
+    gap row at or below the second it asks from (its posts show before it claims them), and every gap row there
+    before it lies above that second. Below S the end row stands for the rest. When a newest query cut short ends above
     stored posts shown below its lowest claim (nothing was covered before), the hole reaches down to the newest of
     them older than the cut second, so a gap row stands above it: without it, older stored posts would sit under newer
     ones with an unmarked hole. The cut second's own posts, shown already when the query's batch applied before its
