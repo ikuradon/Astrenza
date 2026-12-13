@@ -50,6 +50,10 @@ struct QueryPlannerTests {
     #expect(spec(tag: composed) == spec(tag: composed))
     #expect(Set([spec(tag: composed), spec(tag: composed), spec(tag: decomposed)]).count == 2)
     #expect(Set([spec(search: composed), spec(search: decomposed)]).count == 2)
+    var lookup = base
+    lookup.recordsCoverage = false
+    #expect(lookup != base, "a lookup that records nothing would share the fetch of a query that records")
+    #expect(Set([base, lookup]).count == 2)
   }
 
   @Test func theRelayListWinsWithoutIndexOrLocalRelays() {

@@ -108,4 +108,6 @@ public struct QueryRangePlan: Hashable, Sendable {
   public let until: Int64
   public let pages: Int
   public let pageLimit: Int
+  /// The query's `QuerySpec.recordsCoverage`.
+  public let recordsCoverage: Bool
 }

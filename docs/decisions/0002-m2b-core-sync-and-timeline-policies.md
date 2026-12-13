@@ -317,6 +317,11 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   resume's (`liveFollowUps`), a few queries would use it up and leave Home a gap row where the stream was away.
 - **Search records nothing.** A query with a NIP-50 `search` ends partial at once and records no shape and no coverage:
   `FilterShape` has no `search` field, so a recorded search would claim its other fields as covered.
+- **A lookup records nothing.** A query whose spec says it records no coverage (`recordsCoverage: false`: a profile's
+  lists, kinds 0, 3 and 10002) records no shape and no claim and pages from the top of its window whatever the
+  coverage says: a replaceable lookup is not coverage (decision 0005, section 2), and a claim would let the next open
+  skip the newest version. It ends complete or partial like any query. Such a spec is not equal to the same filter
+  that records, so the two never share a fetch.
 - **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
   with its reasons: no relay (for the query, or for one of its authors), a relay's range stopped (and why), events the store did not write, a pause (background
   or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
@@ -350,7 +355,8 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole
   window, a range cut short recording its tops without the query's tags, an unstored event ignored, retention running
   while a query range pages, fewer events than the limit completing a range, a page planned over the relay's
-  `max_limit`, a search recording its shape, and a withdrawal that adds coverage.
+  `max_limit`, a search recording its shape, a lookup recording its shape or claims or skipping a covered window, and
+  a withdrawal that adds coverage.
 
 ### Outbox, relays and modes
 
