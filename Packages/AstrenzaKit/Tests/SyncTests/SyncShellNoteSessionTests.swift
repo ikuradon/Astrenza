@@ -159,6 +159,29 @@ struct SyncShellNoteSessionTests {
   /// A hint relay whose URL sorts after relay C's: sorted by URL alone, a query's session on relay C comes first.
   static let lateHint = RelayURL("wss://relay-z.example.com")
 
+  /// A query pages on silent relay C and a lookup asks there too, on its session, and on a silent relay that sorts
+  /// after C, in the last socket of five. A second query, on silent relay D, finds the cap full: it takes the socket
+  /// the lookup alone uses, never relay C's, which the first query uses.
+  @Test func aQueryTakesNoSocketAnotherQueryUses() async throws {
+    let bed = try await QueryWorld.besideHome(socketCap: 5, silentC: true)
+    bed.network.add(Fix.relay(Self.lateHint, [Notes.target]) { $0.neverAnswer = true })
+    try await SyncShellQueryRuleTests.strangerOnRelayD(bed)
+    let first = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    await bed.settle()
+    try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
+    _ = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayC.string, Self.lateHint.string])], in: bed)
+    guard await Self.asked(Self.lateHint, in: bed) else { return }
+    try #require(Notes.idRequests(bed, on: Fix.relayC) == 1, "the lookup did not ask relay C")
+    try #require(await bed.sync.sessions.count == 5, "the cap has room")
+    let second = await QueryWorld.read(SyncShellQueryRuleTests.strangerSpec, in: bed)
+    await bed.settle()
+    #expect(await bed.sync.sessions[SyncShellQueryRuleTests.relayD] == .discovery, "the second query got no session")
+    #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the second query took the first one's socket")
+    #expect(await bed.sync.sessions[Self.lateHint] == nil, "the lookup kept its socket")
+    #expect(first.end == nil, "the first query ended")
+    #expect(second.end == nil, "the second query ended")
+  }
+
   /// The home plan holds three sockets of five, a query pages on silent relay C and a lookup waits on a silent relay
   /// that sorts after C. The home sync needs a socket for another relay (with the discovery role, outside the relay
   /// budget): it takes the lookup's, not the query's.
