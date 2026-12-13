@@ -116,4 +116,61 @@ struct ProfileTimelineModelQueryTests {
     await sync.finishQueries()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
   }
+
+  // MARK: The queries
+
+  /// The header's lists are one page per relay of kinds 0, 3 and 10002 that records no coverage: a lookup.
+  @Test func theListsQueryIsALookupOfOnePage() async throws {
+    let (session, sync) = try await harness.session(RecordingStore([]))
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = await harness.running(model)
+    defer { task.cancel() }
+    let lists = try #require(await sync.queries.map(\.spec).first { !$0.kinds.contains(1) })
+    #expect(lists.authors == [alice])
+    #expect(lists.kinds.sorted() == [0, 3, 10_002])
+    #expect(lists.pages == 1)
+    #expect(!lists.recordsCoverage, "the lists query records coverage")
+  }
+
+  /// The gap rows the coverage shows when the profile opens are in its first frame, before any query ended.
+  @Test func theGapRowsKnownAtOpenShowWithTheFirstFrame() async throws {
+    let (session, sync) = try await harness.session(RecordingStore([note(150), note(450), note(500)]))
+    await sync.setCovered([100...200, 400...600])
+    await sync.setHoldQueries(true)
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually { model.replies != nil }
+    #expect(harness.rows(model) == ["500", "450", "gap 201", "150"])
+    #expect(model.endsReceived == 0)
+  }
+
+  /// Two queries end together (the newest and a gap row's): the second's end reads the coverage only once the first's
+  /// was handled.
+  @Test func queryEndsAreHandledOneAfterAnother() async throws {
+    let (session, sync) = try await harness.session(RecordingStore([note(150), note(450), note(500)]))
+    await sync.setCovered([100...200, 400...600])
+    await sync.setHoldQueries(true)
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually {
+      let held = await sync.heldQueryCount
+      return model.replies != nil && held == 2
+    }
+    _ = harness.rows(model)
+    model.replies?.loadGap(HomeGap.rowID(lowerBound: 201))
+    await eventually { await sync.heldQueryCount == 3 }
+    await sync.setHoldCoverage(true)
+    await sync.finishQueries()
+    await eventually {
+      let held = await sync.heldCoverageCount
+      return model.endsReceived == 2 && held >= 1
+    }
+    // The second end's handling had its turns to run.
+    for _ in 0..<100 { await Task.yield() }
+    #expect(await sync.heldCoverageCount == 1, "a second end read the coverage while the first was handled")
+    await sync.releaseCoverage()
+    await eventually { model.endsHandled == 2 }
+  }
 }

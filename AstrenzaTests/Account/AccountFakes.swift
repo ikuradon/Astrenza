@@ -131,9 +131,21 @@ actor FakeSync: AccountSync {
     continuation.yield(.ended(answer.end))
   }
 
-  func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>] {
     coverageReads += 1
+    if holdCoverage { await withCheckedContinuation { heldCoverage.append($0) } }
     return covered
+  }
+
+  /// When set, each coverage read waits for `releaseCoverage()`.
+  var holdCoverage = false
+  private var heldCoverage: [CheckedContinuation<Void, Never>] = []
+  var heldCoverageCount: Int { heldCoverage.count }
+  func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
+  func releaseCoverage() {
+    holdCoverage = false
+    for waiter in heldCoverage { waiter.resume() }
+    heldCoverage = []
   }
 
   /// The posts queries asked (kind 1 among their kinds).

@@ -94,6 +94,7 @@ extension ProfileTimelineModel {
 
   /// A query ended: handled after every end before it, so each reads the coverage the one before left.
   func handle(_ end: QueryEnd, of load: Load) async {
+    endsReceived += 1
     let previous = refreshing
     let task = Task { @MainActor in
       await previous?.value

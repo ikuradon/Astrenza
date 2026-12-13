@@ -44,7 +44,9 @@ final class ProfileTimelineModel {
   @ObservationIgnored var failure: String?
   /// The author's write relays the stored lists named when the lists were last read (`QueryPlanner.writeRelays`).
   @ObservationIgnored var writeRelays: [RelayURL] = []
-  /// The query ends handled so far, each after the one before (`refreshing`). Only tests read the count.
+  /// The query ends received and handled so far, each handled after the one before (`refreshing`). Only tests read
+  /// the counts.
+  @ObservationIgnored var endsReceived = 0
   @ObservationIgnored var endsHandled = 0
   @ObservationIgnored var refreshing: Task<Void, Never>?
 
