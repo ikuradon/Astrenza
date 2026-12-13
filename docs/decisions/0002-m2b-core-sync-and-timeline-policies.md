@@ -319,7 +319,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   its window (none for a search, which the store cannot run), first; then `.stored`, the matching events of each batch
   the store writes; and `.ended` with the fetch's end. The stream subscribes to the store writer before it reads the
   store, and the writer holds what comes for it until the local result went out: a batch written in between is in
-  both, never in neither. The writer also sends `.ended`, so it follows every batch written before it (the pool reports
+  both, never in neither. `query()` returns as soon as the local result went out: its fetch joins the shell's input
+  queue in that turn, ahead of the stream's own termination, and a pump of its own handles it, so a busy queue never
+  holds the local result back. The writer also sends `.ended`, so it follows every batch written before it (the pool reports
   a request's end only after it stored the request's events). The stream goes on with `.stored` after `.ended` until
   the caller stops reading it: a bounded list still takes what the store writes later.
 - **Sharing.** Identical running specs (equal `QuerySpec`) share one fetch; a spec whose fetch ended starts a new one,

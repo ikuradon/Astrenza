@@ -17,16 +17,21 @@ import Testing
 /// Reads a query stream in its own task, keeping every update.
 final class QueryReader: Sendable {
   private let received = Mutex<[QueryUpdate]>([])
+  private let over = Mutex(false)
   private let task = Mutex<Task<Void, Never>?>(nil)
 
   init(_ stream: AsyncStream<QueryUpdate>) {
     let reading = Task { [weak self] in
       for await update in stream { self?.received.withLock { $0.append(update) } }
+      self?.over.withLock { $0 = true }
     }
     task.withLock { $0 = reading }
   }
 
   var updates: [QueryUpdate] { received.withLock { $0 } }
+
+  /// The stream finished (or the reader was cancelled).
+  var finished: Bool { over.withLock { $0 } }
 
   var end: QueryEnd? {
     updates.lazy.compactMap { update -> QueryEnd? in if case .ended(let end) = update { end } else { nil } }.first

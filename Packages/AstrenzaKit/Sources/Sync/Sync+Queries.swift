@@ -100,7 +100,10 @@ extension Sync {
     // A store that cannot be read gives an empty local result; the fetch and the stored batches still come.
     continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? []))
     await writer.releaseQueryFeed(number)
-    await enqueue(.query(.joined(number, spec)))
+    // Queued in this turn, ahead of the stream's `.left`, but handled by a pump of its own: a caller that started the
+    // pump would get the stream only once the whole queue was handled.
+    inbox.append(.query(.joined(number, spec)))
+    track { [weak self] in await self?.pump() }
     return stream
   }
 

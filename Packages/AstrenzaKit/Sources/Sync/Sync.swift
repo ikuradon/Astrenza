@@ -303,6 +303,12 @@ public actor Sync {
   func enqueue(_ work: Work) async {
     guard !stopped else { return }
     inbox.append(work)
+    await pump()
+  }
+
+  /// Handles everything queued in order, unless a pump runs already. After `stop()` it handles nothing but still wakes
+  /// the `drain()` callers that waited for the work queued before it.
+  func pump() async {
     guard !pumping else { return }
     pumping = true
     while !stopped, !inbox.isEmpty {
