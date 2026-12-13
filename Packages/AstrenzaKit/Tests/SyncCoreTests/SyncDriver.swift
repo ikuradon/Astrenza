@@ -24,6 +24,13 @@ struct SyncDriver {
   /// Fetches submitted and not answered (when `autoAnswer` is off) or not yet cancelled.
   var pending: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
   var live: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
+  /// The most events a relay sends for one filter, whatever the limit asked (its `max_limit`, or a cap it keeps
+  /// silent).
+  var caps: [RelayURL: Int] = [:]
+  /// After this many fetches a relay answered, it answers every fetch with no events and this end.
+  var failAfter: [RelayURL: (fetches: Int, end: ChunkEnd)] = [:]
+  /// Fetches each relay answered.
+  var answered: [RelayURL: Int] = [:]
 
   init(config: SyncConfig = SyncFixtures.config) {
     machine = SyncMachine(config: config)
@@ -68,9 +75,15 @@ struct SyncDriver {
   mutating func answer(_ id: RequestID, ends: [ChunkEnd]? = nil) -> [SyncCommand] {
     guard let (relay, spec) = pending.removeValue(forKey: id) else { return [] }
     var events: [Event] = []
-    for filter in spec.filters {
-      let matching = (relayEvents[relay] ?? []).filter(filter.matches).sorted(by: Event.listedBefore)
-      events += matching.prefix(filter.limit ?? .max)
+    var ends = ends
+    answered[relay, default: 0] += 1
+    if let fault = failAfter[relay], answered[relay, default: 0] > fault.fetches, ends == nil {
+      ends = spec.filters.map { _ in fault.end }
+    } else {
+      for filter in spec.filters {
+        let matching = (relayEvents[relay] ?? []).filter(filter.matches).sorted(by: Event.listedBefore)
+        events += matching.prefix(min(filter.limit ?? .max, caps[relay] ?? .max))
+      }
     }
     let failed = events.map(\.id).filter(unstored.contains)
     stored.formUnion(events.map(\.id).filter { !unstored.contains($0) })

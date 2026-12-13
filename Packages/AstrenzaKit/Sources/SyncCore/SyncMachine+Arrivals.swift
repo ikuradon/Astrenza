@@ -16,6 +16,7 @@ extension SyncMachine {
       if let fill = backfill?.fill, ranges[rangeID]?.fills.contains(fill) ?? false {
         countBackfilled(events.filter { !missing.contains($0.id) })
       }
+    case .query(let rangeID, _): queryReceived(rangeID, id, events, unstored: Set(unstored))
     case .live:
       liveReceived(relay, events, unstored: Set(unstored), &output)
       guard !unstored.isEmpty else { return }
@@ -26,6 +27,7 @@ extension SyncMachine {
       for rangeID in ranges.keys.sorted() where ranges[rangeID]?.relay == relay {
         markUnstored(rangeID, missing)
       }
+      for rangeID in queries.ranges(on: relay) { markQueryUnstored(rangeID, missing) }
     default: return
     }
   }
@@ -53,6 +55,10 @@ extension SyncMachine {
       ranges[rangeID]?.outstanding[id] = nil
       if let limits = statuses[relay]?.limits { run(rangeID, feeding: .limits(limits), &output) }
       run(rangeID, feeding: .page(piece: piece, events, outcome), &output)
+    case .query(let rangeID, let piece):
+      let events = pageEvents.removeValue(forKey: id) ?? []
+      queries.ranges[rangeID]?.outstanding[id] = nil
+      queryPageFinished(rangeID, piece: piece, events, outcome, &output)
     case nil: return
     }
   }

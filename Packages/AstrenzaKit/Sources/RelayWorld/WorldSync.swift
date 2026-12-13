@@ -144,12 +144,20 @@ import SyncCore
       case .liveEnded(let relay, let outcome): "live ended \(relay) \(outcome.ends)"
       case .resumed(let relay, let result): "resumed \(relay) \(result)"
       case .rangeStopped(let relay, let range, let stop): "stopped \(relay) \(range) \(stop)"
+      case .coverageCut, .liveUnstored, .undecodableCoverageShape: describeCoverage(report)
+      case .paused(let reason): "paused \(reason)"
+      case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
+      case .queryEnded(let id, let end): "\(id) ended \(end)"
+      }
+    }
+
+    private static func describeCoverage(_ report: SyncReport) -> String {
+      switch report {
       case .coverageCut(let interval, let kept, let unstored):
         "coverage cut \(interval) to \(kept.map(\.description) ?? "nothing") (\(unstored.count) unstored)"
       case .liveUnstored(let relay, let ids): "live unstored \(relay) \(ids.map { String($0.hex.prefix(8)) })"
-      case .paused(let reason): "paused \(reason)"
-      case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
       case .undecodableCoverageShape(let shape): "undecodable shape \(shape)"
+      default: "\(report)"
       }
     }
   }

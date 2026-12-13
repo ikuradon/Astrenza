@@ -81,6 +81,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// loaded again with this run's pages in it, which it must not take.
   var storedRelays: Set<RelayURL> = []
   public internal(set) var ranges: [Int: SyncRange] = [:]
+  /// The query layer's pagers (`QueryPagers`).
+  public internal(set) var queries = QueryPagers()
   public internal(set) var pageCaps = ObservedPageCaps()
   /// Mobile data mode now (from `config.mobileData` at start; `SyncInput.mobileData` changes it).
   public internal(set) var mobileData: Bool
@@ -176,6 +178,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .range(let id): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
+    case .query(let id): queryTimeLimit(id, &output)
     }
   }
 
@@ -250,6 +253,7 @@ public struct SyncMachine: Hashable, Sendable {
     guard cannotServe[relay] == nil else { return }
     cannotServe[relay] = reason
     output.append(.report(.routeCannotServe(relay, reason: reason)))
+    stopQueryRanges(.cannotServe, on: relay, &output)
     stopRelay(relay, .cannotServe, &output)
     apply(replan(), &output)
   }
@@ -280,6 +284,7 @@ public struct SyncMachine: Hashable, Sendable {
     let old = statuses[relay]
     statuses[relay] = status
     noteFailures(relay, old: old, new: status, &output)
+    queryStatusChanged(relay, old: old, status, &output)
     let wasOpen = old?.link == .open
     let isOpen = status.link == .open
     guard let state = relays[relay] else { return }
@@ -357,5 +362,6 @@ public struct SyncMachine: Hashable, Sendable {
       relays[relay]?.liveWanted = true
     }
     for id in ranges.keys.sorted() { end(id, .stopped(.paused(reason)), &output) }
+    stopQueryRanges(.paused(reason), &output)
   }
 }

@@ -120,6 +120,10 @@ public struct CoverageRecorder: Hashable, Sendable {
     _ output: inout [SyncCommand]
   ) -> CoverageInterval? {
     var kept: CoverageInterval? = interval
+    var unstoredNewest = unstoredNewest
+    #if DEBUG
+      if mutant == .unstoredIgnored { unstoredNewest = nil }
+    #endif
     if let newest = unstoredNewest, newest >= interval.since {
       kept =
         newest < interval.until

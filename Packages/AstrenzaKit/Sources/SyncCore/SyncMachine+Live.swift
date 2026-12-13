@@ -79,6 +79,7 @@ extension SyncMachine {
   /// would queue them behind it for good.
   func othersWaitForSlots(_ relay: RelayURL) -> Bool {
     slotWanted.contains(relay) || ranges.values.contains(where: { $0.relay == relay })
+      || !queries.ranges(on: relay).isEmpty
   }
 
   /// The shell's other requests on the home sync's sessions: a background discovery fetch shares the relay's session
@@ -88,6 +89,7 @@ extension SyncMachine {
     switch input {
     case .slotWanted(let relay, let wanted): slotWanted(relay, wanted, &output)
     case .sessionReplaced(let relay): sessionReplaced(relay, &output)
+    case .query(let input): queryInput(input, &output)
     default: liveInput(input, &output)
     }
   }
@@ -109,6 +111,7 @@ extension SyncMachine {
   /// range that paged there pages again from its start on the new session (`restartRange`), and the stream goes out
   /// again, or waits for those pages on a relay whose slots it would take (`submitLive`).
   mutating func sessionReplaced(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+    restartQueryRanges(on: relay, &output)
     guard relays[relay] != nil else { return }
     // The old socket is gone: the piece ends at the last message heard on it.
     connectionLeft(relay, &output)

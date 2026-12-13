@@ -29,6 +29,8 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a gap fill range may page.
   public var gapTimeLimit = Interval.seconds(120)
+  /// How long a query range may page before it stops with what it fetched (a profile's page waited as long).
+  public var queryTimeLimit = Interval.seconds(10)
   /// Pages a relay may get after its resume for the seconds before its live stream went out (`pageUpToLive`). On a
   /// one-slot relay each of them makes the stream wait again, so they stop here; what is left stays a gap.
   public var liveFollowUps = 3
@@ -183,6 +185,8 @@ public enum SyncInput: Hashable, Sendable {
   case streamInterrupted(RelayURL, RequestID, RelayReason?)
   /// A message from the relay that no other input carries (a pong): its connection was open now.
   case heard(RelayURL)
+  /// The query layer (`QueryPagers`).
+  case query(QueryInput)
 }
 
 /// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).
@@ -211,6 +215,8 @@ public enum SyncTimer: Hashable, Sendable {
   case replan
   /// The end of a degraded relay's cooldown.
   case degraded(RelayURL)
+  /// A query range's time limit.
+  case query(Int)
 }
 
 public enum SyncCommand: Hashable, Sendable {
@@ -276,6 +282,8 @@ public enum SyncReport: Hashable, Sendable {
   case routeCannotServe(RelayURL, reason: String)
   /// A stored coverage shape the store could not decode (reported by retention).
   case undecodableCoverageShape(String)
+  /// A query ended (status only: what it brought reached the store).
+  case queryEnded(QueryID, QueryEnd)
 }
 
 /// One relay of the plan.
@@ -346,6 +354,7 @@ public struct SyncRange: Hashable, Sendable {
 enum RequestOwner: Hashable, Sendable {
   case live(RelayURL)
   case page(range: Int, piece: Int)
+  case query(range: Int, piece: Int)
 }
 
 enum RetentionPhase: Hashable, Sendable {

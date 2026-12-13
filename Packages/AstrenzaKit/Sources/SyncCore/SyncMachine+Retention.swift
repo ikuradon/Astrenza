@@ -23,6 +23,12 @@ extension SyncMachine {
 
   mutating func startRetentionIfIdle(_ output: inout [SyncCommand]) {
     guard retention == .pending, ranges.isEmpty else { return }
+    #if DEBUG
+      let queriesPage = !queries.ranges.isEmpty && coverageMutant != .retentionIgnoresQueries
+    #else
+      let queriesPage = !queries.ranges.isEmpty
+    #endif
+    guard !queriesPage else { return }
     retention = .running
     output.append(.runRetention)
   }
@@ -40,6 +46,7 @@ extension SyncMachine {
     let waiting = held
     held = []
     for range in waiting { startRange(range, &output) }
+    startHeldQueryRanges(&output)
     pumpResume(&output)
     // Pages up to a stream that could not start while retention ran (`canPage`) start now.
     for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
