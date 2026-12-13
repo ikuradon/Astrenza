@@ -311,9 +311,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
 - **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
   page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole
-  window, an unstored event ignored, retention running while a query range pages, fewer events than the limit
-  completing a range, a page planned over the relay's `max_limit`, a search recording its shape, and a withdrawal that
-  adds coverage.
+  window, a range cut short recording its tops without the query's tags, an unstored event ignored, retention running
+  while a query range pages, fewer events than the limit completing a range, a page planned over the relay's
+  `max_limit`, a search recording its shape, and a withdrawal that adds coverage.
 
 ### Outbox, relays and modes
 
