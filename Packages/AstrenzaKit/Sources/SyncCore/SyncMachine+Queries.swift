@@ -216,7 +216,14 @@ extension SyncMachine {
     case .fetchedTops(let stop):
       let tops = CoverageRecorder.fetchedTops(
         relay: range.relay, pager: range.pager, since: range.since, until: range.until)
-      for top in tops { _ = record(top) }
+      for top in tops {
+        guard queryMutant == .cutRangeDropsTags else {
+          _ = record(top)
+          continue
+        }
+        let untagged = Filter(authors: top.shape.authors, kinds: top.shape.kinds).shape
+        _ = record(CoverageInterval(relay: top.relay, shape: untagged, since: top.since, until: top.until))
+      }
       return .stopped(range.relay, stop)
     case .nothing(let stop): return .stopped(range.relay, stop)
     }

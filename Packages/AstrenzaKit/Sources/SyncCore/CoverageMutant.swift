@@ -16,6 +16,8 @@ enum CoverageMutant: Hashable, Sendable, CaseIterable {
   case retentionIgnoresQueries
   /// A query range cut short (out of pages or time, a saturated second, an interruption) claims all of its range.
   case cutRangeClaimsWhole
+  /// A query range cut short records the tops its pages fetched under their authors and kinds alone, without the tags.
+  case cutRangeDropsTags
   /// A query page with fewer events than the page limit completes its range.
   case shortPageCompletes
   /// A query range is planned without the relay's `max_limit` and ignores limits that change under it.

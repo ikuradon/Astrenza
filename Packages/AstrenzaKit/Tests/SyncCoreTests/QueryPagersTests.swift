@@ -17,8 +17,45 @@ enum QueryFixtures {
     [alice.sign(createdAt: 1_000, kind: 10_002, tags: relays.map { ["r", $0.string, "write"] }, content: "")]
   }
 
-  static func spec(pages: Int = 20, since: Int64 = 0, until: Int64? = nil, search: String? = nil) -> QuerySpec {
-    QuerySpec(authors: [alice.publicKey], kinds: kinds, search: search, until: until, since: since, pages: pages)
+  static func spec(
+    pages: Int = 20, since: Int64 = 0, until: Int64? = nil, search: String? = nil, tags: [String: [String]] = [:]
+  ) -> QuerySpec {
+    QuerySpec(
+      authors: [alice.publicKey], kinds: kinds, tags: tags, search: search, until: until, since: since, pages: pages)
+  }
+
+  /// How a tagged query's range is cut short.
+  enum Cut: String, CaseIterable, CustomTestStringConvertible {
+    case pageBudget, deadline, pause
+    var testDescription: String { rawValue }
+  }
+
+  /// A query of Alice's notes tagged `t=x`, on a relay that holds as many of her untagged notes in between, cut short
+  /// as `cut` says. What went wrong: claims over events not stored, and claims whose shape lost the tag.
+  static func taggedCut(_ cut: Cut, _ mutant: CoverageMutant? = nil) -> [String] {
+    var driver = driver(notes: 0)
+    driver.machine.coverageMutant = mutant
+    let tagged = (0..<160).map {
+      alice.sign(createdAt: Fix.now - 10 - Int64($0) * 30, kind: 1, tags: [["t", "x"]], content: "tagged \($0)")
+    }
+    let untagged = (0..<160).map {
+      alice.sign(createdAt: Fix.now - 15 - Int64($0) * 30, kind: 1, content: "untagged \($0)")
+    }
+    driver.relayEvents[Fix.relayA] = tagged + untagged
+    let spec = spec(pages: cut == .pageBudget ? 2 : 20, tags: ["t": ["x"]])
+    driver.autoAnswer = cut == .pageBudget
+    start(&driver, 1, spec)
+    if cut != .pageBudget {
+      guard let id = driver.pending.keys.first, let range = driver.machine.queries.ranges.keys.first else {
+        return ["no range paged"]
+      }
+      driver.answer(id)
+      driver.send(cut == .deadline ? .timer(.query(range)) : .networkPath(available: false))
+    }
+    var problems = unsound(driver)
+    if driver.recorded.isEmpty { problems.append("nothing recorded") }
+    problems += driver.recorded.filter { $0.shape.tagValues != ["t": ["x"]] }.map { "\($0) lost the tag" }
+    return problems
   }
 
   /// A driver whose relay A holds `count` notes of Alice, open, no home sync started.
@@ -106,6 +143,14 @@ struct QueryPagersTests {
     let claim = try #require(driver.recorded.first)
     #expect(claim.since == 0 && claim.until == Fix.now - 301)
     #expect(Query.unsound(driver).isEmpty)
+  }
+
+  /// A tagged query cut short (out of pages, out of time, paused) keeps the tag in every claim: the tops its pages
+  /// fetched are recorded under the paged filter with only the authors narrowed, never under the authors and kinds
+  /// alone, which would claim the untagged notes it never asked for.
+  @Test(arguments: Query.Cut.allCases) func aCutTagQueryClaimsOnlyItsTaggedShape(_ cut: Query.Cut) {
+    let problems = Query.taggedCut(cut)
+    #expect(problems.isEmpty, "\(problems.count) problems, first: \(problems.prefix(2))")
   }
 
   /// No relay to ask: the query ends partial at once.

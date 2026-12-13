@@ -106,9 +106,11 @@ public struct CoverageRecorder: Hashable, Sendable {
       groups[start, default: []].append(author)
     }
     return groups.keys.sorted().map { start in
-      CoverageInterval(
-        relay: relay, shape: Filter(authors: groups[start] ?? [], kinds: pager.filter.kinds).shape, since: start,
-        until: until)
+      // Every condition of the paged filter stays, only the authors narrow: a shape of the authors and kinds alone
+      // would claim, for a tag query, the untagged events no page asked for.
+      var part = pager.filter
+      part.authors = groups[start] ?? []
+      return CoverageInterval(relay: relay, shape: part.shape, since: start, until: until)
     }
   }
 

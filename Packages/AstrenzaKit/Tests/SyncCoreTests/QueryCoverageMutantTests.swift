@@ -8,7 +8,8 @@ import Testing
 
 /// Every claim the coverage rules forbid, for a query (decision 0005, section 2): each scenario runs the real rules
 /// (no mutant) and must find nothing wrong, and runs again with the one broken rule it guards (`CoverageMutant`) and
-/// must find the wrong claim. To see a mutant fail by hand, set it in `sound(_:)`'s scenario call.
+/// must find the wrong claim. To see a mutant fail by hand, pass it to the scenario's `run(_:)` in
+/// `theRulesMakeNoForbiddenClaim`.
 struct QueryCoverageMutantTests {
   typealias Fix = SyncFixtures
   typealias Query = QueryFixtures
@@ -16,7 +17,7 @@ struct QueryCoverageMutantTests {
   /// The scenario that guards each forbidden claim, with the mutant that breaks its rule.
   enum Claim: String, CaseIterable, CustomTestStringConvertible {
     case noEOSE, closed, deadline, unstored, evicted, cutRange, fewerThanLimit, maxLimitBelowRequest
-    case maxLimitLearnedLate, search, withdraw
+    case maxLimitLearnedLate, search, withdraw, taggedCutPageBudget, taggedCutDeadline, taggedCutPause
 
     var mutant: CoverageMutant {
       switch self {
@@ -30,10 +31,21 @@ struct QueryCoverageMutantTests {
       case .maxLimitBelowRequest, .maxLimitLearnedLate: .pageLimitOverMaxLimit
       case .search: .searchRecorded
       case .withdraw: .withdrawAdds
+      case .taggedCutPageBudget, .taggedCutDeadline, .taggedCutPause: .cutRangeDropsTags
       }
     }
 
     var testDescription: String { rawValue }
+
+    /// How a tagged query's range is cut, for the tagged scenarios.
+    var taggedCut: Query.Cut? {
+      switch self {
+      case .taggedCutPageBudget: .pageBudget
+      case .taggedCutDeadline: .deadline
+      case .taggedCutPause: .pause
+      default: nil
+      }
+    }
 
     /// What went wrong in the scenario under `mutant` (nothing, for the real rules).
     func run(_ mutant: CoverageMutant?) -> [String] {
@@ -46,10 +58,12 @@ struct QueryCoverageMutantTests {
       case .evicted: QueryCoverageMutantTests.evicted(mutant)
       case .cutRange: QueryCoverageMutantTests.cutRange(mutant)
       case .fewerThanLimit: QueryCoverageMutantTests.silentCap(mutant)
-      case .maxLimitBelowRequest: QueryCoverageMutantTests.saturatedOldestSecond(learnedLate: false, mutant)
-      case .maxLimitLearnedLate: QueryCoverageMutantTests.saturatedOldestSecond(learnedLate: true, mutant)
+      case .maxLimitBelowRequest, .maxLimitLearnedLate:
+        QueryCoverageMutantTests.saturatedOldestSecond(learnedLate: self == .maxLimitLearnedLate, mutant)
       case .search: QueryCoverageMutantTests.search(mutant)
       case .withdraw: CoverageWithdrawTests.neverAdds(seed: 1, mutant: mutant)
+      case .taggedCutPageBudget, .taggedCutDeadline, .taggedCutPause:
+        Query.taggedCut(taggedCut ?? .pageBudget, mutant)
       }
     }
   }
