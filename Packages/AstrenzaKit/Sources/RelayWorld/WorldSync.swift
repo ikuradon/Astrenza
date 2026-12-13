@@ -33,11 +33,19 @@ import SyncCore
     static func isSync(_ id: RequestID) -> Bool { id.raw.hasPrefix("sync-") }
     static func isDiscovery(_ id: RequestID) -> Bool { id.raw.hasPrefix("discovery-") }
 
-    /// Starts the home sync, after telling it every session's status.
-    public mutating func startSync(_ setup: SyncSetup, config: SyncConfig) {
+    /// Creates the sync machine before the home sync starts, as the shell does, and tells it every session's status:
+    /// queries (`syncInput(.query(...))`) run on it until `startSync` starts it.
+    public mutating func createSync(config: SyncConfig) {
       sync = SyncMachine(config: config)
       syncStatus = [:]
       for relay in relays { noteStatus(relay) }
+      runDeferred()
+    }
+
+    /// Starts the home sync, after telling it every session's status: on the machine `createSync` made, else on a new
+    /// one with `config`.
+    public mutating func startSync(_ setup: SyncSetup, config: SyncConfig) {
+      if sync?.account != nil || sync == nil { createSync(config: config) }
       deferred.append(.sync(.start(setup)))
       runDeferred()
     }
