@@ -17,7 +17,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
 | Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
@@ -272,6 +272,8 @@ The testing rule, verbatim:
   never up to the moment a drop was noticed, a cancel or the background, since a socket can die silently a ping
   interval earlier; and only above coverage the relay's pages already reached, never above a resume that is queued,
   still paging or cut short, an interruption or an unstored event, for the same reason as a resume page.
+  The query layer's ranges claim through the same recorder under the same rules, and retention waits for them too. A
+  recorded shape covers a read only if it implies it: a recorded tag, kinds or authors the read lacks never cover it.
 - **The automatic backfill runs only on a free path and never on a gap row on screen.** After a return it loads the
   gap rows of the 24 hours before it, up to 1,000 posts per absence (the time since the previous return; an older
   absence keeps what is left of its own bound, and loads only inside the 24 hours before this return; older parts stay

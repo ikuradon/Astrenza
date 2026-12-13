@@ -60,6 +60,24 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 
 - **Completeness.** Fewer events than `limit` does not prove a range complete. A range of one relay is complete only on a NIP-67 `finish` hint, or when paging with `until` = the oldest received (inclusive, deduplicated) returns nothing new **and** a follow-up request with `until` = oldest − 1 s returns nothing. NIP-67 `more` and `auth` hints never mean complete. A second holding more events than the relay's cap stays partial and is reported in diagnostics. A completed interval is recorded per relay and filter shape and merged into coverage only after EOSE (never after CLOSED or a timeout). Known limit: a silent relay cap not yet proven by two pagers, nor by the range's own pages, when the cut second is the oldest history the relay holds that matches the filter (for example one author's first second), cannot be proven by REQ paging; the range may be marked complete. Pagers start from a page cap a relay was shown to cut at and from its advertised `max_limit`, which narrows this case. One proof can be wrong (an event reaching the relay between two pages looks like a cut page), so a cap seeds pagers only after two pagers proved the same cap; it is kept in memory per relay, expires like learned limits, and is dropped as soon as one answer holds more events than the cap (which also raises a pager's own estimate). Negentropy (M2c) can detect it on relays that support it.
 - **Coverage per author.** Each REQ actually sent records its filter shape (the filter without `since`/`until`/`limit`: authors and kinds). Coverage is judged per author: an author is covered on a relay for a range if a complete coverage row of that relay has a filter shape that covers the author and kinds. A new follow or a changed kind 10002 fetches only the delta; other authors' ranges stay. The ids at a boundary second are kept so same-second events are neither lost nor fetched forever.
+- **Which shapes cover a read (`ShapeCoverage`).** A read is covered on a relay for a range when a completed range of
+  that relay has a recorded shape that implies the read's: every event the read matches, the recorded shape matches
+  too. So each condition the recorded shape has (authors, kinds, a tag), the read has too, with a subset of its
+  values; a condition only the read has narrows the read and changes nothing. A recorded tag the read lacks never
+  covers it, since it narrows the recorded shape below the read. With an author named, the recorded authors must hold
+  that author; a read with no authors is covered only by recorded shapes with no authors. Tag values compare by UTF-8
+  bytes. A shape with `ids` is never recorded and never covers: an event asked for by id is stored or not. Home's
+  snapshot (`CoverageSnapshot.covers`) judges with the same rule.
+- **One coverage recorder.** The home sync's ranges, its live stream and the query layer's ranges claim coverage
+  through one recorder in the sync machine (`CoverageRecorder`), so every claim keeps the rules above: what an end may
+  claim (`CoverageRecorder.claim`), the cut above an event the store did not write, the confirmation after the write,
+  and the coverage read back after retention.
+- **Withdrawing a claim.** A claim later found wrong (a relay holds events in a covered range that the store lacks)
+  is withdrawn: its range is cut from the stored coverage of every shape of that relay that may hold the same events
+  (`FilterShape.mayShareEvents`: no shape whose authors, kinds or a tag's values are disjoint from it), and from the
+  coverage the machine holds at once. A withdrawal only ever removes coverage, so it needs no confirmation; one made
+  while claims wait for their write is applied again to each of them when it is confirmed, so a claim asked for before
+  the withdrawal never brings the range back. No audit withdraws yet; NIP-77 (M2c) is the expected caller.
 - **Partial ranges record per planner piece.** A range is paged as the planner's pieces (kind classes, `max_filters`, `max_message_length`), each with its own REQ and cursor. A range that stops part way and keeps what it fetched (the page budget, the time limit, a saturated second, or a gap fill whose relay went away or silent or whose app paused) records, for each author, the top that every piece naming the author fetched: down to the newest of those pieces' oldest events and above any saturated second (a finished piece fetched all of it). The authors are recorded in groups by that bound, each under a shape naming only them, and that shape is stored with the interval so a launch loads it. An author with a piece that has not shown its oldest event claims nothing (a piece that has not answered a page with EOSE, or whose only answer was an empty EOSE page not yet confirmed), since nothing is known about its part of the range; the other pieces' authors keep theirs, so one lost answer does not erase a whole relay. Every other rule stays: coverage only after EOSE and a stored batch, never over an event the store did not write; a refusal, an `auth` hint, a replan, a relay that cannot serve, and a resume that went silent, was cut off or paused record nothing for any piece; fewer events than `limit` complete nothing.
 - **Paging per relay.** Each relay pages on its own and reports "done" or "stalled" (auth, unreachable, silent). The safe `until` across relays is the newest of each relay's own oldest event, so a relay that returned fewer than `limit` is never skipped by another relay's older event; in the newer direction no cursor moves past a relay that filled `limit`.
 - **Gaps.** An author is covered for a range if any relay routed for that author completed it. A gap row is shown for a range where a followed author is not covered, unless every route for that author cannot serve this account (AUTH without a signer, paid, outside the relay budget, or dead for a long period). Temporary unreachability (offline, suppression, transient errors) keeps the gap row. Authors whose routes cannot serve the account are listed in relay diagnostics instead, and become gaps again when a route becomes usable.
@@ -250,6 +268,46 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   relays with the share of follows covered, the authors without a usable route by reason, the degraded relays with the end of their
   cooldown, the route sources, the notes and each relay's resume results. Learned relay limits are kept in the store's
   `learned_limit` table, so a relay's learned limits survive a restart.
+
+### Query layer (decision 0005, section 2)
+
+The query layer's relay reads run in the sync machine beside the home sync (`QueryPagers`, `SyncMachine+Queries`),
+with its pager, page caps, slot rules, AUTH stall and retention gate, and every claim goes through the shared recorder
+("Sync, coverage and gaps").
+
+- **Relays (`QueryPlanner`).** A query with authors reads each author's write relays (kind 10002, else the kind 3
+  relay map), then the home plan's relays for that author, then the account's own read relays; a query without authors
+  reads the own read relays. In "own relays" mode every query reads only the own read relays (owner decision 9).
+  Index relays, relays that cannot serve the account and degraded relays are left out; open relays come first. At most
+  3 relays per author or per query without authors (2 in mobile data mode), pages of 50 events (20 in mobile data mode), and a query in mobile data
+  mode says so when it ends.
+- **What is paged.** On each relay a query pages from the top of the newest stretch of its window (its floor up to its
+  `until`, never past now) that the relay's coverage lacks, down to its floor, newest first, with the relay's current
+  limits, at most `pages` pages and for at most 10 s (`queryTimeLimit`). Paging only the newest hole would let a query
+  end complete over older history no page asked for; covered stretches below the top are paged again rather than
+  split into ranges, as a resume does. Authors are grouped by that top; above `resumeGroups` tops they page as one range
+  from the highest. Each REQ sent records its shape.
+- **What a range claims.** A completed range (a NIP-67 `finish` hint, or two empty pages) claims its whole window. A
+  range cut short (out of pages or time, a saturated second, a relay that went away or silent, a pause) keeps the top
+  its pages fetched per author, as a gap fill does, since a query is a user's read. A refusal, an `auth` hint, an AUTH
+  question and a relay that cannot serve the account claim nothing. An event the store did not write cuts the claim
+  above it. A relay's `max_limit` or message size changing under a range restarts it with the new limits
+  (`limitsRestarts`), so no page is judged against a limit the relay lowered. A replaced session pages the range again
+  from its start on the new session.
+- **Retention.** Retention waits for every query range as for the home sync's, and a query range asked while retention
+  waits or runs is held and starts when it finished, so no query claims a range over events retention evicted.
+- **Slots.** A query range on a relay whose slots the live stream holds makes the stream yield, as a home range does
+  on a one-slot relay; the stream goes out again when the relay's pages ended.
+- **Search records nothing.** A query with a NIP-50 `search` ends partial at once and records no shape and no coverage:
+  `FilterShape` has no `search` field, so a recorded search would claim its other fields as covered.
+- **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
+  with its reasons: no relay, a relay's range stopped (and why), events the store did not write, a pause (background
+  or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
+- **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
+  page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole
+  window, an unstored event ignored, retention running while a query range pages, fewer events than the limit
+  completing a range, a page planned over the relay's `max_limit`, a search recording its shape, and a withdrawal that
+  adds coverage.
 
 ### Outbox, relays and modes
 
