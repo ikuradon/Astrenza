@@ -163,6 +163,9 @@ actor StoreWriter: PoolEventStore {
 
   private var queryFeeds: [Int: QueryFeed] = [:]
 
+  /// The query streams subscribed (tests: a terminated stream leaves none behind).
+  var queryFeedCount: Int { queryFeeds.count }
+
   /// Subscribes a query stream before its local read: a batch written between the two is in both, never in neither.
   func addQueryFeed(_ number: Int, matching filter: Filter?, _ continuation: AsyncStream<QueryUpdate>.Continuation) {
     queryFeeds[number] = QueryFeed(filter: filter, continuation: continuation)

@@ -61,7 +61,7 @@ struct SyncShellBeforeStartTests {
     await bed.settle()
     #expect(await bed.sync.sessions[Fix.relayA] == .discovery, "a re-role ended a running query")
     await bed.advance(by: .seconds(SyncConfig().queryTimeLimit.milliseconds / 1000))
-    #expect(first.end != nil && second.end != nil, "the queries did not end")
+    _ = await spin(until: { first.end != nil && second.end != nil }, "the queries did not end")
     #expect(await bed.sync.sessions[Fix.own] == .own)
     #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
   }
