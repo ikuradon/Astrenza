@@ -915,10 +915,12 @@ the row reserved; a resolve changes content, never a height.
   - Each wave ends at its deadline, 8 s: requests still running are cancelled, so a one-slot relay busy with its live
     stream ends the lookup failed instead of holding it (the stream keeps its slot).
   - Found: the store holds the note when the lookup ends. Not found: every relay asked, in every wave, answered (EOSE)
-    without it, and every read of the store worked. Failed: anything else (a relay refused, closed, timed out or went
-    away, the deadline came, no relay could be asked, none was a candidate, a relay sent the note but the store did
-    not write it, or a read of the store failed): nothing shows that the note does not exist. Both not found and failed are asked again only after the scheduler's wait
-    of a failed job (5 minutes, memory only; no negative answer is kept on disk).
+    without it, and every read of the store for the note worked. Failed: anything else (a relay refused, closed, timed
+    out or went away, the deadline came, no relay could be asked, none was a candidate, a relay sent the note but the
+    store did not write it, or a read of the store for the note failed): nothing shows that the note does not exist. A
+    failed read of the hints' `event_seen` rows or of the authors' relay lists only leaves those relays unasked, so the
+    note can still end not found. Both not found and failed are asked again only after the scheduler's wait of a
+    failed job (5 minutes, memory only; no negative answer is kept on disk).
   - The request also carries `{kinds: [5], authors, #e}` for the notes whose author the hints name, so a card can show
     the deletion of a note by an author the home sync does not follow.
   - Requests use the sessions queries use (`ensureSessionWithinCap`): the open session, else a new one with the
