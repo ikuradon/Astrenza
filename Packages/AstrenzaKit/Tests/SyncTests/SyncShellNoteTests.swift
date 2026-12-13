@@ -57,18 +57,18 @@ struct SyncShellNoteTests {
 
   /// Calls `lookUpNotes` in a task of its own. The test reads the result through `returned`, never by awaiting the
   /// task: a call that never returns would hold the test past its time limit.
-  private static func call(
+  static func call(
     _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
-  ) -> LookupResult {
-    let result = LookupResult()
+  ) -> NoteLookupCall {
+    let result = NoteLookupCall()
     Task { await result.set(await bed.sync.lookUpNotes(ids, hints: hints)) }
     return result
   }
 
   /// The call's result once it returned, settling the network in between unless `settling` is false; nil, with an
   /// issue, when the time limit came first.
-  private static func returned(
-    _ call: LookupResult, in bed: SyncTestBed, settling: Bool = true, _ comment: Comment = "the lookup did not end",
+  static func returned(
+    _ call: NoteLookupCall, in bed: SyncTestBed, settling: Bool = true, _ comment: Comment = "the lookup did not end",
     sourceLocation: SourceLocation = #_sourceLocation
   ) async -> NoteLookupResult? {
     let ended = await spin(
@@ -268,7 +268,7 @@ struct SyncShellNoteTests {
 }
 
 /// What a task's `lookUpNotes` returned, once it did.
-private actor LookupResult {
+actor NoteLookupCall {
   var value: NoteLookupResult?
 
   func set(_ value: NoteLookupResult) { self.value = value }
