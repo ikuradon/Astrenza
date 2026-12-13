@@ -47,16 +47,19 @@ struct SyncShellNoteTests {
     [id: NoteHints(explicit: [hint.string], author: author)]
   }
 
-  /// Starts a lookup, settles the network and returns its result.
+  /// Starts a lookup and settles the network until the call returned, then returns its result. No lookup running is no
+  /// end: the call may not have started one yet.
   static func lookUp(
     _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
   ) async -> NoteLookupResult {
-    let lookup = Task { await bed.sync.lookUpNotes(ids, hints: hints) }
-    await bed.settle()
-    guard await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "the lookup did not end") else {
-      return NoteLookupResult()
-    }
-    return await lookup.value
+    let result = LookupResult()
+    Task { await result.set(await bed.sync.lookUpNotes(ids, hints: hints)) }
+    let ended = await spin(
+      until: {
+        await bed.settle()
+        return await result.value != nil
+      }, "the lookup did not end")
+    return ended ? await result.value ?? NoteLookupResult() : NoteLookupResult()
   }
 
   /// The REQs sent to a relay that ask for notes by id.
@@ -121,7 +124,12 @@ struct SyncShellNoteTests {
   @Test func theHomeSyncTakesTheSocketOfALookup() async throws {
     let bed = try await Self.world(socketCap: 3, start: false, configureHint: { $0.neverAnswer = true })
     let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
-    await bed.settle()
+    let asked = await spin(
+      until: {
+        await bed.settle()
+        return Self.idRequests(bed, on: Self.hint) == 1
+      }, "the hint relay was never asked")
+    guard asked else { return }
     try #require(await bed.sync.sessions[Self.hint] == .discovery)
     #expect(await !bed.sync.noteLookups.running.isEmpty)
     await bed.sync.startHome()
@@ -239,4 +247,11 @@ struct SyncShellNoteTests {
     #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
     #expect(await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()).failed == [Self.target.id])
   }
+}
+
+/// What a task's `lookUpNotes` returned, once it did.
+private actor LookupResult {
+  var value: NoteLookupResult?
+
+  func set(_ value: NoteLookupResult) { self.value = value }
 }
