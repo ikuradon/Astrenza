@@ -49,6 +49,7 @@ extension SyncMachine {
     if planned.isEmpty || spec.authors.contains(where: { !routed.contains($0) }) { query.reasons.append(.noRelay) }
     query.starting = true
     queries.queries[id] = query
+    for (relay, _) in planned { loadStoredFloor(relay, from: coverage) }
     for (relay, authors) in planned {
       for range in queryRanges(id, spec, relay: relay, authors: authors, coverage: coverage) {
         startQueryRange(range, &output)
@@ -56,6 +57,20 @@ extension SyncMachine {
     }
     queries.queries[id]?.starting = false
     finishQueryIfDone(id, &output)
+  }
+
+  /// A relay the home sync has not loaded yet counts as loaded from the coverage the query was given, which the store
+  /// held before this query claimed anything: a newer discovery result that routes the relay later loads it again with
+  /// this run's claims in it, which must not move the gap floor (`storedCoverage`, decision 0002). Only the floor takes
+  /// it: the query's coverage may predate a retention, and the coverage the machine claims over must not.
+  private mutating func loadStoredFloor(_ relay: RelayURL, from coverage: ShapeCoverage) {
+    guard account != nil, storedRelays.insert(relay).inserted else { return }
+    for (shape, ranges) in (coverage.ranges[relay] ?? [:]).sorted(by: { $0.key < $1.key }) {
+      for range in ranges {
+        storedCoverage.record(
+          CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
+      }
+    }
   }
 
   /// The relay's ranges of a query: for each author (or the query as a whole without authors) the range from the
