@@ -97,6 +97,15 @@ public struct SyncMachine: Hashable, Sendable {
   /// Live pieces the machine asked the shell to record that it has not confirmed (`coverageRecorded`): a resume and the
   /// next stream start above them, as they would above stored coverage, while the gaps count only what was confirmed.
   var unconfirmedLive: [CoverageInterval] = []
+  /// Paged intervals the machine asked the shell to record that it has not confirmed: the backfill starts above them
+  /// (`askedCoverage`), so it does not fetch again the pages the resume just recorded.
+  var unconfirmedPaged: [CoverageInterval] = []
+  /// The path is metered (`SyncInput.meteredPath`): assumed until the shell says otherwise.
+  public internal(set) var meteredPath = true
+  /// The gap rows the app shows on screen (`SyncInput.gapsOnScreen`).
+  public internal(set) var gapsOnScreen: [ClosedRange<Int64>] = []
+  /// The automatic backfill of the last return, until it ends (decision 0002, "Backfill after an absence").
+  public internal(set) var backfill: Backfill?
   var nextRange = 0
   var nextRequest = 0
   var now = Instant.zero
@@ -135,6 +144,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .routesChanged(let new): routesChanged(new, &output)
     default: app(input, &output)
     }
+    stepBackfill(after: input, &output)
     return output
   }
 
@@ -157,6 +167,7 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func app(_ input: SyncInput, _ output: inout [SyncCommand]) {
     switch input {
     case .networkPath(let available): networkPath(available: available, &output)
+    case .meteredPath, .gapsOnScreen: noteForBackfill(input)
     case .background: lifecycle(foreground: false, &output)
     case .foreground: lifecycle(foreground: true, &output)
     case .resume:
@@ -166,6 +177,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .coverageRecorded(let interval):
       coverage.record(interval)
       unconfirmedLive.removeAll { $0 == interval }
+      unconfirmedPaged.removeAll { $0 == interval }
     case .requestRetention: requestRetention(&output)
     case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
     default: sharedSessions(input, &output)
@@ -186,6 +198,7 @@ public struct SyncMachine: Hashable, Sendable {
     cannotServe = [:]
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
+    armBackfill()
     apply(replan(), &output)
   }
 
@@ -314,6 +327,7 @@ public struct SyncMachine: Hashable, Sendable {
     guard foreground != self.foreground else { return }
     self.foreground = foreground
     if foreground {
+      armBackfill()
       liftDegradations(&output)
       if pathAvailable { resumeAll(&output) }
     } else {
@@ -331,70 +345,5 @@ public struct SyncMachine: Hashable, Sendable {
       relays[relay]?.liveWanted = true
     }
     for id in ranges.keys.sorted() { end(id, .stopped(.paused(reason)), &output) }
-  }
-
-  // MARK: - Retention
-
-  private mutating func requestRetention(_ output: inout [SyncCommand]) {
-    guard retention == .idle else { return }
-    retention = .pending
-    startRetentionIfIdle(&output)
-  }
-
-  mutating func startRetentionIfIdle(_ output: inout [SyncCommand]) {
-    guard retention == .pending, ranges.isEmpty else { return }
-    retention = .running
-    output.append(.runRetention)
-  }
-
-  private mutating func retentionFinished(
-    _ shapes: [String], _ snapshot: CoverageSnapshot, _ output: inout [SyncCommand]
-  ) {
-    guard retention == .running else { return }
-    retention = .idle
-    coverage = snapshot
-    // The coverage read back holds every write that succeeded; a piece whose write failed stays unrecorded.
-    unconfirmedLive = []
-    // Retention may have evicted events of a running piece, and coverage never claims evicted events.
-    for relay in relays.keys.sorted() { voidPiece(relay) }
-    for shape in shapes { output.append(.report(.undecodableCoverageShape(shape))) }
-    let waiting = held
-    held = []
-    for range in waiting { startRange(range, &output) }
-    pumpResume(&output)
-    // Pages up to a stream that could not start while retention ran (`canPage`) start now.
-    for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
-  }
-}
-
-extension SyncMachine {
-  /// A newer discovery result: the follows, routes and own read relays it gives, the stored coverage of the relays it
-  /// adds, and one replan. Before the start there is nothing to move: the shell starts with the newer result.
-  private mutating func routesChanged(_ new: SyncRoutes, _ output: inout [SyncCommand]) {
-    guard account != nil else { return }
-    follows = new.follows
-    routes = new.routes
-    ownReadRelays = new.ownReadRelays
-    for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
-      let stored = !storedRelays.contains(relay)
-      for (author, ranges) in authors {
-        let shape = Filter(authors: [author], kinds: coverage.kinds).shape
-        for range in ranges {
-          let interval = CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound)
-          coverage.record(interval)
-          if stored { storedCoverage.record(interval) }
-        }
-      }
-    }
-    storedRelays.formUnion(Self.relays(new.routes, new.ownReadRelays, new.coverage))
-    apply(replan(), &output)
-  }
-
-  /// The relays whose stored coverage a start or a newer discovery result carries: its routes, own read relays and
-  /// the relays of its coverage.
-  static func relays(
-    _ routes: [PublicKey: AuthorRoute], _ ownReadRelays: [RelayURL], _ coverage: CoverageSnapshot
-  ) -> Set<RelayURL> {
-    Set(routes.values.flatMap(\.relays)).union(ownReadRelays).union(coverage.ranges.keys)
   }
 }

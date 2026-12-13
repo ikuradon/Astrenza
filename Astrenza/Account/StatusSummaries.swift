@@ -159,6 +159,7 @@ struct DiagnosticsSummary: Equatable {
     case .cannotServe: "relay cannot serve"
     case .replanned: "replanned"
     case .timeLimit: "time limit"
+    case .backfillStopped: "backfill stopped"
     }
   }
 

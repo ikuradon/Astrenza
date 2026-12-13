@@ -238,12 +238,13 @@ extension SyncMachine {
   }
 
   /// A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE (decision 0002, "Gap load"): the
-  /// relay went away or went silent, or the app paused, which says nothing against what those pages showed. A refusal,
+  /// relay went away or went silent, the app paused, or the automatic backfill gave way or reached its bound, which says
+  /// nothing against what those pages showed. A refusal,
   /// AUTH, a replan or a relay that cannot serve keeps the conservative rule (nothing recorded), and so does a resume:
   /// the next resume pages again from the coverage.
   static func keepsFetchedTop(_ stop: RangeStop) -> Bool {
     switch stop {
-    case .stalled(.unreachable), .stalled(.silent), .paused: true
+    case .stalled(.unreachable), .stalled(.silent), .paused, .backfillStopped: true
     default: false
     }
   }
@@ -279,6 +280,7 @@ extension SyncMachine {
       // A part of the range's authors (`fetchedTops`): its shape was never sent, so the store learns it here.
       if kept.shape != range.pager.filter.shape { output.append(.recordFilterShape(kept.relay, kept.shape)) }
       output.append(.recordCompleted(kept))
+      unconfirmedPaged.append(kept)
     }
     return kept
   }

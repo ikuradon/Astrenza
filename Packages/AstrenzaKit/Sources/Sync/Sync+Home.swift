@@ -22,6 +22,8 @@ extension Sync {
     // The lifecycle and path set before the home sync, so the machine starts paused when it should.
     if !pathAvailable { await feedSync(.networkPath(available: false)) }
     if !foreground { await feedSync(.background) }
+    if !meteredPath { await feedSync(.meteredPath(false)) }
+    if !gapsOnScreen.isEmpty { await feedSync(.gapsOnScreen(gapsOnScreen)) }
     // The machine plans with every session's status it knows of.
     await feedSync(.start(setup))
     // A launch from the snapshot: discovery runs now, in the sockets the plan left.
@@ -56,6 +58,8 @@ extension Sync {
     case .foreground: foreground = true
     case .background: foreground = false
     case .networkPath(let available): pathAvailable = available
+    case .meteredPath(let metered): meteredPath = metered
+    case .gapsOnScreen(let ranges): gapsOnScreen = ranges
     default: break
     }
   }

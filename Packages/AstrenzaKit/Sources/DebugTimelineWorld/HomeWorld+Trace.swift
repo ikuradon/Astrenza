@@ -73,7 +73,9 @@ import SyncCore
       case .stalled(.auth): .auth
       case .stalled(.refused), .cannotServe: .refused
       case .stalled(.saturatedSecond): .saturated
-      case .stalled(.relayHasMore), .stalled(.pageBudget), .stalled(.limitsChanged), .replanned: .incomplete
+      case .stalled(.relayHasMore), .stalled(.pageBudget), .stalled(.limitsChanged), .replanned,
+        .backfillStopped:
+        .incomplete
       }
     }
   }

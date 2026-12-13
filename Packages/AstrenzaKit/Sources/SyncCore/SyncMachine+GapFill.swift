@@ -9,7 +9,15 @@ extension SyncMachine {
   /// can have been fetched.
   mutating func fillGap(_ requested: ClosedRange<Int64>, _ output: inout [SyncCommand]) {
     fills += 1
-    let fill = fills
+    fillGap(requested, as: fills, &output)
+  }
+
+  /// Pages the range as fill number `fill` (a gap the user loads, or the automatic backfill's), for the authors it has
+  /// not completed in `covered` (default: the confirmed coverage).
+  mutating func fillGap(
+    _ requested: ClosedRange<Int64>, as fill: Int, over covered: CoverageSnapshot? = nil, _ output: inout [SyncCommand]
+  ) {
+    let covered = covered ?? coverage
     guard pathAvailable, foreground else {
       let reason: PauseReason = pathAvailable ? .background : .networkPathDown
       output.append(.report(.paused(reason)))
@@ -22,7 +30,7 @@ extension SyncMachine {
       var authors: [PublicKey] = []
       var top = window.lowerBound
       for author in relays[relay]?.authors ?? [] {
-        guard let missing = GapReport.subtract(coverage.covered(author, on: relay), from: window).last else { continue }
+        guard let missing = GapReport.subtract(covered.covered(author, on: relay), from: window).last else { continue }
         authors.append(author)
         top = max(top, missing.upperBound)
       }
@@ -34,11 +42,13 @@ extension SyncMachine {
     }
   }
 
-  /// A gap fill runs: gap ranges page, or wait for retention while the path is up and the app is in the foreground.
-  /// The gap row shows its loading state while it does (`Sync.fillGap`).
+  /// A gap fill the user asked for runs: its ranges page, or wait for retention while the path is up and the app is in
+  /// the foreground. The gap row shows its loading state while it does (`Sync.fillGap`). The automatic backfill's
+  /// ranges do not count (`isBackfilling`).
   public var isFillingGap: Bool {
-    ranges.values.contains { $0.purpose == .gap }
-      || (held.contains { $0.purpose == .gap } && pathAvailable && foreground)
+    let backfill = backfill?.fill
+    return ranges.values.contains { $0.purpose == .gap && $0.fills.contains { $0 != backfill } }
+      || (held.contains { $0.purpose == .gap && $0.fills.contains { $0 != backfill } } && pathAvailable && foreground)
   }
 
   /// Gap fill `fill` runs (its ranges page, or wait for retention while paging may run): one fill waits for and
@@ -65,6 +75,11 @@ extension SyncMachine {
   /// loads only its own range of. A row below an author's oldest stored coverage, the part of a first resume cut short
   /// that the window no longer reaches, does not come back.
   public func homeGaps(unixNow: Int64) -> GapReport {
+    homeGaps(unixNow: unixNow, over: coverage)
+  }
+
+  /// The gaps of the home timeline over `coverage` (`homeGaps(unixNow:)`).
+  func homeGaps(unixNow: Int64, over coverage: CoverageSnapshot) -> GapReport {
     var coverage = coverage
     for (relay, state) in relays where state.live != nil && statuses[relay]?.link == .open {
       guard let since = state.liveSent, since <= unixNow, !state.authors.isEmpty else { continue }

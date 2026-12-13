@@ -108,6 +108,9 @@ public actor Sync {
   /// the shell feeds it these before it starts (the app follows both from before discovery ends).
   var foreground = true
   var pathAvailable = true
+  /// The path is metered (assumed until a path says otherwise), and the gap rows on screen, as last handled.
+  var meteredPath = true
+  var gapsOnScreen: [ClosedRange<Int64>] = []
 
   public internal(set) var state = SyncState()
   var subscribers: [Int: AsyncStream<SyncState>.Continuation] = [:]
