@@ -98,6 +98,11 @@ final class HomeTimelineSource: TimelineSource {
   /// Loads the gap row's range (the sync's gap fill): the app's model, or a workload. It calls `gapLoadEnded` when
   /// the fill ended and what it stored reached this source.
   @ObservationIgnored var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
+  /// Hears the ranges of the gap rows on screen whenever they change (`tellGapsOnScreen`): the app's model, or a
+  /// workload. The sync's automatic backfill leaves those rows to the user.
+  @ObservationIgnored var gapsOnScreenChanged: (@MainActor ([ClosedRange<Int64>]) -> Void)?
+  /// The ranges it last heard.
+  @ObservationIgnored var toldGapsOnScreen: [ClosedRange<Int64>] = []
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
@@ -245,6 +250,11 @@ final class HomeTimelineSource: TimelineSource {
     displayLink = nil
     displayLinkTarget = nil
     refreshTask?.cancel()
+    // A list whose frames stopped shows no row: the backfill may load what it showed.
+    if !toldGapsOnScreen.isEmpty {
+      toldGapsOnScreen = []
+      gapsOnScreenChanged?([])
+    }
   }
 
   // MARK: Tick
@@ -253,6 +263,8 @@ final class HomeTimelineSource: TimelineSource {
   /// loads (released by the hold or not held), then the late changes R11 releases, then gap rows, then appends below
   /// the last row.
   func tick(now: Double) {
+    // After the batch and the resolvers, whatever the tick applied.
+    defer { tellGapsOnScreen() }
     currentTime = now
     changes.beginTick()
     var work = HomeTickWork()

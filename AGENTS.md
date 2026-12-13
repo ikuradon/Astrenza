@@ -272,6 +272,11 @@ The testing rule, verbatim:
   never up to the moment a drop was noticed, a cancel or the background, since a socket can die silently a ping
   interval earlier; and only above coverage the relay's pages already reached, never above a resume that is queued,
   still paging or cut short, an interruption or an unstored event, for the same reason as a resume page.
+- **The automatic backfill runs only on a free path and never on a gap row on screen.** After a return it loads the
+  gap rows of the 24 hours before it, up to 1,000 posts, with normal pages; never on an expensive or constrained path
+  or in mobile data mode, and it gives way to a tapped gap and a pull. The list tells the sync which gap rows are on
+  screen (`gapsOnScreenChanged`); what the backfill brings is late inserts, never a user's load, so R11 and the hold
+  apply to it (0002, "Backfill after an absence").
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
   assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
 - **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.

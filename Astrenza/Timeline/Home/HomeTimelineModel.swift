@@ -60,6 +60,9 @@ final class HomeTimelineModel {
   @ObservationIgnored var now: @MainActor () -> Double = { CACurrentMediaTime() }
   /// Starts the shown source's display frames (frame-stepped tests step them instead).
   @ObservationIgnored var startFrames: @MainActor (HomeTimelineSource) -> Void = { $0.start() }
+  /// The last report of the gap rows on screen to the sync: each waits for the one before, so the sync hears them in
+  /// order.
+  @ObservationIgnored private var gapsOnScreenReport: Task<Void, Never>?
   #if DEBUG
     /// The simulation's mutants: a rebuild that replaces a shown timeline drops the reading position's restore; a
     /// follows swap rebuilds while Home is on screen; the rebuilt list shows before its first page applied; a rebuild
@@ -284,15 +287,24 @@ final class HomeTimelineModel {
   }
 
   /// The source of a run: a pull takes the follows swaps that wait (the rebuild follows once the pull ended), refreshes
-  /// the sync this feed lists and waits for its own mark in this feed; a gap row's load runs the sync's fill, and the
-  /// batches it stored reach the timeline shown before the load ends there (its own mark: another request's mark read
-  /// meanwhile does not end the wait). A load running when a rebuild replaced the list ends on the rebuilt one.
+  /// the sync this feed lists and waits for its own mark in this feed; the gap rows on screen go to the sync, in order;
+  /// a gap row's load runs the sync's fill, and the batches it stored reach the timeline shown before the load ends
+  /// there (its own mark: another request's mark read meanwhile does not end the wait). A load running when a rebuild
+  /// replaced the list ends on the rebuilt one.
   private func makeSource(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(inputs.authors))
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)
       let mark = await sync.refresh()
       await marks.wait(for: mark)
+    }
+    source.gapsOnScreenChanged = { [weak self, sync = inputs.sync] ranges in
+      guard let self else { return }
+      let previous = gapsOnScreenReport
+      gapsOnScreenReport = Task {
+        await previous?.value
+        await sync.setGapsOnScreen(ranges)
+      }
     }
     source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range in
       Task {

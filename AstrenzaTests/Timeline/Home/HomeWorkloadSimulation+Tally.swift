@@ -1,0 +1,55 @@
+import Foundation
+
+@testable import Astrenza
+
+extension HomeWorkloadSimulation {
+  struct Tally: CustomStringConvertible {
+    var frames = 0
+    var top = 0
+    var late = 0
+    var removed = 0
+    var resolved = 0
+    var appended = 0
+    var heldTop = 0
+    var momentums = 0
+    var lateWaited = 0
+    var pillTaps = 0
+    /// Frames in which a late change waited under R11.
+    var waitingFrames = 0
+    var deletionExercises = 0
+    var newestRemovalExercises = 0
+    /// Badge taps (jump to newest), and the top posts the momentum held when the badge was tapped.
+    var jumps = 0
+    var jumpHeld = 0
+    /// The relaunch restore: the restored post's distance from its saved offset, and the frames it stayed pinned.
+    var restoreError: Double?
+    var restorePinnedFrames = 0
+    /// The unread count right after the relaunch.
+    var restoredUnread = 0
+    /// Gap loads (UX-3): taps, loads that ended failed (tappable with a reason), gap rows a load closed, and where the
+    /// middle gap row was.
+    var gapLoads = 0
+    /// Posts gap loads brought.
+    var filled = 0
+    var gapFailures = 0
+    var gapRowsClosed = 0
+    var gapPositions: [String] = []
+    /// The backfill exercise: where the gap row was, the middle gap rows it loaded, and the most late changes waiting
+    /// at once, beyond those before the return, while the list decelerated through the backfill.
+    var backfillPositions: [String] = []
+    var backfillLoaded = 0
+    var backfillHeld = 0
+
+    var description: String {
+      "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
+        + "held top \(heldTop) in \(momentums) momentums, late waited \(lateWaited) (\(waitingFrames) frames), pill taps \(pillTaps), "
+        + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
+        + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
+        + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
+        + "at \(gapPositions.joined(separator: "/"))"
+        + (backfillPositions.isEmpty
+          ? ""
+          : ", backfill at \(backfillPositions.joined(separator: "/")) (loaded \(backfillLoaded), held \(backfillHeld))")
+    }
+  }
+}

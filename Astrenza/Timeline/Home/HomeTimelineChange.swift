@@ -35,6 +35,8 @@ enum HomeTimelineMutant: String, Sendable {
   /// A profile list's newer posts are top inserts (Home's rule): they apply at once between the header and the first
   /// post, moving the posts below the header on screen.
   case profileTopInserts
+  /// The list tells the sync that no gap row is on screen: the automatic backfill loads the row the user looks at.
+  case gapsNeverOnScreen
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is

@@ -58,54 +58,18 @@ final class HomeWorkloadSimulation {
   private var movedLastFrame = false
   /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
   var scrolledToWaitingBox = false
-
-  struct Tally: CustomStringConvertible {
-    var frames = 0
-    var top = 0
-    var late = 0
-    var removed = 0
-    var resolved = 0
-    var appended = 0
-    var heldTop = 0
-    var momentums = 0
-    var lateWaited = 0
-    var pillTaps = 0
-    /// Frames in which a late change waited under R11.
-    var waitingFrames = 0
-    var deletionExercises = 0
-    var newestRemovalExercises = 0
-    /// Badge taps (jump to newest), and the top posts the momentum held when the badge was tapped.
-    var jumps = 0
-    var jumpHeld = 0
-    /// The relaunch restore: the restored post's distance from its saved offset, and the frames it stayed pinned.
-    var restoreError: Double?
-    var restorePinnedFrames = 0
-    /// The unread count right after the relaunch.
-    var restoredUnread = 0
-    /// Gap loads (UX-3): taps, loads that ended failed (tappable with a reason), gap rows a load closed, and where the
-    /// middle gap row was.
-    var gapLoads = 0
-    /// Posts gap loads brought.
-    var filled = 0
-    var gapFailures = 0
-    var gapRowsClosed = 0
-    var gapPositions: [String] = []
-
-    var description: String {
-      "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
-        + "held top \(heldTop) in \(momentums) momentums, late waited \(lateWaited) (\(waitingFrames) frames), pill taps \(pillTaps), "
-        + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
-        + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
-        + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
-        + "at \(gapPositions.joined(separator: "/"))"
-    }
-  }
+  /// The run ends with the backfill exercise instead of the gap loads (`HomeWorkloadSimulation+Backfill.swift`).
+  let backfills: Bool
+  /// The backfill's ranges seen paging, and the gap rows on screen at the end of the last frame.
+  var backfillRangesSeen: Set<ClosedRange<Int64>> = []
+  var gapRowsOnScreen: [ClosedRange<Int64>] = []
 
   init(
     seed: UInt64, mutant: CollectionTimelineMutant? = nil, homeMutant: HomeTimelineMutant? = nil,
-    warmUpFrames: Int = 30, removesAnchorAtPill: Bool = false
+    warmUpFrames: Int = 30, removesAnchorAtPill: Bool = false, backfills: Bool = false
   ) throws {
     self.seed = seed
+    self.backfills = backfills
     self.warmUpFrames = warmUpFrames
     self.removesAnchorAtPill = removesAnchorAtPill
     self.mutant = mutant
@@ -171,7 +135,11 @@ final class HomeWorkloadSimulation {
         .workloadMissing,
         "\(accepted.count) accepted posts, \(shown.count) shown, \(Set(accepted).subtracting(shown).count) missing")
     }
-    gapExercises()
+    if backfills {
+      backfillExercise()
+    } else {
+      gapExercises()
+    }
     jumpExercise()
     try relaunchExercise()
     for problem in world.violations {
@@ -205,6 +173,7 @@ final class HomeWorkloadSimulation {
     checkResolverStarts(before: startedWhileMoving)
     checkUnread()
     checkGapPlacement()
+    checkBackfillOffScreen()
   }
 
   /// The user's motion kept inside the content (no bounce: the simulation has none).
@@ -371,6 +340,7 @@ extension HomeWorkloadSimulation {
     sim.checksUndeclaredHeightChanges = true
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
+    home.gapsOnScreenChanged = { [weak self] ranges in self?.world.gapsOnScreen(ranges) }
     shownGaps = []
     attachResolvers()
   }
