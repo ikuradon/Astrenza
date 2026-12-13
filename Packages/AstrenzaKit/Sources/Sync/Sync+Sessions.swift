@@ -12,6 +12,7 @@ extension Sync {
     case .sync(let timer): await feedSync(.timer(timer))
     case .discovery: await feedDiscovery(.timer)
     case .profileLookup(let lookup): await profileLookupExpired(lookup)
+    case .noteLookup(let lookup): await noteLookupExpired(lookup)
     }
   }
 
@@ -90,6 +91,7 @@ extension Sync {
     forgetStatus(of: relay)
     discoverySessionClosed(relay)
     querySessionClosed(relay)
+    noteSessionClosed(relay)
     await pool.closeSession(key(relay))
     updateRelay(relay) {
       $0.role = nil

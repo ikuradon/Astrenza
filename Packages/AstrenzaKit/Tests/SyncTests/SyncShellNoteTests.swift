@@ -1,0 +1,242 @@
+import AstrenzaCore
+import FakeRelay
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import RelayPool
+import RelayPoolTestSupport
+import Store
+import StoreCore
+import SyncCore
+import Testing
+
+@testable import Sync
+
+/// The by-id reads of quoted and reposted notes on the sync shell (decision 0002, "Resolvers", by-id reads): sessions as
+/// queries take them, sharing, the wave deadline, and nothing recorded as coverage. What a relay sends that was not
+/// asked for, or does not verify, is never stored.
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct SyncShellNoteTests {
+  typealias Fix = SyncFixtures
+
+  static let hint = RelayURL("wss://note-hint.example.com")
+  static let stranger = TestSigner(label: "shell-note-stranger")
+  static let target = stranger.sign(createdAt: Fix.now - 50_000, kind: 1, content: "the quoted note")
+
+  /// One follow (author 0, relays A and B) and the own relay planned in three sockets of `socketCap`, and a hint relay
+  /// outside the plan holding `onHint`.
+  static func world(
+    socketCap: Int = 8, start: Bool = true, onHint: [Event] = [target],
+    configureHint: (inout FakeRelayConfig) -> Void = { _ in }, adjust: (inout SyncSettings) -> Void = { _ in }
+  ) async throws -> SyncTestBed {
+    let bed = try SyncWorld.twoRelays(budget: 3) {
+      $0.socketCap = socketCap
+      adjust(&$0)
+    }
+    bed.network.add(Fix.relay(hint, onHint, configure: configureHint))
+    if start {
+      await bed.discoverAndStart()
+    } else {
+      await bed.sync.discover()
+      await bed.settle()
+    }
+    return bed
+  }
+
+  static func hints(_ id: EventID = target.id, author: PublicKey? = nil) -> [EventID: NoteHints] {
+    [id: NoteHints(explicit: [hint.string], author: author)]
+  }
+
+  /// Starts a lookup, settles the network and returns its result.
+  static func lookUp(
+    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
+  ) async -> NoteLookupResult {
+    let lookup = Task { await bed.sync.lookUpNotes(ids, hints: hints) }
+    await bed.settle()
+    guard await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "the lookup did not end") else {
+      return NoteLookupResult()
+    }
+    return await lookup.value
+  }
+
+  /// The REQs sent to a relay that ask for notes by id.
+  static func idRequests(_ bed: SyncTestBed, on relay: RelayURL) -> Int {
+    var sockets: Set<Int> = []
+    for case .open(let socket, let url) in bed.transport.actions where RelayURL(url) == relay { sockets.insert(socket) }
+    return bed.transport.actions.filter { action in
+      guard case .send(let socket, let text) = action else { return false }
+      return sockets.contains(socket) && text.hasPrefix(#"["REQ","#) && text.contains(#""ids":["#)
+    }.count
+  }
+
+  /// A lookup asks the hint relay on a session of its own, within the socket cap, and closes it after; the home plan's
+  /// sessions stay as they were.
+  @Test func aNoteOnItsHintRelayIsStoredOnASessionThatClosesAfter() async throws {
+    let bed = try await Self.world()
+    #expect(await bed.sync.sessions[Self.hint] == nil)
+    let result = await Self.lookUp(in: bed)
+    #expect(result == NoteLookupResult(found: [Self.target.id]))
+    #expect(try bed.store.event(id: Self.target.id)?.content == "the quoted note")
+    #expect(Self.idRequests(bed, on: Self.hint) == 1)
+    #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
+    #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
+  }
+
+  /// No filter shape and no coverage is recorded for a request by id, on any relay it went to. The mutant records them
+  /// as a page would, and the check must find it.
+  @Test func aLookupRecordsNoShapeAndNoCoverage() async throws {
+    #expect(try await Self.idShapesRecorded(mutant: nil).isEmpty)
+    #expect(!(try await Self.idShapesRecorded(mutant: .recordsShape)).isEmpty)
+  }
+
+  static func idShapesRecorded(mutant: NoteLookupMutant?) async throws -> [String] {
+    let bed = try await Self.world()
+    await bed.sync.setNoteLookupMutant(mutant)
+    _ = await Self.lookUp(hints: Self.hints(author: Self.stranger.publicKey), in: bed)
+    var found: [String] = []
+    for relay in [Self.hint, Fix.own, Fix.bootA, Fix.bootB, Fix.relayA, Fix.relayB] {
+      for shape in try bed.store.filterShapes(relay: relay, account: Fix.account.publicKey) {
+        let deletions = shape.kinds == [5] && shape.tagValues["e"] != nil
+        if shape.ids != nil || deletions { found.append("\(relay) shape \(shape)") }
+        let covered = try bed.store.completedIntervals(relay: relay, shape: shape, account: Fix.account.publicKey)
+        if (shape.ids != nil || deletions) && !covered.isEmpty { found.append("\(relay) coverage \(covered)") }
+      }
+    }
+    return found
+  }
+
+  /// The home plan holds every socket the cap allows: the lookup gets no session on the hint relay, and the note fails.
+  @Test func aFullSocketCapLeavesTheHintRelayUnasked() async throws {
+    let bed = try await Self.world(socketCap: 3)
+    #expect(await bed.sync.sessions.count == 3)
+    let result = await Self.lookUp(in: bed)
+    #expect(result == NoteLookupResult(failed: [Self.target.id]))
+    #expect(await bed.sync.sessions[Self.hint] == nil)
+    #expect(Self.idRequests(bed, on: Self.hint) == 0)
+    #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB], "a home session gave its socket")
+  }
+
+  /// A lookup waits on a silent hint relay before the home sync starts. The home plan needs every socket: it takes the
+  /// lookup's, and the request there ends at once, not at the deadline.
+  @Test func theHomeSyncTakesTheSocketOfALookup() async throws {
+    let bed = try await Self.world(socketCap: 3, start: false, configureHint: { $0.neverAnswer = true })
+    let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
+    await bed.settle()
+    try #require(await bed.sync.sessions[Self.hint] == .discovery)
+    #expect(await !bed.sync.noteLookups.running.isEmpty)
+    await bed.sync.startHome()
+    await bed.settle()
+    guard await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "the lookup waited for its deadline") else {
+      return
+    }
+    #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
+    #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
+  }
+
+  /// Relay A allows one subscription and holds the home sync's live stream. The lookup does not make the stream yield:
+  /// its request waits for the slot until the wave's deadline cancels it, and the note fails.
+  @Test func aOneSlotRelayWithTheLiveStreamEndsAtTheDeadline() async throws {
+    let bed = try SyncWorld.make()
+    bed.fetcher.set(RelayInformationDocument(maxSubscriptions: 1), for: Fix.relayA)
+    await bed.discoverAndStart()
+    #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil, "no live stream holds relay A's slot")
+    let hints = [Self.target.id: NoteHints(explicit: [Fix.relayA.string])]
+    let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: hints) }
+    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
+    await bed.settle()
+    await bed.advance(by: .milliseconds(NoteLookups.deadline.milliseconds - 1))
+    #expect(await bed.sync.noteLookups.running.count == 1, "the lookup ended before its deadline")
+    await bed.advance(by: .milliseconds(1))
+    // Without the deadline the lookup would wait for good: fail on that instead of waiting with it.
+    guard await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "no deadline ended the lookup") else {
+      return
+    }
+    #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
+    #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil, "the live stream yielded to the lookup")
+  }
+
+  /// A relay that answers a request by id with a validly signed event of another id: the event is outside the
+  /// request's filter, so it is never stored and no `event_seen` row names it, the diagnostics name it, and the note
+  /// asked for is not found (every relay asked answered without it).
+  @Test func anEventOfAnotherIdIsNeverStored() async throws {
+    let other = Self.stranger.sign(createdAt: Fix.now - 40_000, kind: 1, content: "not asked for")
+    let bed = try await Self.world(onHint: [], configureHint: { $0.unaskedEvents = [other] })
+    let result = await Self.lookUp(in: bed)
+    #expect(result == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) >= 1)
+    #expect(try bed.store.event(id: other.id) == nil)
+    #expect(try bed.store.relays(seen: other.id).isEmpty)
+    let notices = await bed.state.relays[Self.hint]?.notices ?? []
+    #expect(notices.contains { $0.contains("eventOutsideFilter") && $0.contains(other.id.hex) }, "\(notices)")
+  }
+
+  /// A copy of the note asked for whose content was changed keeps the id and signature but does not verify: it is never
+  /// stored.
+  @Test func aNoteThatDoesNotVerifyIsNeverStored() async throws {
+    let target = Self.target
+    let forged = Event(
+      id: target.id, pubkey: target.pubkey, createdAt: target.createdAt, kind: target.kind, tags: target.tags,
+      content: "forged text", sig: target.sig)
+    let bed = try await Self.world(onHint: [forged])
+    let result = await Self.lookUp(in: bed)
+    #expect(result.found.isEmpty)
+    #expect(try bed.store.event(id: target.id) == nil)
+  }
+
+  /// The deletions of a note whose author a reference names come with it, by that author.
+  @Test func theNamedAuthorsDeletionComesWithTheNote() async throws {
+    let deletion = Self.stranger.sign(
+      createdAt: Fix.now - 1_000, kind: 5, tags: [["e", Self.target.id.hex]], content: "")
+    let bed = try await Self.world(onHint: [Self.target, deletion])
+    _ = await Self.lookUp(hints: Self.hints(author: Self.stranger.publicKey), in: bed)
+    #expect(try bed.store.event(id: deletion.id) != nil)
+  }
+
+  /// Two calls for one note while it is asked share one request; a note the store holds is found without one.
+  @Test func aNoteIsAskedOnceAndAStoredNoteNotAtAll() async throws {
+    let bed = try await Self.world(configureHint: { $0.neverAnswer = true })
+    let first = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
+    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
+    let second = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
+    // Both calls wait for the one lookup before the hint relay answers.
+    #expect(await spin(until: { await bed.sync.noteReaders.values.reduce(0, +) == 2 }))
+    await bed.settle()
+    await bed.answerHeld(on: Self.hint)
+    _ = await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "the lookup did not end")
+    #expect(await first.value == NoteLookupResult(found: [Self.target.id]))
+    #expect(await second.value == NoteLookupResult(found: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) == 1)
+    #expect(
+      await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) == NoteLookupResult(found: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) == 1)
+  }
+
+  /// Own-relays mode asks only the own read relays: the hint relay is never asked, and the note is not found there.
+  @Test func ownRelaysModeNeverAsksTheHintRelay() async throws {
+    let bed = try await Self.world(adjust: { $0.mode = .ownRelays })
+    let result = await Self.lookUp(in: bed)
+    #expect(result == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) == 0)
+    #expect(Self.idRequests(bed, on: Fix.own) == 1)
+  }
+
+  /// Mobile data mode asks only relays with a session, in one wave: no session opens for the hint relay.
+  @Test func mobileDataModeAsksOnlyOpenSessions() async throws {
+    let bed = try await Self.world()
+    await bed.sync.setMobileData(true)
+    await bed.settle()
+    let result = await Self.lookUp(in: bed)
+    #expect(result == NoteLookupResult(notFound: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) == 0)
+    #expect(await bed.sync.sessions[Self.hint] == nil)
+  }
+
+  @Test func aLookupEndsWhenTheSyncStops() async throws {
+    let bed = try await Self.world(configureHint: { $0.neverAnswer = true })
+    let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
+    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
+    await bed.sync.stop()
+    #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
+    #expect(await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()).failed == [Self.target.id])
+  }
+}

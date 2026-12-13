@@ -89,6 +89,23 @@ public struct NoteLookups: Hashable, Sendable {
   /// The lookups running now.
   public var running: [Int] { lookups.keys.sorted() }
 
+  /// The notes a running lookup asks for, in order.
+  public func ids(of lookup: Int) -> [EventID] { lookups[lookup]?.ids ?? [] }
+
+  /// The hints of a running lookup's notes, in the notes' order.
+  public func hints(of lookup: Int) -> [NoteHints] {
+    guard let lookup = lookups[lookup] else { return [] }
+    return lookup.ids.compactMap { lookup.hints[$0] }
+  }
+
+  /// The running requests on a relay, by id order.
+  public func requests(on relay: RelayURL) -> [RequestID] {
+    requests.filter { $0.value.relay == relay }.keys.sorted { $0.raw < $1.raw }
+  }
+
+  /// The relays with running requests.
+  public var relays: Set<RelayURL> { Set(requests.values.map(\.relay)) }
+
   /// Starts a lookup of `ids` (each once, none asked by a running lookup: see `lookup(asking:)`); its first wave comes
   /// from `nextWave`.
   public mutating func start(_ ids: [EventID], hints: [EventID: NoteHints], mobileData: Bool) -> Int {

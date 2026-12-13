@@ -216,9 +216,9 @@ extension Sync {
 
   // MARK: - Sessions
 
-  /// The relays the query layer pages on or waits to page on.
+  /// The relays the query layer pages on or waits to page on, and the relays by-id lookups ask now.
   func queryUses(_ relay: RelayURL) -> Bool {
-    machine?.queries.relays.contains(relay) ?? false
+    (machine?.queries.relays.contains(relay) ?? false) || noteLookups.relays.contains(relay)
   }
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
@@ -231,11 +231,11 @@ extension Sync {
     return true
   }
 
-  /// After each input: the discovery-role sessions queries used that no query uses now close, unless the home plan
-  /// reads the relay or discovery runs (it closes its own when it finishes). A re-role that waited for a query runs once
-  /// the query left the relay.
+  /// After each input and each by-id wave: the discovery-role sessions queries or lookups used that none uses now
+  /// close, unless the home plan reads the relay or discovery runs (it closes its own when it finishes). A re-role that
+  /// waited for a query runs once the query left the relay.
   func releaseQuerySessions() async {
-    let used = machine?.queries.relays ?? []
+    let used = (machine?.queries.relays ?? []).union(noteLookups.relays)
     let left = queryStreams.relaysInUse.subtracting(used)
     queryStreams.relaysInUse = used
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {

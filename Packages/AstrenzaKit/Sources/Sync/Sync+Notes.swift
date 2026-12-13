@@ -1,0 +1,201 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import StoreCore
+import SyncCore
+
+/// A by-id lookup's work in the shell's input queue.
+enum NoteWork: Sendable {
+  /// A lookup request ended outside the pool's output (its session closed under it): not answered.
+  case unanswered(RequestID)
+}
+
+// The resolvers' by-id reads of quoted and reposted notes (decision 0002, "Resolvers", by-id reads): `NoteLookups`
+// and `IdPlanner` decide; the shell reads the hints' `event_seen` rows and relay lists, opens sessions as queries do,
+// submits the requests, ends each wave at its deadline, and reads back which notes the store holds. The requests never
+// reach the sync machine: nothing is paged, and no filter shape or coverage is recorded.
+extension Sync {
+  /// Looks up the notes by id, with the hints the referencing events give (relays, author, the referencing events
+  /// themselves), and returns how each ended: found (the store holds it at the end), not found (every relay asked
+  /// answered without it), or failed. A note the store holds is found at once; a note a running lookup asks for waits
+  /// for that lookup. Returns at once after `stop()`, with every note the store does not hold failed.
+  public func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints]) async -> NoteLookupResult {
+    var unique: Set<EventID> = []
+    let ids = ids.filter { unique.insert($0).inserted }
+    let stored = storedNotes(ids)
+    guard !stopped, !ids.isEmpty else { return Self.noteResult(ids, stored: stored, ended: NoteLookupResult()) }
+    let missing = ids.filter { !stored.contains($0) }
+    // Every lookup this call reads is counted before the first await, so none ends unread in between.
+    var waited = Set(missing.compactMap { noteLookups.lookup(asking: $0) })
+    let new = missing.filter { noteLookups.lookup(asking: $0) == nil }
+    var started: Int?
+    if !new.isEmpty {
+      let lookup = noteLookups.start(new, hints: hints, mobileData: machine?.mobileData ?? state.mobileData)
+      waited.insert(lookup)
+      started = lookup
+    }
+    for lookup in waited { noteReaders[lookup, default: 0] += 1 }
+    if let started { await advanceNotes(started) }
+    var ended = NoteLookupResult()
+    for lookup in waited.sorted() {
+      let result = await noteResult(of: lookup)
+      ended.notFound.formUnion(result.notFound)
+      ended.failed.formUnion(result.failed)
+    }
+    return Self.noteResult(ids, stored: storedNotes(ids), ended: ended)
+  }
+
+  /// The result for the caller's notes: found when the store holds it now, else as its lookup ended, else failed.
+  private static func noteResult(_ ids: [EventID], stored: Set<EventID>, ended: NoteLookupResult) -> NoteLookupResult {
+    var result = NoteLookupResult()
+    for id in ids {
+      if stored.contains(id) {
+        result.found.insert(id)
+      } else if ended.notFound.contains(id) {
+        result.notFound.insert(id)
+      } else {
+        result.failed.insert(id)
+      }
+    }
+    return result
+  }
+
+  /// Waits for a lookup's end and reads it; the last reader forgets it.
+  private func noteResult(of lookup: Int) async -> NoteLookupResult {
+    if noteResults[lookup] == nil, noteLookups.isRunning(lookup), !stopped {
+      await withCheckedContinuation { noteWaiters[lookup, default: []].append($0) }
+    }
+    let result = noteResults[lookup] ?? NoteLookupResult()
+    let readers = (noteReaders[lookup] ?? 1) - 1
+    if readers > 0 {
+      noteReaders[lookup] = readers
+    } else {
+      noteReaders[lookup] = nil
+      noteResults[lookup] = nil
+    }
+    return result
+  }
+
+  /// Starts the lookup's next wave once no wave of it runs, or ends it. A wave none of whose requests could be sent
+  /// ends at once, and the next one is planned.
+  func advanceNotes(_ lookup: Int) async {
+    while !stopped, noteLookups.isRunning(lookup), !noteLookups.waveRunning(lookup) {
+      timers.cancel(.noteLookup(lookup))
+      let found = storedNotes(noteLookups.ids(of: lookup))
+      switch noteLookups.nextWave(lookup, found: found, context: noteContext(noteLookups.hints(of: lookup))) {
+      case .ended(let result):
+        noteLookupEnded(lookup, result)
+      case .requests(let requests):
+        timers.schedule(.noteLookup(lookup), at: now + NoteLookups.deadline)
+        for request in requests { await submitNote(request) }
+      }
+    }
+    if !stopped { await releaseQuerySessions() }
+  }
+
+  /// A request on the relay's session, else on a new one within the socket cap, as a query's: a request without a
+  /// session ends unanswered.
+  private func submitNote(_ request: NoteRequest) async {
+    var submitted = false
+    if !stopped, await ensureQuerySession(request.relay) {
+      #if DEBUG
+        if noteLookupMutant == .recordsShape { recordNoteShapes(request) }
+      #endif
+      submitted = await pool.submit(request.spec, to: key(request.relay))
+    }
+    if !submitted { _ = noteLookups.finished(request.spec.id, answered: false) }
+  }
+
+  /// A lookup request ended: answered only when every chunk ended with EOSE.
+  func noteRequestFinished(_ id: RequestID, outcome: RequestOutcome) async {
+    guard let lookup = noteLookups.finished(id, answered: outcome.allEOSE) else { return }
+    await advanceNotes(lookup)
+  }
+
+  func perform(_ work: NoteWork) async {
+    switch work {
+    case .unanswered(let id):
+      guard let lookup = noteLookups.finished(id, answered: false) else { return }
+      await advanceNotes(lookup)
+    }
+  }
+
+  /// A wave reached its deadline: its requests still running are cancelled, and the next wave is planned.
+  func noteLookupExpired(_ lookup: Int) async {
+    for (relay, id) in noteLookups.expire(lookup) { await pool.cancel(id, on: key(relay)) }
+    await advanceNotes(lookup)
+  }
+
+  /// The relay's session closed under lookup requests: the pool ends nothing it held, so each ends here unanswered,
+  /// after the work running now.
+  func noteSessionClosed(_ relay: RelayURL) {
+    for id in noteLookups.requests(on: relay) { inbox.append(.notes(.unanswered(id))) }
+  }
+
+  private func noteLookupEnded(_ lookup: Int, _ result: NoteLookupResult) {
+    timers.cancel(.noteLookup(lookup))
+    if noteReaders[lookup] != nil { noteResults[lookup] = result }
+    for waiter in noteWaiters.removeValue(forKey: lookup) ?? [] { waiter.resume() }
+  }
+
+  func wakeNoteWaiters() {
+    for lookup in noteLookups.running { timers.cancel(.noteLookup(lookup)) }
+    noteLookups.removeAll()
+    let waiters = noteWaiters
+    noteWaiters = [:]
+    for waiter in waiters.keys.sorted().flatMap({ waiters[$0] ?? [] }) { waiter.resume() }
+  }
+
+  /// The notes the store holds.
+  private func storedNotes(_ ids: [EventID]) -> Set<EventID> {
+    guard !ids.isEmpty, let stored = try? store.events(matching: Filter(ids: ids)) else { return [] }
+    return Set(stored.map(\.id))
+  }
+
+  /// What the planner reads now: the relays that sent each referencing event (`event_seen`, sorted), the stored relay
+  /// lists of the authors the hints name, the home plan, the own read and bootstrap relays, the mode, the sessions and
+  /// the relays not to ask. A store read that fails gives nothing, which only asks fewer relays.
+  private func noteContext(_ hints: [NoteHints]) -> IdPlanner.Context {
+    var seen: [EventID: [RelayURL]] = [:]
+    for id in Set(hints.flatMap(\.referencing)) {
+      seen[id] = ((try? store.relays(seen: id)) ?? []).sorted()
+    }
+    let authors = Array(Set(hints.compactMap(\.author))).sorted()
+    let lists =
+      authors.isEmpty
+      ? []
+      : (try? store.events(
+        matching: Filter(authors: authors, kinds: [RelayLists.contactListKind, RelayLists.relayListKind]))) ?? []
+    return IdPlanner.Context(
+      seen: seen, lists: lists, homeRelays: machine?.plan.relaysByAuthor ?? [:],
+      ownReadRelays: discoveryResult?.ownReadRelays ?? [], bootstrap: settings.bootstrap,
+      mode: machine?.config.mode ?? (settings.mode == .outbox ? .outbox : .ownRelays),
+      mobileData: machine?.mobileData ?? state.mobileData,
+      open: Set(sessions.keys),
+      unavailable: Set((machine?.cannotServe ?? [:]).keys).union((machine?.degraded ?? [:]).keys))
+  }
+}
+
+#if DEBUG
+  /// A broken by-id rule a test switches on: it must make a test fail.
+  enum NoteLookupMutant: Hashable, Sendable {
+    /// A lookup request records its filter shapes when sent and a completed interval when answered, as a page does.
+    case recordsShape
+  }
+
+  extension Sync {
+    func setNoteLookupMutant(_ mutant: NoteLookupMutant?) {
+      noteLookupMutant = mutant
+    }
+
+    /// The mutant: the request's filter shapes, and a completed interval over all time for each, as if a page claimed
+    /// them.
+    fileprivate func recordNoteShapes(_ request: NoteRequest) {
+      for filter in request.spec.filters {
+        recordCoverage { try store.recordFilterShape(filter.shape, relay: request.relay, account: account) }
+        let interval = CoverageInterval(relay: request.relay, shape: filter.shape, since: 0, until: unixNow)
+        recordCoverage { try store.recordCompleted(interval, account: account) }
+      }
+    }
+  }
+#endif

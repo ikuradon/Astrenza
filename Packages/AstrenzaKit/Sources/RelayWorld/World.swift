@@ -33,10 +33,11 @@ import SyncCore
     }
   }
 
-  /// A timer of the world: a relay session's, or the hosted sync machine's.
+  /// A timer of the world: a relay session's, the hosted sync machine's, or a by-id lookup wave's deadline.
   public enum WorldTimer: Hashable, Sendable {
     case session(RelayURL, SessionTimer)
     case sync(SyncTimer)
+    case noteLookup(Int)
   }
 
   /// Something in flight between the client and a relay, or back to the client from outside RelayCore.
@@ -96,6 +97,8 @@ import SyncCore
     public internal(set) var sync: SyncMachine?
     public internal(set) var discovery: DiscoveryMachine?
     public internal(set) var syncRecords = SyncRecords()
+    /// The by-id lookups the world hosts (`lookUpNotes`), and how they ended.
+    public internal(set) var notes = WorldNotes()
     /// What the simulated NIP-05 lookups answer (the verified document's relays); a key without an entry fails.
     public var nip05Answers: [PublicKey: [String]] = [:]
     /// The status last passed to the sync machine per relay.
@@ -223,6 +226,9 @@ import SyncCore
       switch clock.popNext(notAfter: .init(milliseconds: .max)) {
       case .session(let relay, let timer): input(.timer(timer), to: relay)
       case .sync(let timer): syncInput(.timer(timer))
+      case .noteLookup(let lookup):
+        deferred.append(.noteExpired(lookup))
+        runDeferred()
       case nil: return
       }
     }
