@@ -8,10 +8,10 @@ import TimelineSpikeKit
 @testable import Astrenza
 
 /// How a profile's model runs its queries (decision 0002, "Profiles"): a cut page's real claim (from the second after
-/// its oldest post) and the gap row below it, the cut second's posts on the next open, the end row's "No older posts
-/// found" only after a complete end, the lists lookup, a tap while the newest query runs, the gap rows of the first
-/// frame, query ends handled one after another, and an older query's posts as they arrive, with no gap row for the
-/// stretch it still loads.
+/// its oldest post) and the gap row below it, the cut second's posts on the next open and in an empty list's fill,
+/// the end row's "No older posts found" only after a complete end, the lists lookup, a tap while the newest query
+/// runs, the gap rows of the first frame, query ends handled one after another, and an older query's posts as they
+/// arrive, with no gap row for the stretch it still loads.
 @MainActor @Suite(.hangCap)
 struct ProfileTimelineModelQueryTests {
   let harness = ProfileModelHarness(label: "profile-query-alice")
@@ -58,6 +58,31 @@ struct ProfileTimelineModelQueryTests {
     let task = await harness.running(model)
     defer { task.cancel() }
     #expect(harness.rows(model) == ["950", "900"])
+  }
+
+  /// An empty list's load cut at 900: the store holds 900 before the end, but its batch reaches the lists only after
+  /// the fill ended. The fill's store read takes it from the cut second, so nothing of the load is left to wait.
+  @Test func theFillReadsTheCutSecondOfAnEmptyListsLoad() async throws {
+    let store = RecordingStore([])
+    let (session, sync) = try await harness.session(store)
+    await sync.setHoldQueries(true)
+    await sync.setPostAnswers([Answer(coverage: [901...10_000], end: Self.cut)])
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually {
+      let held = await sync.heldQueryCount
+      return model.replies != nil && held == 2
+    }
+    await harness.store([note(950)], in: store, sync, model: model)
+    let late = note(900)
+    store.add([late])
+    await sync.finishQueries()
+    await eventually { model.endsHandled == 1 && !model.newestRunning }
+    #expect(harness.rows(model) == ["950", "900"], "the fill's read left out the cut second")
+    await sync.store([late])
+    #expect(harness.rows(model) == ["950", "900"])
+    #expect(model.replies?.waitingLateCount == 0)
   }
 
   // MARK: The end row
