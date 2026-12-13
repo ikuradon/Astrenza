@@ -349,8 +349,8 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   (`SyncMachine.queryRelays`), in the input that starts it, so the plan cannot change in between. A relay whose
   coverage cannot be read starts with none, which only fetches more, and is noted.
 - **Sessions.** A query uses the relay's session, else opens one with the discovery role (the socket cap, not the
-  relay budget) when the cap has room; it takes no socket from another, and a request without a session ends as
-  refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
+  relay budget) when the cap has room, else takes the socket of a session by-id lookups alone use ("Resolvers"); it
+  takes no other socket, and a request without a session ends as refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
   sync's start, and when the cap refuses a home session, a session queries alone use gives its socket after
   discovery's do; the query's requests there end as refused at once. A query's session closes after the input in which
   no query range pages or waits for retention on it, unless the home plan reads the relay or discovery runs. Discovery
@@ -920,9 +920,12 @@ the row reserved; a resolve changes content, never a height.
     of a failed job (5 minutes, memory only; no negative answer is kept on disk).
   - The request also carries `{kinds: [5], authors, #e}` for the notes whose author the hints name, so a card can show
     the deletion of a note by an author the home sync does not follow.
-  - Requests use query sessions (`ensureQuerySession`): the open session, else a new one within the socket cap that the
-    home plan takes back first (the lookup's requests on it then end failed); a session opened for lookups closes once
-    no lookup or query uses it. They never reach the sync machine and are never paged: no filter shape or coverage is
+  - Requests use the sessions queries use (`ensureSessionWithinCap`): the open session, else a new one with the
+    discovery role within the socket cap; a lookup takes no socket from another user. The home sync, queries and
+    discovery keep priority: when the cap refuses one of them a session, a session lookups alone use gives its socket
+    (the home sync takes discovery's first), and the lookups' requests there end unanswered, so their notes fail and
+    are asked again after the scheduler's wait. A session opened for lookups closes once no lookup or query uses it;
+    discovery and a re-role leave it open while a lookup asks there. They never reach the sync machine and are never paged: no filter shape or coverage is
     recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
     event outside the request's filters (another id, even with a valid signature) is dropped before the store, and an
     event is stored only when its id and signature verify. A verified event is the note asked for (the id is its hash),
@@ -1424,13 +1427,13 @@ for an account without a usable stored result.
   stays up: the shown timeline stays until the new sync's one replaces it (below).
 - **Sockets.** The home plan comes first and keeps its full relay budget. A background discovery uses the sessions of
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
-  socket cap. When none is left, an idle discovery session gives its socket, else the fetch waits until one of
-  discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
+  socket cap. When none is left, an idle discovery session gives its socket, else a session by-id lookups alone use
+  (their requests there end unanswered), else the fetch waits until one of discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
   discovery session (an idle one first), else a session queries alone use. A background fetch that
   cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,
   not unchanged, so it is neither used nor saved, and diagnostics note it. Before the home sync runs (the entry screen,
-  a launch without a snapshot) discovery has every socket and a relay that still gets none fails as an unreachable one,
-  as before.
+  a launch without a snapshot) discovery has every socket (a session lookups alone use gives its socket then too) and
+  a relay that still gets none fails as an unreachable one, as before.
 - **A session closed under a fetch.** The pool ends no request of a session it closes, so the shell ends each
   discovery fetch of a session it closes itself as failed, whatever closed it: a replan that drops the relay (mobile
   data mode, a degraded or cannot-serve relay), or a home session that takes a busy discovery socket. In the

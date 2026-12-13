@@ -12,7 +12,8 @@ import Testing
 @testable import Sync
 
 /// By-id lookups beside the other users of sessions (decision 0002, "Resolvers", by-id reads; "Sessions"): a lookup
-/// closes no session another uses, and discovery and a re-role close no session under a running lookup.
+/// closes no session another uses, discovery and a re-role close no session under a running lookup, and a query or a
+/// discovery fetch that finds the socket cap full takes the socket of a session lookups alone use.
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct SyncShellNoteSessionTests {
   typealias Fix = SyncFixtures
@@ -78,5 +79,51 @@ struct SyncShellNoteSessionTests {
     #expect(await !bed.sync.noteLookups.running.isEmpty, "the lookup ended with the discovery")
     await bed.advance(by: NoteLookups.deadline)
     #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
+  // MARK: - Priority
+
+  /// The lookup waits on the silent hint relay in the last socket of four. A query on relay C finds the cap full: it
+  /// takes the lookup's socket and completes, and the lookup fails at once, not at its deadline.
+  @Test func aQueryTakesTheSocketOfALookup() async throws {
+    let bed = try await QueryWorld.besideHome(socketCap: 4)
+    bed.network.add(Fix.relay(Notes.hint, [Notes.target]) { $0.neverAnswer = true })
+    let call = Notes.call(in: bed)
+    guard await Self.asked(Notes.hint, in: bed) else { return }
+    try #require(await bed.sync.sessions.count == 4, "the cap has room")
+    let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    #expect(await QueryWorld.ended(reader, in: bed) == .complete)
+    #expect(Set(reader.storedBeforeEnd.map(\.id)) == Set(Fix.notes(Fix.authors[1], count: 2).map(\.id)))
+    // No time passes: a lookup that kept its socket would end only at its deadline.
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await bed.sync.sessions[Notes.hint] == nil)
+  }
+
+  /// The home plan holds three sockets of four and the lookup the last. A background discovery finds the cap full: it
+  /// takes the lookup's socket instead of being cut short, and the lookup fails at once.
+  @Test func aBackgroundDiscoveryTakesTheSocketOfALookup() async throws {
+    let bed = try await Notes.world(socketCap: 4, configureHint: { $0.neverAnswer = true })
+    let call = Notes.call(in: bed)
+    guard await Self.asked(Notes.hint, in: bed) else { return }
+    try #require(await bed.sync.sessions.count == 4, "the cap has room")
+    let requestsBefore = await bed.sync.discoveryRequests
+    await bed.sync.discover()
+    await bed.settle()
+    try #require(await bed.sync.discoveryRequests > requestsBefore, "no discovery ran")
+    #expect(await bed.sync.discoveryRunning == false, "the discovery did not finish")
+    let state = await bed.state
+    #expect(!state.notes.contains(.backgroundDiscoveryCutShort), "the discovery found no socket")
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
+  /// Settles until a REQ by id went to the relay.
+  static func asked(_ relay: RelayURL, in bed: SyncTestBed, sourceLocation: SourceLocation = #_sourceLocation) async
+    -> Bool
+  {
+    await spin(
+      until: {
+        await bed.settle()
+        return Notes.idRequests(bed, on: relay) == 1
+      }, "\(relay) was never asked", sourceLocation: sourceLocation)
   }
 }

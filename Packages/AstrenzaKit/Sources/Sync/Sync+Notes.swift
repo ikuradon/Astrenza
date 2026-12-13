@@ -93,11 +93,11 @@ extension Sync {
     if !stopped { await releaseQuerySessions() }
   }
 
-  /// A request on the relay's session, else on a new one within the socket cap, as a query's: a request without a
-  /// session ends unanswered.
+  /// A request on the relay's session, else on a new one within the socket cap: a request without a session ends
+  /// unanswered.
   private func submitNote(_ request: NoteRequest) async {
     var submitted = false
-    if !stopped, await ensureQuerySession(request.relay) {
+    if !stopped, await ensureSessionWithinCap(request.relay) {
       #if DEBUG
         if noteLookupMutant == .recordsShape { recordNoteShapes(request) }
       #endif

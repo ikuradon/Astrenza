@@ -139,9 +139,10 @@ extension Sync {
   // MARK: - Sockets
 
   /// Sends a discovery fetch, on the relay's session or a new discovery session. A background discovery takes only the
-  /// sockets the home plan leaves under the cap: when none is free, an idle discovery session gives its socket, else the
-  /// fetch waits for one of discovery's busy sessions to end its fetches, and one that cannot be sent at all cuts the
-  /// result short (its relay's lists would look absent, not unchanged). False when it cannot be sent at all.
+  /// sockets the home plan leaves under the cap: when none is free, an idle discovery session gives its socket, else a
+  /// session by-id lookups alone use, else the fetch waits for one of discovery's busy sessions to end its fetches, and
+  /// one that cannot be sent at all cuts the result short (its relay's lists would look absent, not unchanged). False
+  /// when it cannot be sent at all.
   private func submitDiscovery(_ relay: RelayURL, _ spec: RequestSpec) async -> Bool {
     if await openDiscoverySession(relay) {
       guard await pool.submit(spec, to: key(relay)) else { return false }
@@ -158,14 +159,21 @@ extension Sync {
     return false
   }
 
-  /// A session for a discovery fetch. Only a background discovery takes one from another: before the home sync runs,
-  /// discovery has every socket, and a relay that still gets none fails as an unreachable one does.
+  /// A session for a discovery fetch. A background discovery takes the socket of an idle discovery session first.
+  /// Discovery keeps priority over by-id lookups: any discovery takes the socket of a session lookups alone use. Before
+  /// the home sync runs, discovery has every other socket, and a relay that still gets none fails as an unreachable one
+  /// does.
   private func openDiscoverySession(_ relay: RelayURL) async -> Bool {
     if await ensureSession(relay, role: sessions[relay] ?? .discovery) { return true }
-    guard !stopped, discoveryInBackground,
-      let idle = discoveryOnlySessions.first(where: { !busyDiscoverySessions.contains($0) && $0 != relay })
-    else { return false }
-    await closeSession(idle)
+    guard !stopped else { return false }
+    let idle =
+      discoveryInBackground
+      ? discoveryOnlySessions.first(where: { !busyDiscoverySessions.contains($0) && $0 != relay }) : nil
+    if let idle {
+      await closeSession(idle)
+    } else if await !takeLookupSocket(for: relay) {
+      return false
+    }
     return await ensureSession(relay, role: .discovery)
   }
 

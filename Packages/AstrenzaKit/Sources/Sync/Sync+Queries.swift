@@ -222,13 +222,41 @@ extension Sync {
   }
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
-  /// not the relay budget) when the cap has room. A query takes no socket from another: the home plan comes first
-  /// (decision 0005, "Priority"), and discovery runs for the screen in use as well.
+  /// not the relay budget) when the cap has room, else one whose socket a by-id lookup gives (`takeLookupSocket`). A
+  /// query takes no other socket: the home plan comes first (decision 0005, "Priority"), and discovery runs for the
+  /// screen in use as well.
   func ensureQuerySession(_ relay: RelayURL) async -> Bool {
+    if await ensureSessionWithinCap(relay) { return true }
+    guard await takeLookupSocket(for: relay) else { return false }
+    return await ensureSessionWithinCap(relay)
+  }
+
+  /// The relay's open session, else a new one with the discovery role when the socket cap has room; held for queries
+  /// and lookups. A by-id lookup's request uses this alone: a lookup takes no socket from another user, since discovery
+  /// and queries keep priority.
+  func ensureSessionWithinCap(_ relay: RelayURL) async -> Bool {
     let role = sessions[relay] ?? .discovery
     guard await ensureSession(relay, role: role) else { return false }
     if sessions[relay] == .discovery { queryStreams.sessions.insert(relay) }
     return true
+  }
+
+  /// The socket cap is full and `relay` needs a session for a query or a discovery fetch: a session by-id lookups alone
+  /// use closes, and the lookups' requests there end unanswered (their notes fail and are asked again later). False
+  /// when the cap has room (the refusal was another) or no such session is left.
+  func takeLookupSocket(for relay: RelayURL) async -> Bool {
+    guard !stopped, sessions.count >= settings.socketCap,
+      let victim = lookupOnlySessions.first(where: { $0 != relay })
+    else { return false }
+    await closeSession(victim)
+    return true
+  }
+
+  /// Sessions held for by-id lookups alone: no query pages or waits there.
+  var lookupOnlySessions: [RelayURL] {
+    queryOnlySessions.filter { relay in
+      noteLookups.relays.contains(relay) && !(machine?.queries.relays.contains(relay) ?? false)
+    }
   }
 
   /// After each input and each by-id wave: the discovery-role sessions queries or lookups used that none uses now
