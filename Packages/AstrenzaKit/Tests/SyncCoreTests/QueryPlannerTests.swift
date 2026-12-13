@@ -40,6 +40,18 @@ struct QueryPlannerTests {
     #expect(QueryPlanner.relays(for: Self.alice.publicKey, Self.input([Self.alice], lists: [list])) == [Self.relayA])
   }
 
+  /// The index relay is left out of the home plan's relays and of the own read relays as well, for an author and for
+  /// a query without authors.
+  @Test func indexRelaysAreLeftOutOfEveryStep() {
+    var input = Self.input([Self.alice])
+    input.homeRelays = [Self.alice.publicKey: [Self.index, Self.home]]
+    input.ownReadRelays = [Self.index, Self.own]
+    #expect(QueryPlanner.relays(for: Self.alice.publicKey, input) == [Self.home])
+    #expect(QueryPlanner.relays(for: nil, input) == [Self.own])
+    input.homeRelays = [Self.alice.publicKey: [Self.index]]
+    #expect(QueryPlanner.relays(for: Self.alice.publicKey, input) == [Self.own])
+  }
+
   /// Without a usable list: the home plan's relays for the author, else the own read relays.
   @Test func theFallbacksComeInOrder() {
     #expect(QueryPlanner.relays(for: Self.alice.publicKey, Self.input([Self.alice])) == [Self.home])
