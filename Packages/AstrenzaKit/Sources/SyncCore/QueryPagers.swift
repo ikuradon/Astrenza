@@ -65,6 +65,9 @@ public struct QueryPagers: Hashable, Sendable {
   /// Ranges page or wait for retention.
   public var isEmpty: Bool { ranges.isEmpty && held.isEmpty }
 
+  /// The relays a range pages on or waits for retention to page on: the shell keeps their sessions.
+  public var relays: Set<RelayURL> { Set(ranges.values.map(\.relay)).union(held.map(\.relay)) }
+
   func ranges(of query: QueryID) -> [Int] { ranges.values.filter { $0.query == query }.map(\.id).sorted() }
 
   func ranges(on relay: RelayURL) -> [Int] { ranges.values.filter { $0.relay == relay }.map(\.id).sorted() }

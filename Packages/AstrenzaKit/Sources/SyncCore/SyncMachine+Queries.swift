@@ -38,11 +38,7 @@ extension SyncMachine {
       output.append(.report(.queryEnded(id, .partial([.paused(pathAvailable ? .background : .networkPathDown)]))))
       return
     }
-    let planned = QueryPlanner.plan(
-      QueryPlanner.Input(
-        authors: spec.authors, lists: lists, homeRelays: plan.relaysByAuthor, ownReadRelays: ownReadRelays,
-        mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
-        unavailable: Set(cannotServe.keys).union(degraded.keys)))
+    let planned = QueryPlanner.plan(plannerInput(spec, lists: lists))
     if mobileData { query.reasons.append(.mobileData) }
     // An author no planned relay names was never asked: the query cannot be complete for it.
     let routed = Set(planned.flatMap(\.authors))
@@ -57,6 +53,19 @@ extension SyncMachine {
     }
     queries.queries[id]?.starting = false
     finishQueryIfDone(id, &output)
+  }
+
+  /// The relays a query started now reads (`QueryPlanner` over the machine's state): the shell loads their stored
+  /// coverage for `QueryInput.start` in the same input, so the plan cannot change in between.
+  public func queryRelays(_ spec: QuerySpec, lists: [Event]) -> [RelayURL] {
+    QueryPlanner.plan(plannerInput(spec, lists: lists)).map(\.relay)
+  }
+
+  private func plannerInput(_ spec: QuerySpec, lists: [Event]) -> QueryPlanner.Input {
+    QueryPlanner.Input(
+      authors: spec.authors, lists: lists, homeRelays: plan.relaysByAuthor, ownReadRelays: ownReadRelays,
+      mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
+      unavailable: Set(cannotServe.keys).union(degraded.keys))
   }
 
   /// A relay the home sync has not loaded yet counts as loaded from the coverage the query was given, which the store

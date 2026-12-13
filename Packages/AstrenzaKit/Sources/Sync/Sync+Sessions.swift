@@ -43,17 +43,17 @@ extension Sync {
     return true
   }
 
-  /// A session for the home sync, which comes before discovery and profiles: when the socket cap refuses it, a session
-  /// held for discovery alone gives its socket (an idle one first; taking a busy one cuts the background discovery
-  /// short, so its result is not used), else one a profile's page opened for itself (its requests there end without an
-  /// answer).
+  /// A session for the home sync, which comes before discovery, profiles and queries: when the socket cap refuses it, a
+  /// session held for discovery alone gives its socket (an idle one first; taking a busy one cuts the background
+  /// discovery short, so its result is not used), else one a profile's page opened for itself (its requests there end
+  /// without an answer), else one queries alone use (theirs end as refused).
   func ensureHomeSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
     if await ensureSession(relay, role: role) { return true }
     guard !stopped, sessions.count >= settings.socketCap else { return false }
     let candidates = discoveryOnlySessions.filter { $0 != relay }
     guard
       let victim = candidates.first(where: { !busyDiscoverySessions.contains($0) }) ?? candidates.first
-        ?? authorPageOnlySessions.first(where: { $0 != relay })
+        ?? authorPageOnlySessions.first(where: { $0 != relay }) ?? queryOnlySessions.first(where: { $0 != relay })
     else { return false }
     if busyDiscoverySessions.contains(victim), discoveryInBackground { discoveryCutShort = true }
     await closeSession(victim)
@@ -67,20 +67,23 @@ extension Sync {
     return Set(machine.plan.relays.filter { relay in sessions[relay].map { $0 != role(of: relay) } ?? false })
   }
 
-  /// Sessions a profile's page opened for itself: discovery role, no relay of the home plan, a page uses it.
+  /// Sessions a profile's page opened for itself: discovery role, no relay of the home plan, a page uses it and no
+  /// query does.
   var authorPageOnlySessions: [RelayURL] {
     let planned = Set(machine?.plan.relays ?? [])
-    return sessions.filter { $0.value == .discovery && !planned.contains($0.key) && authorPageUses($0.key) }.keys
-      .sorted()
+    return sessions.filter {
+      $0.value == .discovery && !planned.contains($0.key) && authorPageUses($0.key) && !queryUses($0.key)
+    }.keys.sorted()
   }
 
   /// The sessions a swap left with another role (`pendingReroles`) are opened again with their plan role once no
-  /// discovery fetch and no profile's page runs on them, and the sync machine sends what they held again
-  /// (`SyncInput.sessionReplaced`). A session whose fetch or page still runs waits: closing it would end the fetch and
-  /// cut the discovery short, or end the page's request there without an answer from a relay that is fine.
+  /// discovery fetch, no profile's page and no query runs on them, and the sync machine sends what they held again
+  /// (`SyncInput.sessionReplaced`). A session whose fetch, page or query still runs waits: closing it would end the
+  /// fetch and cut the discovery short, or end the page's or the query's requests there without an answer from a relay
+  /// that is fine.
   func reroleSessions() async {
     for relay in pendingReroles.sorted()
-    where !stopped && !busyDiscoverySessions.contains(relay) && !authorPageUses(relay) {
+    where !stopped && !busyDiscoverySessions.contains(relay) && !authorPageUses(relay) && !queryUses(relay) {
       pendingReroles.remove(relay)
       guard machine?.plan.relays.contains(relay) == true, let held = sessions[relay], held != role(of: relay) else {
         continue
@@ -99,6 +102,7 @@ extension Sync {
     guard sessions.removeValue(forKey: relay) != nil else { return }
     discoverySessionClosed(relay)
     await authorPageSessionClosed(relay)
+    querySessionClosed(relay)
     await pool.closeSession(key(relay))
     updateRelay(relay) {
       $0.role = nil

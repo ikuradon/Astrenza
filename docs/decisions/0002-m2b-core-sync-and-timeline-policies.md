@@ -162,11 +162,11 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   ends ("Live coverage"), and the part it cannot claim (past the last message heard, or after a drop) is a gap again.
   The shell passes the pool's `streamServed`, `streamInterrupted` and pongs of the home sync's sessions to the machine.
   The sync machine is created with the shell and takes every input from the first one (the lifecycle, the network
-  path, mobile data mode, each session's status), so queries can run before the home sync starts, and `startHome()`
-  starts that machine: a home sync started in the background or without a path does not page. A return to the
-  foreground before the start arms no backfill (the start is the first return), and a launch's background discovery
-  waits for the start. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups
-  cancelled, every session closed, and nothing is handled after it.
+  path, mobile data mode, each session's status), so queries run before the home sync starts, and `startHome()` starts
+  that machine: a home sync started in the background or without a path does not page. A return to the foreground
+  before the start arms no backfill (the start is the first return), and a launch's background discovery waits for the
+  start. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups cancelled, every
+  session closed, every query stream ended, and nothing is handled after it.
   The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;
   the S1 measurement on a follow list chosen with the owner uses it.
@@ -312,6 +312,27 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 - **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
   with its reasons: no relay (for the query, or for one of its authors), a relay's range stopped (and why), events the store did not write, a pause (background
   or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
+- **The query stream.** `Sync.query(spec)` returns a stream: `.local`, the store's events for the spec's filter over
+  its window (none for a search, which the store cannot run), first; then `.stored`, the matching events of each batch
+  the store writes; and `.ended` with the fetch's end. The stream subscribes to the store writer before it reads the
+  store, and the writer holds what comes for it until the local result went out: a batch written in between is in
+  both, never in neither. The writer also sends `.ended`, so it follows every batch written before it (the pool reports
+  a request's end only after it stored the request's events). The stream goes on with `.stored` after `.ended` until
+  the caller stops reading it: a bounded list still takes what the store writes later.
+- **Sharing.** Identical running specs (equal `QuerySpec`) share one fetch; a spec whose fetch ended starts a new one,
+  which its coverage now makes short. When the last stream of a fetch terminates, the fetch is cancelled: its requests
+  are cancelled, nothing more is recorded and no end is reported. At its start the shell reads the authors' stored
+  kind 3 and kind 10002 and the stored coverage, every shape, of the relays the planner picks
+  (`SyncMachine.queryRelays`), in the input that starts it, so the plan cannot change in between. A relay whose
+  coverage cannot be read starts with none, which only fetches more, and is noted.
+- **Sessions.** A query uses the relay's session, else opens one with the discovery role (the socket cap, not the
+  relay budget) when the cap has room; it takes no socket from another, and a request without a session ends as
+  refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
+  sync's start, and when the cap refuses a home session, a session queries alone use gives its socket after
+  discovery's and profile pages' do; the query's requests there end as refused at once. A query's session closes after
+  the input in which no query range pages or waits for retention on it, unless the home plan reads the relay,
+  discovery runs or a profile's page uses it. Discovery and profile pages do not close a session a query uses, and a
+  re-role waits for the queries on its relay, as for a discovery fetch or a page.
 - **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
   page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole
   window, a range cut short recording its tops without the query's tags, an unstored event ignored, retention running

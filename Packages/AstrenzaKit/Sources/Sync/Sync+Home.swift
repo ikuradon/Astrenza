@@ -16,7 +16,8 @@ extension Sync {
     // and plans with what it knows of the sessions.
     guard let result = discoveryResult, let machine, machine.account == nil else { return }
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
-    let reserved = Set(sessions.filter { $0.value == .discovery }.keys)
+    // A query's session is no reserved socket: the home plan comes first and takes it when it needs it.
+    let reserved = Set(sessions.filter { $0.value == .discovery }.keys).subtracting(queryOnlySessions)
     let setup = SyncSetup(
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
@@ -89,10 +90,10 @@ extension Sync {
     // A command list still running when `stop()` came is dropped there.
     commandLists += 1
     for command in commands where !stopped {
-      if case .report(.planned(let plan)) = command {
-        await planned(plan, machine: machine)
-      } else {
-        await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
+      switch command {
+      case .report(.planned(let plan)): await planned(plan, machine: machine)
+      case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
+      default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
     commandLists -= 1
@@ -100,6 +101,7 @@ extension Sync {
       retentionDue = false
       await runRetention()
     }
+    if !stopped { await releaseQuerySessions() }
   }
 
   private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {
@@ -134,15 +136,20 @@ extension Sync {
   ) async {
     switch command {
     case .submit(let relay, let spec):
-      guard await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay)),
-        await pool.submit(spec, to: key(relay))
-      else {
+      let query = spec.id.isQuery
+      let opened =
+        query
+        ? await ensureQuerySession(relay) : await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
+      guard opened, await pool.submit(spec, to: key(relay)) else {
         // No session there (the session limits refused it): the request ends at once as refused.
         let outcome = RequestOutcome(ends: spec.filters.map { _ in .refused("no session: session limit") })
         inbox.append(.sync(.finished(relay, spec.id, outcome)))
         return
       }
-    case .cancel(let relay, let id): await pool.cancel(id, on: key(relay))
+      if query { queryStreams.requests[spec.id] = (relay, spec.filters.count) }
+    case .cancel(let relay, let id):
+      queryStreams.requests[id] = nil
+      await pool.cancel(id, on: key(relay))
     case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command)
     case .runRetention: retentionDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
@@ -274,6 +281,7 @@ extension Sync {
       await placeWaitingDiscovery()
       await reroleSessions()
     } else {
+      queryStreams.requests[id] = nil
       await feedSync(.finished(relay, id, outcome))
     }
   }
