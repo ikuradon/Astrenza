@@ -34,7 +34,7 @@ extension Sync {
     discoveryCutShort = false
     backgroundDiscoveryPending = false
     // With a home sync on a result, that result stays until this one finished: the home sync goes on reading it.
-    discoveryInBackground = discoveryResult != nil && machine != nil
+    discoveryInBackground = discoveryResult != nil && homeRuns
     if discoveryInBackground {
       state.discovery.background = .idle
     } else {
@@ -83,7 +83,7 @@ extension Sync {
 
   /// Starts the background discovery that waits, once the home sync runs, in the foreground with a path.
   func startPendingDiscovery() async {
-    guard backgroundDiscoveryPending, !stopped, machine != nil, foreground, pathAvailable, !discoveryRunning else {
+    guard backgroundDiscoveryPending, !stopped, homeRuns, foreground, pathAvailable, !discoveryRunning else {
       return
     }
     await beginDiscovery()
@@ -267,7 +267,7 @@ extension Sync {
     guard !old.readsLike(result) else { return }
     state.discovery.changes += 1
     if Set(old.follows) != Set(result.follows) { state.discovery.followsChanges += 1 }
-    guard let machine else { return }
+    guard let machine, homeRuns else { return }
     let known = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays)
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays).subtracting(known)
     await feedSync(

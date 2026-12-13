@@ -8,23 +8,18 @@ import SyncCore
 
 // The home sync: the sync machine's inputs from the pool, the app and the store, and its commands.
 extension Sync {
+  /// The home sync runs: the machine was started (`startHome()`).
+  var homeRuns: Bool { machine?.account != nil }
+
   func beginHome() async {
-    guard let result = discoveryResult, machine == nil else { return }
-    var config = settings.syncConfig
-    config.mobileData = state.mobileData
-    adjustConfig(&config)
+    // The machine already had the lifecycle, the path and every session's status: it starts paused when it should,
+    // and plans with what it knows of the sessions.
+    guard let result = discoveryResult, let machine, machine.account == nil else { return }
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
     let reserved = Set(sessions.filter { $0.value == .discovery }.keys)
     let setup = SyncSetup(
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
-      coverage: loadCoverage(relays.sorted(), kinds: config.kinds), reservedSockets: reserved)
-    machine = SyncMachine(config: config)
-    // The lifecycle and path set before the home sync, so the machine starts paused when it should.
-    if !pathAvailable { await feedSync(.networkPath(available: false)) }
-    if !foreground { await feedSync(.background) }
-    if !meteredPath { await feedSync(.meteredPath(false)) }
-    if !gapsOnScreen.isEmpty { await feedSync(.gapsOnScreen(gapsOnScreen)) }
-    // The machine plans with every session's status it knows of.
+      coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     await feedSync(.start(setup))
     // A launch from the snapshot: discovery runs now, in the sockets the plan left.
     await startPendingDiscovery()
@@ -52,7 +47,7 @@ extension Sync {
     await enqueue(.sync(.mobileData(on)))
   }
 
-  /// Keeps the lifecycle and path values the shell handled, for the next sync machine.
+  /// Keeps the lifecycle and path values the shell handled, for discovery and profile pages.
   func remember(_ input: SyncInput) {
     switch input {
     case .foreground: foreground = true

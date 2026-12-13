@@ -1,0 +1,33 @@
+import SyncCore
+
+// Observing the shell: its state, as a stream.
+
+extension Sync {
+  /// The current state, then every new one.
+  public func states() -> AsyncStream<SyncState> {
+    let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
+    nextSubscriber += 1
+    let number = nextSubscriber
+    subscribers[number] = continuation
+    continuation.yield(state)
+    continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(number) } }
+    return stream
+  }
+
+  private func unsubscribe(_ number: Int) {
+    subscribers[number] = nil
+  }
+
+  func publish() {
+    if let machine {
+      let report = machine.homeGaps(unixNow: unixNow)
+      state.gaps = report.rows
+      state.authorsWithGaps = report.missing.count
+      showDegraded(machine)
+    }
+    state.resuming = machine?.isResuming ?? false
+    state.fillingGap = machine?.isFillingGap ?? false
+    for continuation in subscribers.values { continuation.yield(state) }
+    wakeRefreshWaiters()
+  }
+}

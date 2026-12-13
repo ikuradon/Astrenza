@@ -161,9 +161,12 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   covered while that relay's live stream runs on an open connection; what the stream covered is recorded when its piece
   ends ("Live coverage"), and the part it cannot claim (past the last message heard, or after a drop) is a gap again.
   The shell passes the pool's `streamServed`, `streamInterrupted` and pongs of the home sync's sessions to the machine.
-  The shell feeds a new sync machine the last lifecycle and network path it handled before the machine starts, so a
-  home sync started in the background or without a path does not page. `stop()` is final: queued inputs and NIP-05
-  lookups are dropped, timers and running lookups cancelled, every session closed, and nothing is handled after it.
+  The sync machine is created with the shell and takes every input from the first one (the lifecycle, the network
+  path, mobile data mode, each session's status), so queries can run before the home sync starts, and `startHome()`
+  starts that machine: a home sync started in the background or without a path does not page. A return to the
+  foreground before the start arms no backfill (the start is the first return), and a launch's background discovery
+  waits for the start. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups
+  cancelled, every session closed, and nothing is handled after it.
   The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;
   the S1 measurement on a follow list chosen with the owner uses it.
