@@ -55,4 +55,25 @@ struct SyncShellBackfillTests {
     await bed.settle()
     #expect(await bed.sync.machine?.gapsOnScreen == [])
   }
+
+  /// The list reports a row on screen, off it and on it again while the sync is busy with an earlier input: the last
+  /// report wins, though it equals the one the sync handled before.
+  @Test func theLastGapRowsOnScreenWinWhileTheSyncIsBusy() async throws {
+    let bed = try SyncWorld.make()
+    await bed.sync.discover()
+    await bed.settle()
+    let row = [(Fix.now - 600)...(Fix.now - 300)]
+    await bed.sync.setGapsOnScreen(row)
+    await bed.settle()
+    let gate = Gate()
+    await bed.sync.holdSessionChecks { await gate.pass() }
+    let starting = Task { await bed.sync.startHome() }
+    guard await spin(until: { await gate.holding > 0 }) else { return }
+    await bed.sync.setGapsOnScreen([])
+    await bed.sync.setGapsOnScreen(row)
+    await gate.release()
+    await starting.value
+    await bed.settle()
+    #expect(await bed.sync.machine?.gapsOnScreen == row)
+  }
 }

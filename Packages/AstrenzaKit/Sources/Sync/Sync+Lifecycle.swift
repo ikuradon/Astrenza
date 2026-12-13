@@ -45,9 +45,10 @@ extension Sync {
 
   /// The ranges of the gap rows the home timeline shows on screen now: the automatic backfill leaves them to the user
   /// (decision 0002, "Backfill after an absence"). The list reports a change; a row that comes on screen while it loads
-  /// shows what the load brings like a late insert.
+  /// shows what the load brings like a late insert. Not compared with the last value handled: a report queued behind a
+  /// busy input would make an equal later one look unchanged, and the last report would be lost.
   public func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {
-    guard !stopped, ranges != gapsOnScreen else { return }
+    guard !stopped else { return }
     await enqueue(.sync(.gapsOnScreen(ranges)))
   }
 
