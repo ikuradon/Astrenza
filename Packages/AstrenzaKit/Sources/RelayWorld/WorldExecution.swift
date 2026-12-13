@@ -24,8 +24,22 @@ import SyncCore
       case .cancel(let timer): clock.cancel(.session(relay, timer))
       case .event(let id, let event): received(event, for: id, relay: relay)
       case .caughtUp(let id, let end): records.requestTrail[id, default: []].append("caught-up \(end)")
+      case .streamServed, .streamInterrupted: streamReport(command, relay: relay)
       case .finished(let id, let outcome): finished(id, outcome, relay: relay)
       default: record(command, relay: relay)
+      }
+    }
+
+    /// Whether a stream is served, for the sync machine's live coverage (as the shell passes it on).
+    private mutating func streamReport(_ command: SessionCommand, relay: RelayURL) {
+      switch command {
+      case .streamServed(let id, let hints):
+        records.requestTrail[id, default: []].append("served")
+        if Self.isSync(id) { deferred.append(.sync(.streamServed(relay, id, hints))) }
+      case .streamInterrupted(let id, let reason):
+        records.requestTrail[id, default: []].append("interrupted \(reason?.raw ?? "connection")")
+        if Self.isSync(id) { deferred.append(.sync(.streamInterrupted(relay, id, reason))) }
+      default: break
       }
     }
 
@@ -226,9 +240,15 @@ import SyncCore
         fakes[relay]?.disconnect()
         log(relay, "closed \(code.map(String.init) ?? "-")")
         input(.closed(code: code), to: relay)
-      case .pong: input(.pong, to: relay)
+      case .pong: pong(relay)
       case .input(let sessionInput): input(sessionInput, to: relay)
       }
+    }
+
+    /// The shell passes the home sessions' pongs to the sync machine: the connection was open now.
+    private mutating func pong(_ relay: RelayURL) {
+      input(.pong, to: relay)
+      if sync != nil { deferred.append(.sync(.heard(relay))) }
     }
 
     private mutating func relayReceives(_ message: ClientMessage, relay: RelayURL) {

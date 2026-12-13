@@ -52,6 +52,10 @@ public enum SessionCommand: Hashable, Sendable {
   case cancel(SessionTimer)
   case event(RequestID, Event)
   case caughtUp(RequestID, ChunkEnd)
+  /// `RequestCommand.streamServed`.
+  case streamServed(RequestID, [EOSEHint])
+  /// `RequestCommand.streamInterrupted`.
+  case streamInterrupted(RequestID, RelayReason?)
   case finished(RequestID, RequestOutcome)
   case published(EventID, accepted: Bool, reason: RelayReason)
   case diagnostic(RelayDiagnostic)
@@ -222,12 +226,21 @@ public struct RelaySession: Hashable, Sendable {
     case .send(let message): .send(message)
     case .schedule(let timer, let at): .schedule(.request(timer), at: at)
     case .cancel(let timer): .cancel(.request(timer))
-    case .event(let id, let event): .event(id, event)
-    case .caughtUp(let id, let end): .caughtUp(id, end)
-    case .finished(let id, let outcome): .finished(id, outcome)
     case .published(let id, let accepted, let reason): .published(id, accepted: accepted, reason: reason)
     case .diagnostic(let diagnostic): .diagnostic(diagnostic)
     case .persistLearned(let learned): .persistLearned(learned)
+    default: answer(command)
+    }
+  }
+
+  /// What a request received or how it stands, for the shell.
+  private static func answer(_ command: RequestCommand) -> SessionCommand? {
+    switch command {
+    case .event(let id, let event): .event(id, event)
+    case .caughtUp(let id, let end): .caughtUp(id, end)
+    case .streamServed(let id, let hints): .streamServed(id, hints)
+    case .streamInterrupted(let id, let reason): .streamInterrupted(id, reason)
+    case .finished(let id, let outcome): .finished(id, outcome)
     default: nil
     }
   }

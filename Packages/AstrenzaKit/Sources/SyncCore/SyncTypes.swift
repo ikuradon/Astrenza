@@ -13,8 +13,8 @@ public struct SyncConfig: Hashable, Sendable {
   /// The home timeline starts this long before the sync started: a relay with no coverage for its authors resumes down
   /// to there.
   public var initialWindow: Int64 = 6 * 3600
-  /// How far before the start an author's gaps may reach after a long absence: they count from where the author's
-  /// stored coverage ends, but not from further back than this (decision 0002: gap rows reach back at most 7 days).
+  /// How far before the start an author's gaps may reach: below the window they count from the author's oldest stored
+  /// coverage, but not from further back than this (decision 0002: gap rows reach back at most 7 days).
   public var gapReach: Int64 = 7 * 86_400
   /// Requests of a resume page: the newest page and one more, so the completeness confirmations belong to that page
   /// (S2); a second page with new events stops paging and leaves a gap.
@@ -161,6 +161,14 @@ public enum SyncInput: Hashable, Sendable {
   /// The shell closed the relay's session and opened it again (with another role): the requests it held were dropped
   /// with it. The live stream goes out again and the pages that ran end as interrupted.
   case sessionReplaced(RelayURL)
+  /// Every chunk of the request's stream answered EOSE since it was last sent, with the NIP-67 hints of those EOSEs (the
+  /// pool's `streamServed`).
+  case streamServed(RelayURL, RequestID, [EOSEHint] = [])
+  /// A chunk of the request's stream stopped being served: closed by the relay (its reason), by a NOTICE (its text), or
+  /// with the connection (nil) (the pool's `streamInterrupted`).
+  case streamInterrupted(RelayURL, RequestID, RelayReason?)
+  /// A message from the relay that no other input carries (a pong): its connection was open now.
+  case heard(RelayURL)
 }
 
 /// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).
@@ -271,6 +279,18 @@ public struct RelaySync: Hashable, Sendable {
   /// A page of the relay's resume, or of the seconds after it, ended without recording coverage up to its upper end:
   /// nothing more is paged up to the stream until the next resume.
   var resumeShort = false
+  /// The live stream's authors (the shape its pieces are recorded under).
+  var liveAuthors: [PublicKey] = []
+  /// Where the stream's current piece of coverage starts (decision 0002, "Live coverage"): set when every chunk of its
+  /// send was served, nil while it is not (not served yet, interrupted or voided).
+  var pieceStart: Int64?
+  /// The stream was served once since it was sent: a later serve is a re-send, at a moment not seen here.
+  var liveServedOnce = false
+  /// The `created_at` of the events the stream delivered while it was not served (its backlog), newest first, at most a
+  /// page limit of them.
+  var liveBacklog: [Int64] = []
+  /// The newest `created_at` of the stream's events the store did not write.
+  var liveUnstoredNewest: Int64?
 
   init(authors: [PublicKey]) {
     self.authors = authors

@@ -10,7 +10,7 @@ extension SyncMachine {
   mutating func submitLive(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
     cancelLive(relay, &output)
-    let upper = min(coverage.upper(of: state.authors, on: relay) ?? unixNow, unixNow)
+    let upper = min(knownCoverage.upper(of: state.authors, on: relay) ?? unixNow, unixNow)
     let since = max(0, upper - config.liveOverlap)
     let filter = Filter(authors: state.authors, kinds: config.kinds, since: since, limit: config.pageLimit)
     let requests = reqCount(filter, on: relay)
@@ -19,6 +19,7 @@ extension SyncMachine {
       return
     }
     let id = newRequestID("live")
+    startPieces(relay, authors: state.authors)
     owners[id] = .live(relay)
     relays[relay]?.live = id
     relays[relay]?.liveSince = since
@@ -87,7 +88,7 @@ extension SyncMachine {
     switch input {
     case .slotWanted(let relay, let wanted): slotWanted(relay, wanted, &output)
     case .sessionReplaced(let relay): sessionReplaced(relay, &output)
-    default: break
+    default: liveInput(input, &output)
     }
   }
 
@@ -109,6 +110,8 @@ extension SyncMachine {
   /// again, or waits for those pages on a relay whose slots it would take (`submitLive`).
   mutating func sessionReplaced(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard relays[relay] != nil else { return }
+    // The old socket is gone: the piece ends at the last message heard on it.
+    connectionLeft(relay, &output)
     if let id = relays[relay]?.live {
       owners[id] = nil
       relays[relay]?.live = nil
@@ -137,6 +140,7 @@ extension SyncMachine {
 
   mutating func cancelLive(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let id = relays[relay]?.live else { return }
+    endPiece(relay, &output)
     relays[relay]?.live = nil
     owners[id] = nil
     output.append(.cancel(relay, id))

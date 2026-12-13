@@ -1,0 +1,33 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "stream-interrupted-auth-required",
+  "summary": "A read-only account's served two-chunk stream on an outbox relay: the relay asks for AUTH and closes one chunk as auth-required. The stream is reported interrupted with that reason before the route reports it cannot serve, and nothing is signed or asked.",
+  "relay": "wss://members-split-relay.example.com",
+  "role": "outbox",
+  "signer": false,
+  "information": {"name": "synthetic members relay", "limitation": {"max_filters": 1}},
+  "events": {
+    "n1": {"label": "trace-author-b", "created_at": 1700000800, "kind": 1, "content": "synthetic note on the other chunk"}
+  },
+  "steps": [
+    {"expect_output": "information"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [
+      {"authors": ["$pubkey:trace-author-a"], "kinds": [1]},
+      {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]}},
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author-a"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-s2", {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"relay": ["EOSE", "rc-s2"]},
+    {"expect_output": "stream_served home"},
+    {"relay": ["AUTH", "synthetic-challenge-5e2d"]},
+    {"relay": ["CLOSED", "rc-s1", "auth-required: members only from now on"]},
+    {"expect_output": "stream_interrupted home (auth-required: members only from now on)"},
+    {"expect_output": "route_cannot_serve AUTH required without a signer"},
+    {"relay": ["EVENT", "rc-s2", "$n1"]},
+    {"expect_output": "events home [\"n1\"]"},
+    {"expect_never": "auth_question"},
+    {"expect_quiet": true}
+  ]
+}

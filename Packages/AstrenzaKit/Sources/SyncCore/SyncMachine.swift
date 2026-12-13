@@ -32,6 +32,10 @@ import RelayCore
 ///   author fetched, from just above the newest of those pieces' oldest events and any second the relay was shown to
 ///   cut (`fetchedTops`). An author with an unfinished piece that has not shown its oldest event claims nothing. Other
 ///   stops record nothing.
+/// - A live stream records each stretch every chunk was served without interruption (RelayCore's `streamServed` and
+///   `streamInterrupted`), from when it went out (above a full backlog and any event the store did not write) to
+///   `liveOverlap` before the last message heard from the relay on that connection, when the stretch ends: an
+///   interruption, a drop, a cancel (background, resume, replan, slot yield) or a replaced session. AUTH voids it.
 /// - A stopped range cancels its outstanding page requests, including those held for AUTH. A range on a relay with an
 ///   open AUTH question stalls for AUTH at once. A network path going down or the app going to the background stops
 ///   every range and is reported, instead of leaving pagers paging.
@@ -64,8 +68,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// The oldest second an author's gaps may reach (set at start, `gapReach` before it, never after `windowStart`).
   public internal(set) var reachStart: Int64 = 0
   /// The coverage the store held when the sync started, and what newer discovery results added: where each author's
-  /// gaps start (`gapLowerBounds`). What this run records is not in it, or a resume's newest page would move the start
-  /// of the gaps above the absence it left.
+  /// gaps start below the window (`gapLowerBounds`). It changes only then, so this run's coverage (also of a relay
+  /// dropped and added again) never moves an author's floor during the run.
   public internal(set) var storedCoverage: CoverageSnapshot
   /// The relays whose stored coverage `storedCoverage` holds: a relay a newer discovery result drops and adds again is
   /// loaded again with this run's pages in it, which it must not take.
@@ -87,6 +91,12 @@ public struct SyncMachine: Hashable, Sendable {
   /// Relays where another request of the shell waits for a subscription slot (`SyncInput.slotWanted`).
   var slotWanted: Set<RelayURL> = []
   var pageEvents: [RequestID: [Event]] = [:]
+  /// When each relay last sent a message on its open connection (Unix seconds): the last moment its live stream is known
+  /// to have been served (decision 0002, "Live coverage"). Cleared when the connection leaves open.
+  var heard: [RelayURL: Int64] = [:]
+  /// Live pieces the machine asked the shell to record that it has not confirmed (`coverageRecorded`): a resume and the
+  /// next stream start above them, as they would above stored coverage, while the gaps count only what was confirmed.
+  var unconfirmedLive: [CoverageInterval] = []
   var nextRange = 0
   var nextRequest = 0
   var now = Instant.zero
@@ -116,7 +126,7 @@ public struct SyncMachine: Hashable, Sendable {
     switch input {
     case .start(let setup): start(setup, &output)
     case .relayStatus(let relay, let status): statusChanged(relay, status, &output)
-    case .events(_, let id, let events, let unstored): received(id, events, unstored: unstored, &output)
+    case .events(let relay, let id, let events, let unstored): received(relay, id, events, unstored: unstored, &output)
     case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
     case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
@@ -153,7 +163,9 @@ public struct SyncMachine: Hashable, Sendable {
       liftDegradations(&output)
       resumeAll(&output)
     case .fillGap(let range): fillGap(range, &output)
-    case .coverageRecorded(let interval): coverage.record(interval)
+    case .coverageRecorded(let interval):
+      coverage.record(interval)
+      unconfirmedLive.removeAll { $0 == interval }
     case .requestRetention: requestRetention(&output)
     case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
     default: sharedSessions(input, &output)
@@ -226,6 +238,8 @@ public struct SyncMachine: Hashable, Sendable {
 
   /// Cancels the relay's live stream and stops its ranges.
   mutating func stopRelay(_ relay: RelayURL, _ stop: RangeStop, _ output: inout [SyncCommand]) {
+    // A relay that cannot serve the account may have sent its stream less: its piece counts for nothing.
+    if stop == .cannotServe { voidPiece(relay) }
     cancelLive(relay, &output)
     relays[relay]?.liveWanted = false
     resumeQueue.removeAll { $0 == relay }
@@ -244,11 +258,14 @@ public struct SyncMachine: Hashable, Sendable {
     let wasOpen = old?.link == .open
     let isOpen = status.link == .open
     guard let state = relays[relay] else { return }
+    // A relay that asks for AUTH may have sent an unauthenticated reader less: the stream's piece counts for nothing.
+    if status.authQuestionOpen { voidPiece(relay) }
     if wasOpen, !isOpen, state.live != nil {
       // The session would send the stream again on reconnect with its old `since`: cancel it, send a new one then.
       cancelLive(relay, &output)
       relays[relay]?.liveWanted = true
     }
+    if wasOpen, !isOpen { connectionLeft(relay, &output) }
     if status.link == .waiting, relays[relay]?.live == nil, pathAvailable, foreground {
       // An outbox relay is lazy: its session reconnects only while something is queued there. A stream queued while
       // it waits keeps that demand; the resume when it opens replaces it with a new `since`.
@@ -336,6 +353,10 @@ public struct SyncMachine: Hashable, Sendable {
     guard retention == .running else { return }
     retention = .idle
     coverage = snapshot
+    // The coverage read back holds every write that succeeded; a piece whose write failed stays unrecorded.
+    unconfirmedLive = []
+    // Retention may have evicted events of a running piece, and coverage never claims evicted events.
+    for relay in relays.keys.sorted() { voidPiece(relay) }
     for shape in shapes { output.append(.report(.undecodableCoverageShape(shape))) }
     let waiting = held
     held = []

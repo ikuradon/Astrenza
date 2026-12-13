@@ -1,0 +1,31 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "stream-interrupted-rate-limited",
+  "summary": "One chunk of a served two-chunk stream is closed as rate-limited: the stream is reported interrupted, the chunk is sent again after the relay's delay, and once it answers EOSE the stream is reported served again.",
+  "relay": "wss://busy-split-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic busy split relay", "limitation": {"max_filters": 1, "max_subscriptions": 10}},
+  "events": {},
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [
+      {"authors": ["$pubkey:trace-author-a"], "kinds": [1]},
+      {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]}},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author-a"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-s2", {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"relay": ["EOSE", "rc-s2"]},
+    {"expect_output": "stream_served home"},
+    {"at": 200, "relay": ["CLOSED", "rc-s2", "rate-limited: slow down", "3000"]},
+    {"expect_output": "stream_interrupted home (rate-limited: slow down)"},
+    {"expect_output": "diagnostic rate_limited(REQ, 3000ms)"},
+    {"at": 3000, "expect_quiet": true},
+    {"at": 3300},
+    {"expect_client": ["REQ", "rc-s2", {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]},
+    {"relay": ["EOSE", "rc-s2"]},
+    {"expect_output": "caught_up home eose"},
+    {"expect_output": "stream_served home"},
+    {"expect_quiet": true}
+  ]
+}

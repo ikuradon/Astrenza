@@ -1,0 +1,35 @@
+{
+  "format": "astrenza-relay-trace/1",
+  "name": "stream-interrupted-closed",
+  "summary": "A stream goes out as three chunks: it is reported served only once every chunk answered EOSE. A CLOSED with an error on one chunk and a too-many-subscriptions CLOSED on another each report the stream interrupted with the relay's reason, while the third chunk still delivers.",
+  "relay": "wss://split-relay.example.com",
+  "role": "own",
+  "information": {"name": "synthetic split relay", "limitation": {"max_filters": 1, "max_subscriptions": 10}},
+  "events": {
+    "n1": {"label": "trace-author-c", "created_at": 1700000600, "kind": 1, "content": "synthetic note on the third chunk"}
+  },
+  "steps": [
+    {"expect_client": "open"},
+    {"transport": "opened"},
+    {"submit": {"id": "home", "mode": "stream", "filters": [
+      {"authors": ["$pubkey:trace-author-a"], "kinds": [1]},
+      {"authors": ["$pubkey:trace-author-b"], "kinds": [1]},
+      {"authors": ["$pubkey:trace-author-c"], "kinds": [1]}]}},
+    {"expect_client": ["REQ", "rc-s1", {"authors": ["$pubkey:trace-author-a"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-s2", {"authors": ["$pubkey:trace-author-b"], "kinds": [1]}]},
+    {"expect_client": ["REQ", "rc-s3", {"authors": ["$pubkey:trace-author-c"], "kinds": [1]}]},
+    {"relay": ["EOSE", "rc-s1"]},
+    {"relay": ["EOSE", "rc-s2"]},
+    {"expect_output": "caught_up home eose"},
+    {"expect_never": "stream_served home"},
+    {"relay": ["EOSE", "rc-s3"]},
+    {"expect_output": "stream_served home"},
+    {"at": 100, "relay": ["CLOSED", "rc-s1", "error: shutting down idle subscriptions"]},
+    {"expect_output": "stream_interrupted home (error: shutting down idle subscriptions)"},
+    {"at": 200, "relay": ["CLOSED", "rc-s2", "error: too many concurrent REQs"]},
+    {"expect_output": "stream_interrupted home (error: too many concurrent REQs)"},
+    {"relay": ["EVENT", "rc-s3", "$n1"]},
+    {"expect_output": "events home [\"n1\"]"},
+    {"expect_quiet": true}
+  ]
+}

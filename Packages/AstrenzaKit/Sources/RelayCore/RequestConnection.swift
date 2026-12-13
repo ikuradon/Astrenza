@@ -37,6 +37,7 @@ extension RequestMachine {
           commands.append(.cancel(.eoseIdle(subscriptionID: subscription.id)))
         }
         if subscription.mode == .stream, subscription.operation == .req {
+          if subscription.phase == .active { commands.append(.streamInterrupted(subscription.request, nil)) }
           // A live request is sent again on the next connection.
           subscriptions[subscription.id]?.phase = .queued(notBefore: nil)
           subscriptions[subscription.id]?.eoseReceived = false
