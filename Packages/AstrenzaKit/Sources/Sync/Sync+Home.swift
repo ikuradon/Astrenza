@@ -48,7 +48,7 @@ extension Sync {
     await enqueue(.sync(.mobileData(on)))
   }
 
-  /// Keeps the lifecycle and path values the shell handled, for discovery and profile pages.
+  /// Keeps the lifecycle and path values the shell handled, for discovery.
   func remember(_ input: SyncInput) {
     switch input {
     case .foreground: foreground = true
@@ -283,8 +283,6 @@ extension Sync {
   private func finished(_ id: RequestID, relay: RelayURL, outcome: RequestOutcome) async {
     if ProfileLookups.isLookup(id) {
       profileRequestFinished(id)
-    } else if AuthorPages.isAuthorPage(id) {
-      await authorRequestFinished(id, answered: outcome.allEOSE)
     } else if id.isDiscovery {
       discoveryFetches[id] = nil
       wantSlots()
@@ -304,11 +302,6 @@ extension Sync {
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
     // A profile lookup's events are in the store already; no machine reads them.
     guard !ProfileLookups.isLookup(id) else { return updateRelay(relay) { $0.events += events.count } }
-    // A profile's page judges its events; they are in the store already.
-    guard !AuthorPages.isAuthorPage(id) else {
-      updateRelay(relay) { $0.events += events.count }
-      return authorPageReceived(id, events)
-    }
     // Every request that delivers a failed id learns it: two relays, or two ranges on one relay, may bring the same
     // event in one batch.
     let failed = events.map(\.id).filter { unstored.contains($0) }

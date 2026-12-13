@@ -352,10 +352,10 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   relay budget) when the cap has room; it takes no socket from another, and a request without a session ends as
   refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
   sync's start, and when the cap refuses a home session, a session queries alone use gives its socket after
-  discovery's and profile pages' do; the query's requests there end as refused at once. A query's session closes after
-  the input in which no query range pages or waits for retention on it, unless the home plan reads the relay,
-  discovery runs or a profile's page uses it. Discovery and profile pages do not close a session a query uses, and a
-  re-role waits for the queries on its relay, as for a discovery fetch or a page. A plan (the start or a replan) keeps
+  discovery's do; the query's requests there end as refused at once. A query's session closes after the input in which
+  no query range pages or waits for retention on it, unless the home plan reads the relay or discovery runs. Discovery
+  does not close a session a query uses, and a re-role waits for the queries on its relay, as for a discovery fetch.
+  A profile's queries are queries like any other ("Profiles"). A plan (the start or a replan) keeps
   the role of a session open on its relay, so after its commands the sessions whose role is not their plan role (one a
   query opened before it) are re-roled: the account's own read relay kept open, an outbox relay in the relay budget.
 - **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
@@ -1348,7 +1348,7 @@ for an account without a usable stored result.
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
   socket cap. When none is left, an idle discovery session gives its socket, else the fetch waits until one of
   discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
-  discovery session (an idle one first), else a session a profile's page opened for itself. A background fetch that
+  discovery session (an idle one first), else a session queries alone use. A background fetch that
   cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,
   not unchanged, so it is neither used nor saved, and diagnostics note it. Before the home sync runs (the entry screen,
   a launch without a snapshot) discovery has every socket and a relay that still gets none fails as an unreachable one,
@@ -1368,7 +1368,7 @@ for an account without a usable stored result.
   rejected: on a one-slot relay every background run would be cut short.
 - **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while discovery
   holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no discovery
-  fetch and no profile's page runs on it, such a session is closed and opened again with the role the plan gives it, and
+  fetch and no query runs on it, such a session is closed and opened again with the role the plan gives it, and
   the sync machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session,
   a resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
   wrong with the relay, and ending the range as interrupted would report it unreachable and stop the gap load.

@@ -223,7 +223,7 @@ extension Sync {
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
   /// not the relay budget) when the cap has room. A query takes no socket from another: the home plan comes first
-  /// (decision 0005, "Priority"), and discovery and profile pages run for the screen in use as well.
+  /// (decision 0005, "Priority"), and discovery runs for the screen in use as well.
   func ensureQuerySession(_ relay: RelayURL) async -> Bool {
     let role = sessions[relay] ?? .discovery
     guard await ensureSession(relay, role: role) else { return false }
@@ -232,17 +232,17 @@ extension Sync {
   }
 
   /// After each input: the discovery-role sessions queries used that no query uses now close, unless the home plan
-  /// reads the relay, discovery runs (it closes its own when it finishes) or a profile's page uses it. A re-role that
-  /// waited for a query runs once the query left the relay.
+  /// reads the relay or discovery runs (it closes its own when it finishes). A re-role that waited for a query runs once
+  /// the query left the relay.
   func releaseQuerySessions() async {
     let used = machine?.queries.relays ?? []
     let left = queryStreams.relaysInUse.subtracting(used)
     queryStreams.relaysInUse = used
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
       queryStreams.sessions.remove(relay)
-      guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning,
-        !authorPageUses(relay)
-      else { continue }
+      guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {
+        continue
+      }
       await closeSession(relay)
     }
     if !stopped, !pendingReroles.isDisjoint(with: left) { await reroleSessions() }
@@ -251,7 +251,7 @@ extension Sync {
   /// Sessions held for queries alone: the last the home sync takes a socket from.
   var queryOnlySessions: [RelayURL] {
     queryStreams.sessions.filter { relay in
-      sessions[relay] == .discovery && !(machine?.plan.relays.contains(relay) ?? false) && !authorPageUses(relay)
+      sessions[relay] == .discovery && !(machine?.plan.relays.contains(relay) ?? false)
         && !busyDiscoverySessions.contains(relay)
     }.sorted()
   }

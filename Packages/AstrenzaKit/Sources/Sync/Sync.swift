@@ -42,9 +42,6 @@ public actor Sync {
     case startHome
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
-    /// A profile's page ended (its late requests too): the sessions it held for these relays are released, and the
-    /// re-roles that waited for it run.
-    case authorPageEnded([RelayURL])
     case query(QueryWork)
   }
 
@@ -63,8 +60,6 @@ public actor Sync {
     case sync(SyncTimer)
     case discovery
     case profileLookup(Int)
-    case authorPage(Int)
-    case authorPageRest(Int)
   }
 
   public let account: PublicKey
@@ -141,15 +136,6 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
-  /// A profile's pages of an author's posts (`fetchAuthorPage`), the calls waiting for a round to end, the calls
-  /// waiting for a page's final result and the final results not asked for yet (`authorPageRest`), the relays each
-  /// page holds a session on, and how many pages hold each relay's session.
-  var authorPages = AuthorPages()
-  var authorWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
-  var authorRestWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
-  var authorRests: [Int: AuthorPages.Result] = [:]
-  var authorPageRelays: [Int: [RelayURL]] = [:]
-  var authorSessionUsers: [RelayURL: Int] = [:]
   /// The query streams, their fetches, requests and sessions (`query(_:)`).
   var queryStreams = QueryStreams()
   /// Tests: awaited between a query stream's subscription to the store and its local read.
@@ -269,7 +255,6 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
-    wakeAuthorWaiters()
     queryStreams = QueryStreams()
     for relay in open { await pool.closeSession(key(relay)) }
     await writer.finishQueryFeeds()
@@ -335,7 +320,6 @@ public actor Sync {
     case .discoveryStep(let step): await perform(step)
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
-    case .authorPageEnded(let relays): await releaseAuthorSessions(relays)
     case .query(let work): await perform(work)
     }
   }
@@ -344,7 +328,6 @@ public actor Sync {
   /// fill it took).
   private func performSync(_ input: SyncInput) async {
     remember(input)
-    if case .networkPath(available: false) = input { await endAuthorRoundsOffline() }
     // The background or a lost path ends a background discovery before the pool closes its sockets; it runs again
     // once the app is back with a path.
     if discoveryInBackground, !foreground || !pathAvailable { await interruptBackgroundDiscovery() }
