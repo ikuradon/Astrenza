@@ -81,6 +81,26 @@ extension HomeTimelineSource {
     }
   }
 
+  /// The end row's load begins on a list that shows no post (the profile's first load, scenario "first open"): until it
+  /// ended (`endFillEnded()`), every post the list takes is its fill, wherever its order puts it, applied at once and
+  /// held only during a momentum, and the batch names the end row as the row it fills, so the header stays when the end
+  /// row is the anchor. Without it the first batch would append, and every later one, newer, would wait under R11
+  /// below the header, on screen in a list that cannot scroll.
+  func beginEndFill() {
+    guard var state = profile, rows.allSatisfy({ order($0.id) == nil }), materializer.order.isEmpty else { return }
+    state.endFill = .running
+    profile = state
+  }
+
+  /// The end row's load ended: the posts received before this still take its fill, in the next tick.
+  func endFillEnded() {
+    guard profile?.endFill == .running else { return }
+    profile?.endFill = .finishing
+  }
+
+  /// Posts the list takes are the end row's fill (`beginEndFill()`).
+  var fillsEnd: Bool { profile?.endFill != nil && mutant != .profileEmptyLoadLate }
+
   /// The end row's tap: the model fetches the next older page.
   func loadOlder() {
     guard let state = profile, state.end.isTappable else { return }
@@ -89,7 +109,11 @@ extension HomeTimelineSource {
 
   /// The header and end row work of this tick: whether it has any.
   func takeProfileWork(_ work: inout HomeTickWork) {
-    guard let state = profile else { return }
+    guard var state = profile else { return }
+    if state.endFill == .finishing {
+      state.endFill = nil
+      profile = state
+    }
     work.profileInsert = !state.shown
     work.headerChanged = state.headerChanged
     work.endChanged = state.endChanged
@@ -131,6 +155,7 @@ extension HomeTimelineSource {
     }
     if state.endChanged, let model = modelsByID[Self.gapRowID] {
       model.resolve(.profileEnd(state.end))
+      if mutant == .profileEndGrows { model.update { $0.extraHeight += 20 } }
       builder.updated.insert(Self.gapRowID)
       state.endChanged = false
     }

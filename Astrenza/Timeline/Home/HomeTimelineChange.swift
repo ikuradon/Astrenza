@@ -37,6 +37,21 @@ enum HomeTimelineMutant: String, Sendable {
   case profileTopInserts
   /// The list tells the sync that no gap row is on screen: the automatic backfill loads the row the user looks at.
   case gapsNeverOnScreen
+  /// A profile list's new gap row is a top insert: it applies at once where it lands (held during a momentum), moving
+  /// the rows below it on screen.
+  case profileGapTopInsert
+  /// A profile list's new gap row applies at once while the list decelerates, instead of waiting for the momentum's end.
+  case profileGapIgnoresHold
+  /// A profile list's new gap row takes the place of the shown posts of its range: they leave as it applies.
+  case profileGapReplacesPosts
+  /// A profile list's end row grows by 20 pt when its state changes, announced as content-only.
+  case profileEndGrows
+  /// An empty profile list's first load is no fill of the end row: its later batches wait as late inserts (R11).
+  case profileEmptyLoadLate
+  /// A profile's shown floor follows its coverage up when the coverage shrinks.
+  case profileFloorRises
+  /// A profile's newest page cut short above older shown posts adds no gap row there.
+  case profileNoCutGap
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is

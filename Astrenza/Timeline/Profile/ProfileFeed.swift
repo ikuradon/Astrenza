@@ -4,7 +4,8 @@ import NostrKit
 import StoreCore
 
 /// A profile's store reads (decision 0002, "Profiles"), off the main actor like Home's (`HomeFeed`): the header's
-/// stored kind 0 and kind 3, the author's stored posts a page reached, and the context of every batch. It keeps the
+/// stored kind 0 and kind 3 with the author's relay list, the author's stored posts down to what coverage proves, and
+/// the context of every batch. It keeps the
 /// authors whose stored profile it already read, so a batch does not read them again.
 actor ProfileFeed {
   private let store: any EventStore & Sendable
@@ -16,11 +17,12 @@ actor ProfileFeed {
     self.author = author
   }
 
-  /// The author's stored kind 0 and kind 3 (the header). Not learned as known: only the header takes them, so the
-  /// first page's context still brings the kind 0 to the lists' rows.
+  /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read). Not
+  /// learned as known: only the header takes them, so the first read's context still brings the kind 0 to the lists'
+  /// rows.
   func lists() throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    return try store.events(matching: Filter(authors: [author], kinds: [0, 3]))
+    return try store.events(matching: Filter(authors: [author], kinds: [0, 3, RelayLists.relayListKind]))
   }
 
   /// The author's stored notes and reposts from `since` (inclusive; `nil`: no lower bound) down from `until`

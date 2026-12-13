@@ -253,16 +253,19 @@
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
-    /// The store holds every fixture post already: a page answers from it, as one relay that sent the author's posts
-    /// older than `until`, a page of them at most.
-    func fetchAuthorPage(_ author: PublicKey, until: Int64?) -> AuthorPages.Result {
-      let limit = AuthorPages.pageLimit
-      let posts =
-        (try? store.events(matching: Filter(authors: [author], kinds: [1, 6], until: until, limit: limit))) ?? []
-      let relay = FixtureData.relays[0]
-      return AuthorPages.Result(
-        lowerBound: posts.count == limit ? posts.last?.createdAt : nil, asked: [relay], answered: [relay],
-        posts: posts.count)
+    /// The store holds every fixture post already: a query asks nothing and ends complete at once.
+    func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
+      let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
+      if readsLocal, let local = try? store.events(matching: Filter(authors: spec.authors, kinds: spec.kinds)) {
+        continuation.yield(.local(local))
+      }
+      continuation.yield(.ended(.complete))
+      return stream
+    }
+
+    /// Every query is covered: the store holds all there is.
+    func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+      [spec.since...(spec.until ?? .max)]
     }
 
     func storedEventsCountingMarks() -> StoredEvents {
