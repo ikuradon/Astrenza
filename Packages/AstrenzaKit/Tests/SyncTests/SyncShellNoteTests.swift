@@ -52,14 +52,31 @@ struct SyncShellNoteTests {
   static func lookUp(
     _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
   ) async -> NoteLookupResult {
+    await returned(call(ids, hints: hints, in: bed), in: bed) ?? NoteLookupResult()
+  }
+
+  /// Calls `lookUpNotes` in a task of its own. The test reads the result through `returned`, never by awaiting the
+  /// task: a call that never returns would hold the test past its time limit.
+  private static func call(
+    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
+  ) -> LookupResult {
     let result = LookupResult()
     Task { await result.set(await bed.sync.lookUpNotes(ids, hints: hints)) }
+    return result
+  }
+
+  /// The call's result once it returned, settling the network in between unless `settling` is false; nil, with an
+  /// issue, when the time limit came first.
+  private static func returned(
+    _ call: LookupResult, in bed: SyncTestBed, settling: Bool = true, _ comment: Comment = "the lookup did not end",
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) async -> NoteLookupResult? {
     let ended = await spin(
       until: {
-        await bed.settle()
-        return await result.value != nil
-      }, "the lookup did not end")
-    return ended ? await result.value ?? NoteLookupResult() : NoteLookupResult()
+        if settling { await bed.settle() }
+        return await call.value != nil
+      }, comment, sourceLocation: sourceLocation)
+    return ended ? await call.value : nil
   }
 
   /// The REQs sent to a relay that ask for notes by id.
@@ -123,7 +140,7 @@ struct SyncShellNoteTests {
   /// lookup's, and the request there ends at once, not at the deadline.
   @Test func theHomeSyncTakesTheSocketOfALookup() async throws {
     let bed = try await Self.world(socketCap: 3, start: false, configureHint: { $0.neverAnswer = true })
-    let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
+    let lookup = Self.call(in: bed)
     let asked = await spin(
       until: {
         await bed.settle()
@@ -133,11 +150,9 @@ struct SyncShellNoteTests {
     try #require(await bed.sync.sessions[Self.hint] == .discovery)
     #expect(await !bed.sync.noteLookups.running.isEmpty)
     await bed.sync.startHome()
-    await bed.settle()
-    guard await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "the lookup waited for its deadline") else {
-      return
-    }
-    #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
+    // No time passes: a lookup that waited for its deadline would never return.
+    let result = await Self.returned(lookup, in: bed, "the lookup waited for its deadline")
+    #expect(result == NoteLookupResult(failed: [Self.target.id]))
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
   }
 
@@ -149,17 +164,15 @@ struct SyncShellNoteTests {
     await bed.discoverAndStart()
     #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil, "no live stream holds relay A's slot")
     let hints = [Self.target.id: NoteHints(explicit: [Fix.relayA.string])]
-    let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: hints) }
-    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
+    let lookup = Self.call(hints: hints, in: bed)
+    guard await spin(until: { await !bed.sync.noteLookups.running.isEmpty }) else { return }
     await bed.settle()
     await bed.advance(by: .milliseconds(NoteLookups.deadline.milliseconds - 1))
     #expect(await bed.sync.noteLookups.running.count == 1, "the lookup ended before its deadline")
     await bed.advance(by: .milliseconds(1))
     // Without the deadline the lookup would wait for good: fail on that instead of waiting with it.
-    guard await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "no deadline ended the lookup") else {
-      return
-    }
-    #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
+    let result = await Self.returned(lookup, in: bed, "no deadline ended the lookup")
+    #expect(result == NoteLookupResult(failed: [Self.target.id]))
     #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil, "the live stream yielded to the lookup")
   }
 
@@ -203,19 +216,17 @@ struct SyncShellNoteTests {
   /// Two calls for one note while it is asked share one request; a note the store holds is found without one.
   @Test func aNoteIsAskedOnceAndAStoredNoteNotAtAll() async throws {
     let bed = try await Self.world(configureHint: { $0.neverAnswer = true })
-    let first = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
-    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
-    let second = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
+    let first = Self.call(in: bed)
+    guard await spin(until: { await !bed.sync.noteLookups.running.isEmpty }) else { return }
+    let second = Self.call(in: bed)
     // Both calls wait for the one lookup before the hint relay answers.
-    #expect(await spin(until: { await bed.sync.noteReaders.values.reduce(0, +) == 2 }))
+    guard await spin(until: { await bed.sync.noteReaders.values.reduce(0, +) == 2 }) else { return }
     await bed.settle()
     await bed.answerHeld(on: Self.hint)
-    _ = await spin(until: { await bed.sync.noteLookups.running.isEmpty }, "the lookup did not end")
-    #expect(await first.value == NoteLookupResult(found: [Self.target.id]))
-    #expect(await second.value == NoteLookupResult(found: [Self.target.id]))
+    #expect(await Self.returned(first, in: bed) == NoteLookupResult(found: [Self.target.id]))
+    #expect(await Self.returned(second, in: bed) == NoteLookupResult(found: [Self.target.id]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
-    #expect(
-      await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) == NoteLookupResult(found: [Self.target.id]))
+    #expect(await Self.lookUp(in: bed) == NoteLookupResult(found: [Self.target.id]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
   }
 
@@ -239,13 +250,20 @@ struct SyncShellNoteTests {
     #expect(await bed.sync.sessions[Self.hint] == nil)
   }
 
+  /// `stop()` wakes a call that waits for its lookup's end: the note fails. A call after the stop returns at once.
   @Test func aLookupEndsWhenTheSyncStops() async throws {
     let bed = try await Self.world(configureHint: { $0.neverAnswer = true })
-    let lookup = Task { await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()) }
-    #expect(await spin(until: { await !bed.sync.noteLookups.running.isEmpty }))
+    let lookup = Self.call(in: bed)
+    let waits = await spin(
+      until: {
+        await bed.settle()
+        return await !bed.sync.noteWaiters.isEmpty
+      }, "the call never waited for its lookup")
+    guard waits else { return }
     await bed.sync.stop()
-    #expect(await lookup.value == NoteLookupResult(failed: [Self.target.id]))
-    #expect(await bed.sync.lookUpNotes([Self.target.id], hints: Self.hints()).failed == [Self.target.id])
+    let result = await Self.returned(lookup, in: bed, settling: false, "the stop did not wake the call")
+    #expect(result == NoteLookupResult(failed: [Self.target.id]))
+    #expect(await Self.returned(Self.call(in: bed), in: bed, settling: false)?.failed == [Self.target.id])
   }
 }
 
