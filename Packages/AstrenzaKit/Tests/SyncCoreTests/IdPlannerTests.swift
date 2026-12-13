@@ -144,6 +144,34 @@ struct IdPlannerTests {
     #expect(asked.count < notes.count)
   }
 
+  /// Seven notes, each on a relay of its own with a session: six relays are asked, and the seventh note waits for the
+  /// next wave, where its relay is asked.
+  @Test func aWaveAsksAtMostSixRelays() {
+    let notes = (0..<7).map { Self.note(Int64($0)) }
+    let relays = (0..<7).map { RelayURL("wss://\($0).id-six.example.com") }
+    var hints: [EventID: NoteHints] = [:]
+    for (note, relay) in zip(notes, relays) { hints[note.id] = NoteHints(explicit: [relay.string]) }
+    let context = IdPlanner.Context(open: Set(relays))
+    let wave = IdPlanner.wave(notes.map(\.id), hints: hints, context: context)
+    #expect(wave == zip(relays, notes).prefix(6).map { IdPlanner.Assignment(relay: $0, ids: [$1.id]) })
+    var asked: [EventID: Set<RelayURL>] = [:]
+    for assignment in wave { for id in assignment.ids { asked[id, default: []].insert(assignment.relay) } }
+    let next = IdPlanner.wave(notes.map(\.id), hints: hints, context: context, asked: asked)
+    #expect(next == [IdPlanner.Assignment(relay: relays[6], ids: [notes[6].id])])
+  }
+
+  /// Fifty-one notes on one relay: the request asks the first fifty, and the last waits for the next wave on that relay.
+  @Test func aRelayIsAskedAtMostFiftyNotesAWave() {
+    let notes = (0..<51).map { Self.note(Int64($0)) }
+    let relay = RelayURL("wss://id-fifty.example.com")
+    let hints = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, NoteHints(explicit: [relay.string])) })
+    let wave = IdPlanner.wave(notes.map(\.id), hints: hints, context: IdPlanner.Context())
+    #expect(wave == [IdPlanner.Assignment(relay: relay, ids: notes.prefix(50).map(\.id))])
+    let asked = Dictionary(uniqueKeysWithValues: notes.prefix(50).map { ($0.id, Set([relay])) })
+    let next = IdPlanner.wave(notes.map(\.id), hints: hints, context: IdPlanner.Context(), asked: asked)
+    #expect(next == [IdPlanner.Assignment(relay: relay, ids: [notes[50].id])])
+  }
+
   @Test func relaysServingMoreNotesComeFirst() {
     let notes = (0..<3).map { Self.note(Int64($0)) }
     let shared = "wss://id-shared.example.com"
