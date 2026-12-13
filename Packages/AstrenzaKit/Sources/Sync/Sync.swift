@@ -156,6 +156,8 @@ public actor Sync {
   var queryStreams = QueryStreams()
   /// Tests: awaited between a query stream's subscription to the store and its local read.
   var beforeQueryRead: (@Sendable () async -> Void)?
+  /// Tests: called just before each read of a by-id lookup's notes from the store, with no suspension in between.
+  var beforeNoteRead: (@Sendable (NoteRead) -> Void)?
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
