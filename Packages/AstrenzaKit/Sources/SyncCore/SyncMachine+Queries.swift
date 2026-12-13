@@ -58,7 +58,12 @@ extension SyncMachine {
   /// The relays a query started now reads (`QueryPlanner` over the machine's state): the shell loads their stored
   /// coverage for `QueryInput.start` in the same input, so the plan cannot change in between.
   public func queryRelays(_ spec: QuerySpec, lists: [Event]) -> [RelayURL] {
-    QueryPlanner.plan(plannerInput(spec, lists: lists)).map(\.relay)
+    queryPlan(spec, lists: lists).map(\.relay)
+  }
+
+  /// The relays a query started now reads, with the authors each is asked for (`QueryPlanner.plan`).
+  public func queryPlan(_ spec: QuerySpec, lists: [Event]) -> [(relay: RelayURL, authors: [PublicKey])] {
+    QueryPlanner.plan(plannerInput(spec, lists: lists))
   }
 
   private func plannerInput(_ spec: QuerySpec, lists: [Event]) -> QueryPlanner.Input {

@@ -76,10 +76,11 @@ struct QueryStreams {
 extension Sync {
   /// Reads `spec` from the store at once and fetches what its relays' coverage lacks (`SyncMachine` pages it beside
   /// the home sync). The stream sends `.local`, then the matching batches the store writes, with the fetch's `.ended`
-  /// among them. An identical spec whose fetch runs shares it; when the last stream waiting for a fetch terminates,
-  /// its requests are cancelled. Works before the home sync starts. After `stop()` the stream ends at once, and
-  /// `stop()` ends every stream.
-  public func query(_ spec: QuerySpec) async -> AsyncStream<QueryUpdate> {
+  /// among them. `readsLocal` false: no store read and no `.local`, for a caller that reads the store its own way (a
+  /// profile reads its window with the posts' context). An identical spec whose fetch runs shares it; when the last
+  /// stream waiting for a fetch terminates, its requests are cancelled. Works before the home sync starts. After
+  /// `stop()` the stream ends at once, and `stop()` ends every stream.
+  public func query(_ spec: QuerySpec, readsLocal: Bool = true) async -> AsyncStream<QueryUpdate> {
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     guard !stopped else {
       continuation.finish()
@@ -98,7 +99,7 @@ extension Sync {
       return stream
     }
     // A store that cannot be read gives an empty local result; the fetch and the stored batches still come.
-    continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? []))
+    if readsLocal { continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? [])) }
     await writer.releaseQueryFeed(number)
     queueJoin(number, spec)
     return stream
@@ -156,6 +157,33 @@ extension Sync {
   /// The machine ended a fetch: each stream that waited for it gets its end after the batches stored before it.
   func queryEnded(_ id: QueryID, _ end: QueryEnd) async {
     for number in queryStreams.end(id) { await writer.endQueryFeed(number, end) }
+  }
+
+  /// Where `spec` is covered now, within its window, read from the store: for each author the ranges any of the relays
+  /// the planner picks for it covers (Home's rule: an author is covered where any of its relays is), the authors'
+  /// ranges intersected; for a query without authors, its relays' ranges. Every recorded shape that implies the query
+  /// counts, the home sync's too. A search and a spec that records no coverage have none. The planner reads the
+  /// machine's state now, as a query started now would.
+  public func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+    guard let machine, spec.search == nil, spec.recordsCoverage, spec.since <= spec.until ?? .max else { return [] }
+    let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors))
+    let coverage = loadShapeCoverage(plan.map(\.relay))
+    let window = spec.since...(spec.until ?? .max)
+    let readers: [PublicKey?] = spec.authors.isEmpty ? [nil] : spec.authors.map(Optional.some)
+    var result: [ClosedRange<Int64>]?
+    for author in readers {
+      let shape = Filter(authors: author.map { [$0] }, kinds: spec.kinds, tagValues: spec.tags).shape
+      let relays = plan.filter { entry in author.map { entry.authors.contains($0) } ?? true }.map(\.relay)
+      let covered = ClosedRange.merged(relays.flatMap { coverage.covered(shape, author: author, on: $0) })
+      result = result.map { Self.intersect($0, covered) } ?? covered
+    }
+    return Self.intersect(result ?? [], [window])
+  }
+
+  /// The seconds both lists of merged ranges hold.
+  static func intersect(_ lhs: [ClosedRange<Int64>], _ rhs: [ClosedRange<Int64>]) -> [ClosedRange<Int64>] {
+    guard let low = lhs.first?.lowerBound, let high = lhs.last?.upperBound else { return [] }
+    return GapReport.subtract(rhs, from: low...high).reduce(lhs) { ClosedRange.cutting($1, from: $0) }
   }
 
   /// The stored coverage of the relays a query reads, every shape, relay by relay: a relay whose coverage cannot be

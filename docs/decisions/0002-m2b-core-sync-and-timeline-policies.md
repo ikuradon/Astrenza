@@ -333,7 +333,14 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   queue in that turn, ahead of the stream's own termination, and a pump of its own handles it, so a busy queue never
   holds the local result back. The writer also sends `.ended`, so it follows every batch written before it (the pool reports
   a request's end only after it stored the request's events). The stream goes on with `.stored` after `.ended` until
-  the caller stops reading it: a bounded list still takes what the store writes later.
+  the caller stops reading it: a bounded list still takes what the store writes later. A caller that reads the store
+  its own way (a profile reads its window with the posts' context) asks for no local result (`readsLocal: false`): no
+  store read and no `.local`; the rest is the same.
+- **What a query reads back (`Sync.queryCoverage`).** Where a spec is covered now, within its window, read from the
+  store's confirmed claims: for each author the ranges any of the relays the planner picks for it now covers (Home's
+  rule, any relay counting), intersected over the authors; every recorded shape that implies the query counts, the home
+  sync's too. A search and a lookup have none. The claims of a query are written before its end goes out, so a read
+  after `.ended` holds them.
 - **Sharing.** Identical running specs (equal `QuerySpec`, whose tag values and search text compare by their UTF-8
   bytes, as relays compare them) share one fetch; a spec whose fetch ended starts a new one,
   which its coverage now makes short. When the last stream of a fetch terminates, the fetch is cancelled: its requests
