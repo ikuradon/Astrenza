@@ -69,6 +69,7 @@ final class ScenarioSimulation {
   let seed: UInt64
   let mutant: CollectionTimelineMutant?
   let scenario: SpikeScenario
+  private let timeline: SyntheticTimeline
   var sim: ContainerSimulation
   var exercise = SimulationExercise()
   /// Structural mutations in order, replayed by the relaunch (as the app's checkpoint does).
@@ -82,22 +83,31 @@ final class ScenarioSimulation {
     self.seed = seed
     self.mutant = mutant
     scenario = SpikeScenario(seed: seed, kind: .full, timeScale: 1)
-    sim = ContainerSimulation(seed: seed, mutant: mutant)
+    timeline = SyntheticTimeline(seed: seed)
+    sim = ContainerSimulation(timeline: timeline, mutant: mutant, prepare: { _ in })
     generator = SeededGenerator(seed: seed).fork(0x5150)
   }
 
-  static func run(seed: UInt64, mutant: CollectionTimelineMutant? = nil) -> SimulationResult {
+  static func run(
+    seed: UInt64, mutant: CollectionTimelineMutant? = nil, until expected: SimulationViolation.Kind? = nil
+  ) -> SimulationResult {
     let run = ScenarioSimulation(seed: seed, mutant: mutant)
-    return run.run()
+    return run.run(until: expected)
   }
 
-  func run() -> SimulationResult {
+  private func run(until expected: SimulationViolation.Kind?) -> SimulationResult {
     var violations: [SimulationViolation] = []
     var deviations: [String: Double] = [:]
     var frames = 0
     jump(to: TimelineAnchor(rowID: sim.store.rows[scenario.startRowIndex].id, offset: 0), settle: 30)
     for step in scenario.steps {
       perform(step)
+      if let expected, sim.violations.contains(where: { $0.kind == expected }) {
+        sim.tearDown()
+        return SimulationResult(
+          seed: seed, mutant: mutant?.rawValue ?? "none", violations: sim.violations, maxDeviation: sim.maxDeviation,
+          exercise: exercise, frames: sim.frame)
+      }
     }
     let saved = checkpoint()
     violations += sim.violations
@@ -239,7 +249,7 @@ final class ScenarioSimulation {
   /// and the row then stays put while the restored list idles.
   private func relaunch(_ saved: (persisted: TimelineAnchor, checkpoint: TimelineAnchor)) -> ContainerSimulation {
     let structure = structure
-    let restored = ContainerSimulation(seed: seed, mutant: mutant, restoring: saved.persisted) { store in
+    let restored = ContainerSimulation(timeline: timeline, mutant: mutant, restoring: saved.persisted) { store in
       for mutation in structure {
         if case .loadGap(_, let count) = mutation, let gapID = store.gapID {
           store.enqueue(.loadGap(gapID, count: count))

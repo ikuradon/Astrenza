@@ -23,6 +23,9 @@ final class CollectionTimelineController: UIViewController {
   let layout = TimelineStackLayout()
   private(set) var collectionView: UICollectionView?
   var heightCache: RowHeightCache?
+  #if DEBUG
+    var reuseMeasurement: RowHeightCache.MeasurementReuse?
+  #endif
   private var cellRegistration: UICollectionView.CellRegistration<UICollectionViewCell, TimelineRowID>?
   private var applyToken: Int?
   /// Set while the controller itself changes `contentOffset`, so `scrollViewDidScroll` does not re-enter.
@@ -124,6 +127,9 @@ final class CollectionTimelineController: UIViewController {
       rebuild(to: key)
     } else {
       heightCache = RowHeightCache(key: key, scale: view.window?.screen.scale ?? traitCollection.displayScale)
+      #if DEBUG
+        heightCache?.reuseMeasurement = reuseMeasurement
+      #endif
       layout.setHeights(ids.map { _ in heightCache?.estimate ?? 0 })
     }
     applyPendingRestore()

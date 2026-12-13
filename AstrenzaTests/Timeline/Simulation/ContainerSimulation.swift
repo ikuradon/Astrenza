@@ -80,16 +80,13 @@ final class ContainerSimulation {
   /// Checks `undeclaredHeightChange` in every frame.
   var checksUndeclaredHeightChanges = false
 
-  /// A fresh store for `seed` and a controller in a new window, laid out once.
-  /// `restoring`: given to the store before the controller exists (relaunch restore). `eventCount`: a shorter
-  /// timeline for cases that need many fresh lists (the gap row stays in the middle).
   init(
-    seed: UInt64, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
-    eventCount: Int = SyntheticTimeline.defaultEventCount, prepare: (TimelineStore) -> Void = { _ in }
+    timeline: SyntheticTimeline, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
+    reuseMeasurement: RowHeightCache.MeasurementReuse? = nil, prepare: (TimelineStore) -> Void
   ) {
-    self.seed = seed
+    seed = timeline.seed
     time = Self.startTime
-    let store = TimelineStore(seed: seed, eventCount: eventCount, timeScale: 1, persistenceScope: "simulation")
+    let store = TimelineStore(timeline: timeline, persistenceScope: "simulation")
     source = store
     tickSource = { store.tick(now: $0) }
     store.tick(now: time)
@@ -97,6 +94,7 @@ final class ContainerSimulation {
     if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
       source: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
+    controller.reuseMeasurement = reuseMeasurement
     controller.momentumSource = momentum
     window = Self.makeWindow(controller)
     finishSetUp()
@@ -359,6 +357,17 @@ final class ContainerSimulation {
 }
 
 extension ContainerSimulation {
+  /// A fresh store for `seed` and a controller in a new window, laid out once.
+  /// `restoring`: given to the store before the controller exists (relaunch restore). `eventCount`: a shorter
+  /// timeline for cases that need many fresh lists (the gap row stays in the middle).
+  convenience init(
+    seed: UInt64, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
+    eventCount: Int = SyntheticTimeline.defaultEventCount, prepare: (TimelineStore) -> Void = { _ in }
+  ) {
+    self.init(
+      timeline: SyntheticTimeline(seed: seed, count: eventCount), mutant: mutant, restoring: anchor, prepare: prepare)
+  }
+
   /// The container's state for a violation message: offset, the controller's reference, this frame's batches.
   func state() -> String {
     let reference = controller.currentReference().map { "\($0.id.rawValue)@\(Self.format(Double($0.offset)))" }

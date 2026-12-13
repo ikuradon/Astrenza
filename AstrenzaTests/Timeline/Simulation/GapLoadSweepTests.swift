@@ -33,8 +33,11 @@ struct GapLoadSweepTests {
     var survivorHeld = 0
     var placementCount = 0
     for seed in Self.seeds {
+      let timeline = SyntheticTimeline(seed: seed, count: Self.eventCount)
+      let measurements = GapMeasurements()
       for offset in Self.placements {
-        let result = Self.run(seed: seed, survivorOffset: CGFloat(offset), motion: motion)
+        let result = Self.run(
+          timeline: timeline, measurements: measurements, survivorOffset: CGFloat(offset), motion: motion)
         placementCount += 1
         worst = max(worst, result.worst)
         if result.heldIsSurvivor { survivorHeld += 1 }
@@ -56,9 +59,11 @@ struct GapLoadSweepTests {
   }
 
   /// One placement on a fresh list: the post below the gap at `survivorOffset` from the ruler, then the gap load.
-  static func run(seed: UInt64, survivorOffset: CGFloat, motion: Motion) -> PlacementResult {
+  private static func run(
+    timeline: SyntheticTimeline, measurements: GapMeasurements, survivorOffset: CGFloat, motion: Motion
+  ) -> PlacementResult {
     let watch = HeldPostWatch()
-    let sim = ContainerSimulation(seed: seed, eventCount: eventCount) { store in
+    let sim = ContainerSimulation(timeline: timeline, reuseMeasurement: measurements.height) { store in
       store.resolvesEnabled = false
       // Registered before the controller's observer: sees each batch before the container applies it.
       store.addApplyObserver { batch in watch.batchWillApply(batch) }
@@ -115,6 +120,29 @@ struct GapLoadSweepTests {
       if watch.held != nil { watch.moved(by: scroll, sim: sim) }
     }
     return problem
+  }
+}
+
+/// Only the offscreen fit repeats across placements. Preloading the controller's height cache would change
+/// which frames replace estimates and could hide a missed compensation.
+@MainActor
+private final class GapMeasurements {
+  private struct Key: Hashable {
+    let event: SyntheticEvent
+    let state: RowResolveState
+    let layout: RowHeightCache.Key
+    let scale: CGFloat
+  }
+
+  private var heights: [Key: CGFloat] = [:]
+
+  func height(_ row: TimelineRowModel, layout: RowHeightCache.Key, scale: CGFloat, fit: () -> CGFloat) -> CGFloat {
+    guard case .synthetic(let event) = row.content else { return fit() }
+    let key = Key(event: event, state: row.state, layout: layout, scale: scale)
+    if let height = heights[key] { return height }
+    let height = fit()
+    heights[key] = height
+    return height
   }
 }
 

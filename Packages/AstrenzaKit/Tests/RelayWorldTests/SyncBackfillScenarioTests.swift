@@ -62,11 +62,12 @@ struct SyncBackfillScenarioTests {
     return back
   }
 
-  @Test func onAFreePathTheAbsenceLoadsNewestFirstUpToTheBound() throws {
-    let resumed = try Self.returnAfterEightHours(metered: true).stored.count
+  @Test func aMeteredPathOnlyResumesAndAFreePathBackfillsNewestFirstUpToTheBound() throws {
+    let metered = try Self.returnAfterEightHours(metered: true)
+    expectOnlyResume(metered)
     let back = try Self.returnAfterEightHours(metered: false)
     let bound = SyncConfig().backfillPosts
-    let loaded = back.stored.count - resumed
+    let loaded = back.stored.count - metered.stored.count
     #expect(!back.missing.isEmpty, "the absence is longer than the bound")
     #expect(back.sync.backfill == nil, "the backfill ended")
     // The bound counts every event its pages brought, also the few the resume stored at the edges of its pages.
@@ -82,9 +83,11 @@ struct SyncBackfillScenarioTests {
     #expect(problems.isEmpty, "\(problems)")
   }
 
-  @Test(arguments: [(metered: true, mobileData: false), (false, true)])
-  func onAMeteredPathOrInMobileDataModeNothingBeyondTheResumeLoads(_ cost: (metered: Bool, mobileData: Bool)) throws {
-    let back = try Self.returnAfterEightHours(metered: cost.metered, mobileData: cost.mobileData)
+  @Test func inMobileDataModeNothingBeyondTheResumeLoads() throws {
+    try expectOnlyResume(Self.returnAfterEightHours(metered: false, mobileData: true))
+  }
+
+  private func expectOnlyResume(_ back: Return) {
     #expect(back.sync.fills == 0, "no gap was asked for")
     #expect(back.sync.backfill != nil, "it waits for a free path")
     #expect(back.stored.count <= Absence.relays.count * 2 * SyncConfig().pageLimit, "only the resume's pages")

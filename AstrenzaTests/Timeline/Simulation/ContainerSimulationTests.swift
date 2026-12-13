@@ -39,12 +39,11 @@ struct ContainerSimulationTests {
     (.partial, .anchorMoved),
     (.uncompensated, .anchorMoved),
     (.perFrameHold, .heightChangedWhileDecelerating),
-    (.insertsNotHeld, .structureChangedWhileDecelerating),
     (.r11Ignored, .lateChangeOnScreen),
   ])
   func mutantIsCaught(_ mutant: CollectionTimelineMutant, by kind: SimulationViolation.Kind) {
     for seed in ContainerSimulationTests.mutantSeeds {
-      let result = ScenarioSimulation.run(seed: seed, mutant: mutant)
+      let result = ScenarioSimulation.run(seed: seed, mutant: mutant, until: kind)
       print(result.summary)
       #expect(result.violations.contains { $0.kind == kind }, "mutant \(mutant.rawValue) passed seed \(seed)")
     }
@@ -76,7 +75,8 @@ struct ContainerSimulationTests {
   /// 0002) fails every seed: the fling's insert exercise applies while the list decelerates.
   @Test(arguments: 1...20)
   func insertsNotHeldFails(seed: Int) {
-    let result = ScenarioSimulation.run(seed: UInt64(seed), mutant: .insertsNotHeld)
+    let result = ScenarioSimulation.run(
+      seed: UInt64(seed), mutant: .insertsNotHeld, until: .structureChangedWhileDecelerating)
     print(result.summary)
     #expect(
       result.violations.contains { $0.kind == .structureChangedWhileDecelerating },
