@@ -4,6 +4,7 @@ import HTTPFetch
 import NostrKit
 import ResolverCore
 import Sync
+import SyncCore
 
 /// What the resolvers keep across home timelines of the app's run (decision 0002, "Resolvers"), in memory only: NIP-05
 /// verdicts with their expiry (`NIP05Verdicts`), and read link pages for `previewFor`, at most `previewCapacity`.
@@ -40,12 +41,16 @@ public actor ResolverMemory {
 
 /// The resolver shell of one home timeline (decision 0002, "Resolvers"; R1): it feeds `ResolveScheduler` the rows'
 /// needs, the list's motion and mobile data mode, runs the jobs the scheduler starts, and sends what they bring to the
-/// timeline (`results()`), which applies it once per display frame. Profiles are looked up through the sync and reach
-/// the timeline from the store; everything else is cached here (`ImageCache`, `ResolverMemory`).
+/// timeline (`results()`), which applies it once per display frame. Profiles and quoted or reposted notes are looked up
+/// through the sync and reach the timeline from the store (a note lookup's end without a note is a result); everything
+/// else is cached here (`ImageCache`, `ResolverMemory`).
 public actor Resolvers {
   public struct Environment: Sendable {
     /// The kind 0 lookup of the account's sync (`Sync.lookUpProfiles`): the authors it found.
     public var lookUpProfiles: @Sendable ([PublicKey]) async -> Set<PublicKey>
+    /// The by-id lookup of the account's sync (`Sync.lookUpNotes`): the notes, their hints, and whether a tap allowed
+    /// the full plan.
+    public var lookUpNotes: @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult
     public var nip05: any NIP05Resolving
     public var images: ImageCache
     public var previews: LinkPreviewLoader
@@ -54,10 +59,13 @@ public actor Resolvers {
     public var now: @Sendable () -> Instant
 
     public init(
-      lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey>, nip05: any NIP05Resolving,
-      images: ImageCache, previews: LinkPreviewLoader, memory: ResolverMemory, now: @escaping @Sendable () -> Instant
+      lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey>,
+      lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult,
+      nip05: any NIP05Resolving, images: ImageCache, previews: LinkPreviewLoader, memory: ResolverMemory,
+      now: @escaping @Sendable () -> Instant
     ) {
       self.lookUpProfiles = lookUpProfiles
+      self.lookUpNotes = lookUpNotes
       self.nip05 = nip05
       self.images = images
       self.previews = previews
@@ -72,6 +80,8 @@ public actor Resolvers {
   private var stopped = false
   private var tasks: [Int: Task<Void, Never>] = [:]
   private var nextTask = 0
+  /// Where the notes of the last window's cards may be found (`send(_:noteHints:)`), for the lookups it starts.
+  private(set) var noteHints: [EventID: NoteHints] = [:]
 
   public init(environment: Environment, config: ResolveScheduler.Config = ResolveScheduler.Config()) {
     self.environment = environment
@@ -90,6 +100,15 @@ public actor Resolvers {
   public func send(_ input: ResolveScheduler.Input) {
     guard !stopped else { return }
     run(scheduler.handle(input, now: environment.now()))
+  }
+
+  /// A window with the hints of its cards' notes (merged across the rows that reference each, in the window's order):
+  /// they replace the hints before, and the lookups the window starts take them. The jobs are keyed by id only, so
+  /// two rows quoting one note share its lookup.
+  public func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    guard !stopped else { return }
+    self.noteHints = noteHints
+    send(input)
   }
 
   /// Returns once every job started so far, and every job their ends started, has ended (tests wait on it instead of
@@ -115,6 +134,10 @@ public actor Resolvers {
       let environment = environment
       let mayDownload: Bool
       if case .start(let job) = command { mayDownload = scheduler.mayDownload(job) } else { mayDownload = true }
+      var hints: [EventID: NoteHints] = [:]
+      if case .lookUpNotes(let ids, _) = command {
+        for id in ids { hints[id] = noteHints[id] }
+      }
       tasks[number] = Task {
         switch command {
         case .start(let job):
@@ -123,9 +146,19 @@ public actor Resolvers {
         case .lookUpProfiles(let authors):
           let found = await environment.lookUpProfiles(authors)
           self.ended(number, [], .profilesFinished(authors, found: found))
+        case .lookUpNotes(let ids, let tapped):
+          let result = await environment.lookUpNotes(ids, hints, tapped)
+          self.ended(number, Self.results(of: result), .notesFinished(ids, found: result.found))
         }
       }
     }
+  }
+
+  /// A lookup's notes without a note, for the cards that wait for them; a found note reaches them from the store.
+  static func results(of lookup: NoteLookupResult) -> [ResolveResult] {
+    let failed = lookup.failed.subtracting(lookup.found).subtracting(lookup.notFound)
+    let notFound = lookup.notFound.subtracting(lookup.found)
+    return notFound.isEmpty && failed.isEmpty ? [] : [.notes(notFound: notFound, failed: failed)]
   }
 
   private func ended(_ task: Int, _ results: [ResolveResult], _ input: ResolveScheduler.Input) {
@@ -153,8 +186,8 @@ public actor Resolvers {
     _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true
   ) async -> (ResolveJobEnding, [ResolveResult]) {
     switch job {
-    case .profile:
-      // Profiles go out in batches (`lookUpProfiles`), never one by one.
+    case .profile, .note:
+      // Profiles and notes go out in batches (`lookUpProfiles`, `lookUpNotes`), never one by one.
       return (.failed, [])
     case .nip05(let author, let address):
       let key = NIP05Verdicts.Key(author: author, address: address)

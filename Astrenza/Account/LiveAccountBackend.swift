@@ -32,13 +32,15 @@ final class LiveAccountBackend: AccountBackend {
     URL.applicationSupportDirectory.appending(path: "Accounts", directoryHint: .isDirectory)
   }
 
-  /// The resolvers of a home timeline on `sync`: kind 0 lookups through it, NIP-05 badges through this backend's
-  /// lookups, and the app's picture cache, link page loader and resolver memory, which every home timeline shares.
+  /// The resolvers of a home timeline on `sync`: kind 0 and by-id note lookups through it, NIP-05 badges through this
+  /// backend's lookups, and the app's picture cache, link page loader and resolver memory, which every home timeline
+  /// shares.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? {
     ResolverDisplay.shared.images = .app
     let environment = Resolvers.Environment(
-      lookUpProfiles: { [sync] authors in await sync.lookUpProfiles(authors) }, nip05: resolver, images: .app,
-      previews: Self.previews, memory: .app,
+      lookUpProfiles: { [sync] authors in await sync.lookUpProfiles(authors) },
+      lookUpNotes: { [sync] ids, hints, tapped in await sync.lookUpNotes(ids, hints: hints, tapped: tapped) },
+      nip05: resolver, images: .app, previews: Self.previews, memory: .app,
       now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
     return Resolvers(environment: environment)
   }

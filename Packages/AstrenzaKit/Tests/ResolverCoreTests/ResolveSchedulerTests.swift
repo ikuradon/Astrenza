@@ -12,6 +12,11 @@ private func image(_ index: Int, _ use: ImageUse = .avatar) -> ResolveJob {
   .image("https://example.com/\(index).png", use)
 }
 
+/// Ids of throwaway notes.
+private func notes(_ count: Int) -> [EventID] {
+  (0..<count).map { TestSigner(label: "resolver-note").sign(createdAt: 10, kind: 1, content: "note \($0)").id }
+}
+
 private func started(_ commands: [ResolveScheduler.Command]) -> [ResolveJob] {
   commands.compactMap {
     if case .start(let job) = $0 { return job }
@@ -189,6 +194,56 @@ struct ResolveSchedulerTests {
     let window = ResolveScheduler.Input.window(visible: Array(jobs[40..<50]), ahead: [])
     #expect(scheduler.handle(window, now: now).isEmpty)
     #expect(scheduler.handle(window, now: now + .minutes(5)) == [.lookUpProfiles(Array(authors[40..<50]))])
+  }
+
+  /// Notes go out in batches of ids, two batches at once, like profiles; the ids past them wait for a batch to end.
+  @Test func notesGoOutInBatchesWithinTheLimit() {
+    var config = ResolveScheduler.Config()
+    config.noteBatch = 2
+    var scheduler = ResolveScheduler(config: config)
+    let ids = notes(5)
+    let commands = scheduler.handle(.window(visible: ids.map(ResolveJob.note), ahead: []), now: now)
+    #expect(
+      commands == [.lookUpNotes(Array(ids[0..<2]), tapped: false), .lookUpNotes(Array(ids[2..<4]), tapped: false)])
+    #expect(!scheduler.running.contains(.note(ids[4])))
+    let next = scheduler.handle(.notesFinished(Array(ids[0..<2]), found: Set(ids[0..<2])), now: now)
+    #expect(next == [.lookUpNotes([ids[4]], tapped: false)])
+  }
+
+  /// Nothing starts while the list moves; a lookup that ended without its note (not found or failed) waits the retry
+  /// time, then a later window asks again.
+  @Test func aNoteWaitsForRestAndAfterALookupWithoutIt() {
+    var scheduler = ResolveScheduler()
+    let ids = notes(2)
+    let window = ResolveScheduler.Input.window(visible: ids.map(ResolveJob.note), ahead: [])
+    _ = scheduler.handle(.moving(true), now: now)
+    #expect(scheduler.handle(window, now: now).isEmpty)
+    #expect(scheduler.handle(.moving(false), now: now) == [.lookUpNotes(ids, tapped: false)])
+    #expect(scheduler.handle(.notesFinished(ids, found: [ids[0]]), now: now).isEmpty)
+    #expect(Array(scheduler.failedUntil.keys) == [.note(ids[1])])
+    // The found note's card wants no lookup any more.
+    let missing = ResolveScheduler.Input.window(visible: [.note(ids[1])], ahead: [])
+    #expect(scheduler.handle(missing, now: now + .minutes(4)).isEmpty)
+    #expect(scheduler.handle(missing, now: now + .minutes(5)) == [.lookUpNotes([ids[1]], tapped: false)])
+  }
+
+  /// R7: in mobile data mode a note's lookup starts on its own (the sync then asks open sessions only); a tap on its
+  /// card starts it at once, within the wait, in a batch of its own that runs the full plan, also when a later window
+  /// asks again.
+  @Test func aTappedNoteInMobileDataModeGoesInABatchOfItsOwn() {
+    var scheduler = ResolveScheduler()
+    let ids = notes(2)
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: ids.map(ResolveJob.note), ahead: [])
+    #expect(scheduler.handle(window, now: now) == [.lookUpNotes(ids, tapped: false)])
+    _ = scheduler.handle(.notesFinished(ids, found: []), now: now)
+    #expect(scheduler.handle(.tapped(.note(ids[1])), now: now) == [.lookUpNotes([ids[1]], tapped: true)])
+    _ = scheduler.handle(.notesFinished([ids[1]], found: []), now: now)
+    let later = now + .minutes(5)
+    #expect(
+      scheduler.handle(window, now: later) == [
+        .lookUpNotes([ids[1]], tapped: true), .lookUpNotes([ids[0]], tapped: false),
+      ])
   }
 
   @Test func aJobWantedTwiceStartsOnce() {

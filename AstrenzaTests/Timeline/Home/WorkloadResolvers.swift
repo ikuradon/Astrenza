@@ -112,6 +112,10 @@ final class WorkloadResolvers: HomeResolverFeed {
       case .lookUpProfiles(let authors):
         let found = lookUp(authors, store: store)
         send(.profilesFinished(authors, found: found))
+      case .lookUpNotes(let ids, _):
+        // No relay of the world holds a note asked by id.
+        results.append(.notes(notFound: Set(ids), failed: []))
+        send(.notesFinished(ids, found: []))
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
@@ -136,7 +140,7 @@ final class WorkloadResolvers: HomeResolverFeed {
       let frames: ClosedRange<Int64>
       var mayDownload = true
       switch command {
-      case .lookUpProfiles: frames = 4...40
+      case .lookUpProfiles, .lookUpNotes: frames = 4...40
       case .start(let job):
         frames = 1...20
         mayDownload = scheduler.mayDownload(job)
@@ -198,7 +202,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     }
     guard !fails else { return nil }
     switch job {
-    case .profile:
+    case .profile, .note:
       return nil
     case .nip05(let author, let address):
       tally.verdicts += 1

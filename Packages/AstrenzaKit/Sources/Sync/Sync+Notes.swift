@@ -29,8 +29,11 @@ extension Sync {
   /// themselves), and returns how each ended: found (the store holds it at the end), not found (every relay asked
   /// answered without it), or failed (a store that failed to write or read it included). A note the store holds is
   /// found at once; a note a running lookup asks for waits for that lookup. Returns at once after `stop()`, with every
-  /// note the store does not hold failed.
-  public func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints]) async -> NoteLookupResult {
+  /// note the store does not hold failed. `tapped`: the user tapped the card's load button, which runs the full plan in
+  /// mobile data mode too (R7: a tap allows what the mode holds back).
+  public func lookUpNotes(
+    _ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool = false
+  ) async -> NoteLookupResult {
     var unique: Set<EventID> = []
     let ids = ids.filter { unique.insert($0).inserted }
     let stored = storedNotes(ids, .start) ?? []
@@ -41,7 +44,8 @@ extension Sync {
     let new = missing.filter { noteLookups.lookup(asking: $0) == nil }
     var started: Int?
     if !new.isEmpty {
-      let lookup = noteLookups.start(new, hints: hints, mobileData: machine?.mobileData ?? state.mobileData)
+      let mobileData = !tapped && (machine?.mobileData ?? state.mobileData)
+      let lookup = noteLookups.start(new, hints: hints, mobileData: mobileData)
       waited.insert(lookup)
       started = lookup
     }
@@ -96,7 +100,8 @@ extension Sync {
       timers.cancel(.noteLookup(lookup))
       let found = storedNotes(noteLookups.ids(of: lookup), .wave)
       if found == nil { noteLookups.storeUnread(lookup) }
-      switch noteLookups.nextWave(lookup, found: found ?? [], context: noteContext(noteLookups.hints(of: lookup))) {
+      let context = noteContext(noteLookups.hints(of: lookup), mobileData: noteLookups.mobileData(of: lookup))
+      switch noteLookups.nextWave(lookup, found: found ?? [], context: context) {
       case .ended(let result):
         noteLookupEnded(lookup, result)
       case .requests(let requests):
@@ -180,8 +185,9 @@ extension Sync {
 
   /// What the planner reads now: the relays that sent each referencing event (`event_seen`, sorted), the stored relay
   /// lists of the authors the hints name, the home plan, the own read and bootstrap relays, the mode, the sessions and
-  /// the relays not to ask. A store read that fails gives nothing, which only asks fewer relays.
-  private func noteContext(_ hints: [NoteHints]) -> IdPlanner.Context {
+  /// the relays not to ask. A store read that fails gives nothing, which only asks fewer relays. `mobileData`: the
+  /// lookup's, set when it started.
+  private func noteContext(_ hints: [NoteHints], mobileData: Bool) -> IdPlanner.Context {
     var seen: [EventID: [RelayURL]] = [:]
     for id in Set(hints.flatMap(\.referencing)) {
       seen[id] = ((try? store.relays(seen: id)) ?? []).sorted()
@@ -196,7 +202,7 @@ extension Sync {
       seen: seen, lists: lists, homeRelays: machine?.plan.relaysByAuthor ?? [:],
       ownReadRelays: discoveryResult?.ownReadRelays ?? [], bootstrap: settings.bootstrap,
       mode: machine?.config.mode ?? (settings.mode == .outbox ? .outbox : .ownRelays),
-      mobileData: machine?.mobileData ?? state.mobileData,
+      mobileData: mobileData,
       open: Set(sessions.keys),
       unavailable: Set((machine?.cannotServe ?? [:]).keys).union((machine?.degraded ?? [:]).keys))
   }

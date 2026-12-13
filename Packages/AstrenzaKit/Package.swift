@@ -240,11 +240,12 @@ var targets: [Target] = [
     .library(name: "Resolvers", targets: ["Resolvers"])
   ]
   targets += [
-    .target(name: "Resolvers", dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Sync"]),
+    .target(
+      name: "Resolvers", dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Sync", "SyncCore"]),
     .testTarget(
       name: "ResolversTests",
       dependencies: [
-        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Sync",
+        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Sync", "SyncCore",
         "NostrTestSupport",
       ]),
   ]

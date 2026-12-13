@@ -28,10 +28,13 @@ public enum ResolveJob: Hashable, Sendable {
   case image(String, ImageUse)
   /// A link preview (Open Graph title and image) by URL.
   case preview(String)
+  /// A quoted or reposted note the store does not hold, looked up by id and written to the store (batched:
+  /// `lookUpNotes`).
+  case note(EventID)
 
   /// Jobs of one class share a concurrency limit.
   public enum Kind: Hashable, Sendable, CaseIterable {
-    case profile, nip05, image, preview
+    case profile, nip05, image, preview, note
   }
 
   public var kind: Kind {
@@ -40,15 +43,17 @@ public enum ResolveJob: Hashable, Sendable {
     case .nip05: .nip05
     case .image: .image
     case .preview: .preview
+    case .note: .note
     }
   }
 
   /// Mobile data mode does not start it without a tap (R7): a link page, which only the network can read. Pictures
-  /// start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`).
+  /// start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`); a note's lookup starts, on the
+  /// open sessions only, until a tap allows the full plan.
   public var waitsForTapOnMobileData: Bool {
     switch self {
     case .preview: true
-    case .image, .profile, .nip05: false
+    case .image, .profile, .nip05, .note: false
     }
   }
 }
@@ -64,7 +69,9 @@ public enum ResolveJob: Hashable, Sendable {
 ///   its result is cached). A job that ended leaves the window, so it starts again only when a later window wants it.
 /// - Mobile data mode (R7) starts a link page only after the user tapped its card, and lets every picture take only
 ///   what the cache holds until the user taps its box (`mayDownload(_:)`).
-/// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch).
+/// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch), notes in
+///   batches of ids (one by-id lookup per batch; the notes a tap allowed in a batch of their own, which runs the full
+///   plan in mobile data mode).
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
 ///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture
 ///   the cache does not hold in mobile data mode) is not started again until mobile data mode changes or the user taps
@@ -72,9 +79,11 @@ public enum ResolveJob: Hashable, Sendable {
 public struct ResolveScheduler: Sendable {
   public struct Config: Hashable, Sendable {
     /// Jobs running at a time, by kind (a profile batch counts as one).
-    public var limits: [ResolveJob.Kind: Int] = [.profile: 2, .nip05: 2, .image: 4, .preview: 2]
+    public var limits: [ResolveJob.Kind: Int] = [.profile: 2, .nip05: 2, .image: 4, .preview: 2, .note: 2]
     /// Authors in one profile lookup.
     public var profileBatch = 50
+    /// Notes in one by-id lookup.
+    public var noteBatch = 50
     public var retryAfterFailure: Interval = .minutes(5)
 
     public init() {}
@@ -99,12 +108,18 @@ public struct ResolveScheduler: Sendable {
     case cacheMiss(ResolveJob)
     /// A profile lookup ended; `found` are the authors whose kind 0 it stored.
     case profilesFinished([PublicKey], found: Set<PublicKey>)
+    /// A by-id lookup ended; `found` are the notes the store holds. The others (not found or failed) wait
+    /// `retryAfterFailure`.
+    case notesFinished([EventID], found: Set<EventID>)
   }
 
   public enum Command: Hashable, Sendable {
     case start(ResolveJob)
     /// Look up these authors' kind 0 (one batch).
     case lookUpProfiles([PublicKey])
+    /// Look up these notes by id (one batch). `tapped`: the user tapped their cards' load buttons, which allows the
+    /// full plan in mobile data mode (R7).
+    case lookUpNotes([EventID], tapped: Bool)
   }
 
   public let config: Config
@@ -119,6 +134,8 @@ public struct ResolveScheduler: Sendable {
   public private(set) var running: Set<ResolveJob> = []
   /// Profile batches running, each with its authors.
   public private(set) var profileBatches: [[PublicKey]] = []
+  /// Note batches running, each with its notes.
+  public private(set) var noteBatches: [[EventID]] = []
   /// Failed jobs, by the time they may start again.
   public private(set) var failedUntil: [ResolveJob: Instant] = [:]
   /// Jobs the shell refused, until mobile data mode changes or the user taps them.
@@ -140,6 +157,15 @@ public struct ResolveScheduler: Sendable {
       setMobileData(on)
     case .tapped(let job):
       tap(job)
+    case .finished, .refused, .cacheMiss, .profilesFinished, .notesFinished:
+      end(input, now: now)
+    }
+    return startable(now: now)
+  }
+
+  /// A job, or a batch of profiles or notes, ended.
+  private mutating func end(_ input: Input, now: Instant) {
+    switch input {
     case .finished(let job, let succeeded):
       ended(job, succeeded: succeeded, now: now)
     case .refused(let job):
@@ -147,10 +173,19 @@ public struct ResolveScheduler: Sendable {
     case .cacheMiss(let job):
       cacheMissed(job, now: now)
     case .profilesFinished(let authors, let found):
-      if let index = profileBatches.firstIndex(of: authors) { profileBatches.remove(at: index) }
-      for author in authors { ended(.profile(author), succeeded: found.contains(author), now: now) }
+      profileBatches.removeFirst(authors)
+      batchEnded(authors.map(ResolveJob.profile), found: Set(found.map(ResolveJob.profile)), now: now)
+    case .notesFinished(let ids, let found):
+      noteBatches.removeFirst(ids)
+      batchEnded(ids.map(ResolveJob.note), found: Set(found.map(ResolveJob.note)), now: now)
+    case .window, .moving, .mobileData, .tapped:
+      return
     }
-    return startable(now: now)
+  }
+
+  /// Each job of a batch ended: succeeded when its lookup found it.
+  private mutating func batchEnded(_ jobs: [ResolveJob], found: Set<ResolveJob>, now: Instant) {
+    for job in jobs { ended(job, succeeded: found.contains(job), now: now) }
   }
 
   /// Judged against the state now, not when the job started: a refusal decided at the start would keep a picture out
@@ -196,32 +231,53 @@ public struct ResolveScheduler: Sendable {
     failedUntil = failedUntil.filter { $0.value > now }
     var commands: [Command] = []
     var authors: [PublicKey] = []
+    var notes: [EventID] = []
     for job in tapped + visible + ahead where canStart(job) {
-      if case .profile(let author) = job {
-        authors.append(author)
-        running.insert(job)
-        continue
+      switch job {
+      case .profile(let author): authors.append(author)
+      case .note(let id): notes.append(id)
+      default:
+        guard count(job.kind) < limit(job.kind) else { continue }
+        commands.append(.start(job))
       }
-      guard count(job.kind) < limit(job.kind) else { continue }
       running.insert(job)
-      commands.append(.start(job))
     }
     tapped.removeAll { running.contains($0) }
-    // Authors beyond the batches that fit wait for a batch to end.
-    var batchesLeft = limit(.profile) - profileBatches.count
-    var queued = authors[...]
-    while !queued.isEmpty {
-      let batch = Array(queued.prefix(config.profileBatch))
-      queued = queued.dropFirst(batch.count)
-      guard batchesLeft > 0 else {
-        for author in batch { running.remove(.profile(author)) }
-        continue
-      }
-      batchesLeft -= 1
+    for batch in batches(
+      authors, size: config.profileBatch, room: limit(.profile) - profileBatches.count, ResolveJob.profile)
+    {
       profileBatches.append(batch)
       commands.append(.lookUpProfiles(batch))
     }
+    // The notes a tap allowed go first, in batches of their own: in mobile data mode only they run the full plan.
+    let allowedNotes = notes.filter { mobileData && allowed.contains(.note($0)) }
+    let groups = [(allowedNotes, true), (notes.filter { !allowedNotes.contains($0) }, false)]
+    for (ids, full) in groups {
+      for batch in batches(ids, size: config.noteBatch, room: limit(.note) - noteBatches.count, ResolveJob.note) {
+        noteBatches.append(batch)
+        commands.append(.lookUpNotes(batch, tapped: full))
+      }
+    }
     return commands
+  }
+
+  /// The batches of `items` that fit in `room` more batches; the items beyond them are not running and wait for a
+  /// batch to end.
+  private mutating func batches<Item>(
+    _ items: [Item], size: Int, room: Int, _ job: (Item) -> ResolveJob
+  ) -> [[Item]] {
+    var batches: [[Item]] = []
+    var queued = items[...]
+    while !queued.isEmpty {
+      let batch = Array(queued.prefix(size))
+      queued = queued.dropFirst(batch.count)
+      guard batches.count < room else {
+        for item in batch { running.remove(job(item)) }
+        continue
+      }
+      batches.append(batch)
+    }
+    return batches
   }
 
   /// Whether a started picture job may download what the cache does not hold: not in mobile data mode before the user
@@ -236,7 +292,11 @@ public struct ResolveScheduler: Sendable {
   }
 
   private func count(_ kind: ResolveJob.Kind) -> Int {
-    kind == .profile ? profileBatches.count : running.lazy.filter { $0.kind == kind }.count
+    switch kind {
+    case .profile: profileBatches.count
+    case .note: noteBatches.count
+    default: running.lazy.filter { $0.kind == kind }.count
+    }
   }
 
   private func limit(_ kind: ResolveJob.Kind) -> Int { config.limits[kind] ?? 1 }
@@ -244,5 +304,12 @@ public struct ResolveScheduler: Sendable {
   private static func unique(_ jobs: [ResolveJob]) -> [ResolveJob] {
     var seen = Set<ResolveJob>()
     return jobs.filter { seen.insert($0).inserted }
+  }
+}
+
+extension Array where Element: Equatable {
+  /// Removes the first element equal to `element`, if any.
+  fileprivate mutating func removeFirst(_ element: Element) {
+    if let index = firstIndex(of: element) { remove(at: index) }
   }
 }

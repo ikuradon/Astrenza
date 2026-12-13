@@ -50,18 +50,18 @@ struct SyncShellNoteTests {
   /// Starts a lookup and settles the network until the call returned, then returns its result. No lookup running is no
   /// end: the call may not have started one yet.
   static func lookUp(
-    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
+    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), tapped: Bool = false, in bed: SyncTestBed
   ) async -> NoteLookupResult {
-    await returned(call(ids, hints: hints, in: bed), in: bed) ?? NoteLookupResult()
+    await returned(call(ids, hints: hints, tapped: tapped, in: bed), in: bed) ?? NoteLookupResult()
   }
 
   /// Calls `lookUpNotes` in a task of its own. The test reads the result through `returned`, never by awaiting the
   /// task: a call that never returns would hold the test past its time limit.
   static func call(
-    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), in bed: SyncTestBed
+    _ ids: [EventID] = [target.id], hints: [EventID: NoteHints] = hints(), tapped: Bool = false, in bed: SyncTestBed
   ) -> NoteLookupCall {
     let result = NoteLookupCall()
-    Task { await result.set(await bed.sync.lookUpNotes(ids, hints: hints)) }
+    Task { await result.set(await bed.sync.lookUpNotes(ids, hints: hints, tapped: tapped)) }
     return result
   }
 
@@ -248,6 +248,18 @@ struct SyncShellNoteTests {
     #expect(result == NoteLookupResult(notFound: [Self.target.id]))
     #expect(Self.idRequests(bed, on: Self.hint) == 0)
     #expect(await bed.sync.sessions[Self.hint] == nil)
+  }
+
+  /// R7: the tap on a card's load button in mobile data mode runs the full plan: the hint relay gets a session of its
+  /// own, and the note is found there.
+  @Test func aTappedLookupInMobileDataModeRunsTheFullPlan() async throws {
+    let bed = try await Self.world()
+    await bed.sync.setMobileData(true)
+    await bed.settle()
+    let result = await Self.lookUp(tapped: true, in: bed)
+    #expect(result == NoteLookupResult(found: [Self.target.id]))
+    #expect(Self.idRequests(bed, on: Self.hint) == 1)
+    #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
   }
 
   /// `stop()` wakes a call that waits for its lookup's end: the note fails. A call after the stop returns at once.
