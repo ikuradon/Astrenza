@@ -223,7 +223,9 @@ public enum StoreConformance {
     let allNotes = Filter(kinds: [1]).shape
     let otherAuthor = Filter(authors: [other.publicKey], kinds: [1]).shape
     let reactions = Filter(authors: [author.publicKey], kinds: [7]).shape
-    for shape in [authorNotes, allNotes, otherAuthor, reactions] {
+    // An event may carry several values of one tag, so a withdrawal under `t=a` concerns `t=b` too.
+    let otherTag = Filter(kinds: [1], tagValues: ["t": ["b"]]).shape
+    for shape in [authorNotes, allNotes, otherAuthor, reactions, otherTag] {
       try store.recordFilterShape(shape, relay: relayA, account: account)
       try store.recordCompleted(CoverageInterval(relay: relayA, shape: shape, since: 100, until: 400), account: account)
     }
@@ -231,13 +233,14 @@ public enum StoreConformance {
       CoverageInterval(relay: relayB, shape: authorNotes, since: 100, until: 400), account: account)
     try store.recordCompleted(
       CoverageInterval(relay: relayA, shape: authorNotes, since: 100, until: 400), account: otherAccount)
-    let withdrawn = Filter(authors: [author.publicKey], kinds: [1]).shape
+    let withdrawn = Filter(authors: [author.publicKey], kinds: [1], tagValues: ["t": ["a"]]).shape
     try store.withdrawCompleted(
       CoverageInterval(relay: relayA, shape: withdrawn, since: 200, until: 300), account: account)
     let cut: [ClosedRange<Int64>] = [100...199, 301...400]
     try check(
       store.completedIntervals(relay: relayA, shape: authorNotes, account: account) == cut, "the author's notes")
     try check(store.completedIntervals(relay: relayA, shape: allNotes, account: account) == cut, "every author's notes")
+    try check(store.completedIntervals(relay: relayA, shape: otherTag, account: account) == cut, "another tag value")
     try check(
       store.completedIntervals(relay: relayA, shape: otherAuthor, account: account) == [100...400], "another author")
     try check(store.completedIntervals(relay: relayA, shape: reactions, account: account) == [100...400], "other kinds")

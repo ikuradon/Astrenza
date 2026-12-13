@@ -90,7 +90,7 @@ struct CoverageWithdrawTests {
     let cut: [ClosedRange<Int64>] = [100...199, 301...400]
     #expect(coverage.ranges[Fix.relayA]?[notes] == cut, "an author's notes may carry the tag")
     #expect(coverage.ranges[Fix.relayA]?[hashtag] == cut)
-    #expect(coverage.ranges[Fix.relayA]?[otherTag] == [100...400], "another tag value holds other events")
+    #expect(coverage.ranges[Fix.relayA]?[otherTag] == cut, "an event tagged with both values matches both shapes")
     #expect(coverage.ranges[Fix.relayA]?[reactions] == [100...400], "other kinds")
   }
 

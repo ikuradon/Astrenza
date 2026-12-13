@@ -179,17 +179,14 @@ extension ClosedRange where Bound == Int64 {
 }
 
 extension FilterShape {
-  /// Whether one event can match both shapes: false only when a condition both have shares no value (authors, kinds,
-  /// or the values of one tag name, compared by bytes). A withdrawal of coverage under one shape cuts every recorded
-  /// shape that may hold the same events, since it does not say which events were missed.
+  /// Whether one event can match both shapes: false only when ids, authors or kinds, which an event has one of each,
+  /// are disjoint in both. Tags are not compared: an event can carry several values of one tag name (`p`, `e`, `t`), so
+  /// disjoint tag values may still match one event. A withdrawal of coverage under one shape cuts every recorded shape
+  /// that may hold the same events, since it does not say which events were missed.
   public func mayShareEvents(with other: FilterShape) -> Bool {
     if let ids, let otherIDs = other.ids, Set(ids).isDisjoint(with: otherIDs) { return false }
     if let authors, let otherAuthors = other.authors, Set(authors).isDisjoint(with: otherAuthors) { return false }
     if let kinds, let otherKinds = other.kinds, Set(kinds).isDisjoint(with: otherKinds) { return false }
-    for (name, values) in tagValues {
-      guard let otherValues = other.tagValues[name] else { continue }
-      if Set(values.map { Array($0.utf8) }).isDisjoint(with: Set(otherValues.map { Array($0.utf8) })) { return false }
-    }
     return true
   }
 }
