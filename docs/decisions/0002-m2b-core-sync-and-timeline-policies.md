@@ -885,7 +885,8 @@ the row reserved; a resolve changes content, never a height.
   its first `nostr:note` or `nevent`, see "Content parser") and a kind 6 repost's target each get a card with the note's
   id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted
   note" (a deletion by the note's author only, the same rule as a repost's target, now also for quote cards), its
-  content-warning cover, or, for a kind other than 1, an unsupported note with its kind; a repost's body shows kind 1 only.
+  content-warning cover, or, for a kind other than 1 that the store holds some other way, an unsupported note with its
+  kind; a repost's body shows kind 1 only.
   Every state is drawn inside the card's fixed box (the quote card's 112 pt and the repost card's box of "Home timeline
   on real data"): a state change is a content-only resolve, never a height. A note the store holds fills its cards
   from the store, also after it ended not found or failed (`HomeMaterializer.notesEnded`). A card's note brings only its
@@ -902,6 +903,9 @@ the row reserved; a resolve changes content, never a height.
     `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
     is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
     and the home plan and the own relays cover the common case.
+  - The filter is `{ids, kinds: [1]}`: a filter always names its kinds (see "Transport"), and a card draws the text of
+    a kind 1 only. So a quoted note of another kind ends not found, though a relay holds it under that kind; asking for
+    every kind would need a filter without kinds.
   - Caps: three relays per note per wave, two waves (the second only for the notes the first did not find, on their
     next candidates, after the first ended), 50 ids per filter (one request per relay per wave), at most six relays
     and three new sessions per wave, relays ranked by how many notes they serve, then by first appearance. A note

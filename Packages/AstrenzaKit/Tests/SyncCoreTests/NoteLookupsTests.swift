@@ -43,11 +43,11 @@ struct NoteLookupsTests {
     #expect(first.spec.mode == .fetch)
     #expect(first.ids == [ids[0], ids[1]])
     #expect(first.spec.filters.count == 2)
-    #expect(first.spec.filters[0] == Filter(ids: [ids[0], ids[1]], limit: 2))
+    #expect(first.spec.filters[0] == Filter(ids: [ids[0], ids[1]], kinds: [1], limit: 2))
     #expect(
       first.spec.filters[1] == Filter(authors: [Self.author.publicKey], kinds: [5], tagValues: ["e": [ids[1].hex]]))
     // A note whose author no reference names gets no deletion filter.
-    #expect(sent.last?.spec.filters == [Filter(ids: [ids[2]], limit: 1)])
+    #expect(sent.last?.spec.filters == [Filter(ids: [ids[2]], kinds: [1], limit: 1)])
   }
 
   /// Not found: every relay asked answered without the note. Any other end of any relay asked fails it.
@@ -74,19 +74,21 @@ struct NoteLookupsTests {
   @Test func theSecondWaveAsksTheMissingNotesOnTheNextRelays() {
     var lookups = NoteLookups()
     let ids = [Self.notes[0].id]
-    let hints = [ids[0]: NoteHints(explicit: Self.relays.map(\.string))]
+    // Three named relays (all a reference keeps), then three bootstrap relays.
+    let hints = [ids[0]: NoteHints(explicit: Self.relays[0..<3].map(\.string))]
+    let context = IdPlanner.Context(bootstrap: Array(Self.relays[3..<6]))
     let lookup = lookups.start(ids, hints: hints, mobileData: false)
-    let first = Self.requests(lookups.nextWave(lookup, found: [], context: IdPlanner.Context()))
+    let first = Self.requests(lookups.nextWave(lookup, found: [], context: context))
     #expect(first.map(\.relay) == Array(Self.relays[0..<3]))
     #expect(lookups.finished(first[0].spec.id, answered: true) == nil)
     #expect(lookups.waveRunning(lookup))
     #expect(lookups.finished(first[1].spec.id, answered: true) == nil)
     #expect(lookups.finished(first[2].spec.id, answered: true) == lookup)
-    let second = Self.requests(lookups.nextWave(lookup, found: [], context: IdPlanner.Context()))
+    let second = Self.requests(lookups.nextWave(lookup, found: [], context: context))
     #expect(second.map(\.relay) == Array(Self.relays[3..<6]))
     for request in second { _ = lookups.finished(request.spec.id, answered: true) }
     // Two waves at most, whatever is left.
-    let result = Self.result(lookups.nextWave(lookup, found: [], context: IdPlanner.Context()))
+    let result = Self.result(lookups.nextWave(lookup, found: [], context: context))
     #expect(result == NoteLookupResult(notFound: [ids[0]]))
   }
 

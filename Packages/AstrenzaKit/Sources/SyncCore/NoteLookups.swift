@@ -29,7 +29,7 @@ public struct NoteRequest: Hashable, Sendable {
 /// each lookup, its requests, and how each note ended. Pure; the sync shell submits the requests on query sessions,
 /// feeds back their ends, reads which notes the store holds after each wave, and runs the deadline.
 ///
-/// - A wave asks the notes still missing on the relays `IdPlanner` picks: one request per relay with a `{ids}` filter
+/// - A wave asks the notes still missing on the relays `IdPlanner` picks: one request per relay with an `{ids, kinds}` filter
 ///   and, for the notes whose author a reference names, a `{kinds: [5], authors, #e}` filter for their deletions. The
 ///   second wave asks only the notes the first did not find, on relays not asked yet, after the first ended. Mobile
 ///   data mode has one wave.
@@ -143,9 +143,13 @@ public struct NoteLookups: Hashable, Sendable {
     return .requests(sent)
   }
 
+  /// The kinds a lookup asks for: a filter always names its kinds (decision 0002, transport), and a card draws the text
+  /// of a kind 1 only. A note of another kind is not asked for; one the store holds some other way still fills its card.
+  public static let kinds = [1]
+
   /// The fetch of `ids`: the notes by id, and the deletions of those whose author a reference names, by that author.
   static func spec(_ id: RequestID, _ ids: [EventID], _ hints: [EventID: NoteHints]) -> RequestSpec {
-    var filters = [Filter(ids: ids, limit: ids.count)]
+    var filters = [Filter(ids: ids, kinds: kinds, limit: ids.count)]
     let named = ids.filter { hints[$0]?.author != nil }
     let authors = Array(Set(named.compactMap { hints[$0]?.author })).sorted()
     if !named.isEmpty {
