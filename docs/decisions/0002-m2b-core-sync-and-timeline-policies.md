@@ -930,9 +930,11 @@ the row reserved; a resolve changes content, never a height.
   - Own-relays mode: the account's read relays only. Mobile data mode (R7): open sessions only, two relays per note,
     one wave. A card left not found or failed in mobile data mode shows a load button in its reserved slot; the tap
     (`.tapped(.note(id))`) starts the lookup at once, within the wait, in a batch of its own that runs the full plan
-    (`lookUpNotes(tapped: true)`), and the note stays allowed the full plan when a later window asks again. A tap whose
-    note an automatic lookup in mobile data mode is still asking for waits for it, then asks again with the full plan
-    for what it did not find.
+    (`lookUpNotes(tapped: true)`), and the note stays allowed the full plan when a later window asks again. A tap while
+    a lookup in mobile data mode still asks for the note (the card's own retry, or another timeline's lookup the sync
+    shares) waits for it, then asks again with the full plan when it did not find the note: the scheduler keeps the tap
+    until the job ends, and the sync asks again after a shared lookup. Leaving mobile data mode ends the notes' waits,
+    so a card that had only the restricted lookup asks with the full plan at the next window.
   - Each wave ends at its deadline, 8 s: requests still running are cancelled, so a one-slot relay busy with its live
     stream ends the lookup failed instead of holding it (the stream keeps its slot).
   - Found: the store holds the note when the lookup ends. Not found: every relay asked, in every wave, answered (EOSE)
@@ -970,8 +972,9 @@ the row reserved; a resolve changes content, never a height.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
-  At most 2 profile batches, 2 note batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window replaces the wanted
-  jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again. A refused one (a
+  At most 2 profile batches, 2 note batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once. A new window
+  replaces the wanted jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again; a tap that came
+  while the job ran is kept, and when the job fails it starts again at once with what the tap allows. A refused one (a
   download too large for its use, bytes that are not a picture, a picture the cache does not hold in mobile data mode
   before a tap, below) would be refused again: it is not started again until mobile data mode changes or the user taps
   it. A job that succeeded is not asked for again while a row of the window still draws its result: the rows ask again when a row that

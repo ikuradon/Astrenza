@@ -246,6 +246,48 @@ struct ResolveSchedulerTests {
       ])
   }
 
+  /// A tap during the card's own retry in mobile data mode is kept: when that lookup, which asked only the open
+  /// sessions, ends without the note, the tap runs the full plan at once.
+  @Test func aTapDuringTheCardsRetryRunsTheFullPlanWhenTheRetryEnds() {
+    var scheduler = ResolveScheduler()
+    let id = notes(1)[0]
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: [.note(id)], ahead: [])
+    #expect(scheduler.handle(window, now: now) == [.lookUpNotes([id], tapped: false)])
+    _ = scheduler.handle(.notesFinished([id], found: []), now: now)
+    let later = now + .minutes(5)
+    #expect(scheduler.handle(window, now: later) == [.lookUpNotes([id], tapped: false)])
+    #expect(scheduler.handle(.tapped(.note(id)), now: later).isEmpty)
+    #expect(scheduler.handle(.notesFinished([id], found: []), now: later) == [.lookUpNotes([id], tapped: true)])
+    _ = scheduler.handle(.notesFinished([id], found: []), now: later)
+    #expect(scheduler.handle(window, now: later).isEmpty, "a failed tapped lookup waits like any other")
+  }
+
+  /// A tap during a lookup that then finds the note is spent: nothing starts again.
+  @Test func aTapDuringALookupThatFindsTheNoteStartsNothing() {
+    var scheduler = ResolveScheduler()
+    let id = notes(1)[0]
+    _ = scheduler.handle(.mobileData(true), now: now)
+    _ = scheduler.handle(.window(visible: [.note(id)], ahead: []), now: now)
+    #expect(scheduler.handle(.tapped(.note(id)), now: now).isEmpty)
+    #expect(scheduler.handle(.notesFinished([id], found: [id]), now: now).isEmpty)
+    #expect(scheduler.handle(.window(visible: [], ahead: []), now: now).isEmpty)
+  }
+
+  /// Leaving mobile data mode ends a note's wait: its lookup asked only the open sessions, so the card asks with the
+  /// full plan at the next window. Other jobs keep theirs.
+  @Test func leavingMobileDataModeEndsTheNotesWaits() {
+    var scheduler = ResolveScheduler()
+    let id = notes(1)[0]
+    _ = scheduler.handle(.mobileData(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: [.note(id), image(1)], ahead: [])
+    #expect(scheduler.handle(window, now: now).contains(.lookUpNotes([id], tapped: false)))
+    _ = scheduler.handle(.notesFinished([id], found: []), now: now)
+    _ = scheduler.handle(.finished(image(1), succeeded: false), now: now)
+    #expect(scheduler.handle(.mobileData(false), now: now).isEmpty)
+    #expect(scheduler.handle(window, now: now) == [.lookUpNotes([id], tapped: false)])
+  }
+
   @Test func aJobWantedTwiceStartsOnce() {
     var scheduler = ResolveScheduler()
     let commands = scheduler.handle(.window(visible: [image(1), image(1)], ahead: [image(1)]), now: now)

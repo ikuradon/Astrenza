@@ -189,17 +189,20 @@ public struct ResolveScheduler: Sendable {
   }
 
   /// Judged against the state now, not when the job started: a refusal decided at the start would keep a picture out
-  /// in a mode where it may download, or lose the tap that came in while the cache was read (a tap on a running job
-  /// leaves `tapped` at once, so the miss queues it again).
+  /// in a mode where it may download, or lose the tap that came in while the cache was read (that tap stays in
+  /// `tapped`, and the job starts again).
   private mutating func cacheMissed(_ job: ResolveJob, now: Instant) {
     guard mayDownload(job) else { return refuse(job, now: now) }
     running.remove(job)
     if allowed.contains(job), !tapped.contains(job) { tapped.append(job) }
   }
 
-  /// A change of mode lets every refused job start again: what was refused may be answered otherwise now.
+  /// A change of mode lets every refused job start again: what was refused may be answered otherwise now. Leaving
+  /// mobile data mode also ends the notes' waits: a lookup in that mode asked only the open sessions, so a card left not
+  /// found or failed asks with the full plan at the next window.
   private mutating func setMobileData(_ on: Bool) {
     if on != mobileData { refused.removeAll() }
+    if mobileData, !on { failedUntil = failedUntil.filter { $0.key.kind != .note } }
     mobileData = on
   }
 
@@ -217,12 +220,15 @@ public struct ResolveScheduler: Sendable {
   }
 
   /// A job that ended leaves the window it was wanted in: the shell's next window says whether it is still wanted
-  /// (its result may have been evicted from memory since).
+  /// (its result may have been evicted from memory since). A tap that came while it ran stays: when the job failed, it
+  /// starts again at once, with what the tap allows (a card's automatic retry in mobile data mode asked only the open
+  /// sessions; the tap runs the full plan).
   private mutating func ended(_ job: ResolveJob, succeeded: Bool, now: Instant) {
     running.remove(job)
     visible.removeAll { $0 == job }
     ahead.removeAll { $0 == job }
-    failedUntil[job] = succeeded ? nil : now + config.retryAfterFailure
+    if succeeded { tapped.removeAll { $0 == job } }
+    failedUntil[job] = succeeded || tapped.contains(job) ? nil : now + config.retryAfterFailure
   }
 
   /// The jobs to start now, in priority order, within the limits.
@@ -232,6 +238,7 @@ public struct ResolveScheduler: Sendable {
     var commands: [Command] = []
     var authors: [PublicKey] = []
     var notes: [EventID] = []
+    var started: Set<ResolveJob> = []
     for job in tapped + visible + ahead where canStart(job) {
       switch job {
       case .profile(let author): authors.append(author)
@@ -241,8 +248,8 @@ public struct ResolveScheduler: Sendable {
         commands.append(.start(job))
       }
       running.insert(job)
+      started.insert(job)
     }
-    tapped.removeAll { running.contains($0) }
     for batch in batches(
       authors, size: config.profileBatch, room: limit(.profile) - profileBatches.count, ResolveJob.profile)
     {
@@ -258,6 +265,8 @@ public struct ResolveScheduler: Sendable {
         commands.append(.lookUpNotes(batch, tapped: full))
       }
     }
+    // Only what this pass started leaves `tapped`: a tap on a job already running waits for its end.
+    tapped.removeAll { started.contains($0) && running.contains($0) }
     return commands
   }
 
