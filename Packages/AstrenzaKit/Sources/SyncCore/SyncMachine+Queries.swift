@@ -315,11 +315,18 @@ extension SyncMachine {
     startRetentionIfIdle(&output)
   }
 
-  /// Query ranges held for retention start once it finished.
+  /// Query ranges held for retention start once it finished. Each query they belong to is `starting` meanwhile: a
+  /// range that ends at once (an AUTH question opened while it was held) must not end its query while the query's
+  /// other plans are still to start, which would leave them paging for a query that no longer exists.
   mutating func startHeldQueryRanges(_ output: inout [SyncCommand]) {
     let waiting = queries.held
     queries.held = []
-    for plan in waiting { startQueryRange(plan, &output) }
-    for query in Set(waiting.map(\.query)).sorted() { finishQueryIfDone(query, &output) }
+    let affected = Set(waiting.map(\.query)).sorted()
+    for query in affected { queries.queries[query]?.starting = true }
+    for plan in waiting where queries.queries[plan.query] != nil { startQueryRange(plan, &output) }
+    for query in affected {
+      queries.queries[query]?.starting = false
+      finishQueryIfDone(query, &output)
+    }
   }
 }

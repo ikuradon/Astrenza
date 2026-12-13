@@ -290,6 +290,29 @@ struct QueryPagersTests {
     #expect(driver.submitted(.fetch).count > fetches, "the held query did not page after retention")
   }
 
+  /// A query held for retention on two relays, the first of which opens an AUTH question meanwhile: when retention
+  /// finished the first range stalls at once, and the query must not end while the second is still to start. The
+  /// second range is the query's, and cancelling the query cancels it.
+  @Test func aHeldQueryDoesNotEndBeforeAllItsRangesStarted() throws {
+    var driver = Query.driver(notes: 30)
+    driver.relayEvents[Fix.relayB] = driver.relayEvents[Fix.relayA]
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    driver.autoAnswer = false
+    driver.send(.requestRetention)
+    #expect(driver.commands.contains(.runRetention))
+    Query.start(&driver, 1, Query.spec(), lists: Query.lists([Fix.relayA, Fix.relayB]))
+    #expect(driver.machine.queries.held.map(\.relay) == [Fix.relayA, Fix.relayB])
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open, authQuestionOpen: true)))
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(Query.ended(driver) == nil, "the query ended while a range was still to start")
+    let range = try #require(driver.machine.queries.ranges.values.first)
+    #expect(range.relay == Fix.relayB && range.query == QueryID(1))
+    let request = try #require(range.outstanding.keys.first)
+    driver.send(.query(.cancel(QueryID(1))))
+    #expect(driver.cancelled.contains(request), "the query's last range could not be cancelled")
+    #expect(driver.machine.queries.ranges.isEmpty)
+  }
+
   /// The session of a relay whose query range retention waited for is replaced: the range is held, retention runs,
   /// and the range pages again after it.
   @Test func aReplacedSessionUnderAQueryLetsRetentionRun() throws {
