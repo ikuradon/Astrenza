@@ -108,6 +108,31 @@ struct SyncShellQueryQueueTests {
     #expect(await bed.sync.machine?.statuses[Fix.relayA] == nil, "the closed session's status came back")
     other.cancel()
   }
+
+  /// `stop()` came during the stream's last await, so its join is queued after the stop: a `drain()` returns. The
+  /// drain runs in a task of its own: a drain that never returns cannot be cancelled, so awaiting it would hang the run.
+  @Test func aJoinQueuedAfterAStopLeavesNoDrainWaiting() async throws {
+    let bed = try await World.discovered()
+    await bed.sync.stop()
+    await bed.sync.queueJoin(1, World.spec())
+    let drained = Flag()
+    Task { [sync = bed.sync] in
+      await sync.drain()
+      await drained.set()
+    }
+    guard await spin(until: { await drained.value }, "drain() waited for a join queued after the stop") else { return }
+    #expect(await bed.sync.inbox.isEmpty)
+    #expect(World.queryRequests(bed).isEmpty, "a stopped shell fetched")
+  }
+
+  /// The join of a stream that terminated starts no fetch, even when it is handled before the stream's `.left`.
+  @Test func aJoinOfAStreamNoLongerAliveStartsNoFetch() async throws {
+    let bed = try await World.discovered()
+    await bed.sync.joinQuery(7, World.spec())
+    await bed.settle()
+    #expect(await bed.sync.queryStreams.running.isEmpty)
+    #expect(World.queryRequests(bed).isEmpty, "a fetch started for a stream that is gone")
+  }
 }
 
 /// What a task's `query()` returned, once it did.
@@ -115,4 +140,10 @@ private actor Returned {
   var reader: QueryReader?
 
   func set(_ reader: QueryReader) { self.reader = reader }
+}
+
+private actor Flag {
+  var value = false
+
+  func set() { value = true }
 }

@@ -100,11 +100,16 @@ extension Sync {
     // A store that cannot be read gives an empty local result; the fetch and the stored batches still come.
     continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? []))
     await writer.releaseQueryFeed(number)
-    // Queued in this turn, ahead of the stream's `.left`, but handled by a pump of its own: a caller that started the
-    // pump would get the stream only once the whole queue was handled.
+    queueJoin(number, spec)
+    return stream
+  }
+
+  /// Queued in this turn, ahead of the stream's `.left`, but handled by a pump of its own: a caller that started the
+  /// pump would get the stream only once the whole queue was handled. A `stop()` during the stream's last await comes
+  /// before this: the pump then handles nothing and only wakes the `drain()` callers.
+  func queueJoin(_ number: Int, _ spec: QuerySpec) {
     inbox.append(.query(.joined(number, spec)))
     track { [weak self] in await self?.pump() }
-    return stream
   }
 
   /// What the store reads and announces for a spec: its filter over its window. A search has none.
