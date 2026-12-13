@@ -4,7 +4,8 @@ import RelayCore
 
 /// One absence of this machine (decision 0002, "Backfill after an absence"): the seconds between the previous return
 /// (none at a start) and this one, within `SyncConfig.backfillReach` of this return. The backfill stores at most
-/// `SyncConfig.backfillPosts` events of its seconds, whichever return loads them.
+/// `SyncConfig.backfillPosts` events of its seconds, whichever return loads them; a later return loads only its part
+/// inside that return's reach.
 public struct Absence: Hashable, Sendable {
   /// The return that ended it (Unix seconds).
   public let returned: Int64
@@ -45,7 +46,8 @@ extension SyncMachine {
   public var isBackfilling: Bool { backfill?.fill.map(isFilling) ?? false }
 
   /// A start or the app coming to the foreground: a new return, whose backfill replaces the last one. Its absence gets
-  /// its own bound; the earlier absences keep what is left of theirs.
+  /// its own bound; the earlier absences keep what is left of theirs, and one that ended a day or more before this
+  /// return is dropped (a return loads nothing older than its reach).
   mutating func armBackfill() {
     // A failed coverage write keeps its range out of the backfill of one return only.
     unconfirmedPaged = []
@@ -56,6 +58,7 @@ extension SyncMachine {
     }
     let floor = max(reachStart, unixNow - config.backfillReach, lastReturn ?? .min)
     lastReturn = unixNow
+    absences.removeAll { $0.returned <= unixNow - config.backfillReach }
     if floor < unixNow { absences.insert(Absence(returned: unixNow, floor: floor), at: 0) }
     backfill = absences.isEmpty ? nil : Backfill(returned: unixNow)
   }
@@ -98,7 +101,7 @@ extension SyncMachine {
 
   /// The backfill pages: it gives way to a gap the user loads, a pull, a metered path or mobile data mode (and loads
   /// the range again later), and stops the range for good when its absence reaches its bound. True after that stop: the
-  /// next absence may load at once.
+  /// next absence loads from this input, or from the next one when this one is events or a message heard.
   private mutating func whileBackfilling(after input: SyncInput, _ output: inout [SyncCommand]) -> Bool {
     switch input {
     case .fillGap, .resume: stopBackfill(again: true, &output)
@@ -164,13 +167,17 @@ extension SyncMachine {
     }
   }
 
-  /// The newest part of a gap row inside one absence below its bound that was not tried and whose row is not on screen,
-  /// and whether a row on screen was passed over.
+  /// The newest part of a gap row inside one absence below its bound and inside this return's reach that was not tried
+  /// and whose row is not on screen, and whether a row on screen was passed over.
   private func nextBackfillRange(_ backfill: Backfill) -> (ClosedRange<Int64>?, onScreen: Bool) {
     var onScreen = false
+    let reach = backfill.returned - config.backfillReach
     for row in homeGaps(unixNow: unixNow, over: askedCoverage).rows.reversed() {
-      for absence in absences where absence.stored < config.backfillPosts && row.overlaps(absence.span) {
-        let range = max(row.lowerBound, absence.floor)...min(row.upperBound, absence.returned - 1)
+      for absence in absences where absence.stored < config.backfillPosts {
+        // An absence carried over from an earlier return loads only its part inside this return's reach.
+        let floor = max(absence.floor, reach)
+        guard floor < absence.returned, row.overlaps(floor...(absence.returned - 1)) else { continue }
+        let range = max(row.lowerBound, floor)...min(row.upperBound, absence.returned - 1)
         guard !backfill.tried.contains(where: { $0.overlaps(range) }) else { continue }
         guard !gapsOnScreen.contains(where: { $0.overlaps(row) }) else {
           onScreen = true
@@ -197,6 +204,8 @@ extension SyncMachine {
     guard let backfill, let fill = backfill.fill else { return }
     if again, let running = backfill.running { self.backfill?.tried.removeAll { $0 == running } }
     self.backfill?.running = nil
+    // A replan's mark belongs to the range stopped here, not to the next one.
+    self.backfill?.again = false
     // A range or held plan that also pages a gap the user loads keeps paging for it.
     for index in held.indices where held[index].fills.count > 1 { held[index].fills.removeAll { $0 == fill } }
     dropHeld(.backfillStopped, &output) { $0.fills == [fill] }

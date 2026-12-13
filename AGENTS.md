@@ -274,7 +274,8 @@ The testing rule, verbatim:
   still paging or cut short, an interruption or an unstored event, for the same reason as a resume page.
 - **The automatic backfill runs only on a free path and never on a gap row on screen.** After a return it loads the
   gap rows of the 24 hours before it, up to 1,000 posts per absence (the time since the previous return; an older
-  absence keeps what is left of its own bound), with normal pages; never on an expensive or constrained path
+  absence keeps what is left of its own bound, and loads only inside the 24 hours before this return; older parts stay
+  gap rows for a tap), with normal pages; never on an expensive or constrained path
   or in mobile data mode, and it gives way to a tapped gap and a pull. The list tells the sync which gap rows are on
   screen (`gapsOnScreenChanged`); what the backfill brings is late inserts, never a user's load, so R11 and the hold
   apply to it (0002, "Backfill after an absence").
