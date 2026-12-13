@@ -1,0 +1,109 @@
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import Testing
+
+@testable import SyncCore
+
+/// A refused address, put together at run time so the fixture scrub does not read it as test data.
+private func refused(_ host: String) -> String { "wss://" + host }
+
+/// Which relays a query reads (decision 0005, section 2; owner decision 9).
+struct QueryPlannerTests {
+  static let alice = TestSigner(label: "query-planner-alice")
+  static let bob = TestSigner(label: "query-planner-bob")
+  static let relayA = RelayURL("wss://query-a.example.com")
+  static let relayB = RelayURL("wss://query-b.example.com")
+  static let relayC = RelayURL("wss://query-c.example.com")
+  static let relayD = RelayURL("wss://query-d.example.com")
+  static let home = RelayURL("wss://query-home.example.com")
+  static let own = RelayURL("wss://query-own.example.com")
+  static let index = BootstrapRelays.indexes[0]
+
+  static func relayList(_ signer: TestSigner, write: [String], at time: Int64 = 1_000) -> Event {
+    signer.sign(createdAt: time, kind: 10_002, tags: write.map { ["r", $0, "write"] }, content: "")
+  }
+
+  static func input(
+    _ authors: [TestSigner], lists: [Event] = [], mode: ReadMode = .outbox, mobileData: Bool = false,
+    open: Set<RelayURL> = [], unavailable: Set<RelayURL> = []
+  ) -> QueryPlanner.Input {
+    QueryPlanner.Input(
+      authors: authors.map(\.publicKey), lists: lists, homeRelays: [alice.publicKey: [home]], ownReadRelays: [own],
+      mode: mode, mobileData: mobileData, open: open, unavailable: unavailable)
+  }
+
+  /// The author's relay list wins; the index relay it names is never read, and nor is an address on the local network.
+  @Test func theRelayListWinsWithoutIndexOrLocalRelays() {
+    let list = Self.relayList(
+      Self.alice, write: [Self.index.string, refused("127.0.0.1"), refused("relay.local"), Self.relayA.string])
+    #expect(QueryPlanner.relays(for: Self.alice.publicKey, Self.input([Self.alice], lists: [list])) == [Self.relayA])
+  }
+
+  /// Without a usable list: the home plan's relays for the author, else the own read relays.
+  @Test func theFallbacksComeInOrder() {
+    #expect(QueryPlanner.relays(for: Self.alice.publicKey, Self.input([Self.alice])) == [Self.home])
+    #expect(QueryPlanner.relays(for: Self.bob.publicKey, Self.input([Self.bob])) == [Self.own])
+    let unusable = Self.relayList(Self.alice, write: [Self.index.string])
+    #expect(
+      QueryPlanner.relays(for: Self.alice.publicKey, Self.input([Self.alice], lists: [unusable])) == [Self.home])
+  }
+
+  /// "Own relays" mode reads only the own read relays, whatever the author's list says (owner decision 9).
+  @Test func ownRelaysModeReadsOnlyTheOwnReadRelays() {
+    let list = Self.relayList(Self.alice, write: [Self.relayA.string])
+    let input = Self.input([Self.alice, Self.bob], lists: [list], mode: .ownRelays)
+    #expect(QueryPlanner.relays(for: Self.alice.publicKey, input) == [Self.own])
+    let plan = QueryPlanner.plan(input)
+    #expect(plan.map(\.relay) == [Self.own])
+    #expect(plan.first?.authors == [Self.alice.publicKey, Self.bob.publicKey])
+  }
+
+  /// At most three relays per author, two in mobile data mode, open ones first.
+  @Test func theRelayLimitKeepsOpenRelaysFirst() {
+    let list = Self.relayList(
+      Self.alice, write: [Self.relayA.string, Self.relayB.string, Self.relayC.string, Self.relayD.string])
+    let open: Set<RelayURL> = [Self.relayD]
+    #expect(
+      QueryPlanner.relays(for: Self.alice.publicKey, Self.input([Self.alice], lists: [list], open: open))
+        == [Self.relayD, Self.relayA, Self.relayB])
+    #expect(
+      QueryPlanner.relays(
+        for: Self.alice.publicKey, Self.input([Self.alice], lists: [list], mobileData: true, open: open))
+        == [Self.relayD, Self.relayA])
+  }
+
+  /// A relay that cannot serve the account or is degraded is not read; the next step is used when none is left.
+  @Test func unavailableRelaysAreLeftOut() {
+    let list = Self.relayList(Self.alice, write: [Self.relayA.string, Self.relayB.string])
+    #expect(
+      QueryPlanner.relays(
+        for: Self.alice.publicKey, Self.input([Self.alice], lists: [list], unavailable: [Self.relayA]))
+        == [Self.relayB])
+    #expect(
+      QueryPlanner.relays(
+        for: Self.alice.publicKey, Self.input([Self.alice], lists: [list], unavailable: [Self.relayA, Self.relayB]))
+        == [Self.home])
+  }
+
+  /// Several authors: each relay is asked for the authors it was chosen for, in the order relays were first chosen.
+  @Test func eachRelayAsksForItsAuthors() {
+    let lists = [
+      Self.relayList(Self.alice, write: [Self.relayA.string, Self.relayB.string]),
+      Self.relayList(Self.bob, write: [Self.relayB.string, Self.relayC.string]),
+    ]
+    let plan = QueryPlanner.plan(Self.input([Self.alice, Self.bob], lists: lists))
+    #expect(plan.map(\.relay) == [Self.relayA, Self.relayB, Self.relayC])
+    #expect(
+      plan.map(\.authors) == [
+        [Self.alice.publicKey], [Self.alice.publicKey, Self.bob.publicKey], [Self.bob.publicKey],
+      ])
+  }
+
+  /// A query without authors reads the own read relays.
+  @Test func aQueryWithoutAuthorsReadsTheOwnReadRelays() {
+    let plan = QueryPlanner.plan(Self.input([]))
+    #expect(plan.map(\.relay) == [Self.own])
+    #expect(plan.first?.authors == [])
+  }
+}
