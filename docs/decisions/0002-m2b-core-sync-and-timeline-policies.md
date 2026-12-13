@@ -893,7 +893,9 @@ the row reserved; a resolve changes content, never a height.
   names), the note's author name on one line and its text on four, "Deleted note", the content-warning cover,
   "Unsupported note (kind N)", "Note not found", "Couldn't load note". A trailing slot of a fixed width is reserved in
   every state for mobile data mode's load button (below), so the text keeps its width, and so its line breaks, in
-  every state. A note the store holds fills its cards from the store, also after it ended not found or failed
+  every state. What the card draws is `HomeNoteCardContent`, read from the card's state only, for a repost too (its
+  body carries the note only for a kind 1); `HomeNoteCardTests` checks every state's line and button for both, and the
+  drawn card's slot. A note the store holds fills its cards from the store, also after it ended not found or failed
   (`HomeMaterializer.notesEnded`). A card's note brings only its author's profile job (the card's name line); the card
   draws no avatar, emoji pictures or media.
   - The store reads give each batch its cards' notes as context (`HomeStoreReads.context`): the notes by id, any kind

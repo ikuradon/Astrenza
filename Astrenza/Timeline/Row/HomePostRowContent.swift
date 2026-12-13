@@ -154,7 +154,8 @@ private struct HomePostBody: View {
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .frame(height: headerHeight)
-        HomeNoteCard(card: post.card, namedAuthor: targetAuthor, placeholder: "Reposted note")
+        HomeNoteCard(
+          content: .repost(post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData))
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)
@@ -192,7 +193,7 @@ private struct HomePostBody: View {
       HomeLinkCard(url: link, resolved: post.resolved)
     }
     if post.quote != nil {
-      HomeNoteCard(card: post.card, namedAuthor: nil, placeholder: "Quoted note")
+      HomeNoteCard(content: .quote(post, mobileData: ResolverDisplay.shared.mobileData))
     }
   }
 }
@@ -276,17 +277,13 @@ private struct HomeLinkCard: View {
   }
 }
 
-/// The fixed-height card of a quoted or reposted note (decision 0002, "Resolvers"): its author and its text clamped to
-/// the card, its deletion, its content warning's cover, an unsupported kind, or why it shows none (loading, not found,
-/// couldn't load). Every state draws in an overlay of the same frame, clipped to it, so a change of state never changes
-/// the row's height. A trailing slot of a fixed width is reserved in every state: in mobile data mode a card left not
-/// found or failed shows its load button there (R7: the lookup asked only the open sessions), and the text keeps the
-/// same width, and so the same line breaks, in every state.
-private struct HomeNoteCard: View {
-  let card: HomeCardNote?
-  /// The note's author as a reference names it (a repost's `p` tag), shown until the note is stored.
-  let namedAuthor: PublicKey?
-  let placeholder: String
+/// The fixed-height card of a quoted or reposted note (decision 0002, "Resolvers"): it draws `HomeNoteCardContent`.
+/// Every state draws in an overlay of the same frame, clipped to it, so a change of state never changes the row's
+/// height. A trailing slot of a fixed width is reserved in every state: in mobile data mode a card left not found or
+/// failed shows its load button there (R7: the lookup asked only the open sessions), and the text keeps the same width,
+/// and so the same line breaks, in every state.
+struct HomeNoteCard: View {
+  let content: HomeNoteCardContent
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.quoteCardHeight
   @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
   @Environment(\.timelineRowActions) private var actions
@@ -298,18 +295,21 @@ private struct HomeNoteCard: View {
       .overlay(alignment: .topLeading) {
         HStack(alignment: .top, spacing: 0) {
           VStack(alignment: .leading, spacing: 4) {
-            if let title { Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1) }
-            if let text {
+            if let title = content.title {
+              Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1)
+            }
+            if let text = content.text {
               Text(verbatim: text).font(.footnote).lineLimit(4)
             } else {
-              Label(status.text, systemImage: status.symbol).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+              Label(content.status.text, systemImage: content.status.symbol)
+                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           ZStack(alignment: .top) {
-            if ResolverDisplay.shared.mobileData, let card, card.state == .notFound || card.state == .failed {
+            if let id = content.load {
               Button {
-                actions.perform(.load(.note(card.id)))
+                actions.perform(.load(.note(id)))
               } label: {
                 Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
               }
@@ -322,32 +322,5 @@ private struct HomeNoteCard: View {
         .padding(10)
       }
       .clipped()
-  }
-
-  private var note: HomeRepostedNote? { card?.note }
-
-  private var title: String? {
-    guard let note else { return namedAuthor.map(HomeKeyLabel.short) }
-    return note.profile?.name ?? HomeKeyLabel.short(note.author)
-  }
-
-  /// The note's text, when the card draws it: a kind 1 its author did not delete, without a content warning.
-  private var text: String? {
-    guard let note, note.isSupported, !note.isDeleted, note.contentWarning == nil else { return nil }
-    return note.text
-  }
-
-  /// What the card shows instead of the text.
-  private var status: (text: String, symbol: String) {
-    switch card?.state {
-    case .note(let note):
-      if note.isDeleted { return ("Deleted note", "trash") }
-      if !note.isSupported { return ("Unsupported note (kind \(note.kind))", "doc") }
-      let warning = note.contentWarning ?? ""
-      return (warning.isEmpty ? "Content warning" : "Content warning: \(warning)", "eye.slash")
-    case .notFound: return ("Note not found", "questionmark.circle")
-    case .failed: return ("Couldn't load note", "exclamationmark.triangle")
-    case .loading, nil: return (placeholder, "quote.opening")
-    }
   }
 }

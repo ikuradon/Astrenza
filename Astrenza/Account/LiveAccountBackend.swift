@@ -37,12 +37,19 @@ final class LiveAccountBackend: AccountBackend {
   /// shares.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? {
     ResolverDisplay.shared.images = .app
-    let environment = Resolvers.Environment(
+    return Resolvers(environment: Self.resolverEnvironment(for: sync, nip05: resolver))
+  }
+
+  /// What the resolvers of a home timeline on `sync` run their jobs with; a card's tap reaches the sync's lookup as
+  /// `tapped` (R7: the full plan in mobile data mode).
+  static func resolverEnvironment(
+    for sync: any AccountSync, nip05: any NIP05Resolving
+  ) -> Resolvers.Environment {
+    Resolvers.Environment(
       lookUpProfiles: { [sync] authors in await sync.lookUpProfiles(authors) },
       lookUpNotes: { [sync] ids, hints, tapped in await sync.lookUpNotes(ids, hints: hints, tapped: tapped) },
-      nip05: resolver, images: .app, previews: Self.previews, memory: .app,
+      nip05: nip05, images: .app, previews: previews, memory: .app,
       now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
-    return Resolvers(environment: environment)
   }
 
   /// The app's link page loader: its own session with the short timeout (`LinkPreviewLoader`).

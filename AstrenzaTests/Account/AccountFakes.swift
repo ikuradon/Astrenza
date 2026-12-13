@@ -84,6 +84,12 @@ actor FakeSync: AccountSync {
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func homeAuthors() -> [PublicKey]? { authors }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+  /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
+  private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
+  func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
+    noteLookups.append((ids, tapped))
+    return NoteLookupResult(failed: Set(ids))
+  }
 
   /// How a query of the fake ends: the events stored (to the stored-events subscribers) before its end, the coverage
   /// `queryCoverage` answers from then on (`nil`: unchanged), and the end.
