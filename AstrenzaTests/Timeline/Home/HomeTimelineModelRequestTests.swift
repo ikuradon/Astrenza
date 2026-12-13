@@ -76,6 +76,21 @@ struct HomeTimelineModelRequestTests {
     return (task, source)
   }
 
+  /// The gap rows on screen the source reports reach the sync, every report in the order it was made, though the
+  /// sync is an actor each report awaits on its own.
+  @Test func theGapRowsOnScreenReachTheSyncInOrder() async throws {
+    backend.timelineStore = RecordingStore([note(alice, 1_000), note(bob, 100)])
+    let (session, sync) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    let reports: [[ClosedRange<Int64>]] = [[200...900], [], [200...900], [300...400, 600...700], []]
+    for ranges in reports { source.gapsOnScreenChanged?(ranges) }
+    await eventually { await sync.gapsOnScreen.count == reports.count }
+    #expect(await sync.gapsOnScreen == reports)
+  }
+
   /// A pull that ends while a gap load runs reads its own mark; the load still waits for its own, after the batch
   /// it stored, so the posts it brought reach the source before it ends.
   @Test func aRefreshMarkDoesNotEndAGapLoadsWait() async throws {

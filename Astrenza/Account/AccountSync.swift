@@ -40,6 +40,8 @@ protocol AccountSync: AnyObject, Sendable {
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
   func setMobileData(_ on: Bool) async
+  /// The ranges of the home timeline's gap rows on screen now: the automatic backfill leaves them to the user.
+  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async
   func states() async -> AsyncStream<SyncState>
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
   func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never>
@@ -50,6 +52,9 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// No page of this sync runs on after its display result.
   func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? { nil }
+
+  /// A sync without an automatic backfill has nothing to leave alone.
+  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
 }
 
 /// Where the accounts live: the current account, one store per account (its settings with it), the NIP-05 lookups,

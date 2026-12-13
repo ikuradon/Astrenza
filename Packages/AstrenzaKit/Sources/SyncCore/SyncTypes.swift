@@ -43,6 +43,12 @@ public struct SyncConfig: Hashable, Sendable {
   /// Replans for degraded relays (and ended cooldowns) wait this long, so relays that fail together are replanned in
   /// one batch.
   public var replanTick = Interval.seconds(1)
+  /// How far before a return (a start, or the app coming to the foreground) its automatic backfill reaches (decision
+  /// 0002, "Backfill after an absence": a day).
+  public var backfillReach: Int64 = 24 * 3600
+  /// Events the automatic backfill stores at most for one absence, counted by their time (decision 0002, "Backfill
+  /// after an absence": 1,000); 0 turns it off.
+  public var backfillPosts = 1000
   public var mobileData = false
   public var mode = ReadMode.outbox
 
@@ -135,6 +141,12 @@ public enum SyncInput: Hashable, Sendable {
   /// planned again, and become gaps again until it completes (decision 0002).
   case routeUsable(RelayURL)
   case networkPath(available: Bool)
+  /// The network path is metered: expensive (a cellular network, a personal hotspot) or constrained (Low Data Mode).
+  /// The automatic backfill runs only on a path known not to be (decision 0002, "Backfill after an absence"); a machine
+  /// assumes a metered path until told otherwise.
+  case meteredPath(Bool)
+  /// The ranges of the gap rows the home timeline shows on screen now: the automatic backfill leaves them to the user.
+  case gapsOnScreen([ClosedRange<Int64>])
   case background
   case foreground
   /// The app resumed (S2): every route fetches its newest page.
@@ -230,6 +242,9 @@ public enum RangeStop: Hashable, Sendable {
   case replanned
   /// The range ran out of time: what it fetched is recorded, the rest is a gap.
   case timeLimit
+  /// An automatic backfill gave way (to a gap the user loads, a pull, a metered path or mobile data mode) or reached
+  /// its bound: what its pages fetched is recorded, the rest stays a gap.
+  case backfillStopped
 }
 
 /// What a relay's resume page showed (S2).

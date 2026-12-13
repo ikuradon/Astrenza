@@ -54,6 +54,11 @@ actor FakeSync: AccountSync {
     return marks
   }
 
+  /// The gap rows on screen the app reported, in order.
+  private(set) var gapsOnScreen: [[ClosedRange<Int64>]] = []
+
+  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) { gapsOnScreen.append(ranges) }
+
   /// As the sync's: the fill ends at once, with the gaps it holds, after marking the end of what it stored.
   func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
     calls.append("fillGap")

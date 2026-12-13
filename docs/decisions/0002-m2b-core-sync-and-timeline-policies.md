@@ -627,6 +627,79 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     than the stored posts just above its gap, so most of them land above the screen, compensated; loads landing on
     screen are covered by the workload.
 
+### Backfill after an absence (owner decision 2026-12-13)
+
+A resume pages each relay's newest pages only (S2), so after a long absence most of it waits as gap rows until the
+user taps them. On a free path the sync loads them itself.
+
+- **Bound.** The bound is per absence. Within one process, an absence is the time between the previous return (a
+  start, or the app coming to the foreground) and this one, cut to the newest 24 hours before this return
+  (`SyncConfig.backfillReach`); a start has no previous return, so its absence is the whole 24 hours. Every return
+  loads only posts within the 24 hours before it, those of absences carried over from earlier returns included: an
+  absence that ended a day or more before the return is dropped, and of one that ended later only its part inside the
+  return's 24 hours loads. Older parts stay gap rows for a tap. The backfill stores at most 1,000 posts of each
+  absence (`backfillPosts`), counted against the absence their `created_at` falls in, whichever return loads them (a
+  range never spans two absences): the events its pages brought that the store holds, each counted once (a note read
+  from two relays counts once), including ones the store already had, for example from another relay's resume, so a
+  count may stand for fewer new posts. A return's new bound covers only posts newer than the previous return; older
+  ones stay under the bound of their own absence, what is left of it, never a new one. Newest first, the backfill
+  loads the gap rows of every absence below its bound inside that reach, with the pages a gap fill sends (`pageLimit`
+  50, its page budget and time limit), never larger ones, and never on a metered path or in mobile data mode. Why
+  these numbers: a day covers a night or a working day away, the absences a reader scrolls back through; older holes,
+  up to the 7-day reach, stay rows for a tap. A thousand posts are several hours of a large home timeline, about
+  twenty pages of fifty spread over the plan's relays, and bound what one absence adds to the store and asks of relays
+  that rate-limit; a return loads at most the bounds of the absences inside its 24 hours, in practice its own and what
+  a pause left of the ones before. Larger pages would ask more of each relay per request and meet more refusals of
+  `max_limit`; the bound caps a run already. When an absence reaches its bound, the pages still in flight for it are
+  cancelled and what they brought stays, so an absence may store a few pages more.
+- **When.** Once the return's resume ended (no resume paging or queued), retention is idle and no gap the user tapped
+  is loading. It loads the newest gap row first, its part inside one absence, through the gap fill's ranges (`fillGap`
+  with its own fill number, on every relay of the plan with an author still missing there), one row at a time. It
+  starts above the coverage the sync asked the store to record, confirmed or not, so it does not fetch the resume's
+  pages again; a coverage write that failed is not loaded again by this return (its row stays). A range that ended on
+  its own (completed, out of pages or time, refused) is not asked for again in this return, so a gap a relay cannot
+  fill does not loop. A range a new plan stopped (a newer discovery result moved its authors, or a relay cannot serve
+  the account) is loaded again after the new plan's resume.
+- **Stops.** An expensive or constrained path (cellular, a personal hotspot, Low Data Mode: `NetworkPathStatus`
+  `isExpensive` or `isConstrained`, the sync input `meteredPath`; a sync assumes a metered path until a path says
+  otherwise, and a path that goes away keeps the last answer) and mobile data mode (on, or automatic on such a path)
+  stop it. A gap row the user taps and a pull stop it too: it gives way, keeps what its pages fetched (as a fill that
+  pauses does), and goes on with the same range once that load or the pull's resume ended, as it does when the path is
+  free again. The background pauses it; the next foreground is a new return: its own absence gets its own bound, and
+  an earlier absence that was paused (by the background, the path or mobile data mode) goes on with what is left of
+  its bound. An absence at its bound loads nothing more, on this return or a later one.
+- **A relaunch.** Gap rows survive a relaunch ("Gaps after a long absence"), and a launch is a return: an absence
+  older than the last relaunch, but inside the 24 hours before this one, is loaded; one older stays rows. Known limit:
+  a launch has no previous return, so its absence is a new one with a full bound, even over posts an earlier process
+  already counted against its own; keeping the returns and counts across launches would need stored state.
+- **On screen (TL-1, R11).** The list tells the sync the ranges of the gap rows inside its bounds (R11's on-screen
+  test) after every tick in which they changed, during a momentum too, and none when its frames stop. The backfill
+  does not start a row on screen; once the row left the screen, it loads it. A row that comes on screen while it
+  loads, or within the frame of the report, is not stopped. Nothing it brings is a load the user asked for, so its
+  posts are late inserts: off screen they apply at once, compensated (a gap row above the screen keeps the post being
+  read where it is; below it, nothing on screen moves); one whose position is on screen waits like any late insert
+  (R11, counted in "N more"); during a momentum they all wait and apply in one batch when it ends (Hold). The gap
+  row's range shrinks in place at its height; a row whose gap closed leaves like a late removal, as after a resume.
+- **Checks.** Machine tests: the backfill starts only after the resume, below what the resume fetched, loads the day
+  before the return newest first and stops at the bound, leaves a row on screen until it leaves, gives way to a tap, a
+  pull, a metered path and mobile data mode and goes on after, pauses in the background, loads an absence older than a
+  relaunch, and does not ask again for a range a relay refused. Per absence: an absence at its bound loads nothing
+  more over several short returns while each later absence loads within its own bound; a paused backfill goes on with
+  what is left; a long second absence loads its own bound and nothing of a first absence that ended more than a day
+  before; three returns thirty hours apart on a metered path and a free return five seconds later load nothing older
+  than a day and keep two absences; an absence carried over loads only its part inside the next return's day. A range
+  a relay refuses after a replan and a stop is asked for once. A range a new plan stopped loads after the new resume,
+  and a coverage write that failed is loaded again on the next return. The shell passes the path's cost and the rows
+  on screen to the machine and to one started later. A world-loop scenario comes back after eight hours without a
+  relaunch: on a free path the newest part of the absence loads up to the bound and the rest stays in gap rows; on a
+  metered path and in mobile data mode nothing beyond the resume is fetched. The shell keeps the last report of the
+  rows on screen while it is busy with an earlier input. The real-data workload ends, for seeds 1-4, with a return on
+  a free path instead of the gap loads, the middle gap row on screen (loaded once it left), above the screen, below
+  it, and below it while a fling coasts through the backfill's pages; every frame is checked as before, and the
+  backfill must never start a range on a gap row on screen in that frame and the one before. The mutants
+  `gapsNeverOnScreen` (the list tells the sync no row is on screen) and `insertsNotHeld` (what the backfill brings
+  applies while the list decelerates) fail it.
+
 ### Tabs and settings (M2b-7a)
 
 M2b-7 is done in two steps: M2b-7a, the tabs and the settings screens; M2b-7b, profiles, threads and the NIP-05 badge

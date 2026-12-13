@@ -19,6 +19,9 @@ extension Sync {
     }
   }
 
+  /// An available path also tells the machine whether it is metered (expensive or constrained): the automatic backfill
+  /// runs only on one that is not. A path that goes away says nothing about the link, so the last answer stays.
+  ///
   /// A path that goes away reaches the sync machine before the pool. The pool then closes the sessions, and its
   /// reports of them come through its output at any time after; in the other order they could reach the machine
   /// first, and a range that was paging would end as stalled on an unreachable relay instead of paused (decision
@@ -30,6 +33,7 @@ extension Sync {
       if status.available {
         await $0.pool.setNetworkPath(status)
         await $0.betweenLifecycleSteps?()
+        await $0.enqueue(.sync(.meteredPath(status.isExpensive || status.isConstrained)))
         await $0.enqueue(.sync(.networkPath(available: true)))
       } else {
         await $0.enqueue(.sync(.networkPath(available: false)))
@@ -37,6 +41,15 @@ extension Sync {
         await $0.pool.setNetworkPath(status)
       }
     }
+  }
+
+  /// The ranges of the gap rows the home timeline shows on screen now: the automatic backfill leaves them to the user
+  /// (decision 0002, "Backfill after an absence"). The list reports a change; a row that comes on screen while it loads
+  /// shows what the load brings like a late insert. Not compared with the last value handled: a report queued behind a
+  /// busy input would make an equal later one look unchanged, and the last report would be lost.
+  public func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {
+    guard !stopped else { return }
+    await enqueue(.sync(.gapsOnScreen(ranges)))
   }
 
   /// Runs a path or lifecycle change once the one asked for before it has ended, so the pool and the machine both end

@@ -200,6 +200,25 @@ extension HomeTimelineSource {
     if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
   }
 
+  /// Tells `gapsOnScreenChanged` the ranges of the gap rows on screen when they changed (decision 0002, "Backfill after
+  /// an absence"): inside the list's bounds, as R11 judges a late change's position, read after the tick's batch, during
+  /// a momentum too. A row that comes on screen while the backfill loads it shows what the load brings like a late
+  /// insert, so a report one tick late moves nothing.
+  func tellGapsOnScreen() {
+    guard let gapsOnScreenChanged else { return }
+    var ranges: [ClosedRange<Int64>] = []
+    if let hold = growthHold, !isProfile, mutant != .gapsNeverOnScreen {
+      for range in reportedGaps {
+        let id = HomeGap.rowID(lowerBound: range.lowerBound)
+        guard indexByID[id] != nil, hold.isOnScreen(.row(id)) else { continue }
+        ranges.append(range)
+      }
+    }
+    guard ranges != toldGapsOnScreen else { return }
+    toldGapsOnScreen = ranges
+    gapsOnScreenChanged(ranges)
+  }
+
   /// The gap rows of the first rows, and those that take a tapped row's place: they apply in this batch, in their
   /// order.
   func insertFirstGapRows(_ work: HomeTickWork, _ builder: inout HomeBatchBuilder) {

@@ -39,6 +39,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// A resolver job started while the list moved (plan 4.5 c: nothing starts during a drag or a momentum; the home
     /// workload).
     case resolvedWhileMoving
+    /// The automatic backfill started loading a gap row the list showed on screen (decision 0002, "Backfill after an
+    /// absence": rows on screen are left to the user; the home workload).
+    case gapBackfilledOnScreen
   }
 
   let frame: Int
