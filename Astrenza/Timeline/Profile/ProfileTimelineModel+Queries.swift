@@ -67,15 +67,16 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The posts older than the oldest one shown (below the floor when none shows).
+  /// The posts older than the oldest one shown (below the floor when none shows); the stored posts it brings show as
+  /// they arrive, as the end row's fill (an append), not only once every relay answered.
   func runOlder() async {
     guard let sync, !olderRunning else { return }
-    olderRunning = true
-    updateEnd()
     let until = oldestShown ?? coverage.floor
+    (olderRunning, olderUntil) = (true, until)
+    updateEnd()
     let end = await ended(Self.postsSpec(author, until: until), on: sync)
     guard let end, self.sync === sync else {
-      olderRunning = false
+      (olderRunning, olderUntil) = (false, nil)
       return
     }
     await handle(end, of: .older)
@@ -111,13 +112,13 @@ extension ProfileTimelineModel {
     let failure = ProfileCoverage.failure(end, grew: change.grew)
     let fills = load == .newest && lists.contains { $0.profile?.endFill != nil }
     if fills {
-      await receiveStored(since: coverage.floor, until: nil, from: feed)
+      await receiveStored(since: coverage.shownFrom, until: nil, from: feed)
     } else if let proven = change.proven {
       await receiveStored(since: proven.lowerBound, until: proven.upperBound, from: feed)
     }
     guard self.feed === feed else { return }
     endsHandled += 1
-    finish(load, failure: failure)
+    finish(load, end: end, failure: failure)
   }
 
   /// The stored posts of a stretch, to both lists.
@@ -132,16 +133,16 @@ extension ProfileTimelineModel {
   }
 
   /// How a load ended, on the row it ran for; then the gap rows and the end row.
-  private func finish(_ load: Load, failure: String?) {
+  private func finish(_ load: Load, end: QueryEnd, failure: String?) {
     let gaps = coverage.gaps(shown: replies?.materializer.order.map(\.createdAt) ?? [])
     switch load {
     case .newest:
       if failure == nil { newestAnswered = true }
-      self.failure = failure
+      (self.failure, complete) = (failure, end == .complete)
       for list in lists { list.endFillEnded() }
     case .older:
-      olderRunning = false
-      self.failure = failure
+      (olderRunning, olderUntil) = (false, nil)
+      (self.failure, complete) = (failure, end == .complete)
     case .gap(let id):
       for list in lists { list.gapLoadEnded(id, failure: failure, gaps: gaps) }
     }
@@ -153,7 +154,7 @@ extension ProfileTimelineModel {
   func updateEnd() {
     let fills = lists.contains { $0.profile?.endFill != nil }
     let loading = olderRunning || (newestRunning && (coverage.floor == nil || fills))
-    let end = coverage.end(loading: loading, failure: failure)
+    let end = coverage.end(loading: loading, failure: failure, complete: complete)
     for list in lists { list.setEnd(end) }
   }
 

@@ -122,7 +122,9 @@ final class ProfileWorkloadSimulation {
     if seed % 2 == 0 {
       coverageState.firstPage = page
     } else {
-      takeCoverage([oldest...newest])
+      // A page cut at its limit claims from the second after its oldest post (`CoverageRecorder`); the newer half was
+      // stored without a claim, so holes can open below what a later page claims (`cutHole()`).
+      takeCoverage([(oldest + 1)...page[Self.firstPage / 2].createdAt])
     }
   }
 
@@ -299,7 +301,6 @@ extension ProfileWorkloadSimulation {
     if feed.int64(in: 0...79) == 0, coverageState.firstPage.isEmpty, source.profile?.endFill == nil {
       newest = max(newest + 1, seconds)
       events.append(post(at: newest))
-      coverNewer(than: newest)
     }
     if feed.int64(in: 0...299) == 0, let target = visiblePost() {
       events.append(HomeFixtures.deletion(Self.author, seconds + 1, of: [target]))

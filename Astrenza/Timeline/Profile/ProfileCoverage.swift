@@ -6,12 +6,12 @@ import SyncCore
 /// gap rows and the end row's state. Pure: the profile's model reads the coverage (`Sync.queryCoverage`) when the list
 /// is built and after each of its queries ended, and hands it here; the profile workload does the same with its own.
 struct ProfileCoverage {
-  /// The shown floor S: the author's stored posts older than it wait until it falls; `nil` while nothing is covered
-  /// (every stored post shows). It is set by the first coverage read and only falls after that: a retention or a
-  /// withdrawal that shrinks the coverage never raises it, so no shown post leaves for it and no post that showed
-  /// would wait.
+  /// The shown floor S: the lowest covered point. The author's stored posts older than the second below it wait until
+  /// it falls; `nil` while nothing is covered (every stored post shows). It only falls: a retention or a withdrawal
+  /// that shrinks the coverage never raises it, so no shown post leaves for it and no post that showed would wait.
   private(set) var floor: Int64?
-  /// The covered ranges last read, merged.
+  /// The covered ranges this list has read, merged: a range read once stays, so a coverage that shrinks later makes no
+  /// hole the list shows (nothing proved posts missing there).
   private(set) var covered: [ClosedRange<Int64>] = []
   /// The `profileFloorRises` and `profileNoCutGap` mutants.
   let mutant: HomeTimelineMutant?
@@ -22,18 +22,18 @@ struct ProfileCoverage {
 
   /// What a coverage read changed.
   struct Change: Equatable {
-    /// The stretch newly proven below the floor, which fell to its lower end: its stored posts show now.
+    /// The seconds newly shown below the floor, which fell: its stored posts show now.
     var proven: ClosedRange<Int64>?
-    /// The read covers a second the one before did not.
+    /// The read covers a second the ones before did not.
     var grew = false
   }
 
   /// Takes the covered ranges read now.
   mutating func take(_ ranges: [ClosedRange<Int64>]) -> Change {
-    let before = covered
-    covered = ClosedRange.merged(ranges)
+    let read = ClosedRange.merged(ranges)
     var change = Change()
-    change.grew = covered.contains { !GapReport.subtract(before, from: $0).isEmpty }
+    change.grew = read.contains { !GapReport.subtract(covered, from: $0).isEmpty }
+    covered = ClosedRange.merged(covered + read)
     guard let lowest = covered.first?.lowerBound else { return change }
     guard let floor else {
       self.floor = lowest
@@ -41,24 +41,34 @@ struct ProfileCoverage {
     }
     if lowest < floor {
       self.floor = lowest
-      change.proven = lowest...(floor - 1)
-    } else if mutant == .profileFloorRises {
-      self.floor = lowest
+      change.proven = Self.shownSecond(below: lowest)...Self.shownSecond(below: floor) - 1
+    } else if mutant == .profileFloorRises, let readLowest = read.first?.lowerBound, readLowest > floor {
+      self.floor = readLowest
     }
     return change
   }
 
-  /// Whether a post of this time shows now.
-  func shows(_ time: Int64) -> Bool { floor.map { time >= $0 } ?? true }
+  /// The oldest second shown above `floor`: the second below it too. A query range cut short claims from the second
+  /// after its oldest fetched post, since more posts may share that second; the posts it fetched there are stored and
+  /// show, or the reader would lose them on the next open.
+  static func shownSecond(below floor: Int64) -> Int64 { floor == .min ? floor : floor - 1 }
 
-  /// The gap rows, by range: the holes of the coverage from the newest post shown below the floor (a newest page cut
-  /// short above older shown posts), else from the floor or the oldest post shown, whichever is newer, up to the top of
-  /// the coverage. Above the top nothing is proven, so no gap row is ever there; below the floor the end row stands for
-  /// the rest. `shown`: the times of the posts the list holds.
+  /// The oldest second whose stored posts show now; `nil`: every one.
+  var shownFrom: Int64? { floor.map(Self.shownSecond) }
+
+  /// Whether a post of this time shows now.
+  func shows(_ time: Int64) -> Bool { shownFrom.map { time >= $0 } ?? true }
+
+  /// The gap rows, by range: the holes of the coverage from the newest post shown below the floor's cut second (a
+  /// newest page cut short above older shown posts), else from the floor or the oldest post shown, whichever is newer,
+  /// up to the top of the coverage. Above the top nothing is proven, so no gap row is ever there; below the floor the
+  /// end row stands for the rest. `shown`: the times of the posts the list holds.
   func gaps(shown: [Int64]) -> [ClosedRange<Int64>] {
-    guard let top = covered.last?.upperBound, let floor, let oldest = shown.min() else { return [] }
+    guard let top = covered.last?.upperBound, let floor, let from = shownFrom, let oldest = shown.min() else {
+      return []
+    }
     let low: Int64
-    if let below = shown.filter({ $0 < floor }).max(), mutant != .profileNoCutGap {
+    if let below = shown.filter({ $0 < from }).max(), mutant != .profileNoCutGap {
       low = below + 1
     } else {
       low = max(floor, oldest)
@@ -68,11 +78,13 @@ struct ProfileCoverage {
   }
 
   /// The end row: loading while a load it stands for runs (`loading`), else the last load's failure, else "No older
-  /// posts found" once the coverage reaches the query's floor, else "Load older posts".
-  func end(loading: Bool, failure: String?) -> ProfileEnd {
+  /// posts found" once the coverage reaches the query's floor and the last load it stands for ended complete
+  /// (`complete`: one relay's empty answer claims the whole window while another's was cut short), else "Load older
+  /// posts".
+  func end(loading: Bool, failure: String?, complete: Bool) -> ProfileEnd {
     if loading { return .loading }
     if let failure { return .failed(failure) }
-    if let floor, floor <= ProfileCoverage.queryFloor { return .exhausted }
+    if complete, let floor, floor <= ProfileCoverage.queryFloor { return .exhausted }
     return .more
   }
 

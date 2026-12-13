@@ -148,13 +148,14 @@ struct ProfileTimelineModelCoverageTests {
     #expect(!model.newestAnswered)
   }
 
-  /// Nothing covered, older posts stored (100, 200): every one shows. The newest query is cut with its claim at 800:
-  /// its posts arrive, the floor is 800, and a gap row stands at 800 above the next older shown post; the posts below
-  /// stay. A completed newest query (its claim reaches 0) adds no row. The mutant adds none either way.
+  /// Nothing covered, older posts stored (100, 200): every one shows. The newest query is cut: its posts (950, 900)
+  /// arrive, and its claim starts at the second after its oldest post (901), since more posts may share that second.
+  /// The floor is 901, 900 still shows, and a gap row stands from 201 up to the cut second, above the next older shown
+  /// post; the posts below stay. A completed newest query (its claim reaches 0) adds no row. The mutant adds none.
   @Test(arguments: [(false, nil), (true, nil), (false, HomeTimelineMutant.profileNoCutGap)])
   func aCutNewestPageAboveOlderShownPostsLeavesAGapRow(_ completes: Bool, _ mutant: HomeTimelineMutant?) async throws {
     let (session, sync) = try await session(RecordingStore([note(100), note(200)]))
-    let claim: ClosedRange<Int64> = completes ? 0...10_000 : 800...10_000
+    let claim: ClosedRange<Int64> = completes ? 0...10_000 : 901...10_000
     let how: QueryEnd = completes ? .complete : .partial([.stopped(FakeSync.pageRelay, .timeLimit)])
     await sync.setPostAnswers([Answer(events: [note(950), note(900)], coverage: [claim], end: how)])
     let model = ProfileTimelineModel(session: session, author: alice.publicKey, mutant: mutant)
@@ -191,8 +192,9 @@ struct ProfileTimelineModelCoverageTests {
     #expect(rows(model) == ["700", "600", "500", "400", "300", "200", "100"])
   }
 
-  /// A coverage that shrinks (retention, a withdrawal) never raises the floor: no shown post leaves, and a post stored
-  /// later in the stretch it no longer covers still shows. The mutant raises the floor.
+  /// A coverage that shrinks (retention, a withdrawal) never raises the floor: no shown post leaves, no gap row stands
+  /// for the stretch it no longer covers (nothing proved posts missing there), and a post stored later in it still
+  /// shows. The mutant raises the floor.
   @Test(arguments: [nil, HomeTimelineMutant.profileFloorRises])
   func aShrinkingCoverageRemovesNoRowAndKeepsTheFloor(_ mutant: HomeTimelineMutant?) async throws {
     let store = RecordingStore((3...6).map { note(Int64($0) * 100) })
@@ -204,7 +206,7 @@ struct ProfileTimelineModelCoverageTests {
     defer { task.cancel() }
     model.shown?.loadGap(end)
     await eventually { model.endsHandled == 2 && !model.olderRunning }
-    #expect(rows(model).filter { !$0.hasPrefix("gap") } == ["600", "500", "400", "300"])
+    #expect(rows(model) == ["600", "500", "400", "300"], "a stretch only no longer covered got a gap row")
     let later = note(350)
     store.add([later])
     await sync.store([later])

@@ -8,8 +8,8 @@ import TimelineSpikeKit
 @testable import Astrenza
 
 /// The profile workload's coverage (decision 0002, "Profiles"): the author's posts' coverage as the profile's model
-/// reads it (`ProfileCoverage`), holes that appear in it while the list is read and while it decelerates (gap rows,
-/// late inserts at the hole's oldest end, below the hole's shown posts), the gap rows' taps and what their loads bring
+/// reads it (`ProfileCoverage`), holes that appear below a stretch it gains while the list is read and while it
+/// decelerates (gap rows, late inserts at the hole's oldest end, below the hole's shown posts), the gap rows' taps and what their loads bring
 /// (a fill the tap asked for; every second one fails), and, in even seeds, the empty list's first open, whose load the
 /// end row's fill shows at once.
 struct ProfileWorkloadCoverage {
@@ -40,16 +40,10 @@ extension ProfileWorkloadSimulation {
     source.showGaps(coverageState.coverage.gaps(shown: shownTimes))
   }
 
-  /// The newest posts query keeps the coverage's top at the newest post.
-  func coverNewer(than time: Int64) {
-    guard let top = coverageState.covered.last?.upperBound, time > top else { return }
-    takeCoverage(coverageState.covered + [top...time])
-  }
-
-  /// An older page's posts proven down to `oldest`.
+  /// An older page cut at its limit: its posts proven down to the second after `oldest`.
   func coverOlder(down oldest: Int64) {
-    guard let floor = coverageState.covered.first?.lowerBound, oldest < floor else { return }
-    takeCoverage(coverageState.covered + [oldest...floor])
+    guard let floor = coverageState.covered.first?.lowerBound, oldest + 1 < floor else { return }
+    takeCoverage(coverageState.covered + [(oldest + 1)...floor])
   }
 
   // MARK: The empty first open
@@ -72,7 +66,8 @@ extension ProfileWorkloadSimulation {
       frame { source.receive(batch) }
       frames(Int(motion.int64(in: 5...20)))
     }
-    if let newest = page.first?.createdAt, let oldest = page.last?.createdAt { takeCoverage([oldest...newest]) }
+    // Cut at its limit, it claims from the second after its oldest post; the newer half came without a claim.
+    if let oldest = page.last?.createdAt { takeCoverage([(oldest + 1)...page[page.count / 2].createdAt]) }
     frame {
       source.endFillEnded()
       source.setEnd(.more)
@@ -86,34 +81,38 @@ extension ProfileWorkloadSimulation {
 
   // MARK: Holes
 
-  /// A hole in the coverage among the posts on screen (or the nearest shown ones): from just above a shown post up to
-  /// just below a newer one one to three posts above it, so the posts between stay shown above its gap row; inside one
-  /// covered stretch, never over the range a gap load asks. `false` when no such hole is left.
+  /// A hole below a stretch the coverage gains above its top: the list shows posts newer than its coverage (stored
+  /// without a claim), and a page cut at its limit claims from the second after its oldest post, one to three posts
+  /// above the newest covered one, up to a post one to three posts newer. The hole, from just above the newest covered
+  /// post up to the cut post's second, gets a gap row just above that covered post, below the hole's shown posts. The
+  /// coverage a list saw only grows (`ProfileCoverage`), so a hole appears no other way. `false` when the list shows
+  /// no post above its coverage to cut.
   private func cutHole() -> Bool {
     let order = source.materializer.order
-    let visible = Set(sim.visibleRows().map(\.rowID))
-    let onScreen = order.indices.filter { visible.contains(HomeTimelineSource.rowID(order[$0].id)) && $0 > 0 }
-    let candidates = onScreen.isEmpty ? Array(order.indices.dropFirst()) : onScreen
-    guard !candidates.isEmpty else { return false }
-    let start = Int(motion.int64(in: 0...Int64(candidates.count - 1)))
-    for offset in candidates.indices {
-      let older = candidates[(start + offset) % candidates.count]
-      let newer = max(0, older - Int(motion.int64(in: 1...3)))
-      let (lower, upper) = (order[older].createdAt + 1, order[newer].createdAt - 1)
-      guard lower <= upper else { continue }
-      let hole = lower...upper
-      guard coverageState.covered.contains(where: { $0.contains(hole.lowerBound) && $0.contains(hole.upperBound) }),
-        coverageState.load?.range.overlaps(hole) != true
-      else { continue }
-      takeCoverage(coverageState.covered.flatMap { GapReport.subtract([hole], from: $0) })
-      tally.holes += 1
-      return true
-    }
-    return false
+    guard let top = coverageState.covered.last?.upperBound,
+      let frontier = order.firstIndex(where: { $0.createdAt <= top }), frontier >= 2
+    else { return false }
+    let cut = max(1, frontier - Int(motion.int64(in: 1...3)))
+    let newer = max(0, cut - Int(motion.int64(in: 1...3)))
+    let (lower, upper) = (order[cut].createdAt + 1, order[newer].createdAt)
+    guard top < order[cut].createdAt, lower <= upper else { return false }
+    takeCoverage(coverageState.covered + [lower...upper])
+    tally.holes += 1
+    return true
+  }
+
+  /// The newest covered post, where the next hole's gap row goes.
+  private var frontier: TimelineRowID? {
+    guard let top = coverageState.covered.last?.upperBound else { return nil }
+    return source.materializer.order.first { $0.createdAt <= top }.map { HomeTimelineSource.rowID($0.id) }
   }
 
   /// A hole appears while the list is read: its gap row waits while its position is on screen (R11).
   func holeWhileReading() {
+    if let frontier {
+      sim.begin("hole scroll", moving: true)
+      scrollOnScreen(frontier)
+    }
     sim.begin("hole", moving: false)
     frames(Int(motion.int64(in: 5...20)))
     _ = cutHole()

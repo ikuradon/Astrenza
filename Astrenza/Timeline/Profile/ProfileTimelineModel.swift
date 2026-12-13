@@ -35,8 +35,11 @@ final class ProfileTimelineModel {
   /// The newest posts query runs; one asked again while it runs (the author's relays changed) runs after it.
   @ObservationIgnored var newestRunning = false
   @ObservationIgnored var newestAgain = false
-  /// An older posts query (the end row's tap) runs.
+  /// An older posts query (the end row's tap) runs, up to this second: the stored posts it brings show as they arrive.
   @ObservationIgnored var olderRunning = false
+  @ObservationIgnored var olderUntil: Int64?
+  /// The last posts query the end row stands for ended complete: only then can it say "No older posts found".
+  @ObservationIgnored var complete = false
   /// Why the last posts query the end row stands for failed.
   @ObservationIgnored var failure: String?
   /// The author's write relays the stored lists named when the lists were last read (`QueryPlanner.writeRelays`).
@@ -75,7 +78,7 @@ final class ProfileTimelineModel {
     for list in lists { list.stop() }
     (posts, replies, feed, sync, problem, refreshing) = (nil, nil, nil, nil, nil, nil)
     (coverage, newestAnswered, newestRunning, newestAgain) = (ProfileCoverage(mutant: mutant), false, false, false)
-    (olderRunning, failure, writeRelays) = (false, nil, [])
+    (olderRunning, olderUntil, complete, failure, writeRelays) = (false, nil, false, nil, [])
     let inputs: ProfileTimelineInputs
     do {
       guard let read = try await session.profileInputs() else { return }
@@ -113,20 +116,22 @@ final class ProfileTimelineModel {
     for list in [posts, replies] { list.stop() }
   }
 
-  /// A batch the store inserted: the author's posts at or above the shown floor, and everything else (profiles, contact
-  /// lists, deletions, other authors' notes a repost may show) as it is. Only the author's posts and deletions, and the
-  /// notes a shown repost waits for, read context from the store: the lists take no other author's post, and the
-  /// Profile tab sees every batch of the home sync. A waited note's author's stored kind 0 names its card: a stored
-  /// event is not fed again. A waited note below the floor (a reposted note is often older than the repost) fills its
-  /// cards as context, never as a post: the author's own note would become a row below the floor.
+  /// A batch the store inserted: the author's posts the coverage shows (`ProfileCoverage.shows`) or an older query
+  /// running asks, and everything else (profiles, contact lists, deletions, other authors' notes a repost may show) as
+  /// it is. Only the author's posts and deletions, and the notes a shown repost waits for, read context from the store:
+  /// the lists take no other author's post, and the Profile tab sees every batch of the home sync. A waited note's
+  /// author's stored kind 0 names its card: a stored event is not fed again. A waited note below the floor (a reposted
+  /// note is often older than the repost) fills its cards as context, never as a post: the author's own note would
+  /// become a row below the floor.
   private func show(_ batch: [Event]) async {
     guard let feed else { return }
-    let coverage = coverage
+    let (coverage, olderUntil) = (coverage, olderUntil)
+    func shows(_ time: Int64) -> Bool { coverage.shows(time) || olderUntil.map { time <= $0 } == true }
     func waited(_ event: Event) -> Bool {
       event.kind == 1 && lists.contains { $0.materializer.waitsForTarget(event.id) }
     }
-    let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || coverage.shows($0.createdAt) }
-    let targets = batch.filter { $0.kind == 1 && !coverage.shows($0.createdAt) && waited($0) }
+    let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || shows($0.createdAt) }
+    let targets = batch.filter { $0.kind == 1 && !shows($0.createdAt) && waited($0) }
     guard !events.isEmpty || !targets.isEmpty else { return }
     let read =
       events.filter { event in (event.pubkey == author && [1, 5, 6].contains(event.kind)) || waited(event) } + targets
@@ -150,7 +155,7 @@ final class ProfileTimelineModel {
     writeRelays = QueryPlanner.writeRelays(of: author, lists: stored)
     _ = coverage.take(await sync.queryCoverage(Self.postsSpec(author)))
     do {
-      return (header, try await feed.posts(since: coverage.floor, until: nil))
+      return (header, try await feed.posts(since: coverage.shownFrom, until: nil))
     } catch {
       problem = Self.readProblem
       return (header, HomeStorePage(events: [], context: [], cut: false))
@@ -175,8 +180,9 @@ final class ProfileTimelineModel {
     case .expandBio(let open): for list in lists { list.setBioOpen(open) }
     case .showTab(let tab): show(tab)
     case .loadOlder:
-      // Until the newest posts were answered, the newest again: they alone bring newer posts.
-      if newestAnswered {
+      // Until the newest posts were answered, the newest again: they alone bring newer posts. While the newest runs
+      // the older posts are asked at once (the tap must not wait behind it).
+      if newestAnswered || newestRunning {
         Task { await runOlder() }
       } else {
         Task { await runNewest() }
