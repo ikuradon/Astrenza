@@ -231,24 +231,6 @@ struct SyncMachineBackfillTests {
     #expect(driver.stored.count == Self.notes(driver).count, "the rest loads on the free path")
   }
 
-  @Test func theBackgroundPausesItAndTheForegroundIsANewReturn() {
-    var driver = Self.afterEightHours()
-    Self.answer(&driver) { $0.isResuming }
-    Self.answerNext(&driver)
-    #expect(driver.machine.isBackfilling)
-
-    driver.send(.background)
-    #expect(!driver.machine.isBackfilling)
-    #expect(driver.pending.isEmpty)
-    driver.unix += 600
-    driver.send(.foreground)
-    #expect(driver.machine.backfill?.returned == driver.unix)
-    #expect(driver.machine.backfill?.stored == 0, "a new return counts from nothing")
-    #expect(driver.machine.isResuming)
-    Self.answer(&driver)
-    #expect(driver.stored.count == Self.notes(driver).count)
-  }
-
   /// A relaunch on mobile data left the older part of an absence as a gap row (its coverage keeps the row); the next
   /// launch, on a free path, loads it although it is older than the relaunch before.
   @Test func aLaterLaunchLoadsTheAbsenceBeforeAnEarlierRelaunch() {

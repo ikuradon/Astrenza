@@ -46,8 +46,8 @@ public struct SyncConfig: Hashable, Sendable {
   /// How far before a return (a start, or the app coming to the foreground) its automatic backfill reaches (decision
   /// 0002, "Backfill after an absence": a day).
   public var backfillReach: Int64 = 24 * 3600
-  /// Events the automatic backfill of one return stores at most before it stops (decision 0002, "Backfill after an
-  /// absence": 1,000); 0 turns it off.
+  /// Events the automatic backfill stores at most for one absence, counted by their time (decision 0002, "Backfill
+  /// after an absence": 1,000); 0 turns it off.
   public var backfillPosts = 1000
   public var mobileData = false
   public var mode = ReadMode.outbox

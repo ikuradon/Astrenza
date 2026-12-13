@@ -2,25 +2,39 @@ import AstrenzaCore
 import NostrKit
 import RelayCore
 
-/// The automatic backfill of one return (decision 0002, "Backfill after an absence"): after the resume of a start or of
-/// the app coming to the foreground, the gap rows of the day before the return are loaded newest first, as gap fills,
-/// on a path that is not metered and outside mobile data mode, until `SyncConfig.backfillPosts` events are stored.
-public struct Backfill: Hashable, Sendable {
-  /// When the app returned (Unix seconds): the backfill loads only what is older.
+/// One absence of this machine (decision 0002, "Backfill after an absence"): the seconds between the previous return
+/// (none at a start) and this one, within `SyncConfig.backfillReach` of this return. The backfill stores at most
+/// `SyncConfig.backfillPosts` events of its seconds, whichever return loads them.
+public struct Absence: Hashable, Sendable {
+  /// The return that ended it (Unix seconds).
   public let returned: Int64
-  /// The oldest second it loads: `SyncConfig.backfillReach` before the return, never before `reachStart`.
+  /// Its oldest second: the previous return, `SyncConfig.backfillReach` before this one or `reachStart`, the latest.
   public let floor: Int64
-  /// The gap fill number its ranges carry (`SyncMachine.fills`), taken when it first pages.
-  public internal(set) var fill: Int?
-  /// The events its ranges brought and the store wrote, each once (a note read from two relays counts once).
+  /// The events of its seconds the backfill's ranges brought and the store wrote, each once (a note read from two
+  /// relays counts once).
   public internal(set) var brought: Set<EventID> = []
   /// How many (`SyncConfig.backfillPosts` bounds it).
   public var stored: Int { brought.count }
-  /// The range it pages now.
+  /// Its seconds.
+  public var span: ClosedRange<Int64> { floor...(returned - 1) }
+}
+
+/// The automatic backfill of one return (decision 0002, "Backfill after an absence"): after the resume of a start or of
+/// the app coming to the foreground, the gap rows of the absences that have not reached their bound are loaded newest
+/// first, as gap fills, on a path that is not metered and outside mobile data mode.
+public struct Backfill: Hashable, Sendable {
+  /// When the app returned (Unix seconds).
+  public let returned: Int64
+  /// The gap fill number its ranges carry (`SyncMachine.fills`), taken when it first pages.
+  public internal(set) var fill: Int?
+  /// The range it pages now, inside one absence.
   public internal(set) var running: ClosedRange<Int64>?
   /// The ranges it paged to their end: not paged again for this return, so a gap a relay cannot fill is not asked for
   /// over and over.
   public internal(set) var tried: [ClosedRange<Int64>] = []
+  /// A range of the running one ended because the plan moved its authors or its relay cannot serve: the range is
+  /// loaded again after the new plan's resume.
+  var again = false
 }
 
 extension SyncMachine {
@@ -30,13 +44,20 @@ extension SyncMachine {
   /// The automatic backfill pages now.
   public var isBackfilling: Bool { backfill?.fill.map(isFilling) ?? false }
 
-  /// A start or the app coming to the foreground: a new return, whose backfill replaces the last one.
+  /// A start or the app coming to the foreground: a new return, whose backfill replaces the last one. Its absence gets
+  /// its own bound; the earlier absences keep what is left of theirs.
   mutating func armBackfill() {
+    // A failed coverage write keeps its range out of the backfill of one return only.
+    unconfirmedPaged = []
     guard config.backfillPosts > 0 else {
       backfill = nil
+      absences = []
       return
     }
-    backfill = Backfill(returned: unixNow, floor: max(reachStart, unixNow - config.backfillReach))
+    let floor = max(reachStart, unixNow - config.backfillReach, lastReturn ?? .min)
+    lastReturn = unixNow
+    if floor < unixNow { absences.insert(Absence(returned: unixNow, floor: floor), at: 0) }
+    backfill = absences.isEmpty ? nil : Backfill(returned: unixNow)
   }
 
   /// What the app tells the backfill: whether the path is metered, and the gap rows on screen.
@@ -48,25 +69,26 @@ extension SyncMachine {
     }
   }
 
-  /// After every input: the backfill gives way while it may not page, to a gap the user loads and to a pull, stops at
-  /// its bound, and otherwise loads the newest gap left once no resume and no fill the user asked for runs.
+  /// After every input: the backfill gives way while it may not page, to a gap the user loads and to a pull, stops an
+  /// absence at its bound, and otherwise loads the newest gap left once no resume and no fill the user asked for runs.
   mutating func stepBackfill(after input: SyncInput, _ output: inout [SyncCommand]) {
-    guard let backfill else { return }
+    guard backfill != nil else { return }
     if isBackfilling {
-      whileBackfilling(after: input, &output)
-      return
+      guard whileBackfilling(after: input, &output) else { return }
+    } else if let running = backfill?.running {
+      // Paused by the background or a lost path, or moved by a new plan: the range is loaded again later.
+      if !backfillMayPage || backfill?.again == true { backfill?.tried.removeAll { $0 == running } }
+      backfill?.running = nil
+      backfill?.again = false
     }
-    if let running = backfill.running {
-      // Paused by the background or a lost path: the range is loaded again when the backfill may page.
-      if !backfillMayPage { self.backfill?.tried.removeAll { $0 == running } }
-      self.backfill?.running = nil
-    }
-    guard backfill.stored < config.backfillPosts else {
-      self.backfill = nil
+    absences.removeAll { $0.stored >= config.backfillPosts }
+    guard !absences.isEmpty else {
+      backfill = nil
       return
     }
     switch input {
-    // Events and messages heard neither end a fill nor change a gap; a gap the user loads or a pull goes first.
+    // Events and messages heard change no gap (the next range starts on the input that ends the page); a gap the user
+    // loads or a pull goes first.
     case .events, .heard, .streamServed, .streamInterrupted, .fillGap, .resume: return
     default: break
     }
@@ -75,15 +97,42 @@ extension SyncMachine {
   }
 
   /// The backfill pages: it gives way to a gap the user loads, a pull, a metered path or mobile data mode (and loads
-  /// the range again later), and stops for good at its bound.
-  private mutating func whileBackfilling(after input: SyncInput, _ output: inout [SyncCommand]) {
+  /// the range again later), and stops the range for good when its absence reaches its bound. True after that stop: the
+  /// next absence may load at once.
+  private mutating func whileBackfilling(after input: SyncInput, _ output: inout [SyncCommand]) -> Bool {
     switch input {
     case .fillGap, .resume: stopBackfill(again: true, &output)
     case _ where !backfillMayPage: stopBackfill(again: true, &output)
-    case _ where (backfill?.stored ?? 0) >= config.backfillPosts:
+    case _ where runningAbsenceIsFull:
       stopBackfill(again: false, &output)
-      backfill = nil
+      return true
     default: break
+    }
+    return false
+  }
+
+  /// The absence of the running range reached its bound (or ended).
+  private var runningAbsenceIsFull: Bool {
+    guard let running = backfill?.running else { return false }
+    guard let absence = absences.first(where: { $0.span.overlaps(running) }) else { return true }
+    return absence.stored >= config.backfillPosts
+  }
+
+  /// Counts the events a backfill range brought and the store wrote against the absences their times fall in.
+  mutating func countBackfilled(_ events: [Event]) {
+    for event in events {
+      guard let index = absences.firstIndex(where: { $0.span.contains(event.createdAt) }) else { continue }
+      absences[index].brought.insert(event.id)
+    }
+  }
+
+  /// A relay stops because the plan moved its authors or it cannot serve: a backfill range it paged or held is loaded
+  /// again after the new plan's resume, or the authors moved would keep the gap.
+  mutating func backfillRelayStopped(_ relay: RelayURL) {
+    guard let fill = backfill?.fill else { return }
+    let pages = { (plan: RangePlan) in plan.relay == relay && plan.fills.contains(fill) }
+    if held.contains(where: pages) || ranges.values.contains(where: { $0.relay == relay && $0.fills.contains(fill) }) {
+      backfill?.again = true
     }
   }
 
@@ -92,8 +141,13 @@ extension SyncMachine {
     while let backfill {
       let (next, onScreen) = nextBackfillRange(backfill)
       guard let next else {
-        // Gaps on screen wait until they leave it; with none, the return is loaded.
-        if !onScreen { self.backfill = nil }
+        // Gaps on screen wait until they leave it; with none, the return is loaded, and an absence with no gap row
+        // left is done (a row whose coverage is not confirmed is left for the next return).
+        if !onScreen {
+          let rows = homeGaps(unixNow: unixNow).rows
+          absences.removeAll { absence in !rows.contains { $0.overlaps(absence.span) } }
+          self.backfill = nil
+        }
         return
       }
       let fill = backfill.fill ?? fills + 1
@@ -110,19 +164,20 @@ extension SyncMachine {
     }
   }
 
-  /// The newest part of a gap row between the floor and the return that was not tried and whose row is not on screen,
+  /// The newest part of a gap row inside one absence below its bound that was not tried and whose row is not on screen,
   /// and whether a row on screen was passed over.
   private func nextBackfillRange(_ backfill: Backfill) -> (ClosedRange<Int64>?, onScreen: Bool) {
     var onScreen = false
-    for row in homeGaps(unixNow: unixNow, over: askedCoverage).rows.reversed()
-    where row.upperBound >= backfill.floor && row.lowerBound < backfill.returned {
-      let range = max(row.lowerBound, backfill.floor)...min(row.upperBound, backfill.returned - 1)
-      guard !backfill.tried.contains(where: { $0.overlaps(range) }) else { continue }
-      guard !gapsOnScreen.contains(where: { $0.overlaps(row) }) else {
-        onScreen = true
-        continue
+    for row in homeGaps(unixNow: unixNow, over: askedCoverage).rows.reversed() {
+      for absence in absences where absence.stored < config.backfillPosts && row.overlaps(absence.span) {
+        let range = max(row.lowerBound, absence.floor)...min(row.upperBound, absence.returned - 1)
+        guard !backfill.tried.contains(where: { $0.overlaps(range) }) else { continue }
+        guard !gapsOnScreen.contains(where: { $0.overlaps(row) }) else {
+          onScreen = true
+          continue
+        }
+        return (range, onScreen)
       }
-      return (range, onScreen)
     }
     return (nil, onScreen)
   }

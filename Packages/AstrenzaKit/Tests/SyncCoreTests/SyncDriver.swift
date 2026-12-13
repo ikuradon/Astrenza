@@ -19,6 +19,8 @@ struct SyncDriver {
   /// Events the answers delivered and the "store" wrote.
   var stored: Set<EventID> = []
   var autoAnswer = true
+  /// Coverage writes that fail: the machine is not told they were recorded.
+  var failsCoverage: (CoverageInterval) -> Bool = { _ in false }
   /// Fetches submitted and not answered (when `autoAnswer` is off) or not yet cancelled.
   var pending: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
   var live: [RequestID: (relay: RelayURL, spec: RequestSpec)] = [:]
@@ -29,8 +31,14 @@ struct SyncDriver {
 
   @discardableResult
   mutating func send(_ input: SyncInput) -> [SyncCommand] {
-    var produced = machine.handle(input, now: now, unixTime: unix)
+    let produced = machine.handle(input, now: now, unixTime: unix)
     commands += produced
+    return carryOut(produced)
+  }
+
+  /// Carries out the commands an input produced, and those that carrying them out produced, in order.
+  private mutating func carryOut(_ first: [SyncCommand]) -> [SyncCommand] {
+    var produced = first
     var index = 0
     while index < produced.count {
       let command = produced[index]
@@ -38,15 +46,14 @@ struct SyncDriver {
       switch command {
       case .submit(let relay, let spec) where spec.mode == .fetch:
         pending[spec.id] = (relay, spec)
-        if autoAnswer {
-          let more = answer(spec.id)
-          produced += more
-        }
+        // The answer carries out what it produces.
+        if autoAnswer { answer(spec.id) }
       case .submit(let relay, let spec): live[spec.id] = (relay, spec)
       case .cancel(_, let id):
         pending[id] = nil
         live[id] = nil
       case .recordCompleted(let interval):
+        guard !failsCoverage(interval) else { continue }
         let more = machine.handle(.coverageRecorded(interval), now: now, unixTime: unix)
         commands += more
         produced += more
@@ -67,8 +74,9 @@ struct SyncDriver {
     }
     let failed = events.map(\.id).filter(unstored.contains)
     stored.formUnion(events.map(\.id).filter { !unstored.contains($0) })
-    var produced = machine.handle(.events(relay, id, events, unstored: failed), now: now, unixTime: unix)
-    commands += produced
+    let delivered = machine.handle(.events(relay, id, events, unstored: failed), now: now, unixTime: unix)
+    commands += delivered
+    var produced = carryOut(delivered)
     let outcome = RequestOutcome(ends: ends ?? spec.filters.map { _ in .eose(hints: nil) })
     produced += send(.finished(relay, id, outcome))
     return produced

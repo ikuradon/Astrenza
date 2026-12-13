@@ -14,7 +14,7 @@ extension SyncMachine {
       let missing = Set(unstored)
       markUnstored(rangeID, events.filter { missing.contains($0.id) })
       if let fill = backfill?.fill, ranges[rangeID]?.fills.contains(fill) ?? false {
-        backfill?.brought.formUnion(events.lazy.map(\.id).filter { !missing.contains($0) })
+        countBackfilled(events.filter { !missing.contains($0.id) })
       }
     case .live:
       liveReceived(relay, events, unstored: Set(unstored), &output)

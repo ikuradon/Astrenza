@@ -106,6 +106,10 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var gapsOnScreen: [ClosedRange<Int64>] = []
   /// The automatic backfill of the last return, until it ends (decision 0002, "Backfill after an absence").
   public internal(set) var backfill: Backfill?
+  /// The absences of this machine whose backfill may still load, newest first: each keeps its own bound.
+  public internal(set) var absences: [Absence] = []
+  /// The last return (a start, or the app coming to the foreground), in Unix seconds: the next absence starts there.
+  public internal(set) var lastReturn: Int64?
   var nextRange = 0
   var nextRequest = 0
   var now = Instant.zero
@@ -253,6 +257,7 @@ public struct SyncMachine: Hashable, Sendable {
   mutating func stopRelay(_ relay: RelayURL, _ stop: RangeStop, _ output: inout [SyncCommand]) {
     // A relay that cannot serve the account may have sent its stream less: its piece counts for nothing.
     if stop == .cannotServe { voidPiece(relay) }
+    backfillRelayStopped(relay)
     cancelLive(relay, &output)
     relays[relay]?.liveWanted = false
     resumeQueue.removeAll { $0 == relay }
