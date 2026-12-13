@@ -31,9 +31,11 @@ extension HomeWorkloadSimulation {
     display.mobileData = false
   }
 
-  /// Inside a frame, before the world runs: the jobs due end, their profiles in the store, the rest to the source.
+  /// Inside a frame, before the world runs: the jobs due end, their profiles and notes in the store, the rest to the
+  /// source.
   func answerResolvers() {
-    let results = resolvers.answer(until: worldTime) { world.storeLate($0) }
+    let results = resolvers.answer(
+      until: worldTime, store: { world.storeLate($0) }, stored: { (try? world.store.event(id: $0)) != nil })
     if !results.isEmpty { source.receive(resolved: results) }
   }
 

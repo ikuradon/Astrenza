@@ -279,6 +279,37 @@ struct HomeTimelineSourceTests {
 }
 
 extension HomeTimelineSourceTests {
+  /// Decision 0002, "Resolvers", by-id reads: the window asks for the notes its cards lack, by id, with the hints of
+  /// the rows that reference each note beside the jobs, merged in the rows' order. A card that shows its note asks for
+  /// its author instead and sends no hints.
+  @Test func aWindowSendsTheHintsOfItsCardsNotes() throws {
+    let missing = Fix.event(bob, 10, content: "missing")
+    let stored = Fix.event(bob, 20, content: "stored")
+    let first = Fix.event(alice, 300, tags: [["q", missing.id.hex, "wss://first.example.com", bob.hex]])
+    let second = Fix.event(alice, 200, tags: [["q", missing.id.hex, "wss://second.example.com"]])
+    let third = Fix.event(alice, 100, tags: [["q", stored.id.hex, "wss://third.example.com"]])
+    let source = HomeTimelineSource(authors: [alice])
+    let recorder = Recorder()
+    source.start([first, second, third], context: [stored, Fix.profile(alice, 1, name: "Alice")], cut: false)
+    recorder.tick(source)
+    let hold = FakeHold()
+    hold.window = TimelineResolveWindow(visible: ids([first, second]), ahead: ids([third]))
+    source.growthHold = hold
+    let feed = RecordingResolverFeed()
+    source.resolverFeed = feed
+    recorder.tick(source)
+    #expect(
+      feed.inputs == [
+        .mobileData(false),
+        .window(visible: [.note(missing.id), .note(missing.id)], ahead: [.profile(bob)]),
+      ])
+    let hints = try #require(feed.hints.last)
+    #expect(Array(hints.keys) == [missing.id])
+    #expect(hints[missing.id]?.explicit == ["wss://first.example.com", "wss://second.example.com"])
+    #expect(hints[missing.id]?.author == bob)
+    #expect(hints[missing.id]?.referencing == [first.id, second.id])
+  }
+
   /// A job that ended refused (a picture the cache does not hold in mobile data mode) leaves the resolvers' window; a
   /// change of the mode sends the window again, so the rows on screen load without waiting for a scroll.
   @Test func aChangeOfMobileDataModeSendsTheWindowAgain() {
@@ -307,8 +338,15 @@ extension HomeTimelineSourceTests {
 @MainActor
 private final class RecordingResolverFeed: HomeResolverFeed {
   var inputs: [ResolveScheduler.Input] = []
+  /// The hints sent with each window.
+  var hints: [[EventID: NoteHints]] = []
 
   func send(_ input: ResolveScheduler.Input) { inputs.append(input) }
+
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    inputs.append(input)
+    hints.append(noteHints)
+  }
 }
 
 @MainActor

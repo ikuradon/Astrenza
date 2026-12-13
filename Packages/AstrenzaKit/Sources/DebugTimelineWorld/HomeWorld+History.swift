@@ -1,0 +1,94 @@
+import AstrenzaCore
+import NostrKit
+
+// Debug builds only (decision 0002, M2b-6b), like the modules it uses.
+#if DEBUG
+  extension HomeWorldPlan {
+    /// Twelve history posts per author over the last two hours. The notes are drawn first; then the quotes and reposts
+    /// take their targets from every other author's notes, but every other quote quotes a stranger's note no relay
+    /// holds (returned second), drawn from `quoted`.
+    static func historyPosts(
+      _ random: inout SeededRandom, quoted: inout SeededRandom
+    ) -> (posts: [[Event]], lookedUp: [Event]) {
+      var rolls: [[(createdAt: Int64, roll: Int64)]] = []
+      for _ in authors {
+        rolls.append(
+          (0..<12).map { step in
+            (World.epoch - 60 - Int64(step) * 600 - random.int64(in: 0...540), random.int64(in: 0...99))
+          })
+      }
+      var posts: [[Event?]] = rolls.map { $0.map { _ in nil } }
+      var notes: [Event] = []
+      for (index, author) in authors.enumerated() {
+        for (step, drawn) in rolls[index].enumerated() where !(drawn.roll < 10 || (40..<45).contains(drawn.roll)) {
+          let note = post(author, createdAt: drawn.createdAt, roll: drawn.roll, at: (index, step), &random)
+          posts[index][step] = note
+          notes.append(note)
+        }
+      }
+      var lookedUp: [Event] = []
+      var quotes = 0
+      for (index, author) in authors.enumerated() {
+        let others = notes.filter { $0.pubkey != author.publicKey }
+        for (step, drawn) in rolls[index].enumerated() where posts[index][step] == nil {
+          let target = others[Int(random.int64(in: 0...Int64(others.count - 1)))]
+          if drawn.roll < 10 {
+            posts[index][step] = author.sign(
+              createdAt: drawn.createdAt, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]],
+              content: "")
+            continue
+          }
+          var tag: Tag = ["q", target.id.hex]
+          quotes += 1
+          if quotes % 2 == 1 {
+            let note = stranger.sign(
+              createdAt: drawn.createdAt - quoted.int64(in: 600...86_400), kind: 1,
+              content: text(lines: Int(quoted.int64(in: 1...6)), label: "looked up \(index)-\(step)", &quoted))
+            lookedUp.append(note)
+            tag = ["q", note.id.hex, lookupHint.string, stranger.publicKey.hex]
+          }
+          posts[index][step] = author.sign(
+            createdAt: drawn.createdAt, kind: 1, tags: [tag],
+            content: text(lines: Int(random.int64(in: 1...4)), label: "\(index)-\(step) quote", &random))
+        }
+      }
+      return (posts.map { $0.compactMap { $0 } }, lookedUp)
+    }
+
+    /// One history note: mostly one to eight lines, some with media, a link or a content warning.
+    private static func post(
+      _ author: TestSigner, createdAt: Int64, roll: Int64, at position: (author: Int, step: Int),
+      _ random: inout SeededRandom
+    ) -> Event {
+      let (index, step) = position
+      var content = text(lines: Int(random.int64(in: 1...8)), label: "\(index)-\(step)", &random)
+      var tags: [Tag] = []
+      switch roll {
+      case 10..<25:
+        let url = "https://media.example.com/\(index)-\(step).jpg"
+        content += "\n" + url
+        let width = random.int64(in: 400...2_000)
+        let height = random.int64(in: 400...2_000)
+        tags.append(["imeta", "url \(url)", "dim \(width)x\(height)", "m image/jpeg"])
+      case 25..<32:
+        content += "\nhttps://media.example.com/\(index)-\(step).mp4"
+      case 32..<40:
+        content += " https://example.com/article/\(index)-\(step)"
+      case 45..<50:
+        tags.append(["content-warning", "spoiler"])
+      default:
+        break
+      }
+      return author.sign(createdAt: createdAt, kind: 1, tags: tags, content: content)
+    }
+
+    static func text(lines: Int, label: String, _ random: inout SeededRandom) -> String {
+      (0..<lines).map { line in
+        let words = Int(random.int64(in: 2...14))
+        return "\(label) line \(line) "
+          + (0..<words).map { _ in "word" + String(random.int64(in: 0...999)) }
+          .joined(separator: " ")
+      }.joined(separator: "\n")
+    }
+  }
+#endif

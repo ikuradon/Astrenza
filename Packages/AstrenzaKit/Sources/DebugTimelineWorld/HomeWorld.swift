@@ -58,7 +58,8 @@ import SyncCore
   /// fingerprint is pinned by a test).
   ///
   /// Three relays hold the posts of nine throwaway authors from the last two hours (notes of varied length, media with
-  /// and without `dim`, links, quotes, content warnings, reposts). The store already holds the older part of relay A's
+  /// and without `dim`, links, quotes, content warnings, reposts). Every other quote quotes a stranger's note that no
+  /// relay holds: only a lookup by id stores it (`lookedUp`). The store already holds the older part of relay A's
   /// history (an earlier session), so the first page comes from the store. Relay C is unreachable at first, so its
   /// history arrives between shown posts while the timeline is read. Relay B goes away for a few seconds while its
   /// authors post more than its resume fetches, which leaves a gap row in the middle of the timeline (UX-3); the oldest
@@ -85,8 +86,11 @@ import SyncCore
     }
 
     public static let authors = (0..<9).map { TestSigner(label: "home-world-author-\($0)") }
-    /// An author nobody here follows: the target of a repost, looked up and stored only later.
+    /// An author nobody here follows: the target of a repost, looked up and stored only later, and the author of the
+    /// notes in `lookedUp`.
     public static let stranger = TestSigner(label: "home-world-stranger")
+    /// The relay a quote of a stranger's note names for it (no relay of the world: a hint for the lookup).
+    public static let lookupHint = RelayURL("wss://home-lookup.example")
     public static let relays = ["wss://home-a.example", "wss://home-b.example", "wss://home-c.example"].map(
       RelayURL.init)
     /// The relay of each author (by index into `relays`).
@@ -99,6 +103,9 @@ import SyncCore
     public let history: [RelayURL: [Event]]
     /// Events an earlier session stored: the older part of relay A's history and some profiles.
     public let preloaded: [Event]
+    /// The stranger's notes that history posts quote and no relay holds: a lookup by id stores them (the workload's
+    /// resolvers).
+    public let lookedUp: [Event]
     /// What happens, in time order.
     public let timeline: [Timed]
 
@@ -106,7 +113,10 @@ import SyncCore
       self.seed = seed
       var random = SeededRandom(seed: seed).fork(0x6B_6B)
       var history: [RelayURL: [Event]] = [:]
-      let posts = Self.historyPosts(&random)
+      // The stranger's quoted notes draw from a generator of their own, so the rest of the plan draws as before.
+      var quoted = SeededRandom(seed: seed).fork(0x71_71)
+      let (posts, lookedUp) = Self.historyPosts(&random, quoted: &quoted)
+      self.lookedUp = lookedUp
       for (index, authorPosts) in posts.enumerated() {
         history[Self.relays[Self.relayOfAuthor[index]], default: []] += authorPosts
       }
@@ -135,42 +145,6 @@ import SyncCore
       timeline.append(
         Timed(at: random.int64(in: 2_000...6_000), action: .reachable(Self.relays[2])))
       self.timeline = timeline.sorted { ($0.at, "\($0.action)") < ($1.at, "\($1.action)") }
-    }
-
-    /// Twelve history posts per author over the last two hours. The notes are drawn first; then the quotes and reposts
-    /// take their targets from every other author's notes.
-    private static func historyPosts(_ random: inout SeededRandom) -> [[Event]] {
-      var rolls: [[(createdAt: Int64, roll: Int64)]] = []
-      for _ in authors {
-        rolls.append(
-          (0..<12).map { step in
-            (World.epoch - 60 - Int64(step) * 600 - random.int64(in: 0...540), random.int64(in: 0...99))
-          })
-      }
-      var posts: [[Event?]] = rolls.map { $0.map { _ in nil } }
-      var notes: [Event] = []
-      for (index, author) in authors.enumerated() {
-        for (step, drawn) in rolls[index].enumerated() where !(drawn.roll < 10 || (40..<45).contains(drawn.roll)) {
-          let note = post(author, createdAt: drawn.createdAt, roll: drawn.roll, at: (index, step), &random)
-          posts[index][step] = note
-          notes.append(note)
-        }
-      }
-      for (index, author) in authors.enumerated() {
-        let others = notes.filter { $0.pubkey != author.publicKey }
-        for (step, drawn) in rolls[index].enumerated() where posts[index][step] == nil {
-          let target = others[Int(random.int64(in: 0...Int64(others.count - 1)))]
-          posts[index][step] =
-            drawn.roll < 10
-            ? author.sign(
-              createdAt: drawn.createdAt, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]],
-              content: "")
-            : author.sign(
-              createdAt: drawn.createdAt, kind: 1, tags: [["q", target.id.hex]],
-              content: text(lines: Int(random.int64(in: 1...4)), label: "\(index)-\(step) quote", &random))
-        }
-      }
-      return posts.map { $0.compactMap { $0 } }
     }
 
     private static func addLive(_ timeline: inout [Timed], posts: [[Event]], _ random: inout SeededRandom) {
@@ -232,42 +206,6 @@ import SyncCore
       timeline.append(Timed(at: atDeleted, action: .publish(ofDeleted, relays: [relays[relayOfAuthor[other]]])))
     }
 
-    /// One history note: mostly one to eight lines, some with media, a link or a content warning.
-    private static func post(
-      _ author: TestSigner, createdAt: Int64, roll: Int64, at position: (author: Int, step: Int),
-      _ random: inout SeededRandom
-    ) -> Event {
-      let (index, step) = position
-      var content = text(lines: Int(random.int64(in: 1...8)), label: "\(index)-\(step)", &random)
-      var tags: [Tag] = []
-      switch roll {
-      case 10..<25:
-        let url = "https://media.example.com/\(index)-\(step).jpg"
-        content += "\n" + url
-        let width = random.int64(in: 400...2_000)
-        let height = random.int64(in: 400...2_000)
-        tags.append(["imeta", "url \(url)", "dim \(width)x\(height)", "m image/jpeg"])
-      case 25..<32:
-        content += "\nhttps://media.example.com/\(index)-\(step).mp4"
-      case 32..<40:
-        content += " https://example.com/article/\(index)-\(step)"
-      case 45..<50:
-        tags.append(["content-warning", "spoiler"])
-      default:
-        break
-      }
-      return author.sign(createdAt: createdAt, kind: 1, tags: tags, content: content)
-    }
-
-    static func text(lines: Int, label: String, _ random: inout SeededRandom) -> String {
-      (0..<lines).map { line in
-        let words = Int(random.int64(in: 2...14))
-        return "\(label) line \(line) "
-          + (0..<words).map { _ in "word" + String(random.int64(in: 0...999)) }
-          .joined(separator: " ")
-      }.joined(separator: "\n")
-    }
-
     /// A canonical description of everything the plan drew (the fingerprint test hashes it).
     public var description: String {
       var text = "seed \(seed)\n"
@@ -275,6 +213,7 @@ import SyncCore
         text += "\(relay.string) " + (history[relay] ?? []).map(\.id.hex).joined(separator: ",") + "\n"
       }
       text += "preloaded " + preloaded.map(\.id.hex).joined(separator: ",") + "\n"
+      text += "looked up " + lookedUp.map(\.id.hex).joined(separator: ",") + "\n"
       for timed in timeline {
         switch timed.action {
         case .publish(let event, let relays): text += "\(timed.at) publish \(event.id.hex) \(relays.map(\.string))\n"

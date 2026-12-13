@@ -147,18 +147,14 @@ private struct HomePostBody: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       switch post.body {
-      case .repost(_, let targetAuthor, let note):
+      case .repost(_, let targetAuthor, _):
         Label("reposted", systemImage: "arrow.2.squarepath")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .frame(height: headerHeight)
-        HomeNoteCard(
-          title: note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) }
-            ?? targetAuthor.map(HomeKeyLabel.short),
-          text: note?.isDeleted == true || note?.contentWarning != nil ? nil : note?.text,
-          placeholder: Self.cardPlaceholder(note))
+        HomeNoteCard(card: post.card, namedAuthor: targetAuthor, placeholder: "Reposted note")
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)
@@ -174,14 +170,6 @@ private struct HomePostBody: View {
         }
       }
     }
-  }
-
-  /// What a repost card shows instead of the note's text: the deletion, the content warning's cover, or (before the
-  /// note is stored) a placeholder.
-  static func cardPlaceholder(_ note: HomeRepostedNote?) -> String {
-    if note?.isDeleted == true { return "Deleted note" }
-    if let warning = note?.contentWarning { return warning.isEmpty ? "Content warning" : "Content warning: \(warning)" }
-    return "Reposted note"
   }
 
   @ViewBuilder private var content: some View {
@@ -204,7 +192,7 @@ private struct HomePostBody: View {
       HomeLinkCard(url: link, resolved: post.resolved)
     }
     if post.quote != nil {
-      HomeNoteCard(title: nil, text: nil, placeholder: "Quoted note")
+      HomeNoteCard(card: post.card, namedAuthor: nil, placeholder: "Quoted note")
     }
   }
 }
@@ -288,28 +276,78 @@ private struct HomeLinkCard: View {
   }
 }
 
-/// The fixed-height card of a quoted or reposted note: its stored text clamped to the card, or a placeholder.
+/// The fixed-height card of a quoted or reposted note (decision 0002, "Resolvers"): its author and its text clamped to
+/// the card, its deletion, its content warning's cover, an unsupported kind, or why it shows none (loading, not found,
+/// couldn't load). Every state draws in an overlay of the same frame, clipped to it, so a change of state never changes
+/// the row's height. A trailing slot of a fixed width is reserved in every state: in mobile data mode a card left not
+/// found or failed shows its load button there (R7: the lookup asked only the open sessions), and the text keeps the
+/// same width, and so the same line breaks, in every state.
 private struct HomeNoteCard: View {
-  let title: String?
-  let text: String?
+  let card: HomeCardNote?
+  /// The note's author as a reference names it (a repost's `p` tag), shown until the note is stored.
+  let namedAuthor: PublicKey?
   let placeholder: String
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.quoteCardHeight
+  @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
+  @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     RoundedRectangle(cornerRadius: 8)
       .stroke(Color.gray.opacity(0.3))
       .frame(height: height)
       .overlay(alignment: .topLeading) {
-        VStack(alignment: .leading, spacing: 4) {
-          if let title { Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1) }
-          if let text {
-            Text(verbatim: text).font(.footnote).lineLimit(4)
-          } else {
-            Label(placeholder, systemImage: "quote.opening").font(.footnote).foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 0) {
+          VStack(alignment: .leading, spacing: 4) {
+            if let title { Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1) }
+            if let text {
+              Text(verbatim: text).font(.footnote).lineLimit(4)
+            } else {
+              Label(status.text, systemImage: status.symbol).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          ZStack(alignment: .top) {
+            if ResolverDisplay.shared.mobileData, let card, card.state == .notFound || card.state == .failed {
+              Button {
+                actions.perform(.load(.note(card.id)))
+              } label: {
+                Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
+              }
+              .buttonStyle(.borderless)
+              .accessibilityIdentifier("row.card.load")
+            }
+          }
+          .frame(width: slotWidth)
         }
         .padding(10)
       }
       .clipped()
+  }
+
+  private var note: HomeRepostedNote? { card?.note }
+
+  private var title: String? {
+    guard let note else { return namedAuthor.map(HomeKeyLabel.short) }
+    return note.profile?.name ?? HomeKeyLabel.short(note.author)
+  }
+
+  /// The note's text, when the card draws it: a kind 1 its author did not delete, without a content warning.
+  private var text: String? {
+    guard let note, note.isSupported, !note.isDeleted, note.contentWarning == nil else { return nil }
+    return note.text
+  }
+
+  /// What the card shows instead of the text.
+  private var status: (text: String, symbol: String) {
+    switch card?.state {
+    case .note(let note):
+      if note.isDeleted { return ("Deleted note", "trash") }
+      if !note.isSupported { return ("Unsupported note (kind \(note.kind))", "doc") }
+      let warning = note.contentWarning ?? ""
+      return (warning.isEmpty ? "Content warning" : "Content warning: \(warning)", "eye.slash")
+    case .notFound: return ("Note not found", "questionmark.circle")
+    case .failed: return ("Couldn't load note", "exclamationmark.triangle")
+    case .loading, nil: return (placeholder, "quote.opening")
+    }
   }
 }

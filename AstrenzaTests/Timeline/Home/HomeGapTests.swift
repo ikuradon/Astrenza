@@ -181,6 +181,42 @@ struct HomeGapTests {
     #expect(recorder.batches.last?.filledGap == gapID)
   }
 
+  /// Decision 0002, "Resolvers", by-id reads: a quote card's note looked up by id, written by a followed author and
+  /// dated inside a gap row's range, is a late insert above the gap row like any stored post of the range. It waits
+  /// while its place is on screen (R11), never applies as a top insert, and the gap row keeps its place, range and
+  /// state: a read by id claims no coverage.
+  @Test func aLookedUpNoteInsideAGapsRangeIsALateInsertAboveTheGapRow() throws {
+    let note = Fix.event(bob, 2_000, content: "bob's quoted note")
+    let quote = Fix.event(alice, 2_995, tags: [["q", note.id.hex]], content: "a quote")
+    let source = HomeTimelineSource(authors: [alice, bob])
+    let recorder = GapRecorder()
+    source.addApplyObserver { recorder.batches.append($0) }
+    source.showGaps([gap])
+    source.start(page + [quote], cut: false)
+    recorder.tick(source)
+    let hold = FakeHold()
+    source.growthHold = hold
+    #expect(source.index(of: gapID) == 41)
+    #expect(source.post(HomeTimelineSource.rowID(quote.id))?.card?.state == .loading)
+    hold.onScreen = true
+    source.receive([note])
+    recorder.tick(source)
+    let noteID = HomeTimelineSource.rowID(note.id)
+    // The card shows the note at once (content only); the note's own row waits.
+    #expect(source.post(HomeTimelineSource.rowID(quote.id))?.card?.note?.text == "bob's quoted note")
+    #expect(source.index(of: noteID) == nil)
+    #expect(source.waitingLateCount == 1)
+    #expect(recorder.batches.last?.insertedIDs.isEmpty == true)
+    #expect(source.index(of: gapID) == 41)
+    #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
+    hold.onScreen = false
+    recorder.tick(source)
+    #expect(source.index(of: noteID) == 41)
+    #expect(source.lateInsertedIDs.contains(noteID))
+    #expect(source.index(of: gapID) == 42)
+    #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
+  }
+
   /// Decision 0002, "Gap load": when the gap row is the anchor (the post above it only a few points on screen), the
   /// posts a load brings right above it push it down, and that post stays where it is. The `gapRowHeld` mutant keeps
   /// the gap row instead, which moves the post above it up by the loaded posts.

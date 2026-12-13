@@ -63,8 +63,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0x5EB3_93E2_5F20_D464, 0x6370_05D1_C63D_E6C0, 0x2272_5114_004D_6E9F, 0xEE92_B2F1_B142_6E06, 0xB370_C00E_5F48_1F53,
-    0x859E_2992_287F_4219,
+    0x728D_CF36_C75D_6089, 0x266B_0C14_D13F_1A40, 0xCF1D_829D_7432_39DB, 0x6E53_3B22_ABFC_E241, 0x846A_4BAA_EF83_FE95,
+    0x720A_2927_61C9_6B6D,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {
@@ -87,6 +87,13 @@ struct HomeWorldTests {
     let posts = plan.history.values.flatMap { $0 }
     #expect(posts.filter { $0.kind == 6 }.count >= 2, "seed \(seed): fewer than two reposts")
     #expect(posts.contains { $0.tags.contains { $0.name == "q" } }, "seed \(seed): no quote")
+    // The stranger's quoted notes are held by no relay and no earlier session: only a lookup stores them.
+    #expect(!plan.lookedUp.isEmpty, "seed \(seed): no quote of a note only a lookup stores")
+    let held = Set((posts + plan.preloaded).map(\.id))
+    #expect(plan.lookedUp.allSatisfy { !held.contains($0.id) && (try? home.store.event(id: $0.id)) == nil })
+    for note in plan.lookedUp {
+      #expect(posts.contains { $0.tags.contains { $0.name == "q" && $0.value == note.id.hex } })
+    }
     // The stranger's note is stored only after its repost was accepted, and resolves it.
     let late = plan.timeline.compactMap { timed -> Event? in
       if case .storeTarget(let event) = timed.action { return event }

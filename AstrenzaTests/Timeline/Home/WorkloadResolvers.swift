@@ -6,6 +6,7 @@ import HomeTimeline
 import NostrKit
 import ResolverCore
 import Resolvers
+import SyncCore
 
 @testable import Astrenza
 
@@ -15,7 +16,9 @@ import Resolvers
 /// the source through the store like every other event; a picture is kept in the workload's cache before its result
 /// is announced, as `ImageCache.load` does; verdicts and link previews are results. In mobile data mode an avatar or an
 /// emoji that may not download (`ResolveScheduler.mayDownload`) and is not in the cache ends as a cache miss, which the
-/// scheduler judges as it does the app's cache-only load (R7). Nothing here touches the network.
+/// scheduler judges as it does the app's cache-only load (R7). A note lookup finds what the store holds, and of the
+/// notes only a lookup stores (`HomeWorldPlan.lookedUp`) stores some in the world's store, ends some not found and fails
+/// some, seeded; any other note ends not found. Nothing here touches the network.
 @MainActor
 final class WorkloadResolvers: HomeResolverFeed {
   struct Tally: CustomStringConvertible {
@@ -35,13 +38,21 @@ final class WorkloadResolvers: HomeResolverFeed {
     var tappedLoaded: [ImageUse: Int] = [:]
     /// Starts while the list moved (a drag or a momentum that was already going in the frame before).
     var startedWhileMoving = 0
+    /// Note lookups (batches) started, and those started while the list moved.
+    var noteLookups = 0
+    var noteLookupsWhileMoving = 0
+    /// How the looked-up notes ended: stored by the lookup, not found, failed.
+    var notesStored = 0
+    var notesNotFound = 0
+    var notesFailed = 0
 
     var description: String {
       "resolver jobs \(started) (profiles \(profiles), verdicts \(verdicts), pictures \(pictures), "
         + "previews \(previews), failed \(failed), tapped \(tapped), missed \(missed), "
         + "taps box \(buttonTaps[.box, default: 0]) avatar \(buttonTaps[.avatar, default: 0]) "
         + "text \(buttonTaps[.text, default: 0]), tapped loaded avatar \(tappedLoaded[.avatar, default: 0]) "
-        + "emoji \(tappedLoaded[.emoji, default: 0]))"
+        + "emoji \(tappedLoaded[.emoji, default: 0]), note lookups \(noteLookups) (stored \(notesStored), "
+        + "not found \(notesNotFound), failed \(notesFailed)))"
     }
   }
 
@@ -78,6 +89,11 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// The run's first picture job failed, and its first NIP-05 check brought a verdict (`finish`).
   private var forcedFailure = false
   private var forcedVerdict = false
+  /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
+  private let lookedUp: [EventID: Event]
+  private var lookedUpAsked = 0
+  /// The hints of the last window's cards (`send(_:noteHints:)`).
+  private(set) var noteHints: [EventID: NoteHints] = [:]
 
   private struct Running {
     let at: Int64
@@ -86,8 +102,9 @@ final class WorkloadResolvers: HomeResolverFeed {
     let mayDownload: Bool
   }
 
-  init(seed: UInt64) {
+  init(seed: UInt64, lookedUp: [Event] = []) {
     random = SeededRandom(seed: seed).fork(0x7E_501E)
+    self.lookedUp = Dictionary(lookedUp.map { ($0.id, $0) }) { first, _ in first }
   }
 
   func send(_ input: ResolveScheduler.Input) {
@@ -98,9 +115,16 @@ final class WorkloadResolvers: HomeResolverFeed {
     run(scheduler.handle(input, now: Instant(milliseconds: now)))
   }
 
-  /// Ends the jobs due by `milliseconds`: stores looked-up profiles (`store`: in the world's store, or the profile
-  /// workload's), and returns the results for the source.
-  func answer(until milliseconds: Int64, store: (Event) -> Void) -> [ResolveResult] {
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    self.noteHints = noteHints
+    send(input)
+  }
+
+  /// Ends the jobs due by `milliseconds`: stores looked-up profiles and notes (`store`: in the world's store, or the
+  /// profile workload's; `stored` says whether it holds a note), and returns the results for the source.
+  func answer(
+    until milliseconds: Int64, store: (Event) -> Void, stored: (EventID) -> Bool = { _ in false }
+  ) -> [ResolveResult] {
     now = milliseconds
     var results: [ResolveResult] = []
     // The earliest due first; `firstIndex` keeps commands due at the same time in start order.
@@ -113,9 +137,11 @@ final class WorkloadResolvers: HomeResolverFeed {
         let found = lookUp(authors, store: store)
         send(.profilesFinished(authors, found: found))
       case .lookUpNotes(let ids, _):
-        // No relay of the world holds a note asked by id.
-        results.append(.notes(notFound: Set(ids), failed: []))
-        send(.notesFinished(ids, found: []))
+        let ended = lookUpNotes(ids, store: store, stored: stored)
+        if !ended.notFound.isEmpty || !ended.failed.isEmpty {
+          results.append(.notes(notFound: ended.notFound, failed: ended.failed))
+        }
+        send(.notesFinished(ids, found: ended.found))
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
@@ -140,7 +166,11 @@ final class WorkloadResolvers: HomeResolverFeed {
       let frames: ClosedRange<Int64>
       var mayDownload = true
       switch command {
-      case .lookUpProfiles, .lookUpNotes: frames = 4...40
+      case .lookUpProfiles: frames = 4...40
+      case .lookUpNotes:
+        frames = 4...40
+        tally.noteLookups += 1
+        if listMoves { tally.noteLookupsWhileMoving += 1 }
       case .start(let job):
         frames = 1...20
         mayDownload = scheduler.mayDownload(job)
@@ -163,6 +193,40 @@ final class WorkloadResolvers: HomeResolverFeed {
 
   /// A tap on a `kind` load button (its jobs reach `send` as taps).
   func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
+
+  /// A note the store holds is found. Of the notes only a lookup stores, the run's first is stored, its second not
+  /// found and its third failed (which notes show, and so which lookups run, follows the OS's text layout), the rest
+  /// seeded: one in five not found, one in five failed. Every other note is on no relay of the world: not found.
+  private func lookUpNotes(
+    _ ids: [EventID], store: (Event) -> Void, stored: (EventID) -> Bool
+  ) -> NoteLookupResult {
+    var ended = NoteLookupResult()
+    for id in ids {
+      if stored(id) {
+        ended.found.insert(id)
+        continue
+      }
+      guard let note = lookedUp[id] else {
+        ended.notFound.insert(id)
+        continue
+      }
+      lookedUpAsked += 1
+      let roll = lookedUpAsked <= 3 ? [2, 1, 0][lookedUpAsked - 1] : random.int64(in: 0...4)
+      switch roll {
+      case 0:
+        tally.notesFailed += 1
+        ended.failed.insert(id)
+      case 1:
+        tally.notesNotFound += 1
+        ended.notFound.insert(id)
+      default:
+        tally.notesStored += 1
+        store(note)
+        ended.found.insert(id)
+      }
+    }
+    return ended
+  }
 
   /// One in ten authors has no profile on any relay.
   private func lookUp(_ authors: [PublicKey], store: (Event) -> Void) -> Set<PublicKey> {

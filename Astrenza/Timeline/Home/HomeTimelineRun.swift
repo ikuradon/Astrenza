@@ -90,22 +90,29 @@ final class HomeFeedMarks {
 @MainActor
 final class ResolversFeed: HomeResolverFeed {
   private let resolvers: Resolvers
-  private let continuation: AsyncStream<ResolveScheduler.Input>.Continuation
+  /// Each input, and for a window the hints of its cards' notes.
+  private let continuation: AsyncStream<(ResolveScheduler.Input, [EventID: NoteHints]?)>.Continuation
   private let forwarding: Task<Void, Never>
   /// Reads the resolvers' results into the source.
   var results: Task<Void, Never>?
 
   init(_ resolvers: Resolvers) {
     self.resolvers = resolvers
-    let (stream, continuation) = AsyncStream.makeStream(of: ResolveScheduler.Input.self)
+    let (stream, continuation) = AsyncStream.makeStream(of: (ResolveScheduler.Input, [EventID: NoteHints]?).self)
     self.continuation = continuation
     forwarding = Task {
-      for await input in stream { await resolvers.send(input) }
+      for await (input, hints) in stream {
+        if let hints { await resolvers.send(input, noteHints: hints) } else { await resolvers.send(input) }
+      }
     }
   }
 
   func send(_ input: ResolveScheduler.Input) {
-    continuation.yield(input)
+    continuation.yield((input, nil))
+  }
+
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    continuation.yield((input, noteHints))
   }
 
   /// The run ended: no input goes out any more, and every job ends.
