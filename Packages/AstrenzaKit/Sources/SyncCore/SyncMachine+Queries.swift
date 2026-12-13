@@ -189,7 +189,7 @@ extension SyncMachine {
     }
     if let reason = claim(range, how, &output) { queries.queries[range.query]?.reasons.append(reason) }
     finishQueryIfDone(range.query, &output)
-    liveAfterRanges(range.relay, &output)
+    queryRangeLeft(range.relay, &output)
     startRetentionIfIdle(&output)
   }
 
@@ -254,9 +254,17 @@ extension SyncMachine {
       guard let range = queries.ranges.removeValue(forKey: rangeID) else { continue }
       if range.timed { output.append(.cancelTimer(.query(rangeID))) }
       cancelRequests(of: range, &output)
-      liveAfterRanges(range.relay, &output)
+      queryRangeLeft(range.relay, &output)
     }
     startRetentionIfIdle(&output)
+  }
+
+  /// A query range left the relay. When it was the last there, a stream that yielded the relay's slots goes out again
+  /// with a new follow-up budget, as after a discovery fetch (`slotWanted`): counted against the resume's, a few
+  /// queries on a one-slot relay would use it up and leave the seconds the stream was away a home gap row.
+  private mutating func queryRangeLeft(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+    if queries.ranges(on: relay).isEmpty, relays[relay]?.liveWanted == true { relays[relay]?.followUps = 0 }
+    liveAfterRanges(relay, &output)
   }
 
   // MARK: - What the relays and the app do

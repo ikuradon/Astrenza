@@ -299,7 +299,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 - **Retention.** Retention waits for every query range as for the home sync's, and a query range asked while retention
   waits or runs is held and starts when it finished, so no query claims a range over events retention evicted.
 - **Slots.** A query range on a relay whose slots the live stream holds makes the stream yield, as a home range does
-  on a one-slot relay; the stream goes out again when the relay's pages ended.
+  on a one-slot relay; the stream goes out again when the relay's pages ended. When the last query range there ended,
+  the stream's page up to itself gets a new follow-up budget, as after a discovery fetch: counted against the
+  resume's (`liveFollowUps`), a few queries would use it up and leave Home a gap row where the stream was away.
 - **Search records nothing.** A query with a NIP-50 `search` ends partial at once and records no shape and no coverage:
   `FilterShape` has no `search` field, so a recorded search would claim its other fields as covered.
 - **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
