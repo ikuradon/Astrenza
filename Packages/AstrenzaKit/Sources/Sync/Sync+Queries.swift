@@ -260,8 +260,7 @@ extension Sync {
   /// After each input and each by-id wave: the discovery-role sessions queries or lookups used that none uses now
   /// close, unless the home plan reads the relay or discovery runs (it closes its own when it finishes). A re-role that
   /// waited for a query or a lookup runs once none uses the relay. Each call looks at what is used now, not at what
-  /// left since the last call: a lookup whose wave ended at its deadline while the wave was still being sent uses and
-  /// leaves its relay between two calls, and its re-role would wait for good.
+  /// left since the last call: a relay used and left between two calls would keep its re-role waiting for good.
   func releaseQuerySessions() async {
     let used = (machine?.queries.relays ?? []).union(noteLookups.relays)
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {

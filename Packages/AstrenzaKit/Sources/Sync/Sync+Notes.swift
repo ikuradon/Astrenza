@@ -6,6 +6,8 @@ import SyncCore
 
 /// A by-id lookup's work in the shell's input queue.
 enum NoteWork: Sendable {
+  /// A new lookup's first wave.
+  case start(Int)
   /// A lookup request ended outside the pool's output (its session closed under it): not answered.
   case unanswered(RequestID)
 }
@@ -75,7 +77,7 @@ extension Sync {
       started = lookup
     }
     for lookup in waited { noteReaders[lookup, default: 0] += 1 }
-    if let started { await advanceNotes(started) }
+    if let started { queueStart(started) }
     var ended = NoteLookupResult()
     for lookup in waited.sorted() {
       let result = await noteResult(of: lookup)
@@ -88,6 +90,14 @@ extension Sync {
     }
     let result = Self.noteResult(ids, stored: held, ended: ended)
     return (result, joinedRestricted.filter { !result.found.contains($0) })
+  }
+
+  /// A new lookup's first wave goes out as the input queue's work, as every later wave does: sent from the call, it
+  /// could open a session in the socket that work in the queue freed for itself while it waits on the pool, such as
+  /// the one the home sync takes at the socket cap. A pump of its own handles it, as a query's join (`queueJoin`).
+  private func queueStart(_ lookup: Int) {
+    inbox.append(.notes(.start(lookup)))
+    track { [weak self] in await self?.pump() }
   }
 
   /// The result for the caller's notes: found when the store holds it now, else as its lookup ended, else failed.
@@ -161,6 +171,8 @@ extension Sync {
 
   func perform(_ work: NoteWork) async {
     switch work {
+    case .start(let lookup):
+      await advanceNotes(lookup)
     case .unanswered(let id):
       guard let lookup = noteLookups.finished(id, answered: false) else { return }
       await advanceNotes(lookup)

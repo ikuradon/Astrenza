@@ -954,7 +954,9 @@ the row reserved; a resolve changes content, never a height.
     discovery keep priority: when the cap refuses one of them a session, a session lookups alone use gives its socket
     (the home sync takes an idle discovery session's first, and a lookup's before a busy discovery session's or a
     query's), and the lookups' requests there end unanswered, so their notes fail and are asked again after the
-    scheduler's wait. A session opened for lookups closes once no lookup or query uses it;
+    scheduler's wait. A lookup's waves, the first included, run as work of the shell's input queue, as a query's join
+    does, so a new call opens no session in a socket that queued work freed for itself (the home sync's take at the
+    cap). A session opened for lookups closes once no lookup or query uses it;
     discovery and a re-role leave it open while a lookup asks there. They never reach the sync machine and are never paged: no filter shape or coverage is
     recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
     event outside the request's filters (another id, even with a valid signature) is dropped before the store, and an
