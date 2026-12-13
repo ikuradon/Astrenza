@@ -103,9 +103,9 @@ materialization sees it, because there is no second copy to update. Restore keep
 The fetch layer never feeds events to the UI. The UI learns of new events only from the store's announcement of the
 events it inserted, and only through a materializer; what the fetch layer reports besides (gap ranges, relay states,
 the end of a query) is status, never events. Resolvers (decision 0002, "Resolvers") are not a layer of their own:
-quoted notes and repost targets come through the query layer into the store; the kind 0 lookups for rows stay on
-`ProfileLookups` (open sessions only) until the query layer pull request decides whether to move them; HTTP results
-are network caches that fill reserved boxes.
+quoted notes and repost targets are read by id into the store beside the query layer, on its sessions; the kind 0
+lookups for rows stay on `ProfileLookups` (open sessions only) until the query layer pull request decides whether to
+move them; HTTP results are network caches that fill reserved boxes.
 
 **Requirements for the query layer.** This record fixes the principles. The query layer pull request designs the
 details, meets the requirements below, and records its rules in decision 0002:
@@ -366,7 +366,7 @@ launch snapshot (the `discovery` blob and its entry of 0002).
 4. **NIP-05 badge verdicts and link previews live in memory only** (`ResolverMemory`) and are lost on relaunch. They
    only draw, so they stay network caches (owner decision 2).
 5. **Quotes and repost targets are read from the store only;** nothing fetches an event by id. They become by-id
-   queries with relay hints.
+   reads with relay hints.
 6. **Restore reads down to the saved post with a cap.** `HomeStoreReads.firstPage(_:authors:through:)` reads the posts
    at or newer than the saved one's second newest first, at most 500 (decision 0002, "Reading position": "every post
    down to the saved one ... at most the 500-row cap"). By reading the code, with 500 or more posts sorting ahead of
@@ -395,10 +395,9 @@ The plan and the list of decisions in `AGENTS.md` change in this pull request. D
   - "Reading position and unread badge": section 6's window around the anchor, and the "N+" count of a cut window;
   - "Sync, coverage and gaps": the shared coverage recorder and the retention rule of section 2;
   - "Home kinds": the fetch companions;
-  - "Resolvers": kind 0 lookups for rows stay on open sessions, but by-id reads of quotes and repost targets go
-    through the query layer, which may open sessions within the socket cap (owner decision 4). As built, they run
-    beside the query layer on its sessions, outside its pagers and with no coverage, and never make a live stream
-    yield its slot;
+  - "Resolvers": kind 0 lookups for rows stay on open sessions, but by-id reads of quotes and repost targets run
+    beside the query layer, on its sessions (opened within the socket cap, owner decision 4), outside its
+    pagers and with no coverage, and never make a live stream yield its slot;
   - "Profiles": the profile's pages move onto the query layer and write coverage (the profile entry says nothing is
     written to coverage);
   - the launch snapshot entry: routes computed from the stored lists, the snapshot keeping the NIP-05 routes, the last
@@ -467,8 +466,8 @@ The owner chose the recommended answer to each question; the alternatives are ke
 
 ## Consequences
 
-- The query layer is built first with two users (quotes and repost targets by id; the profile's posts) and section 3's
-  definition at least for Home and profiles.
+- The query layer is built first with the profile's posts as its user, the by-id reads of quotes and repost targets
+  beside it on its sessions, and section 3's definition at least for Home and profiles.
 - Threads, hashtags, mutes and other timelines are definitions on that layer, not new paths; search uses the same
   fetch and store and holds only its result ids (section 4).
 - Every new state proposal names which of the two places it lives in, or which derivation or network cache it is.
