@@ -100,6 +100,7 @@ extension Sync {
 
   func closeSession(_ relay: RelayURL) async {
     guard sessions.removeValue(forKey: relay) != nil else { return }
+    forgetStatus(of: relay)
     discoverySessionClosed(relay)
     await authorPageSessionClosed(relay)
     querySessionClosed(relay)
@@ -108,5 +109,14 @@ extension Sync {
       $0.role = nil
       $0.link = nil
     }
+  }
+
+  /// The machine forgets the closed session's status in the same turn, not through the input queue: the start's plan
+  /// may be made before a queued input would reach it. The pool sends no status for a session it closes.
+  private func forgetStatus(of relay: RelayURL) {
+    guard var machine else { return }
+    let commands = machine.handle(.sessionClosed(relay), now: now, unixTime: unixNow)
+    self.machine = machine
+    assert(commands.isEmpty, "a closed session's status sends no command")
   }
 }

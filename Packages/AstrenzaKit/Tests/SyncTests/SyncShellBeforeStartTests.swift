@@ -1,0 +1,47 @@
+import AstrenzaCore
+import FakeRelay
+import Foundation
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import RelayPool
+import Store
+import StoreCore
+import SyncCore
+import Testing
+
+@testable import Sync
+
+/// The sync machine exists from the shell's creation and takes the sessions' statuses before the home sync starts: what
+/// it learns then must not change the home plan, the sessions' roles or what the app shows of the plan.
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct SyncShellBeforeStartTests {
+  typealias Fix = SyncFixtures
+
+  /// Sorts before the bootstrap relays: with no relay open, a plan's tie goes to it.
+  static let alpha = RelayURL("wss://alpha.example.com")
+
+  /// One follow who writes to relay alpha and to bootstrap relay B, with an outbox budget of two relays.
+  static func bootstrapWriter() throws -> SyncTestBed {
+    var settings = Fix.settings
+    settings.outboxBudget = 2
+    settings.mobileDataBudget = 2
+    let author = Fix.authors[0]
+    let discovery = Fix.accountEvents(follows: [author]) + [Fix.relayList(author, write: [alpha, Fix.bootB])]
+    let relays = [Fix.relay(Fix.bootA, discovery), Fix.relay(Fix.bootB), Fix.relay(Fix.own), Fix.relay(alpha)]
+    return try SyncTestBed(account: Fix.account.publicKey, settings: settings, relays: relays)
+  }
+
+  /// Discovery closed its bootstrap sessions before the home sync starts: their last status (open) does not make
+  /// bootstrap relay B a relay open now, so the first plan's tie between it and relay alpha goes by order, to alpha.
+  @Test func theFirstPlanIgnoresTheStatusesOfClosedSessions() async throws {
+    let bed = try Self.bootstrapWriter()
+    await bed.sync.discover()
+    await bed.settle()
+    #expect(await bed.sync.sessions.isEmpty, "discovery left a session open")
+    await bed.sync.startHome()
+    await bed.settle()
+    let plan = try #require(await bed.sync.machine?.plan.relays)
+    #expect(plan.sorted() == [Fix.own, Self.alpha].sorted())
+  }
+}

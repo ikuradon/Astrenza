@@ -133,6 +133,9 @@ public enum SyncInput: Hashable, Sendable {
   case start(SyncSetup)
   /// A relay session changed.
   case relayStatus(RelayURL, RelayStatus)
+  /// The shell closed the relay's session: its last status no longer says anything about the relay. It sends no
+  /// command; the shell feeds it while it runs another input's commands.
+  case sessionClosed(RelayURL)
   /// Events a request received, in order, after the shell wrote them: `unstored` names those the store did not store
   /// (a failed write, or a rejected event). No coverage is recorded over them.
   case events(RelayURL, RequestID, [Event], unstored: [EventID])

@@ -31,4 +31,18 @@ struct SyncMachineBeforeStartTests {
     #expect(driver.machine.absences.map(\.floor) == [reach])
     #expect(driver.machine.lastReturn == Fix.now)
   }
+
+  /// A session the shell closed leaves no status behind, before the start and after it, unless the home sync reads
+  /// the relay (the shell replaces such a session): a plan or a query's relay pick would count the relay as open.
+  @Test func aClosedSessionLeavesNoStatusUnlessTheHomeSyncReadsTheRelay() {
+    var driver = SyncDriver(config: Fix.config)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayC, SyncDriver.status(.open)))
+    #expect(driver.send(.sessionClosed(Fix.relayA)).isEmpty)
+    #expect(driver.machine.statuses[Fix.relayA] == nil)
+    driver.send(.start(Fix.setup([0: [Fix.relayC]])))
+    #expect(driver.machine.plan.relays == [Fix.relayC])
+    #expect(driver.send(.sessionClosed(Fix.relayC)).isEmpty)
+    #expect(driver.machine.statuses[Fix.relayC]?.link == .open, "a replaced session's status went")
+  }
 }

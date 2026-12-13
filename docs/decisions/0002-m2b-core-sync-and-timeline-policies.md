@@ -165,7 +165,10 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   path, mobile data mode, each session's status), so queries run before the home sync starts, and `startHome()` starts
   that machine: a home sync started in the background or without a path does not page. A return to the foreground
   before the start arms no backfill (the start is the first return), and a launch's background discovery waits for the
-  start. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups cancelled, every
+  start. A session the shell closes takes its status out of the machine in the same turn (`sessionClosed`; the pool
+  reports no status for it), so a plan's tie goes only to relays open now: never to a bootstrap relay whose discovery
+  session closed before the first plan, nor to a relay a replan dropped. A relay the home sync reads keeps its status,
+  since the shell closes its session only to replace it. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups cancelled, every
   session closed, every query stream ended, and nothing is handled after it.
   The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;

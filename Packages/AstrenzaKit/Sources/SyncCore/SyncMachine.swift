@@ -151,19 +151,12 @@ public struct SyncMachine: Hashable, Sendable {
   public mutating func handle(_ input: SyncInput, now: Instant, unixTime: Int64) -> [SyncCommand] {
     self.now = now
     unixNow = unixTime
-    var output: [SyncCommand] = []
-    switch input {
-    case .start(let setup): start(setup, &output)
-    case .relayStatus(let relay, let status): statusChanged(relay, status, &output)
-    case .events(let relay, let id, let events, let unstored): received(relay, id, events, unstored: unstored, &output)
-    case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
-    case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
-    case .routeUsable(let relay): routeUsable(relay, &output)
-    case .timer(let timer): fired(timer, &output)
-    case .mobileData(let on): mobileDataChanged(on, &output)
-    case .routesChanged(let new): routesChanged(new, &output)
-    default: app(input, &output)
+    if case .sessionClosed(let relay) = input {
+      sessionClosed(relay)
+      return []
     }
+    var output: [SyncCommand] = []
+    route(input, &output)
     stepBackfill(after: input, &output)
     return output
   }
@@ -366,5 +359,31 @@ public struct SyncMachine: Hashable, Sendable {
     }
     for id in ranges.keys.sorted() { end(id, .stopped(.paused(reason)), &output) }
     stopQueryRanges(.paused(reason), &output)
+  }
+}
+
+extension SyncMachine {
+  fileprivate mutating func route(_ input: SyncInput, _ output: inout [SyncCommand]) {
+    switch input {
+    case .start(let setup): start(setup, &output)
+    case .relayStatus(let relay, let status): statusChanged(relay, status, &output)
+    case .events(let relay, let id, let events, let unstored): received(relay, id, events, unstored: unstored, &output)
+    case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
+    case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
+    case .routeUsable(let relay): routeUsable(relay, &output)
+    case .timer(let timer): fired(timer, &output)
+    case .mobileData(let on): mobileDataChanged(on, &output)
+    case .routesChanged(let new): routesChanged(new, &output)
+    default: app(input, &output)
+    }
+  }
+
+  /// A closed session's status goes: kept, it would count the relay as open in a plan's ties (the first plan's ties
+  /// included, after discovery closed its sessions) and in a query's relay pick. A relay the home sync reads keeps it:
+  /// the shell closes such a session only to replace it (`sessionReplaced`), and the new session's statuses follow
+  /// from the old one's.
+  fileprivate mutating func sessionClosed(_ relay: RelayURL) {
+    guard relays[relay] == nil else { return }
+    statuses[relay] = nil
   }
 }
