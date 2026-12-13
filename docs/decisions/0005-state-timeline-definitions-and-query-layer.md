@@ -396,7 +396,9 @@ The plan and the list of decisions in `AGENTS.md` change in this pull request. D
   - "Sync, coverage and gaps": the shared coverage recorder and the retention rule of section 2;
   - "Home kinds": the fetch companions;
   - "Resolvers": kind 0 lookups for rows stay on open sessions, but by-id reads of quotes and repost targets go
-    through the query layer, which may open sessions within the socket cap (owner decision 4);
+    through the query layer, which may open sessions within the socket cap (owner decision 4). As built, they run
+    beside the query layer on its sessions, outside its pagers and with no coverage, and never make a live stream
+    yield its slot;
   - "Profiles": the profile's pages move onto the query layer and write coverage (the profile entry says nothing is
     written to coverage);
   - the launch snapshot entry: routes computed from the stored lists, the snapshot keeping the NIP-05 routes, the last
