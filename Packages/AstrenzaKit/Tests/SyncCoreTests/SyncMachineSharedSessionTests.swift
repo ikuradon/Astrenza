@@ -72,6 +72,43 @@ struct SyncMachineSharedSessionTests {
     }
   }
 
+  /// Queries for another author on the one-slot relay, more of them than the follow-up budget: the stream yields to
+  /// each, and the seconds it was away are paged each time it goes out again, so Home gets no gap row from them.
+  @Test func aStreamThatYieldsToManyQueriesLeavesNoGap() throws {
+    var (driver, _) = try Self.streaming()
+    let other = Fix.authors[1]
+    let lists = [other.sign(createdAt: 1_000, kind: 10_002, tags: [["r", Fix.relayA.string, "write"]], content: "")]
+    for round in 1...(driver.machine.config.liveFollowUps + 3) {
+      driver.unix += 1_200
+      let spec = QuerySpec(authors: [other.publicKey], kinds: QueryFixtures.kinds, since: driver.unix - 100)
+      driver.send(.query(.start(QueryID(round), spec, lists: lists, coverage: ShapeCoverage())))
+      #expect(QueryFixtures.ended(driver, round) == .complete, "round \(round): the query did not end")
+      #expect(driver.machine.ranges.isEmpty)
+      #expect(driver.machine.relays[Fix.relayA]?.live != nil, "round \(round): the stream did not go out again")
+      #expect(SyncMachineLiveGapTests.rows(driver).isEmpty, "round \(round) left a gap row")
+    }
+  }
+
+  /// A query range made the one-slot relay's stream yield; retention is asked for, the relay's limits change under the
+  /// range, so its restart waits for retention; the query is cancelled while retention runs. The stream must go out
+  /// again: no range or held plan is left to bring it back.
+  @Test func aQueryCancelledWhileItsRestartWaitsForRetentionGivesTheStreamBack() throws {
+    var (driver, _) = try Self.streaming()
+    driver.autoAnswer = false
+    QueryFixtures.start(&driver)
+    #expect(driver.machine.relays[Fix.relayA]?.live == nil, "the stream kept the only slot")
+    driver.send(.requestRetention)
+    let limited = RelayInformation(maxSubscriptions: 1, maxLimit: 2)
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open, information: limited)))
+    driver.answer(try #require(driver.pending.keys.first))
+    #expect(driver.machine.queries.held.count == 1, "the restart did not wait for retention")
+    #expect(driver.commands.contains(.runRetention))
+    driver.send(.query(.cancel(QueryID(1))))
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(driver.machine.queries.held.isEmpty && driver.machine.queries.ranges.isEmpty)
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil, "the stream did not go out again")
+  }
+
   /// The relay's session was replaced: the stream goes out again under a new id, and the resume that paged there
   /// pages again from its start on the new session. Nothing reports the relay unreachable.
   @Test func aReplacedSessionPagesItsResumeAgainWithoutAStop() throws {

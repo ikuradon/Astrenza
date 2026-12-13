@@ -24,6 +24,10 @@ extension GRDBStore: CoverageStore {
     try database.read { try Self.completedIntervals(relay: relay, shape: shape, account: account, in: $0) }
   }
 
+  public func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
+    try database.write { try Self.withdrawCompleted(interval, account: account, in: $0) }
+  }
+
   static func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey, in db: Database) throws {
     try db.execute(
       sql: "INSERT OR IGNORE INTO filter_shape (account, relay, shape) VALUES (?, ?, ?)",
@@ -48,6 +52,22 @@ extension GRDBStore: CoverageStore {
   {
     let key = CoverageKey(account: account.hex, relay: relay.string, shape: try text(of: shape))
     return try ranges(key, in: db)
+  }
+
+  /// Cuts the interval from every stored shape of the relay that may hold its events, in one transaction. A stored
+  /// shape that does not decode is cut too: it cannot be told apart, and a withdrawal only ever removes coverage.
+  static func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey, in db: Database) throws {
+    guard interval.since <= interval.until else { return }
+    let texts = try String.fetchAll(
+      db, sql: "SELECT DISTINCT shape FROM coverage WHERE account = ? AND relay = ?",
+      arguments: [account.hex, interval.relay.string])
+    for text in texts {
+      if let shape = try? shape(text), !shape.mayShareEvents(with: interval.shape) { continue }
+      let key = CoverageKey(account: account.hex, relay: interval.relay.string, shape: text)
+      let ranges = try ranges(key, in: db)
+      let kept = ClosedRange.cutting(interval.since...interval.until, from: ranges)
+      if kept != ranges { try replaceRanges(key, with: kept, in: db) }
+    }
   }
 
   /// One account, relay and shape (the shape as its filter JSON, as stored).
@@ -113,5 +133,9 @@ public struct TransactionCoverage: CoverageStore {
     -> [ClosedRange<Int64>]
   {
     try GRDBStore.completedIntervals(relay: relay, shape: shape, account: account, in: db)
+  }
+
+  public func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
+    try GRDBStore.withdrawCompleted(interval, account: account, in: db)
   }
 }

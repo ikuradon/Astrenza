@@ -29,6 +29,8 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a gap fill range may page.
   public var gapTimeLimit = Interval.seconds(120)
+  /// How long a query range may page before it stops with what it fetched (a profile's page waited as long).
+  public var queryTimeLimit = Interval.seconds(10)
   /// Pages a relay may get after its resume for the seconds before its live stream went out (`pageUpToLive`). On a
   /// one-slot relay each of them makes the stream wait again, so they stop here; what is left stays a gap.
   public var liveFollowUps = 3
@@ -155,6 +157,8 @@ public enum SyncInput: Hashable, Sendable {
   case fillGap(ClosedRange<Int64>)
   /// The shell wrote an interval the machine asked it to record.
   case coverageRecorded(CoverageInterval)
+  /// Coverage under this shape and range proved wrong (`CoverageRecorder.withdraw`): it is withdrawn.
+  case withdrawCoverage(CoverageInterval)
   /// The shell wants to run retention; the machine answers `runRetention` once no range is paging.
   case requestRetention
   /// Retention ran: shapes the store could not decode, and the coverage after it shrank.
@@ -181,6 +185,8 @@ public enum SyncInput: Hashable, Sendable {
   case streamInterrupted(RelayURL, RequestID, RelayReason?)
   /// A message from the relay that no other input carries (a pong): its connection was open now.
   case heard(RelayURL)
+  /// The query layer (`QueryPagers`).
+  case query(QueryInput)
 }
 
 /// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).
@@ -209,6 +215,8 @@ public enum SyncTimer: Hashable, Sendable {
   case replan
   /// The end of a degraded relay's cooldown.
   case degraded(RelayURL)
+  /// A query range's time limit.
+  case query(Int)
 }
 
 public enum SyncCommand: Hashable, Sendable {
@@ -218,6 +226,9 @@ public enum SyncCommand: Hashable, Sendable {
   case recordFilterShape(RelayURL, FilterShape)
   /// A completed interval, after EOSE, never over an event that was not stored.
   case recordCompleted(CoverageInterval)
+  /// Cut this range from the stored coverage of every shape of the relay that may hold the interval's events. It only
+  /// ever removes coverage.
+  case withdrawCoverage(CoverageInterval)
   /// Run retention now. The shell writes every event it received before this command first, and writes none after it
   /// until it sends `retentionFinished`: retention is serialized with paging and ingest (decision 0002, M2b-4 review).
   case runRetention
@@ -271,6 +282,8 @@ public enum SyncReport: Hashable, Sendable {
   case routeCannotServe(RelayURL, reason: String)
   /// A stored coverage shape the store could not decode (reported by retention).
   case undecodableCoverageShape(String)
+  /// A query ended (status only: what it brought reached the store).
+  case queryEnded(QueryID, QueryEnd)
 }
 
 /// One relay of the plan.
@@ -341,6 +354,7 @@ public struct SyncRange: Hashable, Sendable {
 enum RequestOwner: Hashable, Sendable {
   case live(RelayURL)
   case page(range: Int, piece: Int)
+  case query(range: Int, piece: Int)
 }
 
 enum RetentionPhase: Hashable, Sendable {

@@ -14,11 +14,11 @@ public struct CoverageSnapshot: Hashable, Sendable {
     self.kinds = Array(Set(kinds)).sorted()
   }
 
-  /// True when a completed interval of this shape covers its authors for the home kinds.
+  /// True when a completed interval of this shape covers its authors for the home kinds: the shape names authors and
+  /// implies the query of those authors and the home kinds (`ShapeCoverage.implies`, the one rule for every shape).
   public func covers(_ shape: FilterShape) -> Bool {
-    guard shape.ids == nil, shape.tagValues.isEmpty, shape.authors != nil else { return false }
-    guard let shapeKinds = shape.kinds else { return true }
-    return Set(kinds).isSubset(of: shapeKinds)
+    guard let authors = shape.authors else { return false }
+    return ShapeCoverage.implies(shape, Filter(authors: authors, kinds: kinds).shape)
   }
 
   /// Adds a completed interval (overlapping and adjacent ranges merge). Intervals of other shapes are ignored.
@@ -27,6 +27,16 @@ public struct CoverageSnapshot: Hashable, Sendable {
     for author in interval.shape.authors ?? [] {
       let merged = ClosedRange.merged((ranges[interval.relay]?[author] ?? []) + [interval.since...interval.until])
       ranges[interval.relay, default: [:]][author] = merged
+    }
+  }
+
+  /// Withdraws a claim (`ShapeCoverage.withdraw`): every author it may name (all of them when it names none) loses its
+  /// range on the relay, when its kinds may meet the home kinds. It only ever removes coverage.
+  public mutating func withdraw(_ interval: CoverageInterval) {
+    guard interval.since <= interval.until, let authors = ranges[interval.relay] else { return }
+    guard interval.shape.mayShareEvents(with: Filter(kinds: kinds).shape) else { return }
+    for (author, covered) in authors where interval.shape.authors?.contains(author) ?? true {
+      ranges[interval.relay]?[author] = ClosedRange.cutting(interval.since...interval.until, from: covered)
     }
   }
 

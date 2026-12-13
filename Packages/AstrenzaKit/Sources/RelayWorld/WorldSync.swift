@@ -102,6 +102,8 @@ import SyncCore
         syncRecords.recorded.append(interval)
         records.completed.append(interval)
         deferred.append(.sync(.coverageRecorded(interval)))
+      case .withdrawCoverage(let interval):
+        storing { try $0.withdrawCompleted(interval, account: World.account) }
       case .runRetention:
         // The world writes inline, so nothing is ingested while this runs; the coverage is read back as retention left it.
         syncRecords.retentionRuns += 1
@@ -142,12 +144,20 @@ import SyncCore
       case .liveEnded(let relay, let outcome): "live ended \(relay) \(outcome.ends)"
       case .resumed(let relay, let result): "resumed \(relay) \(result)"
       case .rangeStopped(let relay, let range, let stop): "stopped \(relay) \(range) \(stop)"
+      case .coverageCut, .liveUnstored, .undecodableCoverageShape: describeCoverage(report)
+      case .paused(let reason): "paused \(reason)"
+      case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
+      case .queryEnded(let id, let end): "\(id) ended \(end)"
+      }
+    }
+
+    private static func describeCoverage(_ report: SyncReport) -> String {
+      switch report {
       case .coverageCut(let interval, let kept, let unstored):
         "coverage cut \(interval) to \(kept.map(\.description) ?? "nothing") (\(unstored.count) unstored)"
       case .liveUnstored(let relay, let ids): "live unstored \(relay) \(ids.map { String($0.hex.prefix(8)) })"
-      case .paused(let reason): "paused \(reason)"
-      case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
       case .undecodableCoverageShape(let shape): "undecodable shape \(shape)"
+      default: "\(report)"
       }
     }
   }
@@ -190,6 +200,10 @@ import SyncCore
       -> [ClosedRange<Int64>]
     {
       try base.completedIntervals(relay: relay, shape: shape, account: account)
+    }
+
+    public mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
+      try base.withdrawCompleted(interval, account: account)
     }
   }
 #endif

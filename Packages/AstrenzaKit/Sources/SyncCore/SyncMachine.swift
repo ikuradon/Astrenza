@@ -48,7 +48,13 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var ownReadRelays: [RelayURL] = []
   public internal(set) var reservedSockets: Set<RelayURL> = []
   public internal(set) var plan = OutboxPlan()
-  public internal(set) var coverage: CoverageSnapshot
+  /// Every coverage claim goes through it (`CoverageRecorder`).
+  var recorder: CoverageRecorder
+  /// The coverage of the home kinds the shell confirmed.
+  public internal(set) var coverage: CoverageSnapshot {
+    get { recorder.coverage }
+    set { recorder.coverage = newValue }
+  }
   /// Relays that cannot serve this account, with the reason (listed in relay diagnostics).
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
@@ -75,6 +81,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// loaded again with this run's pages in it, which it must not take.
   var storedRelays: Set<RelayURL> = []
   public internal(set) var ranges: [Int: SyncRange] = [:]
+  /// The query layer's pagers (`QueryPagers`).
+  public internal(set) var queries = QueryPagers()
   public internal(set) var pageCaps = ObservedPageCaps()
   /// Mobile data mode now (from `config.mobileData` at start; `SyncInput.mobileData` changes it).
   public internal(set) var mobileData: Bool
@@ -94,12 +102,18 @@ public struct SyncMachine: Hashable, Sendable {
   /// When each relay last sent a message on its open connection (Unix seconds): the last moment its live stream is known
   /// to have been served (decision 0002, "Live coverage"). Cleared when the connection leaves open.
   var heard: [RelayURL: Int64] = [:]
-  /// Live pieces the machine asked the shell to record that it has not confirmed (`coverageRecorded`): a resume and the
-  /// next stream start above them, as they would above stored coverage, while the gaps count only what was confirmed.
-  var unconfirmedLive: [CoverageInterval] = []
-  /// Paged intervals the machine asked the shell to record that it has not confirmed: the backfill starts above them
-  /// (`askedCoverage`), so it does not fetch again the pages the resume just recorded.
-  var unconfirmedPaged: [CoverageInterval] = []
+  #if DEBUG
+    /// A broken coverage rule a test switched on (`CoverageMutant`).
+    var coverageMutant: CoverageMutant? {
+      get { recorder.mutant }
+      set { recorder.mutant = newValue }
+    }
+  #endif
+  /// Paged intervals asked to be recorded and not confirmed (`CoverageRecorder.unconfirmedPaged`).
+  var unconfirmedPaged: [CoverageInterval] {
+    get { recorder.unconfirmedPaged }
+    set { recorder.unconfirmedPaged = newValue }
+  }
   /// The path is metered (`SyncInput.meteredPath`): assumed until the shell says otherwise.
   public internal(set) var meteredPath = true
   /// The gap rows the app shows on screen (`SyncInput.gapsOnScreen`).
@@ -118,8 +132,8 @@ public struct SyncMachine: Hashable, Sendable {
   public init(config: SyncConfig = SyncConfig()) {
     self.config = config
     mobileData = config.mobileData
-    coverage = CoverageSnapshot(kinds: config.kinds)
-    storedCoverage = coverage
+    recorder = CoverageRecorder(coverage: CoverageSnapshot(kinds: config.kinds))
+    storedCoverage = recorder.coverage
   }
 
   /// Paging may run: the path is up, the app is in the foreground and retention is not waiting or running.
@@ -164,6 +178,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .range(let id): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
+    case .query(let id): queryTimeLimit(id, &output)
     }
   }
 
@@ -178,12 +193,7 @@ public struct SyncMachine: Hashable, Sendable {
       liftDegradations(&output)
       resumeAll(&output)
     case .fillGap(let range): fillGap(range, &output)
-    case .coverageRecorded(let interval):
-      coverage.record(interval)
-      unconfirmedLive.removeAll { $0 == interval }
-      unconfirmedPaged.removeAll { $0 == interval }
-    case .requestRetention: requestRetention(&output)
-    case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
+    case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
     }
   }
@@ -197,8 +207,7 @@ public struct SyncMachine: Hashable, Sendable {
     ownReadRelays = setup.ownReadRelays
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
-    storedCoverage = setup.coverage
-    storedRelays = Self.relays(setup.routes, setup.ownReadRelays, setup.coverage)
+    loadStoredFloor(setup)
     cannotServe = [:]
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
@@ -244,6 +253,8 @@ public struct SyncMachine: Hashable, Sendable {
     cannotServe[relay] = reason
     output.append(.report(.routeCannotServe(relay, reason: reason)))
     stopRelay(relay, .cannotServe, &output)
+    // After the stream is given up: a query range ending first would send the stream that waited for it.
+    stopQueryRanges(.cannotServe, on: relay, &output)
     apply(replan(), &output)
   }
 
@@ -273,6 +284,7 @@ public struct SyncMachine: Hashable, Sendable {
     let old = statuses[relay]
     statuses[relay] = status
     noteFailures(relay, old: old, new: status, &output)
+    queryStatusChanged(relay, old: old, status, &output)
     let wasOpen = old?.link == .open
     let isOpen = status.link == .open
     guard let state = relays[relay] else { return }
@@ -350,5 +362,6 @@ public struct SyncMachine: Hashable, Sendable {
       relays[relay]?.liveWanted = true
     }
     for id in ranges.keys.sorted() { end(id, .stopped(.paused(reason)), &output) }
+    stopQueryRanges(.paused(reason), &output)
   }
 }

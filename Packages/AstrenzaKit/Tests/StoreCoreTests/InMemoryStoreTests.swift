@@ -62,6 +62,39 @@ private struct ForgetfulStore: SyncStore {
   func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
     intervals
   }
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) {}
+}
+
+/// A store whose withdrawal cuts every shape of the relay, also those that cannot hold the withdrawn events: the suite
+/// must reject it.
+private struct OverWithdrawingStore: SyncStore {
+  var base = InMemoryStore()
+
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult {
+    base.insert(events, from: relay)
+  }
+  func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
+  func event(id: EventID) -> Event? { base.event(id: id) }
+  func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {
+    base.recordFilterShape(shape, relay: relay, account: account)
+  }
+  func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> {
+    base.filterShapes(relay: relay, account: account)
+  }
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    base.recordCompleted(interval, account: account)
+  }
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
+    base.completedIntervals(relay: relay, shape: shape, account: account)
+  }
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    for shape in base.filterShapes(relay: interval.relay, account: account) {
+      base.withdrawCompleted(
+        CoverageInterval(relay: interval.relay, shape: shape, since: interval.since, until: interval.until),
+        account: account)
+    }
+  }
 }
 
 /// A store that keeps one coverage for every account: the suite must reject it.
@@ -87,6 +120,9 @@ private struct AccountBlindStore: SyncStore {
   func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
     base.completedIntervals(relay: relay, shape: shape, account: anyone)
   }
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    base.withdrawCompleted(interval, account: anyone)
+  }
 }
 
 /// A store whose writes fail: callers see the error.
@@ -104,6 +140,7 @@ private struct FailingStore: SyncStore {
   func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> { [] }
   mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws { throw WriteFailed() }
   func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] { [] }
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws { throw WriteFailed() }
 }
 
 struct StoreConformanceMutantTests {
@@ -117,6 +154,13 @@ struct StoreConformanceMutantTests {
     var store = AccountBlindStore()
     #expect(throws: StoreConformance.Failure.self) {
       try StoreConformance.run("coverage is kept per account", on: &store)
+    }
+  }
+
+  @Test func theSuiteRejectsAWithdrawalThatCutsShapesItCannotConcern() {
+    var store = OverWithdrawingStore()
+    #expect(throws: StoreConformance.Failure.self) {
+      try StoreConformance.run("a withdrawal cuts every shape that may hold its events", on: &store)
     }
   }
 

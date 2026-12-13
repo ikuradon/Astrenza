@@ -72,4 +72,12 @@ public struct InMemoryStore: SyncStore, Sendable {
   public func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
     coverage[CoverageKey(account: account, relay: relay)]?[shape] ?? []
   }
+
+  public mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    guard interval.since <= interval.until else { return }
+    let key = CoverageKey(account: account, relay: interval.relay)
+    for (shape, ranges) in coverage[key] ?? [:] where shape.mayShareEvents(with: interval.shape) {
+      coverage[key]?[shape] = ClosedRange.cutting(interval.since...interval.until, from: ranges)
+    }
+  }
 }

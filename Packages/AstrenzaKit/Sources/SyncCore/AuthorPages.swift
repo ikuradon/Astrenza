@@ -151,13 +151,7 @@ public struct AuthorPages: Hashable, Sendable {
   /// The write relays of the author's newest stored kind 10002, else of the relay map in its newest kind 3 (route
   /// steps 1 and 2; empty when neither names a usable relay).
   public static func writeRelays(of author: PublicKey, lists: [Event]) -> [RelayURL] {
-    let inputs = RouteInputs(
-      relayLists: lists.filter { $0.pubkey == author && $0.kind == RelayLists.relayListKind },
-      contactLists: lists.filter { $0.pubkey == author && $0.kind == RelayLists.contactListKind }, bootstrap: [])
-    guard let route = RouteDiscovery.routes(for: [author], from: inputs)[author],
-      route.source == .relayList || route.source == .contactList
-    else { return [] }
-    return route.relays
+    QueryPlanner.writeRelays(of: author, lists: lists)
   }
 
   // MARK: Rounds

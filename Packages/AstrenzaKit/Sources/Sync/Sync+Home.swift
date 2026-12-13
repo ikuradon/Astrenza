@@ -148,13 +148,7 @@ extension Sync {
         return
       }
     case .cancel(let relay, let id): await pool.cancel(id, on: key(relay))
-    case .recordFilterShape(let relay, let shape):
-      recordCoverage { try store.recordFilterShape(shape, relay: relay, account: account) }
-    case .recordCompleted(let interval):
-      // Confirmed: the machine's coverage takes it only once written.
-      if recordCoverage({ try store.recordCompleted(interval, account: account) }) {
-        inbox.append(.sync(.coverageRecorded(interval)))
-      }
+    case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command)
     case .runRetention: retentionDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
@@ -162,20 +156,9 @@ extension Sync {
     }
   }
 
-  /// A coverage write; a failure is noted, and whether it succeeded returned.
-  @discardableResult private func recordCoverage(_ write: () throws -> Void) -> Bool {
-    do {
-      try write()
-      return true
-    } catch {
-      note(.coverageStoreFailed("\(error)"))
-      return false
-    }
-  }
-
   private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
-    case .planned: break
+    case .planned, .coverageCut, .liveUnstored, .queryEnded: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):
@@ -190,7 +173,6 @@ extension Sync {
         diagnostics.rangeStops.append(RangeStopNote(range: range, stop: stop))
         diagnostics.rangeStops = Array(diagnostics.rangeStops.suffix(RelayDiagnostics.listLimit))
       }
-    case .coverageCut, .liveUnstored: break
     case .paused: break  // `state.paused` follows the machine's path and lifecycle.
     case .routeCannotServe(let relay, let reason): updateRelay(relay) { $0.cannotServe = reason }
     case .undecodableCoverageShape(let shape): note(.undecodableCoverageShape(shape))

@@ -47,6 +47,10 @@ import SyncCore
     {
       try base.completedIntervals(relay: relay, shape: shape, account: account)
     }
+
+    public mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
+      try base.withdrawCompleted(interval, account: account)
+    }
   }
 
   /// A seeded home history and what happens to it while the timeline is shown (decision 0002, M2b-6b real-data
