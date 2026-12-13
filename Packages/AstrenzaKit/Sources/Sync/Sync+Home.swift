@@ -148,28 +148,11 @@ extension Sync {
         return
       }
     case .cancel(let relay, let id): await pool.cancel(id, on: key(relay))
-    case .recordFilterShape(let relay, let shape):
-      recordCoverage { try store.recordFilterShape(shape, relay: relay, account: account) }
-    case .recordCompleted(let interval):
-      // Confirmed: the machine's coverage takes it only once written.
-      if recordCoverage({ try store.recordCompleted(interval, account: account) }) {
-        inbox.append(.sync(.coverageRecorded(interval)))
-      }
+    case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command)
     case .runRetention: retentionDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
     case .report(let report): reported(report, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
-    }
-  }
-
-  /// A coverage write; a failure is noted, and whether it succeeded returned.
-  @discardableResult private func recordCoverage(_ write: () throws -> Void) -> Bool {
-    do {
-      try write()
-      return true
-    } catch {
-      note(.coverageStoreFailed("\(error)"))
-      return false
     }
   }
 

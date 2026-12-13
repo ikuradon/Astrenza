@@ -155,6 +155,8 @@ public enum SyncInput: Hashable, Sendable {
   case fillGap(ClosedRange<Int64>)
   /// The shell wrote an interval the machine asked it to record.
   case coverageRecorded(CoverageInterval)
+  /// Coverage under this shape and range proved wrong (`CoverageRecorder.withdraw`): it is withdrawn.
+  case withdrawCoverage(CoverageInterval)
   /// The shell wants to run retention; the machine answers `runRetention` once no range is paging.
   case requestRetention
   /// Retention ran: shapes the store could not decode, and the coverage after it shrank.
@@ -218,6 +220,9 @@ public enum SyncCommand: Hashable, Sendable {
   case recordFilterShape(RelayURL, FilterShape)
   /// A completed interval, after EOSE, never over an event that was not stored.
   case recordCompleted(CoverageInterval)
+  /// Cut this range from the stored coverage of every shape of the relay that may hold the interval's events. It only
+  /// ever removes coverage.
+  case withdrawCoverage(CoverageInterval)
   /// Run retention now. The shell writes every event it received before this command first, and writes none after it
   /// until it sends `retentionFinished`: retention is serialized with paging and ingest (decision 0002, M2b-4 review).
   case runRetention

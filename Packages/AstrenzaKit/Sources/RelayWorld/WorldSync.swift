@@ -102,6 +102,8 @@ import SyncCore
         syncRecords.recorded.append(interval)
         records.completed.append(interval)
         deferred.append(.sync(.coverageRecorded(interval)))
+      case .withdrawCoverage(let interval):
+        storing { try $0.withdrawCompleted(interval, account: World.account) }
       case .runRetention:
         // The world writes inline, so nothing is ingested while this runs; the coverage is read back as retention left it.
         syncRecords.retentionRuns += 1
@@ -190,6 +192,10 @@ import SyncCore
       -> [ClosedRange<Int64>]
     {
       try base.completedIntervals(relay: relay, shape: shape, account: account)
+    }
+
+    public mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
+      try base.withdrawCompleted(interval, account: account)
     }
   }
 #endif

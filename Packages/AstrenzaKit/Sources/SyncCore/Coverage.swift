@@ -30,6 +30,16 @@ public struct CoverageSnapshot: Hashable, Sendable {
     }
   }
 
+  /// Withdraws a claim (`ShapeCoverage.withdraw`): every author it may name (all of them when it names none) loses its
+  /// range on the relay, when its kinds may meet the home kinds. It only ever removes coverage.
+  public mutating func withdraw(_ interval: CoverageInterval) {
+    guard interval.since <= interval.until, let authors = ranges[interval.relay] else { return }
+    guard interval.shape.mayShareEvents(with: Filter(kinds: kinds).shape) else { return }
+    for (author, covered) in authors where interval.shape.authors?.contains(author) ?? true {
+      ranges[interval.relay]?[author] = ClosedRange.cutting(interval.since...interval.until, from: covered)
+    }
+  }
+
   /// The ranges of the author completed on the relay, merged and sorted.
   public func covered(_ author: PublicKey, on relay: RelayURL) -> [ClosedRange<Int64>] {
     ranges[relay]?[author] ?? []

@@ -94,6 +94,9 @@ public protocol CoverageStore {
   mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws
   /// Completed intervals of an account, relay and shape, merged and sorted.
   func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) throws -> [ClosedRange<Int64>]
+  /// Withdraws a claim: cuts `since...until` from every completed interval of the account on the interval's relay
+  /// whose shape may hold the same events (`FilterShape.mayShareEvents`). It only ever removes coverage.
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws
 }
 
 public typealias SyncStore = CoverageStore & EventStore
@@ -159,5 +162,34 @@ extension ClosedRange where Bound == Int64 {
       }
     }
     return result
+  }
+}
+
+extension ClosedRange where Bound == Int64 {
+  /// The parts of the sorted, merged `ranges` outside `removed`.
+  public static func cutting(_ removed: ClosedRange<Int64>, from ranges: [ClosedRange<Int64>]) -> [ClosedRange<Int64>] {
+    ranges.flatMap { range -> [ClosedRange<Int64>] in
+      guard range.overlaps(removed) else { return [range] }
+      var kept: [ClosedRange<Int64>] = []
+      if range.lowerBound < removed.lowerBound { kept.append(range.lowerBound...(removed.lowerBound - 1)) }
+      if range.upperBound > removed.upperBound { kept.append((removed.upperBound + 1)...range.upperBound) }
+      return kept
+    }
+  }
+}
+
+extension FilterShape {
+  /// Whether one event can match both shapes: false only when a condition both have shares no value (authors, kinds,
+  /// or the values of one tag name, compared by bytes). A withdrawal of coverage under one shape cuts every recorded
+  /// shape that may hold the same events, since it does not say which events were missed.
+  public func mayShareEvents(with other: FilterShape) -> Bool {
+    if let ids, let otherIDs = other.ids, Set(ids).isDisjoint(with: otherIDs) { return false }
+    if let authors, let otherAuthors = other.authors, Set(authors).isDisjoint(with: otherAuthors) { return false }
+    if let kinds, let otherKinds = other.kinds, Set(kinds).isDisjoint(with: otherKinds) { return false }
+    for (name, values) in tagValues {
+      guard let otherValues = other.tagValues[name] else { continue }
+      if Set(values.map { Array($0.utf8) }).isDisjoint(with: Set(otherValues.map { Array($0.utf8) })) { return false }
+    }
+    return true
   }
 }

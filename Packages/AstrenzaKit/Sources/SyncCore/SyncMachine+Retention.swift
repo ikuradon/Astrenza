@@ -4,6 +4,17 @@ import RelayCore
 
 // Retention, serialized with paging: it waits until no range pages, and no range starts while it runs.
 extension SyncMachine {
+  /// What the shell reports from the store: coverage writes, withdrawals and retention.
+  mutating func storeInput(_ input: SyncInput, _ output: inout [SyncCommand]) {
+    switch input {
+    case .coverageRecorded(let interval): recorder.confirm(interval)
+    case .withdrawCoverage(let interval): recorder.withdraw(interval, &output)
+    case .requestRetention: requestRetention(&output)
+    case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
+    default: break
+    }
+  }
+
   mutating func requestRetention(_ output: inout [SyncCommand]) {
     guard retention == .idle else { return }
     retention = .pending

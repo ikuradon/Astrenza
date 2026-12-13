@@ -45,6 +45,15 @@ public struct ShapeCoverage: Hashable, Sendable {
     ranges[interval.relay, default: [:]][interval.shape] = merged
   }
 
+  /// Withdraws a claim: cuts its range from every recorded shape of its relay that may hold the same events
+  /// (`FilterShape.mayShareEvents`, as the store does). It only ever removes coverage.
+  public mutating func withdraw(_ interval: CoverageInterval) {
+    guard interval.since <= interval.until, let shapes = ranges[interval.relay] else { return }
+    for (shape, covered) in shapes where shape.mayShareEvents(with: interval.shape) {
+      ranges[interval.relay]?[shape] = ClosedRange.cutting(interval.since...interval.until, from: covered)
+    }
+  }
+
   /// The ranges of the relay in which the query (for `author` alone when given) is covered, merged and sorted.
   public func covered(_ query: FilterShape, author: PublicKey? = nil, on relay: RelayURL) -> [ClosedRange<Int64>] {
     let shapes = (ranges[relay] ?? [:]).filter { Self.implies($0.key, query, author: author) }

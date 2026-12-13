@@ -100,6 +100,13 @@ public struct SyncMachine: Hashable, Sendable {
   /// When each relay last sent a message on its open connection (Unix seconds): the last moment its live stream is known
   /// to have been served (decision 0002, "Live coverage"). Cleared when the connection leaves open.
   var heard: [RelayURL: Int64] = [:]
+  #if DEBUG
+    /// A broken coverage rule a test switched on (`CoverageMutant`).
+    var coverageMutant: CoverageMutant? {
+      get { recorder.mutant }
+      set { recorder.mutant = newValue }
+    }
+  #endif
   /// Paged intervals asked to be recorded and not confirmed (`CoverageRecorder.unconfirmedPaged`).
   var unconfirmedPaged: [CoverageInterval] {
     get { recorder.unconfirmedPaged }
@@ -183,9 +190,7 @@ public struct SyncMachine: Hashable, Sendable {
       liftDegradations(&output)
       resumeAll(&output)
     case .fillGap(let range): fillGap(range, &output)
-    case .coverageRecorded(let interval): recorder.confirm(interval)
-    case .requestRetention: requestRetention(&output)
-    case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
+    case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
     }
   }

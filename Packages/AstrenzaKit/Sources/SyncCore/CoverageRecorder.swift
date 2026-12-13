@@ -20,6 +20,13 @@ public struct CoverageRecorder: Hashable, Sendable {
   /// Paged intervals asked to be recorded and not confirmed: the backfill starts above them (`asked`), so it does not
   /// fetch again the pages a resume just recorded.
   var unconfirmedPaged: [CoverageInterval] = []
+  /// Withdrawals made while claims were unconfirmed: each is applied again to whatever a later confirmation adds, so a
+  /// claim asked for before a withdrawal never brings the withdrawn range back.
+  var withdrawals: [CoverageInterval] = []
+  #if DEBUG
+    /// A broken rule a test switched on.
+    var mutant: CoverageMutant?
+  #endif
 
   init(coverage: CoverageSnapshot) {
     self.coverage = coverage
@@ -139,6 +146,26 @@ public struct CoverageRecorder: Hashable, Sendable {
     coverage.record(interval)
     unconfirmedLive.removeAll { $0 == interval }
     unconfirmedPaged.removeAll { $0 == interval }
+    for withdrawal in withdrawals { coverage.withdraw(withdrawal) }
+    if unconfirmedLive.isEmpty, unconfirmedPaged.isEmpty { withdrawals = [] }
+  }
+
+  /// Withdraws a claim (a later audit found the relay holds events the store lacks in that range): the shell cuts it
+  /// from the stored coverage of every shape that may hold those events, and the coverage held here loses it at once.
+  /// A withdrawal never adds coverage, so it needs no confirmation. Nothing withdraws yet; the hook is for an audit that
+  /// may only withdraw (NIP-77).
+  mutating func withdraw(_ interval: CoverageInterval, _ output: inout [SyncCommand]) {
+    guard interval.since <= interval.until else { return }
+    #if DEBUG
+      if mutant == .withdrawAdds {
+        coverage.record(interval)
+        output.append(.withdrawCoverage(interval))
+        return
+      }
+    #endif
+    coverage.withdraw(interval)
+    if !unconfirmedLive.isEmpty || !unconfirmedPaged.isEmpty { withdrawals.append(interval) }
+    output.append(.withdrawCoverage(interval))
   }
 
   /// Retention ran: the coverage read back holds every write that succeeded; a claim whose write failed stays
@@ -147,12 +174,14 @@ public struct CoverageRecorder: Hashable, Sendable {
     coverage = snapshot
     unconfirmedLive = []
     unconfirmedPaged = []
+    withdrawals = []
   }
 
   /// The confirmed coverage with the live pieces not yet confirmed: where a resume and a stream start.
   var known: CoverageSnapshot {
     var known = coverage
     for interval in unconfirmedLive { known.record(interval) }
+    for withdrawal in withdrawals { known.withdraw(withdrawal) }
     return known
   }
 
@@ -160,6 +189,7 @@ public struct CoverageRecorder: Hashable, Sendable {
   var asked: CoverageSnapshot {
     var asked = known
     for interval in unconfirmedPaged { asked.record(interval) }
+    for withdrawal in withdrawals { asked.withdraw(withdrawal) }
     return asked
   }
 }
