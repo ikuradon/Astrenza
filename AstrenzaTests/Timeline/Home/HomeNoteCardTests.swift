@@ -2,6 +2,7 @@ import HomeTimeline
 import NostrKit
 import SwiftUI
 import Testing
+import UIKit
 
 @testable import Astrenza
 
@@ -169,7 +170,11 @@ struct HomeNoteCardTests {
         data: &pixels, width: pixelsWide, height: pixelsHigh, bitsPerComponent: 8, bytesPerRow: pixelsWide * 4,
         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
     context.draw(image, in: CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh))
-    let slotStart = Int((width - padding - TimelineLayoutPolicy.noteCardButtonSlotWidth).rounded(.up)) + 1
+    // The slot's width as the card scales it (`@ScaledMetric` relative to the footnote style) at the drawn size.
+    let slot = UIFontMetrics(forTextStyle: .footnote).scaledValue(
+      for: TimelineLayoutPolicy.noteCardButtonSlotWidth,
+      compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+    let slotStart = Int((width - padding - slot).rounded(.up)) + 1
     let slotEnd = Int(width - padding) - 1
     let rows = (Int(padding) + 1)..<(pixelsHigh - Int(padding) - 1)
     func inked(_ columns: Range<Int>) -> Int {
