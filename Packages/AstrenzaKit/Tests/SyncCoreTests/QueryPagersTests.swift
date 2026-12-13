@@ -161,6 +161,19 @@ struct QueryPagersTests {
     #expect(driver.recorded.isEmpty)
   }
 
+  /// One of the query's authors has no relay to ask (no list, no home route, no own read relays): the query does not
+  /// end complete, since nothing was asked for that author, and only the routed author's range is claimed.
+  @Test func anAuthorWithoutARelayLeavesTheQueryPartial() {
+    var driver = Query.driver(notes: 30)
+    let carol = Fix.authors[2].publicKey
+    var spec = Query.spec()
+    spec.authors = [Query.alice.publicKey, carol]
+    Query.start(&driver, 1, spec)
+    #expect(Query.ended(driver) == .partial([.noRelay]))
+    #expect(!driver.recorded.isEmpty)
+    #expect(driver.recorded.allSatisfy { $0.shape.authors == [Query.alice.publicKey] })
+  }
+
   /// A query runs before the home sync started, and beside it once it runs.
   @Test func aQueryRunsBeforeAndBesideTheHomeSync() {
     var driver = Query.driver(notes: 10)

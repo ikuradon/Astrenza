@@ -44,7 +44,9 @@ extension SyncMachine {
         mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
         unavailable: Set(cannotServe.keys).union(degraded.keys)))
     if mobileData { query.reasons.append(.mobileData) }
-    if planned.isEmpty { query.reasons.append(.noRelay) }
+    // An author no planned relay names was never asked: the query cannot be complete for it.
+    let routed = Set(planned.flatMap(\.authors))
+    if planned.isEmpty || spec.authors.contains(where: { !routed.contains($0) }) { query.reasons.append(.noRelay) }
     query.starting = true
     queries.queries[id] = query
     for (relay, authors) in planned {

@@ -307,7 +307,7 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 - **Search records nothing.** A query with a NIP-50 `search` ends partial at once and records no shape and no coverage:
   `FilterShape` has no `search` field, so a recorded search would claim its other fields as covered.
 - **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
-  with its reasons: no relay, a relay's range stopped (and why), events the store did not write, a pause (background
+  with its reasons: no relay (for the query, or for one of its authors), a relay's range stopped (and why), events the store did not write, a pause (background
   or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
 - **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
   page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole

@@ -35,7 +35,7 @@ public enum QueryEnd: Hashable, Sendable {
 
 /// Why a query ended partial.
 public enum QueryPartialReason: Hashable, Sendable {
-  /// No relay to ask.
+  /// No relay to ask, for the query or for one of its authors.
   case noRelay
   /// A relay's range stopped before it completed: what it fetched is recorded, or nothing (`CoverageRecorder.claim`).
   case stopped(RelayURL, RangeStop)
