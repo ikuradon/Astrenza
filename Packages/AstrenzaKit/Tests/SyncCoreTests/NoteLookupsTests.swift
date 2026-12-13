@@ -92,15 +92,34 @@ struct NoteLookupsTests {
     #expect(result == NoteLookupResult(notFound: [ids[0]]))
   }
 
+  /// Every note has further candidates (the bootstrap relays): the second wave asks them for the notes the first did
+  /// not find only.
   @Test func aNoteFoundInTheFirstWaveIsNotAskedAgain() {
     var lookups = NoteLookups()
     let ids = Self.notes.map(\.id)
     let lookup = lookups.start(ids, hints: Self.hints, mobileData: false)
-    let context = IdPlanner.Context(open: Set(Self.relays))
+    let bootstrap = (0..<3).map { RelayURL("wss://\($0).note-lookup-boot.example.com") }
+    let context = IdPlanner.Context(bootstrap: bootstrap, open: Set(Self.relays + bootstrap))
     for request in Self.requests(lookups.nextWave(lookup, found: [], context: context)) {
       _ = lookups.finished(request.spec.id, answered: true)
     }
-    // Nothing is missing: no second wave, and the lookup ends.
+    let second = Self.requests(lookups.nextWave(lookup, found: [ids[0]], context: context))
+    #expect(second.map(\.relay) == bootstrap)
+    #expect(second.allSatisfy { $0.ids == [ids[1], ids[2]] }, "\(second.map(\.ids))")
+    for request in second { _ = lookups.finished(request.spec.id, answered: true) }
+    let result = Self.result(lookups.nextWave(lookup, found: [ids[0]], context: context))
+    #expect(result == NoteLookupResult(found: [ids[0]], notFound: [ids[1], ids[2]]))
+  }
+
+  /// Nothing is missing after the first wave: no second wave, and the lookup ends.
+  @Test func aLookupWhoseNotesWereAllFoundEndsAfterTheFirstWave() {
+    var lookups = NoteLookups()
+    let ids = Self.notes.map(\.id)
+    let lookup = lookups.start(ids, hints: Self.hints, mobileData: false)
+    let context = IdPlanner.Context(bootstrap: [RelayURL("wss://note-lookup-boot.example.com")], open: Set(Self.relays))
+    for request in Self.requests(lookups.nextWave(lookup, found: [], context: context)) {
+      _ = lookups.finished(request.spec.id, answered: true)
+    }
     let result = Self.result(lookups.nextWave(lookup, found: Set(ids), context: context))
     #expect(result == NoteLookupResult(found: Set(ids)))
   }
