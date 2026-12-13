@@ -185,7 +185,9 @@ extension SyncMachine {
 
   /// Pages a range again from its start, as a new pager with the same plan and fills: its session was replaced, so the
   /// answers of its pages never come. Ending it instead would report the relay unreachable and leave its fills with a
-  /// stop that only the replacement caused. A relay that can no longer serve ends the range as before.
+  /// stop that only the replacement caused. A relay that can no longer serve ends the range as before. While retention
+  /// waits, the new pager is held for it like any range asked for then, so the range no longer pages: retention may
+  /// run once it was the last.
   mutating func restartRange(_ id: Int, _ output: inout [SyncCommand]) {
     guard let range = ranges[id] else { return }
     guard cannotServe[range.relay] == nil else {
@@ -204,6 +206,7 @@ extension SyncMachine {
         relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
         fills: range.fills),
       restarts: range.restarts, &output)
+    startRetentionIfIdle(&output)
   }
 
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
