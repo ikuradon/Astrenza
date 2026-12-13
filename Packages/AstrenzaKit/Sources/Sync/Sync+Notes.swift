@@ -17,12 +17,13 @@ enum NoteWork: Sendable {
 extension Sync {
   /// Looks up the notes by id, with the hints the referencing events give (relays, author, the referencing events
   /// themselves), and returns how each ended: found (the store holds it at the end), not found (every relay asked
-  /// answered without it), or failed. A note the store holds is found at once; a note a running lookup asks for waits
-  /// for that lookup. Returns at once after `stop()`, with every note the store does not hold failed.
+  /// answered without it), or failed (a store that failed to write or read it included). A note the store holds is
+  /// found at once; a note a running lookup asks for waits for that lookup. Returns at once after `stop()`, with every
+  /// note the store does not hold failed.
   public func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints]) async -> NoteLookupResult {
     var unique: Set<EventID> = []
     let ids = ids.filter { unique.insert($0).inserted }
-    let stored = storedNotes(ids)
+    let stored = storedNotes(ids) ?? []
     guard !stopped, !ids.isEmpty else { return Self.noteResult(ids, stored: stored, ended: NoteLookupResult()) }
     let missing = ids.filter { !stored.contains($0) }
     // Every lookup this call reads is counted before the first await, so none ends unread in between.
@@ -42,7 +43,9 @@ extension Sync {
       ended.notFound.formUnion(result.notFound)
       ended.failed.formUnion(result.failed)
     }
-    return Self.noteResult(ids, stored: storedNotes(ids), ended: ended)
+    // A read that fails knows of no note: each one fails.
+    guard let held = storedNotes(ids) else { return Self.noteResult(ids, stored: [], ended: NoteLookupResult()) }
+    return Self.noteResult(ids, stored: held, ended: ended)
   }
 
   /// The result for the caller's notes: found when the store holds it now, else as its lookup ended, else failed.
@@ -82,7 +85,8 @@ extension Sync {
     while !stopped, noteLookups.isRunning(lookup), !noteLookups.waveRunning(lookup) {
       timers.cancel(.noteLookup(lookup))
       let found = storedNotes(noteLookups.ids(of: lookup))
-      switch noteLookups.nextWave(lookup, found: found, context: noteContext(noteLookups.hints(of: lookup))) {
+      if found == nil { noteLookups.storeUnread(lookup) }
+      switch noteLookups.nextWave(lookup, found: found ?? [], context: noteContext(noteLookups.hints(of: lookup))) {
       case .ended(let result):
         noteLookupEnded(lookup, result)
       case .requests(let requests):
@@ -146,9 +150,16 @@ extension Sync {
     for waiter in waiters.keys.sorted().flatMap({ waiters[$0] ?? [] }) { waiter.resume() }
   }
 
-  /// The notes the store holds.
-  private func storedNotes(_ ids: [EventID]) -> Set<EventID> {
-    guard !ids.isEmpty, let stored = try? store.events(matching: Filter(ids: ids)) else { return [] }
+  /// A lookup request's events reached the shell: the asked notes among those the store did not write count as not
+  /// answered.
+  func noteEventsReceived(_ events: [Event], id: RequestID) {
+    noteLookups.unstored(events.map(\.id).filter { unstored.contains($0) }, by: id)
+  }
+
+  /// The notes the store holds; nil when the read failed.
+  private func storedNotes(_ ids: [EventID]) -> Set<EventID>? {
+    guard !ids.isEmpty else { return [] }
+    guard let stored = try? store.events(matching: Filter(ids: ids)) else { return nil }
     return Set(stored.map(\.id))
   }
 

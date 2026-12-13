@@ -124,6 +124,27 @@ struct NoteLookupsTests {
     #expect(result == NoteLookupResult(found: Set(ids)))
   }
 
+  /// A note a relay sent but the store did not write, and every note of a lookup whose store read failed, fail: neither
+  /// is known not to exist.
+  @Test func aNoteTheStoreDidNotWriteOrReadFails() {
+    var lookups = NoteLookups()
+    let ids = Self.notes.map(\.id)
+    let context = IdPlanner.Context(open: Set(Self.relays))
+    let written = lookups.start([ids[0], ids[1]], hints: Self.hints, mobileData: false)
+    for request in Self.requests(lookups.nextWave(written, found: [], context: context)) {
+      // A note the request did not ask for changes nothing.
+      lookups.unstored([ids[0], ids[2]], by: request.spec.id)
+      _ = lookups.finished(request.spec.id, answered: true)
+    }
+    let afterWrite = Self.result(lookups.nextWave(written, found: [], context: context))
+    #expect(afterWrite == NoteLookupResult(notFound: [ids[1]], failed: [ids[0]]))
+    let read = lookups.start([ids[2]], hints: Self.hints, mobileData: false)
+    let sent = Self.requests(lookups.nextWave(read, found: [], context: context))
+    lookups.storeUnread(read)
+    for request in sent { _ = lookups.finished(request.spec.id, answered: true) }
+    #expect(Self.result(lookups.nextWave(read, found: [], context: context)) == NoteLookupResult(failed: [ids[2]]))
+  }
+
   /// The deadline ends the wave: its requests still running are cancelled and fail their notes.
   @Test func theDeadlineCancelsTheWavesRequestsAndFailsTheirNotes() {
     var lookups = NoteLookups()

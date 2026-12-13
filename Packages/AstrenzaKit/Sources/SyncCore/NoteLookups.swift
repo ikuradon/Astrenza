@@ -6,9 +6,10 @@ import RelayCore
 public struct NoteLookupResult: Hashable, Sendable {
   /// The store holds the note.
   public var found: Set<EventID>
-  /// Every relay asked, in every wave, answered (EOSE) without it.
+  /// Every relay asked, in every wave, answered (EOSE) without it, and the store could be read.
   public var notFound: Set<EventID>
-  /// Anything else: a relay refused, closed, timed out or went away, the deadline came, or no relay could be asked.
+  /// Anything else: a relay refused, closed, timed out or went away, the deadline came, no relay could be asked, or
+  /// the store failed to write the note or to be read.
   public var failed: Set<EventID>
 
   public init(found: Set<EventID> = [], notFound: Set<EventID> = [], failed: Set<EventID> = []) {
@@ -60,7 +61,8 @@ public struct NoteLookups: Hashable, Sendable {
     var running: Set<RequestID> = []
     /// The relays each note was asked on, every wave.
     var asked: [EventID: Set<RelayURL>] = [:]
-    /// Notes a relay asked for did not answer (any end but EOSE).
+    /// Notes a relay asked for did not answer (any end but EOSE), or sent but the store did not write, and all of
+    /// them after a store read failed.
     var unanswered: Set<EventID> = []
   }
 
@@ -167,6 +169,22 @@ public struct NoteLookups: Hashable, Sendable {
     return lookup.running.isEmpty ? request.lookup : nil
   }
 
+  /// A request brought notes the store did not write: they count as not answered there, never as not found.
+  public mutating func unstored(_ notes: [EventID], by id: RequestID) {
+    guard let request = requests[id], var lookup = lookups[request.lookup] else { return }
+    let asked = Set(request.ids)
+    lookup.unanswered.formUnion(notes.filter { asked.contains($0) })
+    lookups[request.lookup] = lookup
+  }
+
+  /// A store read for the lookup failed: which of its notes the store holds is not known, so none of them ends not
+  /// found.
+  public mutating func storeUnread(_ number: Int) {
+    guard var lookup = lookups[number] else { return }
+    lookup.unanswered.formUnion(lookup.ids)
+    lookups[number] = lookup
+  }
+
   /// The wave of a lookup reached its deadline: its requests still running count as not answered, and are returned to
   /// cancel (by id order). The wave has ended; `nextWave` goes on.
   public mutating func expire(_ number: Int) -> [(relay: RelayURL, id: RequestID)] {
@@ -187,7 +205,7 @@ public struct NoteLookups: Hashable, Sendable {
   public func waveRunning(_ number: Int) -> Bool { !(lookups[number]?.running.isEmpty ?? true) }
 
   /// The lookup ends: a note the store holds is found; one asked on at least one relay, every one of which answered,
-  /// is not found; the rest failed.
+  /// with the store's writes and reads for it all done, is not found; the rest failed.
   private mutating func end(_ number: Int, found: Set<EventID>) -> NoteLookupResult {
     guard let lookup = lookups.removeValue(forKey: number) else { return NoteLookupResult() }
     var result = NoteLookupResult()

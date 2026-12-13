@@ -302,8 +302,9 @@ extension Sync {
   /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
   private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
-    // A profile or note lookup's events are in the store already; no machine reads them.
+    // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
     guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id) else {
+      if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }
       return updateRelay(relay) { $0.events += events.count }
     }
     // Every request that delivers a failed id learns it: two relays, or two ranges on one relay, may bring the same
