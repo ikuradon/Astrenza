@@ -271,7 +271,11 @@ extension Sync {
       note(.storeFailed(relay, events: ids.count, error: error))
     case .outage(let value): state.outage = value
     // `sessionClosed` only reports a close the shell made, through the pool's pipeline: it may come after the shell
-    // reopened the relay's session, so it never changes `sessions`.
+    // reopened the relay's session, so it never changes `sessions`. It comes after every status of the closed session,
+    // so a status that was queued before the shell's close and fed back is dropped here, unless the relay has a
+    // session again.
+    case .sessionClosed(let key) where key.account == account:
+      if sessions[key.relay] == nil { forgetStatus(of: key.relay) }
     default: break
     }
   }

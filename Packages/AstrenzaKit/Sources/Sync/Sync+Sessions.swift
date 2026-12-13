@@ -113,7 +113,7 @@ extension Sync {
 
   /// The machine forgets the closed session's status in the same turn, not through the input queue: the start's plan
   /// may be made before a queued input would reach it. The pool sends no status for a session it closes.
-  private func forgetStatus(of relay: RelayURL) {
+  func forgetStatus(of relay: RelayURL) {
     guard var machine else { return }
     let commands = machine.handle(.sessionClosed(relay), now: now, unixTime: unixNow)
     self.machine = machine

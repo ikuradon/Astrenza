@@ -82,6 +82,32 @@ struct SyncShellQueryQueueTests {
     _ = await spin(until: { first.finished && other.finished }, "a stream did not end at the stop")
     #expect(World.queryRequests(bed, since: Self.other.since).isEmpty, "a stopped shell fetched")
   }
+
+  /// A relay's status that was queued before the shell closed its session (the pool sends it in order, then its close)
+  /// does not stay in the machine once the pool's close comes through.
+  @Test func aStatusQueuedBeforeASessionsCloseDoesNotOutliveIt() async throws {
+    let bed = try await World.discovered(configure: [Fix.relayA: { $0.neverAnswer = true }])
+    let reader = await World.read(World.spec(), in: bed)
+    await bed.settle()
+    #expect(await bed.sync.sessions[Fix.relayA] == .discovery)
+    let gate = Gate()
+    await bed.sync.holdSessionChecks { await gate.pass() }
+    let other = await World.read(Self.other, in: bed)
+    _ = await spin(until: { await gate.holding > 0 }, "the second query's fetch was not held")
+    reader.cancel()
+    _ = await spin(until: { await bed.sync.queryStreams.alive.count == 1 }, "the first stream did not terminate")
+    let key = SessionKey(relay: Fix.relayA, account: Fix.account.publicKey)
+    let open = SessionStatus(
+      phase: .open(since: .zero), authQuestionOpen: false,
+      limits: EffectiveLimits(information: RelayInformation(), learned: LearnedLimits()),
+      learned: LearnedLimits())
+    await bed.sync.enqueue(.pool([.status(key, open)]))
+    await gate.release()
+    await bed.settle()
+    #expect(await bed.sync.sessions[Fix.relayA] == nil, "the query's session stayed open")
+    #expect(await bed.sync.machine?.statuses[Fix.relayA] == nil, "the closed session's status came back")
+    other.cancel()
+  }
 }
 
 /// What a task's `query()` returned, once it did.

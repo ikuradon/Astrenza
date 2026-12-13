@@ -167,13 +167,14 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   publishes a plan (a relay that cannot serve the account, or can again, included). A return to the foreground before
   the start arms no backfill (the start is the first return), and a launch's background discovery waits for the start.
   A session the shell closes takes its status out of the machine in the same turn (`sessionClosed`; the pool reports
-  no status for it), so a plan's tie goes only to relays open now: never to a bootstrap relay whose discovery session
-  closed before the first plan, nor to a relay a replan dropped. Two kinds of relay keep their status: one the home
-  sync reads, since the shell closes its session only to replace it, and a degraded one, whose failing status the
-  outage guard still counts. A relay's next session brings its limits again in its first status; the machine's own
-  page caps and the relays that cannot serve the account are kept apart from the statuses. `stop()` is final: queued
-  inputs and NIP-05 lookups are dropped, timers and running lookups cancelled, every session closed, every query
-  stream ended, and nothing is handled after it.
+  no status for it), and again when the pool's report of the close comes through, after every status of that session,
+  unless the shell opened the relay again meanwhile. So a plan's tie goes only to relays open now: never to a
+  bootstrap relay whose discovery session closed before the first plan, nor to a relay a replan dropped. Two kinds of
+  relay keep their status: one the home sync reads, since the shell closes its session only to replace it, and a
+  degraded one, whose failing status the outage guard still counts. A relay's next session brings its limits again in
+  its first status; the machine's own page caps and the relays that cannot serve the account are kept apart from the
+  statuses. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups cancelled,
+  every session closed, every query stream ended, and nothing is handled after it.
   The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;
   the S1 measurement on a follow list chosen with the owner uses it.
