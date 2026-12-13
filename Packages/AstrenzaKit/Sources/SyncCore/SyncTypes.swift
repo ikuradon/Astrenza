@@ -29,7 +29,7 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a gap fill range may page.
   public var gapTimeLimit = Interval.seconds(120)
-  /// How long a query range may page before it stops with what it fetched (a profile's page waited as long).
+  /// How long a query range may page before it stops with what it fetched.
   public var queryTimeLimit = Interval.seconds(10)
   /// Pages a relay may get after its resume for the seconds before its live stream went out (`pageUpToLive`). On a
   /// one-slot relay each of them makes the stream wait again, so they stop here; what is left stays a gap.

@@ -17,10 +17,14 @@ public struct QuerySpec: Hashable, Sendable {
   public var since: Int64
   /// Requests one relay's range may send: a newest page and its confirmation when 2, like a resume.
   public var pages: Int
+  /// False for a lookup of replaceable events (a profile's lists): it records no shape and no coverage, and pages from
+  /// the top of its window whatever the coverage says, since a replaceable lookup is not coverage (decision 0005,
+  /// section 2): an older visit's claim would make the next open skip the newest version.
+  public var recordsCoverage: Bool
 
   public init(
     authors: [PublicKey], kinds: [Int], tags: [String: [String]] = [:], search: String? = nil, until: Int64? = nil,
-    since: Int64 = 0, pages: Int = 2
+    since: Int64 = 0, pages: Int = 2, recordsCoverage: Bool = true
   ) {
     self.authors = authors
     self.kinds = kinds
@@ -29,6 +33,7 @@ public struct QuerySpec: Hashable, Sendable {
     self.until = until
     self.since = since
     self.pages = pages
+    self.recordsCoverage = recordsCoverage
   }
 
   /// The filter one relay is asked for these authors (all of the spec's when `nil`).
@@ -48,7 +53,7 @@ public struct QuerySpec: Hashable, Sendable {
   public static func == (lhs: QuerySpec, rhs: QuerySpec) -> Bool {
     lhs.authors == rhs.authors && lhs.kinds == rhs.kinds && lhs.tagBytes == rhs.tagBytes
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
-      && lhs.since == rhs.since && lhs.pages == rhs.pages
+      && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.recordsCoverage == rhs.recordsCoverage
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -59,6 +64,7 @@ public struct QuerySpec: Hashable, Sendable {
     hasher.combine(until)
     hasher.combine(since)
     hasher.combine(pages)
+    hasher.combine(recordsCoverage)
   }
 }
 

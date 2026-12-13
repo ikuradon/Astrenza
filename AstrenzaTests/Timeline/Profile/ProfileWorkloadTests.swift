@@ -3,10 +3,11 @@ import Testing
 @testable import Astrenza
 
 /// TL-1 on a profile list (decision 0002, "Profiles"): the header's resolves, the bio's "more" and "less", newer posts,
-/// deletions and older pages while the list is read, dragged and flung. The anchored post stays within 1 pt, nothing
-/// moves rows during a momentum except a page appended above the end row (a "more" asked then waits for its end), R11
-/// holds for the newer posts below the header and for removals, mobile data mode's load button changes no height, no resolve changes the header's or a row's height, and no resolver job starts while the
-/// list moves.
+/// deletions, older pages, coverage holes and their gap rows' loads while the list is read, dragged and flung, and the
+/// empty list's first load. The anchored post stays within 1 pt, nothing moves rows during a momentum except a page
+/// appended above the end row (a "more" asked then waits for its end), R11 holds for the newer posts below the header,
+/// the gap rows and removals, the empty list's load applies at once, mobile data mode's load button changes no height,
+/// no resolve or end row state changes a height, and no resolver job starts while the list moves.
 @MainActor
 @Suite(.serialized)
 struct ProfileWorkloadTests {
@@ -24,6 +25,8 @@ struct ProfileWorkloadTests {
       #expect(tally.late > 0 && tally.removed > 0 && tally.headerResolves > 0, "seed \(seed): \(tally)")
       #expect(tally.pages > 0 && tally.failedPages == 1 && tally.bioOpens > 0, "seed \(seed): \(tally)")
       #expect(tally.bioDuringMomentum > 0 && tally.mobileDataFrames > 0, "seed \(seed): \(tally)")
+      #expect(tally.holes > 0 && tally.gapRows > 0 && tally.gapTaps > 0, "seed \(seed): \(tally)")
+      #expect(tally.emptyOpens == (seed % 2 == 0 ? 1 : 0), "seed \(seed): \(tally)")
       let resolved = workload.resolvers.tally
       #expect(resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0, "seed \(seed): \(resolved)")
       totals.bioAboveAnchor += tally.bioAboveAnchor
@@ -31,12 +34,17 @@ struct ProfileWorkloadTests {
       totals.waitingFrames += tally.waitingFrames
       totals.pillTaps += tally.pillTaps
       totals.headerLoadTaps += tally.headerLoadTaps
+      totals.holesDuringMomentum += tally.holesDuringMomentum
+      totals.gapPosts += tally.gapPosts
+      totals.gapFailures += tally.gapFailures
     }
     // Across the seeds the rules were exercised, not only passed.
     #expect(totals.bioAboveAnchor > 0, "the bio never changed while the header was not the anchor")
     #expect(totals.bioCloses > 0, "the bio was never closed")
     #expect(totals.waitingFrames > 0 && totals.pillTaps > 0, "no newer post waited on screen")
     #expect(totals.headerLoadTaps > 0, "the header avatar's load button was never tapped")
+    #expect(totals.holesDuringMomentum > 0, "no hole appeared during a momentum")
+    #expect(totals.gapPosts > 0 && totals.gapFailures > 0, "no gap load brought posts, or none failed")
   }
 
   /// Each mutant breaks one rule; the workload must catch it on some seed.
@@ -45,6 +53,11 @@ struct ProfileWorkloadTests {
     HomeWorkloadTests.MutantCase(home: .bioUndeclared, expected: .undeclaredHeightChange),
     HomeWorkloadTests.MutantCase(home: .bioIgnoresHold, expected: .heightChangedWhileDecelerating),
     HomeWorkloadTests.MutantCase(home: .profileTopInserts, expected: .lateChangeOnScreen),
+    HomeWorkloadTests.MutantCase(home: .profileGapTopInsert, expected: .lateChangeOnScreen),
+    HomeWorkloadTests.MutantCase(home: .profileGapIgnoresHold, expected: .structureChangedWhileDecelerating),
+    HomeWorkloadTests.MutantCase(home: .profileGapReplacesPosts, expected: .workloadMissing),
+    HomeWorkloadTests.MutantCase(home: .profileEndGrows, expected: .undeclaredHeightChange),
+    HomeWorkloadTests.MutantCase(home: .profileEmptyLoadLate, expected: .workloadMissing),
     HomeWorkloadTests.MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
     HomeWorkloadTests.MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     HomeWorkloadTests.MutantCase(container: .uncompensated, expected: .anchorMoved),

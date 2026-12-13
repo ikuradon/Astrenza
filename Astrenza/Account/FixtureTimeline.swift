@@ -66,7 +66,7 @@
       return [profile, contacts] + posts
     }
 
-    /// The account's posts: more than one profile page (`AuthorPages.pageLimit`).
+    /// The account's posts: more than a query's page (`QueryPlanner.pageLimit`).
     static let accountPosts = 60
 
     /// The follow the `account-swap` fixture's background discovery adds, and its posts: newer than every stored post,

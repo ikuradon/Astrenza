@@ -66,6 +66,8 @@ struct ProfileListState {
   var endChanged = false
   /// The bio was opened or closed and the change has not applied yet.
   var bioRequest: ProfileBioChange?
+  /// The end row's load fills a list that showed no post when it began (`HomeTimelineSource.beginEndFill()`).
+  var endFill: ProfileEndFill?
   /// Where a tap in the header or on the end row goes (the profile's model).
   var actions: ((ProfileListAction) -> Void)?
 
@@ -77,6 +79,14 @@ struct ProfileListState {
     guard let id = EventID(hex: String(repeating: "0", count: 64)) else { preconditionFailure("the lowest event id") }
     return id
   }()
+}
+
+/// The end row's load on a list that showed no post: it runs, or it ended and the updates received before its end (the
+/// first `updates` the list holds) still take the fill in the next tick, however late that tick comes (a hidden tab
+/// does not tick); those received after it are late inserts again.
+enum ProfileEndFill: Hashable, Sendable {
+  case running
+  case finishing(updates: Int)
 }
 
 /// The user opened ("more") or closed ("less") the bio.

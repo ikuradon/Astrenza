@@ -76,10 +76,11 @@ struct QueryStreams {
 extension Sync {
   /// Reads `spec` from the store at once and fetches what its relays' coverage lacks (`SyncMachine` pages it beside
   /// the home sync). The stream sends `.local`, then the matching batches the store writes, with the fetch's `.ended`
-  /// among them. An identical spec whose fetch runs shares it; when the last stream waiting for a fetch terminates,
-  /// its requests are cancelled. Works before the home sync starts. After `stop()` the stream ends at once, and
-  /// `stop()` ends every stream.
-  public func query(_ spec: QuerySpec) async -> AsyncStream<QueryUpdate> {
+  /// among them. `readsLocal` false: no store read and no `.local`, for a caller that reads the store its own way (a
+  /// profile reads its window with the posts' context). An identical spec whose fetch runs shares it; when the last
+  /// stream waiting for a fetch terminates, its requests are cancelled. Works before the home sync starts. After
+  /// `stop()` the stream ends at once, and `stop()` ends every stream.
+  public func query(_ spec: QuerySpec, readsLocal: Bool = true) async -> AsyncStream<QueryUpdate> {
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     guard !stopped else {
       continuation.finish()
@@ -98,7 +99,7 @@ extension Sync {
       return stream
     }
     // A store that cannot be read gives an empty local result; the fetch and the stored batches still come.
-    continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? []))
+    if readsLocal { continuation.yield(.local(filter.map { (try? store.events(matching: $0)) ?? [] } ?? [])) }
     await writer.releaseQueryFeed(number)
     queueJoin(number, spec)
     return stream
@@ -158,6 +159,33 @@ extension Sync {
     for number in queryStreams.end(id) { await writer.endQueryFeed(number, end) }
   }
 
+  /// Where `spec` is covered now, within its window, read from the store: for each author the ranges any of the relays
+  /// the planner picks for it covers (Home's rule: an author is covered where any of its relays is), the authors'
+  /// ranges intersected; for a query without authors, its relays' ranges. Every recorded shape that implies the query
+  /// counts, the home sync's too. A search and a spec that records no coverage have none. The planner reads the
+  /// machine's state now, as a query started now would.
+  public func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+    guard let machine, spec.search == nil, spec.recordsCoverage, spec.since <= spec.until ?? .max else { return [] }
+    let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors))
+    let coverage = loadShapeCoverage(plan.map(\.relay))
+    let window = spec.since...(spec.until ?? .max)
+    let readers: [PublicKey?] = spec.authors.isEmpty ? [nil] : spec.authors.map(Optional.some)
+    var result: [ClosedRange<Int64>]?
+    for author in readers {
+      let shape = Filter(authors: author.map { [$0] }, kinds: spec.kinds, tagValues: spec.tags).shape
+      let relays = plan.filter { entry in author.map { entry.authors.contains($0) } ?? true }.map(\.relay)
+      let covered = ClosedRange.merged(relays.flatMap { coverage.covered(shape, author: author, on: $0) })
+      result = result.map { Self.intersect($0, covered) } ?? covered
+    }
+    return Self.intersect(result ?? [], [window])
+  }
+
+  /// The seconds both lists of merged ranges hold.
+  static func intersect(_ lhs: [ClosedRange<Int64>], _ rhs: [ClosedRange<Int64>]) -> [ClosedRange<Int64>] {
+    guard let low = lhs.first?.lowerBound, let high = lhs.last?.upperBound else { return [] }
+    return GapReport.subtract(rhs, from: low...high).reduce(lhs) { ClosedRange.cutting($1, from: $0) }
+  }
+
   /// The stored coverage of the relays a query reads, every shape, relay by relay: a relay whose coverage cannot be
   /// read starts with none, which only fetches more, and is noted.
   private func loadShapeCoverage(_ relays: [RelayURL]) -> ShapeCoverage {
@@ -195,7 +223,7 @@ extension Sync {
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
   /// not the relay budget) when the cap has room. A query takes no socket from another: the home plan comes first
-  /// (decision 0005, "Priority"), and discovery and profile pages run for the screen in use as well.
+  /// (decision 0005, "Priority"), and discovery runs for the screen in use as well.
   func ensureQuerySession(_ relay: RelayURL) async -> Bool {
     let role = sessions[relay] ?? .discovery
     guard await ensureSession(relay, role: role) else { return false }
@@ -204,17 +232,17 @@ extension Sync {
   }
 
   /// After each input: the discovery-role sessions queries used that no query uses now close, unless the home plan
-  /// reads the relay, discovery runs (it closes its own when it finishes) or a profile's page uses it. A re-role that
-  /// waited for a query runs once the query left the relay.
+  /// reads the relay or discovery runs (it closes its own when it finishes). A re-role that waited for a query runs once
+  /// the query left the relay.
   func releaseQuerySessions() async {
     let used = machine?.queries.relays ?? []
     let left = queryStreams.relaysInUse.subtracting(used)
     queryStreams.relaysInUse = used
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
       queryStreams.sessions.remove(relay)
-      guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning,
-        !authorPageUses(relay)
-      else { continue }
+      guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {
+        continue
+      }
       await closeSession(relay)
     }
     if !stopped, !pendingReroles.isDisjoint(with: left) { await reroleSessions() }
@@ -223,7 +251,7 @@ extension Sync {
   /// Sessions held for queries alone: the last the home sync takes a socket from.
   var queryOnlySessions: [RelayURL] {
     queryStreams.sessions.filter { relay in
-      sessions[relay] == .discovery && !(machine?.plan.relays.contains(relay) ?? false) && !authorPageUses(relay)
+      sessions[relay] == .discovery && !(machine?.plan.relays.contains(relay) ?? false)
         && !busyDiscoverySessions.contains(relay)
     }.sorted()
   }

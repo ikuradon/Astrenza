@@ -26,13 +26,11 @@ protocol AccountSync: AnyObject, Sendable {
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
   /// returns the authors whose profile the store holds once it ended.
   func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
-  /// A profile's page of one author's posts (decision 0002, "Profiles"): asks the author's relays for the posts older
-  /// than `until` (the newest page, with the author's lists, when `nil`) and returns how it ended for display once the
-  /// store holds what they sent so far. A result that names the page (`rest`) has requests still running.
-  func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result
-  /// The final result of a page whose display result named it, once its requests still running ended (at their
-  /// deadline at the latest): what every relay asked brought. `nil` when there is none.
-  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result?
+  /// A query of the query layer (decision 0002, "Query layer"): what the store writes for it and its end; with
+  /// `readsLocal` false no local result.
+  func query(_ spec: QuerySpec, readsLocal: Bool) async -> AsyncStream<QueryUpdate>
+  /// Where the query is covered now (`Sync.queryCoverage`).
+  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>]
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
@@ -50,9 +48,6 @@ protocol AccountSync: AnyObject, Sendable {
 extension Sync: AccountSync {}
 
 extension AccountSync {
-  /// No page of this sync runs on after its display result.
-  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? { nil }
-
   /// A sync without an automatic backfill has nothing to leave alone.
   func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
 }

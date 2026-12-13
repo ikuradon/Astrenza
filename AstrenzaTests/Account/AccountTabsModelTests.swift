@@ -90,7 +90,7 @@ struct AccountTabsModelTests {
     let route = try #require(tabs.homePath.last)
     let model = try #require(tabs.model(for: route))
     model.appeared()
-    await eventually { model.shown != nil && model.pagesFetched == 1 && !model.fetching }
+    await eventually { model.shown != nil && model.endsHandled == 1 && !model.newestRunning }
     let source = try #require(model.shown)
     for _ in 0..<3 {
       tabs.selection = .settings
@@ -107,8 +107,8 @@ struct AccountTabsModelTests {
     #expect(tabs.model(for: over) == nil, "a popped profile kept its model")
     #expect(tabs.model(for: route) === model)
     #expect(model.shown === source)
-    #expect(model.pagesFetched == 1)
-    #expect(await sync.authorPageCalls.filter { $0.author == alice.publicKey }.count == 1)
+    #expect(model.endsHandled == 1)
+    #expect(await sync.postQueries.filter { $0.authors == [alice.publicKey] }.count == 1)
   }
 
   /// The same author pushed twice is two screens, each with its model.
@@ -135,7 +135,7 @@ struct AccountTabsModelTests {
     tabs.open(alice.publicKey, on: .home)
     let route = try #require(tabs.homePath.last)
     let model = try #require(tabs.model(for: route))
-    await eventually { model.shown != nil && model.pagesFetched == 1 && !model.fetching }
+    await eventually { model.shown != nil && model.endsHandled == 1 && !model.newestRunning }
     let before = model.shown
     var settings = session.settings
     settings.outboxBudget = 12
@@ -149,11 +149,11 @@ struct AccountTabsModelTests {
     run.cancel()
     run = Task { await tabs.runPushed() }
     defer { run.cancel() }
-    await eventually { await second.authorPageCalls.count == 1 }
-    await eventually { model.shown != nil && model.shown !== before && !model.fetching }
+    await eventually { await second.postQueries.count == 1 }
+    await eventually { model.shown != nil && model.shown !== before && !model.newestRunning }
     #expect(tabs.model(for: route) === model)
-    #expect(await second.authorPageCalls.map(\.author) == [alice.publicKey])
-    #expect(await first.authorPageCalls.count == 1)
+    #expect(await second.postQueries.map(\.authors) == [[alice.publicKey]])
+    #expect(await first.postQueries.count == 1)
     #expect(tabs.pushedRunCount == 1)
   }
 }
@@ -176,8 +176,8 @@ extension AccountTabsModelTests {
     let route = try #require(tabs.homePath.last)
     let model = try #require(tabs.model(for: route))
     let own = tabs.profile
-    await eventually { model.shown != nil && model.pagesFetched == 1 && !model.fetching }
-    await eventually { own.shown != nil && own.pagesFetched == 1 && !own.fetching }
+    await eventually { model.shown != nil && model.endsHandled == 1 && !model.newestRunning }
+    await eventually { own.shown != nil && own.endsHandled == 1 && !own.newestRunning }
     let pushedShown = try #require(model.shown)
     let ownShown = try #require(own.shown)
     await sync.publish {
@@ -189,8 +189,8 @@ extension AccountTabsModelTests {
     await sync.statesSettled()
     #expect(tabs.homeRunKey == key, "a swap started a new run of the tabs")
     #expect(model.shown === pushedShown && own.shown === ownShown, "a swap built a profile's lists again")
-    #expect(model.pagesFetched == 1 && own.pagesFetched == 1)
-    #expect(await sync.authorPageCalls.count == 2)
+    #expect(model.endsHandled == 1 && own.endsHandled == 1)
+    #expect(await sync.postQueries.count == 2)
     #expect(await sync.count("startHome") == 1)
     #expect(tabs.pushedRunCount == 1)
   }

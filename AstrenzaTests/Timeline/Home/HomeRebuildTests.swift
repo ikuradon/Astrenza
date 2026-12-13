@@ -82,6 +82,43 @@ struct HomeRebuildTests {
     await eventually { model.source !== shown }
   }
 
+  /// A second swap while the rebuild of the first waits for the list to rest: the rebuild reads the follows once the
+  /// list rests, so the first list it shows has the newest ones (carol in, bob out), never the follows of the swap that
+  /// woke it.
+  @Test func theRebuildReadsTheFollowsOnceTheListRests() async throws {
+    backend.timelineStore = RecordingStore(world.stored())
+    let (session, sync) = try await world.homeSession()
+    let model = HomeTimelineModel(session: session)
+    var frames = 0
+    model.nextFrame = {
+      frames += 1
+      await Task.yield()
+    }
+    let (run, started) = await world.running(model)
+    defer { run.cancel() }
+    let shown = try #require(started)
+    shown.tick(now: 1)
+    let hold = FakeHold()
+    hold.decelerating = true
+    shown.growthHold = hold
+    var replacing: [HomeTimelineSource] = []
+    model.sourceShown = { replacing.append($0) }
+    await world.swap(session, sync)
+    await eventually { frames > 3 }
+    await world.swap(session, sync, to: [world.alice, world.carol])
+    let waited = frames
+    await eventually { frames > waited + 3 }
+    #expect(replacing.isEmpty, "a moving list was replaced")
+    hold.decelerating = false
+    await eventually { !replacing.isEmpty }
+    let first = replacing[0]
+    first.tick(now: 2)
+    #expect(first.rowIDs.contains(HomeTimelineSource.rowID(world.joiningNote(10).id)), "carol's posts are missing")
+    #expect(
+      !first.rowIDs.contains(HomeTimelineSource.rowID(world.shownNote(31).id)),
+      "the first rebuilt list has the follows of the swap that woke the rebuild")
+  }
+
   /// The list moved while the rebuild read its first page: the page is read again from the position the list rests at
   /// now, so the restored post is the one read last.
   @Test func aListThatMovedDuringTheRebuildIsReadAgain() async throws {

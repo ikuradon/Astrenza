@@ -190,12 +190,12 @@ extension Sync {
     }
   }
 
-  /// Sessions held for discovery alone: discovery role, no relay of the home plan, and no profile's page fetch or query
-  /// on it (each holds it until it ended).
+  /// Sessions held for discovery alone: discovery role, no relay of the home plan, and no query on it (a query holds
+  /// it until it ended).
   var discoveryOnlySessions: [RelayURL] {
     let planned = Set(machine?.plan.relays ?? [])
     return sessions.filter {
-      $0.value == .discovery && !planned.contains($0.key) && !authorPageUses($0.key) && !queryUses($0.key)
+      $0.value == .discovery && !planned.contains($0.key) && !queryUses($0.key)
     }.keys.sorted()
   }
 

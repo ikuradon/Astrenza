@@ -317,6 +317,11 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   resume's (`liveFollowUps`), a few queries would use it up and leave Home a gap row where the stream was away.
 - **Search records nothing.** A query with a NIP-50 `search` ends partial at once and records no shape and no coverage:
   `FilterShape` has no `search` field, so a recorded search would claim its other fields as covered.
+- **A lookup records nothing.** A query whose spec says it records no coverage (`recordsCoverage: false`: a profile's
+  lists, kinds 0, 3 and 10002) records no shape and no claim and pages from the top of its window whatever the
+  coverage says: a replaceable lookup is not coverage (decision 0005, section 2), and a claim would let the next open
+  skip the newest version. It ends complete or partial like any query. Such a spec is not equal to the same filter
+  that records, so the two never share a fetch.
 - **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
   with its reasons: no relay (for the query, or for one of its authors), a relay's range stopped (and why), events the store did not write, a pause (background
   or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
@@ -328,7 +333,14 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   queue in that turn, ahead of the stream's own termination, and a pump of its own handles it, so a busy queue never
   holds the local result back. The writer also sends `.ended`, so it follows every batch written before it (the pool reports
   a request's end only after it stored the request's events). The stream goes on with `.stored` after `.ended` until
-  the caller stops reading it: a bounded list still takes what the store writes later.
+  the caller stops reading it: a bounded list still takes what the store writes later. A caller that reads the store
+  its own way (a profile reads its window with the posts' context) asks for no local result (`readsLocal: false`): no
+  store read and no `.local`; the rest is the same.
+- **What a query reads back (`Sync.queryCoverage`).** Where a spec is covered now, within its window, read from the
+  store's confirmed claims: for each author the ranges any of the relays the planner picks for it now covers (Home's
+  rule, any relay counting), intersected over the authors; every recorded shape that implies the query counts, the home
+  sync's too. A search and a lookup have none. The claims of a query are written before its end goes out, so a read
+  after `.ended` holds them.
 - **Sharing.** Identical running specs (equal `QuerySpec`, whose tag values and search text compare by their UTF-8
   bytes, as relays compare them) share one fetch; a spec whose fetch ended starts a new one,
   which its coverage now makes short. When the last stream of a fetch terminates, the fetch is cancelled: its requests
@@ -340,17 +352,18 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   relay budget) when the cap has room; it takes no socket from another, and a request without a session ends as
   refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
   sync's start, and when the cap refuses a home session, a session queries alone use gives its socket after
-  discovery's and profile pages' do; the query's requests there end as refused at once. A query's session closes after
-  the input in which no query range pages or waits for retention on it, unless the home plan reads the relay,
-  discovery runs or a profile's page uses it. Discovery and profile pages do not close a session a query uses, and a
-  re-role waits for the queries on its relay, as for a discovery fetch or a page. A plan (the start or a replan) keeps
+  discovery's do; the query's requests there end as refused at once. A query's session closes after the input in which
+  no query range pages or waits for retention on it, unless the home plan reads the relay or discovery runs. Discovery
+  does not close a session a query uses, and a re-role waits for the queries on its relay, as for a discovery fetch.
+  A profile's queries are queries like any other ("Profiles"). A plan (the start or a replan) keeps
   the role of a session open on its relay, so after its commands the sessions whose role is not their plan role (one a
   query opened before it) are re-roled: the account's own read relay kept open, an outbox relay in the relay budget.
 - **Mutants.** Each forbidden claim keeps a debug-only switch (`CoverageMutant`) and a test that must fail under it: a
   page without EOSE or closed with CLOSED counted as answered, a range out of time or cut short claiming its whole
   window, a range cut short recording its tops without the query's tags, an unstored event ignored, retention running
   while a query range pages, fewer events than the limit completing a range, a page planned over the relay's
-  `max_limit`, a search recording its shape, and a withdrawal that adds coverage.
+  `max_limit`, a search recording its shape, a lookup recording its shape or claims or skipping a covered window, and
+  a withdrawal that adds coverage.
 
 ### Outbox, relays and modes
 
@@ -1194,85 +1207,83 @@ row opens a thread.
   header on screen. A profile list counts no "N new" and has no unread badge.
 - **End row and older pages.** The end row has a fixed height: "Load older posts", loading, a failed load's short
   reason, "No older posts found" (tappable again), or, once the window holds 500 posts, "Showing the newest 500 posts"
-  without an action. A tap loads the next older page; its posts land above the end row where their order puts them,
-  and the batch names the end row as the gap row it fills, so when the end row is the anchor the post above it stays.
-  An older page below the last post moves no shown post and is not held (as Home's append).
-- **Fetching an author's posts (`AuthorPages` in SyncCore, `Sync.fetchAuthorPage`).** Read-only, through the pool's
-  verification and the store writer like every event; no schema change, nothing written to coverage (coverage stays
-  the home sync's). A page is one request per relay: `{authors: [A], kinds: [1, 5, 6], until, limit}` (deletions
-  ride along as in Home's notes class) and, on the first page only, `{authors: [A], kinds: [0, 3, 10002], limit: 3}`
-  (the header's profile and follow count, and the author's relay list).
-  - *Relays.* The write relays of the author's stored kind 10002, else of the stored kind 3 relay map (route steps 1
-    and 2), else the relays the home plan reads the author from (a followed author), else the account's own read
-    relays; never an index relay. At most 3 (2 in mobile data mode), relays with an open session first, then in the
-    list's order. When the first page stores a kind 10002 that names write relays not asked yet, the page is asked
-    once more on them (one follow-up round per page, within the same limits).
-  - *Sessions.* A relay with a session already (the home plan's, discovery's) is asked on it. Any other relay gets a
-    session with the discovery role, which counts toward the socket cap and not the relay budget (as discovery); it
-    closes when no page fetch uses it (a request the grace cut short holds it until it ended), unless the plan reads
-    the relay or discovery runs. A relay whose session the socket cap refuses is not asked. Requests share a relay's
-    subscription slots with the home sync like any request (one-slot relays included: a request waiting behind the
-    live stream is cancelled at its deadline, and does not hold the page: the page ends for display the grace after
-    another relay answered, or at that deadline when none did). A background discovery shares the socket cap
-    ("Launch from the stored discovery snapshot", "Sockets"): a session a page uses is never one discovery holds
-    alone, so discovery neither takes its socket nor closes it when the run ends. The home sync comes first: a home
-    session refused at the cap takes a session a page opened for itself when no session held for discovery alone is
-    left. The pool ends no request of a session it closes, so the shell ends each page request of a session it closes
-    itself, whatever closed it (that home session, a replan that drops the relay), as a request without an answer,
-    and the page goes on at once instead of waiting for its deadline. A swap's new role for a relay waits for the
-    pages on it ("Roles after a swap"): closing the session would end their requests there as unanswered on a relay
-    that is fine.
-  - *Limits and end.* 50 posts per page (20 in mobile data mode, R7), or the relay's `max_limit` when its session
-    plans with a lower one (the pool would lower the request's limit to it, so the page asks that many and a full
-    answer of that many fills it), the pool's EOSE idle timeout per request. A
-    round ends when every request ended (EOSE, CLOSED, a timeout, a refusal, no session), 3 s after its first relay
-    answered, or at its 10 s deadline when none answered by then, and the page ends for display when its rounds
-    ended. At the deadline the requests still running are cancelled; a request the grace cut short runs on, holding
-    its session, until it ends or its own deadline (10 s after its round began to wait), and is cancelled then, or,
-    for a first round's request while the follow-up round runs, when that round ended: its deadline is timed only once
-    the page ended for display, so it can run a few seconds past it.
-    What it brings is stored and reaches the lists like every stored event: its posts within the bound as late
-    inserts (never moving a shown post), those below it with a later page. The page's final result, once those
-    requests ended, counts them: its claim moves the cursor up (see "What a page claims"), never the bound. A page
-    ends at once when the sync stops, and fails at once ("No connection") without a network path: one that goes away
-    ends the rounds running and the requests running on, since a request queued on a socket that cannot open would
-    not end before the deadline. The grace is the choice over showing the stored posts before the page ended: the
-    first page decides how far down the list shows, and a list shown first would have to remove the stored posts
-    below the bound when the page ended, on screen. One relay of an author's three that is down or slow is common,
-    and waiting for it would show an empty profile for 10 s (20 s with the follow-up round). Known limit: a relay that
-    has not answered by its deadline brings nothing to this page, as without the grace; what it holds comes only with
-    the pages the cursor asks for, from wherever the relays that answered reached.
-  - *What a page claims.* How far down the list may show: among the relays that filled the limit they were asked, the
-    newest of the oldest post each sent (a relay that sent fewer than the limit is never skipped by another relay's
-    older post, the paging rule); when no relay filled it, no bound, and the list shows what the store holds below.
-    Fewer posts than the limit prove nothing (the completeness rule above): a relay may cap its answers below the limit
-    without saying so. Where the next page starts (its `until`, the cursor) is kept apart from that bound: the claim of
-    the last page that answered, or, when no relay filled it, how far its relays reached (the newest of the oldest post
-    each sent older than where the page asked; it moves the cursor, never the bound), raised by a page's final result
-    that counts the requests the grace cut short when that result reaches above where the page left the cursor (a relay
-    that filled the page proved everything above its oldest post; one that sent fewer than the limit does not hold the
-    cursor below a claim). A final result that reaches no higher leaves the cursor where later pages took it. The bound
-    only falls and rows shown stay, so a newest page that answers only after older stored posts showed (its first try
-    failed), and a page no relay filled, which shows every stored post, leave the cursor above stored posts the list
-    shows: the next pages ask the range between, and its posts arrive as late inserts; a tap never asks below the oldest
-    post shown while there is a cursor. So the list holds no hole for good that the store's other posts would hide, but
-    until that tap, a relay's posts in the range between can be missing between the rows shown. Known limit: a relay
-    that caps its answers silently while another relay fills the page is paged on from that claim, below where it
-    reached: the posts it alone holds in between are not asked for. The end row offers an older page while there is a
-    cursor and shows "No older posts found" when the last page that answered brought nothing older than where it asked
-    (a filled page whose claim did not get below it included); its tap then asks below the oldest post shown. A page
-    that failed (no relay to ask, none answered, no connection) shows its reason and keeps the bound and the cursor it
-    had: it proved nothing, so it must not show the holes the bound hides.
-  - *When.* The first page when the profile opens (the list shows the header and the end row's loading state until
-    it ended, then the stored posts down to its bound, read off the main actor), later pages only on the end row's tap.
-    Until a newest page was answered, the tap asks the newest page again (it alone brings newer posts and the
-    author's kind 0, 3 and 10002), and so do discovery finishing (no relay to ask before) and the network path coming
-    back. Nothing is streamed: posts the home sync or another fetch stores later reach the list as late
-    inserts. A batch of other authors' events (the home sync's) reaches the lists without a store read: only the
-    author's posts and deletions read their context, and a note a shown repost waits for (its author's stored kind 0
-    names the card; the store never hands a stored kind 0 to the lists again). Such a note older than the bound, as a
-    reposted note often is, fills the card as context, never as a row: the author's own note would show below the
-    bound.
+  without an action. Its states change its content, never its height. A tap asks the posts older than the oldest one
+  shown; its posts land above the end row where their order puts them, and the batch names the end row as the gap row
+  it fills, so when the end row is the anchor the post above it stays. An older page below the last post moves no
+  shown post and is not held (as Home's append).
+- **The author's posts come from the query layer (`ProfileTimelineModel`, `ProfileCoverage`).** Two queries
+  ("Query layer"): the posts, `{authors: [A], kinds: [1, 5, 6]}` from 0 up (deletions ride along as in Home's notes
+  class), and the lists, `{authors: [A], kinds: [0, 3, 10002]}`, one page per relay, which records no coverage (a
+  lookup: the header's profile and follow count and the author's relay list). The planner picks the relays (the write
+  relays of A's stored relay list, then the old relay map in kind 3, then the relays the home plan reads A from, then
+  the account's read relays; never an index relay), and query sessions follow the session rules ("Sessions"). The
+  profile runs them with `readsLocal: false`: its one event source stays the store's batches (`storedEvents()`, which
+  also bring other authors' events for cards), read with context off the main actor; the queries give it only their
+  ends.
+  - *What shows.* The posts' coverage (`Sync.queryCoverage`: the posts shape on the planned relays, Home's claims
+    included, any relay counting) is read when the lists are built and again after each query ended (its claims are
+    written before the end goes out). The list keeps the union of every coverage it read since it opened: a retention
+    or a withdrawal that shrinks the coverage changes nothing on screen, so no shown row leaves, no post that showed
+    waits and no gap row appears for a stretch that only lost its coverage. The shown floor S is the union's lowest
+    point; with nothing covered there is none and every stored post shows. S only falls: a claim below it lowers it
+    and the stored posts of the newly proven stretch append. Posts show from the second below S up: a range cut at its
+    limit claims from the second after its oldest fetched post (the cut second may hold more), so the posts of that
+    second, which the reader saw arrive, show too, on every later open as well. The first frame shows the header, the
+    stored posts from there up (the newest 500, the materializer's cap), the gap rows known then and the end row; an
+    older stored post (a repost target, a stretch retention cut) waits until S falls. A batch the store inserts shows
+    when its post does, and while an older query runs, also when its post is at or below that query's upper end, so
+    what the query brings shows as it arrives, not only after it ended: a post below the oldest shown one appends
+    above the end row, and one between shown posts (a later relay's) is a late insert under R11.
+  - *Gap rows.* The holes of the coverage between the newer of S and the oldest shown post and the top of the
+    coverage: each lies below a stretch whose pages stopped before they reached down, so posts are proven to exist
+    there. Above the top nothing is proven (the newest query is fetching it): no gap row ever stands for a stretch
+    that only has no coverage yet. Nor while an older query runs for the stretch it asks: another load's end adds no
+    gap row at or below the second it asks from (its posts show before it claims them), and every gap row there
+    before it lies above that second. Below S the end row stands for the rest. When a newest query cut short ends above
+    stored posts shown below its lowest claim (nothing was covered before), the hole reaches down to the newest of
+    them older than the cut second, so a gap row stands above it: without it, older stored posts would sit under newer
+    ones with an unmarked hole. The cut second's own posts, shown already when the query's batch applied before its
+    end, are not such posts: they stay above the row, and the row stays after later queries end. A query that
+    completed adds no row. A gap row sits at its hole's oldest end (`HomeGapKeys`, Home's), below
+    the hole's stored posts, never in their place. The rows known when the list is built apply with its first frame;
+    one that appears later is an R11 late insert: it waits while its position is on screen and during a momentum.
+    Its tap asks its range (`since` and `until` the hole); what that brings is the row's fill (at once, held during a
+    momentum, the batch names the row it fills), and the row leaves when the coverage closes the hole, as Home's.
+    Profiles have no automatic backfill.
+  - *The empty list's first load.* A list that shows no post takes what its newest query brings as the end row's
+    fill: every batch applies at once below the header, newer ones too, held only during a momentum, and the batch
+    names the end row as the row it fills, so the header stays. R11 would hold a newer batch on screen in a list that
+    cannot be scrolled to let it apply. The fill takes the batches received before the query ended, however late the
+    list's next display frame comes (a hidden tab ticks none). When the query ended, the store is read again from the
+    second below S up, so no post its batches brought is left for a batch that arrives after the fill ended; after
+    that a newer post is a late insert again.
+  - *The end row.* Loading while a load it stands for runs (an older query; the newest query while nothing is covered
+    or while it fills an empty list); else the last such load's failure; "No older posts found" once the coverage
+    reaches 0 and the last posts query the row stands for ended complete (one relay's empty answer claims down to 0
+    while another relay's pages were cut, so the coverage alone does not end the list); else "Load older posts". A failure is read from the query's end: no network path, "No connection"
+    (whatever it brought, since it asked nothing); else, when the coverage grew, none; no relay to ask, "No relay to
+    ask"; every relay stopped or paused, "No relay answered". A failed query proved nothing and moves S nowhere.
+  - *When.* Both queries start when the profile opens. Until a newest query ended without a failure, the end row's
+    tap asks the newest again (it alone brings newer posts), and so do discovery finishing (no relay to ask before)
+    and the network path coming back; after that the tap asks the posts below the oldest shown (below S when none
+    shows). A tap while the newest query runs asks the older posts at once, so it is never a tap that does nothing. When the lists query ended and the stored relay list names other write relays than before, the posts
+    query runs again (once more after the one running): the relays covered already page only their newest page.
+    Query ends are handled one after another, so each reads the coverage the one before left. A batch of other
+    authors' events (the home sync's) reaches the lists without a store read: only the author's posts and deletions
+    read their context, and a note a shown repost waits for (its author's stored kind 0 names the card; the store
+    never hands a stored kind 0 to the lists again). Such a note below S, as a reposted note often is, fills the card
+    as context, never as a row: the author's own note would show below S.
+  - *Known limits.* "Any relay covers" hides what only a lagging relay holds (Home's limit, now on profiles), and a
+    relay that holds none of the author's posts covers everything it was asked: its empty, complete answer claims
+    down to 0, so no gap row stands for a hole another relay's cut pages left (the end row still offers older posts
+    unless the query ended complete). A newest query's new posts wait behind the pill while the top shows, on every
+    reopen. The empty list's fill applies at once, held only in a momentum, also once its posts fill the screen and a
+    newer batch lands above the post being read: the open or the end row's tap asked for it, and holding a newer batch
+    under R11 in a list that cannot yet be scrolled would leave it waiting with no gesture to show it. Older posts a
+    relay streamed but never finished (no EOSE, or the profile closed first) claimed nothing, so on the next open they
+    wait below S until "Load older posts" asks again; nothing is lost. "No older posts found" never shows in mobile
+    data mode (every query ends partial there) or while a write relay never answers: the end row stays "Load older
+    posts".
 - **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
@@ -1290,31 +1301,43 @@ row opens a thread.
   display-frame applies, as leaving Home does. A pushed profile's model lives with the tabs too, as long as its route
   is on a stack, and runs under the tabs' task, not the screen's: SwiftUI ends a view's task when the view disappears
   (another tab, a screen pushed over it), and a run started again would build the lists from the newest post and
-  fetch again. A sync restarted with new settings builds every profile again on the new sync. A discovery result
+  query again. A sync restarted with new settings builds every profile again on the new sync. A discovery result
   swapped in on the running sync is not a new sync: the profiles read one author each, not the follows, so they keep
-  their lists and fetch nothing again.
+  their lists and query nothing again.
 - **Proof.** `ProfileLayoutTests` measures the header through every resolve alone and all together (with and without
   a stored profile; extreme pictures; mobile data mode's load button; a newer, shorter bio; the tab), "more" and
   "less" (an open bio keeps its height through a newer profile), and the end row in every state, at 320, 375 and 402
   pt from the default to the largest accessibility Dynamic Type size, and the home rows' resolver cases at the
-  accessibility sizes. `ProfileSourceTests` covers the source's rules one by one. The profile workload
+  accessibility sizes. `ProfileSourceTests` and `ProfileGapSourceTests` cover the source's rules one by one (the gap
+  rows, the empty list's fill, the end row's states); `ProfileTimelineModelTests` and
+  `ProfileTimelineModelCoverageTests` and `ProfileTimelineModelQueryTests` cover the model on a fake sync (S, the four opens: nothing stored, a reopen
+  after a partial page, offline, a newest query cut short above older stored posts; S falling, a shrinking coverage,
+  a gap row's tap, the relay list's change, the retries). The profile workload
   (`ProfileWorkloadTests`, seeds 1-4) shows a profile list in the frame-stepped container while a seeded reader
   reads, drags, flings, taps "more" and "less" (also with most of the header above the screen, so it changes above
   the anchor, and asked during a momentum, so it waits for the momentum's end), the pill and the end row, with mobile
   data mode on for a third of the run (the first in odd seeds, the middle one in even ones) and the header avatar's
   load button tapped; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
-  the pages the end row asks for (one fails); the home workload's resolvers look up the profile and bring the badge,
-  the pictures and the previews. Every frame is checked like the home workload's (anchor within 1 pt, hold, R11, no
-  undeclared height change, no resolver start while the list moves). Its mutants must each fail: a header that grows
-  on a resolve, a bio change not declared, a bio change applied during a momentum, newer posts as top inserts, a
-  resolve that grows a row, resolves while moving, the uncompensated container and R11 ignored. The workload skips a
-  pill tap whose removals leave less content below the screen's top than the screen shows (the anchored post and the
+  the pages the end row asks for (one fails), and the coverage the model would read (`ProfileCoverage`), with real
+  claim bounds (a cut page claims from the second after its oldest post): holes appear below a stretch the coverage
+  gains above its top (posts shown above the coverage, a later page cut among them), with the hole's edge on screen
+  while the list is read and while it decelerates, gap rows are tapped (every second load fails), and even seeds open with nothing stored, the end row's load bringing the first page in three batches. The
+  home workload's resolvers look up the profile and bring the badge, the pictures and the previews. Every frame is
+  checked like the home workload's (anchor within 1 pt, hold, R11, no undeclared height change, no resolver start
+  while the list moves), and at the end every gap row sits between the posts of its range and the older ones. Its
+  mutants must each fail: a header that grows on a resolve, a bio change not declared, a bio change applied during a
+  momentum, newer posts as top inserts, a gap row as a top insert, a gap row applied during a momentum, a gap row
+  that replaces the hole's posts, an end row whose state grows it, the empty list's load held as R11, a resolve that
+  grows a row, resolves while moving, the uncompensated container and R11 ignored; the model's tests catch S rising,
+  no gap row below a cut newest query, a lists query that records coverage, a first frame without the gap rows known
+  then, and query ends handled side by side. The workload skips a pill tap (and, at its end, shows the waiting changes
+  from the top) where the removals leave less content below the screen's top than the screen shows (the anchored post and the
   posts below it removed, near the end row): the content then ends above the screen's bottom, so UIKit clamps the
   offset and the rows left move down. That limit is the container's at the end of any list (Home's end row too); the
   removed-anchor rule does not say where the survivor goes when the content cannot hold it there.
 - **Local gate.** No profile mode. The profile list is the home source in the same container, which both gate modes
   already measure live; what is new (the header's boxes, the bio, the newer posts below the header, the end row's
-  pages) is proven by the deterministic tests above. A live profile mode needs its own Debug-only replay feed,
+  pages, the gap rows, the empty list's load) is proven by the deterministic tests above. A live profile mode needs its own Debug-only replay feed,
   launch path and UI test, and their names in the Release check: a change of its own.
 - **Home under a pushed profile.** Home's list stays in the navigation stack: leaving it for a profile pauses its
   applies and saves its reading position (as switching tabs does), and coming back shows the same list at the same
@@ -1348,7 +1371,7 @@ for an account without a usable stored result.
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
   socket cap. When none is left, an idle discovery session gives its socket, else the fetch waits until one of
   discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
-  discovery session (an idle one first), else a session a profile's page opened for itself. A background fetch that
+  discovery session (an idle one first), else a session queries alone use. A background fetch that
   cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,
   not unchanged, so it is neither used nor saved, and diagnostics note it. Before the home sync runs (the entry screen,
   a launch without a snapshot) discovery has every socket and a relay that still gets none fails as an unreachable one,
@@ -1368,7 +1391,7 @@ for an account without a usable stored result.
   rejected: on a one-slot relay every background run would be cut short.
 - **Roles after a swap.** A session keeps the role it was opened with: a relay the swap adds to the plan while discovery
   holds it keeps the discovery role, and one that becomes an own read relay keeps the outbox role. Once no discovery
-  fetch and no profile's page runs on it, such a session is closed and opened again with the role the plan gives it, and
+  fetch and no query runs on it, such a session is closed and opened again with the role the plan gives it, and
   the sync machine sends its live stream again (`SyncInput.sessionReplaced`). Each range that paged on the old session,
   a resume or a gap fill's, pages again from its start on the new one, with its fills, and reports no stop: nothing was
   wrong with the relay, and ending the range as interrupted would report it unreachable and stop the gap load.

@@ -130,9 +130,10 @@ extension HomeTimelineSource {
     }
     for lower in gaps.keys.sorted()
     where !shown.contains(lower) && !waiting.contains(lower) && !carried.contains(lower) {
-      if rows.isEmpty {
+      let broken = isProfile ? mutant : nil
+      if rows.isEmpty || (broken == .profileGapTopInsert && !holds) || (broken == .profileGapIgnoresHold && holds) {
         work.gapInserts.append(lower)
-      } else {
+      } else if broken != .profileGapTopInsert {
         changes.waitLate(.insertGap(lower, after: rowAbove(HomeGapKeys.key(lower))), request: nil, time: now)
       }
     }
@@ -226,6 +227,15 @@ extension HomeTimelineSource {
     for lower in work.gapInserts + work.carriedInserts {
       guard let gap = gaps[lower] else { continue }
       insertGapRow(gap, at: landingIndex(HomeGapKeys.key(lower), from: 0), &builder)
+    }
+  }
+
+  /// The `profileGapReplacesPosts` mutant: the shown posts of a new gap row's range leave as it applies.
+  func removePostsOfGap(_ gap: HomeGap, _ builder: inout HomeBatchBuilder) {
+    guard isProfile, mutant == .profileGapReplacesPosts else { return }
+    for row in rows {
+      guard let post = self.post(row.id), gap.range.contains(post.createdAt) else { continue }
+      removeRow(row.id, &builder)
     }
   }
 

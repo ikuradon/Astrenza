@@ -17,7 +17,7 @@ struct QueryCoverageMutantTests {
   /// The scenario that guards each forbidden claim, with the mutant that breaks its rule.
   enum Claim: String, CaseIterable, CustomTestStringConvertible {
     case noEOSE, closed, deadline, unstored, evicted, cutRange, fewerThanLimit, maxLimitBelowRequest
-    case maxLimitLearnedLate, search, withdraw, taggedCutPageBudget, taggedCutDeadline, taggedCutPause
+    case maxLimitLearnedLate, search, withdraw, taggedCutPageBudget, taggedCutDeadline, taggedCutPause, lookup
 
     var mutant: CoverageMutant {
       switch self {
@@ -32,6 +32,7 @@ struct QueryCoverageMutantTests {
       case .search: .searchRecorded
       case .withdraw: .withdrawAdds
       case .taggedCutPageBudget, .taggedCutDeadline, .taggedCutPause: .cutRangeDropsTags
+      case .lookup: .lookupRecords
       }
     }
 
@@ -60,7 +61,7 @@ struct QueryCoverageMutantTests {
       case .fewerThanLimit: QueryCoverageMutantTests.silentCap(mutant)
       case .maxLimitBelowRequest, .maxLimitLearnedLate:
         QueryCoverageMutantTests.saturatedOldestSecond(learnedLate: self == .maxLimitLearnedLate, mutant)
-      case .search: QueryCoverageMutantTests.search(mutant)
+      case .search, .lookup: QueryCoverageMutantTests.recordsNothing(lookup: self == .lookup, mutant)
       case .withdraw: CoverageWithdrawTests.neverAdds(seed: 1, mutant: mutant)
       case .taggedCutPageBudget, .taggedCutDeadline, .taggedCutPause:
         Query.taggedCut(taggedCut ?? .pageBudget, mutant)
@@ -186,5 +187,36 @@ struct QueryCoverageMutantTests {
       default: nil
       }
     }
+  }
+
+  /// The queries that record nothing: a search, or a lookup.
+  static func recordsNothing(lookup isLookup: Bool, _ mutant: CoverageMutant?) -> [String] {
+    if isLookup { return lookup(mutant) }
+    return search(mutant)
+  }
+
+  /// A lookup of replaceable events (a profile's lists) records nothing, and asks again over a window the relay's
+  /// coverage claims for those kinds: a replaceable lookup is not coverage.
+  static func lookup(_ mutant: CoverageMutant?) -> [String] {
+    var driver = Self.driver(notes: 0, mutant)
+    let kinds = [0, 3, 10_002]
+    driver.relayEvents[Fix.relayA] = kinds.map { Query.alice.sign(createdAt: Fix.now - 100, kind: $0, content: "") }
+    var coverage = ShapeCoverage()
+    coverage.record(
+      CoverageInterval(
+        relay: Fix.relayA, shape: Filter(authors: [Query.alice.publicKey], kinds: kinds).shape, since: 0,
+        until: Fix.now))
+    let spec = QuerySpec(authors: [Query.alice.publicKey], kinds: kinds, pages: 1, recordsCoverage: false)
+    Query.start(&driver, 1, spec, coverage: coverage)
+    var problems: [String] = driver.commands.compactMap { command in
+      switch command {
+      case .recordCompleted(let interval): "a lookup recorded \(interval)"
+      case .recordFilterShape(let relay, let shape): "a lookup recorded the shape \(shape) on \(relay)"
+      default: nil
+      }
+    }
+    if driver.submitted(.fetch).isEmpty { problems.append("a lookup asked nothing over a covered window") }
+    if Query.ended(driver) == nil { problems.append("the lookup did not end") }
+    return problems
   }
 }

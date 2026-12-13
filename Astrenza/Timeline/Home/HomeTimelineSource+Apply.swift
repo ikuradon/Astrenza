@@ -97,6 +97,7 @@ extension HomeTimelineSource {
         return
       }
       insertGapRow(gap, at: landingIndex(HomeGapKeys.key(lower), from: start), &builder)
+      removePostsOfGap(gap, &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)
     }

@@ -15,7 +15,7 @@ extension SyncMachine {
     }
   }
 
-  private var queryMutant: CoverageMutant? {
+  var queryMutant: CoverageMutant? {
     #if DEBUG
       coverageMutant
     #else
@@ -58,7 +58,12 @@ extension SyncMachine {
   /// The relays a query started now reads (`QueryPlanner` over the machine's state): the shell loads their stored
   /// coverage for `QueryInput.start` in the same input, so the plan cannot change in between.
   public func queryRelays(_ spec: QuerySpec, lists: [Event]) -> [RelayURL] {
-    QueryPlanner.plan(plannerInput(spec, lists: lists)).map(\.relay)
+    queryPlan(spec, lists: lists).map(\.relay)
+  }
+
+  /// The relays a query started now reads, with the authors each is asked for (`QueryPlanner.plan`).
+  public func queryPlan(_ spec: QuerySpec, lists: [Event]) -> [(relay: RelayURL, authors: [PublicKey])] {
+    QueryPlanner.plan(plannerInput(spec, lists: lists))
   }
 
   private func plannerInput(_ spec: QuerySpec, lists: [Event]) -> QueryPlanner.Input {
@@ -114,6 +119,8 @@ extension SyncMachine {
   ) -> [QueryRangePlan] {
     let upper = min(spec.until ?? unixNow, unixNow)
     guard spec.since <= upper else { return [] }
+    let records = recordsCoverage(spec)
+    let coverage = records ? coverage : ShapeCoverage()
     var byTop: [Int64: [PublicKey]] = [:]
     let readers: [PublicKey?] = authors.isEmpty ? [nil] : authors.map(Optional.some)
     for author in readers {
@@ -134,7 +141,7 @@ extension SyncMachine {
       filter.since = spec.since
       return QueryRangePlan(
         query: id, relay: relay, filter: filter, since: spec.since, until: top, pages: spec.pages,
-        pageLimit: pageLimit)
+        pageLimit: pageLimit, recordsCoverage: records)
     }
   }
 
@@ -162,7 +169,7 @@ extension SyncMachine {
     var range = QueryRange(id: queries.nextRange, query: plan.query, plan: plan, pager: pager)
     range.restarts = restarts
     queries.ranges[range.id] = range
-    output.append(.recordFilterShape(relay, pager.filter.shape))
+    if plan.recordsCoverage { output.append(.recordFilterShape(relay, pager.filter.shape)) }
     if status?.authQuestionOpen ?? false {
       // Nothing on this relay can complete while the question is open: stall at once, sending nothing.
       endQueryRange(range.id, .stalled(.auth), &output)
@@ -234,46 +241,10 @@ extension SyncMachine {
       startRetentionIfIdle(&output)
       return
     }
-    if let reason = claim(range, how, &output) { queries.queries[range.query]?.reasons.append(reason) }
+    if let reason = claimQueryRange(range, how, &output) { queries.queries[range.query]?.reasons.append(reason) }
     finishQueryIfDone(range.query, &output)
     queryRangeLeft(range.relay, &output)
     startRetentionIfIdle(&output)
-  }
-
-  /// Records what the range's end may claim; the reason it leaves the query partial, if any.
-  private mutating func claim(_ range: QueryRange, _ how: RangeEnd, _ output: inout [SyncCommand])
-    -> QueryPartialReason?
-  {
-    let whole = CoverageInterval(
-      relay: range.relay, shape: range.pager.filter.shape, since: range.since, until: range.until)
-    var claim = CoverageRecorder.claim(how, keepsTopWhenInterrupted: true)
-    switch (queryMutant, claim) {
-    case (.deadlineClaimsWhole, .fetchedTops(.timeLimit)), (.cutRangeClaimsWhole, .fetchedTops): claim = .whole(whole)
-    default: break
-    }
-    func record(_ interval: CoverageInterval) -> CoverageInterval? {
-      recorder.recordPaged(
-        interval, sent: range.pager.filter.shape, unstoredNewest: range.unstoredNewest, unstored: range.unstored,
-        &output)
-    }
-    switch claim {
-    case .whole(let interval):
-      let kept = record(interval)
-      return kept?.since == interval.since ? nil : .unstored(range.relay)
-    case .fetchedTops(let stop):
-      let tops = CoverageRecorder.fetchedTops(
-        relay: range.relay, pager: range.pager, since: range.since, until: range.until)
-      for top in tops {
-        guard queryMutant == .cutRangeDropsTags else {
-          _ = record(top)
-          continue
-        }
-        let untagged = Filter(authors: top.shape.authors, kinds: top.shape.kinds).shape
-        _ = record(CoverageInterval(relay: top.relay, shape: untagged, since: top.since, until: top.until))
-      }
-      return .stopped(range.relay, stop)
-    case .nothing(let stop): return .stopped(range.relay, stop)
-    }
   }
 
   private mutating func cancelRequests(of range: QueryRange, _ output: inout [SyncCommand]) {

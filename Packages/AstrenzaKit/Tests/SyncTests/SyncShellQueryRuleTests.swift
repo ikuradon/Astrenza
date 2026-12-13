@@ -89,26 +89,6 @@ struct SyncShellQueryRuleTests {
 
   // MARK: - Sessions
 
-  /// A profile's page that ends closes no session a query still uses.
-  @Test func aProfilePageClosesNoSessionAQueryUses() async throws {
-    let bed = try SyncWorld.make()
-    await bed.discoverAndStart()
-    try await Self.strangerOnRelayD(bed)
-    let reader = await World.read(Self.strangerSpec, in: bed)
-    await bed.settle()
-    #expect(await bed.sync.sessions[Self.relayD] == .discovery)
-    let page = Task { await bed.sync.fetchAuthorPage(Self.stranger.publicKey, until: nil) }
-    _ = await spin(until: { await !bed.sync.authorWaiters.isEmpty }, "the page did not wait for relay D")
-    await bed.settle()
-    for id in await bed.sync.authorPages.requests(on: Self.relayD) {
-      await bed.sync.authorRequestFinished(id, answered: false)
-    }
-    _ = await page.value
-    await bed.settle()
-    #expect(await bed.sync.sessions[Self.relayD] == .discovery, "the page closed the query's session")
-    #expect(reader.end == nil, "the query's request ended with the session")
-  }
-
   /// A discovery that ends closes no session a query still uses, though the query opened it with the discovery role.
   @Test func discoveryClosesNoSessionAQueryUses() async throws {
     let bed = try SyncWorld.make()

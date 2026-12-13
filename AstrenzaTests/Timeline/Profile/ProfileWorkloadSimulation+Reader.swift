@@ -156,7 +156,7 @@ extension ProfileWorkloadSimulation {
 
   /// The waiting removals leave the content too short for the offset (the inserts waiting with them ignored, which
   /// can only lengthen it).
-  private func removalsClampTheOffset() -> Bool {
+  func removalsClampTheOffset() -> Bool {
     let removed = Set(
       source.changes.waitingLate.compactMap { waiting -> TimelineRowID? in
         guard case .remove(let id) = waiting.change else { return nil }
@@ -170,6 +170,15 @@ extension ProfileWorkloadSimulation {
     let view = sim.collectionView
     let bottom = view.contentSize.height - removedHeight + view.adjustedContentInset.bottom - view.bounds.height
     return view.contentOffset.y > bottom
+  }
+
+  /// The user's motion kept inside the content (no bounce: the simulation has none).
+  func clamped(_ delta: CGFloat) -> CGFloat {
+    let view = sim.collectionView
+    let top = -view.adjustedContentInset.top
+    let bottom = max(top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+    let target = min(max(view.contentOffset.y + delta, top), bottom)
+    return (target - view.contentOffset.y).rounded()
   }
 
   func onScreen(_ id: TimelineRowID) -> Bool {

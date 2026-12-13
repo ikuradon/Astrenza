@@ -85,55 +85,86 @@ actor FakeSync: AccountSync {
   func homeAuthors() -> [PublicKey]? { authors }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
-  /// What the next `fetchAuthorPage` calls answer, in order (none left: a page no relay answered); each page's events
-  /// reach the stored-events subscribers before it returns, as the sync's do. A held page waits for
-  /// `finishAuthorPages()` before it stores and returns.
-  var authorPages: [(events: [Event], result: AuthorPages.Result)] = []
-  private(set) var authorPageCalls: [(author: PublicKey, until: Int64?)] = []
-  var holdAuthorPages = false
-  private var heldAuthorPages: [CheckedContinuation<Void, Never>] = []
-  var heldAuthorPageCount: Int { heldAuthorPages.count }
-
-  func fetchAuthorPage(_ author: PublicKey, until: Int64?) async -> AuthorPages.Result {
-    authorPageCalls.append((author, until))
-    if holdAuthorPages { await withCheckedContinuation { heldAuthorPages.append($0) } }
-    guard !authorPages.isEmpty else { return AuthorPages.Result(asked: [Self.pageRelay]) }
-    let page = authorPages.removeFirst()
-    if !page.events.isEmpty { store(page.events) }
-    return page.result
+  /// How a query of the fake ends: the events stored (to the stored-events subscribers) before its end, the coverage
+  /// `queryCoverage` answers from then on (`nil`: unchanged), and the end.
+  struct QueryAnswer: Sendable {
+    var events: [Event] = []
+    var coverage: [ClosedRange<Int64>]?
+    var end: QueryEnd = .complete
   }
 
-  /// The final results `authorPageRest` gives, by page number (none: `nil`); each one's events reach the stored-events
-  /// subscribers before it returns. A held one waits for `finishAuthorPageRests()`.
-  var authorPageRests: [Int: (events: [Event], result: AuthorPages.Result)] = [:]
-  private(set) var authorPageRestCalls: [Int] = []
-  var holdAuthorPageRests = false
-  private var heldAuthorPageRests: [CheckedContinuation<Void, Never>] = []
-
-  func authorPageRest(_ fetch: Int) async -> AuthorPages.Result? {
-    authorPageRestCalls.append(fetch)
-    if holdAuthorPageRests { await withCheckedContinuation { heldAuthorPageRests.append($0) } }
-    guard let rest = authorPageRests.removeValue(forKey: fetch) else { return nil }
-    if !rest.events.isEmpty { store(rest.events) }
-    return rest.result
+  /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
+  /// left: complete, nothing stored, the coverage unchanged.
+  var postAnswers: [QueryAnswer] = []
+  var otherAnswers: [QueryAnswer] = []
+  /// The queries asked, in order.
+  private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
+  /// What `queryCoverage` answers.
+  var covered: [ClosedRange<Int64>] = []
+  private(set) var coverageReads = 0
+  /// Where the answers' events are also written, as the sync's store would before it announces them.
+  var answerStore: RecordingStore?
+  func setAnswerStore(_ store: RecordingStore) { answerStore = store }
+  /// When set, each query waits for `finishQueries()` before it answers.
+  var holdQueries = false
+  private var heldQueries: [CheckedContinuation<Void, Never>] = []
+  var heldQueryCount: Int { heldQueries.count }
+  /// Lets the `count` queries held longest answer.
+  func finishQueries(first count: Int) {
+    for waiter in heldQueries.prefix(count) { waiter.resume() }
+    heldQueries.removeFirst(min(count, heldQueries.count))
   }
 
-  func setAuthorPageRests(_ rests: [Int: (events: [Event], result: AuthorPages.Result)], hold: Bool) {
-    (authorPageRests, holdAuthorPageRests) = (rests, hold)
+  func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
+    queries.append((spec, readsLocal))
+    let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
+    let posts = spec.kinds.contains(1)
+    Task { await self.answer(posts: posts, continuation) }
+    return stream
   }
 
-  func finishAuthorPageRests() {
-    holdAuthorPageRests = false
-    for waiter in heldAuthorPageRests { waiter.resume() }
-    heldAuthorPageRests = []
+  private func answer(posts: Bool, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
+    if holdQueries { await withCheckedContinuation { heldQueries.append($0) } }
+    var answer = QueryAnswer()
+    if posts, !postAnswers.isEmpty { answer = postAnswers.removeFirst() }
+    if !posts, !otherAnswers.isEmpty { answer = otherAnswers.removeFirst() }
+    if !answer.events.isEmpty {
+      answerStore?.add(answer.events)
+      store(answer.events)
+    }
+    if let coverage = answer.coverage { covered = coverage }
+    continuation.yield(.ended(answer.end))
   }
 
-  func setAuthorPages(_ pages: [(events: [Event], result: AuthorPages.Result)]) { authorPages = pages }
-  func setHoldAuthorPages(_ hold: Bool) { holdAuthorPages = hold }
+  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>] {
+    coverageReads += 1
+    if holdCoverage { await withCheckedContinuation { heldCoverage.append($0) } }
+    return covered
+  }
 
-  func finishAuthorPages() {
-    for waiter in heldAuthorPages { waiter.resume() }
-    heldAuthorPages = []
+  /// When set, each coverage read waits for `releaseCoverage()`.
+  var holdCoverage = false
+  private var heldCoverage: [CheckedContinuation<Void, Never>] = []
+  var heldCoverageCount: Int { heldCoverage.count }
+  func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
+  func releaseCoverage() {
+    holdCoverage = false
+    for waiter in heldCoverage { waiter.resume() }
+    heldCoverage = []
+  }
+
+  /// The posts queries asked (kind 1 among their kinds).
+  var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
+
+  func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
+  func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
+  func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
+  func setHoldQueries(_ hold: Bool) { holdQueries = hold }
+
+  func finishQueries() {
+    holdQueries = false
+    for waiter in heldQueries { waiter.resume() }
+    heldQueries = []
   }
 
   static let pageRelay = RelayURL("wss://relay.example.com")
@@ -359,38 +390,4 @@ final class FakeBackend: AccountBackend {
   }
 
   var lastSync: FakeSync? { syncs.last }
-}
-
-/// Waits until the condition holds, checking it again each time the other ready tasks had their turn (the models hop
-/// through tasks on the main actor and the fakes' actors). It has no deadline, so how fast the machine runs decides
-/// nothing; a condition that never holds runs into the suite's `hangCap`. Only for a condition that, once it holds,
-/// keeps holding until the test acts again.
-@MainActor
-func eventually(
-  _ condition: @MainActor () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation
-) async {
-  while !(await condition()) {
-    if Task.isCancelled {
-      Issue.record("the test was stopped before the condition held", sourceLocation: sourceLocation)
-      return
-    }
-    await Task.yield()
-  }
-}
-
-/// Names the task that runs the caller, the same across actor hops. A task-local value would not do: a `Task {}` made
-/// inside the task inherits it, so a call from that other task would look like the caller's own.
-func currentTaskID() -> Int {
-  withUnsafeCurrentTask { $0?.hashValue } ?? 0
-}
-
-extension Trait where Self == TimeLimitTrait {
-  /// Stops a test that hangs (a wait whose condition never holds); it never decides a result that ends.
-  static var hangCap: Self { .timeLimit(.minutes(1)) }
-}
-
-extension NetworkPathStatus {
-  static let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])
-  static let cellular = NetworkPathStatus(available: true, interfaces: ["cellular"], isExpensive: true)
-  static let lowData = NetworkPathStatus(available: true, interfaces: ["wifi"], isConstrained: true)
 }

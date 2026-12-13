@@ -23,7 +23,8 @@ actor GatedSync: AccountSync {
   func fillGap(_ range: ClosedRange<Int64>) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
-  func fetchAuthorPage(_ author: PublicKey, until: Int64?) -> AuthorPages.Result { AuthorPages.Result() }
+  func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> { AsyncStream { $0.finish() } }
+  func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
 
   func stop() async {

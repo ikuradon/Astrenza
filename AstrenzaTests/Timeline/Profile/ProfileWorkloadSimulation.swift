@@ -39,7 +39,7 @@ final class ProfileWorkloadSimulation {
   let sim: ContainerSimulation
   let resolvers: WorkloadResolvers
   var motion: SeededRandom
-  private var feed: SeededRandom
+  var feed: SeededRandom
   /// Virtual milliseconds of the world (`HomeWorkloadSimulation.worldStep` per frame).
   private var now: Int64 = 0
   /// The newest post's and the oldest given post's times.
@@ -51,10 +51,11 @@ final class ProfileWorkloadSimulation {
   var pageDue: Int?
   var pagesAsked = 0
   /// The posts of the pages the end row's taps brought.
-  private var pagePosts: Set<TimelineRowID> = []
+  var pagePosts: Set<TimelineRowID> = []
   private var movedLastFrame = false
   /// The feed stops for the settling frames, so what waits at the end is what the run left.
   private var feeding = true
+  var coverageState = ProfileWorkloadCoverage()
   var tally = Tally()
 
   struct Tally: CustomStringConvertible {
@@ -80,13 +81,21 @@ final class ProfileWorkloadSimulation {
     var endTaps = 0
     var mobileDataFrames = 0
     var headerLoadTaps = 0
+    var emptyOpens = 0
+    var holes = 0
+    var holesDuringMomentum = 0
+    var gapRows = 0
+    var gapTaps = 0
+    var gapPosts = 0
+    var gapFailures = 0
 
     var description: String {
       "frames \(frames) late \(late) removed \(removed) resolved \(resolved) header resolves \(headerResolves) "
         + "pages \(pages) (posts \(appended), failed \(failedPages)) bio opens \(bioOpens) closes \(bioCloses) "
         + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
         + "pill taps \(pillTaps) (skipped \(pillSkips)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
-        + "header load taps \(headerLoadTaps)"
+        + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) holes \(holes) (during a momentum "
+        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures))"
     }
   }
 
@@ -106,9 +115,17 @@ final class ProfileWorkloadSimulation {
     let source = HomeTimelineSource(
       profile: ProfileHeader(author: Self.author), tab: .replies, mutant: profileMutant)
     self.source = source
-    source.start(page, cut: false)
+    // An even seed opens with nothing stored: the end row's load brings the first page (`openEmpty()`).
+    source.start(seed % 2 == 0 ? [] : page, cut: false)
     sim = ContainerSimulation(home: source, seed: seed, mutant: mutant)
     configure()
+    if seed % 2 == 0 {
+      coverageState.firstPage = page
+    } else {
+      // A page cut at its limit claims from the second after its oldest post (`CoverageRecorder`); the newer half was
+      // stored without a claim, so holes can open below what a later page claims (`cutHole()`).
+      takeCoverage([(oldest + 1)...page[Self.firstPage / 2].createdAt])
+    }
   }
 
   func tearDown() {
@@ -132,6 +149,7 @@ final class ProfileWorkloadSimulation {
     sim.begin("start", moving: false)
     frames(20)
     source.setEnd(.more)
+    openEmpty()
     // Two seeded motions, then the next exercise in turn, so every run has each of them whatever the seed draws.
     var turn = 0
     while tally.frames < Self.duration {
@@ -149,25 +167,26 @@ final class ProfileWorkloadSimulation {
     feeding = false
     sim.begin("settle", moving: false)
     frames(60)
+    // Not where the waiting removals leave the content too short for the offset (`tapPill()`): from the top.
+    if removalsClampTheOffset() {
+      toTop()
+      sim.begin("settle", moving: false)
+    }
     frame(userAction: true) { source.showWaitingChanges() }
     frames(10)
-    // Every post the materializer kept is shown, in its order, between the header and the end row.
-    let shown = source.rowIDs.filter { $0 != ProfileListState.headerRowID && $0 != HomeTimelineSource.gapRowID }
-    let accepted = source.materializer.order.map { HomeTimelineSource.rowID($0.id) }
-    if shown != accepted || source.rowIDs.first != ProfileListState.headerRowID
-      || source.rowIDs.last != HomeTimelineSource.gapRowID
-    {
-      sim.record(.workloadMissing, "\(accepted.count) accepted posts, \(shown.count) shown, or the frame rows moved")
-    }
+    checkRows()
   }
 
   /// The exercises, in turn.
   private func exercise(_ number: Int) {
-    switch number % 5 {
+    switch number % 8 {
     case 0: tapBio()
-    case 1: tapEnd()
-    case 2: tapPill()
-    case 3: bioDuringMomentum()
+    case 1: holeWhileReading()
+    case 2: tapEnd()
+    case 3: holeDuringFling()
+    case 4: tapPill()
+    case 5: tapGap()
+    case 6: bioDuringMomentum()
     default: toTop()
     }
   }
@@ -190,6 +209,7 @@ final class ProfileWorkloadSimulation {
       if feeding {
         events += feedEvents()
         answerPage()
+        answerGapLoad()
       }
       if !events.isEmpty { source.receive(events) }
       before()
@@ -237,15 +257,6 @@ final class ProfileWorkloadSimulation {
     for job in waiting { source.perform(.load(job)) }
   }
 
-  /// The user's motion kept inside the content (no bounce: the simulation has none).
-  func clamped(_ delta: CGFloat) -> CGFloat {
-    let view = sim.collectionView
-    let top = -view.adjustedContentInset.top
-    let bottom = max(top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
-    let target = min(max(view.contentOffset.y + delta, top), bottom)
-    return (target - view.contentOffset.y).rounded()
-  }
-
 }
 
 // MARK: Feed
@@ -257,7 +268,7 @@ extension ProfileWorkloadSimulation {
     return post(at: oldest)
   }
 
-  private func post(at time: Int64) -> Event {
+  func post(at time: Int64) -> Event {
     Self.post(at: time, seed: seed, shape: feed.int64(in: 0...5))
   }
 
@@ -286,7 +297,8 @@ extension ProfileWorkloadSimulation {
   private func feedEvents() -> [Event] {
     let seconds = World.epoch + now / 1000
     var events: [Event] = []
-    if feed.int64(in: 0...79) == 0 {
+    // Not while the empty list's first load runs: what it brings is that load's.
+    if feed.int64(in: 0...79) == 0, coverageState.firstPage.isEmpty, source.profile?.endFill == nil {
       newest = max(newest + 1, seconds)
       events.append(post(at: newest))
     }
@@ -340,6 +352,7 @@ extension ProfileWorkloadSimulation {
     tally.appended += page.count
     pagePosts.formUnion(page.map { HomeTimelineSource.rowID($0.id) })
     source.receive(page)
+    coverOlder(down: oldest)
     source.setEnd(.more)
   }
 
@@ -350,9 +363,13 @@ extension ProfileWorkloadSimulation {
     sim.isLateRemoval = { _ in true }
     sim.judgesLateInsertsByPosition = true
     // A page lands between the last post and the end row, a change the user asked for with the end row's tap.
+    // A gap row's load is one the user asked for with its tap.
     sim.isAskedChange = { [weak self] batch, id in
-      batch.filledGaps.contains(HomeTimelineSource.gapRowID) && self?.pagePosts.contains(id) == true
+      guard let self else { return false }
+      return (batch.filledGaps.contains(HomeTimelineSource.gapRowID) && pagePosts.contains(id))
+        || isGapLoadChange(batch, id)
     }
+    source.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
     sim.allowsAppendsWhileDecelerating = true
     sim.checksUndeclaredHeightChanges = true
     source.addApplyObserver { [weak self] batch in self?.count(batch) }
@@ -375,5 +392,6 @@ extension ProfileWorkloadSimulation {
     tally.removed += batch.removedIDs.count
     tally.resolved += batch.updatedIDs.count
     if batch.updatedIDs.contains(ProfileListState.headerRowID) { tally.headerResolves += 1 }
+    tally.gapRows += batch.insertedIDs.filter { HomeGap.lowerBound(of: $0) != nil }.count
   }
 }
