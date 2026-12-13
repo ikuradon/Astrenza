@@ -14,11 +14,11 @@ public struct CoverageSnapshot: Hashable, Sendable {
     self.kinds = Array(Set(kinds)).sorted()
   }
 
-  /// True when a completed interval of this shape covers its authors for the home kinds.
+  /// True when a completed interval of this shape covers its authors for the home kinds: the shape names authors and
+  /// implies the query of those authors and the home kinds (`ShapeCoverage.implies`, the one rule for every shape).
   public func covers(_ shape: FilterShape) -> Bool {
-    guard shape.ids == nil, shape.tagValues.isEmpty, shape.authors != nil else { return false }
-    guard let shapeKinds = shape.kinds else { return true }
-    return Set(kinds).isSubset(of: shapeKinds)
+    guard let authors = shape.authors else { return false }
+    return ShapeCoverage.implies(shape, Filter(authors: authors, kinds: kinds).shape)
   }
 
   /// Adds a completed interval (overlapping and adjacent ranges merge). Intervals of other shapes are ignored.
