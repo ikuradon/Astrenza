@@ -412,8 +412,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - a post between accepted posts is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
   - a post older than every accepted post is appended while the window is open;
   - the window closes with one fixed-height gap row. It closes at 500 rows, or at once when the first page from the store (100 posts) was cut. This row is not one of the sync's gaps and has no tap action, also since UX-3 (see "Gap load").
-- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the card shows "Deleted note" at the same height, whether the deletion comes before or after the note or the repost. Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way.
-- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too. A target read from the store for a repost is context: it shows only in the card and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a future target lookup) arrives in a batch and becomes a row like any other post. A target with a content warning shows the cover in the card, as the note's own row does.
+- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the card shows "Deleted note" at the same height, whether the deletion comes before or after the note or the repost. Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too. A target read from the store for a repost is context: it shows only in the card and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows the cover in the card, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
   | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
@@ -881,6 +881,56 @@ the row reserved; a resolve changes content, never a height.
   one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
   store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
   one that is not shows nothing, and is asked for again only after the wait of a failed job.
+- **Quote and repost cards (`HomeCardNote`).** A kind 1 note's quote card (the first event its `q` tags quote, else
+  its first `nostr:note` or `nevent`, see "Content parser") and a kind 6 repost's target each get a card with the note's
+  id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted
+  note" (a deletion by the note's author only, the same rule as a repost's target, now also for quote cards), its
+  content-warning cover, or, for a kind other than 1, an unsupported note with its kind; a repost's body shows kind 1 only.
+  Every state is drawn inside the card's fixed box (the quote card's 112 pt and the repost card's box of "Home timeline
+  on real data"): a state change is a content-only resolve, never a height. A note the store holds fills its cards
+  from the store, also after it ended not found or failed (`HomeMaterializer.notesEnded`). A card's note brings only its
+  author's profile job (the card's name line); the card draws no avatar, emoji pictures or media.
+- **By-id reads (`IdPlanner`, `NoteLookups`, `Sync.lookUpNotes`).** A card whose note is not stored is looked up by id.
+  The hints (`NoteHints`) come from the referencing event: the relays it names for the note (the `q` tag's relay, the
+  `nevent` relays, the repost's `e` tag relay; three at most, compared by UTF-8 bytes), the note's author when it names
+  one (the `q` tag's or `nevent`'s author, the repost's `p` tag), and the referencing event itself.
+  - Candidates per note, in this order: the named relays; the relays `event_seen` lists for the referencing event
+    (sorted); the author's write relays from the stored kind 10002, else kind 3 (`QueryPlanner.writeRelays`), else the
+    home plan's relays for the author; the account's read relays; the bootstrap relays. Every one is untrusted and
+    passes `RouteDiscovery.usableRelay` (ws or wss, a public host, no IP literal and no local-use name, 256 bytes), is
+    never an index relay (any spelling), never one that cannot serve the account or is degraded, and is asked once.
+    `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
+    is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
+    and the home plan and the own relays cover the common case.
+  - Caps: three relays per note per wave, two waves (the second only for the notes the first did not find, on their
+    next candidates, after the first ended), 50 ids per filter (one request per relay per wave), at most six relays
+    and three new sessions per wave, relays ranked by how many notes they serve, then by first appearance. A note
+    whose candidates were cut by a cap moves to the next wave.
+  - Own-relays mode: the account's read relays only. Mobile data mode (R7): open sessions only, two relays per note,
+    one wave.
+  - Each wave ends at its deadline, 8 s: requests still running are cancelled, so a one-slot relay busy with its live
+    stream ends the lookup failed instead of holding it (the stream keeps its slot).
+  - Found: the store holds the note when the lookup ends. Not found: every relay asked, in every wave, answered (EOSE)
+    without it. Failed: anything else (a relay refused, closed, timed out or went away, the deadline came, no relay
+    could be asked, or none was a candidate). Both not found and failed are asked again only after the scheduler's wait
+    of a failed job (5 minutes, memory only; no negative answer is kept on disk).
+  - The request also carries `{kinds: [5], authors, #e}` for the notes whose author the hints name, so a card can show
+    the deletion of a note by an author the home sync does not follow.
+  - Requests use query sessions (`ensureQuerySession`): the open session, else a new one within the socket cap that the
+    home plan takes back first (the lookup's requests on it then end failed); a session opened for lookups closes once
+    no lookup or query uses it. They never reach the sync machine and are never paged: no filter shape or coverage is
+    recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
+    event outside the request's filters (another id, even with a valid signature) is dropped before the store, and an
+    event is stored only when its id and signature verify. A verified event is the note asked for (the id is its hash),
+    so a wrong author in a hint shows the note's real author. A note a running lookup asks for waits for that lookup
+    instead of a second request.
+  - Known limits: the deletion of a note whose author the referencing event does not name is not fetched (it shows once
+    it is stored some other way). Retention keeps nothing for a card: a looked-up note, often old and by a stranger, can
+    be evicted while its card shows; the card keeps it in memory, and only a rebuilt timeline shows the placeholder and
+    asks again (no app code runs retention yet; the shown cards' ids would go into `keptEvents`). A looked-up note by a
+    home author inside the window becomes a row as a late insert (R11, the hold). The embedded event of a kind 6 stays
+    unused. `Sync.lookUpNotes` is not called by the app yet: until the resolvers run note jobs, a card whose note is not
+    stored keeps its placeholder.
 - **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
   fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
   (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
@@ -1549,8 +1599,9 @@ for an account without a usable stored result.
 - Store (decided in M2b-4):
   - M2b-5: `event_seen` is a hint, not proof that a relay holds the event (a forged copy of a stored id is recorded,
     since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as
-    verified evidence. Done in M2b-5b: the sync shell never reads `event_seen`; routes come only from relay lists, kind
-    3 relay maps, verified NIP-05 relays and the bootstrap relays.
+    verified evidence. Done in M2b-5b: routes come only from relay lists, kind 3 relay maps, verified NIP-05 relays
+    and the bootstrap relays; the sync shell reads `event_seen` only to order the candidates of a by-id read (see
+    "Resolvers").
   - M2b-5: the shell serializes retention with paging and ingest. Otherwise a pager that recorded its interval after an
     evict claims an evicted range, and an ingest racing an evict reports a duplicate that is not stored. Done in M2b-5b:
     retention runs only in the sync machine's retention slot (no page is in flight), through the store writer actor
