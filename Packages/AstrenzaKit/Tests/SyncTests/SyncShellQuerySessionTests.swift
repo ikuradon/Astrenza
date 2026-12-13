@@ -44,6 +44,24 @@ struct SyncShellQuerySessionTests {
     #expect(await World.ended(other, in: bed) == end)
   }
 
+  /// Tag values compare by their bytes, as relays compare them: a hashtag precomposed and the same one decomposed,
+  /// equal as Swift strings, are two specs with a fetch each.
+  @Test func tagValuesThatDifferInBytesAreTwoFetches() async throws {
+    let bed = try await World.discovered(configure: [Fix.relayA: { $0.neverAnswer = true }])
+    var composed = World.spec()
+    composed.tags = ["t": ["\u{304C}"]]
+    var decomposed = World.spec()
+    decomposed.tags = ["t": ["\u{304B}\u{3099}"]]
+    #expect(composed.tags == decomposed.tags, "the two spellings are no longer equal Swift strings")
+    let first = await World.read(composed, in: bed)
+    await bed.settle()
+    let second = await World.read(decomposed, in: bed)
+    await bed.settle()
+    #expect(World.queryRequests(bed) == [Fix.relayA, Fix.relayA], "one fetch for each spelling")
+    #expect(await bed.sync.queryStreams.running.count == 2)
+    #expect(first.end == nil && second.end == nil)
+  }
+
   /// A fetch runs while a stream waits for it: the first stream to leave changes nothing, the last cancels its requests
   /// and the relay's session, which only the query used, closes.
   @Test func theLastStreamToLeaveCancelsTheFetch() async throws {

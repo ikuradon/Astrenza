@@ -324,7 +324,8 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   holds the local result back. The writer also sends `.ended`, so it follows every batch written before it (the pool reports
   a request's end only after it stored the request's events). The stream goes on with `.stored` after `.ended` until
   the caller stops reading it: a bounded list still takes what the store writes later.
-- **Sharing.** Identical running specs (equal `QuerySpec`) share one fetch; a spec whose fetch ended starts a new one,
+- **Sharing.** Identical running specs (equal `QuerySpec`, whose tag values and search text compare by their UTF-8
+  bytes, as relays compare them) share one fetch; a spec whose fetch ended starts a new one,
   which its coverage now makes short. When the last stream of a fetch terminates, the fetch is cancelled: its requests
   are cancelled, nothing more is recorded and no end is reported. At its start the shell reads the authors' stored
   kind 3 and kind 10002 and the stored coverage, every shape, of the relays the planner picks

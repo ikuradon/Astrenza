@@ -3,7 +3,7 @@ import RelayCore
 
 /// What a query asks the relays for (decision 0005, section 2): a NIP-01 filter without `since`, `until` and `limit`,
 /// the window it pages, and how many pages each relay may take. The kinds are the fetched ones, companions included
-/// (kind 5 with an author's notes).
+/// (kind 5 with an author's notes). Tag values and the search text compare by their UTF-8 bytes, as in `FilterShape`.
 public struct QuerySpec: Hashable, Sendable {
   /// The authors read; none for a query by tags alone.
   public var authors: [PublicKey]
@@ -35,6 +35,30 @@ public struct QuerySpec: Hashable, Sendable {
   func filter(authors: [PublicKey]? = nil) -> Filter {
     let named = authors ?? self.authors
     return Filter(authors: named.isEmpty ? nil : named, kinds: kinds, tagValues: tags)
+  }
+
+  /// Tag names and values as bytes: relays compare them so, and Swift's `String ==` would make a precomposed and a
+  /// decomposed hashtag one spec sharing one fetch, so one of them would never be asked for.
+  private var tagBytes: [[UInt8]: [[UInt8]]] {
+    var bytes: [[UInt8]: [[UInt8]]] = [:]
+    for (name, values) in tags { bytes[Array(name.utf8)] = values.map { Array($0.utf8) } }
+    return bytes
+  }
+
+  public static func == (lhs: QuerySpec, rhs: QuerySpec) -> Bool {
+    lhs.authors == rhs.authors && lhs.kinds == rhs.kinds && lhs.tagBytes == rhs.tagBytes
+      && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
+      && lhs.since == rhs.since && lhs.pages == rhs.pages
+  }
+
+  public func hash(into hasher: inout Hasher) {
+    hasher.combine(authors)
+    hasher.combine(kinds)
+    hasher.combine(tagBytes)
+    hasher.combine(search.map { Array($0.utf8) })
+    hasher.combine(until)
+    hasher.combine(since)
+    hasher.combine(pages)
   }
 }
 
