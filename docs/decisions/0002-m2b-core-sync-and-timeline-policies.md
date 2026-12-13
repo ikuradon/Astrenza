@@ -1232,7 +1232,8 @@ row opens a thread.
     stored posts from there up (the newest 500, the materializer's cap), the gap rows known then and the end row; an
     older stored post (a repost target, a stretch retention cut) waits until S falls. A batch the store inserts shows
     when its post does, and while an older query runs, also when its post is at or below that query's upper end, so
-    what the query brings shows as it arrives (as a gap row's fill does), not only after it ended.
+    what the query brings shows as it arrives, not only after it ended: a post below the oldest shown one appends
+    above the end row, and one between shown posts (a later relay's) is a late insert under R11.
   - *Gap rows.* The holes of the coverage between the newer of S and the oldest shown post and the top of the
     coverage: each lies below a stretch whose pages stopped before they reached down, so posts are proven to exist
     there. Above the top nothing is proven (the newest query is fetching it): no gap row ever stands for a stretch
@@ -1278,7 +1279,11 @@ row opens a thread.
     unless the query ended complete). A newest query's new posts wait behind the pill while the top shows, on every
     reopen. The empty list's fill applies at once, held only in a momentum, also once its posts fill the screen and a
     newer batch lands above the post being read: the open or the end row's tap asked for it, and holding a newer batch
-    under R11 in a list that cannot yet be scrolled would leave it waiting with no gesture to show it.
+    under R11 in a list that cannot yet be scrolled would leave it waiting with no gesture to show it. Older posts a
+    relay streamed but never finished (no EOSE, or the profile closed first) claimed nothing, so on the next open they
+    wait below S until "Load older posts" asks again; nothing is lost. "No older posts found" never shows in mobile
+    data mode (every query ends partial there) or while a write relay never answers: the end row stays "Load older
+    posts".
 - **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data

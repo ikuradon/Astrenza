@@ -67,8 +67,9 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The posts older than the oldest one shown (below the floor when none shows); the stored posts it brings show as
-  /// they arrive, as the end row's fill (an append), not only once every relay answered.
+  /// The posts older than the oldest one shown (below the floor when none shows). The stored posts it brings show as
+  /// they arrive, not only once every relay answered: those below the oldest shown post append above the end row, and
+  /// one between shown posts (a later relay's) is a late insert (R11).
   func runOlder() async {
     guard let sync, !olderRunning else { return }
     let until = oldestShown ?? coverage.floor
