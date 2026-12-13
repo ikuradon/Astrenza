@@ -40,6 +40,8 @@ import RelayCore
 ///   open AUTH question stalls for AUTH at once. A network path going down or the app going to the background stops
 ///   every range and is reported, instead of leaving pagers paging.
 /// - Retention waits until no range is paging, and no range starts while it runs.
+/// - Every input is valid before `.start`: the shell creates the machine before the home sync starts, so queries
+///   (`SyncInput.query`) run, pause and serialize with retention from the first input on.
 public struct SyncMachine: Hashable, Sendable {
   public let config: SyncConfig
   public internal(set) var account: PublicKey?
@@ -344,7 +346,8 @@ public struct SyncMachine: Hashable, Sendable {
     guard foreground != self.foreground else { return }
     self.foreground = foreground
     if foreground {
-      armBackfill()
+      // The start is the first return: one before it would move the start's floor up to it.
+      if account != nil { armBackfill() }
       liftDegradations(&output)
       if pathAvailable { resumeAll(&output) }
     } else {
