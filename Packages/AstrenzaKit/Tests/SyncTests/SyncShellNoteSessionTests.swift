@@ -55,8 +55,48 @@ struct SyncShellNoteSessionTests {
     #expect(await !bed.sync.noteLookups.running.isEmpty, "the lookup ended with the re-role")
     await bed.advance(by: NoteLookups.deadline)
     #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
-    #expect(await bed.sync.pendingReroles.isEmpty)
+    // The call returns when the lookup ends; the sessions are released, and the re-role runs, after that.
+    let rerolled = await spin(
+      until: {
+        await bed.settle()
+        return await bed.sync.pendingReroles.isEmpty
+      }, "the re-role never ran")
+    guard rerolled else { return }
     #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
+  }
+
+  /// A query's session check holds the input queue, so no input and no timer is handled. The lookup's first wave
+  /// asks relay A and the own relay, and is held while it opens boot A's session. Its deadline ends the wave
+  /// meanwhile (the timer's work, handled directly), and the second wave starts: relay A was used and left with no
+  /// release of the sessions in between. The re-role that waited for the lookup runs all the same.
+  @Test func aReroleWaitsForALookupWhoseWaveEndedWhileItWasSent() async throws {
+    let bed = try await QueryWorld.besideHome(socketCap: 8)
+    bed.network.state.withLock { $0.relays[Fix.relayA]?.config.neverAnswer = true }
+    await bed.sync.misrole(Fix.relayA)
+    await bed.settle()
+    let gate = CountingGate(holds: 2)
+    await bed.sync.holdSessionChecks { await gate.pass() }
+    let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    guard await spin(until: { await gate.holding == 1 }, "the query's session check was not held") else {
+      return await gate.release()
+    }
+    let call = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayA.string])], in: bed)
+    let held = await spin(
+      until: { await gate.holding == 2 && Notes.idRequests(bed, on: Fix.relayA) == 1 }, "the first wave was not held")
+    guard held, let lookup = await bed.sync.noteLookups.running.first else { return await gate.release() }
+    await bed.sync.askRerole(Fix.relayA)
+    try #require(await bed.sync.pendingReroles.contains(Fix.relayA), "the re-role did not wait for the lookup")
+    await bed.sync.noteLookupExpired(lookup)
+    await gate.release()
+    let rerolled = await spin(
+      until: {
+        await bed.settle()
+        return await bed.sync.pendingReroles.isEmpty
+      }, "the re-role never ran")
+    guard rerolled else { return }
+    #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+    #expect(await QueryWorld.ended(reader, in: bed) == .complete)
   }
 
   /// A background discovery runs and finishes while a lookup waits on the silent hint relay: discovery closes its own
@@ -125,5 +165,27 @@ struct SyncShellNoteSessionTests {
         await bed.settle()
         return Notes.idRequests(bed, on: relay) == 1
       }, "\(relay) was never asked", sourceLocation: sourceLocation)
+  }
+}
+
+/// Holds the first `holds` callers to pass it until released; every later caller goes through.
+private actor CountingGate {
+  private var left: Int
+  private var held: [CheckedContinuation<Void, Never>] = []
+
+  init(holds: Int) { left = holds }
+
+  var holding: Int { held.count }
+
+  func pass() async {
+    guard left > 0 else { return }
+    left -= 1
+    await withCheckedContinuation { held.append($0) }
+  }
+
+  func release() {
+    left = 0
+    for continuation in held { continuation.resume() }
+    held = []
   }
 }

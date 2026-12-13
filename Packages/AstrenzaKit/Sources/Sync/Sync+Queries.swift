@@ -40,8 +40,6 @@ struct QueryStreams {
   var requests: [RequestID: (relay: RelayURL, filters: Int)] = [:]
   /// Discovery-role sessions a query used: closed once no query uses them (`Sync.releaseQuerySessions`).
   var sessions: Set<RelayURL> = []
-  /// The relays queries used after the last input (`QueryPagers.relays`).
-  var relaysInUse: Set<RelayURL> = []
 
   /// The running fetch of a spec: identical running specs share one.
   func fetch(of spec: QuerySpec) -> QueryID? {
@@ -261,11 +259,11 @@ extension Sync {
 
   /// After each input and each by-id wave: the discovery-role sessions queries or lookups used that none uses now
   /// close, unless the home plan reads the relay or discovery runs (it closes its own when it finishes). A re-role that
-  /// waited for a query runs once the query left the relay.
+  /// waited for a query or a lookup runs once none uses the relay. Each call looks at what is used now, not at what
+  /// left since the last call: a lookup whose wave ended at its deadline while the wave was still being sent uses and
+  /// leaves its relay between two calls, and its re-role would wait for good.
   func releaseQuerySessions() async {
     let used = (machine?.queries.relays ?? []).union(noteLookups.relays)
-    let left = queryStreams.relaysInUse.subtracting(used)
-    queryStreams.relaysInUse = used
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
       queryStreams.sessions.remove(relay)
       guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {
@@ -273,7 +271,7 @@ extension Sync {
       }
       await closeSession(relay)
     }
-    if !stopped, !pendingReroles.isDisjoint(with: left) { await reroleSessions() }
+    if !stopped, pendingReroles.contains(where: { !queryUses($0) }) { await reroleSessions() }
   }
 
   /// Sessions held for queries alone: the last the home sync takes a socket from.
