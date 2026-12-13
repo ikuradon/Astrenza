@@ -382,9 +382,10 @@ extension SyncMachine {
   /// A closed session's status goes: kept, it would count the relay as open in a plan's ties (the first plan's ties
   /// included, after discovery closed its sessions) and in a query's relay pick. A relay the home sync reads keeps it:
   /// the shell closes such a session only to replace it (`sessionReplaced`), and the new session's statuses follow
-  /// from the old one's.
+  /// from the old one's. So does a degraded relay, which left the plan: the outage guard counts its failing status
+  /// (`ownNetworkFailing`), and without it a network lost one relay at a time would leave it degraded.
   fileprivate mutating func sessionClosed(_ relay: RelayURL) {
-    guard relays[relay] == nil else { return }
+    guard relays[relay] == nil, degraded[relay] == nil else { return }
     statuses[relay] = nil
   }
 }
