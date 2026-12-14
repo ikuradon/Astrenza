@@ -120,8 +120,8 @@ struct AnchorHandoffAtBatchTests {
     #expect(result.handoffs.contains(built.index))
   }
 
-  /// Judged on the pinned row (the rule before), the same correct compensation moves the anchor by the
-  /// pinned row's growth.
+  /// Judged on the pinned row instead of the row R6 named, the same correct compensation moves the anchor by
+  /// the pinned row's growth.
   @Test func judgingThePinnedRowFailsTheCorrectCompensation() throws {
     var built = try Self.phase(.scriptedScroll, Self.scripted(), from: 20, reference: .topAnchor)
     var samples = built.record.samples

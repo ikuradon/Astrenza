@@ -78,7 +78,8 @@ import Foundation
     /// Chain position per sample (`nil` when the sample has no usable position).
     var positions: [Double?]
     var links: [Link]
-    /// Samples at which the pinned anchor changed (each judged through a bridge row or the old anchor).
+    /// Samples at which the pinned anchor changed: each judged through a bridge row or the old anchor, or on
+    /// the new anchor at a batch that changed the old one's height (`batchHandoffs`).
     var handoffs: [Int] = []
     /// The handoffs at a batch that changed the old anchor's height, measured on the new anchor.
     var batchHandoffs: [Int] = []

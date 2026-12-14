@@ -63,7 +63,8 @@ struct SpikePhaseReport: Codable, Sendable {
   /// Fling: stalls (each opens a hitch window like a late frame).
   var stalledSamples: Int?
   var maxEnvelopeWidth: Double?
-  /// Anchor handoffs judged through a bridge row.
+  /// Anchor handoffs: judged through the old anchor or a bridge row, or on the new anchor at a batch that
+  /// changed the old one's height.
   var handoffs: Int?
   /// Fling: first sample after the lift, and the decay factor per millisecond it was judged with.
   var liftIndex: Int?

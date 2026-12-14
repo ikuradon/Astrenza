@@ -1326,7 +1326,7 @@ class AnchorHandoffAtBatchTests(unittest.TestCase):
         self.assert_fails(change, "illegalRepick")
 
     def test_judging_the_pinned_row_fails_the_kept_compensation(self):
-        # The rule before: the pinned row stays pinned through the batch and moved by its 40 pt growth.
+        # The pinned row stays pinned through the batch instead of the row R6 named, and moved by its 40 pt growth.
         def change(samples, index):
             pin(samples, index, row_id(samples[index - 1]["topAnchor"]), row_id(samples[index]["topAnchor"]))
         self.assert_fails(change, "deviationExceeded(points: 40.0)")
