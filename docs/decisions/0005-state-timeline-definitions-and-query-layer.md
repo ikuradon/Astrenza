@@ -20,7 +20,7 @@ coverage lacks, and every event reaches the timeline through the verified ingest
 machinery serves one long-running plan. The next features read other slices of the same data: a profile's posts, a
 quoted note by id, a thread's parents and replies, hashtags, search, another user's home, media-only or links-only
 views, and mutes over all of them. Built one by one, each would bring its own fetch path, its own notion of what is
-loaded and its own row rules; the profile pager already does (`AuthorPages`, its loaded depth kept per screen).
+loaded and its own row rules, as a pager with its own loaded depth kept per screen does.
 
 An earlier attempt at this app (outside this repository) built a projection layer for fast timeline restore: a
 stored, precomputed timeline kept next to the events. Every change to the events had to be applied twice, once to the
@@ -325,8 +325,8 @@ are identical before and after data arrives. In particular:
 
 ## How today's code maps
 
-Read on `main`, which includes the profile screen (`AuthorPages`, `isProfile`, the "Profiles" entry of 0002) and the
-launch snapshot (the `discovery` blob and its entry of 0002).
+Read on `main`, which includes the profile screen (the "Profiles" entry of 0002) and the launch snapshot (the
+`discovery` blob and its entry of 0002).
 
 **Already fits:**
 
@@ -348,15 +348,16 @@ launch snapshot (the `discovery` blob and its entry of 0002).
    not the stored kind 3), the shown kinds `[1, 6]` are written in `HomeStoreReads` and in `HomeMaterializer`
    (`kind == 1 || kind == 6`), the fetched kinds `[1, 5, 6]` in `SyncConfig.kinds`. They become Home's definition,
    with the fetch companions of section 2, which the materializer and the sync machine both read.
-2. **The profile screen differs by its `updates` and its screen.** `HomeTimelineSource` no longer checks which
-   timeline it is. It takes the definition's `updates` (`TimelineUpdates`: Home `.live`, a profile `.bounded`), which
+2. **The profile screen differs by its `updates` and its screen.** `HomeTimelineSource` checks no timeline type.
+   It takes the definition's `updates` (`TimelineUpdates`: Home `.live`, a profile `.bounded`), which
    decides the newer post's insert rule (a top insert, or a late insert under R11), the end row (it asks for the next
    older page, an older page names it as the row it fills, the row cap caps it) and whether the gap rows on screen are
    told to the backfill. The screen's properties decide the rest: whether it counts unread posts
    (`TimelineScreen.countsUnread`) and the header above the rows. Only a bounded list has a header, since a live
    list's newer posts would land between two shown rows. The profile's posts are a query with coverage
-   (`ProfileTimelineModel`, `ProfileCoverage`), so a reopened profile asks only for what is missing and shows stored
-   posts only down to what coverage proves.
+   (`ProfileTimelineModel`, `ProfileCoverage`), so a reopened profile asks each relay from the top of what its
+   coverage lacks, and once anything is covered it shows stored posts only from the second below the lowest covered
+   point.
 3. **The launch snapshot holds derivable data.** The launch snapshot stores the result of the last complete discovery
    (follows, own read relays, routes) in the `discovery` settings blob, and a background run cut short is neither used
    nor saved, because a list it did not reach would read as absent. Follows, own read relays and the routes from kind
