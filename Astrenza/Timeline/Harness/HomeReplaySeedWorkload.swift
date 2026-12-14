@@ -25,8 +25,7 @@
     /// Top inserts held during a fling's deceleration and released at its end.
     var heldReleased = 0
     /// Link pages answered (`HomeReplayPreviews`), rows whose height change a batch declared (a link card that grew),
-    /// and growths a fling held until its end (recorded, not required: whether an answer lands in the fling follows
-    /// the frames).
+    /// and growths a fling held until its end (the parked page's, received in the coast).
     var previewsAnswered = 0
     var growths = 0
     var growthsHeld = 0

@@ -1100,15 +1100,19 @@ the link card's layout, a declared height change of the row ("Content-sized rows
   container applies without compensation (`growthUncompensated`, which moves the post being read) and a start while
   the list moves (`resolvesWhileMoving`); no note lookup starts while the list moves.
 - **The replay answers link pages only.** The home replay reaches no network, store or keychain. Its rows show stored
-  profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder), which is what its
-  trace judges, and one scripted resolver answers its link pages (`HomeReplayPreviews`), so the gate's real-data mode
-  grows real rows through the declared path: each page asked for at rest is answered once, after 0.3 to 3 s of virtual
-  time picked by its URL, also during a fling; a third name a picture with its size (no picture loads), a third a
-  title and a description, the rest nothing. Every seed requires that link cards grew rows ("link cards grew their
-  rows, declared"), and the strict checker fails a replay that counts more grown rows than its workload log declares.
-  A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
-  announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the
-  post was deleted while its growth was held).
+  profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder), which is what its trace
+  judges, and one scripted resolver answers its link pages (`HomeReplayPreviews`), so the gate's real-data mode grows
+  real rows through the declared path. About one history note in four links a page. Each page asked for at rest is
+  answered once, after 0.3 to 3 s of virtual time picked by its URL: half name a picture with its size (no picture
+  loads), three in eight a title and a description, the rest nothing (the plain card stays, as after a failed page).
+  Jobs start only at rest, so such an answer rarely lands in a fling: the first page asked before the fling that grows
+  its card is parked and answered in the fling's coast, so the momentum holds that growth and releases it at its end.
+  Every seed requires that link cards grew rows ("link cards grew their rows, declared") and that a link card's growth
+  was held through the fling ("a link card's growth held during a fling and released at its end"); the strict checker
+  fails a replay that counts more grown rows than its workload log declares, or held growths its hold evidence does not
+  show. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
+  was deleted while its growth was held).
   `gate-local` has no mobile data
   phase: its synthetic rows have no load buttons, and in the replay mobile data mode would show only the media boxes'
   and link cards' buttons, never an avatar's, because the world's profiles name no picture and its notes draw no

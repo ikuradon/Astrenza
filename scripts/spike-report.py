@@ -168,7 +168,8 @@ HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad",
 # The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
-    "link cards grew their rows, declared", "top inserts held during a fling and released at its end",
+    "link cards grew their rows, declared", "a link card's growth held during a fling and released at its end",
+    "top inserts held during a fling and released at its end",
     "every gap load of the trace delivered on a tap", "posts of a gap load applied", "the relaunch showed its first page",
 ]
 # The home source's rows that are not posts: the row closing the window (`HomeTimelineSource.gapRowID`) and the gap
@@ -1032,7 +1033,7 @@ def check_home_workload(seed, label, problems):
     home = seed.get("home")
     counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
               "lateInserted", "appended", "removed", "resolved", "gapLoads", "filled", "restoredPage", "waitedOnScreen",
-              "heldReleased", "growths")
+              "heldReleased", "growths", "growthsHeld")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
         return 0
@@ -1051,7 +1052,7 @@ def check_home_workload(seed, label, problems):
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
     for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage",
-                "growths"):
+                "growths", "growthsHeld"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
     if home["gapLoads"] != len(HOME_GAP_STEPS):
@@ -1077,6 +1078,14 @@ def check_home_workload(seed, label, problems):
                    for row in entry["heightChanges"] if not home_gap_row(row))
     if home["growths"] > declared:
         problems.append(f"{label} counts {home['growths']} growths, its workload log declares {declared}")
+    # Every held growth counted is a layout item of a fling's hold evidence, in the phase or one of its attempts.
+    held = sum(1 for phase in seed.get("phases", []) if isinstance(phase, dict)
+               for report in [phase] + [item for item in phase.get("attempts") or [] if isinstance(item, dict)]
+               if isinstance(report.get("hold"), dict)
+               for item in report["hold"].get("items") or []
+               if isinstance(item, dict) and item.get("kind") == "layout")
+    if home["growthsHeld"] != held:
+        problems.append(f"{label} counts {home['growthsHeld']} held growths, its hold evidence shows {held}")
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \

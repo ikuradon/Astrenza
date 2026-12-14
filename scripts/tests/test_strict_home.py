@@ -23,11 +23,16 @@ RESTORE = report_module.HOME_RESTORE_STEP
 
 def home_phase(index, kind, requested, applied):
     """A measured phase of the home replay, built like the candidate's, with its step's requirements; the fling's hold
-    has no tagged exercises."""
+    has no tagged exercises, and the growth it holds is a link card's layout change (no points announced)."""
     phase = base.measured_phase(index, kind, iter(range(100 * (index + 1), 100 * (index + 2))), requested, applied)
     if kind == "fling":
         del phase["hold"]["exercise"]
         del phase["hold"]["insertExercise"]
+        phase["hold"]["items"][0].update(kind="layout", points=None)
+        release = phase["hold"]["releases"][0]
+        for entry in applied:
+            if entry["step"] == index and entry["sample"] == release["sample"]:
+                entry["heightChanges"]["e00004"] = None
     phase["requirements"] = [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]
     return phase
 
@@ -108,6 +113,7 @@ def home_seed(seed):
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
             "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 1,
+            "growthsHeld": 1,
             "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
@@ -307,6 +313,17 @@ class StrictHomeTests(unittest.TestCase):
         def more(reports):
             self.seed(reports)["home"]["growths"] = 3
         self.fails_with(more, "counts 3 growths, its workload log declares 2")
+
+    def test_no_held_growth_fails(self):
+        def none(reports):
+            seed = self.seed(reports)
+            seed["home"]["growthsHeld"] = 0
+            seed["phases"][FLING]["hold"]["items"][0]["kind"] = "growth"
+        self.fails_with(none, "seed 1 applied no growthsHeld")
+
+    def test_held_growths_the_hold_evidence_does_not_show_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(growthsHeld=2),
+                        "counts 2 held growths, its hold evidence shows 1")
 
     def test_counts_disagreeing_with_the_log_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 10")

@@ -245,7 +245,9 @@
       if let gaps = feed.gapFrames.last(where: { $0.at > virtualTime && $0.at <= target })?.gaps {
         source.showGaps(gaps)
       }
-      let pages = previews.due(by: target)
+      var pages = previews.due(by: target)
+      // A fling's feed runs only in its coast: the parked page arrives there, and the momentum holds its growth.
+      if holdRecorder != nil { pages += previews.coast() }
       if !pages.isEmpty { source.receive(resolved: pages) }
       workload.previewsAnswered = previews.answered
       virtualTime = max(virtualTime, target)
@@ -354,6 +356,8 @@
         SpikeRequirement(name: "removals applied", met: workload.removed > 0),
         SpikeRequirement(name: "resolves applied", met: workload.resolved > 0),
         SpikeRequirement(name: "link cards grew their rows, declared", met: workload.growths > 0),
+        SpikeRequirement(
+          name: "a link card's growth held during a fling and released at its end", met: workload.growthsHeld > 0),
         SpikeRequirement(
           name: "top inserts held during a fling and released at its end", met: workload.heldReleased > 0),
         SpikeRequirement(
