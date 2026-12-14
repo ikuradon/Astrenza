@@ -214,11 +214,21 @@ public actor Resolvers {
     _ url: String, _ use: ImageUse, _ environment: Environment, mayDownload: Bool
   ) async -> (ResolveJobEnding, [ResolveResult]) {
     switch await environment.images.loadOutcome(url, use, mayDownload: mayDownload) {
-    case .ready: (.succeeded, [.image(url, use)])
+    case .ready: (.succeeded, pictureSize(url, use, environment) + [.image(url, use)])
     case .failed: (.failed, [])
     case .refused: (.refused, [])
     case .notCached: (.notCached, [])
     }
+  }
+
+  /// A link preview's picture also brings its size: the card shows it at its own aspect. Its thumbnail keeps the
+  /// picture's aspect (it fits the longer side, `ImageCache.decode`). None when the thumbnail left memory already: it
+  /// comes with the next load.
+  private static func pictureSize(_ url: String, _ use: ImageUse, _ environment: Environment) -> [ResolveResult] {
+    guard use == .preview, let image = environment.images.image(url, use),
+      let size = PictureSize(width: image.pixelWidth, height: image.pixelHeight)
+    else { return [] }
+    return [.pictureSize(url, size)]
   }
 
   /// A link page's preview: from memory while it holds, else read.

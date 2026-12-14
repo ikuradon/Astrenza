@@ -1,62 +1,101 @@
-/// What a link card shows once its page was read (decision 0002, "Resolvers"): the Open Graph title and image, nothing
-/// else. Neither changes the card's size: the title is clamped to the card's lines, the image cropped into its square.
+/// What a link card shows once its page was read (decision 0002, "Resolvers"): the Open Graph title, description and
+/// image, and the image's size when the page states it. The card sizes to them (a declared height change, measured in
+/// the batch that applies it).
 public struct LinkPreview: Hashable, Sendable {
   /// `og:title`, else the page's `<title>`; whitespace collapsed, at most `maximumTitleLength` characters.
   public let title: String?
+  /// `og:description`, else `<meta name="description">`; whitespace collapsed, at most `maximumDescriptionLength`
+  /// characters.
+  public let description: String?
   /// `og:image` as an absolute HTTPS URL of at most `maximumImageURLLength` bytes; any other form is left out (the
   /// loader would refuse it).
   public let image: String?
+  /// `og:image:width` and `og:image:height` of `image`, when the page states both as whole numbers of pixels within
+  /// `PictureSize.sides`; a page's numbers are untrusted, so anything else is left out.
+  public let imageSize: PictureSize?
 
   public static let maximumTitleLength = 300
+  public static let maximumDescriptionLength = 300
   /// A timeline keeps every preview it applied for its life, and a page may name an image URL as long as itself.
   public static let maximumImageURLLength = 2_048
 
-  public init(title: String?, image: String?) {
+  public init(title: String?, description: String? = nil, image: String?, imageSize: PictureSize? = nil) {
     self.title = title
+    self.description = description
     self.image = image
+    self.imageSize = image == nil ? nil : imageSize
   }
 
-  public var isEmpty: Bool { title == nil && image == nil }
+  public var isEmpty: Bool { title == nil && description == nil && image == nil }
+}
+
+/// A picture's size in pixels, as a page states it or as its decoded picture has it. Both sides are within `sides`.
+public struct PictureSize: Hashable, Sendable {
+  public let width: Int
+  public let height: Int
+
+  /// The sides a size may have: a page's numbers and a decoded picture's are untrusted, and a zero side has no aspect.
+  public static let sides = 1...100_000
+
+  /// `nil` unless both sides are within `sides`.
+  public init?(width: Int, height: Int) {
+    guard Self.sides.contains(width), Self.sides.contains(height) else { return nil }
+    self.width = width
+    self.height = height
+  }
+
+  /// A side written in a page: decimal digits only (surrounding whitespace allowed), at most six of them.
+  static func side(_ text: String) -> Int? {
+    let digits = text.trimmingASCIIWhitespace()
+    guard (1...6).contains(digits.utf8.count), digits.utf8.allSatisfy({ (0x30...0x39).contains($0) }) else {
+      return nil
+    }
+    return Int(digits)
+  }
 }
 
 /// Reads the Open Graph tags of an HTML page (decision 0002, "Resolvers"): a byte scanner over the head, no script,
 /// no DOM, no rendering. It stops at `</head>` or `<body>`, skips comments, scripts and styles, and reads `<meta>`
-/// tags whose `property` or `name` is `og:title`, `og:image` or `og:image:secure_url`, and the `<title>` element.
-/// Values are decoded as UTF-8 (invalid bytes replaced) with the common character references.
+/// tags whose `property` or `name` is `og:title`, `og:description`, `description`, `og:image`, `og:image:secure_url`,
+/// `og:image:url`, `og:image:width` or `og:image:height`, and the `<title>` element. Values are decoded as UTF-8
+/// (invalid bytes replaced) with the common character references.
 public enum OpenGraph {
   /// The preview of a page at `pageURL` (to resolve a root-relative or scheme-relative image); `nil` when the page
-  /// names neither a title nor a usable image.
+  /// names no title, description or usable image.
   public static func preview(html bytes: [UInt8], pageURL: String) -> LinkPreview? {
     var scanner = HTMLHeadScanner(bytes)
-    var ogTitle: String?
-    var title: String?
-    var images: [String] = []
+    var tags = OpenGraphTags()
     while let tag = scanner.nextTag() {
       switch tag {
       case .meta(let attributes):
         let key = (attributes["property"] ?? attributes["name"])?.lowercased()
         guard let key, let content = attributes["content"] else { continue }
-        switch key {
-        case "og:title" where ogTitle == nil: ogTitle = content
-        case "og:image", "og:image:secure_url", "og:image:url": images.append(content)
-        default: break
-        }
+        tags.read(key, content)
       case .title(let text):
-        if title == nil { title = text }
+        if tags.title == nil { tags.title = text }
       }
     }
-    let shownTitle = (ogTitle.flatMap(cleanTitle) ?? title.flatMap(cleanTitle))
-    let image = images.lazy.compactMap { absoluteHTTPS($0.trimmingASCIIWhitespace(), pageURL: pageURL) }.first
-    let preview = LinkPreview(title: shownTitle, image: image)
+    let title = tags.ogTitle.flatMap(cleanTitle) ?? tags.title.flatMap(cleanTitle)
+    let description = tags.ogDescription.flatMap(cleanDescription) ?? tags.description.flatMap(cleanDescription)
+    let (image, size) = tags.image(pageURL: pageURL)
+    let preview = LinkPreview(title: title, description: description, image: image, imageSize: size)
     return preview.isEmpty ? nil : preview
   }
 
   static func cleanTitle(_ text: String) -> String? {
+    clean(text, limit: LinkPreview.maximumTitleLength)
+  }
+
+  static func cleanDescription(_ text: String) -> String? {
+    clean(text, limit: LinkPreview.maximumDescriptionLength)
+  }
+
+  private static func clean(_ text: String, limit: Int) -> String? {
     let words = text.split(whereSeparator: { $0.isWhitespace })
     guard !words.isEmpty else { return nil }
     let joined = words.joined(separator: " ")
-    guard joined.count > LinkPreview.maximumTitleLength else { return joined }
-    return String(joined.prefix(LinkPreview.maximumTitleLength))
+    guard joined.count > limit else { return joined }
+    return String(joined.prefix(limit))
   }
 
   /// `url` as an absolute HTTPS URL: as written, or scheme-relative (`//host/path`) or root-relative (`/path`) against
@@ -77,6 +116,57 @@ public enum OpenGraph {
     let host = rest.prefix { $0 != "/" && $0 != "?" && $0 != "#" }
     guard !host.isEmpty else { return nil }
     return "https://" + host + url
+  }
+}
+
+/// The tags of a head a preview reads, as they come.
+struct OpenGraphTags {
+  /// One `og:image` and the tags that follow it up to the next: its other URLs and its stated size.
+  struct Image {
+    var urls: [String] = []
+    var width: String?
+    var height: String?
+  }
+
+  var ogTitle: String?
+  var title: String?
+  var ogDescription: String?
+  var description: String?
+  var images: [Image] = []
+
+  /// A `<meta>` tag whose `property` or `name` is `key`; the first of each kind counts, and an image's size belongs to
+  /// the `og:image` before it.
+  mutating func read(_ key: String, _ content: String) {
+    switch key {
+    case "og:title": ogTitle = ogTitle ?? content
+    case "og:description": ogDescription = ogDescription ?? content
+    case "description": description = description ?? content
+    case "og:image": images.append(Image(urls: [content]))
+    case "og:image:secure_url", "og:image:url":
+      if images.isEmpty { images.append(Image()) }
+      images[images.count - 1].urls.append(content)
+    case "og:image:width", "og:image:height": readSide(key, content)
+    default: break
+    }
+  }
+
+  /// A side of the last image's size: none before the first image.
+  private mutating func readSide(_ key: String, _ content: String) {
+    guard var image = images.last else { return }
+    if key == "og:image:width" { image.width = image.width ?? content } else { image.height = image.height ?? content }
+    images[images.count - 1] = image
+  }
+
+  /// The first image with a usable URL (`OpenGraph.absoluteHTTPS`), and its size when it states both sides sanely.
+  func image(pageURL: String) -> (String?, PictureSize?) {
+    for image in images {
+      let urls = image.urls.lazy.compactMap { OpenGraph.absoluteHTTPS($0.trimmingASCIIWhitespace(), pageURL: pageURL) }
+      guard let url = urls.first else { continue }
+      guard let width = image.width.flatMap(PictureSize.side), let height = image.height.flatMap(PictureSize.side)
+      else { return (url, nil) }
+      return (url, PictureSize(width: width, height: height))
+    }
+    return (nil, nil)
   }
 }
 

@@ -78,6 +78,8 @@ public struct HomeMaterializer: Sendable {
   /// address, and every link page read.
   var nip05Verdicts: [PublicKey: (address: NIP05Address, verdict: NIP05Verdict)] = [:]
   var previews: [String: LinkPreview?] = [:]
+  /// The sizes of link preview pictures as they loaded, by picture URL (one per page read, at most).
+  var pictureSizes: [String: PictureSize] = [:]
   /// Authors of stored deletion requests, by the id they name.
   private var deletions: [EventID: Set<PublicKey>] = [:]
   private var removed: Set<EventID> = []

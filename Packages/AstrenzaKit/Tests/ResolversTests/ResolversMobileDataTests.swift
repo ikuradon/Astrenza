@@ -123,7 +123,10 @@ extension ResolversShellTests {
     await resolvers.send(.mobileData(true))
     await resolvers.send(
       .window(visible: [.image(onDisk, .media), .image(preview, .preview), .image(missing, .mediaCell)], ahead: []))
-    #expect(Set(await Self.collect(stream, count: 2)) == [.image(onDisk, .media), .image(preview, .preview)])
+    let size = try #require(PictureSize(width: 40, height: 40))
+    #expect(
+      Set(await Self.collect(stream, count: 3))
+        == [.image(onDisk, .media), .pictureSize(preview, size), .image(preview, .preview)])
     await resolvers.jobsEnded()
     #expect(downloads.asked.isEmpty)
     #expect(await resolvers.scheduler.refused == [.image(missing, .mediaCell)])

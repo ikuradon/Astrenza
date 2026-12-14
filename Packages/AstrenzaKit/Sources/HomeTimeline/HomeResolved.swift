@@ -2,14 +2,16 @@ import ContentParser
 import NostrKit
 import ResolverCore
 
-/// What the resolvers brought for a home row (decision 0002, "Resolvers"). Content only: every part it changes draws in
-/// a box reserved from the row's first frame, so no result changes the row's height.
+/// What the resolvers brought for a home row (decision 0002, "Resolvers"). The link card sizes to its preview and its
+/// picture (`HomeRowLayout`); every other part draws in a box reserved from the row's first frame.
 public struct HomeResolved: Hashable, Sendable {
   /// The badge verdict for the author's current NIP-05 address; `nil` until it is known.
   public var nip05: NIP05Verdict?
   /// The link card's page was read: `linkPreview` is what it names (`nil`: nothing, the card keeps the URL).
   public var linkRead = false
   public var linkPreview: LinkPreview?
+  /// The size of the preview's picture as it loaded, for a page that did not state it (`LinkPreview.imageSize`).
+  public var linkPictureSize: PictureSize?
   /// Counts the pictures of the row that became ready in the image cache, so the row draws again; the row reads the
   /// pictures from the cache, which may evict them (then they load again and count again).
   public var picturesReady = 0
@@ -198,9 +200,11 @@ extension HomePost {
 extension HomeMaterializer {
   /// Applies what resolvers brought (decision 0002, "Resolvers"): a badge verdict to the author's posts while the
   /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it,
-  /// a lookup's end to the cards that wait for its notes (`notesEnded`).
-  /// Returns the posts whose content changed, in timeline order; none changes height. Verdicts and pages are kept for
-  /// posts accepted later.
+  /// a link preview picture's size to the posts whose page did not state it, a lookup's end to the cards that wait for
+  /// its notes (`notesEnded`).
+  /// Returns the posts whose content changed, in timeline order; a read page and a picture's size may change a row's
+  /// layout (`HomeRowLayout`), which the timeline declares. Verdicts, pages and picture sizes are kept for posts
+  /// accepted later.
   public mutating func apply(_ results: [ResolveResult]) -> [EventID] {
     var changed = Set<EventID>()
     for result in results {
@@ -213,12 +217,9 @@ extension HomeMaterializer {
           changed.insert(id)
         }
       case .preview(let url, let preview):
-        previews[url] = .some(preview)
-        for (id, post) in posts where post.link == url && !post.resolved.linkRead {
-          posts[id]?.resolved.linkRead = true
-          posts[id]?.resolved.linkPreview = preview
-          changed.insert(id)
-        }
+        changed.formUnion(pageRead(url, preview))
+      case .pictureSize(let url, let size):
+        changed.formUnion(pictureSized(url, size))
       case .image(let url, _):
         for (id, post) in posts where post.pictureURLs().contains(url) {
           posts[id]?.resolved.picturesReady += 1
@@ -234,6 +235,34 @@ extension HomeMaterializer {
     }
   }
 
+  /// A link's page was read: the posts linking it that had not read it.
+  private mutating func pageRead(_ url: String, _ preview: LinkPreview?) -> [EventID] {
+    previews[url] = .some(preview)
+    var changed: [EventID] = []
+    for (id, post) in posts where post.link == url && !post.resolved.linkRead {
+      posts[id]?.resolved.linkRead = true
+      posts[id]?.resolved.linkPreview = preview
+      posts[id]?.resolved.linkPictureSize = preview?.image.flatMap { pictureSizes[$0] }
+      changed.append(id)
+    }
+    return changed
+  }
+
+  /// A link preview's picture loaded at `size`: the posts showing it whose page did not state its size. A page that
+  /// stated it keeps it: the card is already at that aspect.
+  private mutating func pictureSized(_ url: String, _ size: PictureSize) -> [EventID] {
+    pictureSizes[url] = size
+    var changed: [EventID] = []
+    for (id, post) in posts
+    where post.resolved.linkPreview?.image == url && post.resolved.linkPreview?.imageSize == nil
+      && post.resolved.linkPictureSize != size
+    {
+      posts[id]?.resolved.linkPictureSize = size
+      changed.append(id)
+    }
+    return changed
+  }
+
   /// What resolvers brought before the post was accepted, or before its author's profile changed.
   func withKnownResults(_ post: HomePost) -> HomePost {
     var post = post
@@ -245,6 +274,7 @@ extension HomeMaterializer {
     if let link = post.link, let read = previews[link] {
       post.resolved.linkRead = true
       post.resolved.linkPreview = read
+      post.resolved.linkPictureSize = read?.image.flatMap { pictureSizes[$0] }
     }
     return post
   }
