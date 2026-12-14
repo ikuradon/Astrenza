@@ -147,18 +147,16 @@ private struct HomePostBody: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       switch post.body {
-      case .repost(_, let targetAuthor, let note):
+      case .repost:
         Label("reposted", systemImage: "arrow.2.squarepath")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .frame(height: headerHeight)
-        HomeNoteCard(
-          title: note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) }
-            ?? targetAuthor.map(HomeKeyLabel.short),
-          text: note?.isDeleted == true || note?.contentWarning != nil ? nil : note?.text,
-          placeholder: Self.cardPlaceholder(note))
+        if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
+          HomeNoteCard(content: card)
+        }
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)
@@ -174,14 +172,6 @@ private struct HomePostBody: View {
         }
       }
     }
-  }
-
-  /// What a repost card shows instead of the note's text: the deletion, the content warning's cover, or (before the
-  /// note is stored) a placeholder.
-  static func cardPlaceholder(_ note: HomeRepostedNote?) -> String {
-    if note?.isDeleted == true { return "Deleted note" }
-    if let warning = note?.contentWarning { return warning.isEmpty ? "Content warning" : "Content warning: \(warning)" }
-    return "Reposted note"
   }
 
   @ViewBuilder private var content: some View {
@@ -203,8 +193,8 @@ private struct HomePostBody: View {
     if let link = post.link {
       HomeLinkCard(url: link, resolved: post.resolved)
     }
-    if post.quote != nil {
-      HomeNoteCard(title: nil, text: nil, placeholder: "Quoted note")
+    if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
+      HomeNoteCard(content: card)
     }
   }
 }
@@ -288,25 +278,47 @@ private struct HomeLinkCard: View {
   }
 }
 
-/// The fixed-height card of a quoted or reposted note: its stored text clamped to the card, or a placeholder.
-private struct HomeNoteCard: View {
-  let title: String?
-  let text: String?
-  let placeholder: String
+/// The fixed-height card of a quoted or reposted note (decision 0002, "Resolvers"): it draws `HomeNoteCardContent`.
+/// Every state draws in an overlay of the same frame, clipped to it, so a change of state never changes the row's
+/// height. A trailing slot of a fixed width is reserved in every state: in mobile data mode a card left not found or
+/// failed shows its load button there (R7: the lookup asked only the open sessions), and the text keeps the same width,
+/// and so the same line breaks, in every state.
+struct HomeNoteCard: View {
+  let content: HomeNoteCardContent
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.quoteCardHeight
+  @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
+  @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     RoundedRectangle(cornerRadius: 8)
       .stroke(Color.gray.opacity(0.3))
       .frame(height: height)
       .overlay(alignment: .topLeading) {
-        VStack(alignment: .leading, spacing: 4) {
-          if let title { Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1) }
-          if let text {
-            Text(verbatim: text).font(.footnote).lineLimit(4)
-          } else {
-            Label(placeholder, systemImage: "quote.opening").font(.footnote).foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 0) {
+          VStack(alignment: .leading, spacing: 4) {
+            if let title = content.title {
+              Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1)
+            }
+            if let text = content.text {
+              Text(verbatim: text).font(.footnote).lineLimit(4)
+            } else {
+              Label(content.status.text, systemImage: content.status.symbol)
+                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          ZStack(alignment: .top) {
+            if content.load != nil {
+              Button {
+                HomeNoteCardContent.tapLoad(content, actions: actions)
+              } label: {
+                Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
+              }
+              .buttonStyle(.borderless)
+              .accessibilityIdentifier("row.card.load")
+            }
+          }
+          .frame(width: slotWidth)
         }
         .padding(10)
       }

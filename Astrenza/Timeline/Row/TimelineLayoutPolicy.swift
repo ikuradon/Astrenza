@@ -14,6 +14,9 @@ enum TimelineLayoutPolicy {
   static let contentWarningHeight: CGFloat = 64
   static let linkPreviewHeight: CGFloat = 72
   static let quoteCardHeight: CGFloat = 112
+  /// The trailing slot of a quote or repost card, reserved in every state for the load button of mobile data mode
+  /// (decision 0002, "Resolvers"), so the card's text keeps its width and line breaks.
+  static let noteCardButtonSlotWidth: CGFloat = 28
   static let actionBarHeight: CGFloat = 28
   static let gapRowHeight: CGFloat = 48
   /// A home gap row (UX-3): its range line and a line reserved for why its last load failed.

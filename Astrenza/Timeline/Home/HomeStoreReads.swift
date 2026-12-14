@@ -56,18 +56,18 @@ enum HomeStoreReads {
 
   /// What showing the notes and reposts among `events` (the first page, or a batch the sync stored) needs from the
   /// store, fed to the materializer as context, apart from the posts. `hasProfile`: the materializer already knows the
-  /// author's profile (a newer one comes in a batch of its own). It reads the stored notes their reposts show,
-  /// the stored deletions naming any of those posts or targets (kind 5 is kept forever, also for a note stored or
-  /// evicted long ago), and the stored profiles of their authors and the targets' authors not known yet.
+  /// author's profile (a newer one comes in a batch of its own). It reads the stored notes their cards show (a quote's,
+  /// a repost's target; any kind, since a quote card shows another kind as unsupported), the stored deletions naming
+  /// any of those posts or notes (kind 5 is kept forever, also for a note stored or evicted long ago), and the stored
+  /// profiles of their authors and the cards' notes' authors not known yet.
   static func context(
     for events: [Event], in store: any EventStore, hasProfile: (PublicKey) -> Bool
   ) throws -> [Event] {
     let posts = events.filter { $0.kind == 1 || $0.kind == 6 }
     guard !posts.isEmpty else { return [] }
-    let targetIDs = Set(posts.lazy.filter { $0.kind == 6 }.compactMap { Repost(event: $0)?.target?.id })
-    let targets =
-      targetIDs.isEmpty ? [] : try store.events(matching: Filter(ids: targetIDs.sorted(), kinds: [1]))
-    let named = Set(posts.map(\.id)).union(targetIDs).map(\.hex).sorted()
+    let cardIDs = Set(posts.lazy.compactMap { HomePost(event: $0)?.card?.id })
+    let targets = cardIDs.isEmpty ? [] : try store.events(matching: Filter(ids: cardIDs.sorted()))
+    let named = Set(posts.map(\.id)).union(cardIDs).map(\.hex).sorted()
     let deletions = try store.events(matching: Filter(kinds: [5], tagValues: ["e": named]))
     let authors = Set(posts.map(\.pubkey) + targets.map(\.pubkey)).filter { !hasProfile($0) }.sorted()
     let profiles = authors.isEmpty ? [] : try store.events(matching: Filter(authors: authors, kinds: [0]))

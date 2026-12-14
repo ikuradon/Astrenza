@@ -7,6 +7,7 @@ import NostrKit
 import NostrTestSupport
 import ResolverCore
 import Sync
+import SyncCore
 import Synchronization
 import Testing
 import UniformTypeIdentifiers
@@ -276,10 +277,13 @@ struct ResolversShellTests {
     previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
     directory: URL? = nil,
     lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] },
+    lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult = {
+      ids, _, _ in NoteLookupResult(failed: Set(ids))
+    },
     now: @escaping @Sendable () -> Instant = { .seconds(1000) }
   ) -> Resolvers.Environment {
     Resolvers.Environment(
-      lookUpProfiles: lookUp, nip05: nip05,
+      lookUpProfiles: lookUp, lookUpNotes: lookUpNotes, nip05: nip05,
       images: ImageCache(pixelSizes: [.avatar: 20], directory: directory) { downloads.download($0, $1) },
       previews: previews, memory: memory, now: now)
   }

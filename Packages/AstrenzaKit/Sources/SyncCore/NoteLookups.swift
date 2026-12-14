@@ -57,6 +57,8 @@ public struct NoteLookups: Hashable, Sendable {
     var hints: [EventID: NoteHints]
     var waves = 0
     var maxWaves: Int
+    /// Planned as in mobile data mode (R7): open sessions only, fewer relays per note, one wave.
+    var mobileData: Bool
     /// The requests of the wave running now.
     var running: Set<RequestID> = []
     /// The relays each note was asked on, every wave.
@@ -105,16 +107,20 @@ public struct NoteLookups: Hashable, Sendable {
     requests.filter { $0.value.relay == relay }.keys.sorted { $0.raw < $1.raw }
   }
 
+  /// Whether a running lookup is planned as in mobile data mode.
+  public func mobileData(of lookup: Int) -> Bool { lookups[lookup]?.mobileData ?? false }
+
   /// The relays with running requests.
   public var relays: Set<RelayURL> { Set(requests.values.map(\.relay)) }
 
   /// Starts a lookup of `ids` (each once, none asked by a running lookup: see `lookup(asking:)`); its first wave comes
-  /// from `nextWave`.
+  /// from `nextWave`. `mobileData`: planned as in mobile data mode to its end (one wave; the shell plans each wave
+  /// with the lookup's `mobileData(of:)`).
   public mutating func start(_ ids: [EventID], hints: [EventID: NoteHints], mobileData: Bool) -> Int {
     nextLookup += 1
     var unique: Set<EventID> = []
     let ids = ids.filter { asking[$0] == nil && unique.insert($0).inserted }
-    lookups[nextLookup] = Lookup(ids: ids, hints: hints, maxWaves: mobileData ? 1 : Self.waves)
+    lookups[nextLookup] = Lookup(ids: ids, hints: hints, maxWaves: mobileData ? 1 : Self.waves, mobileData: mobileData)
     for id in ids { asking[id] = nextLookup }
     return nextLookup
   }

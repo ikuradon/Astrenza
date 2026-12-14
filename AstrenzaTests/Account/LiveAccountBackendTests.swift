@@ -70,4 +70,16 @@ struct LiveAccountBackendTests {
       .resourceValues(forKeys: [.isExcludedFromBackupKey])
     #expect(values.isExcludedFromBackup == true)
   }
+
+  /// R7: the tap on a card's load button reaches the sync's note lookup as tapped, which runs the full plan in mobile
+  /// data mode; a lookup the window started does not.
+  @Test func aCardsTapReachesTheSyncsNoteLookup() async throws {
+    let sync = FakeSync()
+    let environment = LiveAccountBackend.resolverEnvironment(for: sync, nip05: FakeNIP05())
+    let id = try #require(EventID(hex: String(repeating: "ab", count: 32)))
+    _ = await environment.lookUpNotes([id], [:], true)
+    _ = await environment.lookUpNotes([id], [:], false)
+    #expect(await sync.noteLookups.map(\.tapped) == [true, false])
+    #expect(await sync.noteLookups.map(\.ids) == [[id], [id]])
+  }
 }

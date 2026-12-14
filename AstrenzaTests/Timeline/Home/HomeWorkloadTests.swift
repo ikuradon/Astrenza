@@ -7,7 +7,8 @@ import Testing
 /// flung. The anchored post stays within 1 pt, nothing moves rows during a momentum except an append below the last
 /// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, and no
 /// resolve changes a row's height: neither a stored profile nor what the resolvers bring (pictures, NIP-05 verdicts,
-/// link previews, mobile data mode's load buttons), and no resolver job starts while the list moves. Gap rows load at every position (UX-3), and a relaunch restores the reading
+/// link previews, quoted and reposted notes looked up by id and their ends, mobile data mode's load buttons), and no
+/// resolver job starts while the list moves. Gap rows load at every position (UX-3), and a relaunch restores the reading
 /// position (UX-2).
 @MainActor
 @Suite(.serialized)
@@ -34,16 +35,12 @@ struct HomeWorkloadTests {
       #expect(
         tally.gapLoads == 3 && tally.filled > 0 && tally.gapFailures == 1 && tally.gapRowsClosed == 1,
         "seed \(seed): \(tally)")
-      // The resolvers ran in every seed: profiles stored, verdicts, pictures.
       let resolved = workload.resolvers.tally
-      #expect(
-        resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0 && resolved.failed > 0,
-        "seed \(seed): \(resolved)")
-      // Mobile data mode from the launch: each kind of load button was tapped (a box's, an avatar's, a text's).
-      #expect(
-        seed % 2 == 0 || WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
-        "seed \(seed): not every load button was tapped in mobile data mode: \(resolved)")
+      Self.expectResolversRan(resolved, seed: seed)
       resolverTotals.previews += resolved.previews
+      resolverTotals.notesStored += resolved.notesStored
+      resolverTotals.notesNotFound += resolved.notesNotFound
+      resolverTotals.notesFailed += resolved.notesFailed
       resolverTotals.tapped += resolved.tapped
       resolverTotals.missed += resolved.missed
       resolverTotals.tappedLoaded.merge(resolved.tappedLoaded, uniquingKeysWith: +)
@@ -59,6 +56,11 @@ struct HomeWorkloadTests {
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
     #expect(resolverTotals.previews > 0, "no link preview resolved")
+    // Decision 0002, "Resolvers", by-id reads: lookups stored notes that cards on shown rows waited for, and ended
+    // others not found and failed, each a content-only resolve.
+    #expect(
+      resolverTotals.notesStored > 0 && resolverTotals.notesNotFound > 0 && resolverTotals.notesFailed > 0,
+      "note lookups: \(resolverTotals)")
     #expect(resolverTotals.tapped > 0, "no box was tapped in mobile data mode")
     #expect(resolverTotals.missed > 0, "no picture missed the cache in mobile data mode")
     // The taps' pictures came back and applied through the hold, like every result.
@@ -71,9 +73,22 @@ struct HomeWorkloadTests {
       "gap loads at \(totals.gapPositions)")
   }
 
+  /// The resolvers ran in every seed: profiles stored, verdicts, pictures, note lookups (never started while the list
+  /// moved), and with mobile data mode from the launch each kind of load button was tapped (a box's, an avatar's, a
+  /// text's) and a tapped avatar and a tapped emoji loaded.
+  static func expectResolversRan(_ resolved: WorkloadResolvers.Tally, seed: UInt64) {
+    #expect(
+      resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0 && resolved.failed > 0,
+      "seed \(seed): \(resolved)")
+    expectTapsLoaded(resolved, seed: seed)
+    #expect(resolved.noteLookups > 0, "seed \(seed): no note was looked up")
+    #expect(resolved.noteLookupsWhileMoving == 0, "seed \(seed): a note lookup started while the list moved")
+  }
+
   /// The resolver exercises run whatever the frames before them, which stand in for the text layout of another OS
-  /// (with these warm-ups, chance left a seed without a failed job: the rows on screen, and so the jobs, differ). Every
-  /// seed has a failed job and a verdict, and an odd seed taps each kind of load button in mobile data mode.
+  /// (with these warm-ups, chance left a seed without a failed job, and the forced failure took seed 5's tapped avatar:
+  /// the rows on screen, and so the jobs, differ). Every seed has a failed job and a verdict, and an odd seed taps each
+  /// kind of load button in mobile data mode and loads a tapped avatar and a tapped emoji.
   @Test(arguments: [(seed: UInt64(4), warmUp: 45), (5, 0), (4, 60), (5, 45)])
   func theResolverExercisesRunWhateverTheFramesBeforeThem(_ run: (seed: UInt64, warmUp: Int)) throws {
     let workload = try HomeWorkloadSimulation(seed: run.seed, warmUpFrames: run.warmUp)
@@ -82,9 +97,19 @@ struct HomeWorkloadTests {
     #expect(workload.violations.isEmpty, "seed \(run.seed): \(workload.violations.prefix(5))")
     let resolved = workload.resolvers.tally
     #expect(resolved.failed > 0 && resolved.verdicts > 0, "seed \(run.seed): \(resolved)")
+    Self.expectTapsLoaded(resolved, seed: run.seed)
+  }
+
+  /// With mobile data mode from the launch (an odd seed), each kind of load button was tapped, and a tapped avatar and
+  /// a tapped emoji loaded.
+  static func expectTapsLoaded(_ resolved: WorkloadResolvers.Tally, seed: UInt64) {
+    guard seed % 2 == 1 else { return }
     #expect(
-      run.seed % 2 == 0 || WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
-      "seed \(run.seed): not every load button was tapped in mobile data mode: \(resolved)")
+      WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
+      "seed \(seed): not every load button was tapped in mobile data mode: \(resolved)")
+    #expect(
+      resolved.tappedLoaded[.avatar, default: 0] > 0 && resolved.tappedLoaded[.emoji, default: 0] > 0,
+      "seed \(seed): no tapped avatar or emoji loaded: \(resolved)")
   }
 
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in
@@ -127,6 +152,8 @@ struct HomeWorkloadTests {
     MutantCase(container: .uncompensated, expected: .anchorMoved),
     MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
     MutantCase(home: .repostCardGrows, expected: .undeclaredHeightChange),
+    MutantCase(home: .quoteCardGrows, expected: .undeclaredHeightChange),
+    MutantCase(home: .notFoundCardShrinks, expected: .undeclaredHeightChange),
     MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),

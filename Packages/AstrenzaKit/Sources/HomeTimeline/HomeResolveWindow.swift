@@ -46,6 +46,9 @@ public struct HomeResolveWindow: Sendable {
       case .image(let url, let use): delivered.insert(.image(url, use))
       case .preview(let url, _): delivered.insert(.preview(url))
       case .nip05(let author, let address, _): delivered.insert(.nip05(author, address: address))
+      // A note not found or failed is still wanted: the scheduler holds it back for its wait after a failure. A found
+      // one fills its cards from the store, which then want no lookup.
+      case .notes: continue
       }
     }
   }

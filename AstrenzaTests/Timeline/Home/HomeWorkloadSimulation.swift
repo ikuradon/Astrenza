@@ -81,7 +81,7 @@ final class HomeWorkloadSimulation {
     let plan = Self.plans[seed] ?? HomeWorldPlan(seed: seed)
     Self.plans[seed] = plan
     world = HomeWorld(plan: plan)
-    resolvers = WorkloadResolvers(seed: seed)
+    resolvers = WorkloadResolvers(seed: seed, lookedUp: plan.lookedUp)
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
     let first = try HomeStoreReads.firstPage(world.store, authors: HomeWorld.follows)

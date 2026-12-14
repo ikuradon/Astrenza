@@ -13,6 +13,10 @@ enum HomeTimelineMutant: String, Sendable {
   case boundsFollowDeletions
   /// A repost's card grows by 40 pt when its note resolves, announced as content-only (the layout policy broken).
   case repostCardGrows
+  /// A quote's card grows by 40 pt when its note resolves (stored by a lookup), announced as content-only.
+  case quoteCardGrows
+  /// A card shrinks by 40 pt when its lookup ends "not found", announced as content-only.
+  case notFoundCardShrinks
   /// The read marker does not follow the reading position: the unread badge and "N new" ignore reading up.
   case unreadIgnoresReading
   /// A relaunch restores the post right below the saved one, at the saved offset.

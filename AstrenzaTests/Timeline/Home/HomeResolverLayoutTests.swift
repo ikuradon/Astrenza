@@ -17,7 +17,9 @@ import UIKit
 /// after. Each case starts from the row as first shown and applies one resolver's results, then all of them, at the
 /// widths of an iPhone SE (3rd generation), an iPhone 17 Pro and the narrowest width, at the default and a large
 /// Dynamic Type size. The pictures are extreme on purpose (very tall, very wide, tiny), and so are the texts. The test
-/// compares heights measured on the same machine, so it holds whatever the text layout of the OS.
+/// compares heights measured on the same machine, so it holds whatever the text layout of the OS. A quote's and a
+/// repost's card go through every state (decision 0002, "Resolvers", by-id reads): a long note by an author with a long
+/// name, not found, failed, deleted, a content warning, an unsupported kind, and the load button of mobile data mode.
 @MainActor @Suite(.serialized)
 struct HomeResolverLayoutTests {
   nonisolated static let widths: [CGFloat] = [375, 402, 320]
@@ -40,8 +42,45 @@ struct HomeResolverLayoutTests {
         + #""picture":"\#(avatar)","nip05":"\#(address)"}"#)
   }
 
+  /// The author of the notes the cards show, and their profile's very long name.
+  static let cardAuthor = HomeFixtures.key(7)
+  static var cardProfile: Event {
+    HomeFixtures.event(
+      cardAuthor, 50, kind: 0,
+      content: #"{"name":"\#(String(repeating: "An author with a very long name ", count: 12))"}"#)
+  }
+
+  /// The note a card shows: far longer than the card's four lines.
+  static var cardNote: Event {
+    HomeFixtures.event(
+      cardAuthor, 40,
+      content: (0..<40).map { "A long quoted line \($0) that wraps on a narrow card" }.joined(separator: "\n"))
+  }
+
+  /// The card resolvers that bring a note of their own (the reference names its id, the hash of the event).
+  static func cardTarget(_ resolver: String) -> Event {
+    switch resolver {
+    case "content warning":
+      HomeFixtures.event(
+        cardAuthor, 41, tags: [["content-warning", String(repeating: "a very long reason ", count: 20)]],
+        content: "covered")
+    case "unsupported":
+      HomeFixtures.event(cardAuthor, 42, kind: 30_023, tags: [["d", "article"]], content: "an article")
+    default: cardNote
+    }
+  }
+
+  /// The posts with a card, built for each card resolver's note.
+  static let cardPosts = ["a quote", "a repost"]
+
+  static func cardPost(_ name: String, of target: Event) -> Event {
+    name == "a quote"
+      ? HomeFixtures.event(author, 108, tags: [["q", target.id.hex]], content: "quoting a note")
+      : HomeFixtures.event(author, 109, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]])
+  }
+
   /// One post per part a resolver fills: text with emoji, a single picture with and without `dim`, galleries of two,
-  /// three and four, a link, and all of them at once.
+  /// three and four, a link, all of them at once, a quote and a repost.
   static var posts: [(String, Event)] {
     let emoji: [NostrKit.Tag] = [["emoji", "blob", blob], ["emoji", "wave", wave]]
     let media = (0..<4).map { "https://media.example.com/\($0).jpg" }
@@ -65,7 +104,7 @@ struct HomeResolverLayoutTests {
           author, 107, tags: emoji + [["imeta", "url \(media[2])", "dim 300x2000"]],
           content: "\(emojiText) \(media[2]) \(page)")
       ),
-    ]
+    ] + cardPosts.map { ($0, cardPost($0, of: cardNote)) }
   }
 
   /// Each resolver's results for the posts above (pictures are kept in the cache before they are announced).
@@ -87,6 +126,36 @@ struct HomeResolverLayoutTests {
   static let resolvers = ["profile", "nip05", "avatar", "emoji", "media", "preview", "mobile data"]
   /// The resolvers that fill a part of the stored profile's name line.
   static let profileResolvers: Set<String> = ["nip05", "avatar"]
+  /// Each state of a card: what a lookup or the store brings it. "All" applies the note.
+  static let cardResolvers = [
+    "note", "not found", "failed", "deleted", "content warning", "unsupported", "not found in mobile data",
+    "failed in mobile data",
+  ]
+
+  /// Applies a card resolver: the note (with its author's profile, and for "deleted" its author's deletion) as the
+  /// store brings it, or the lookup's end. Returns the posts it changed.
+  static func applyCard(_ resolver: String, target: Event, to home: inout HomeMaterializer) -> [EventID] {
+    switch resolver {
+    case "not found", "not found in mobile data": home.apply([.notes(notFound: [target.id], failed: [])])
+    case "failed", "failed in mobile data": home.apply([.notes(notFound: [], failed: [target.id])])
+    case "deleted":
+      home.ingest([cardProfile, HomeFixtures.deletion(cardAuthor, 60, of: [target.id]), target]).resolved
+    default: home.ingest([cardProfile, target]).resolved
+    }
+  }
+
+  /// Whether the card shows what the resolver brought.
+  static func shows(_ card: HomeCardNote?, _ resolver: String) -> Bool {
+    switch resolver {
+    case "note": card?.note?.isSupported == true && card?.note?.profile?.name != nil && card?.note?.text != ""
+    case "deleted": card?.note?.isDeleted == true
+    case "content warning": card?.note?.contentWarning != nil
+    case "unsupported": card?.note?.isSupported == false
+    case "not found", "not found in mobile data": card?.state == .notFound
+    case "failed", "failed in mobile data": card?.state == .failed
+    default: true
+    }
+  }
 
   /// A picture of `width` x `height` pixels.
   static func picture(width: Int, height: Int) -> DecodedImage {
@@ -127,8 +196,11 @@ struct HomeResolverLayoutTests {
     defer { (display.images, display.mobileData) = saved }
     display.images = nil
     display.mobileData = false
-    for (name, event) in Self.posts {
-      for resolver in Self.resolvers + ["all"] {
+    for (name, post) in Self.posts {
+      let hasCard = Self.cardPosts.contains(name)
+      for resolver in Self.resolvers + (hasCard ? Self.cardResolvers : []) + ["all"] {
+        let target = Self.cardTarget(resolver)
+        let event = hasCard ? Self.cardPost(name, of: target) : post
         var home = HomeMaterializer(authors: [Self.author])
         _ = home.start([event], cut: false)
         display.images = nil
@@ -138,14 +210,21 @@ struct HomeResolverLayoutTests {
         if onProfile { _ = home.ingest([Self.profile]) }
         let first = try #require(home.post(event.id))
         let before = Self.height(first, width: width, size: size)
-        let applied = resolver == "all" ? Self.resolvers : [resolver]
+        let applied = resolver == "all" ? Self.resolvers + (hasCard ? ["note"] : []) : [resolver]
         // Every picture is in the cache once any resolver ran: a row draws what the cache holds.
         display.images = Self.display()
         if applied.contains("profile"), !onProfile { _ = home.ingest([Self.profile]) }
         var changed: [EventID] = []
         for name in applied { changed += home.apply(Self.results(name)) }
         if onProfile { #expect(changed == [event.id], "\(name), \(resolver): the resolver changed nothing") }
-        display.mobileData = applied.contains("mobile data")
+        for card in applied where Self.cardResolvers.contains(card) {
+          let cardChanged = Self.applyCard(card, target: target, to: &home)
+          #expect(cardChanged == [event.id], "\(name), \(card): the card did not change")
+          #expect(
+            Self.shows(home.post(event.id)?.card, card),
+            "\(name), \(card): \(String(describing: home.post(event.id)?.card))")
+        }
+        display.mobileData = applied.contains("mobile data") || resolver.hasSuffix("in mobile data")
         let resolved = try #require(home.post(event.id))
         let after = Self.height(resolved, width: width, size: size)
         #expect(after == before, "\(name), \(resolver), width \(width), \(size): \(before) -> \(after) pt")

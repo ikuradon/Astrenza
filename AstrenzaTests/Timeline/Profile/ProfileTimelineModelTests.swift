@@ -242,6 +242,28 @@ struct ProfileTimelineModelTests {
     #expect(model.shown === model.replies)
   }
 
+  /// The author quotes their own note from below the shown floor; a lookup stores it later. It fills the quote's card
+  /// as context and never becomes a row below the floor.
+  @Test func aQuotedNoteBelowTheFloorFillsTheCardAndIsNoPost() async throws {
+    let old = note(50)
+    let quote = note(400, tags: [["q", old.id.hex]])
+    let store = RecordingStore([note(300), quote])
+    let (session, sync) = try await session(store)
+    await sync.setCovered([300...10_000])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    func card() -> HomeCardNote? { model.posts?.materializer.post(quote.id)?.card }
+    await eventually { card() != nil }
+    #expect(card()?.state == .loading)
+    store.add([old])
+    await sync.store([old])
+    await eventually { card()?.note != nil }
+    #expect(card()?.note?.text == "note 50")
+    #expect(model.posts?.materializer.post(old.id) == nil, "the quoted note became a post below the floor")
+    #expect(shownPosts(model.posts) == [400, 300])
+  }
+
   /// A repost's note that was not stored comes in a later batch of the home sync: its author's stored kind 0 names the
   /// card, read with it, since the store never hands a stored kind 0 to the lists again.
   @Test func aRepostedNoteFromALaterBatchShowsItsAuthorsStoredName() async throws {

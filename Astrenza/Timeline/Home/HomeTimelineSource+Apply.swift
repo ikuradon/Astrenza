@@ -47,10 +47,23 @@ extension HomeTimelineSource {
     {
       model.update { $0.extraHeight += 40 }
     }
+    if case .post(let shown) = model.content { cardMutant(shown, post, model) }
     model.resolve(.post(post))
     if mutant == .resolveGrowsRow { model.update { $0.extraHeight += Double(TimelineLayoutPolicy.nameLineHeight) } }
     if mutant == .pictureGrowsRow, resolverState.pictureResolved.contains(id) { model.update { $0.extraHeight += 40 } }
     builder.updated.insert(rowID)
+  }
+
+  /// The card mutants: a quote's card that gets its note grows, a card that ends not found shrinks.
+  private func cardMutant(_ shown: HomePost, _ post: HomePost, _ model: TimelineRowModel) {
+    switch mutant {
+    case .quoteCardGrows where post.quote != nil && shown.card?.note == nil && post.card?.note != nil:
+      model.update { $0.extraHeight += 40 }
+    case .notFoundCardShrinks where shown.card?.state != .notFound && post.card?.state == .notFound:
+      model.update { $0.extraHeight -= 40 }
+    default:
+      break
+    }
   }
 
   func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {

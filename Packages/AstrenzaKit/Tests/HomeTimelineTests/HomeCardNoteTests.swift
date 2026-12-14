@@ -48,7 +48,6 @@ struct HomeCardNoteTests {
     #expect(card(home, post)?.id == quoted.id)
     #expect(card(home, post)?.state == .loading)
     #expect(home.waitsForCard(quoted.id))
-    #expect(!home.waitsForTarget(quoted.id))
     let update = home.ingest([quoted])
     #expect(update.resolved == [post.id])
     #expect(update.top.isEmpty && update.late.isEmpty && update.appended.isEmpty)
@@ -179,7 +178,7 @@ struct HomeCardNoteTests {
     #expect(!named.resolveJobs(ready: none, loadable: all).contains(.profile(stranger.publicKey)))
   }
 
-  /// Under a content warning the cover hides the quote card: nothing is asked for it.
+  /// Under a content warning the cover hides the quote card: nothing is asked for it, neither its note nor its author.
   @Test func aCoveredPostAsksNothingForItsQuoteCard() throws {
     var home = materializer()
     let quoted = note(stranger, 100, "the quoted note")
@@ -188,6 +187,36 @@ struct HomeCardNoteTests {
     let shown = try #require(home.post(post.id))
     #expect(
       !shown.resolveJobs(ready: { _, _ in false }, loadable: { _ in true }).contains(.profile(stranger.publicKey)))
+    var waiting = materializer()
+    _ = waiting.start([post], context: [profile(alice, 10, name: "Alice")], cut: false)
+    let covered = try #require(waiting.post(post.id))
+    #expect(covered.resolveJobs(ready: { _, _ in false }, loadable: { _ in true }).isEmpty)
+  }
+
+  /// A card asks for its note by id while it shows none: loading, and after a lookup that ended without it (the
+  /// scheduler holds that one for its wait). The lookup's end reaches the card as a resolver result. Once stored, the
+  /// note is not asked for again; a repost's card asks the same way.
+  @Test func aCardAsksForItsNoteUntilItShowsIt() throws {
+    var home = materializer()
+    let quoted = note(stranger, 100, "the quoted note")
+    let target = note(stranger, 90, "the reposted note")
+    let first = quote(alice, 200, of: quoted)
+    let second = repost(bob, 190, of: target)
+    _ = home.start(
+      [first, second], context: [profile(alice, 10, name: "Alice"), profile(bob, 10, name: "Bob")], cut: false)
+    let none = { (_: String, _: ImageUse) in false }
+    let all = { (_: String) in true }
+    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.note(quoted.id)])
+    #expect(try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.note(target.id)])
+    let changed = home.apply([.notes(notFound: [quoted.id], failed: [target.id])])
+    #expect(changed == [first.id, second.id])
+    #expect(card(home, first)?.state == .notFound && card(home, second)?.state == .failed)
+    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.note(quoted.id)])
+    #expect(try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.note(target.id)])
+    _ = home.ingest([quoted, target])
+    #expect(try #require(home.post(first.id)).resolveJobs(ready: none, loadable: all) == [.profile(stranger.publicKey)])
+    #expect(
+      try #require(home.post(second.id)).resolveJobs(ready: none, loadable: all) == [.profile(stranger.publicKey)])
   }
 }
 

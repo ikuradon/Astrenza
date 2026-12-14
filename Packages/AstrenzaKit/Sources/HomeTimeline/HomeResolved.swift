@@ -119,9 +119,10 @@ extension HomePost {
   }
 
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
-  /// repost card's author's), the badge, the avatar, the name's and the text's emoji, the media pictures, the link's
-  /// preview and its picture, the quote card's author (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL
-  /// may be asked for at all (HTTPS, a public host as written).
+  /// repost card's note or its author's), the badge, the avatar, the name's and the text's emoji, the media pictures,
+  /// the link's preview and its picture, the quote card's note or its author (none of the body's under a content
+  /// warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for
+  /// at all (HTTPS, a public host as written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
@@ -139,11 +140,13 @@ extension HomePost {
     return jobs + cardJobs
   }
 
-  /// The profile of the card's note's author (the card's title). A card without its note shows no author: a profile
-  /// that arrived would have no note to reach.
+  /// The card's: its note's lookup by id while the card shows none (loading, not found, failed: the scheduler holds a
+  /// lookup that ended without it for its wait), else the profile of the note's author (the card's title). A card
+  /// without its note shows no author: a profile that arrived would have no note to reach.
   private var cardJobs: [ResolveJob] {
-    guard let note = card?.note, note.profile == nil else { return [] }
-    return [.profile(note.author)]
+    guard let card else { return [] }
+    guard let note = card.note else { return [.note(card.id)] }
+    return note.profile == nil ? [.profile(note.author)] : []
   }
 
   /// The author's profile, else its badge, avatar and name emoji.
@@ -155,13 +158,14 @@ extension HomePost {
     return jobs + Self.emojiURLs(in: profile.name ?? "", profile.emoji).compactMap { wanted($0, .emoji) }
   }
 
-  /// A repost card's note's author's profile; the text's emoji and the media pictures (no video, four at most).
+  /// A repost card's note or its author's profile; the text's emoji and the media pictures (no video, four at most).
   private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
     switch body {
     case .repost(_, _, let note):
+      if card != nil { return cardJobs }
       // A card without its note shows no author: a profile that arrived would have no note to reach.
-      guard let shown = card?.note ?? note, shown.profile == nil else { return [] }
-      return [.profile(shown.author)]
+      guard let note, note.profile == nil else { return [] }
+      return [.profile(note.author)]
     case .media(let media):
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
         + media.prefix(4).filter { !$0.isVideo }.compactMap { wanted($0.url, HomeMedia.use(count: media.count)) }
@@ -193,7 +197,8 @@ extension HomePost {
 
 extension HomeMaterializer {
   /// Applies what resolvers brought (decision 0002, "Resolvers"): a badge verdict to the author's posts while the
-  /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it.
+  /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it,
+  /// a lookup's end to the cards that wait for its notes (`notesEnded`).
   /// Returns the posts whose content changed, in timeline order; none changes height. Verdicts and pages are kept for
   /// posts accepted later.
   public mutating func apply(_ results: [ResolveResult]) -> [EventID] {
@@ -219,6 +224,8 @@ extension HomeMaterializer {
           posts[id]?.resolved.picturesReady += 1
           changed.insert(id)
         }
+      case .notes(let notFound, let failed):
+        changed.formUnion(notesEnded(notFound: notFound, failed: failed))
       }
     }
     return changed.filter { !isRemoved($0) }.sorted { lhs, rhs in

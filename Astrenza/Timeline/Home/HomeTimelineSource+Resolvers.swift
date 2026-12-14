@@ -10,6 +10,8 @@ import TimelineSpikeKit
 @MainActor
 protocol HomeResolverFeed: AnyObject {
   func send(_ input: ResolveScheduler.Input)
+  /// A window, with the hints of its cards' notes (`HomeTimelineSource.noteHints`) for the lookups it starts.
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints])
 }
 
 /// What the timeline told the resolvers last, so it tells them only what changed.
@@ -80,7 +82,20 @@ extension HomeTimelineSource {
       visible: window.visible.compactMap(post), ahead: window.ahead.compactMap(post), ready: pictureReady,
       loadable: Self.isLoadable)
     let header = headerJobs(in: window)
-    feed.send(.window(visible: header.visible + jobs.visible, ahead: header.ahead + jobs.ahead))
+    let input = ResolveScheduler.Input.window(visible: header.visible + jobs.visible, ahead: header.ahead + jobs.ahead)
+    feed.send(input, noteHints: Self.noteHints(of: (window.visible + window.ahead).compactMap(post)))
+  }
+
+  /// Where the notes of the cards without one may be found (decision 0002, "Resolvers", by-id reads): each card's
+  /// hints, merged across the rows that reference the same note, in the rows' order. The lookup jobs are keyed by id
+  /// only, so the hints go beside them.
+  nonisolated static func noteHints(of posts: [HomePost]) -> [EventID: NoteHints] {
+    var hints: [EventID: NoteHints] = [:]
+    for post in posts {
+      guard let card = post.card, card.note == nil else { continue }
+      hints[card.id] = hints[card.id].map { $0.merged(with: card.hints) } ?? card.hints
+    }
+    return hints
   }
 
   /// HTTPS and a public host as written: what the public loader may ask for.

@@ -119,21 +119,19 @@ final class ProfileTimelineModel {
   }
 
   /// A batch the store inserted: the author's posts the coverage shows (`ProfileCoverage.shows`) or an older query
-  /// running asks, and everything else (profiles, contact lists, deletions, other authors' notes a repost may show) as
-  /// it is. Only the author's posts and deletions, and the notes a shown repost waits for, read context from the store:
-  /// the lists take no other author's post, and the Profile tab sees every batch of the home sync. A waited note's
-  /// author's stored kind 0 names its card: a stored event is not fed again. A waited note below the floor (a reposted
-  /// note is often older than the repost) fills its cards as context, never as a post: the author's own note would
-  /// become a row below the floor.
+  /// running asks, and everything else (profiles, contact lists, deletions, other authors' notes a card may show) as
+  /// it is. Only the author's posts and deletions, and the notes a shown card (a quote's, a repost's) waits for, read
+  /// context from the store: the lists take no other author's post, and the Profile tab sees every batch of the home
+  /// sync. A waited note's author's stored kind 0 names its card: a stored event is not fed again. A waited note below
+  /// the floor (a quoted or reposted note is often older than the post) fills its cards as context, never as a post:
+  /// the author's own note would become a row below the floor.
   private func show(_ batch: [Event]) async {
     guard let feed else { return }
     let (coverage, olderUntil) = (coverage, olderUntil)
     func shows(_ time: Int64) -> Bool { coverage.shows(time) || olderUntil.map { time <= $0 } == true }
-    func waited(_ event: Event) -> Bool {
-      event.kind == 1 && lists.contains { $0.materializer.waitsForTarget(event.id) }
-    }
+    func waited(_ event: Event) -> Bool { lists.contains { $0.materializer.waitsForCard(event.id) } }
     let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || shows($0.createdAt) }
-    let targets = batch.filter { $0.kind == 1 && !shows($0.createdAt) && waited($0) }
+    let targets = batch.filter { ($0.kind == 1 || $0.kind == 6) && !shows($0.createdAt) && waited($0) }
     guard !events.isEmpty || !targets.isEmpty else { return }
     let read =
       events.filter { event in (event.pubkey == author && [1, 5, 6].contains(event.kind)) || waited(event) } + targets

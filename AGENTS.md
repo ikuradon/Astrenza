@@ -147,9 +147,11 @@ Every change that moves rows goes through the container's batches. The rules (de
   changes content, never height, and a loaded image never resizes its box. Text cannot rewrap either: inline mentions
   are fixed-size images, because equal-width text still broke lines differently. Only a Dynamic Type or width change
   and a user-started expand may change a shown row's height, each as a declared, compensated change.
-- **Resolvers fill reserved boxes.** A profile, a NIP-05 verdict, a picture, a custom emoji or a link preview changes
-  what a row draws, never its size, and no resolver job starts while the list moves. A new resolver gets a case in
-  `HomeResolverLayoutTests` and a path in the home workload's scripted resolvers.
+- **Resolvers fill reserved boxes.** A profile, a NIP-05 verdict, a picture, a custom emoji, a link preview or a
+  quoted or reposted note (every state of `HomeNoteCard`: the note, deleted, a content warning, an unsupported kind,
+  not found, failed, and mobile data mode's load button in the slot the card reserves) changes what a row draws, never
+  its size, and no resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests`
+  and a path in the home workload's scripted resolvers.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
   offset compensation in the same layout update, because a correction one frame later is a visible jump.
 - **The anchor is R6; use `AnchorPicker.topAnchor`, never a local rule.** The row at the top edge stays the anchor

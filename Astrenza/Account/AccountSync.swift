@@ -26,6 +26,10 @@ protocol AccountSync: AnyObject, Sendable {
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
   /// returns the authors whose profile the store holds once it ended.
   func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
+  /// The resolvers' by-id lookup of quoted and reposted notes (decision 0002, "Resolvers", by-id reads): asks the
+  /// relays the hints and the plan name, and returns how each note ended. `tapped`: the card's load button was tapped,
+  /// which allows the full plan in mobile data mode.
+  func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult
   /// A query of the query layer (decision 0002, "Query layer"): what the store writes for it and its end; with
   /// `readsLocal` false no local result.
   func query(_ spec: QuerySpec, readsLocal: Bool) async -> AsyncStream<QueryUpdate>
@@ -50,6 +54,11 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// A sync without an automatic backfill has nothing to leave alone.
   func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
+
+  /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
+  func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {
+    NoteLookupResult(failed: Set(ids))
+  }
 }
 
 /// Where the accounts live: the current account, one store per account (its settings with it), the NIP-05 lookups,
