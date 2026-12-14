@@ -34,7 +34,8 @@ final class WorkloadResolvers: HomeResolverFeed {
     var missed = 0
     /// Taps on each kind of load button in mobile data mode.
     var buttonTaps: [LoadButton: Int] = [:]
-    /// Tapped pictures whose result came back, by use.
+    /// Tapped pictures whose result came back, by use: those that started in mobile data mode, which only the tap let
+    /// download (one that started after the mode ended would load without it).
     var tappedLoaded: [ImageUse: Int] = [:]
     /// Starts while the list moved (a drag or a momentum that was already going in the frame before).
     var startedWhileMoving = 0
@@ -100,6 +101,8 @@ final class WorkloadResolvers: HomeResolverFeed {
     let command: ResolveScheduler.Command
     /// What `ResolveScheduler.mayDownload` said when the job started.
     let mayDownload: Bool
+    /// Mobile data mode was on when the job started.
+    let mobileData: Bool
   }
 
   init(seed: UInt64, lookedUp: [Event] = []) {
@@ -146,8 +149,9 @@ final class WorkloadResolvers: HomeResolverFeed {
         tally.missed += 1
         send(.cacheMiss(job))
       case .start(let job):
-        if let result = finish(job) {
-          if case .image(_, let use) = job, tappedJobs.contains(job) { tally.tappedLoaded[use, default: 0] += 1 }
+        let tapLoad = ended.mobileData && tappedJobs.contains(job)
+        if let result = finish(job, tapLoad: tapLoad) {
+          if case .image(_, let use) = job, tapLoad { tally.tappedLoaded[use, default: 0] += 1 }
           results.append(result)
           send(.finished(job, succeeded: true))
         } else {
@@ -178,7 +182,7 @@ final class WorkloadResolvers: HomeResolverFeed {
       running.append(
         Running(
           at: now + random.int64(in: frames) * HomeWorkloadSimulation.worldStep, command: command,
-          mayDownload: mayDownload))
+          mayDownload: mayDownload, mobileData: scheduler.mobileData))
     }
   }
 
@@ -250,14 +254,15 @@ final class WorkloadResolvers: HomeResolverFeed {
   }
 
   /// A job's result, or `nil` when it failed: one in eight, the run's first picture always, its first NIP-05 check
-  /// never, and the first tapped avatar and the first tapped emoji never (the forced failure takes the next picture).
+  /// never, and the first avatar and the first emoji a tap loads in mobile data mode (`tapLoad`) never (the forced
+  /// failure takes the next picture).
   /// The rows on screen, and so the jobs, follow the OS's text layout; a run that left these to chance could miss a
   /// failure, a verdict or a tapped picture that loads on another OS. With mobile data mode on from the launch, the
   /// first picture allowed to download is a tapped one, and which tapped picture ends first follows the rows shown.
-  private func finish(_ job: ResolveJob) -> ResolveResult? {
+  private func finish(_ job: ResolveJob, tapLoad: Bool) -> ResolveResult? {
     var fails = random.int64(in: 0...7) == 0
     switch job {
-    case .image(_, let use) where isFirstTapped(job, use):
+    case .image(_, let use) where tapLoad && isFirstTapped(use):
       fails = false
     case .image where !forcedFailure:
       forcedFailure = true
@@ -292,9 +297,9 @@ final class WorkloadResolvers: HomeResolverFeed {
     }
   }
 
-  /// Whether `job` is a tapped avatar or emoji and no tapped picture of its use loaded yet.
-  private func isFirstTapped(_ job: ResolveJob, _ use: ImageUse) -> Bool {
-    (use == .avatar || use == .emoji) && tappedJobs.contains(job) && tally.tappedLoaded[use, default: 0] == 0
+  /// Whether a tap's load of a picture of `use` is the first of an avatar or an emoji.
+  private func isFirstTapped(_ use: ImageUse) -> Bool {
+    (use == .avatar || use == .emoji) && tally.tappedLoaded[use, default: 0] == 0
   }
 
   static let wave = "https://emoji.example.com/wave.png"
