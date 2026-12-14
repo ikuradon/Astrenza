@@ -55,7 +55,10 @@ struct TestList {
     var result: [ProbeSample] = []
     for (number, frame) in frames.enumerated() {
       let rows = rows(frame)
-      let probe = ProbeSample(timestamp: frame.time, topAnchor: nil, rows: rows)
+      let batch = !frame.changed.isEmpty
+      let probe = ProbeSample(
+        timestamp: frame.time, topAnchor: nil, heightChangeApplied: batch, rows: rows,
+        changedRows: frame.changed.map(id), batchApplied: batch)
       if pinned == nil || (pending && scroll) {
         pending = false
         if let next = AnchorHandoff.successor(in: probe, viewport: viewport), next != pinned {
@@ -63,8 +66,7 @@ struct TestList {
           pinnedIDs.append(next)
         }
       } else if scroll, let current = pinned, let previous = result.last,
-        let next = AnchorHandoff.batchSuccessor(
-          of: current, changedRows: frame.changed.map(id), inStore: true, previous: previous, viewport: viewport)
+        let next = AnchorHandoff.batchSuccessor(of: current, previous: previous, sample: probe, viewport: viewport)
       {
         pinned = next
         pinnedIDs.append(next)
@@ -78,9 +80,8 @@ struct TestList {
       result.append(
         ProbeSample(
           timestamp: frame.time, topAnchor: anchor, intendedScrollDelta: frame.delta, fingerY: frame.finger,
-          heightChangeApplied: !frame.changed.isEmpty, frame: frameNumbers?[number] ?? number,
-          touching: frame.touching, rows: rows, changedRows: frame.changed.map(id), changedOrders: frame.changed,
-          anchorOrders: orders))
+          heightChangeApplied: batch, frame: frameNumbers?[number] ?? number, touching: frame.touching, rows: rows,
+          changedRows: frame.changed.map(id), changedOrders: frame.changed, anchorOrders: orders, batchApplied: batch))
     }
     return result
   }

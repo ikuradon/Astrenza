@@ -178,4 +178,59 @@ struct AnchorHandoffAtBatchTests {
     let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
     #expect(result.reasons.contains(.illegalRepick))
   }
+
+  /// The handoff needs the evidence of a presented batch that changed the pinned row's height: without a
+  /// batch presented, without a layout change, or with the pinned row tagged at its unchanged height (a
+  /// structural tag), the same handoff is an illegal repick.
+  @Test(arguments: [MissingEvidence.noBatch, .noLayoutChange, .unchangedHeight])
+  func aHandoffWithoutEvidenceOfTheGrowthFails(missing: MissingEvidence) throws {
+    let built = try Self.phase(.scriptedScroll, Self.scripted(), from: 20, reference: .topAnchor)
+    var samples = built.record.samples
+    let pinned = TestList.id(built.pinned)
+    switch missing {
+    case .noBatch: samples[built.index].batchApplied = false
+    case .noLayoutChange: samples[built.index].heightChangeApplied = false
+    case .unchangedHeight:
+      let before = try #require(samples[built.index - 1].uniqueRow(pinned))
+      let position = try #require(samples[built.index].rows.firstIndex { $0.rowID == pinned })
+      let after = samples[built.index].rows[position]
+      samples[built.index].rows[position] = RowObservation(
+        rowID: pinned, minY: after.minY + after.height - before.height, height: before.height, order: after.order,
+        visible: after.visible)
+    }
+    let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
+    #expect(result.reasons.contains(.illegalRepick), "\(result.failures)")
+  }
+
+  enum MissingEvidence: CaseIterable {
+    case noBatch
+    case noLayoutChange
+    case unchangedHeight
+  }
+
+  /// A repick to the R6 anchor at a sample that presents no batch, with the pinned row tagged as changed from
+  /// an earlier batch and drawn 10 pt off, is no handoff at a batch: the pinned row is still judged.
+  @Test(arguments: [false, true])
+  func anEarlyRepickOnAStaleTagFails(batchApplied: Bool) throws {
+    let samples = TestList.samples(Self.scripted(), scroll: true)
+    let batch = try #require(Self.batchSample(in: samples, from: 20))
+    let pinned = TestList.id(batch.pinned)
+    let next = TestList.id(batch.pinned + 1)
+    var mutated = samples
+    mutated[batch.index].changedRows = [pinned]
+    mutated[batch.index].changedOrders = [batch.pinned]
+    mutated[batch.index].heightChangeApplied = true
+    mutated[batch.index].batchApplied = batchApplied
+    for index in batch.index..<mutated.count {
+      guard mutated[index].topAnchor?.rowID == pinned, let row = mutated[index].uniqueRow(next) else { break }
+      mutated[index].topAnchor = AnchorObservation(rowID: next, minY: row.minY, height: row.height)
+    }
+    let position = try #require(mutated[batch.index].rows.firstIndex { $0.rowID == pinned })
+    let row = mutated[batch.index].rows[position]
+    mutated[batch.index].rows[position] = RowObservation(
+      rowID: pinned, minY: row.minY + 10, height: row.height, order: row.order, visible: row.visible)
+    let result = TestList.evaluate(TestList.record(.scriptedScroll, mutated))
+    #expect(!result.passed)
+    #expect(result.reasons.contains(.illegalRepick), "\(result.failures)")
+  }
 }

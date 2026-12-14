@@ -1330,3 +1330,30 @@ class AnchorHandoffAtBatchTests(unittest.TestCase):
         def change(samples, index):
             pin(samples, index, row_id(samples[index - 1]["topAnchor"]), row_id(samples[index]["topAnchor"]))
         self.assert_fails(change, "deviationExceeded(points: 40.0)")
+
+    @staticmethod
+    def outgoing(samples, index):
+        """The pinned row before the batch, as seen in the batch's sample."""
+        pinned = row_id(samples[index - 1]["topAnchor"])
+        return next(item for item in samples[index]["rows"] if row_id(item) == pinned)
+
+    def test_a_handoff_without_a_presented_batch_fails(self):
+        self.assert_fails(lambda samples, index: samples[index].update(batchApplied=False), "illegalRepick")
+
+    def test_a_handoff_without_a_layout_change_fails(self):
+        self.assert_fails(lambda samples, index: samples[index].update(heightChangeApplied=False), "illegalRepick")
+
+    def test_a_handoff_at_a_structural_tag_fails(self):
+        # The pinned row is tagged but keeps its height (its bottom where the batch left it).
+        def change(samples, index):
+            pinned = self.outgoing(samples, index)
+            before = next(item for item in samples[index - 1]["rows"] if row_id(item) == row_id(pinned))
+            pinned.update(minY=pinned["minY"] + pinned["height"] - before["height"], height=before["height"])
+        self.assert_fails(change, "illegalRepick")
+
+    def test_an_early_repick_on_a_stale_tag_fails(self):
+        # No batch presented at the repick: the pinned row is tagged from an earlier batch and drawn 10 pt off.
+        def change(samples, index):
+            samples[index].update(batchApplied=False)
+            self.outgoing(samples, index)["minY"] += 10
+        self.assert_fails(change, "illegalRepick")

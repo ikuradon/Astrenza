@@ -211,7 +211,9 @@ class CheckHoldTests(unittest.TestCase):
             entry["rows"][0].update(minY=entry["rows"][0]["minY"] - 50 + kept_moves, height=150)
             entry["rows"][1]["minY"] += kept_moves
             entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": entry["rows"][1]["minY"], "height": 140}
-        phase["samples"][10]["changedRows"] = [{"rawValue": "e00003"}]
+        phase["samples"][10].update(changedRows=[{"rawValue": "e00003"}], batchApplied=True, heightChangeApplied=True,
+                                    anchorOrders=[{"rowID": {"rawValue": "e00003"}, "order": 3},
+                                                  {"rowID": {"rawValue": "e00001"}, "order": 4}])
 
     def test_a_handoff_at_a_batch_that_grew_the_anchor_is_read_from_the_new_anchor(self):
         phase = green_fling()
@@ -227,6 +229,46 @@ class CheckHoldTests(unittest.TestCase):
             self.grow_pinned_at_rest(phase)
             phase["samples"][10]["changedRows"] = []
         self.fails(change, "the old anchor moved 50 pt without a batch that changed it", "travelled 50.000")
+
+    def test_a_handoff_without_evidence_of_the_growth_reads_the_old_anchor(self):
+        # The new anchor is read first only when the later sample presents a batch that changed the old anchor's
+        # height: a batch, a layout change, the old anchor tagged, and its height different in both samples.
+        def missing(field):
+            def change(phase):
+                self.grow_pinned_at_rest(phase)
+                phase["samples"][10][field] = False
+            return change
+        self.fails(missing("batchApplied"), "no batch presented", "travelled 50.000")
+        self.fails(missing("heightChangeApplied"), "no layout change", "travelled 50.000")
+        def unlogged(phase):
+            self.grow_pinned_at_rest(phase)
+            del phase["samples"][10]["batchApplied"]
+        self.fails(unlogged, "no batch logged", "travelled 50.000")
+
+    def test_a_handoff_at_a_removed_anchor_reads_the_old_anchor(self):
+        # Without a store order the old anchor is no longer in the store: no handoff at a batch.
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["anchorOrders"] = phase["samples"][10]["anchorOrders"][1:]
+        self.fails(change, "the old anchor out of the store", "travelled 50.000")
+
+    def test_a_handoff_at_a_structural_tag_reads_the_old_anchor(self):
+        # The old anchor is tagged at its unchanged height (a structural tag): it moved 50 pt without growing.
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["rows"][0]["height"] = 100
+        self.fails(change, "tagged at an unchanged height", "travelled 50.000")
+
+    def test_an_early_repick_on_a_stale_tag_fails(self):
+        # No batch changes e00003's height: the probe re-pins e00001 at sample 10, where e00003, tagged as changed by
+        # an earlier batch, is drawn 10 pt off.
+        def change(phase):
+            for entry in phase["samples"][10:]:
+                entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": entry["rows"][1]["minY"],
+                                      "height": 140}
+            phase["samples"][10]["rows"][0]["minY"] -= 10
+            phase["samples"][10].update(changedRows=[{"rawValue": "e00003"}], heightChangeApplied=True)
+        self.fails(change, "stale tag, the old anchor 10 pt off", "travelled 10.000")
 
     def test_release_on_the_last_sample_fails(self):
         def change(phase):

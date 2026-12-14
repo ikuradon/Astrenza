@@ -78,6 +78,8 @@ STOPPED_TRAVEL = 1.0
 SAMPLES_AFTER_RELEASE = 5
 # Points a released row's observed height may fall short of its announced growth (pixel rounding).
 HEIGHT_TOLERANCE = 0.5
+# Height difference of one row between two samples that counts as a change (`MutationWindows.heightTolerance`).
+ROW_HEIGHT_CHANGE = 0.01
 
 
 def raw_id(value):
@@ -178,13 +180,29 @@ def bad_release(release):
     return None
 
 
+def grew_at_batch(before, after, row):
+    """The later sample presents a batch that changed `row`'s height, the evidence the probe's handoff at a batch
+    needs (`AnchorHandoff.batchSuccessor`): a batch logged as applied, a layout change, `row` among the changed rows
+    (which also hold inserts, removals and rows measured at an unchanged height) and still in the store, and seen
+    once in both samples at heights that differ."""
+    if after.get("batchApplied") is not True or after.get("heightChangeApplied") is not True:
+        return False
+    if row not in [raw_id(item) for item in after.get("changedRows") or []]:
+        return False
+    earlier, later = row_entry(before, row), row_entry(after, row)
+    orders = [item.get("order") for item in after.get("anchorOrders") or [] if raw_id(item.get("rowID")) == row]
+    in_store = is_count((orders or [later.get("order") if later else None])[0])
+    return (in_store and earlier is not None and later is not None and is_finite(earlier.get("height"))
+            and is_finite(later.get("height")) and abs(later["height"] - earlier["height"]) > ROW_HEIGHT_CHANGE)
+
+
 def anchor_step(before, after):
     """Movement of the content between two consecutive samples, read from the top anchor: the same row in
     both, else the previous anchor row's position in the later sample, else the new anchor row's position in
-    the earlier sample. A handoff at a batch that changed the previous anchor row (among the later sample's
-    changed rows) is read from the new anchor row first: the batch moved the previous one by its growth, and
-    the new one is the row the list kept in place (the probe's handoff at a batch; the Swift judge checks that
-    it is the row R6 named). None when no anchor row is seen in both (the handoff cannot be reconciled)."""
+    the earlier sample. A handoff at a batch that changed the previous anchor row's height (`grew_at_batch`) is
+    read from the new anchor row first: the batch moved the previous one by its growth, and the new one is the
+    row the list kept in place (the probe's handoff at a batch; the Swift judge checks that it is the row R6
+    named). None when no anchor row is seen in both (the handoff cannot be reconciled)."""
     top_before, top_after = before.get("topAnchor") or {}, after.get("topAnchor") or {}
     id_before, id_after = raw_id(top_before.get("rowID")), raw_id(top_after.get("rowID"))
     if id_before is not None and id_before == id_after and is_finite(top_before.get("minY")) \
@@ -193,8 +211,7 @@ def anchor_step(before, after):
     old_later = row_entry(after, id_before) if id_before is not None else None
     new_earlier = row_entry(before, id_after) if id_after is not None else None
     from_new = new_earlier is not None and is_finite(top_after.get("minY"))
-    changed = [raw_id(item) for item in after.get("changedRows") or []]
-    if from_new and id_before in changed:
+    if from_new and id_before is not None and grew_at_batch(before, after, id_before):
         return top_after["minY"] - new_earlier["minY"]
     if old_later is not None and is_finite(top_before.get("minY")):
         return old_later["minY"] - top_before["minY"]

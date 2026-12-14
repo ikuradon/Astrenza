@@ -31,16 +31,19 @@ import Foundation
       return AnchorPicker.topAnchor(rows: visible, viewport: viewport)?.frame.rowID
     }
 
-    /// The row a sample must pin when the batch it presents changed the height of the pinned row `pinned`
-    /// (among `changedRows`, still in the store): the top anchor of the layout before the batch, the visible
-    /// rows of `previous`. `nil` when the batch did not change the pinned row, removed it (handed over as
-    /// above), or R6 named the pinned row itself.
+    /// The row `sample` must pin when the batch it presents changed the height of the pinned row `pinned`: the
+    /// top anchor of the layout before the batch, the visible rows of `previous`. The evidence is the batch
+    /// itself: `sample` presents a batch (`batchApplied`) that changed layout (`heightChangeApplied`) and tags
+    /// `pinned` (`changedRows`, which also holds inserts, removals and rows measured at an unchanged height),
+    /// `pinned` is still in the store, and it is seen once in both samples at heights that differ. `nil` without
+    /// that evidence (a removed row is handed over as above), or when R6 named the pinned row itself.
     public static func batchSuccessor(
-      of pinned: TimelineRowID, changedRows: [TimelineRowID], inStore: Bool, previous: ProbeSample,
-      viewport: ProbeViewport
+      of pinned: TimelineRowID, previous: ProbeSample, sample: ProbeSample, viewport: ProbeViewport
     ) -> TimelineRowID? {
-      guard inStore, changedRows.contains(pinned), let next = successor(in: previous, viewport: viewport),
-        next != pinned
+      guard sample.batchApplied, sample.heightChangeApplied, sample.changedRows.contains(pinned),
+        sample.order(of: pinned) != nil, let before = previous.uniqueRow(pinned),
+        let after = sample.uniqueRow(pinned), abs(after.height - before.height) > MutationWindows.heightTolerance,
+        let next = successor(in: previous, viewport: viewport), next != pinned
       else { return nil }
       return next
     }
@@ -156,9 +159,8 @@ import Foundation
       let sample = context.phase.samples[index]
       chain.handoffs.append(index)
       let atBatch =
-        AnchorHandoff.batchSuccessor(
-          of: old.rowID, changedRows: sample.changedRows, inStore: sample.order(of: old.rowID) != nil,
-          previous: previous, viewport: viewport) == current.rowID
+        AnchorHandoff.batchSuccessor(of: old.rowID, previous: previous, sample: sample, viewport: viewport)
+        == current.rowID
       if atBatch {
         chain.batchHandoffs.append(index)
       } else if !AnchorHandoff.allowsHandoff(after: old, viewport: viewport)
