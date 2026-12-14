@@ -348,11 +348,15 @@ launch snapshot (the `discovery` blob and its entry of 0002).
    not the stored kind 3), the shown kinds `[1, 6]` are written in `HomeStoreReads` and in `HomeMaterializer`
    (`kind == 1 || kind == 6`), the fetched kinds `[1, 5, 6]` in `SyncConfig.kinds`. They become Home's definition,
    with the fetch companions of section 2, which the materializer and the sync machine both read.
-2. **The profile screen branches on the timeline type.** `HomeTimelineSource.isProfile` decides the
-   header, the gap row's action, the top-insert rule and the unread count in seven places. These become the
-   definition's `updates` field and properties of the screen. `AuthorPages` and the loaded depth kept per screen
-   (`ProfileTimelineModel.bound`, no coverage written) become a query with coverage, so a reopened profile asks only
-   for what is missing and shows stored posts only down to what coverage proves.
+2. **The profile screen differs by its `updates` and its screen.** `HomeTimelineSource` no longer checks which
+   timeline it is. It takes the definition's `updates` (`TimelineUpdates`: Home `.live`, a profile `.bounded`), which
+   decides the newer post's insert rule (a top insert, or a late insert under R11), the end row (it asks for the next
+   older page, an older page names it as the row it fills, the row cap caps it) and whether the gap rows on screen are
+   told to the backfill. The screen's properties decide the rest: whether it counts unread posts
+   (`TimelineScreen.countsUnread`) and the header above the rows. Only a bounded list has a header, since a live
+   list's newer posts would land between two shown rows. The profile's posts are a query with coverage
+   (`ProfileTimelineModel`, `ProfileCoverage`), so a reopened profile asks only for what is missing and shows stored
+   posts only down to what coverage proves.
 3. **The launch snapshot holds derivable data.** The launch snapshot stores the result of the last complete discovery
    (follows, own read relays, routes) in the `discovery` settings blob, and a background run cut short is neither used
    nor saved, because a list it did not reach would read as absent. Follows, own read relays and the routes from kind

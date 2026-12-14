@@ -1278,7 +1278,8 @@ row opens a thread.
 
 - **One list per tab.** A profile shows two lists, "Posts" (the author's notes that are not NIP-10 replies, and their
   reposts) and "With replies" (every note and repost), each a `HomeTimelineSource` over that author alone
-  (`HomeMaterializer(authors:includesReplies:)`) in the collection container, so every timeline rule holds unchanged
+  (`HomeMaterializer(authors:includesReplies:)`), bounded (`TimelineUpdates.bounded`, decision 0005) on a screen that
+  counts no unread posts, in the collection container, so every timeline rule holds unchanged
   (layout policy, R6, R11, the hold, removed anchor, gap load). The first row of each list is the header, the last
   the end row (the row that closes the window, `gap-end`). Switching tabs shows the other tab's list, built with the
   header at the offset from the ruler it has in the list left (a restore that holds nothing), so the header and the
