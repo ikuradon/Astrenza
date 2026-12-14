@@ -11,7 +11,8 @@ import TimelineSpikeKit
 /// its oldest post) and the gap row below it, the cut second's posts on the next open and in an empty list's fill,
 /// the end row's "No older posts found" only after a complete end, the lists lookup, a tap while the newest query
 /// runs, the gap rows of the first frame, query ends handled one after another, and an older query's posts as they
-/// arrive, with no gap row for the stretch it still loads.
+/// arrive, with no gap row for the stretch it still loads (after another load's end) and a gap row where its own cut
+/// end leaves a hole.
 @MainActor @Suite(.hangCap)
 struct ProfileTimelineModelQueryTests {
   let harness = ProfileModelHarness(label: "profile-query-alice")
@@ -169,6 +170,67 @@ struct ProfileTimelineModelQueryTests {
     await sync.finishQueries()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
     #expect(harness.rows(model) == ["600", "500", "400", "300", "200"])
+  }
+
+  /// A reopen covered from 400; the end row's tap asks below 400, its 300 and 200 show, and it ends cut, claiming 301 up.
+  /// Its own end does not filter: the hole from 201 to its cut second gets a gap row above 200, as any cut page leaves.
+  @Test func anOlderQueryCutShortLeavesAGapRowAtItsOwnEnd() async throws {
+    let store = RecordingStore((4...6).map { note(Int64($0) * 100) })
+    let (session, sync) = try await harness.session(store)
+    await sync.setCovered([400...10_000])
+    await sync.setHoldQueries(true)
+    await sync.setPostAnswers([Answer(), Answer(coverage: [301...10_000], end: Self.cut)])
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually {
+      let held = await sync.heldQueryCount
+      return model.replies != nil && held == 2
+    }
+    await sync.finishQueries(first: 2)
+    await eventually { model.endsHandled == 1 && !model.newestRunning }
+    model.shown?.loadGap(harness.end)
+    await eventually { await sync.heldQueryCount == 1 }
+    await harness.store([note(300), note(200)], in: store, sync, model: model)
+    #expect(harness.rows(model) == ["600", "500", "400", "300", "200"])
+    await sync.finishQueries()
+    await eventually { model.endsHandled == 2 && !model.olderRunning }
+    #expect(
+      harness.rows(model) == ["600", "500", "400", "300", "gap 201", "200"], "the cut older page left no gap row")
+  }
+
+  /// Covered 100 to 200 and from 400: 600, 500, the gap row from 201, 150. The gap row's tap and the end row's tap (the
+  /// older query asks below 150) run together; the older query's 50 and 40 show. The gap load ends first and fills
+  /// its hole: it adds no gap row at or below 150 for the stretch the older query still loads.
+  @Test func aGapLoadEndingWhileAnOlderQueryRunsAddsNoGapRowBelowItsUpperEnd() async throws {
+    let store = RecordingStore([note(150), note(500), note(600)])
+    let (session, sync) = try await harness.session(store)
+    await sync.setCovered([100...200, 400...10_000])
+    await sync.setHoldQueries(true)
+    await sync.setPostAnswers([Answer(), Answer(coverage: [100...10_000]), Answer(coverage: [0...10_000])])
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually {
+      let held = await sync.heldQueryCount
+      return model.replies != nil && held == 2
+    }
+    await sync.finishQueries(first: 2)
+    await eventually { model.endsHandled == 1 && !model.newestRunning }
+    #expect(harness.rows(model) == ["600", "500", "gap 201", "150"])
+    model.shown?.loadGap(HomeGap.rowID(lowerBound: 201))
+    await eventually { await sync.heldQueryCount == 1 }
+    model.shown?.loadGap(harness.end)
+    await eventually { await sync.heldQueryCount == 2 }
+    #expect(model.olderRunning)
+    await harness.store([note(50), note(40)], in: store, sync, model: model)
+    await sync.finishQueries(first: 1)
+    await eventually { model.endsHandled == 2 }
+    #expect(model.olderRunning)
+    #expect(harness.rows(model) == ["600", "500", "150", "50", "40"], "a gap row for the stretch still loading")
+    await sync.finishQueries()
+    await eventually { model.endsHandled == 3 && !model.olderRunning }
+    #expect(harness.rows(model) == ["600", "500", "150", "50", "40"])
   }
 
   // MARK: The queries

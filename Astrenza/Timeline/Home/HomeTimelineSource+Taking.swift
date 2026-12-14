@@ -47,7 +47,7 @@ extension HomeTimelineSource {
 
   /// The posts of one update: top posts, late inserts (a gap load's are its fill) and appends.
   private func takeInserts(_ update: HomeUpdate, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
-    if isProfile, mutant != .profileTopInserts {
+    if updates == .bounded, mutant != .profileTopInserts {
       // Below the header: a boundary between two shown rows.
       for id in update.top { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
     } else {

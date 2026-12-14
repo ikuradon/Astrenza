@@ -31,10 +31,10 @@ extension HomeTimelineSource {
     finishingGapLoads = shown.finishingGapLoads
   }
 
-  /// The user tapped gap row `id`: its range loads unless a load of it runs. A profile list's end row loads the next
+  /// The user tapped gap row `id`: its range loads unless a load of it runs. A bounded list's end row loads the next
   /// older page.
   func loadGap(_ id: TimelineRowID) {
-    if isProfile, id == Self.gapRowID { return loadOlder() }
+    if updates == .bounded, id == Self.gapRowID { return loadOlder() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
       let gap = visibleGaps()[lower], let gapLoadRequested
     else { return }
@@ -130,7 +130,7 @@ extension HomeTimelineSource {
     }
     for lower in gaps.keys.sorted()
     where !shown.contains(lower) && !waiting.contains(lower) && !carried.contains(lower) {
-      let broken = isProfile ? mutant : nil
+      let broken = updates == .bounded ? mutant : nil
       if rows.isEmpty || (broken == .profileGapTopInsert && !holds) || (broken == .profileGapIgnoresHold && holds) {
         work.gapInserts.append(lower)
       } else if broken != .profileGapTopInsert {
@@ -204,11 +204,11 @@ extension HomeTimelineSource {
   /// Tells `gapsOnScreenChanged` the ranges of the gap rows on screen when they changed (decision 0002, "Backfill after
   /// an absence"): inside the list's bounds, as R11 judges a late change's position, read after the tick's batch, during
   /// a momentum too. A row that comes on screen while the backfill loads it shows what the load brings like a late
-  /// insert, so a report one tick late moves nothing.
+  /// insert, so a report one tick late moves nothing. Only a live list tells it: the backfill is its live stream's.
   func tellGapsOnScreen() {
     guard let gapsOnScreenChanged else { return }
     var ranges: [ClosedRange<Int64>] = []
-    if let hold = growthHold, !isProfile, mutant != .gapsNeverOnScreen {
+    if let hold = growthHold, updates == .live, mutant != .gapsNeverOnScreen {
       for range in reportedGaps {
         let id = HomeGap.rowID(lowerBound: range.lowerBound)
         guard indexByID[id] != nil, hold.isOnScreen(.row(id)) else { continue }
@@ -232,7 +232,7 @@ extension HomeTimelineSource {
 
   /// The `profileGapReplacesPosts` mutant: the shown posts of a new gap row's range leave as it applies.
   func removePostsOfGap(_ gap: HomeGap, _ builder: inout HomeBatchBuilder) {
-    guard isProfile, mutant == .profileGapReplacesPosts else { return }
+    guard updates == .bounded, mutant == .profileGapReplacesPosts else { return }
     for row in rows {
       guard let post = self.post(row.id), gap.range.contains(post.createdAt) else { continue }
       removeRow(row.id, &builder)
