@@ -70,6 +70,8 @@ final class ContainerSimulation {
   private(set) var judgedRow: TimelineRowID?
   /// Checked frames in which the anchor check measured no row (the pinned row left the screen or the list).
   private(set) var unjudgedFrames = 0
+  /// Why a test expects frames whose batches the anchor check cannot judge, by cause; any other such frame fails.
+  var expectedUnjudged: [UnjudgedCause: String] = [:]
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
   /// removal but a gap row's by default; the home source says which of its inserts were late.
   var isLateInsert: (TimelineRowID) -> Bool = { $0.rawValue.hasPrefix("l") }
@@ -270,7 +272,7 @@ final class ContainerSimulation {
     judgedRow = nil
     guard checking else { return }
     guard var current = pin else {
-      unjudgedFrames += 1
+      noteUnjudged(.noPin, "no row was pinned")
       repin()
       return
     }
@@ -291,13 +293,15 @@ final class ContainerSimulation {
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {
-      if isStaticPhase && !kept {
-        record(.anchorLost, "\(current.id.rawValue) is not on screen")
+      let inList = controller.indexByID[current.id].map { $0 < controller.layout.count } ?? false
+      if (isStaticPhase && !kept) || (kept && !inList) {
+        // A row a batch's rule keeps has no other place to be judged than the list.
+        record(.anchorLost, "\(current.id.rawValue) is not \(kept ? "in the list" : "on screen")")
         judgedRow = current.id
       } else if checkPinLeftByScroll(current, kept: kept) {
         judgedRow = current.id
       } else {
-        unjudgedFrames += 1
+        noteUnjudged(inList ? .leftByScroll : .pinRemoved, "\(current.id.rawValue)")
       }
       repin()
       return
@@ -378,4 +382,13 @@ extension ContainerSimulation {
   }
 
   nonisolated static func format(_ value: Double) -> String { String(format: "%.3f", value) }
+
+  /// A checked frame in which the anchor check measured no row: counted, and recorded as a violation when a batch
+  /// applied in it, unless the test states why it expects that cause (`expectedUnjudged`): a batch's change in a frame
+  /// the check does not judge would pass unseen.
+  private func noteUnjudged(_ cause: UnjudgedCause, _ detail: String) {
+    unjudgedFrames += 1
+    guard !frameBatches.isEmpty, expectedUnjudged[cause] == nil else { return }
+    record(.unjudgedBatchFrame, "\(cause.rawValue): \(detail); \(state())")
+  }
 }

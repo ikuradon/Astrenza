@@ -372,8 +372,7 @@ extension ProfileWorkloadSimulation {
         || isGapLoadChange(batch, id)
     }
     source.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
-    sim.allowsAppendsWhileDecelerating = true
-    sim.checksUndeclaredHeightChanges = true
+    sim.checkAsAWorkload()
     source.addApplyObserver { [weak self] batch in self?.count(batch) }
     // The end row's tap reaches the profile's model in the app; here the page ends after a seeded number of frames.
     source.profile?.actions = { [weak self] action in

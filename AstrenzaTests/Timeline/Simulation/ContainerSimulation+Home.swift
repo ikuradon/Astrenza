@@ -21,6 +21,16 @@ extension ContainerSimulation {
   /// The rows and their laid-out heights at the start of a frame.
   typealias RowsBefore = (ids: [TimelineRowID], heights: [CGFloat])
 
+  /// The checks the home and profile workloads add: an older page may land during a momentum, every height change is
+  /// declared, and a frame of their scripted jumps whose batch neither grows nor removes the pinned row may go unjudged.
+  func checkAsAWorkload() {
+    allowsAppendsWhileDecelerating = true
+    checksUndeclaredHeightChanges = true
+    expectedUnjudged[.leftByScroll] =
+      "a scripted jump scrolls farther than the pinned row in one frame, and the check hands a moving phase's pin over "
+      + "at a batch only when the batch grows, fills or removes that row"
+  }
+
   /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see, a loaded gap row, or a
   /// removal that waited on screen until this frame's motion took the row off it), the row that takes over and where it
   /// must be, relative to the removed row's top `top` (window coordinates, before the frame's motion `motion`). A row
@@ -71,6 +81,16 @@ extension ContainerSimulation {
     }
     let distance = rowsBefore.heights[above..<index].reduce(0) { $0 + Double($1) }
     return (rowsBefore.ids[above], distance)
+  }
+
+  /// Why the anchor check measured no row in a frame.
+  enum UnjudgedCause: String, Sendable {
+    /// No row was pinned when the frame began (nothing on screen to pin).
+    case noPin
+    /// A batch removed the pinned row of a moving phase and no row took its place.
+    case pinRemoved
+    /// The commanded scroll took the pinned row of a moving phase off screen, and no batch rule handed it over.
+    case leftByScroll
   }
 
   /// The row that takes an anchored row's place in a batch, its window top, and whether the container keeps it there.

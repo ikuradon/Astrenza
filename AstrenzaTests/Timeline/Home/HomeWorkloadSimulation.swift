@@ -369,8 +369,7 @@ extension HomeWorkloadSimulation {
     sim.isLateRemoval = { _ in true }
     sim.judgesLateInsertsByPosition = true
     sim.isAskedChange = { [weak self] batch, id in self?.isGapLoadChange(batch, id) ?? false }
-    sim.allowsAppendsWhileDecelerating = true
-    sim.checksUndeclaredHeightChanges = true
+    sim.checkAsAWorkload()
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
     home.gapsOnScreenChanged = { [weak self] ranges in self?.world.gapsOnScreen(ranges) }

@@ -3,8 +3,10 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
   enum Kind: String, Sendable {
     /// The anchored row moved more than 1 pt from its expected position.
     case anchorMoved
-    /// A static phase lost its anchored row.
+    /// A static phase lost its anchored row, or the row a batch's rule keeps is gone from the list.
     case anchorLost
+    /// A batch applied in a frame in which the anchor check measured no row, for a cause the test did not expect.
+    case unjudgedBatchFrame
     /// A cell on screen is not at its row's layout frame (stale attributes in UIKit).
     case cellOffLayout
     /// A measured row's laid-out height changed while the list decelerated.

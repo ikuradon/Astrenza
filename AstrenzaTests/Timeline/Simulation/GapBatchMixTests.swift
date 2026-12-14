@@ -129,6 +129,51 @@ struct GapBatchMixTests {
         "\(sim.violations.map(\.description))")
     }
   }
+  /// A gap fill with a top insert, the gap row R6's pick 10 pt below the ruler, at rest or in a drag frame: the
+  /// container keeps the post above the gap, 10 pt into the screen, and the check measures it. When the list loses that
+  /// post after the batch (a test observer gives its row another identity in the container's row order and index,
+  /// with no removal reported), the check reports the row kept lost, as for any anchored row gone from the list, and
+  /// does not pass the frame unjudged.
+  @Test(arguments: [(false, false), (false, true), (true, false), (true, true)])
+  func aKeptRowTheListLosesIsReportedLost(moving: Bool, lost: Bool) throws {
+    let fixture = GapBatchFixture(mutant: nil)
+    let sim = fixture.sim
+    defer { sim.tearDown() }
+    let source = fixture.source
+    let gap = fixture.gap
+    let above = try #require(fixture.row(-1))
+    fixture.place(gap, at: 10)
+    if lost {
+      _ = source.addApplyObserver { [weak controller = sim.controller] batch in
+        guard batch.filledGaps.contains(gap), let controller, let index = controller.indexByID[above] else { return }
+        let renamed = TimelineRowID("renamed-\(above.rawValue)")
+        controller.ids[index] = renamed
+        controller.indexByID[above] = nil
+        controller.indexByID[renamed] = index
+      }
+    }
+    sim.momentum.isTracking = moving
+    sim.begin("gap fill, the row kept \(lost ? "lost" : "kept")", moving: moving)
+    #expect(sim.pinnedRow == gap, "\(sim.state())")
+    sim.step(scroll: moving ? 1 : 0, userAction: true) {
+      source.receive([GapBatchFixture.topPost] + GapBatchFixture.fill)
+      source.showWaitingChanges()
+    }
+    let top = HomeTimelineSource.rowID(GapBatchFixture.topPost.id)
+    #expect(
+      sim.frameBatches.contains { $0.filledGaps.contains(gap) && $0.insertedIDs.contains(top) }, "\(sim.state())")
+    if lost {
+      #expect(sim.controller.indexByID[above] == nil, "the observer did not take the row from the list")
+      #expect(
+        sim.violations.contains {
+          $0.frame == sim.frame && $0.kind == .anchorLost && $0.detail.hasPrefix(above.rawValue)
+        }, "\(sim.violations.map(\.description))")
+    } else {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.judgedRow == above, "\(sim.state())")
+    }
+  }
+
   /// The mutants the mixes run, each where its rule can move the row kept (`exposes`).
   static let mutants: [CollectionTimelineMutant] = [.uncompensated, .partial, .survivorStays, .wrongPick, .gapRowHeld]
 
