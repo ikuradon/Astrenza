@@ -12,8 +12,9 @@ public struct HomeRowLayout: Hashable, Sendable {
 
 /// The form of a link card, and what in it sizes the card.
 public enum HomeLinkCardLayout: Hashable, Sendable {
-  /// The host and the URL, one line each: before the page is read, when it cannot be read or names nothing, and in
-  /// mobile data mode before a tap. One height for a given Dynamic Type size and width.
+  /// The host and the URL, one line each: before the page is read, when it cannot be read or names nothing (or only a
+  /// picture the loader refuses), and in mobile data mode before a tap. One height for a given Dynamic Type size and
+  /// width.
   case plain
   /// The host, the title (two lines at most) and the description (two lines at most), without a picture.
   case compact(title: String?, description: String?)
@@ -47,6 +48,8 @@ extension HomePost {
     if case .repost = body { return nil }
     guard resolved.linkRead, let preview = resolved.linkPreview else { return .plain }
     guard let image = preview.image, loadable(image) else {
+      // A page that names only a picture the loader refuses has nothing for the card to show but its URL.
+      guard preview.title != nil || preview.description != nil else { return .plain }
       return .compact(title: preview.title, description: preview.description)
     }
     let size = preview.imageSize ?? resolved.linkPictureSize

@@ -58,6 +58,28 @@ struct HomeRowLayoutTests {
     #expect(layout(home, large.id, loadable: { _ in false }) == .compact(title: "T", description: nil))
   }
 
+  /// A page that names only a picture the loader refuses leaves the card with its URL, not an empty compact card.
+  @Test func aPageWithOnlyARefusedPictureKeepsThePlainCard() {
+    let post = note(100, "see \(page)")
+    var home = materializer([post])
+    _ = home.apply([.preview(page, LinkPreview(title: nil, image: picture))])
+    #expect(layout(home, post.id, loadable: { _ in false }) == .plain)
+    #expect(layout(home, post.id) == .large(aspect: HomeLinkCardLayout.defaultAspect, title: nil, description: nil))
+  }
+
+  /// Two pages show the same picture and only one states its size: the learned size sizes the other card, and the
+  /// stated one keeps its own aspect, also when its page is read after the size was learned.
+  @Test func aStatedSizeWinsOverOneLearnedForTheSamePicture() {
+    let other = "https://example.com/other"
+    let stated = note(100, "see \(page)")
+    let learned = note(101, "see \(other)")
+    var home = materializer([stated, learned])
+    _ = home.apply([.preview(other, LinkPreview(title: nil, image: picture)), .pictureSize(picture, size(300, 200))])
+    _ = home.apply([.preview(page, LinkPreview(title: nil, image: picture, imageSize: size(1200, 600)))])
+    #expect(layout(home, stated.id) == .large(aspect: 200, title: nil, description: nil))
+    #expect(layout(home, learned.id) == .large(aspect: 150, title: nil, description: nil))
+  }
+
   /// A page that states its picture's size gives the card its aspect at once; a learned size changes nothing then.
   @Test func aStatedSizeIsTheAspectAndALoadedOneDoesNotReplaceIt() {
     let post = note(100, "see \(page)")
