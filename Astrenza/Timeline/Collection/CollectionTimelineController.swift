@@ -43,8 +43,8 @@ final class CollectionTimelineController: UIViewController {
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
   /// The momentum hold's latch (`CollectionTimelineController+Hold`).
   var momentum: MomentumLatch
-  /// The growth-during-momentum measurement (`TimelineGrowthDuringMomentum`): no row's growth is held.
-  var growsDuringMomentum = TimelineGrowthDuringMomentum.fromLaunchArguments()
+  /// The growth-during-momentum measurement (`-TimelineGrowthDuringMomentum`): no row's growth is held.
+  var growsDuringMomentum = CollectionTimelineGrowthMeasurement.fromLaunchArguments()
   /// Test seam: the scroll state `scrollMotion` reads instead of the collection view's. `nil` in the app.
   var momentumSource: (any TimelineMomentumSource)?
   /// A Dynamic Type size or width that arrived during a momentum: the rebuild that re-measures every row waits
