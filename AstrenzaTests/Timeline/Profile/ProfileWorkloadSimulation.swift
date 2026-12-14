@@ -88,6 +88,8 @@ final class ProfileWorkloadSimulation {
     var gapTaps = 0
     var gapPosts = 0
     var gapFailures = 0
+    /// Post rows whose height change a batch declared (a link card that grew).
+    var growths = 0
 
     var description: String {
       "frames \(frames) late \(late) removed \(removed) resolved \(resolved) header resolves \(headerResolves) "
@@ -95,7 +97,7 @@ final class ProfileWorkloadSimulation {
         + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
         + "pill taps \(pillTaps) (skipped \(pillSkips)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
         + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) holes \(holes) (during a momentum "
-        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures))"
+        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures)) growths \(growths)"
     }
   }
 
@@ -393,5 +395,6 @@ extension ProfileWorkloadSimulation {
     tally.resolved += batch.updatedIDs.count
     if batch.updatedIDs.contains(ProfileListState.headerRowID) { tally.headerResolves += 1 }
     tally.gapRows += batch.insertedIDs.filter { HomeGap.lowerBound(of: $0) != nil }.count
+    tally.growths += batch.heightChanges.keys.filter { source.post($0) != nil }.count
   }
 }
