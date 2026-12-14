@@ -66,6 +66,10 @@ final class ContainerSimulation {
   /// The row the phase keeps in place now (the R6 pick when the phase began, or the row that took its place).
   var pinnedRow: TimelineRowID? { pin?.id }
   private var checking = false
+  /// The row whose position the anchor check measured in the last frame, if it measured one.
+  private(set) var judgedRow: TimelineRowID?
+  /// Checked frames in which the anchor check measured no row (the pinned row left the screen or the list).
+  private(set) var unjudgedFrames = 0
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
   /// removal but a gap row's by default; the home source says which of its inserts were late.
   var isLateInsert: (TimelineRowID) -> Bool = { $0.rawValue.hasPrefix("l") }
@@ -257,57 +261,48 @@ final class ContainerSimulation {
     pin = Pin(id: top.frame.rowID, minY: top.frame.minY, expected: 0)
   }
 
-  /// Every cell on screen is drawn at its row's layout frame (UIKit holds no stale attributes).
-  private func checkCellsAtLayoutFrames() {
-    let collectionView = collectionView
-    let layout = controller.layout
-    let stale = collectionView.indexPathsForVisibleItems.sorted().compactMap { indexPath -> String? in
-      guard indexPath.item < layout.count, let cell = collectionView.cellForItem(at: indexPath) else { return nil }
-      let expected = layout.frame(of: indexPath.item)
-      guard
-        abs(expected.minY - cell.frame.minY) > Self.geometryNoise
-          || abs(expected.height - cell.frame.height) > Self.geometryNoise
-      else { return nil }
-      return "\(controller.ids[indexPath.item].rawValue) drawn at \(Self.format(Double(cell.frame.minY)))"
-        + "+\(Self.format(Double(cell.frame.height))), layout \(Self.format(Double(expected.minY)))"
-        + "+\(Self.format(Double(expected.height)))"
-    }
-    guard !stale.isEmpty else { return }
-    record(.cellOffLayout, stale.joined(separator: "; "))
-  }
-
   /// Floating point noise of content coordinates far down the list.
   static let geometryNoise: CGFloat = 1e-6
 
   private func checkAnchor(
     expectedMotion: Double, userMotion: Double, rowsBefore: RowsBefore, geometry: LayoutSnapshot
   ) {
+    judgedRow = nil
     guard checking else { return }
     guard var current = pin else {
+      unjudgedFrames += 1
       repin()
       return
     }
+    // A row the container keeps by a batch's rule in this frame, which may be off screen (above an anchored gap row).
+    var kept = false
     if let handedOver = rowTakingOver(
       current.id, top: current.minY + current.expected, motion: userMotion, rowsBefore: rowsBefore)
     {
       current = Pin(id: handedOver.id, minY: handedOver.minY, expected: 0)
+      kept = handedOver.isKept
     } else if !isStaticPhase, let next = rowKeptAtGrowth(of: current.id, geometry: geometry) {
       // The frame's expected motion adds the user's scroll again, which the layout the batch met already holds.
       let top = next.minY - userMotion
       // The batch can also fill that row's gap or remove it: the container applies those rules to the row it kept.
-      let kept = rowTakingOver(next.id, top: top, motion: userMotion, rowsBefore: rowsBefore) ?? (next.id, top)
-      current = Pin(id: kept.id, minY: kept.minY, expected: 0)
+      let taken = rowTakingOver(next.id, top: top, motion: userMotion, rowsBefore: rowsBefore)
+      current = Pin(id: taken?.id ?? next.id, minY: taken?.minY ?? top, expected: 0)
+      kept = taken?.isKept ?? true
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {
-      if isStaticPhase {
+      if isStaticPhase && !kept {
         record(.anchorLost, "\(current.id.rawValue) is not on screen")
+        judgedRow = current.id
+      } else if checkPinLeftByScroll(current, kept: kept) {
+        judgedRow = current.id
       } else {
-        checkPinLeftByScroll(current)
+        unjudgedFrames += 1
       }
       repin()
       return
     }
+    judgedRow = current.id
     let deviation = row.minY - current.minY - current.expected
     maxDeviation[phase] = max(maxDeviation[phase] ?? 0, abs(deviation))
     if abs(deviation) > Double(Self.threshold) {
@@ -321,21 +316,27 @@ final class ContainerSimulation {
   /// A moving phase hands the pin over when its row leaves the screen, but only when the commanded motion
   /// takes it there: a pinned row whose expected position still overlaps the viewport (by more than the
   /// visibility tolerance) and that is gone was moved off screen by something else (a jump). A row the list
-  /// no longer has (removed) is handed over without a check.
-  private func checkPinLeftByScroll(_ pin: Pin) {
-    guard let index = controller.indexByID[pin.id], index < controller.layout.count else { return }
+  /// no longer has (removed) is handed over without a check. A row a batch's rule `kept` in this frame is measured
+  /// wherever it is expected: the probe cannot see it there, but the reader's post moves with it. Returns whether it
+  /// measured the row.
+  private func checkPinLeftByScroll(_ pin: Pin, kept: Bool = false) -> Bool {
+    guard let index = controller.indexByID[pin.id], index < controller.layout.count else { return false }
     let expectedMinY = pin.minY + pin.expected
     let height = Double(controller.layout.heights[index])
     let viewport = viewport
     let overlap = min(expectedMinY + height, Double(viewport.maxY)) - max(expectedMinY, Double(viewport.minY))
-    guard overlap > ProbeViewport.visibilityTolerance else { return }
+    let expectedOnScreen = overlap > ProbeViewport.visibilityTolerance
+    guard kept || expectedOnScreen else { return false }
     let laidOut = collectionView.convert(CGPoint(x: 0, y: controller.layout.top(of: index)), to: window).y
     let deviation = Double(laidOut) - expectedMinY
     maxDeviation[phase] = max(maxDeviation[phase] ?? 0, abs(deviation))
+    guard expectedOnScreen || abs(deviation) > Double(Self.threshold) else { return true }
+    let gone = expectedOnScreen ? "left the viewport" : "kept off screen"
     record(
       .anchorMoved,
-      "\(pin.id.rawValue) left the viewport, expected at \(Self.format(expectedMinY - Double(viewport.minY))) pt "
+      "\(pin.id.rawValue) \(gone), expected at \(Self.format(expectedMinY - Double(viewport.minY))) pt "
         + "from the ruler, laid out off by \(Self.format(deviation)) pt; \(state())")
+    return true
   }
 
   /// No batch of a decelerating frame inserted or removed rows.
@@ -374,17 +375,6 @@ extension ContainerSimulation {
     return "offset \(Self.format(Double(collectionView.contentOffset.y))) reference \(reference ?? "none") "
       + "top \(top ?? "none") momentum \(momentum.isDecelerating)/\(momentum.isTracking) "
       + "batches \(batches.joined(separator: " "))"
-  }
-
-  /// No measured row changed height in this decelerating frame.
-  func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {
-    let after = measuredHeights()
-    let changed = before.compactMap { id, height -> String? in
-      guard let now = after[id], now != height else { return nil }
-      return "\(id.rawValue) \(Self.format(Double(height)))->\(Self.format(Double(now)))"
-    }
-    guard !changed.isEmpty else { return }
-    record(.heightChangedWhileDecelerating, changed.sorted().joined(separator: ", "))
   }
 
   nonisolated static func format(_ value: Double) -> String { String(format: "%.3f", value) }

@@ -56,31 +56,44 @@ extension ContainerSimulation {
     let inPlace: Bool
   }
 
-  /// When a batch of this frame loads gap row `id` and that row is the anchor, the row right above it before the frame
-  /// and its height: it keeps its place (decision 0002, "Gap load").
-  func rowAboveFilledGap(_ id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, height: Double)? {
-    guard frameBatches.contains(where: { $0.filledGap == id }), rowsBefore.heights.count == rowsBefore.ids.count,
-      let index = rowsBefore.ids.firstIndex(of: id), index > 0
+  /// When a batch of this frame fills gap row `id` and that row is the anchor, the row the container keeps in its place
+  /// and how far above the gap row's top that row's top was before the frame: the nearest row above the gap that the
+  /// frame's batches neither remove nor fill (decision 0002, "Gap load"). `nil` when no row above it stays: the
+  /// container then keeps the gap row by the removal rule, as any other anchor.
+  func rowAboveFilledGap(_ id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, distance: Double)? {
+    let filled = Set(frameBatches.flatMap(\.filledGaps))
+    guard filled.contains(id), rowsBefore.heights.count == rowsBefore.ids.count,
+      let index = rowsBefore.ids.firstIndex(of: id)
     else { return nil }
-    return (rowsBefore.ids[index - 1], Double(rowsBefore.heights[index - 1]))
+    let skipped = filled.union(frameBatches.flatMap(\.removedIDs))
+    guard let above = rowsBefore.ids.indices[..<index].last(where: { !skipped.contains(rowsBefore.ids[$0]) }) else {
+      return nil
+    }
+    let distance = rowsBefore.heights[above..<index].reduce(0) { $0 + Double($1) }
+    return (rowsBefore.ids[above], distance)
+  }
+
+  /// The row that takes an anchored row's place in a batch, its window top, and whether the container keeps it there.
+  struct TakeOver {
+    let id: TimelineRowID
+    let minY: Double
+    let isKept: Bool
   }
 
   /// When a batch of this frame filled the anchored gap row `id` or removed the anchored row `id`, the row that takes its
-  /// place and its window top, from `id`'s top `top` before the frame's motion `motion`; `nil` when the batch did
-  /// neither.
-  func rowTakingOver(
-    _ id: TimelineRowID, top: Double, motion: Double, rowsBefore: RowsBefore
-  ) -> (id: TimelineRowID, minY: Double)? {
+  /// place and its window top, from `id`'s top `top` before the frame's motion `motion`, and whether the container keeps
+  /// that row there (not when the motion took the removed row off screen first); `nil` when the batch did neither.
+  func rowTakingOver(_ id: TimelineRowID, top: Double, motion: Double, rowsBefore: RowsBefore) -> TakeOver? {
     if let above = rowAboveFilledGap(id, rowsBefore: rowsBefore) {
       // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
       gapAnchorHolds += 1
-      return (above.id, top - above.height)
+      return TakeOver(id: above.id, minY: top - above.distance, isKept: true)
     }
     guard let survivor = survivor(removed: id, top: top, motion: motion, rowsBefore: rowsBefore) else { return nil }
     // The container puts the survivor (below, else above) where the removed row was, unless the motion took that row
     // off screen first.
     if survivor.inPlace { anchorRemovals += 1 }
-    return (survivor.id, top + survivor.below)
+    return TakeOver(id: survivor.id, minY: top + survivor.below, isKept: survivor.inPlace)
   }
 
   /// When a batch of this frame changed the height of the pinned row `id` (declared, measured or by a delta, and laid
@@ -102,6 +115,17 @@ extension ContainerSimulation {
       top.frame.rowID != id
     else { return nil }
     return (top.frame.rowID, Double(viewport.minY) + top.offset)
+  }
+
+  /// No measured row changed height in this decelerating frame.
+  func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {
+    let after = measuredHeights()
+    let changed = before.compactMap { id, height -> String? in
+      guard let now = after[id], now != height else { return nil }
+      return "\(id.rawValue) \(Self.format(Double(height)))->\(Self.format(Double(now)))"
+    }
+    guard !changed.isEmpty else { return }
+    record(.heightChangedWhileDecelerating, changed.sorted().joined(separator: ", "))
   }
 
   /// No measured row changed height in this frame unless one of its batches announced it for that row.

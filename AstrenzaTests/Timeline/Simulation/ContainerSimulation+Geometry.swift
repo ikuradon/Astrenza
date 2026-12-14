@@ -46,4 +46,23 @@ extension ContainerSimulation {
     }
     return heights
   }
+
+  /// Every cell on screen is drawn at its row's layout frame (UIKit holds no stale attributes).
+  func checkCellsAtLayoutFrames() {
+    let collectionView = collectionView
+    let layout = controller.layout
+    let stale = collectionView.indexPathsForVisibleItems.sorted().compactMap { indexPath -> String? in
+      guard indexPath.item < layout.count, let cell = collectionView.cellForItem(at: indexPath) else { return nil }
+      let expected = layout.frame(of: indexPath.item)
+      guard
+        abs(expected.minY - cell.frame.minY) > Self.geometryNoise
+          || abs(expected.height - cell.frame.height) > Self.geometryNoise
+      else { return nil }
+      return "\(controller.ids[indexPath.item].rawValue) drawn at \(Self.format(Double(cell.frame.minY)))"
+        + "+\(Self.format(Double(cell.frame.height))), layout \(Self.format(Double(expected.minY)))"
+        + "+\(Self.format(Double(expected.height)))"
+    }
+    guard !stale.isEmpty else { return }
+    record(.cellOffLayout, stale.joined(separator: "; "))
+  }
 }
