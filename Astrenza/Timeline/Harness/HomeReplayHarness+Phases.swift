@@ -329,6 +329,8 @@
       var phase = await finishPhase(step, seed: seed, startTime: startTime, workload: phaseWorkload)
       probe.onPhaseClosed = nil
       phase.hold = recorder.evidence
+      workload.growthsHeld +=
+        recorder.evidence?.items.filter { $0.kind == GrowthHoldItemKind.layout.rawValue }.count ?? 0
       return phase
     }
 

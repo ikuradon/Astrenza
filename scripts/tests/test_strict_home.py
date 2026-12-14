@@ -107,7 +107,8 @@ def home_seed(seed):
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
-            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "problems": [],
+            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 1,
+            "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
             "restorePending": False, "coldLaunch": False, "seconds": 20, "requestedMutations": requested,
@@ -296,6 +297,16 @@ class StrictHomeTests(unittest.TestCase):
             home["appended"] += home["topInserted"]
             home["topInserted"] = 0
         self.fails_with(none, "seed 1 applied no topInserted")
+
+    def test_no_growth_fails(self):
+        def none(reports):
+            self.seed(reports)["home"]["growths"] = 0
+        self.fails_with(none, "seed 1 applied no growths")
+
+    def test_growths_the_log_does_not_declare_fail(self):
+        def more(reports):
+            self.seed(reports)["home"]["growths"] = 3
+        self.fails_with(more, "counts 3 growths, its workload log declares 2")
 
     def test_counts_disagreeing_with_the_log_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 10")

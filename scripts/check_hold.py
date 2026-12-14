@@ -9,7 +9,8 @@ counters:
 - every fling phase carries `hold` with the counters (`held`, `released`, `releasedWhileDecelerating`,
   `pendingAtEnd`), the per-release lists (`releaseSamples`, `releaseReasons`), every held item (`items`:
   number, row, kind, points, count, request; a top insert (`insert`) has no row, a gap load (`gapLoad`) the gap
-  row, and both the rows they insert instead of points), every release (`releases`: reason, the list's scroll state when it
+  row, and both the rows they insert instead of points; an expand and a layout change (`layout`, a resolve that
+  changes its row's layout) are measured when they apply and announce no points), every release (`releases`: reason, the list's scroll state when it
   released, the items, their rows and requests, the presenting sample and UI update, and the applying batch),
   the items still held when the probe closed the phase (`pending`), the hold exercise (`exercise`), the
   insert exercise (`insertExercise`), the batches that inserted or removed rows while the list decelerated
@@ -27,7 +28,7 @@ counters:
   and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged
   in this step at the release's sample and update, with the batch's rows (height changes, inserted and removed
   rows) and requests, for every released row the logged height change is the sum of the points announced for
-  it (an expand: none), it inserts at least the rows of its held top inserts and gap loads, and it removes each
+  it (an expand or a layout change: none), it inserts at least the rows of its held top inserts and gap loads, and it removes each
   released gap row;
 - no batch of the step's workload log inserts or removes rows unless it is a release's batch: a top insert or
   gap load applied while the list decelerated (not held) fails; only batches logged from the judged attempt's
@@ -63,7 +64,9 @@ HOLD_FIELDS = COUNT_FIELDS + ("releaseSamples", "releaseReasons", "items", "rele
                               "insertExercise", "structureWhileDecelerating", "waits")
 WAITS = ("listStopped", "drained", "releaseSettled")
 RELEASE_REASONS = {"stopped", "touch"}
-ITEM_KINDS = {"resolve", "growth", "expand", "insert", "gapLoad"}
+ITEM_KINDS = {"resolve", "growth", "expand", "layout", "insert", "gapLoad"}
+# Held items whose height is not known up front: the batch that applies them measures their rows.
+MEASURED_KINDS = {"expand", "layout"}
 # Held items that insert or remove rows instead of resizing one (decision 0002 "Hold").
 STRUCTURE_KINDS = {"insert", "gapLoad"}
 # Points the top anchor may travel in total after a `stopped` release (the anchor threshold of the gate).
@@ -217,9 +220,9 @@ def check_items(hold, step, problems):
             why = f"is a {kind} without a row count ({count}) or with points ({points})"
         elif kind not in STRUCTURE_KINDS and count is not None:
             why = f"is a {kind} with a row count ({count})"
-        elif kind == "expand" and points is not None:
-            why = "is an expand that announces points"
-        elif kind not in STRUCTURE_KINDS and kind != "expand" and (not is_finite(points) or points == 0):
+        elif kind in MEASURED_KINDS and points is not None:
+            why = f"is a measured {kind} that announces points"
+        elif kind not in STRUCTURE_KINDS and kind not in MEASURED_KINDS and (not is_finite(points) or points == 0):
             why = f"has no finite growth ({points})"
         elif request is not None and not is_count(request):
             why = f"has an invalid request {request}"
@@ -321,7 +324,7 @@ def check_presentation(release, position, items, samples, step, problems):
 
 
 def announced_growth(release, items):
-    """Points announced per released row: the sum over its items (None when one of them is an expand)."""
+    """Points announced per released row: the sum over its items (None when one of them is measured)."""
     announced = {}
     for number in item_numbers(release):
         if number not in items or items[number].get("kind") in STRUCTURE_KINDS:

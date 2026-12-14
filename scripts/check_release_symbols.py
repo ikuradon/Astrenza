@@ -73,7 +73,8 @@ NAMES = [name.encode() for name in MODULES]
 HARNESS_TYPES = [
     "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
     "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayClock", "HomeReplayConfiguration", "HomeReplayFeed",
-    "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayHarness", "HomeReplayScreen", "HomeReplaySeedWorkload",
+    "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayHarness", "HomeReplayPreviews", "HomeReplayScreen",
+    "HomeReplaySeedWorkload",
     "HomeReplayStep", "HomeReplayStore", "InteractionTimes", "NaiveTimelineList", "ObserverOrderReport",
     "PanGestureRecorder", "PendingChanges", "PhaseWorkload", "PostChangeStalls", "ProbeDisplayLinkTarget",
     "ProbeGeometry", "ProbePhaseDiagnostics", "ProbePhaseSpec", "ProbeRunLoopOrder", "ProbeTopAnchor",

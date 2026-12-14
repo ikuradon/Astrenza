@@ -134,6 +134,18 @@ class CheckHoldTests(unittest.TestCase):
         phase["samples"][10]["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": 395, "height": 140}
         self.assertEqual(problems(phase), [])
 
+    def test_held_layout_change_is_measured_and_announces_no_points(self):
+        # A resolve that changes its row's layout: the release's batch measures the row (logged as null).
+        phase = green_fling()
+        phase["hold"]["items"][1].update(kind="layout", points=None)
+        measured = applied_log(phase)
+        measured[0]["heightChanges"]["e00005"] = None
+        self.assertEqual(problems(phase, applied=measured), [])
+        found = problems(phase)
+        self.assertTrue(any("e00005 was logged with 25 pt, announced None" in problem for problem in found), found)
+        self.fails(lambda phase: phase["hold"]["items"][1].update(kind="layout"), "a layout change with points",
+                   "is a measured layout that announces points")
+
     def test_other_phases_are_not_checked(self):
         phase = green_fling()
         phase["kind"] = "drag"

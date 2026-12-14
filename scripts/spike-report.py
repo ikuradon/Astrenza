@@ -59,11 +59,12 @@ skipped or inconclusive) with every committed frame sampled and exactly its step
 sampled, the fling held a top insert of the trace, each gap step's tap asked for its row's range and got the trace's
 load of it, which ended as the step expects, the relaunch read the saved post back), the sampling order verified while
 scrolling, and per seed a batch logged at the drag's step with a sample, and the whole trace replayed with top
-inserts, late inserts, removals and resolves applied on screen, a top insert held during the fling and released at
-its end, every gap load of the trace delivered on a tap with posts applied, and the relaunch's first page shown. Each
-seed's counts must agree with its workload log (rows inserted and removed by the logged batches, gap rows apart; the
-first page's and the relaunch's rows are counted on their own, never as top inserts; the posts of gap loads are
-those the gap steps list), and in the run late changes must have waited on screen. Each gap step (UX-3) is
+inserts, late inserts, removals and resolves applied on screen, link cards that grew their rows (each a declared
+height change in the workload log), a top insert held during the fling and released at its end, every gap load of the
+trace delivered on a tap with posts applied, and the relaunch's first page shown. Each seed's counts must agree with
+its workload log (rows inserted and removed by the logged batches, gap rows apart; the first page's and the relaunch's
+rows are counted on their own, never as top inserts; the posts of gap loads are those the gap steps list), and in the
+run late changes must have waited on screen. Each gap step (UX-3) is
 re-derived from its evidence, samples and logged batches (`check_home_gap`: the gap row on screen at the start, never
 the top anchor, at one height; the load's posts presented in a sampled frame, none below the row, and exactly those
 inserted by the step's batches, which name the row; the middle gap's load applied posts, the bottom gap's first load
@@ -167,8 +168,8 @@ HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad",
 # The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
-    "top inserts held during a fling and released at its end", "every gap load of the trace delivered on a tap",
-    "posts of a gap load applied", "the relaunch showed its first page",
+    "link cards grew their rows, declared", "top inserts held during a fling and released at its end",
+    "every gap load of the trace delivered on a tap", "posts of a gap load applied", "the relaunch showed its first page",
 ]
 # The home source's rows that are not posts: the row closing the window (`HomeTimelineSource.gapRowID`) and the gap
 # rows of the sync's gaps (`HomeGap.rowID`), all named with this prefix.
@@ -1031,7 +1032,7 @@ def check_home_workload(seed, label, problems):
     home = seed.get("home")
     counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
               "lateInserted", "appended", "removed", "resolved", "gapLoads", "filled", "restoredPage", "waitedOnScreen",
-              "heldReleased")
+              "heldReleased", "growths")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
         return 0
@@ -1049,7 +1050,8 @@ def check_home_workload(seed, label, problems):
                         f"{home['virtualMilliseconds']}/{home['duration']} ms")
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
-    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage"):
+    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage",
+                "growths"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
     if home["gapLoads"] != len(HOME_GAP_STEPS):
@@ -1070,6 +1072,11 @@ def check_home_workload(seed, label, problems):
     if restored != home["restoredPage"]:
         problems.append(f"{label} counts {home['restoredPage']} rows of the relaunch's first page, the relaunch step's "
                         f"logged batches insert {restored}")
+    # Every growth counted is a post's declared height change in a logged batch (the first pages' batches declare none).
+    declared = sum(1 for entry in applied if isinstance(entry.get("heightChanges"), dict)
+                   for row in entry["heightChanges"] if not home_gap_row(row))
+    if home["growths"] > declared:
+        problems.append(f"{label} counts {home['growths']} growths, its workload log declares {declared}")
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \

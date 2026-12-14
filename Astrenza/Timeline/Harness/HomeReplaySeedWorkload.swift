@@ -24,6 +24,12 @@
     var waitedOnScreen = 0
     /// Top inserts held during a fling's deceleration and released at its end.
     var heldReleased = 0
+    /// Link pages answered (`HomeReplayPreviews`), rows whose height change a batch declared (a link card that grew),
+    /// and growths a fling held until its end (recorded, not required: whether an answer lands in the fling follows
+    /// the frames).
+    var previewsAnswered = 0
+    var growths = 0
+    var growthsHeld = 0
     var problems: [String] = []
     var requirements: [SpikeRequirement] = []
   }

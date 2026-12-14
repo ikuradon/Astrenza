@@ -1,8 +1,8 @@
 import Foundation
 
 /// Fling: the momentum hold's events in one phase (plan 4.5 c), taken when the probe closed the phase. Items
-/// are held changes (a growth resolve, a growth or expand mutation of one row, a top insert, a gap load), so
-/// background resolves count. The phase fails when an item was released while the list decelerated, was still
+/// are held changes (a growth resolve, a resolve that changes its row's layout, a growth or expand mutation of one
+/// row, a top insert, a gap load), so background resolves count. The phase fails when an item was released while the list decelerated, was still
 /// held at the phase's last sample, a release was not presented in the phase, rows were inserted or removed
 /// while the list decelerated, or a wait before the closure timed out (`SpikeHoldFailure`);
 /// `scripts/check_hold.py` re-derives the verdict from this record, the workload log and the samples.
@@ -90,9 +90,10 @@ struct SpikeHeldItem: Codable, Sendable, Equatable {
   /// Number of the item in the store's hold log (`GrowthHoldLog.Item.item`).
   let item: Int
   let row: String
-  /// resolve, growth, expand, insert (a top insert; its row is empty) or gapLoad (its row is the gap).
+  /// resolve, growth, expand, layout (a resolve that changes its row's layout), insert (a top insert; its row is
+  /// empty) or gapLoad (its row is the gap).
   let kind: String
-  /// Announced growth in points (`nil` for expand, insert and gapLoad).
+  /// Announced growth in points (`nil` for expand, layout, insert and gapLoad).
   let points: Double?
   /// Rows an insert or gap load inserts (`nil` for the others).
   let count: Int?
