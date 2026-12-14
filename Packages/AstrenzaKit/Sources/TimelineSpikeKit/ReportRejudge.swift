@@ -26,6 +26,12 @@ import Foundation
       /// The pan delay in frames when the attempt is inconclusive for a late pan begin
       /// (`ProbeFailureReason.latePanBegin`).
       public var latePanBeginFrames: Int?
+      /// The samples at which the pinned anchor changed, of them the handoffs at a batch that changed the old
+      /// anchor's height (judged on the new anchor, `AnchorHandoff.batchSuccessor`) and the illegal ones; the
+      /// hold check reads the anchor's travel across each the way the judge classified it.
+      public var handoffs: [Int] = []
+      public var batchHandoffs: [Int] = []
+      public var illegalHandoffs: [Int] = []
     }
 
     /// The kinds judged again.
@@ -72,6 +78,9 @@ import Foundation
         result.inconclusive.lazy.compactMap { failure -> Int? in
           if case .latePanBegin(let frames) = failure.reason { frames } else { nil }
         }.first
+      verdict.handoffs = result.handoffs
+      verdict.batchHandoffs = result.batchHandoffs
+      verdict.illegalHandoffs = result.illegalHandoffs
       return verdict
     }
   }

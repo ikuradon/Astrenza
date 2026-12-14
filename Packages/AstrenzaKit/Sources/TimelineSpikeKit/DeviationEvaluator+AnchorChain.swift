@@ -67,7 +67,10 @@ import Foundation
   /// A handoff at a batch that changed the old anchor's height (`AnchorHandoff.batchSuccessor`) is measured
   /// on the new anchor itself, observed in both samples: the batch moved the old anchor by its growth, and
   /// the new one is the row the container kept in place. It needs no independent reference, so the batch's
-  /// mutation window does not make it inconclusive (`batchHandoffs`).
+  /// mutation window does not make it inconclusive (`batchHandoffs`). The old anchor, which survives the batch
+  /// and is seen in both samples, is judged too: where the batch left it is provable when the rows between it
+  /// and the new anchor are rigid (the same store distance in both samples, none of them changed), and then the
+  /// gap between the two must not change. Without that proof the handoff is inconclusive.
   struct AnchorChain {
     enum Link: Equatable {
       /// First position of a segment (phase start, or after a break).
@@ -86,6 +89,8 @@ import Foundation
     var handoffs: [Int] = []
     /// The handoffs at a batch that changed the old anchor's height, measured on the new anchor.
     var batchHandoffs: [Int] = []
+    /// The handoffs the rule does not allow (`ProbeFailureReason.illegalRepick`).
+    var illegalHandoffs: [Int] = []
     /// Height of the pinned anchor per sample (0 when not observed).
     var heights: [Double]
 
@@ -138,7 +143,11 @@ import Foundation
           chain.links[index] = .broken
           continue
         }
-        if !atBatch { checkVanished(&context, old: old, sample: sample, motion: step.motion, index: index) }
+        if atBatch {
+          checkOutgoing(&context, old: old.rowID, new: current.rowID, index: index)
+        } else {
+          checkVanished(&context, old: old, sample: sample, motion: step.motion, index: index)
+        }
         position = last + step.motion
         chain.positions[index] = position
         chain.links[index] = step.link
@@ -166,9 +175,34 @@ import Foundation
       } else if !AnchorHandoff.allowsHandoff(after: old, viewport: viewport)
         || AnchorHandoff.successor(in: sample, viewport: viewport) != current.rowID
       {
+        chain.illegalHandoffs.append(index)
         context.fail(.illegalRepick, anchor: "top", sample: index)
       }
       return atBatch
+    }
+
+    /// The old anchor at a handoff at a batch (`AnchorChain`): seen once in both samples (the handoff's
+    /// evidence), its gap to the new anchor must not change when the rows between them are rigid; otherwise the
+    /// handoff cannot be judged against it (inconclusive).
+    private func checkOutgoing(_ context: inout PhaseContext, old: TimelineRowID, new: TimelineRowID, index: Int) {
+      let previous = context.phase.samples[index - 1]
+      let sample = context.phase.samples[index]
+      guard let oldBefore = previous.uniqueRow(old), let oldAfter = sample.uniqueRow(old),
+        let newBefore = previous.uniqueRow(new), let newAfter = sample.uniqueRow(new),
+        let oldOrder = sample.order(of: old), let newOrder = sample.order(of: new),
+        let oldOrderBefore = previous.order(of: old), let newOrderBefore = previous.order(of: new),
+        newOrder - oldOrder == newOrderBefore - oldOrderBefore, newOrder != oldOrder,
+        !sample.changedOrders.contains(where: { $0 > min(oldOrder, newOrder) && $0 < max(oldOrder, newOrder) })
+      else {
+        context.fail(.mutationOverlaps(.handoff), anchor: "outgoing", sample: index)
+        return
+      }
+      func gap(_ old: RowObservation, _ new: RowObservation) -> Double {
+        oldOrder < newOrder ? new.minY - (old.minY + old.height) : old.minY - (new.minY + new.height)
+      }
+      context.record(
+        abs(gap(oldAfter, newAfter) - gap(oldBefore, newBefore)), threshold: threshold, anchor: "outgoing",
+        sample: index)
     }
 
     /// Motion of the anchor pinned at a batch handoff (`incoming`), from its observation in `previous`.

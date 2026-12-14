@@ -39,9 +39,10 @@ counters:
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
 - after a `stopped` release the top anchor travels at most `STOPPED_TRAVEL` points in total, reconciled
-  across anchor handoffs by the position of the previous anchor row (or the new one) in both samples, the new
-  one first at a handoff at a batch that changed the previous one; a handoff that cannot be reconciled is a
-  problem;
+  across anchor handoffs the way the Swift judge classified each (`handoffs`, its verdict of the phase): at a
+  handoff at a batch that changed the previous anchor row, by the new one in both samples; at any other handoff
+  it allowed, by the previous anchor row in both samples, else the new one; a handoff it judged illegal or did
+  not classify, or one without a row seen in both, cannot be reconciled and is a problem;
 - the hold exercise (a tagged growth of a visible row) is exactly one `holdExercise` entry of the step's
   requested mutations (same request, row and points), one of the held items, and applied by a specific
   release whose sample presents its request; the exercise row is seen once in the sample before that
@@ -196,23 +197,43 @@ def grew_at_batch(before, after, row):
             and is_finite(later.get("height")) and abs(later["height"] - earlier["height"]) > ROW_HEIGHT_CHANGE)
 
 
-def anchor_step(before, after):
+def handoff_kind(handoffs, index):
+    """How the Swift judge classified a change of the pinned anchor at sample `index` (`handoffs`: its verdict of
+    the phase, with `handoffs`, `batchHandoffs` and `illegalHandoffs`): "batch", "allowed", "illegal", or None when
+    it saw no handoff there (or there is no verdict)."""
+    if not isinstance(handoffs, dict):
+        return None
+    listed = lambda key: index in (handoffs.get(key) if isinstance(handoffs.get(key), list) else [])
+    if not listed("handoffs"):
+        return None
+    if listed("illegalHandoffs"):
+        return "illegal"
+    return "batch" if listed("batchHandoffs") else "allowed"
+
+
+def anchor_step(before, after, handoff=None):
     """Movement of the content between two consecutive samples, read from the top anchor: the same row in
-    both, else the previous anchor row's position in the later sample, else the new anchor row's position in
-    the earlier sample. A handoff at a batch that changed the previous anchor row's height (`grew_at_batch`) is
-    read from the new anchor row first: the batch moved the previous one by its growth, and the new one is the
-    row the list kept in place (the probe's handoff at a batch; the Swift judge checks that it is the row R6
-    named). None when no anchor row is seen in both (the handoff cannot be reconciled)."""
+    both; at a handoff (`handoff`, how the Swift judge classified it, `handoff_kind`) at a batch that changed the
+    previous anchor row's height, the new anchor row in both, when the samples show that batch (`grew_at_batch`):
+    the batch moved the previous row by its growth, and the new one is the row the list kept in place; at any other
+    handoff the judge allowed, the previous anchor row's position in the later sample, else the new anchor row's
+    position in the earlier sample. None when the step cannot be reconciled: a handoff the judge found illegal or
+    did not classify, or no anchor row seen in both."""
     top_before, top_after = before.get("topAnchor") or {}, after.get("topAnchor") or {}
     id_before, id_after = raw_id(top_before.get("rowID")), raw_id(top_after.get("rowID"))
-    if id_before is not None and id_before == id_after and is_finite(top_before.get("minY")) \
-            and is_finite(top_after.get("minY")):
-        return top_after["minY"] - top_before["minY"]
+    if id_before is not None and id_before == id_after:
+        if handoff is None and is_finite(top_before.get("minY")) and is_finite(top_after.get("minY")):
+            return top_after["minY"] - top_before["minY"]
+        return None
     old_later = row_entry(after, id_before) if id_before is not None else None
     new_earlier = row_entry(before, id_after) if id_after is not None else None
     from_new = new_earlier is not None and is_finite(top_after.get("minY"))
-    if from_new and id_before is not None and grew_at_batch(before, after, id_before):
-        return top_after["minY"] - new_earlier["minY"]
+    if handoff == "batch":
+        if from_new and id_before is not None and grew_at_batch(before, after, id_before):
+            return top_after["minY"] - new_earlier["minY"]
+        return None
+    if handoff != "allowed":
+        return None
     if old_later is not None and is_finite(top_before.get("minY")):
         return old_later["minY"] - top_before["minY"]
     if from_new:
@@ -220,11 +241,12 @@ def anchor_step(before, after):
     return None
 
 
-def anchor_travel_after(samples, index):
-    """Total movement of the top anchor after sample `index`, across handoffs; (travel, unreconciled sample)."""
+def anchor_travel_after(samples, index, handoffs=None):
+    """Total movement of the top anchor after sample `index`, across handoffs classified as in `handoffs` (the
+    Swift judge's verdict of the phase); (travel, unreconciled sample)."""
     travel = 0.0
     for position in range(index, len(samples) - 1):
-        step = anchor_step(samples[position], samples[position + 1])
+        step = anchor_step(samples[position], samples[position + 1], handoff_kind(handoffs, position + 1))
         if step is None:
             return travel, position + 1
         travel += abs(step)
@@ -551,10 +573,11 @@ def check_held_insert(items, releases, step, problems):
         problems.append(f"{step} hold: no top insert was held during the deceleration and released in the phase")
 
 
-def check_hold(phase, step, problems, applied=None, requested=None, exercises=True):
+def check_hold(phase, step, problems, applied=None, requested=None, exercises=True, handoffs=None):
     """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`. `applied` and
     `requested`: the seed's `appliedMutations` and `requestedMutations`; each is required, and a missing one
-    (or one that is not a list of entries) is a problem. `exercises`: the synthetic scenario's tagged hold and insert
+    (or one that is not a list of entries) is a problem. `handoffs`: the Swift judge's verdict of the phase, whose
+    handoff classification reconciles the anchor's travel after a release (without it no handoff is). `exercises`: the synthetic scenario's tagged hold and insert
     exercises are required; the home replay (`exercises=False`) has none and requires a held top insert of its
     trace instead (`check_held_insert`); every other check is the same."""
     if phase.get("kind") != "fling":
@@ -603,7 +626,7 @@ def check_hold(phase, step, problems, applied=None, requested=None, exercises=Tr
         if applied is not None:
             check_applied(release, position, items, applied, phase.get("stepIndex"), step, problems)
         if release.get("reason") == "stopped":
-            travel, unreconciled = anchor_travel_after(samples, release["sample"])
+            travel, unreconciled = anchor_travel_after(samples, release["sample"], handoffs)
             if unreconciled is not None:
                 problems.append(f"{step} hold: the anchor handoff at sample {unreconciled} after the release at "
                                 f"sample {release['sample']} cannot be reconciled (no anchor row in both samples)")

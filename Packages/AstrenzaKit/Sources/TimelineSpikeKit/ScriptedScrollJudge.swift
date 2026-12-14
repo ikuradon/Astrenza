@@ -14,7 +14,7 @@ import Foundation
     /// or an observed height change) without an independent incoming reference the phase is inconclusive.
     func evaluateScripted(_ context: inout PhaseContext) {
       let chain = buildChain(&context)
-      context.handoffs = chain.handoffs
+      context.keep(chain)
       let samples = context.phase.samples
       var base: Double?
       var intended = 0.0

@@ -881,20 +881,24 @@ class StrictCandidateTests(unittest.TestCase):
         self.replay_fails(dropped, "hold-exercise requirement removed")
 
     def test_strict_path_passes_the_log_and_requests_to_check_hold(self):
-        """spike-report.py hands check_hold the seed's appliedMutations and requestedMutations: a release batch
-        that is not in the log is reported as such (not as a missing log), and so is a logged growth that
-        differs from the announced one."""
+        """spike-report.py hands check_hold the seed's appliedMutations and requestedMutations, and the Swift
+        judge's verdict of the fling (its handoff classification): a release batch that is not in the log is
+        reported as such (not as a missing log), and so is a logged growth that differs from the announced one."""
         calls = []
         original = report_module.check_hold
-        def recording(phase, step, found, *arguments):
-            calls.append((phase.get("kind"), arguments))
-            return original(phase, step, found, *arguments)
+        def recording(phase, step, found, *arguments, **keywords):
+            calls.append((phase.get("kind"), arguments, keywords.get("handoffs"), phase.get("stepIndex")))
+            return original(phase, step, found, *arguments, **keywords)
         reports = green()
         with mock.patch.object(report_module, "check_hold", recording):
             self.assertEqual(problems(reports), [])
         seeds = reports[0]["seeds"]
-        flings = [arguments for kind, arguments in calls if kind == "fling"]
-        self.assertEqual(flings, [(seed["appliedMutations"], seed["requestedMutations"]) for seed in seeds])
+        flings = [(arguments, handoffs, step) for kind, arguments, handoffs, step in calls if kind == "fling"]
+        self.assertEqual([arguments for arguments, _, _ in flings],
+                         [(seed["appliedMutations"], seed["requestedMutations"]) for seed in seeds])
+        self.assertEqual([(handoffs.get("seed"), handoffs.get("step"), handoffs.get("attempt"), "handoffs" in handoffs)
+                          for _, handoffs, _ in flings],
+                         [(seed["seed"], step, None, True) for seed, (_, _, step) in zip(seeds, flings)])
         def renumbered(reports):
             reports[0]["seeds"][0]["phases"][7]["hold"]["releases"][0]["batch"]["sequence"] = 999999
         reports = copy.deepcopy(green())
@@ -1357,3 +1361,25 @@ class AnchorHandoffAtBatchTests(unittest.TestCase):
             samples[index].update(batchApplied=False)
             self.outgoing(samples, index)["minY"] += 10
         self.assert_fails(change, "illegalRepick")
+
+
+class HoldHandoffClassificationTests(unittest.TestCase):
+    """The hold check reads the anchor's travel after a stopped release across each handoff the way the Swift judge
+    classified it, from the strict checker's re-judge."""
+
+    def test_a_handoff_the_judge_finds_illegal_is_not_reconciled(self):
+        # Two samples after the release the probe re-pins the row below the pinned one, which still shows: an illegal
+        # repick, whose step the hold check does not read from the old row either.
+        reports = copy.deepcopy(green())
+        phase = reports[0]["seeds"][0]["phases"][7]
+        samples = phase["samples"]
+        release = phase["hold"]["releases"][0]["sample"]
+        pinned = row_id(samples[release + 2]["topAnchor"])
+        below = sorted(samples[release + 2]["rows"], key=lambda item: item["minY"])
+        pin(samples, release + 2, row_id(below[[row_id(item) for item in below].index(pinned) + 1]), pinned)
+        phase["travel"] = report_module.anchor_travel(samples)
+        found = problems(reports)
+        self.assertTrue(any("step 7 [fling] judged again" in problem and "illegalRepick" in problem
+                            for problem in found), found)
+        self.assertTrue(any(f"handoff at sample {release + 2}" in problem and "cannot be reconciled" in problem
+                            for problem in found), found)

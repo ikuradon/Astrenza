@@ -164,6 +164,11 @@ import Foundation
     public var maxEnvelopeWidth = 0.0
     /// Samples at which the anchor was handed over to a new row, each judged through a bridge row.
     public var handoffs: [Int] = []
+    /// The handoffs at a batch that changed the old anchor's height, judged on the new anchor
+    /// (`AnchorHandoff.batchSuccessor`).
+    public var batchHandoffs: [Int] = []
+    /// The handoffs the rule does not allow (`ProbeFailureReason.illegalRepick`).
+    public var illegalHandoffs: [Int] = []
     /// Fling: the decay factor per millisecond the phase was judged with (calibrated from the phase).
     public var decayPerMillisecond: Double?
 

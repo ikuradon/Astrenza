@@ -59,6 +59,8 @@ import Foundation
       result.unexcusedStalls = context.unexcusedStalls
       result.observedChanges = context.windows.observedChanges
       result.postChangeSamples = context.postChangeSamples
+      result.batchHandoffs = context.batchHandoffs
+      result.illegalHandoffs = context.illegalHandoffs
       return result
     }
 
@@ -146,7 +148,7 @@ import Foundation
 
     private func evaluateDrag(_ context: inout PhaseContext) {
       let chain = buildChain(&context)
-      context.handoffs = chain.handoffs
+      context.keep(chain)
       checkInteractionWindows(&context, chain: chain)
       judgeFingerLocked(&context, chain: chain, range: context.phase.samples.indices)
     }
@@ -279,7 +281,16 @@ import Foundation
     var postChangeSamples: [Int] = []
     var maxEnvelopeWidth = 0.0
     var handoffs: [Int] = []
+    var batchHandoffs: [Int] = []
+    var illegalHandoffs: [Int] = []
     var decayPerMillisecond: Double?
+
+    /// The chain's handoffs and how each was judged.
+    mutating func keep(_ chain: AnchorChain) {
+      handoffs = chain.handoffs
+      batchHandoffs = chain.batchHandoffs
+      illegalHandoffs = chain.illegalHandoffs
+    }
 
     /// Records a failure, or (for an inconclusive reason) why the phase cannot be judged.
     mutating func fail(_ reason: ProbeFailureReason, anchor: String, sample: Int?) {

@@ -607,7 +607,14 @@ def check_measured(phase, step, problems):
         problems.append(f"{step} required but not observed: {unmet}")
 
 
-def check_seed(seed, problems):
+def phase_verdict(judged, seed, phase):
+    """The Swift judge's verdict of a seed's final drag or fling (`check_rejudged`), or None."""
+    return (judged or {}).get((seed.get("seed"), phase.get("stepIndex"), None))
+
+
+def check_seed(seed, problems, judged=None):
+    """One seed of the probe report; `judged`: the Swift judge's verdicts (`check_rejudged`), whose handoff
+    classification the hold check reads."""
     label = f"seed {seed['seed']}"
     if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
@@ -632,7 +639,8 @@ def check_seed(seed, problems):
         if phase.get("stepIndex") in SECONDARY_STEPS:
             check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
-        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"))
+        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
+                   handoffs=phase_verdict(judged, seed, phase))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
 
@@ -1004,9 +1012,9 @@ def strict_candidate_details(implementation, seeds, reports, rejudge=None):
         problems.append("measured seeds differ from the planned seeds")
     if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
         problems.append("sampling order not verified while scrolling")
-    for seed in probe.get("seeds", []):
-        check_seed(seed, problems)
     judged = check_rejudged(probe, rejudge, problems)
+    for seed in probe.get("seeds", []):
+        check_seed(seed, problems, judged)
     late_pans, late_problems = late_pan_events(probe, judged)
     problems += late_problems
     restored = []
@@ -1102,8 +1110,8 @@ def home_gap_row(row):
     return not isinstance(row, str) or row.startswith(HOME_GAP_ROW_PREFIX)
 
 
-def check_home_seed(seed, problems, viewport=None):
-    """One seed of the home replay; returns the late changes that waited on screen."""
+def check_home_seed(seed, problems, viewport=None, judged=None):
+    """One seed of the home replay; returns the late changes that waited on screen. `judged`: as for `check_seed`."""
     label = f"seed {seed.get('seed')}"
     if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
@@ -1123,7 +1131,7 @@ def check_home_seed(seed, problems, viewport=None):
         if phase.get("stepIndex") in HOME_GAP_STEPS and phase.get("kind") == "gapLoad":
             check_home_gap(seed, phase, step, HOME_GAP_STEPS[phase["stepIndex"]], viewport, problems)
         check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
-                   exercises=False)
+                   exercises=False, handoffs=phase_verdict(judged, seed, phase))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
     check_home_drag_batch(seed, label, problems)
@@ -1314,10 +1322,10 @@ def strict_home(seeds, reports, rejudge=None):
     order = report.get("observerOrder") or {}
     if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
         problems.append("sampling order not verified while scrolling")
-    waited = sum(check_home_seed(seed, problems, report.get("viewport")) for seed in report.get("seeds", []))
+    judged = check_rejudged(report, rejudge, problems)
+    waited = sum(check_home_seed(seed, problems, report.get("viewport"), judged) for seed in report.get("seeds", []))
     if waited == 0:
         problems.append("no late change waited on screen in the run")
-    judged = check_rejudged(report, rejudge, problems)
     late_pans, late_problems = late_pan_events(report, judged)
     return problems + late_problems, late_pans
 

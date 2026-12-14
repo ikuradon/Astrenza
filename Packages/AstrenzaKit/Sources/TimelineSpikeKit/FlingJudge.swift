@@ -117,7 +117,7 @@ import Foundation
     func evaluateFling(_ context: inout PhaseContext) {
       let samples = context.phase.samples
       let chain = buildChain(&context)
-      context.handoffs = chain.handoffs
+      context.keep(chain)
       guard context.phase.gesture?.panBegan == true, let lift = context.phase.liftIndex, lift < samples.count, lift > 0
       else {
         // Not delivered to the list, or the lift was never seen inside the phase: judged as a drag only

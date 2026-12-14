@@ -99,6 +99,8 @@ struct AnchorHandoffAtBatchTests {
     let result = TestList.evaluate(built.record)
     #expect(result.passed, "\(result.failures) \(result.inconclusive)")
     #expect(result.handoffs.contains(built.index))
+    #expect(result.batchHandoffs == [built.index])
+    #expect(result.illegalHandoffs.isEmpty)
   }
 
   @Test func aDragFollowsTheTopAnchorTheContainerKept() throws {
@@ -200,6 +202,50 @@ struct AnchorHandoffAtBatchTests {
     }
     let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
     #expect(result.reasons.contains(.illegalRepick), "\(result.failures)")
+  }
+
+  /// The pinned row survives the batch: dropped from the batch's sample, where it still shows, the handoff has
+  /// no evidence and is an illegal repick.
+  @Test func anOutgoingRowMissingFromTheBatchSampleFails() throws {
+    let drag = TestGesture(lift: false, heights: Array(repeating: 150, count: 80)).build()
+    let built = try Self.phase(.drag, drag.frames, from: 12, reference: .topAnchor, gesture: drag.gesture)
+    var samples = built.record.samples
+    let pinned = TestList.id(built.pinned)
+    let shown = try #require(samples[built.index].uniqueRow(pinned))
+    #expect(TestList.viewport.isVisible(minY: shown.minY, height: shown.height))
+    samples[built.index].rows.removeAll { $0.rowID == pinned }
+    let result = TestList.evaluate(TestList.record(.drag, samples, gesture: drag.gesture))
+    #expect(result.reasons.contains(.illegalRepick), "\(result.failures)")
+    #expect(result.illegalHandoffs == [built.index])
+  }
+
+  /// The pinned row drawn 10 pt off where the batch left it, its gap to the kept row changed: the handoff
+  /// fails on the outgoing row.
+  @Test func anOutgoingRowOffItsPlaceFails() throws {
+    let built = try Self.phase(.scriptedScroll, Self.scripted(), from: 20, reference: .topAnchor)
+    var samples = built.record.samples
+    let pinned = TestList.id(built.pinned)
+    let position = try #require(samples[built.index].rows.firstIndex { $0.rowID == pinned })
+    let row = samples[built.index].rows[position]
+    samples[built.index].rows[position] = RowObservation(
+      rowID: pinned, minY: row.minY - 10, height: row.height, order: row.order, visible: row.visible)
+    let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
+    #expect(result.batchHandoffs == [built.index])
+    #expect(result.failures.contains { $0.anchor == "outgoing" && $0.reason == .deviationExceeded(points: 10) })
+  }
+
+  /// Rows between the two that the batch may have changed (here the kept row one store place farther from the
+  /// pinned one) leave where the batch left the pinned row unprovable: inconclusive, never a pass.
+  @Test func anOutgoingRowWithoutRigidRowsBetweenIsInconclusive() throws {
+    let built = try Self.phase(.scriptedScroll, Self.scripted(), from: 20, reference: .topAnchor)
+    var samples = built.record.samples
+    let next = TestList.id(built.pinned + 1)
+    samples[built.index].anchorOrders = samples[built.index].anchorOrders.map {
+      $0.rowID == next ? RowOrder(rowID: next, order: built.pinned + 2) : $0
+    }
+    let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
+    #expect(!result.passed)
+    #expect(result.inconclusive.contains { $0.anchor == "outgoing" && $0.reason == .mutationOverlaps(.handoff) })
   }
 
   enum MissingEvidence: CaseIterable {
