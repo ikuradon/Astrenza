@@ -50,7 +50,7 @@ final class ContainerSimulation {
   /// Largest anchor deviation per phase, in points.
   private(set) var maxDeviation: [String: Double] = [:]
   /// Frames in which a batch removed the anchored row and another row took over (decision 0002, "Removed anchor").
-  private(set) var anchorRemovals = 0
+  var anchorRemovals = 0
   /// Frames in which a gap load kept the row above its anchored gap row in place.
   var gapAnchorHolds = 0
   /// Batches applied in the current frame.
@@ -287,20 +287,16 @@ final class ContainerSimulation {
       repin()
       return
     }
-    if let above = rowAboveFilledGap(current.id, rowsBefore: rowsBefore) {
-      // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
-      gapAnchorHolds += 1
-      current = Pin(id: above.id, minY: current.minY + current.expected - above.height, expected: 0)
-    } else if let survivor = survivor(
-      removed: current.id, top: current.minY + current.expected, motion: userMotion, rowsBefore: rowsBefore)
+    if let handedOver = rowTakingOver(
+      current.id, top: current.minY + current.expected, motion: userMotion, rowsBefore: rowsBefore)
     {
-      // The container puts the survivor (below, else above) where the removed row was, unless the motion took that
-      // row off screen first.
-      if survivor.inPlace { anchorRemovals += 1 }
-      current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)
+      current = Pin(id: handedOver.id, minY: handedOver.minY, expected: 0)
     } else if !isStaticPhase, let next = rowKeptAtGrowth(of: current.id, geometry: geometry) {
       // The frame's expected motion adds the user's scroll again, which the layout the batch met already holds.
-      current = Pin(id: next.id, minY: next.minY - userMotion, expected: 0)
+      let top = next.minY - userMotion
+      // The batch can also fill that row's gap or remove it: the container applies those rules to the row it kept.
+      let kept = rowTakingOver(next.id, top: top, motion: userMotion, rowsBefore: rowsBefore) ?? (next.id, top)
+      current = Pin(id: kept.id, minY: kept.minY, expected: 0)
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {

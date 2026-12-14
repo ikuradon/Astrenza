@@ -65,6 +65,24 @@ extension ContainerSimulation {
     return (rowsBefore.ids[index - 1], Double(rowsBefore.heights[index - 1]))
   }
 
+  /// When a batch of this frame filled the anchored gap row `id` or removed the anchored row `id`, the row that takes its
+  /// place and its window top, from `id`'s top `top` before the frame's motion `motion`; `nil` when the batch did
+  /// neither.
+  func rowTakingOver(
+    _ id: TimelineRowID, top: Double, motion: Double, rowsBefore: RowsBefore
+  ) -> (id: TimelineRowID, minY: Double)? {
+    if let above = rowAboveFilledGap(id, rowsBefore: rowsBefore) {
+      // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
+      gapAnchorHolds += 1
+      return (above.id, top - above.height)
+    }
+    guard let survivor = survivor(removed: id, top: top, motion: motion, rowsBefore: rowsBefore) else { return nil }
+    // The container puts the survivor (below, else above) where the removed row was, unless the motion took that row
+    // off screen first.
+    if survivor.inPlace { anchorRemovals += 1 }
+    return (survivor.id, top + survivor.below)
+  }
+
   /// When a batch of this frame changed the height of the pinned row `id` (declared, measured or by a delta, and laid
   /// out at another height), the row the container compensated against and its top in window coordinates: the R6 top
   /// anchor of the layout the batch met (after this frame's scroll), when that is another row; `nil` otherwise. A
