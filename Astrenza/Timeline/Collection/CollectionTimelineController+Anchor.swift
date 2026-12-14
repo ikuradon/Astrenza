@@ -111,7 +111,8 @@ extension CollectionTimelineController {
         guard let self, let collectionView = self.collectionView else { return }
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld:
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
+      .staleContentSize:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }

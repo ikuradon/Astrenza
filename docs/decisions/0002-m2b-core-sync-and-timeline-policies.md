@@ -616,7 +616,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Restore past the old content end.** A relaunch restore is placed in the first layout pass of the restored list,
   right after the heights of every row were set. UIKit holds the old content size until its next layout pass and adds
   a height change committed meanwhile to it, clamping the offset into the result; the layout therefore reports the
-  change to its own content height, so the restored offset is kept from the first presented frame.
+  change to its own content height, so the restored offset is kept from the first presented frame. The difference is
+  taken from the height UIKit holds (what it last read from the layout, plus the adjustments reported since), not from
+  `contentSize`: right after a batch that inserts or removes rows UIKit already holds the new height while
+  `contentSize` still reads the old one until its next layout pass. Taken from `contentSize`, the measure that follows
+  such a batch counts its change twice: after a gap load that also removes every post above the gap (a pill's tap
+  with a top insert), UIKit holds a content size far below the rows' height, clamps the offset to the top and moves
+  the post being read down by about 200 pt, though the rows left can hold it.
 - **Fallback.** When the saved post is not shown (a stored deletion removed it, retention evicted it, or it lies past
   the row cap), the nearest older post shown takes its place with its top at the ruler; the time comes from the saved
   post when the store still holds it, else from the read marker. With no older post shown, the oldest post shown takes
@@ -669,8 +675,11 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     saved. On screen, the gate's relaunch step compares the probe's offset of the saved post with the restored one.
   - The offset past the old content end: `LayoutContentSizeTests` commits a height change right after every height was
     set, with the offset past the content end UIKit still holds, and requires the compensated offset (the layout that
-    reports only the change, the earlier defect, clamps it). On screen, the gate's relaunch step judges every presented
-    sample from the first one, so frames shown before the restore settles fail it.
+    reports only the change, the earlier defect, clamps it). It also commits a height change right after a structural
+    batch that left 10 of 40 rows, and requires the compensated offset (the difference taken from `contentSize`, the
+    `staleContentSize` mutant, clamps it to the top); `GapBatchMixTests` runs the gap load that removes every post above
+    the gap in the container, where that mutant moves the gap row. On screen, the gate's relaunch step judges every
+    presented sample from the first one, so frames shown before the restore settles fail it.
 - **Known limit.** A restore at the very end of the list, with rows below the saved post that only the old run showed
   (a gap row that has just loaded its range, for example), cannot reach its offset: the new list's content ends
   sooner and the list rests at its end. It was seen in the workload when the reader rested at the end of the list;

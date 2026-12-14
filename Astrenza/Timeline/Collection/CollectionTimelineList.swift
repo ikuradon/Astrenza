@@ -90,7 +90,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -125,12 +125,17 @@ enum CollectionTimelineMutant: String, Sendable {
   /// row's layout, a profile's bio): the post being read moves by every such growth above it. Other batches are
   /// compensated.
   case growthUncompensated
+  /// The layout reports a height change against `collectionView.contentSize` again (the defect before): right after a
+  /// structural batch that still reads the old height, so the change is counted twice and UIKit clamps the offset.
+  case staleContentSize
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated, .growthUncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld: nil
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
+      .staleContentSize:
+      nil
     }
   }
 

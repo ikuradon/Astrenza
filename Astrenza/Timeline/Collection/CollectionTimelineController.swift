@@ -74,6 +74,7 @@ final class CollectionTimelineController: UIViewController {
     self.momentum = MomentumLatch(perFrame: mutant == .perFrameHold)
     super.init(nibName: nil, bundle: nil)
     layout.invalidatesHandedItems = mutant != .nearInvalidation
+    layout.reportsAgainstHeldHeight = mutant != .staleContentSize
   }
 
   @available(*, unavailable)

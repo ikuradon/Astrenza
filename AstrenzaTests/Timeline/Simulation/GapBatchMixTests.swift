@@ -129,6 +129,46 @@ struct GapBatchMixTests {
         "\(sim.violations.map(\.description))")
     }
   }
+  /// The gap row R6's pick 10 pt below the ruler, then one batch (the pill's tap) that fills the gap with two posts,
+  /// deletes every post above it and brings a new top post. The rows left are still taller than the screen, and the
+  /// container keeps the gap row 10 pt below the ruler while it measures the new rows right after the batch. The
+  /// `staleContentSize` mutant (the layout's size report taken from `contentSize`, which still reads the height before
+  /// the batch) clamps the offset to the top and moves the gap row by 207 pt.
+  @Test(arguments: [nil, CollectionTimelineMutant.staleContentSize])
+  func aGapLoadThatDeletesEveryPostAboveTheGapKeepsThePostBeingRead(mutant: CollectionTimelineMutant?) throws {
+    let fixture = GapBatchFixture(mutant: mutant)
+    let sim = fixture.sim
+    defer { sim.tearDown() }
+    fixture.place(fixture.gap, at: 10)
+    sim.begin("delete every post above the gap", moving: false)
+    #expect(sim.pinnedRow == fixture.gap, "\(sim.state())")
+    let upper = Array(GapBatchFixture.page.prefix(12))
+    sim.step(userAction: true) {
+      fixture.source.receive(
+        [GapBatchFixture.deletion(of: upper), GapBatchFixture.topPost] + GapBatchFixture.fill)
+      fixture.source.showWaitingChanges()
+    }
+    let top = HomeTimelineSource.rowID(GapBatchFixture.topPost.id)
+    #expect(
+      sim.frameBatches.contains {
+        $0.removedIDs.count == upper.count && $0.insertedIDs.contains(top) && $0.filledGaps.contains(fixture.gap)
+      }, "\(sim.state())")
+    #expect(sim.judgedRow == fixture.gap, "\(sim.state())")
+    if mutant == nil {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.offset(of: fixture.gap).map { abs($0 - 10) < 1e-6 } == true, "\(sim.state())")
+      let layout = sim.controller.layout
+      #expect(abs(sim.collectionView.contentSize.height - layout.top(of: layout.count)) < 1e-6, "\(sim.state())")
+      sim.idle(3)
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.offset(of: fixture.gap).map { abs($0 - 10) < 1e-6 } == true, "\(sim.state())")
+    } else {
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(fixture.gap.rawValue) off by") },
+        "\(sim.violations.map(\.description))")
+    }
+  }
+
   /// A gap fill with a top insert, the gap row R6's pick 10 pt below the ruler, at rest or in a drag frame: the
   /// container keeps the post above the gap, 10 pt into the screen, and the check measures it. When the list loses that
   /// post after the batch (a test observer gives its row another identity in the container's row order and index,

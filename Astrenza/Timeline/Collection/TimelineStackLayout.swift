@@ -19,6 +19,12 @@ final class TimelineStackLayout: UICollectionViewLayout {
   /// Whether `commitHeightChanges` reports the content height to UIKit as the layout's own (`false` only in
   /// `LayoutContentSizeTests`, which restores the earlier defect: only the pending change reported).
   var reportsLayoutContentSize = true
+  /// Whether `commitHeightChanges` measures that difference from the height UIKit holds (`heldHeight`); `false` only for
+  /// the `staleContentSize` probe sensitivity mutant, which measures it from `collectionView.contentSize` again.
+  var reportsAgainstHeldHeight = true
+  /// The content height UIKit holds: what it last read from `collectionViewContentSize`, plus every size adjustment
+  /// reported since.
+  private var heldHeight: CGFloat?
 
   var count: Int { heights.count }
 
@@ -91,9 +97,15 @@ final class TimelineStackLayout: UICollectionViewLayout {
     // only then), so the pending change alone would clamp an offset already past the old end: a relaunch restore,
     // placed in the first layout pass of 200 rows, was moved back near the top for a few frames (decision 0002,
     // "Reading position and unread badge"). Reporting the difference to the layout's own height gives UIKit the
-    // layout's content size in every case.
-    let height =
-      reportsLayoutContentSize ? tops[heights.count] - collectionView.contentSize.height : pendingSizeAdjustment
+    // layout's content size in every case. The difference is taken from the height UIKit holds, not from
+    // `collectionView.contentSize`: right after a structural batch (`performBatchUpdates`) UIKit already holds the new
+    // height while `contentSize` still reads the old one until the next layout pass, so a difference taken from it
+    // counts the batch's change twice: after a batch that removes many rows, the measure that follows clamps the
+    // offset into a size far below the rows' height and moves the post being read.
+    let held =
+      reportsAgainstHeldHeight ? heldHeight ?? collectionView.contentSize.height : collectionView.contentSize.height
+    let height = reportsLayoutContentSize ? tops[heights.count] - held : pendingSizeAdjustment
+    heldHeight = heldHeight.map { $0 + height }
     context.contentSizeAdjustment = CGSize(width: 0, height: height)
     pendingSizeAdjustment = 0
     invalidateLayout(with: context)
@@ -146,7 +158,8 @@ final class TimelineStackLayout: UICollectionViewLayout {
   }
 
   override var collectionViewContentSize: CGSize {
-    CGSize(width: width, height: tops[heights.count])
+    heldHeight = tops[heights.count]
+    return CGSize(width: width, height: tops[heights.count])
   }
 
   override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {

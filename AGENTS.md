@@ -185,8 +185,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
   post below it (else above) at its current layout offset.
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
-  layout pass and clamps the offset into it, so a commit reports the layout's height minus
-  `collectionView.contentSize`.
+  layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
+  what it last read from `collectionViewContentSize` plus the adjustments reported since. Never
+  `collectionView.contentSize`: right after `performBatchUpdates` UIKit already holds the new height while that
+  property still reads the old one, so the difference counts the batch twice and clamps the offset.
 - **Invalidate every index the layout handed out,** not only those near the visible bounds: UIKit keeps cached
   attributes of far items and draws them at stale positions after a scroll back.
 - **No undeclared height change.** A batch that updates a row without declaring a height change marks it stale for a
