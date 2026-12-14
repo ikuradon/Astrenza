@@ -675,7 +675,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Known limit: a link card that is plain again.** The saved offset is the post's top relative to the ruler. When the
   reader rested inside a link card that had grown, and after a relaunch the card stays plain (offline, its page failed,
   or mobile data mode, which reads no page), the post is shorter than when it was saved: its top lands exactly at the
-  saved offset, and the ruler shows the next post. The pages and sizes the account learned are kept in memory only
+  saved offset, and the ruler can show the next post. The pages and sizes the account learned are kept in memory only
   ("Link previews"), so they do not help after a relaunch: the limit holds then as before.
 
 ### Gap load (M2b-6c, UX-3)
@@ -1053,10 +1053,10 @@ the link card's layout, a declared height change of the row ("Content-sized rows
   card does not know yet is asked for again (from memory) until it does. Read pages are kept in memory for 1 hour (500
   at most); a failure that may pass (network, timeout, 5xx, 429) is not kept. A timeline keeps the pages it applied for
   its life, like the verdicts; an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
-  The account's session keeps in memory the last 1,000 pages and 1,000 picture sizes any of its lists learned
-  (`HomeLinkMemory`), and every list it builds later (a Home rebuilt, a profile) starts from them, so a card whose page
-  or picture size is known there is measured at that size the first time and does not grow to it. Nothing of this is
-  stored: it does not outlast a relaunch, which starts every card from its page again.
+  The account's session keeps in memory up to 1,000 pages and 1,000 picture sizes any of its lists learned, dropping the
+  first learned past that (`HomeLinkMemory`), and every list it builds later (a Home rebuilt, a profile) starts from
+  them, so a card whose page or picture size is known there is measured at that size the first time and does not grow to
+  it. Nothing of this is stored: it does not outlast a relaunch, which starts every card from its page again.
 - **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
