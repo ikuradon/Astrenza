@@ -87,9 +87,8 @@ extension ContainerSimulation {
   enum UnjudgedCause: String, Sendable {
     /// No row was pinned when the frame began (nothing on screen to pin).
     case noPin
-    /// A batch removed the pinned row of a moving phase and no row took its place.
-    case pinRemoved
-    /// The commanded scroll took the pinned row of a moving phase off screen, and no batch rule handed it over.
+    /// The commanded scroll alone took the pinned row of a moving phase out of view (at its height before the frame's
+    /// batches), and no batch rule handed it over.
     case leftByScroll
   }
 

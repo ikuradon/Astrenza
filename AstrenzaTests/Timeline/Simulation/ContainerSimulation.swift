@@ -294,14 +294,16 @@ final class ContainerSimulation {
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {
       let inList = controller.indexByID[current.id].map { $0 < controller.layout.count } ?? false
-      if (isStaticPhase && !kept) || (kept && !inList) {
-        // A row a batch's rule keeps has no other place to be judged than the list.
-        record(.anchorLost, "\(current.id.rawValue) is not \(kept ? "in the list" : "on screen")")
+      if (isStaticPhase && !kept) || !inList {
+        // A row gone from the list has no place to be judged; a scroll does not take a row from the list.
+        record(.anchorLost, "\(current.id.rawValue) is not \(inList ? "on screen" : "in the list")")
         judgedRow = current.id
-      } else if checkPinLeftByScroll(current, kept: kept) {
+      } else if checkPinLeftByScroll(
+        current, offScreen: offScreenJudgement(current.id, top: current.minY + current.expected, kept, rowsBefore))
+      {
         judgedRow = current.id
       } else {
-        noteUnjudged(inList ? .leftByScroll : .pinRemoved, "\(current.id.rawValue)")
+        noteUnjudged(.leftByScroll, "\(current.id.rawValue)")
       }
       repin()
       return
@@ -320,22 +322,22 @@ final class ContainerSimulation {
   /// A moving phase hands the pin over when its row leaves the screen, but only when the commanded motion
   /// takes it there: a pinned row whose expected position still overlaps the viewport (by more than the
   /// visibility tolerance) and that is gone was moved off screen by something else (a jump). A row the list
-  /// no longer has (removed) is handed over without a check. A row a batch's rule `kept` in this frame is measured
-  /// wherever it is expected: the probe cannot see it there, but the reader's post moves with it. Returns whether it
-  /// measured the row.
-  private func checkPinLeftByScroll(_ pin: Pin, kept: Bool = false) -> Bool {
+  /// no longer has (removed) is handed over without a check. A row given an `offScreen` reason (`offScreenJudgement`)
+  /// is measured wherever it is expected: the probe cannot see it there, but the reader's post moves with it. Returns
+  /// whether it measured the row.
+  private func checkPinLeftByScroll(_ pin: Pin, offScreen: String?) -> Bool {
     guard let index = controller.indexByID[pin.id], index < controller.layout.count else { return false }
     let expectedMinY = pin.minY + pin.expected
     let height = Double(controller.layout.heights[index])
     let viewport = viewport
     let overlap = min(expectedMinY + height, Double(viewport.maxY)) - max(expectedMinY, Double(viewport.minY))
     let expectedOnScreen = overlap > ProbeViewport.visibilityTolerance
-    guard kept || expectedOnScreen else { return false }
+    guard offScreen != nil || expectedOnScreen else { return false }
     let laidOut = collectionView.convert(CGPoint(x: 0, y: controller.layout.top(of: index)), to: window).y
     let deviation = Double(laidOut) - expectedMinY
     maxDeviation[phase] = max(maxDeviation[phase] ?? 0, abs(deviation))
     guard expectedOnScreen || abs(deviation) > Double(Self.threshold) else { return true }
-    let gone = expectedOnScreen ? "left the viewport" : "kept off screen"
+    let gone = expectedOnScreen ? "left the viewport" : offScreen ?? ""
     record(
       .anchorMoved,
       "\(pin.id.rawValue) \(gone), expected at \(Self.format(expectedMinY - Double(viewport.minY))) pt "

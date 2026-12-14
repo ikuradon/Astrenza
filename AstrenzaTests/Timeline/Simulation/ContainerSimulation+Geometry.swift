@@ -65,4 +65,19 @@ extension ContainerSimulation {
     guard !stale.isEmpty else { return }
     record(.cellOffLayout, stale.joined(separator: "; "))
   }
+
+  /// Why the pinned row `id`, out of view now and expected with its top at `top` (window coordinates), is measured
+  /// there even off screen: a batch's rule `kept` it; or the batch, not the scroll, took it out of view (at the height
+  /// it had before the frame's batches, the commanded motion alone leaves it in view, or it was not in the list then).
+  /// `nil`: the scroll alone took it away.
+  func offScreenJudgement(_ id: TimelineRowID, top: Double, _ kept: Bool, _ rowsBefore: RowsBefore) -> String? {
+    if kept { return "kept off screen" }
+    guard let index = rowsBefore.ids.firstIndex(of: id), index < rowsBefore.heights.count else {
+      return "out of view, not in the list before the frame"
+    }
+    let viewport = viewport
+    let overlap =
+      min(top + Double(rowsBefore.heights[index]), Double(viewport.maxY)) - max(top, Double(viewport.minY))
+    return overlap > ProbeViewport.visibilityTolerance ? "taken out of view by a batch" : nil
+  }
 }
