@@ -18,7 +18,8 @@ extension ContainerSimulation {
     return batch.rowIDs.prefix(lastKept + 1).allSatisfy { !inserted.contains($0) }
   }
 
-  /// The rows and their laid-out heights at the start of a frame.
+  /// The rows and their laid-out heights in the layout a frame's batches meet: after the frame's scroll, which can
+  /// measure rows that were estimated when the frame began (the container applies its rules to that layout).
   typealias RowsBefore = (ids: [TimelineRowID], heights: [CGFloat])
 
   /// The checks the home and profile workloads add: an older page may land during a momentum, and every height change
@@ -64,9 +65,9 @@ extension ContainerSimulation {
   }
 
   /// When a batch of this frame fills gap row `id` and that row is the anchor, the row the container keeps in its place
-  /// and how far above the gap row's top that row's top was before the frame: the nearest row above the gap that the
-  /// frame's batches neither remove nor fill (decision 0002, "Gap load"). `nil` when no row above it stays: the
-  /// container then keeps the gap row by the removal rule, as any other anchor.
+  /// and how far above the gap row's top that row's top is in the layout the batch met: the nearest row above the gap
+  /// that the frame's batches neither remove nor fill (decision 0002, "Gap load"). `nil` when no row above it stays:
+  /// the container then keeps the gap row by the removal rule, as any other anchor.
   func rowAboveFilledGap(_ id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, distance: Double)? {
     let filled = Set(frameBatches.flatMap(\.filledGaps))
     guard filled.contains(id), rowsBefore.heights.count == rowsBefore.ids.count,

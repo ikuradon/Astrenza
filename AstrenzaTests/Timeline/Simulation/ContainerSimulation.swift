@@ -215,7 +215,6 @@ final class ContainerSimulation {
     let coasting = momentum.isCoasting
     let heights = coasting || checksUndeclaredHeightChanges ? measuredHeights() : [:]
     frameBatches.removeAll()
-    let rowsBefore = (ids: controller.ids, heights: controller.layout.heights)
     before()
     if scroll != 0 {
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
@@ -228,7 +227,7 @@ final class ContainerSimulation {
     activateVisibleRows()
     let scripted = frameBatches.reduce(0) { $0 + Double($1.scrollDelta) }
     checkAnchor(
-      expectedMotion: -Double(scroll) - scripted, userMotion: -Double(scroll), rowsBefore: rowsBefore,
+      expectedMotion: -Double(scroll) - scripted, userMotion: -Double(scroll), rowsBefore: geometry.rows,
       geometry: geometry)
     if checking { checkCellsAtLayoutFrames() }
     if coasting {

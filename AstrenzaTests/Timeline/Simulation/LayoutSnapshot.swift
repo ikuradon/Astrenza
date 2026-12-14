@@ -20,6 +20,9 @@ struct LayoutSnapshot {
     tops = controller.layout.tops
   }
 
+  /// The rows and their heights: the layout the frame's batches meet, with every row the scroll measured.
+  var rows: ContainerSimulation.RowsBefore { (ids, heights) }
+
   func frame(of id: TimelineRowID) -> CGRect? {
     guard let index = indexByID[id], index < heights.count else { return nil }
     return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])

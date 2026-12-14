@@ -162,4 +162,56 @@ struct PinOutOfViewTests {
         "\(sim.violations.map(\.description))")
     }
   }
+
+  /// A scroll that hands the pin to a gap row whose load fills it in the same frame (a home list of 35 newer and 25
+  /// older posts, scrolled in one drag frame from the top until the gap row sits 10 pt below the ruler, while the load
+  /// brings two posts of the gap and a new top post arrives). The post above the gap was only estimated before the
+  /// frame; the scroll measures it, and the container keeps it where that measured layout has it. The check expects it
+  /// there too; a shift of the content after the batch by the estimate's error, which puts the post where its estimated
+  /// height would, fails the check.
+  @Test(arguments: [false, true])
+  func aScrollToAGapItsFrameFillsJudgesThePostAboveAtItsMeasuredHeight(shifted: Bool) throws {
+    let alice = Fix.key(1)
+    let bob = Fix.key(2)
+    let source = HomeTimelineSource(authors: [alice, bob])
+    source.gapLoadRequested = { _, _ in }
+    source.showGaps([2_001...2_650])
+    let newer = (0..<35).map { Fix.event(alice, 3_000 - 10 * Int64($0)) }
+    source.start(newer + (0..<25).map { Fix.event(alice, 2_000 - 10 * Int64($0)) }, cut: false)
+    source.tick(now: 1)
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    let gap = HomeGap.rowID(lowerBound: 2_001)
+    sim.beginSetup("load the gap")
+    source.loadGap(gap)
+    sim.idle(2)
+    let index = try #require(source.index(of: gap))
+    let above = source.rowIDs[index - 1]
+    let cache = try #require(sim.controller.heightCache)
+    #expect(!cache.isMeasured(above), "the post above the gap is measured before the scroll")
+    if shifted {
+      _ = source.addApplyObserver { [weak sim] batch in
+        guard let sim, batch.filledGaps.contains(gap), let cache = sim.controller.heightCache else { return }
+        sim.collectionView.contentOffset.y += cache.estimate - cache.height(above)
+      }
+    }
+    sim.momentum.isTracking = true
+    sim.begin("scroll to the gap as it fills", moving: true)
+    let scroll = try #require(sim.offset(of: gap)) - 10
+    sim.step(scroll: scroll, userAction: true) {
+      source.receive([Fix.event(bob, 3_200), Fix.event(bob, 2_500), Fix.event(bob, 2_400)])
+      source.showWaitingChanges()
+    }
+    #expect(
+      sim.frameBatches.contains { $0.filledGaps.contains(gap) && !$0.insertedIDs.isEmpty }, "\(sim.state())")
+    #expect(abs(cache.estimate - cache.height(above)) > 1, "the post above the gap measured at its estimate")
+    #expect(sim.judgedRow == above, "\(sim.state())")
+    if shifted {
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix(above.rawValue) },
+        "\(sim.violations.map(\.description))")
+    } else {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    }
+  }
 }
