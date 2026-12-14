@@ -32,4 +32,7 @@ struct SpikeAppliedMutation: Codable, Sendable {
   var requests: [Int] = []
   /// The gap row whose load this batch applied (home replay, `TimelineApplyBatch.filledGap`).
   var filledGap: String?
+  /// The list coasted when the batch applied (the growth hold's scroll state, `TimelineGrowthHold.isDecelerating`):
+  /// the strict checker fails a height change applied then that no release applies.
+  var decelerating = false
 }

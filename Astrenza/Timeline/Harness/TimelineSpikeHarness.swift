@@ -186,7 +186,7 @@ final class TimelineSpikeHarness {
       sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
       removed: batch.removedIDs.map(\.rawValue),
       heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
-      scroll: Double(batch.scrollDelta), requests: batch.requestIDs)
+      scroll: Double(batch.scrollDelta), requests: batch.requestIDs, decelerating: isCoasting)
     currentWorkload?.applied.append(entry)
     if configuration.mode == "scenario" { updateSeed { $0.appliedMutations.append(entry) } }
   }

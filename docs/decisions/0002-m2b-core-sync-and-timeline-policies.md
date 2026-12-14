@@ -575,7 +575,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       begin rule;
     - the fling's hold is re-derived by `check_hold.py`, with a held top insert of the trace in place of the synthetic
       tagged exercises. Rows inserted or removed outside a release are judged up to the stop release, because after
-      it the list is at rest and an off-screen late change applies at once;
+      it the list is at rest and an off-screen late change applies at once. A batch outside a release that changes the
+      height of a row it does not insert fails when it applied while the list coasted: every batch logs that motion
+      state, and a batch placed after the lift and before the first release counts as coasting too (the synthetic
+      gate's flings are judged the same way);
     - per seed, the whole trace is replayed, with top inserts, late inserts, removals and resolves applied, and the
       counts agree with the workload log (the first page's rows are counted on their own, so only the trace's batches
       count as top inserts);

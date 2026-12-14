@@ -74,7 +74,7 @@ def applied_log(phase=None):
     at = release.get("sample", RELEASE)
     return [{"batch": 3, "frame": at, "step": 7, "sample": at, "inserted": list(INSERTED), "removed": [],
              "heightChanges": {"e00001": 40, "e00005": 25}, "scroll": 0,
-             "requests": [EXERCISE_REQUEST, INSERT_REQUEST]}]
+             "requests": [EXERCISE_REQUEST, INSERT_REQUEST], "decelerating": False}]
 
 
 def requested_log():
@@ -308,6 +308,54 @@ class CheckHoldTests(unittest.TestCase):
         for handoffs in (verdict(illegal=[10]), verdict()):
             self.fails(change, "the outgoing row removed, the incoming one 12 pt off", UNRECONCILED,
                        handoffs=handoffs)
+
+    @staticmethod
+    def grown_while_coasting(phase, log, decelerating=True, inserted=()):
+        """A measured growth of the off-screen row e00005, applied at sample 3 while the fling coasted (lift at
+        sample 1, released at sample 7), outside the release."""
+        phase["liftIndex"] = 1
+        log.append({"batch": 5, "frame": 3, "step": 7, "sample": 3, "inserted": list(inserted), "removed": [],
+                    "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": decelerating})
+        return log
+
+    def test_a_growth_applied_while_the_list_decelerated_fails(self):
+        # Logged as applied while the list coasted, or only placed between the lift and the release: either fails.
+        for decelerating in (True, False):
+            phase = green_fling()
+            log = self.grown_while_coasting(phase, applied_log(phase), decelerating)
+            found = problems(phase, applied=log)
+            self.assertTrue(any("batch 5 at sample 3 changed the height of ['e00005'] while the list decelerated"
+                                in problem for problem in found), f"{decelerating}: {found}")
+        # Without a lift in the report, the logged motion state alone places it.
+        phase = green_fling()
+        self.assertNotIn("liftIndex", phase)
+        log = applied_log(phase)
+        log.append({"batch": 5, "frame": 3, "step": 7, "sample": 3, "inserted": [], "removed": [],
+                    "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": True})
+        self.assertTrue(any("batch 5" in problem for problem in problems(phase, applied=log)))
+
+    def test_a_row_measured_with_its_insert_while_coasting_is_no_growth(self):
+        # The row the batch inserts is measured for the first time; check_structure judges the insert itself.
+        phase = green_fling()
+        log = self.grown_while_coasting(phase, applied_log(phase), inserted=["e00005"])
+        found = problems(phase, applied=log)
+        self.assertFalse(any("changed the height" in problem for problem in found), found)
+        self.assertTrue(any("inserted 1 and removed" in problem for problem in found), found)
+
+    def test_a_growth_at_rest_after_the_release_passes(self):
+        phase = green_fling()
+        phase["liftIndex"] = 1
+        log = applied_log(phase)
+        log.append({"batch": 5, "frame": 9, "step": 7, "sample": 9, "inserted": [], "removed": [],
+                    "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": False})
+        self.assertEqual(problems(phase, applied=log), [])
+
+    def test_a_batch_without_its_motion_state_fails(self):
+        phase = green_fling()
+        log = applied_log(phase)
+        del log[0]["decelerating"]
+        found = problems(phase, applied=log)
+        self.assertTrue(any("batch 3 has no logged motion state" in problem for problem in found), found)
 
     def test_release_on_the_last_sample_fails(self):
         def change(phase):
@@ -563,7 +611,7 @@ class CheckHoldTests(unittest.TestCase):
         log = applied_log(phase)
         log[0].update(inserted=[], requests=[EXERCISE_REQUEST])
         log.append({"batch": 2, "frame": 3, "step": 7, "sample": 3, "inserted": list(INSERTED), "removed": [],
-                    "heightChanges": {}, "scroll": 0, "requests": [INSERT_REQUEST]})
+                    "heightChanges": {}, "scroll": 0, "requests": [INSERT_REQUEST], "decelerating": True})
         return phase, log
 
     def test_mutant_insert_applied_while_decelerating_fails(self):

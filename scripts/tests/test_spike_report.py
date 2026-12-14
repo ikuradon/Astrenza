@@ -192,7 +192,7 @@ def measured_phase(index, kind, ids=None, requested=None, applied=None):
         if applied is not None:
             applied.append({"batch": 1, "frame": samples[release]["frame"], "step": index, "sample": release,
                             "inserted": list(inserted), "removed": [], "heightChanges": {"e00004": 40},
-                            "scroll": 0, "requests": [request, insert]})
+                            "scroll": 0, "requests": [request, insert], "decelerating": False})
         phase["hold"] = {
             "held": 2, "released": 2, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
             "releaseSamples": [release], "releaseReasons": ["stopped"],
@@ -1383,3 +1383,30 @@ class HoldHandoffClassificationTests(unittest.TestCase):
                             for problem in found), found)
         self.assertTrue(any(f"handoff at sample {release + 2}" in problem and "cannot be reconciled" in problem
                             for problem in found), found)
+
+
+class GrowthWhileCoastingTests(unittest.TestCase):
+    """The synthetic gate's fling: a height change applied while it coasted, outside the release, fails the hold
+    check like the home replay's."""
+
+    def test_a_growth_applied_while_the_fling_coasted_fails(self):
+        for decelerating in (True, False):
+            reports = copy.deepcopy(green())
+            seed = reports[0]["seeds"][0]
+            samples = seed["phases"][7]["samples"]
+            grown = max(samples[61]["rows"], key=lambda item: item["minY"])
+            for entry in samples[61:]:
+                for item in entry["rows"]:
+                    if item["order"] > grown["order"]:
+                        item["minY"] += 20
+                    elif item["rowID"] == grown["rowID"]:
+                        item["height"] += 20
+            samples[61].update(heightChangeApplied=True, batchApplied=True, changedRows=[grown["rowID"]],
+                               changedOrders=[grown["order"]])
+            seed["appliedMutations"].append({"batch": 50, "frame": samples[61]["frame"], "step": 7, "sample": 61,
+                                             "inserted": [], "removed": [],
+                                             "heightChanges": {grown["rowID"]["rawValue"]: 20}, "scroll": 0,
+                                             "requests": [], "decelerating": decelerating})
+            found = problems(reports)
+            self.assertTrue(any("step 7 [fling] hold: batch 50 at sample 61 changed the height of" in problem
+                                for problem in found), f"{decelerating}: {found}")

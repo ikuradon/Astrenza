@@ -35,6 +35,9 @@ counters:
   gap load applied while the list decelerated (not held) fails; only batches logged from the judged attempt's
   first sample on are judged (an earlier, repeated attempt's batches are not), and such a batch without a
   logged update fails;
+- no batch of the judged attempt changes the height of a row it does not insert while the list decelerated
+  (logged so, or at a sample after the lift and before the first release) unless it is a release's batch; every
+  batch of the attempt logs its motion state;
 - a released row seen once in the samples before and at the release grew by at least its announced points
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
@@ -511,6 +514,42 @@ def check_structure(hold, releases, applied, samples, phase_step, step, problems
                             f"release (not held while the list decelerated)")
 
 
+def check_growth_while_decelerating(releases, applied, phase, step, problems):
+    """No batch of the judged attempt changed a row's height while the list decelerated, unless a release applies it:
+    every held height change waits for the momentum's end. A batch counts as applied in the momentum when it is
+    logged as applied while the list coasted (`decelerating`, which every batch of the attempt logs) or at a sample
+    after the lift and before the attempt's first release. A row the same batch inserts is measured for the first
+    time there, which is no change of a shown row. Only batches logged from the judged attempt's first sample's update
+    on are judged (`check_structure`)."""
+    if applied is None:
+        return
+    samples = phase.get("samples") or []
+    released = {(release.get("batch") or {}).get("sequence") for release in releases}
+    first = samples[0].get("frame") if samples and isinstance(samples[0], dict) else None
+    lift = phase.get("liftIndex")
+    end = min((release.get("sample") for release in releases
+               if is_count(release.get("sample")) and is_count(lift) and release["sample"] > lift), default=None)
+    for entry in applied:
+        if entry.get("step") != phase.get("stepIndex"):
+            continue
+        frame = entry.get("frame")
+        if not is_count(frame) or not is_count(first) or frame < first:
+            continue
+        if not isinstance(entry.get("decelerating"), bool):
+            problems.append(f"{step} hold: batch {entry.get('batch')} has no logged motion state (decelerating)")
+            continue
+        changes = entry.get("heightChanges")
+        inserted = set(entry.get("inserted") or [])
+        rows = sorted(row for row in changes if row not in inserted) if isinstance(changes, dict) else []
+        if not rows or entry.get("batch") in released:
+            continue
+        sample = entry.get("sample")
+        coasting = is_count(lift) and is_count(sample) and sample > lift and (end is None or sample < end)
+        if entry["decelerating"] or coasting:
+            problems.append(f"{step} hold: batch {entry.get('batch')} at sample {sample} changed the height of "
+                            f"{rows[:3]} while the list decelerated, outside a release (not held)")
+
+
 def check_insert_exercise(hold, items, releases, samples, requested, phase_step, step, problems):
     """The insert exercise: a requested top insert, held, and applied by one specific release that presents it."""
     exercise = hold["insertExercise"]
@@ -635,6 +674,7 @@ def check_hold(phase, step, problems, applied=None, requested=None, exercises=Tr
                                 f"{release['sample']} (released while the list still moved)")
     check_structure(hold, releases, applied, samples, phase.get("stepIndex"), step, problems,
                     until_release=not exercises)
+    check_growth_while_decelerating(releases, applied, phase, step, problems)
     if not exercises:
         check_held_insert(items, releases, step, problems)
         return

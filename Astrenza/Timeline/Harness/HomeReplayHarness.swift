@@ -282,16 +282,18 @@
       count(batch)
       guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
       batchSequence += 1
+      let decelerating = source?.growthHold?.isDecelerating == true
       let entry = SpikeAppliedMutation(
         batch: batchSequence, frame: probe.updateIndex + 1, step: report.currentStep,
         sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
         removed: batch.removedIDs.map(\.rawValue),
         heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
-        scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue)
+        scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
+        decelerating: decelerating)
       currentWorkload?.applied.append(entry)
       updateSeed { $0.appliedMutations.append(entry) }
       if let recorder = holdRecorder, !recorder.isClosed {
-        recorder.note(batch, sequence: batchSequence, decelerating: source?.growthHold?.isDecelerating == true)
+        recorder.note(batch, sequence: batchSequence, decelerating: decelerating)
       }
     }
   }
