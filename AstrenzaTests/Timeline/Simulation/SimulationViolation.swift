@@ -5,7 +5,7 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     case anchorMoved
     /// A static phase lost its anchored row, or the row a batch's rule keeps is gone from the list.
     case anchorLost
-    /// A batch applied in a frame in which the anchor check measured no row, for a cause the test did not expect.
+    /// A batch applied in a frame in which the anchor check measured no row (no row pinned or on screen to take over).
     case unjudgedBatchFrame
     /// A cell on screen is not at its row's layout frame (stale attributes in UIKit).
     case cellOffLayout

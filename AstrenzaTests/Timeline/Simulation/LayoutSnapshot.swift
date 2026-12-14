@@ -25,6 +25,13 @@ struct LayoutSnapshot {
     return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])
   }
 
+  /// Whether row `id` reaches into the visible area (the bounds less `insets`) by more than the visibility tolerance.
+  func shows(_ id: TimelineRowID, insets: UIEdgeInsets) -> Bool {
+    guard let frame = frame(of: id) else { return false }
+    let overlap = min(frame.maxY, bounds.maxY - insets.bottom) - max(frame.minY, bounds.minY + insets.top)
+    return Double(overlap) > ProbeViewport.visibilityTolerance
+  }
+
   /// The R6 top anchor (`AnchorPicker.topAnchor`) of the rows that reach between `rulerY` and `bottomY` by more than
   /// the visibility tolerance, in content coordinates, with its offset from the ruler.
   func topAnchor(rulerY: CGFloat, bottomY: CGFloat) -> (frame: RowFrame, offset: Double)? {

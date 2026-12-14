@@ -21,14 +21,11 @@ extension ContainerSimulation {
   /// The rows and their laid-out heights at the start of a frame.
   typealias RowsBefore = (ids: [TimelineRowID], heights: [CGFloat])
 
-  /// The checks the home and profile workloads add: an older page may land during a momentum, every height change is
-  /// declared, and a frame of their scripted jumps whose batch neither grows nor removes the pinned row may go unjudged.
+  /// The checks the home and profile workloads add: an older page may land during a momentum, and every height change
+  /// is declared.
   func checkAsAWorkload() {
     allowsAppendsWhileDecelerating = true
     checksUndeclaredHeightChanges = true
-    expectedUnjudged[.leftByScroll] =
-      "a scripted jump scrolls farther than the pinned row in one frame, and the check hands a moving phase's pin over "
-      + "at a batch only when the batch grows, fills or removes that row"
   }
 
   /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see, a loaded gap row, or a
@@ -83,15 +80,6 @@ extension ContainerSimulation {
     return (rowsBefore.ids[above], distance)
   }
 
-  /// Why the anchor check measured no row in a frame.
-  enum UnjudgedCause: String, Sendable {
-    /// No row was pinned when the frame began (nothing on screen to pin).
-    case noPin
-    /// The commanded scroll alone took the pinned row of a moving phase out of view (at its height before the frame's
-    /// batches), and no batch rule handed it over.
-    case leftByScroll
-  }
-
   /// The row that takes an anchored row's place in a batch, its window top, and whether the container keeps it there.
   struct TakeOver {
     let id: TimelineRowID
@@ -125,13 +113,19 @@ extension ContainerSimulation {
   func rowKeptAtGrowth(of id: TimelineRowID, geometry: LayoutSnapshot) -> (id: TimelineRowID, minY: Double)? {
     guard frameBatches.contains(where: { $0.heightChanges.keys.contains(id) }), let before = geometry.frame(of: id),
       let index = controller.indexByID[id], index < controller.layout.count,
-      abs(controller.layout.heights[index] - before.height) > Self.geometryNoise
+      abs(controller.layout.heights[index] - before.height) > Self.geometryNoise,
+      let top = rowAnchoredAfterScroll(geometry), top.id != id
     else { return nil }
+    return top
+  }
+
+  /// R6's pick (`AnchorPicker.topAnchor`) of the layout the frame's batches met (`geometry`, taken after the frame's
+  /// scroll), over the same visible area as the container's reference, and its top in window coordinates there.
+  func rowAnchoredAfterScroll(_ geometry: LayoutSnapshot) -> (id: TimelineRowID, minY: Double)? {
     let insets = controller.barInsets
     guard
       let top = geometry.topAnchor(
-        rulerY: geometry.bounds.minY + insets.top, bottomY: geometry.bounds.maxY - insets.bottom),
-      top.frame.rowID != id
+        rulerY: geometry.bounds.minY + insets.top, bottomY: geometry.bounds.maxY - insets.bottom)
     else { return nil }
     return (top.frame.rowID, Double(viewport.minY) + top.offset)
   }

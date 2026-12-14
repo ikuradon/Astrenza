@@ -68,10 +68,10 @@ final class ContainerSimulation {
   private var checking = false
   /// The row whose position the anchor check measured in the last frame, if it measured one.
   private(set) var judgedRow: TimelineRowID?
-  /// Checked frames in which the anchor check measured no row (the pinned row left the screen or the list).
+  /// Checked frames in which the anchor check measured no row (no row was pinned, or none was on screen to take over).
   private(set) var unjudgedFrames = 0
-  /// Why a test expects frames whose batches the anchor check cannot judge, by cause; any other such frame fails.
-  var expectedUnjudged: [UnjudgedCause: String] = [:]
+  /// Frames of moving phases whose scroll took the pinned row out of view, so the check followed R6's pick instead.
+  private(set) var scrollHandoffs = 0
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
   /// removal but a gap row's by default; the home source says which of its inserts were late.
   var isLateInsert: (TimelineRowID) -> Bool = { $0.rawValue.hasPrefix("l") }
@@ -272,9 +272,21 @@ final class ContainerSimulation {
     judgedRow = nil
     guard checking else { return }
     guard var current = pin else {
-      noteUnjudged(.noPin, "no row was pinned")
+      noteUnjudged("no row was pinned")
       repin()
       return
+    }
+    if !isStaticPhase, !geometry.shows(current.id, insets: controller.barInsets) {
+      // The scroll took the pinned row out of view before the batches met the layout: the container keeps R6's pick
+      // of that layout, so the check follows it there (its top before the frame's motion), and the batch rules below
+      // apply to it.
+      guard let top = rowAnchoredAfterScroll(geometry) else {
+        noteUnjudged("no row on screen after the scroll")
+        repin()
+        return
+      }
+      scrollHandoffs += 1
+      current = Pin(id: top.id, minY: top.minY - userMotion, expected: 0)
     }
     // A row the container keeps by a batch's rule in this frame, which may be off screen (above an anchored gap row).
     var kept = false
@@ -298,12 +310,11 @@ final class ContainerSimulation {
         // A row gone from the list has no place to be judged; a scroll does not take a row from the list.
         record(.anchorLost, "\(current.id.rawValue) is not \(inList ? "on screen" : "in the list")")
         judgedRow = current.id
-      } else if checkPinLeftByScroll(
-        current, offScreen: offScreenJudgement(current.id, top: current.minY + current.expected, kept, rowsBefore))
-      {
-        judgedRow = current.id
       } else {
-        noteUnjudged(.leftByScroll, "\(current.id.rawValue)")
+        // On screen before the batches (else the scroll handed it over above), so a batch took it out of view, or a
+        // batch's rule kept it there: the reader's post moves with it.
+        checkOffScreen(current, reason: kept ? "kept off screen" : "taken out of view by a batch")
+        judgedRow = current.id
       }
       repin()
       return
@@ -319,30 +330,24 @@ final class ContainerSimulation {
     if !isStaticPhase, let top = topAnchor(), top.frame.rowID != current.id { repin() }
   }
 
-  /// A moving phase hands the pin over when its row leaves the screen, but only when the commanded motion
-  /// takes it there: a pinned row whose expected position still overlaps the viewport (by more than the
-  /// visibility tolerance) and that is gone was moved off screen by something else (a jump). A row the list
-  /// no longer has (removed) is handed over without a check. A row given an `offScreen` reason (`offScreenJudgement`)
-  /// is measured wherever it is expected: the probe cannot see it there, but the reader's post moves with it. Returns
-  /// whether it measured the row.
-  private func checkPinLeftByScroll(_ pin: Pin, offScreen: String?) -> Bool {
-    guard let index = controller.indexByID[pin.id], index < controller.layout.count else { return false }
+  /// Measures a pinned row that is out of view, and in the list, at its layout position against where it is expected,
+  /// with the same threshold as a row on screen: the probe cannot see it there, but the reader's post moves with it.
+  /// `reason` says why it is judged off screen.
+  private func checkOffScreen(_ pin: Pin, reason: String) {
+    guard let index = controller.indexByID[pin.id], index < controller.layout.count else { return }
     let expectedMinY = pin.minY + pin.expected
     let height = Double(controller.layout.heights[index])
     let viewport = viewport
     let overlap = min(expectedMinY + height, Double(viewport.maxY)) - max(expectedMinY, Double(viewport.minY))
-    let expectedOnScreen = overlap > ProbeViewport.visibilityTolerance
-    guard offScreen != nil || expectedOnScreen else { return false }
     let laidOut = collectionView.convert(CGPoint(x: 0, y: controller.layout.top(of: index)), to: window).y
     let deviation = Double(laidOut) - expectedMinY
     maxDeviation[phase] = max(maxDeviation[phase] ?? 0, abs(deviation))
-    guard expectedOnScreen || abs(deviation) > Double(Self.threshold) else { return true }
-    let gone = expectedOnScreen ? "left the viewport" : offScreen ?? ""
+    guard abs(deviation) > Double(Self.threshold) else { return }
+    let gone = overlap > ProbeViewport.visibilityTolerance ? "left the viewport" : reason
     record(
       .anchorMoved,
       "\(pin.id.rawValue) \(gone), expected at \(Self.format(expectedMinY - Double(viewport.minY))) pt "
         + "from the ruler, laid out off by \(Self.format(deviation)) pt; \(state())")
-    return true
   }
 
   /// No batch of a decelerating frame inserted or removed rows.
@@ -386,11 +391,10 @@ extension ContainerSimulation {
   nonisolated static func format(_ value: Double) -> String { String(format: "%.3f", value) }
 
   /// A checked frame in which the anchor check measured no row: counted, and recorded as a violation when a batch
-  /// applied in it, unless the test states why it expects that cause (`expectedUnjudged`): a batch's change in a frame
-  /// the check does not judge would pass unseen.
-  private func noteUnjudged(_ cause: UnjudgedCause, _ detail: String) {
+  /// applied in it, since a batch's change in a frame the check does not judge would pass unseen.
+  private func noteUnjudged(_ detail: String) {
     unjudgedFrames += 1
-    guard !frameBatches.isEmpty, expectedUnjudged[cause] == nil else { return }
-    record(.unjudgedBatchFrame, "\(cause.rawValue): \(detail); \(state())")
+    guard !frameBatches.isEmpty else { return }
+    record(.unjudgedBatchFrame, "\(detail); \(state())")
   }
 }

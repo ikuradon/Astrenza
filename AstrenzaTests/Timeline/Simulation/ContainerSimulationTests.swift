@@ -190,33 +190,4 @@ struct ContainerSimulationTests {
         "\(sim.violations.map(\.description))")
     }
   }
-
-  /// A frame whose scroll takes the pinned row off screen, with a batch that grows another row (seed 1, no resolves,
-  /// e00100 pinned at the ruler and scrolled 20 pt past its height while the row three below it grows by 20 pt), is a
-  /// frame the check cannot judge: no rule hands the pin over at that batch. The check reports it, unless the test
-  /// states that it expects that cause.
-  @Test(arguments: [false, true])
-  func aBatchInAFrameTheCheckCannotJudgeIsReported(expected: Bool) throws {
-    let sim = ContainerSimulation(seed: 1)
-    defer { sim.tearDown() }
-    let store = sim.store
-    store.resolvesEnabled = false
-    let pinned = TimelineRowID("e00100")
-    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 0), holdsPosition: false)
-    sim.controller.applyPendingRestore()
-    sim.idle(8)
-    if expected { sim.expectedUnjudged[.leftByScroll] = "the test scrolls the pinned row away in one frame" }
-    sim.begin("scroll the pinned row away with a batch", moving: true)
-    #expect(sim.pinnedRow == pinned, "\(sim.state())")
-    let index = try #require(sim.controller.indexByID[pinned])
-    let grown = sim.controller.ids[index + 3]
-    sim.step(scroll: sim.controller.layout.heights[index] + 20) { store.enqueue(.growth(grown, points: 20)) }
-    #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())")
-    #expect(sim.judgedRow == nil, "\(sim.state())")
-    let reported = sim.violations.filter {
-      $0.kind == .unjudgedBatchFrame && $0.detail.hasPrefix("leftByScroll: \(pinned.rawValue)")
-    }
-    #expect(reported.count == (expected ? 0 : 1), "\(sim.violations.map(\.description))")
-    #expect(sim.violations.count == reported.count, "\(sim.violations.map(\.description))")
-  }
 }

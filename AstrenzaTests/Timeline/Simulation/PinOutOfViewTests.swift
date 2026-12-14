@@ -7,9 +7,9 @@ import UIKit
 
 @testable import Astrenza
 
-/// A batch that takes the pinned row out of view, with no scroll, is no scroll that took it there: the check judges the
-/// row at its layout position (under the workloads' checks too, which expect frames the scroll alone takes the pin out
-/// of view to go unjudged).
+/// Every frame is judged, under the workloads' checks too. A batch that takes the pinned row out of view is judged at
+/// the row's layout position; a scroll that takes it out of view hands the pin to the row the list anchors to (R6 of the
+/// layout the batch meets), judged in the same frame.
 @MainActor
 @Suite(.serialized)
 struct PinOutOfViewTests {
@@ -69,6 +69,97 @@ struct PinOutOfViewTests {
     } else {
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
       #expect(sim.offset(of: header).map { abs($0 + above) < 1e-6 } == true, "\(sim.state())")
+    }
+  }
+
+  /// A sub-point drift does not hide a batch's shift as the scroll takes the pin away (seed 1, no resolves, workload
+  /// checks): e00100 pinned at the ruler drifts 2/3 pt down, within the 1 pt threshold; the next frame scrolls 1/3 pt
+  /// more than its height, so the scroll alone would take it out of view at its expected top, but 1/3 pt of it still
+  /// shows when the batch growing the row three below it applies. The container keeps R6's pick (the next row) and the
+  /// sliver stays; a 40 pt shift of the content after that batch takes the sliver out of view and fails the check.
+  @Test(arguments: [false, true])
+  func aDriftedPinThatABatchShiftsAsTheScrollTakesItAwayIsJudged(shifted: Bool) throws {
+    let sim = ContainerSimulation(seed: 1)
+    defer { sim.tearDown() }
+    let store = sim.store
+    store.resolvesEnabled = false
+    sim.checkAsAWorkload()
+    let pinned = TimelineRowID("e00100")
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 0), holdsPosition: false)
+    sim.controller.applyPendingRestore()
+    sim.idle(8)
+    let index = try #require(sim.controller.indexByID[pinned])
+    let grown = sim.controller.ids[index + 3]
+    if shifted {
+      _ = store.addApplyObserver { [weak sim] batch in
+        guard let sim, batch.heightChanges.keys.contains(grown) else { return }
+        sim.collectionView.contentOffset.y += 40
+      }
+    }
+    sim.begin("scroll the drifted pin away with a batch", moving: true)
+    #expect(sim.pinnedRow == pinned, "\(sim.state())")
+    sim.step { sim.collectionView.contentOffset.y -= 2.0 / 3 }
+    #expect(sim.offset(of: pinned).map { abs($0 - 2.0 / 3) < 1e-6 } == true, "\(sim.state())")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    let height = sim.controller.layout.heights[index]
+    sim.step(scroll: height + 1.0 / 3) { store.enqueue(.growth(grown, points: 20)) }
+    #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())")
+    #expect(sim.judgedRow == pinned, "\(sim.state())")
+    if shifted {
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix(pinned.rawValue) },
+        "\(sim.violations.map(\.description))")
+    } else {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.visibleRows().contains { $0.rowID == pinned }, "the sliver is gone: \(sim.state())")
+      #expect(sim.topAnchor()?.frame.rowID == sim.controller.ids[index + 1], "\(sim.state())")
+    }
+  }
+
+  enum ScrollAway: String, CaseIterable, CustomTestStringConvertible {
+    case healthy, uncompensated, shifted
+    var testDescription: String { rawValue }
+  }
+
+  /// A frame whose scroll takes the pinned row out of view hands the pin to R6's pick of the layout the batch meets and
+  /// judges that row (seed 1, no resolves, workload checks: e00100 pinned at the ruler is scrolled 20 pt past its height
+  /// while the row above it grows by 20 pt). The container keeps the next row 20 pt above the ruler; compensating
+  /// nothing, or a 40 pt shift of the content after the batch, moves that row and fails the check.
+  @Test(arguments: ScrollAway.allCases)
+  func aScrollThatTakesThePinAwayHandsItToTheRowTheListAnchors(_ variant: ScrollAway) throws {
+    let sim = ContainerSimulation(seed: 1, mutant: variant == .uncompensated ? .uncompensated : nil)
+    defer { sim.tearDown() }
+    let store = sim.store
+    store.resolvesEnabled = false
+    sim.checkAsAWorkload()
+    let pinned = TimelineRowID("e00100")
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 0), holdsPosition: false)
+    sim.controller.applyPendingRestore()
+    sim.idle(8)
+    let index = try #require(sim.controller.indexByID[pinned])
+    let grown = sim.controller.ids[index - 1]
+    let next = sim.controller.ids[index + 1]
+    if variant == .shifted {
+      _ = store.addApplyObserver { [weak sim] batch in
+        guard let sim, batch.heightChanges.keys.contains(grown) else { return }
+        sim.collectionView.contentOffset.y += 40
+      }
+    }
+    sim.begin("scroll the pin away with a batch", moving: true)
+    #expect(sim.pinnedRow == pinned, "\(sim.state())")
+    let unjudged = sim.unjudgedFrames
+    sim.step(scroll: sim.controller.layout.heights[index] + 20) { store.enqueue(.growth(grown, points: 20)) }
+    #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())")
+    #expect(!sim.visibleRows().contains { $0.rowID == pinned }, "e00100 still on screen: \(sim.state())")
+    #expect(sim.unjudgedFrames == unjudged, "the frame went unjudged: \(sim.state())")
+    #expect(sim.judgedRow == next, "\(sim.state())")
+    if variant == .healthy {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.offset(of: next).map { abs($0 + 20) < 1e-6 } == true, "\(sim.state())")
+    } else {
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(next.rawValue) off by") },
+        "\(sim.violations.map(\.description))")
     }
   }
 }
