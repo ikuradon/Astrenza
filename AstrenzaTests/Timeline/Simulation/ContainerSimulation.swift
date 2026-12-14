@@ -221,7 +221,9 @@ final class ContainerSimulation {
     window.layoutIfNeeded()
     activateVisibleRows()
     let scripted = frameBatches.reduce(0) { $0 + Double($1.scrollDelta) }
-    checkAnchor(expectedMotion: -Double(scroll) - scripted, userMotion: -Double(scroll), rowsBefore: rowsBefore)
+    checkAnchor(
+      expectedMotion: -Double(scroll) - scripted, userMotion: -Double(scroll), rowsBefore: rowsBefore,
+      geometry: geometry)
     if checking { checkCellsAtLayoutFrames() }
     if coasting {
       checkHeldHeights(heights)
@@ -277,7 +279,9 @@ final class ContainerSimulation {
   /// Floating point noise of content coordinates far down the list.
   static let geometryNoise: CGFloat = 1e-6
 
-  private func checkAnchor(expectedMotion: Double, userMotion: Double, rowsBefore: RowsBefore) {
+  private func checkAnchor(
+    expectedMotion: Double, userMotion: Double, rowsBefore: RowsBefore, geometry: LayoutSnapshot
+  ) {
     guard checking else { return }
     guard var current = pin else {
       repin()
@@ -294,6 +298,9 @@ final class ContainerSimulation {
       // row off screen first.
       if survivor.inPlace { anchorRemovals += 1 }
       current = Pin(id: survivor.id, minY: current.minY + current.expected + survivor.below, expected: 0)
+    } else if !isStaticPhase, let next = rowKeptAtGrowth(of: current.id, geometry: geometry) {
+      // The frame's expected motion adds the user's scroll again, which the layout the batch met already holds.
+      current = Pin(id: next.id, minY: next.minY - userMotion, expected: 0)
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {
@@ -344,16 +351,6 @@ final class ContainerSimulation {
     let detail = changed.map { "+\($0.insertedIDs.count) -\($0.removedIDs.map(\.rawValue))" }
     record(.structureChangedWhileDecelerating, detail.joined(separator: ", ") + "; \(state())")
   }
-
-  private func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {
-    let after = measuredHeights()
-    let changed = before.compactMap { id, height -> String? in
-      guard let now = after[id], now != height else { return nil }
-      return "\(id.rawValue) \(Self.format(Double(height)))->\(Self.format(Double(now)))"
-    }
-    guard !changed.isEmpty else { return }
-    record(.heightChangedWhileDecelerating, changed.sorted().joined(separator: ", "))
-  }
 }
 
 extension ContainerSimulation {
@@ -381,6 +378,17 @@ extension ContainerSimulation {
     return "offset \(Self.format(Double(collectionView.contentOffset.y))) reference \(reference ?? "none") "
       + "top \(top ?? "none") momentum \(momentum.isDecelerating)/\(momentum.isTracking) "
       + "batches \(batches.joined(separator: " "))"
+  }
+
+  /// No measured row changed height in this decelerating frame.
+  func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {
+    let after = measuredHeights()
+    let changed = before.compactMap { id, height -> String? in
+      guard let now = after[id], now != height else { return nil }
+      return "\(id.rawValue) \(Self.format(Double(height)))->\(Self.format(Double(now)))"
+    }
+    guard !changed.isEmpty else { return }
+    record(.heightChangedWhileDecelerating, changed.sorted().joined(separator: ", "))
   }
 
   nonisolated static func format(_ value: Double) -> String { String(format: "%.3f", value) }

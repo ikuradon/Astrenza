@@ -65,6 +65,27 @@ extension ContainerSimulation {
     return (rowsBefore.ids[index - 1], Double(rowsBefore.heights[index - 1]))
   }
 
+  /// When a batch of this frame changed the height of the pinned row `id` (declared, measured or by a delta, and laid
+  /// out at another height), the row the container compensated against and its top in window coordinates: the R6 top
+  /// anchor of the layout the batch met (after this frame's scroll), when that is another row; `nil` otherwise. A
+  /// moving phase pins and judges that row from there, not the pinned row's old top against its new height: when the
+  /// scroll takes the row past the ruler, the container keeps the next row and the pinned row grows upwards, so its
+  /// old top with the new height overlaps the screen where it no longer is and reads as a jump (the rule the probe
+  /// follows at such a batch, `AnchorHandoff.batchSuccessor`).
+  func rowKeptAtGrowth(of id: TimelineRowID, geometry: LayoutSnapshot) -> (id: TimelineRowID, minY: Double)? {
+    guard frameBatches.contains(where: { $0.heightChanges.keys.contains(id) }), let before = geometry.frame(of: id),
+      let index = controller.indexByID[id], index < controller.layout.count,
+      abs(controller.layout.heights[index] - before.height) > Self.geometryNoise
+    else { return nil }
+    let insets = controller.barInsets
+    guard
+      let top = geometry.topAnchor(
+        rulerY: geometry.bounds.minY + insets.top, bottomY: geometry.bounds.maxY - insets.bottom),
+      top.frame.rowID != id
+    else { return nil }
+    return (top.frame.rowID, Double(viewport.minY) + top.offset)
+  }
+
   /// No measured row changed height in this frame unless one of its batches announced it for that row.
   func checkDeclaredHeights(_ before: [TimelineRowID: CGFloat]) {
     let declared = Set(frameBatches.flatMap { $0.heightChanges.keys })

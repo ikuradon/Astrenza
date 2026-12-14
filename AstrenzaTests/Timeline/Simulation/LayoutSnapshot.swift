@@ -7,12 +7,14 @@ import UIKit
 @MainActor
 struct LayoutSnapshot {
   let bounds: CGRect
+  private let ids: [TimelineRowID]
   private let indexByID: [TimelineRowID: Int]
   private let tops: [CGFloat]
   private let heights: [CGFloat]
 
   init(controller: CollectionTimelineController) {
     bounds = controller.collectionView?.bounds ?? .zero
+    ids = controller.ids
     indexByID = controller.indexByID
     heights = controller.layout.heights
     tops = controller.layout.tops
@@ -21,5 +23,19 @@ struct LayoutSnapshot {
   func frame(of id: TimelineRowID) -> CGRect? {
     guard let index = indexByID[id], index < heights.count else { return nil }
     return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])
+  }
+
+  /// The R6 top anchor (`AnchorPicker.topAnchor`) of the rows that reach between `rulerY` and `bottomY` by more than
+  /// the visibility tolerance, in content coordinates, with its offset from the ruler.
+  func topAnchor(rulerY: CGFloat, bottomY: CGFloat) -> (frame: RowFrame, offset: Double)? {
+    guard ids.count == heights.count else { return nil }
+    let tolerance = ProbeViewport.visibilityTolerance
+    let rows = ids.indices.compactMap { index -> RowFrame? in
+      let minY = Double(tops[index])
+      let height = Double(heights[index])
+      guard min(minY + height, Double(bottomY)) - max(minY, Double(rulerY)) > tolerance else { return nil }
+      return RowFrame(rowID: ids[index], minY: minY, height: height)
+    }
+    return AnchorPicker.topAnchor(rows: rows, rulerY: Double(rulerY), bottomY: Double(bottomY))
   }
 }
