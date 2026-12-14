@@ -10,11 +10,11 @@ documents".
 
 > HARD requirement: timeline rows change height after async resolve. Owner, with emphasis: in the previous attempt this failed 10+ times. Timeline row heights change after the row is shown, because data resolves later (author profile/name/avatar, NIP-05, custom emoji, images and video, link previews, quoted/referenced notes, reactions/zap counts, mute evaluation). Treat this as a first-class architecture concern, not polish. Required in the plan and proven early: (a) layout policy that reserves space up front where possible (fixed avatar/name line; media boxes sized from NIP-92 imeta dim or a fixed aspect before load; fixed-height link-preview and quote placeholders) and states which parts can still grow; (b) scroll anchoring: when any row above or inside the viewport changes height, the post the user is reading must not move (and reading-position restore must land exactly); also while new posts are inserted at the top and during gap load-more; (c) batching of resolves so heights settle without visible jumping or scroll stutter. (d) A spike milestone BEFORE feature work: a timeline prototype with synthetic delayed resolves (random delays, random height growth, inserts at top) plus an automated check that the anchored post stays within 1pt and scrolling stays smooth. Evaluate SwiftUI (ScrollView/List with scrollPosition anchoring) against UICollectionView with offset compensation in this spike; if SwiftUI cannot pass, that is the justified UIKit exception the owner allowed.
 
-For this record the owner adds: every caller that draws rows must keep line breaks and row height identical before
-and after data arrives. On 2026-12-14 the owner changed the second half (decision 0002, "Content-sized rows"): rows
-size to their content, and a resolve that changes a row's height is a declared, anchor-compensated height change,
-never applied during momentum, with the post being read within 1 pt; line breaks stay identical, and a height change
-no batch declares still fails.
+For this record the owner adds: every caller that draws rows keeps line breaks identical before and after data
+arrives. Rows size to their content (owner decision 2026-12-14, decision 0002 "Content-sized rows"): a resolve that
+changes a row's height is a declared, anchor-compensated height change, never applied during momentum, with the post
+being read within 1 pt; a height change no batch declares fails. The link card sizes to its content; the media boxes,
+the quote card and the repost card keep fixed sizes until they are sized to content too.
 
 ## Context
 
