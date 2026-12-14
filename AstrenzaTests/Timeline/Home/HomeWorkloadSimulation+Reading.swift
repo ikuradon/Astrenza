@@ -49,7 +49,7 @@ extension HomeWorkloadSimulation {
     sim.momentum.isDecelerating = true
     postNew("exercise badge")
     var coast = 0
-    while coast < 90, source.changes.heldCount == 0 || coast < 10 {
+    while coast < 90, !source.changes.holdsStructure || coast < 10 {
       speed = max(speed * ScenarioSimulation.decay, ScenarioSimulation.stopSpeed)
       frame(scroll: CGFloat(speed.rounded()))
       coast += 1

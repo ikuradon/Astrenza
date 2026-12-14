@@ -39,6 +39,11 @@ extension HomeWorkloadSimulation {
     var backfillPositions: [String] = []
     var backfillLoaded = 0
     var backfillHeld = 0
+    /// Rows whose height change a batch declared (a link card that resolved: decision 0002, "Content-sized rows"),
+    /// those above the reading position when it applied, and those a momentum held until its end.
+    var growths = 0
+    var growthsAboveAnchor = 0
+    var growthsHeld = 0
 
     var description: String {
       "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
@@ -46,10 +51,24 @@ extension HomeWorkloadSimulation {
         + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
         + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
-        + "at \(gapPositions.joined(separator: "/"))"
+        + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld))"
         + (backfillPositions.isEmpty
           ? ""
           : ", backfill at \(backfillPositions.joined(separator: "/")) (loaded \(backfillLoaded), held \(backfillHeld))")
     }
+  }
+}
+
+extension HomeWorkloadSimulation.Tally {
+  /// Adds the counts that show a seed's rules were exercised (the totals across seeds).
+  mutating func addExercises(of seed: Self) {
+    gapPositions += seed.gapPositions
+    heldTop += seed.heldTop
+    waitingFrames += seed.waitingFrames
+    lateWaited += seed.lateWaited
+    jumpHeld += seed.jumpHeld
+    growths += seed.growths
+    growthsAboveAnchor += seed.growthsAboveAnchor
+    growthsHeld += seed.growthsHeld
   }
 }

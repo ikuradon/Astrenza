@@ -5,12 +5,13 @@ import ResolverCore
 import SwiftUI
 import TimelineSpikeKit
 
-/// A home post's row (decision 0002, M2b-6b layout policy and "Resolvers"). What has a fixed size from the first frame:
-/// the avatar and the name line with its NIP-05 badge slot (a stored profile, a verdict or a loaded picture later
-/// changes what they draw, never their size), the repost header and card, the content-warning cover, the media boxes
-/// (from `imeta dim`, else a fixed aspect; a loaded picture is cropped into its box), the link card (its title and
-/// picture are clamped into it) and the quote card. The text is measured once, at first layout, clamped to
-/// `postLineLimit` lines, and never changes: its custom emoji are glyphs of one fixed size, loaded or not.
+/// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"). What has a fixed size
+/// from the first frame: the avatar and the name line with its NIP-05 badge slot (a stored profile, a verdict or a
+/// loaded picture later changes what they draw, never their size), the repost header and card, the content-warning
+/// cover, the media boxes (from `imeta dim`, else a fixed aspect; a loaded picture is cropped into its box) and the
+/// quote card. The link card sizes to its page's preview (`HomeLinkCard`), a declared height change of the row. The
+/// text is measured once, at first layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are
+/// glyphs of one fixed size, loaded or not.
 ///
 /// The avatar and the name line are buttons that open the author's profile; the text has none (decision 0002,
 /// "Profiles").
@@ -191,7 +192,7 @@ private struct HomePostBody: View {
       HomeMediaBox(media: media)
     }
     if let link = post.link {
-      HomeLinkCard(url: link, resolved: post.resolved)
+      HomeLinkCard(url: link, post: post)
     }
     if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
       HomeNoteCard(content: card)
@@ -234,47 +235,97 @@ private struct HomeMediaBox: View {
   }
 }
 
-/// The fixed-height link card: the URL until its page is read; then the page's title (two lines at most) and host,
-/// with its picture cropped into the square; a page that names nothing, or cannot be read, keeps the URL. In mobile
-/// data mode a page not read yet waits for a tap on the card's button (R7).
+/// The link card (decision 0002, "Content-sized rows"), sized to what its page names (`HomeLinkCardLayout`): the host
+/// and the URL until the page is read, and when it names nothing or cannot be read; the host, title and description
+/// (two lines each at most); with a picture the page names, the picture on top at its aspect (the page's stated size,
+/// else the default until the picture loaded, then the picture's own), cropped into that box. The row's layout, not the
+/// picture cache, sizes it, so a picture evicted or loaded later changes no height; a change of layout is a declared
+/// height change of the row. In mobile data mode a page not read yet waits for a tap on the card's button, and a
+/// picture not in the cache for a tap on the picture's (R7).
 private struct HomeLinkCard: View {
   let url: String
-  let resolved: HomeResolved
-  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.linkPreviewHeight
+  let post: HomePost
+  @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
+  @Environment(\.timelineRowActions) private var actions
+
+  var body: some View {
+    let layout = HomeTimelineSource.layout(of: post).link ?? .plain
+    VStack(alignment: .leading, spacing: 0) {
+      if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
+        HomeLinkPicture(url: image, aspect: aspect)
+      }
+      HStack(alignment: .top, spacing: 0) {
+        lines(layout)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if layout == .plain {
+          // Reserved in the plain card's every state, so its URL keeps its width whether the button shows or not.
+          ZStack(alignment: .top) {
+            if ResolverDisplay.shared.mobileData, !post.resolved.linkRead, HomeTimelineSource.isLoadable(url) {
+              Button {
+                actions.perform(.load(.preview(url)))
+              } label: {
+                Image(systemName: "arrow.down.circle").accessibilityLabel("Load preview")
+              }
+              .buttonStyle(.borderless)
+            }
+          }
+          .frame(width: slotWidth)
+        }
+      }
+      .padding(10)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 8))
+    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
+  }
+
+  @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: URL(string: url)?.host() ?? url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      switch layout {
+      case .plain:
+        Text(verbatim: url).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+      case .compact(let title, let description), .large(_, let title, let description):
+        if let title {
+          Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if let description {
+          Text(verbatim: description).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+    }
+  }
+}
+
+/// A link card's picture at the card's width and `aspect` (hundredths), cropped into that box; in mobile data mode,
+/// while it is not in the cache, a button over it loads it (R7), an overlay, so the box keeps its size.
+private struct HomeLinkPicture: View {
+  let url: String
+  let aspect: Int
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     let display = ResolverDisplay.shared
-    let preview = resolved.linkPreview
-    let picture = preview?.image.flatMap { display.image($0, .preview) }
-    HStack(spacing: 10) {
-      Rectangle().fill(Color.gray.opacity(0.2)).aspectRatio(1, contentMode: .fit)
-        .overlay {
-          if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-        }
-        .clipped()
-      VStack(alignment: .leading, spacing: 2) {
-        if let title = preview?.title {
-          Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(2)
-          Text(verbatim: URL(string: url)?.host() ?? url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        } else {
-          Text(verbatim: url).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+    let picture = display.image(url, .preview)
+    Rectangle()
+      .fill(Color.gray.opacity(0.2))
+      .aspectRatio(CGFloat(aspect) / 100, contentMode: .fit)
+      .frame(maxWidth: .infinity)
+      .overlay {
+        if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
+      }
+      .clipped()
+      .overlay {
+        if display.mobileData, picture == nil, HomeTimelineSource.isLoadable(url) {
+          Button {
+            actions.perform(.load(.image(url, .preview)))
+          } label: {
+            Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+          }
+          .buttonStyle(.bordered)
         }
       }
-      Spacer(minLength: 0)
-      if display.mobileData, !resolved.linkRead, HomeTimelineSource.isLoadable(url) {
-        Button {
-          actions.perform(.load(.preview(url)))
-        } label: {
-          Image(systemName: "arrow.down.circle").accessibilityLabel("Load preview")
-        }
-        .buttonStyle(.borderless)
-        .padding(.trailing, 10)
-      }
-    }
-    .frame(height: height)
-    .clipped()
-    .background(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
   }
 }
 

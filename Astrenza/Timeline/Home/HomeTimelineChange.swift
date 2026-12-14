@@ -28,6 +28,12 @@ enum HomeTimelineMutant: String, Sendable {
   /// A loaded picture grows its row by 40 pt, announced as content-only (a box sized from the picture: the layout
   /// policy broken).
   case pictureGrowsRow
+  /// A resolve that changes its row's layout (a link card's preview or picture size) does not declare the height
+  /// change.
+  case linkGrowthUndeclared
+  /// A resolve that changes its row's layout applies while the list decelerates instead of waiting for the momentum's
+  /// end.
+  case linkGrowthIgnoresHold
   /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
   case resolvesWhileMoving
   /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).
@@ -59,19 +65,24 @@ enum HomeTimelineMutant: String, Sendable {
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
-/// released.
+/// released. Or a resolve that changes its row's height (`HomeRowLayout`): the post, whose row shows what it showed
+/// until the release applies everything the post got since.
 struct HomeHeldWork: TimelineHeldWork {
   var ids: [EventID]
   /// The gap rows the gap loads whose posts these are fill (none for a top insert).
   var gaps: [TimelineRowID] = []
+  /// The post of a held resolve that changes its row's height (`ids` is empty then).
+  var growth: EventID?
 
-  var rowID: TimelineRowID { TimelineRowID("") }
+  static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
+
+  var rowID: TimelineRowID { growth.map(HomeTimelineSource.rowID) ?? TimelineRowID("") }
   var request: Int? { nil }
-  var kind: GrowthHoldItemKind { .insert }
-  var count: Int? { ids.count }
+  var kind: GrowthHoldItemKind { growth == nil ? .insert : .layout }
+  var count: Int? { growth == nil ? ids.count : nil }
   var points: Double? { nil }
-  var changesStructure: Bool { true }
-  var isResolve: Bool { false }
+  var changesStructure: Bool { growth == nil }
+  var isResolve: Bool { growth != nil }
 }
 
 /// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a

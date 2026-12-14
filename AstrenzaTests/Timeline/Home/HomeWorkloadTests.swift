@@ -5,11 +5,12 @@ import Testing
 /// TL-1 on real data (decision 0002, M2b-6b): the world loop's home sync feeds the real container through the
 /// materializer, with top inserts, late inserts, deletions and profile resolves while the list is read, dragged and
 /// flung. The anchored post stays within 1 pt, nothing moves rows during a momentum except an append below the last
-/// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, and no
-/// resolve changes a row's height: neither a stored profile nor what the resolvers bring (pictures, NIP-05 verdicts,
-/// link previews, quoted and reposted notes looked up by id and their ends, mobile data mode's load buttons), and no
-/// resolver job starts while the list moves. Gap rows load at every position (UX-3), and a relaunch restores the reading
-/// position (UX-2).
+/// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, no resolve
+/// changes a row's height without declaring it (decision 0002, "Content-sized rows": a link card that resolves grows
+/// its row, declared, compensated, held during a momentum and applied in the release batch; a stored profile and every
+/// other result of the resolvers, pictures, NIP-05 verdicts, quoted and reposted notes looked up by id and their ends,
+/// mobile data mode's load buttons, keep it), and no resolver job starts while the list moves. Gap rows load at every
+/// position (UX-3), and a relaunch restores the reading position (UX-2).
 @MainActor
 @Suite(.serialized)
 struct HomeWorkloadTests {
@@ -44,11 +45,7 @@ struct HomeWorkloadTests {
       resolverTotals.tapped += resolved.tapped
       resolverTotals.missed += resolved.missed
       resolverTotals.tappedLoaded.merge(resolved.tappedLoaded, uniquingKeysWith: +)
-      totals.gapPositions += tally.gapPositions
-      totals.heldTop += tally.heldTop
-      totals.waitingFrames += tally.waitingFrames
-      totals.lateWaited += tally.lateWaited
-      totals.jumpHeld += tally.jumpHeld
+      totals.addExercises(of: tally)
     }
     // Across the seeds the rules were exercised, not only passed: top inserts held during a momentum, and late changes
     // that waited on screen under R11.
@@ -56,6 +53,10 @@ struct HomeWorkloadTests {
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
     #expect(resolverTotals.previews > 0, "no link preview resolved")
+    // Link cards grew their rows: declared, above the reading position (so compensated), and held during a momentum.
+    #expect(
+      totals.growths > 0 && totals.growthsAboveAnchor > 0 && totals.growthsHeld > 0,
+      "growths \(totals.growths), above the anchor \(totals.growthsAboveAnchor), held \(totals.growthsHeld)")
     // Decision 0002, "Resolvers", by-id reads: lookups stored notes that cards on shown rows waited for, and ended
     // others not found and failed, each a content-only resolve.
     #expect(
@@ -155,6 +156,9 @@ struct HomeWorkloadTests {
     MutantCase(home: .quoteCardGrows, expected: .undeclaredHeightChange),
     MutantCase(home: .notFoundCardShrinks, expected: .undeclaredHeightChange),
     MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
+    MutantCase(home: .linkGrowthUndeclared, expected: .undeclaredHeightChange),
+    MutantCase(home: .linkGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+    MutantCase(container: .growthUncompensated, expected: .anchorMoved),
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),

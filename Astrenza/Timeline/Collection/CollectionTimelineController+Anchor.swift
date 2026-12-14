@@ -68,8 +68,12 @@ extension CollectionTimelineController {
   /// Performs `change` (heights, rows) and moves the content so `reference` (default:
   /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed.
   /// `mutable`: the probe sensitivity mutants apply to this compensation (store batches and Dynamic
-  /// Type changes, not setup work such as restore).
-  func preservingAnchor(reference explicit: Reference? = nil, mutable: Bool = false, _ change: () -> Void) {
+  /// Type changes, not setup work such as restore). `measuresGrowth`: the change measures a row whose height change a
+  /// batch declared (only the `growthUncompensated` mutant reads it).
+  func preservingAnchor(
+    reference explicit: Reference? = nil, mutable: Bool = false, measuresGrowth: Bool = false,
+    _ change: () -> Void
+  ) {
     let reference = explicit ?? compensationReference()
     change()
     var delta: CGFloat = 0
@@ -77,7 +81,8 @@ extension CollectionTimelineController {
       let target = layout.top(of: index) - reference.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
     }
-    let mutant = mutable ? mutant?.compensationMutant : nil
+    var mutant = mutable ? mutant?.compensationMutant : nil
+    if mutant == .growthUncompensated { mutant = measuresGrowth ? .uncompensated : nil }
     if layout.hasPendingHeightChanges && mutant == nil {
       // Height-only change: the compensation travels with the layout invalidation.
       log("adjust", delta: delta)
@@ -99,7 +104,7 @@ extension CollectionTimelineController {
       setOffsetY(collectionView.contentOffset.y + delta)
     case .partial:
       setOffsetY(collectionView.contentOffset.y + delta * 0.9)
-    case .uncompensated:
+    case .uncompensated, .growthUncompensated:
       break
     case .late:
       DispatchQueue.main.async { [weak self] in
@@ -136,7 +141,8 @@ extension CollectionTimelineController {
     logBatch(batch)
     let aboveGap = referenceAboveFilledGap(batch)
     let reference = aboveGap ?? referenceSurviving(batch.removedIDs)
-    preservingAnchor(reference: reference, mutable: true) {
+    let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
+    preservingAnchor(reference: reference, mutable: true, measuresGrowth: measuresGrowth) {
       let changes = updatedHeights(batch, heightCache)
       for id in batch.removedIDs { heightCache.forget(id) }
       if structural {

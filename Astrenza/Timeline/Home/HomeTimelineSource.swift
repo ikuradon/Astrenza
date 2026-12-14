@@ -281,25 +281,33 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Tick
 
-  /// Applies what the materializer produced since the last tick, as one batch: resolves, then top inserts and gap
-  /// loads (released by the hold or not held), then the late changes R11 releases, then gap rows, then appends below
-  /// the last row.
-  func tick(now: Double) {
-    // After the batch and the resolvers, whatever the tick applied.
-    defer { tellGapsOnScreen() }
-    currentTime = now
-    changes.beginTick()
-    var work = HomeTickWork()
+  /// What the hold releases in this tick (`TimelineChangeOwner.releaseHeld`): held growths, gap loads, top inserts.
+  private func takeReleased(_ work: inout HomeTickWork, now: Double) {
     for item in changes.releaseHeld(growthHold, now: now) {
-      if !item.work.gaps.isEmpty {
+      if let id = item.work.growth {
+        work.resolved.insert(id)
+      } else if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
       } else {
         work.top += item.work.ids
       }
     }
+  }
+
+  /// Applies what the materializer produced since the last tick, as one batch: resolves (one that changes its row's
+  /// height declared, and held during a momentum), then top inserts and gap loads (released by the hold or not held),
+  /// then the late changes R11 releases, then gap rows, then appends below the last row.
+  func tick(now: Double) {
+    // After the batch and the resolvers, whatever the tick applied.
+    defer { tellGapsOnScreen() }
+    currentTime = now
+    changes.beginTick()
+    var work = HomeTickWork()
+    takeReleased(&work, now: now)
     var fresh = HomeHeldWork(ids: [])
     takePending(&work, fill: &fresh, now: now)
+    holdGrowth(&work, now: now)
     finishGapLoads()
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)

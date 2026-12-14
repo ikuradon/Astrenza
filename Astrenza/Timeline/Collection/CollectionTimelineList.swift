@@ -121,11 +121,15 @@ enum CollectionTimelineMutant: String, Sendable {
   /// A gap load keeps the gap row in place when it is the anchor (the usual rule) instead of the row above it: the post
   /// partly shown above the gap moves up by what the load inserts.
   case gapRowHeld
+  /// Never compensates a store batch that declares a row's height change to be measured (a resolve that changed the
+  /// row's layout, a profile's bio): the post being read moves by every such growth above it. Other batches are
+  /// compensated.
+  case growthUncompensated
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
-    case .late, .partial, .uncompensated: self
+    case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld: nil
     }
   }

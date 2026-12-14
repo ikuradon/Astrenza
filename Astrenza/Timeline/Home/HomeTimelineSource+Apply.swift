@@ -47,7 +47,12 @@ extension HomeTimelineSource {
     {
       model.update { $0.extraHeight += 40 }
     }
-    if case .post(let shown) = model.content { cardMutant(shown, post, model) }
+    if case .post(let shown) = model.content {
+      cardMutant(shown, post, model)
+      if Self.layout(of: shown) != Self.layout(of: post), mutant != .linkGrowthUndeclared {
+        builder.heightChanges.updateValue(nil, forKey: rowID)
+      }
+    }
     model.resolve(.post(post))
     if mutant == .resolveGrowsRow { model.update { $0.extraHeight += Double(TimelineLayoutPolicy.nameLineHeight) } }
     if mutant == .pictureGrowsRow, resolverState.pictureResolved.contains(id) { model.update { $0.extraHeight += 40 } }
@@ -180,6 +185,7 @@ struct HomeBatchBuilder {
   var inserted: [TimelineRowID] = []
   var removed: [TimelineRowID] = []
   var updated: Set<TimelineRowID> = []
-  /// A profile's bio opened or closed: measured in this batch (`nil`).
+  /// A profile's bio opened or closed, or a resolve changed a row's layout (`HomeRowLayout`): measured in this batch
+  /// (`nil`).
   var heightChanges: [TimelineRowID: Double?] = [:]
 }
