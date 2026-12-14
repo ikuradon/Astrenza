@@ -166,6 +166,8 @@ public actor Sync {
   var commandLists = 0
   /// Tests: awaited after a session open, before the pool is asked whether it kept the session.
   var beforeSessionCheck: (@Sendable () async -> Void)?
+  /// Tests: awaited after the pool closed a session the shell closed.
+  var afterSessionClose: (@Sendable () async -> Void)?
   /// The last path or lifecycle change asked for: the next one starts when it has ended (`Sync+Lifecycle`).
   var lastLifecycleChange: Task<Void, Never>?
   /// Path and lifecycle changes asked for so far (tests).

@@ -65,25 +65,25 @@ struct SyncShellNoteSessionTests {
     #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
   }
 
-  /// A query's session check holds the input queue, so no input and no timer is handled. The lookup's first wave
-  /// asks relay A and the own relay, and is held while it opens boot A's session. Its deadline ends the wave
-  /// meanwhile (the timer's work, handled directly), and the second wave starts: relay A was used and left with no
-  /// release of the sessions in between. The re-role that waited for the lookup runs all the same.
+  /// Relay A's session has the discovery role. The lookup's first wave, the input queue's work, asks relay A and the
+  /// own relay, and is held while it opens boot A's session, so no input and no timer is handled. The wave's deadline
+  /// is handled directly meanwhile, and the second wave starts: relay A was used and left with no release of the
+  /// sessions in between. The re-role that waited for the lookup runs all the same.
   @Test func aReroleWaitsForALookupWhoseWaveEndedWhileItWasSent() async throws {
-    let bed = try await QueryWorld.besideHome(socketCap: 8)
+    let bed = try await Notes.world()
     bed.network.state.withLock { $0.relays[Fix.relayA]?.config.neverAnswer = true }
     await bed.sync.misrole(Fix.relayA)
     await bed.settle()
-    let gate = CountingGate(holds: 2)
+    let gate = CountingGate(holds: 1)
     await bed.sync.holdSessionChecks { await gate.pass() }
-    let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
-    guard await spin(until: { await gate.holding == 1 }, "the query's session check was not held") else {
-      return await gate.release()
-    }
     let call = Notes.call(hints: [Notes.target.id: NoteHints(explicit: [Fix.relayA.string])], in: bed)
     let held = await spin(
-      until: { await gate.holding == 2 && Notes.idRequests(bed, on: Fix.relayA) == 1 }, "the first wave was not held")
+      until: { await gate.holding == 1 && Notes.idRequests(bed, on: Fix.relayA) == 1 }, "the first wave was not held")
     guard held, let lookup = await bed.sync.noteLookups.running.first else { return await gate.release() }
+    guard await bed.sync.pumping else {
+      Issue.record("the first wave is not the input queue's work")
+      return await gate.release()
+    }
     await bed.sync.askRerole(Fix.relayA)
     try #require(await bed.sync.pendingReroles.contains(Fix.relayA), "the re-role did not wait for the lookup")
     await bed.sync.noteLookupExpired(lookup)
@@ -96,7 +96,6 @@ struct SyncShellNoteSessionTests {
     guard rerolled else { return }
     #expect(await bed.sync.sessions[Fix.relayA] == .outbox)
     #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
-    #expect(await QueryWorld.ended(reader, in: bed) == .complete)
   }
 
   /// A background discovery runs and finishes while a lookup waits on the silent hint relay: discovery closes its own
@@ -229,6 +228,83 @@ struct SyncShellNoteSessionTests {
     await bed.advance(by: NoteLookups.deadline)
     await bed.advance(by: NoteLookups.deadline)
     #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
+  /// Five sockets: the home plan holds three, an idle discovery session on relay C, which no lookup asks, holds one,
+  /// and a lookup waits on the silent hint relay in the last. The home sync needs a socket for relay D: it takes the
+  /// idle session's, and the lookup keeps its own.
+  @Test func theHomeSyncTakesTheSocketOfAnIdleDiscoverySessionBeforeALookups() async throws {
+    let bed = try await Notes.world(socketCap: 5, configureHint: { $0.neverAnswer = true })
+    bed.network.add(Fix.relay(Fix.relayC))
+    bed.network.add(Fix.relay(SyncShellQueryRuleTests.relayD))
+    try #require(await bed.sync.ensureSession(Fix.relayC, role: .discovery), "relay C got no session")
+    let call = Notes.call(in: bed)
+    guard await Self.asked(Notes.hint, in: bed) else { return }
+    try #require(await bed.sync.discoveryOnlySessions == [Fix.relayC], "relay C's session is not discovery's alone")
+    try #require(await bed.sync.sessions.count == 5, "the cap has room")
+    #expect(await bed.sync.ensureHomeSessionAsQueuedWork(SyncShellQueryRuleTests.relayD, role: .discovery))
+    #expect(await bed.sync.sessions[Fix.relayC] == nil, "the idle discovery session kept its socket")
+    #expect(await bed.sync.sessions[Notes.hint] == .discovery, "the home sync took the lookup's socket")
+    await bed.advance(by: NoteLookups.deadline)
+    await bed.advance(by: NoteLookups.deadline)
+    #expect(await Notes.returned(call, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
+  }
+
+  /// Six sockets: the home plan holds three, a query pages on silent relay C and a discovery's fetches on the silent
+  /// bootstrap relays hold the last two. The home sync needs a socket for relay D: it takes a busy discovery session's,
+  /// not the query's, and the query goes on.
+  @Test func theHomeSyncTakesTheSocketOfABusyDiscoverySessionBeforeAQuerys() async throws {
+    let bed = try await QueryWorld.besideHome(socketCap: 6, silentC: true)
+    bed.network.add(Fix.relay(SyncShellQueryRuleTests.relayD))
+    let reader = await QueryWorld.read(QueryWorld.spec(Fix.authors[1]), in: bed)
+    await bed.settle()
+    try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
+    SyncShellSharedSessionTests.silence([Fix.bootA, Fix.bootB], in: bed)
+    await bed.sync.discover()
+    await bed.settle()
+    try #require(
+      await Set(bed.sync.discoveryFetches.values) == [Fix.bootA, Fix.bootB], "a boot relay has no discovery fetch")
+    try #require(await bed.sync.sessions.count == 6, "the cap has room")
+    #expect(await bed.sync.ensureHomeSessionAsQueuedWork(SyncShellQueryRuleTests.relayD, role: .discovery))
+    #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the home sync took the query's socket")
+    await bed.settle()
+    #expect(reader.end == nil, "the query ended")
+  }
+
+  static let secondHint = RelayURL("wss://note-hint-2.example.com")
+  static let secondTarget = Notes.stranger.sign(createdAt: Fix.now - 40_000, kind: 1, content: "another quoted note")
+
+  /// The home plan holds three sockets of four and a lookup on the silent hint relay the last. The home sync takes the
+  /// lookup's socket for relay D, and a second lookup, of a note on another silent relay, starts while the pool closes
+  /// the lookup's session: its first wave waits in the input queue, and the socket goes to the home sync.
+  @Test func aLookupStartedWhileTheHomeSyncTakesASocketWaitsForIt() async throws {
+    let bed = try await Notes.world(socketCap: 4, configureHint: { $0.neverAnswer = true })
+    bed.network.add(Fix.relay(Self.secondHint, [Self.secondTarget]) { $0.neverAnswer = true })
+    bed.network.add(Fix.relay(SyncShellQueryRuleTests.relayD))
+    let first = Notes.call(in: bed)
+    guard await Self.asked(Notes.hint, in: bed) else { return }
+    try #require(await bed.sync.sessions.count == 4, "the cap has room")
+    let gate = CountingGate(holds: 1)
+    await bed.sync.holdSessionCloses { await gate.pass() }
+    let take = Task { await bed.sync.ensureHomeSessionAsQueuedWork(SyncShellQueryRuleTests.relayD, role: .discovery) }
+    guard await spin(until: { await gate.holding == 1 }, "the home sync closed no session") else {
+      return await gate.release()
+    }
+    try #require(await bed.sync.sessions[Notes.hint] == nil, "the home sync took another socket")
+    let second = Notes.call(
+      [Self.secondTarget.id], hints: [Self.secondTarget.id: NoteHints(explicit: [Self.secondHint.string])], in: bed)
+    // Each call waits for its lookup's end, the second one after its first wave, if any, was sent.
+    guard await spin(until: { await bed.sync.noteWaiters.count == 2 }, "the second lookup did not start") else {
+      return await gate.release()
+    }
+    await gate.release()
+    #expect(await take.value, "the home sync got no session")
+    #expect(await bed.sync.sessions[SyncShellQueryRuleTests.relayD] == .discovery)
+    #expect(await bed.sync.sessions[Self.secondHint] == nil, "the second lookup took the freed socket")
+    await bed.advance(by: NoteLookups.deadline)
+    await bed.advance(by: NoteLookups.deadline)
+    #expect(await Notes.returned(second, in: bed) == NoteLookupResult(failed: [Self.secondTarget.id]))
+    #expect(await Notes.returned(first, in: bed) == NoteLookupResult(failed: [Notes.target.id]))
   }
 
   /// Settles until a REQ by id went to the relay.

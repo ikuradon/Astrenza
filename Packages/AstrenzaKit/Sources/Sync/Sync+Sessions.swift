@@ -88,6 +88,10 @@ extension Sync {
     beforeSessionCheck = hook
   }
 
+  func holdSessionCloses(with hook: @escaping @Sendable () async -> Void) {
+    afterSessionClose = hook
+  }
+
   func closeSession(_ relay: RelayURL) async {
     guard sessions.removeValue(forKey: relay) != nil else { return }
     forgetStatus(of: relay)
@@ -99,6 +103,7 @@ extension Sync {
       $0.role = nil
       $0.link = nil
     }
+    if let afterSessionClose { await afterSessionClose() }
   }
 
   /// The machine forgets the closed session's status in the same turn, not through the input queue: the start's plan
