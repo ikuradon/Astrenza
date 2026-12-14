@@ -170,6 +170,10 @@ final class SpikeProbeDriver {
     if let mutant = SpikeEnvironment.value("TIMELINE_COLLECTION_MUTANT") {
       base += ["-TimelineCollectionMutant", mutant]
     }
+    // The growth-during-momentum measurement (`TimelineGrowthDuringMomentum`); never set by CI.
+    if SpikeEnvironment.value("TIMELINE_GROWTH_DURING_MOMENTUM") != nil {
+      base += ["-TimelineGrowthDuringMomentum", "YES"]
+    }
     app.launchArguments = base + arguments
   }
 

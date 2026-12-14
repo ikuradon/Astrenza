@@ -84,6 +84,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
   }
 
   func holds(_ id: TimelineRowID) -> Bool {
+    guard !growsDuringMomentum else { return false }
     let held = momentum.holds(id) { isInHoldBand(id) }
     if held { log("hold", rows: [id]) }
     return held

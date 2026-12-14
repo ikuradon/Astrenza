@@ -144,3 +144,16 @@ enum CollectionTimelineMutant: String, Sendable {
     #endif
   }
 }
+
+/// A measurement, debug builds only (`-TimelineGrowthDuringMomentum YES`): content growth (a resolve that changes a
+/// row's height) applies during a momentum, compensated, instead of waiting for its end. Top inserts, gap loads and a
+/// Dynamic Type rebuild still wait. The live probe compares runs with and without it; the app always holds.
+enum TimelineGrowthDuringMomentum {
+  static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> Bool {
+    #if DEBUG
+      defaults.bool(forKey: "TimelineGrowthDuringMomentum")
+    #else
+      false
+    #endif
+  }
+}
