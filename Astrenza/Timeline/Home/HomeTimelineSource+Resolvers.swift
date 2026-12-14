@@ -30,7 +30,7 @@ struct HomeResolverState {
 // MARK: Resolvers
 extension HomeTimelineSource {
   /// What resolvers brought (`Resolvers.results()`); it applies in the next tick, with the other changes, as a
-  /// content-only resolve of the posts it reaches.
+  /// resolve of the posts it reaches: content only, except a link card's change of layout, a declared height change.
   func receive(resolved results: [ResolveResult]) {
     resolverState.requests.received(results)
     links?.record(results)
