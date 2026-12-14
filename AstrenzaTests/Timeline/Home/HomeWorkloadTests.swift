@@ -75,21 +75,20 @@ struct HomeWorkloadTests {
 
   /// The resolvers ran in every seed: profiles stored, verdicts, pictures, note lookups (never started while the list
   /// moved), and with mobile data mode from the launch each kind of load button was tapped (a box's, an avatar's, a
-  /// text's).
+  /// text's) and a tapped avatar and a tapped emoji loaded.
   static func expectResolversRan(_ resolved: WorkloadResolvers.Tally, seed: UInt64) {
     #expect(
       resolved.profiles > 0 && resolved.verdicts > 0 && resolved.pictures > 0 && resolved.failed > 0,
       "seed \(seed): \(resolved)")
-    #expect(
-      seed % 2 == 0 || WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
-      "seed \(seed): not every load button was tapped in mobile data mode: \(resolved)")
+    expectTapsLoaded(resolved, seed: seed)
     #expect(resolved.noteLookups > 0, "seed \(seed): no note was looked up")
     #expect(resolved.noteLookupsWhileMoving == 0, "seed \(seed): a note lookup started while the list moved")
   }
 
   /// The resolver exercises run whatever the frames before them, which stand in for the text layout of another OS
-  /// (with these warm-ups, chance left a seed without a failed job: the rows on screen, and so the jobs, differ). Every
-  /// seed has a failed job and a verdict, and an odd seed taps each kind of load button in mobile data mode.
+  /// (with these warm-ups, chance left a seed without a failed job, and the forced failure took seed 5's tapped avatar:
+  /// the rows on screen, and so the jobs, differ). Every seed has a failed job and a verdict, and an odd seed taps each
+  /// kind of load button in mobile data mode and loads a tapped avatar and a tapped emoji.
   @Test(arguments: [(seed: UInt64(4), warmUp: 45), (5, 0), (4, 60), (5, 45)])
   func theResolverExercisesRunWhateverTheFramesBeforeThem(_ run: (seed: UInt64, warmUp: Int)) throws {
     let workload = try HomeWorkloadSimulation(seed: run.seed, warmUpFrames: run.warmUp)
@@ -98,9 +97,19 @@ struct HomeWorkloadTests {
     #expect(workload.violations.isEmpty, "seed \(run.seed): \(workload.violations.prefix(5))")
     let resolved = workload.resolvers.tally
     #expect(resolved.failed > 0 && resolved.verdicts > 0, "seed \(run.seed): \(resolved)")
+    Self.expectTapsLoaded(resolved, seed: run.seed)
+  }
+
+  /// With mobile data mode from the launch (an odd seed), each kind of load button was tapped, and a tapped avatar and
+  /// a tapped emoji loaded.
+  static func expectTapsLoaded(_ resolved: WorkloadResolvers.Tally, seed: UInt64) {
+    guard seed % 2 == 1 else { return }
     #expect(
-      run.seed % 2 == 0 || WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
-      "seed \(run.seed): not every load button was tapped in mobile data mode: \(resolved)")
+      WorkloadResolvers.LoadButton.allCases.allSatisfy { resolved.buttonTaps[$0, default: 0] > 0 },
+      "seed \(seed): not every load button was tapped in mobile data mode: \(resolved)")
+    #expect(
+      resolved.tappedLoaded[.avatar, default: 0] > 0 && resolved.tappedLoaded[.emoji, default: 0] > 0,
+      "seed \(seed): no tapped avatar or emoji loaded: \(resolved)")
   }
 
   /// The newest removal exercise runs with the newest post on screen whatever the frames before it, which stand in

@@ -250,11 +250,15 @@ final class WorkloadResolvers: HomeResolverFeed {
   }
 
   /// A job's result, or `nil` when it failed: one in eight, the run's first picture always, its first NIP-05 check
-  /// never. The rows on screen, and so the jobs, follow the OS's text layout; a run that left these two to chance
-  /// could miss a failure or a verdict on another OS.
+  /// never, and the first tapped avatar and the first tapped emoji never (the forced failure takes the next picture).
+  /// The rows on screen, and so the jobs, follow the OS's text layout; a run that left these to chance could miss a
+  /// failure, a verdict or a tapped picture that loads on another OS. With mobile data mode on from the launch, the
+  /// first picture allowed to download is a tapped one, and which tapped picture ends first follows the rows shown.
   private func finish(_ job: ResolveJob) -> ResolveResult? {
     var fails = random.int64(in: 0...7) == 0
     switch job {
+    case .image(_, let use) where isFirstTapped(job, use):
+      fails = false
     case .image where !forcedFailure:
       forcedFailure = true
       fails = true
@@ -286,6 +290,11 @@ final class WorkloadResolvers: HomeResolverFeed {
           image: random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png")
       return .preview(url, preview)
     }
+  }
+
+  /// Whether `job` is a tapped avatar or emoji and no tapped picture of its use loaded yet.
+  private func isFirstTapped(_ job: ResolveJob, _ use: ImageUse) -> Bool {
+    (use == .avatar || use == .emoji) && tappedJobs.contains(job) && tally.tappedLoaded[use, default: 0] == 0
   }
 
   static let wave = "https://emoji.example.com/wave.png"
