@@ -72,7 +72,9 @@ import NostrKit
         tags.append(["imeta", "url \(url)", "dim \(width)x\(height)", "m image/jpeg"])
       case 25..<32:
         content += "\nhttps://media.example.com/\(index)-\(step).mp4"
-      case 32..<40:
+      case 32..<40, 50..<70:
+        // About one note in four links a page: the home replay answers the pages of the rows it shows at rest, and
+        // every seed must ask enough of them that one grows its card and one is held through the fling.
         content += " https://example.com/article/\(index)-\(step)"
       case 45..<50:
         tags.append(["content-warning", "spoiler"])
