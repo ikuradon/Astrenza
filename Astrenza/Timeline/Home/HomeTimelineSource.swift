@@ -121,16 +121,37 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var lateInsertedIDs: Set<TimelineRowID> = []
   /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
   @ObservationIgnored var profile: ProfileListState?
+  /// How newer posts reach the list (its definition's `updates`).
+  let updates: TimelineUpdates
+  /// What the screen adds: whether it counts unread posts.
+  let screen: TimelineScreen
 
-  init(
+  /// The home timeline of `authors`: live, counting unread posts.
+  convenience init(
     authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
     mutant: HomeTimelineMutant? = nil
   ) {
+    self.init(
+      materializer: HomeMaterializer(authors: authors, rowCap: rowCap), updates: .live,
+      screen: TimelineScreen(countsUnread: true), profile: nil, diagnosticsName: diagnosticsName, mutant: mutant)
+  }
+
+  /// A bounded list comes with its end row (in `profile`), which asks for its older pages, and only a bounded list has
+  /// a header. Why not a live list with a header: its newer posts would land between the header and the first post, a
+  /// boundary between two shown rows, which the top insert rule does not handle.
+  init(
+    materializer: HomeMaterializer, updates: TimelineUpdates, screen: TimelineScreen, profile: ProfileListState?,
+    diagnosticsName: String, mutant: HomeTimelineMutant?
+  ) {
+    precondition((updates == .bounded) == (profile != nil), "a bounded list has the end row and a header, a live none")
     self.diagnosticsName = diagnosticsName
     self.mutant = mutant
-    materializer = HomeMaterializer(authors: authors, rowCap: rowCap)
+    self.materializer = materializer
+    self.updates = updates
+    self.screen = screen
+    self.profile = profile
     #if DEBUG
-      materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
+      self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
     #endif
     currentTime = CACurrentMediaTime()
   }
@@ -154,7 +175,7 @@ final class HomeTimelineSource: TimelineSource {
   /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
   /// (`HomeStoreReads.context`); they apply in the next tick.
   func receive(_ events: [Event], context: [Event] = []) {
-    if isProfile { ingestHeader(context + events) }
+    if hasHeader { ingestHeader(context + events) }
     let update = materializer.ingest(events, context: context)
     if !update.isEmpty { pending.append(update) }
   }
@@ -202,9 +223,9 @@ final class HomeTimelineSource: TimelineSource {
   func didApplyScroll(_ id: Int) {}
 
   /// Counts again (`HomeUnread.recount`) and publishes the counts; with nothing new, the pill's avatars go too. A
-  /// profile list counts nothing.
+  /// screen that counts no unread posts counts nothing.
   func recount() {
-    guard !isProfile else { return }
+    guard screen.countsUnread else { return }
     unread.recount(rows.lazy.map { self.order($0.id) })
     if unreadCount != unread.unreadCount { unreadCount = unread.unreadCount }
     if newPostsCount != unread.newCount { newPostsCount = unread.newCount }
@@ -311,7 +332,8 @@ final class HomeTimelineSource: TimelineSource {
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.filledGaps = work.filledGaps
-    if isProfile, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
+    // A bounded list's older page lands above its end row.
+    if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
     resolverState.pictureResolved = []
     feedResolvers(changed: batch)

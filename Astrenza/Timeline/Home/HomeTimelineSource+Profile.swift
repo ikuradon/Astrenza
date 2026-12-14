@@ -3,14 +3,16 @@ import NostrKit
 import ResolverCore
 import TimelineSpikeKit
 
-/// A profile list (decision 0002, "Profiles"): a home source over one author, with the profile's header as its first
-/// row and the end row as its last. Every timeline rule holds unchanged; what differs:
+/// A profile list (decision 0002, "Profiles"): a bounded home source over one author (`TimelineUpdates.bounded`) on a
+/// screen that counts no unread posts, with the profile's header as its first row and the end row as its last. Every
+/// timeline rule holds unchanged; what differs:
 /// - the header and the end row apply with the first tick; the header's resolves (its kind 0 and kind 3, the badge, its
 ///   pictures) and the end row's states are content-only;
 /// - the bio's "more" and "less" are the header's one height change, declared and measured in the batch that applies
 ///   it (`heightChanges[header] = nil`), never during a momentum;
 /// - a post newer than every shown post lands between the header and the first post, a boundary between two shown
-///   rows, so it is a late insert (R11) instead of a top insert, and nothing counts as new or unread;
+///   rows, so it is a late insert (R11) instead of a top insert (the bounded rule), and nothing counts as new or unread
+///   (the screen's);
 /// - the posts of an older page land above the end row, and the batch names the end row as the gap row it fills, so
 ///   when the end row is the anchor the post above it stays.
 extension HomeTimelineSource {
@@ -20,15 +22,15 @@ extension HomeTimelineSource {
     profile header: ProfileHeader, tab: ProfileListTab, rowCap: Int = HomeMaterializer.defaultRowCap,
     mutant: HomeTimelineMutant? = nil
   ) {
-    self.init(authors: [header.author], diagnosticsName: "profile", rowCap: rowCap, mutant: mutant)
-    profile = ProfileListState(row: ProfileHeaderRow(header: header, tab: tab))
-    materializer = HomeMaterializer(authors: [header.author], rowCap: rowCap, includesReplies: tab.includesReplies)
-    #if DEBUG
-      materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
-    #endif
+    self.init(
+      materializer: HomeMaterializer(authors: [header.author], rowCap: rowCap, includesReplies: tab.includesReplies),
+      updates: .bounded, screen: TimelineScreen(countsUnread: false),
+      profile: ProfileListState(row: ProfileHeaderRow(header: header, tab: tab)), diagnosticsName: "profile",
+      mutant: mutant)
   }
 
-  var isProfile: Bool { profile != nil }
+  /// The screen shows a header above the rows.
+  var hasHeader: Bool { profile != nil }
 
   /// Applies `change` to the header; it shows in the next tick, as a content-only resolve.
   func updateHeader(_ change: (inout ProfileHeader) -> Bool) {

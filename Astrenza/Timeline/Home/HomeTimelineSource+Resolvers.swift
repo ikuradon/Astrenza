@@ -33,7 +33,7 @@ extension HomeTimelineSource {
   /// content-only resolve of the posts it reaches.
   func receive(resolved results: [ResolveResult]) {
     resolverState.requests.received(results)
-    if isProfile { applyHeader(results) }
+    if hasHeader { applyHeader(results) }
     var update = HomeUpdate()
     update.resolved = materializer.apply(results)
     if mutant == .pictureGrowsRow, results.contains(where: { if case .image = $0 { true } else { false } }) {

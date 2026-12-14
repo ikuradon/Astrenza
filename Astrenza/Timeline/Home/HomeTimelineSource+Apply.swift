@@ -151,7 +151,7 @@ extension HomeTimelineSource {
     for post in ids.compactMap({ materializer.post($0) }) {
       insert(post, at: landingIndex(post.order, from: 0), &builder)
     }
-    if gap, isProfile { profileCapped() }
+    if gap, updates == .bounded { profileCapped() }
     if gap, modelsByID[Self.gapRowID] == nil {
       let model = TimelineRowModel(id: Self.gapRowID, content: .gap)
       rows.append(model)

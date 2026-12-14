@@ -33,6 +33,8 @@ struct TimelineUpdatesTests {
       case .profile:
         HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies, rowCap: rowCap, mutant: mutant)
       }
+    #expect(source.updates == (list == .home ? .live : .bounded))
+    #expect(source.screen.countsUnread == (list == .home))
     let recorder = ProfileRecorder()
     source.addApplyObserver { recorder.batches.append($0) }
     source.start(page, cut: false)
