@@ -165,7 +165,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   while more than half of it is visible (of its own height or of the screen's), else the next visible row. "First
   row that starts on screen" moves a tall post when a sliver of the next row shows; "first visible row" moves the
   post being read when a row scrolled almost past grows. After a restore the restored row, not the R6 pick, is kept
-  until the first touch or scroll (`compensationReference()`).
+  until the first touch or scroll (`compensationReference()`). The probe follows the same rule: at a batch that
+  changes the height of the row it pinned, it judges the row R6 named before the batch (`AnchorHandoff`, 0001).
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
   position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
   that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it

@@ -153,11 +153,13 @@ import Foundation
 
     /// Interactions: a handoff frame in a mutation window, or an observed height change outside every
     /// window, cannot be judged against an independent reference (inconclusive, the interaction is repeated).
+    /// A handoff at a batch that changed the old anchor's height is measured on the new anchor itself
+    /// (`AnchorChain.batchHandoffs`) and needs none.
     func checkInteractionWindows(_ context: inout PhaseContext, chain: AnchorChain) {
       if let first = context.windows.unattributed.first {
         context.fail(.unattributedHeightChange, anchor: "top", sample: first)
       }
-      if let handoff = chain.handoffs.first(where: { context.windows[$0] }) {
+      if let handoff = chain.handoffs.first(where: { context.windows[$0] && !chain.batchHandoffs.contains($0) }) {
         context.fail(.mutationOverlaps(.handoff), anchor: "top", sample: handoff)
       }
     }

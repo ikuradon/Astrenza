@@ -33,6 +33,9 @@ struct ReportRejudgeFixtureTests {
     /// A fling whose pan begins 18 frames into 20 moving frames (one more finger-down sample, then the lift):
     /// a failure.
     var lateFlingShort: DumpedInteraction
+    /// The drag with a batch that grows the pinned row while R6 names the row below it, compensated against
+    /// that row, which the probe pins from the batch's sample on (`AnchorHandoffAtBatchTests`): passing.
+    var batchDrag: DumpedInteraction
   }
 
   static let fixtureURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -57,6 +60,11 @@ struct ReportRejudgeFixtureTests {
     let late = TestGesture(lift: false, heights: heights, panDelayFrames: 7).build()
     let long = TestGesture(movingFrames: 140, lift: false, heights: heights, panDelayFrames: 120).build()
     let short = TestGesture(movingFrames: 20, heights: heights, panDelayFrames: 18).build()
+    var batchDrag = drag.frames
+    if let batch = AnchorHandoffAtBatchTests.batchSample(in: TestList.samples(drag.frames, scroll: true), from: 12) {
+      batchDrag = AnchorHandoffAtBatchTests.applyBatch(
+        to: drag.frames, at: batch.index, pinned: batch.pinned, reference: .topAnchor)
+    }
     return Fixture(
       drag: dumped(TestList.record(.drag, TestList.samples(drag.frames, scroll: true), gesture: drag.gesture), step: 6),
       fling: dumped(
@@ -70,7 +78,9 @@ struct ReportRejudgeFixtureTests {
       lateFlingShort: dumped(
         TestList.record(
           .fling, TestList.samples(short.frames, scroll: true), gesture: short.gesture, liftIndex: short.liftIndex),
-        step: 7))
+        step: 7),
+      batchDrag: dumped(
+        TestList.record(.drag, TestList.samples(batchDrag, scroll: true), gesture: drag.gesture), step: 6))
   }
 
   static func dumped(_ record: ProbePhaseRecord, step: Int) -> DumpedInteraction {
@@ -121,9 +131,20 @@ struct ReportRejudgeFixtureTests {
 
   @Test func fixtureInteractionsPass() throws {
     let fixture = Self.fixture()
-    let verdicts = try ReportRejudge.rejudge(Self.report([fixture.drag, fixture.fling]))
-    #expect(verdicts.map(\.verdict) == ["passed", "passed"], "\(verdicts)")
-    #expect(verdicts.map(\.step) == [6, 7])
+    let verdicts = try ReportRejudge.rejudge(Self.report([fixture.drag, fixture.fling, fixture.batchDrag]))
+    #expect(verdicts.map(\.verdict) == ["passed", "passed", "passed"], "\(verdicts)")
+    #expect(verdicts.map(\.step) == [6, 7, 6])
+  }
+
+  /// The batch drag hands the anchor over at its batch, to the row R6 named before it.
+  @Test func theBatchDragHandsOverAtItsBatch() throws {
+    let samples = Self.fixture().batchDrag.samples
+    let index = try #require(samples.firstIndex { !$0.changedRows.isEmpty })
+    let pinned = try #require(samples[index - 1].topAnchor?.rowID)
+    #expect(samples[index].changedRows.contains(pinned))
+    #expect(samples[index].topAnchor?.rowID != pinned)
+    #expect(
+      samples[index].topAnchor?.rowID == AnchorHandoff.successor(in: samples[index - 1], viewport: TestList.viewport))
   }
 
   /// Earlier attempts are judged too, after their phase: the late pan begin is inconclusive with its delay.

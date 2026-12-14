@@ -1251,3 +1251,82 @@ class LatePanBeginTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def with_batch_drag(reports, change=None):
+    """Seed 1's drag (step 6) replaced by the fixture's batch drag: a batch grows the pinned row while R6 names
+    the row below it, the list keeps that row in place, and the probe pins it from the batch's sample on.
+    `change(samples, index)` changes the samples first (`index`: the batch's sample)."""
+    phase = reports[0]["seeds"][0]["phases"][6]
+    dumped = copy.deepcopy(INTERACTIONS["batchDrag"])
+    samples = dumped["samples"]
+    samples[len(samples) // 3]["appliedRequests"] = [request for entry in phase["samples"]
+                                                     for request in entry["appliedRequests"]]
+    if change:
+        change(samples, next(index for index, entry in enumerate(samples) if entry["changedRows"]))
+    phase.update(samples=samples, sampleCount=len(samples), coveredFrames=len(samples), expectedFrames=len(samples),
+                 travel=report_module.anchor_travel(samples), gesture=dumped["gesture"],
+                 judgeInput=dumped["judgeInput"])
+    return reports
+
+
+def row_id(entry):
+    return report_module.raw_id(entry["rowID"])
+
+
+def pin(samples, index, row, while_pinned):
+    """From sample `index` on, while the probe pinned `while_pinned`, pin `row` instead (where it is seen)."""
+    for entry in samples[index:]:
+        found = [item for item in entry["rows"] if row_id(item) == row]
+        if row_id(entry["topAnchor"]) != while_pinned or not found:
+            break
+        entry["topAnchor"] = {"rowID": found[0]["rowID"], "minY": found[0]["minY"], "height": found[0]["height"],
+                              "hiddenByClipping": False}
+
+
+class AnchorHandoffAtBatchTests(unittest.TestCase):
+    """The Swift judge's handoff at a batch that changes the pinned row's height, through the strict checker:
+    from that sample on the row judged is the R6 anchor the list compensated against."""
+
+    def judged(self, change=None):
+        return [problem for problem in problems(with_batch_drag(copy.deepcopy(green()), change))
+                if problem.startswith("seed 1 step 6 [drag] judged again")]
+
+    def test_the_handoff_to_the_kept_row_passes(self):
+        self.assertEqual(problems(with_batch_drag(copy.deepcopy(green()))), [])
+
+    def assert_fails(self, change, reason):
+        found = self.judged(change)
+        self.assertTrue(found and "failed" in found[0], found)
+        self.assertIn(reason, found[0])
+
+    def test_compensation_against_the_pinned_row_fails(self):
+        # The pinned row keeps its top: every row sits 40 pt (its growth) lower than where the list kept them.
+        def change(samples, index):
+            for entry in samples[index:]:
+                entry["topAnchor"]["minY"] += 40
+                for item in entry["rows"]:
+                    item["minY"] += 40
+        self.assert_fails(change, "deviationExceeded(points: 40.0)")
+
+    def test_compensation_against_the_row_below_the_top_anchor_fails(self):
+        # The row below keeps its top: the R6 anchor, which grew 20 pt, sits 20 pt higher.
+        def change(samples, index):
+            for entry in samples[index:]:
+                entry["topAnchor"]["minY"] -= 20
+                for item in entry["rows"]:
+                    item["minY"] -= 20
+        self.assert_fails(change, "deviationExceeded(points: 20.0)")
+
+    def test_a_handoff_at_the_batch_to_another_row_fails(self):
+        def change(samples, index):
+            kept = row_id(samples[index]["topAnchor"])
+            rows = [row_id(item) for item in sorted(samples[index]["rows"], key=lambda item: item["minY"])]
+            pin(samples, index, rows[rows.index(kept) + 1], kept)
+        self.assert_fails(change, "illegalRepick")
+
+    def test_judging_the_pinned_row_fails_the_kept_compensation(self):
+        # The rule before: the pinned row stays pinned through the batch and moved by its 40 pt growth.
+        def change(samples, index):
+            pin(samples, index, row_id(samples[index - 1]["topAnchor"]), row_id(samples[index]["topAnchor"]))
+        self.assert_fails(change, "deviationExceeded(points: 40.0)")

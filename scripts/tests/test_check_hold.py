@@ -202,6 +202,32 @@ class CheckHoldTests(unittest.TestCase):
                                                 "minY": phase["samples"][9]["rows"][1]["minY"], "height": 140}
         self.fails(change, "stopped release, then 30 pt across a handoff", "travelled 30.000")
 
+    @staticmethod
+    def grow_pinned_at_rest(phase, kept_moves=0):
+        """At rest after the stopped release, sample 10 presents a batch that grows the pinned row e00003 by
+        50 pt; the probe pins e00001, the row R6 names below it, which moves `kept_moves` pt (0: the list kept
+        it in place)."""
+        for entry in phase["samples"][10:]:
+            entry["rows"][0].update(minY=entry["rows"][0]["minY"] - 50 + kept_moves, height=150)
+            entry["rows"][1]["minY"] += kept_moves
+            entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": entry["rows"][1]["minY"], "height": 140}
+        phase["samples"][10]["changedRows"] = [{"rawValue": "e00003"}]
+
+    def test_a_handoff_at_a_batch_that_grew_the_anchor_is_read_from_the_new_anchor(self):
+        phase = green_fling()
+        self.grow_pinned_at_rest(phase)
+        self.assertEqual(problems(phase), [])
+
+    def test_a_handoff_at_a_batch_whose_new_anchor_moves_fails(self):
+        self.fails(lambda phase: self.grow_pinned_at_rest(phase, kept_moves=20), "the kept row moves 20 pt",
+                   "travelled 20.000")
+
+    def test_a_handoff_without_a_batch_on_the_old_anchor_reads_the_old_anchor(self):
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["changedRows"] = []
+        self.fails(change, "the old anchor moved 50 pt without a batch that changed it", "travelled 50.000")
+
     def test_release_on_the_last_sample_fails(self):
         def change(phase):
             last = len(phase["samples"]) - 1

@@ -4,7 +4,7 @@ import Foundation
 
 /// A synthetic list for evaluator tests: rows stacked from `top`, observed the way the in-app probe does
 /// (on-screen rows with store order and visibility, the pinned top anchor handed over with
-/// `AnchorHandoff`).
+/// `AnchorHandoff`, at a batch that changed its height too).
 struct TestList {
   static let viewport = ProbeViewport(minY: 100, maxY: 800)
   /// The scroll view's clip: rows outside it are not on screen.
@@ -62,6 +62,12 @@ struct TestList {
           pinned = next
           pinnedIDs.append(next)
         }
+      } else if scroll, let current = pinned, let previous = result.last,
+        let next = AnchorHandoff.batchSuccessor(
+          of: current, changedRows: frame.changed.map(id), inStore: true, previous: previous, viewport: viewport)
+      {
+        pinned = next
+        pinnedIDs.append(next)
       }
       let observed = rows.first { $0.rowID == pinned }
       let anchor = pinned.map {

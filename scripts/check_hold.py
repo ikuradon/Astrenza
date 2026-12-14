@@ -39,8 +39,9 @@ counters:
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
 - after a `stopped` release the top anchor travels at most `STOPPED_TRAVEL` points in total, reconciled
-  across anchor handoffs by the position of the previous anchor row (or the new one) in both samples; a
-  handoff that cannot be reconciled is a problem;
+  across anchor handoffs by the position of the previous anchor row (or the new one) in both samples, the new
+  one first at a handoff at a batch that changed the previous one; a handoff that cannot be reconciled is a
+  problem;
 - the hold exercise (a tagged growth of a visible row) is exactly one `holdExercise` entry of the step's
   requested mutations (same request, row and points), one of the held items, and applied by a specific
   release whose sample presents its request; the exercise row is seen once in the sample before that
@@ -180,17 +181,24 @@ def bad_release(release):
 def anchor_step(before, after):
     """Movement of the content between two consecutive samples, read from the top anchor: the same row in
     both, else the previous anchor row's position in the later sample, else the new anchor row's position in
-    the earlier sample. None when no anchor row is seen in both (the handoff cannot be reconciled)."""
+    the earlier sample. A handoff at a batch that changed the previous anchor row (among the later sample's
+    changed rows) is read from the new anchor row first: the batch moved the previous one by its growth, and
+    the new one is the row the list kept in place (the probe's handoff at a batch; the Swift judge checks that
+    it is the row R6 named). None when no anchor row is seen in both (the handoff cannot be reconciled)."""
     top_before, top_after = before.get("topAnchor") or {}, after.get("topAnchor") or {}
     id_before, id_after = raw_id(top_before.get("rowID")), raw_id(top_after.get("rowID"))
     if id_before is not None and id_before == id_after and is_finite(top_before.get("minY")) \
             and is_finite(top_after.get("minY")):
         return top_after["minY"] - top_before["minY"]
     old_later = row_entry(after, id_before) if id_before is not None else None
+    new_earlier = row_entry(before, id_after) if id_after is not None else None
+    from_new = new_earlier is not None and is_finite(top_after.get("minY"))
+    changed = [raw_id(item) for item in after.get("changedRows") or []]
+    if from_new and id_before in changed:
+        return top_after["minY"] - new_earlier["minY"]
     if old_later is not None and is_finite(top_before.get("minY")):
         return old_later["minY"] - top_before["minY"]
-    new_earlier = row_entry(before, id_after) if id_after is not None else None
-    if new_earlier is not None and is_finite(top_after.get("minY")):
+    if from_new:
         return top_after["minY"] - new_earlier["minY"]
     return None
 
