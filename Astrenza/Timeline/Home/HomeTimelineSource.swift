@@ -291,6 +291,7 @@ final class HomeTimelineSource: TimelineSource {
     for item in changes.releaseHeld(growthHold, now: now) {
       if let id = item.work.growth {
         work.resolved.insert(id)
+        work.releasedGrowth.append(id)
       } else if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
@@ -335,6 +336,7 @@ final class HomeTimelineSource: TimelineSource {
     insertTop(work.top, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
     for (change, _) in late { applyLate(change, &builder) }
+    for id in work.releasedGrowth { measureWithdrawn(id, &builder) }
     applyGapRows(work, &builder)
     append(work.appended, gap: work.appendsGap, &builder)
     insertFirstGapRows(work, &builder)

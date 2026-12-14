@@ -120,6 +120,16 @@ extension HomeTimelineSource {
     return hold.holds(rowID)
   }
 
+  /// A released growth whose post a deletion removed meanwhile: its row, still shown while the removal waits (R11), keeps
+  /// what it showed and is measured in the release batch like every released growth, which finds its height unchanged.
+  /// A row this batch removes has nothing to measure.
+  func measureWithdrawn(_ id: EventID, _ builder: inout HomeBatchBuilder) {
+    let rowID = Self.rowID(id)
+    guard materializer.post(id) == nil, modelsByID[rowID] != nil, !builder.removed.contains(rowID) else { return }
+    builder.updated.insert(rowID)
+    builder.heightChanges.updateValue(nil, forKey: rowID)
+  }
+
   /// Moves this tick's resolves that change their row's height while growth waits to the held list, each post once:
   /// its row keeps what it shows until the release, which applies everything the post got since in one batch.
   func holdGrowth(_ work: inout HomeTickWork, now: Double) {

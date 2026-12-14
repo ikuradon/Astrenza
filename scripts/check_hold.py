@@ -25,11 +25,12 @@ counters:
   that sample);
 - every release is presented by a judged sample of the same UI update, followed by at least
   `SAMPLES_AFTER_RELEASE` samples; that sample's changed rows and applied requests contain the release's rows
-  and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged
-  in this step at the release's sample and update, with the batch's rows (height changes, inserted and removed
+  and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged in
+  this step at the release's sample and update, with the batch's rows (height changes, inserted and removed
   rows) and requests, for every released row the logged height change is the sum of the points announced for
-  it (an expand or a layout change: none), it inserts at least the rows of its held top inserts and gap loads, and it removes each
-  released gap row;
+  it (an expand or a layout change: none), it inserts at least the rows of its held top inserts and gap loads,
+  and it removes each released gap row; a layout change's row that the batch removes needs no height change
+  (its post was deleted while the growth was held);
 - no batch of the step's workload log inserts or removes rows unless it is a release's batch: a top insert or
   gap load applied while the list decelerated (not held) fails; only batches logged from the judged attempt's
   first sample on are judged (an earlier, repeated attempt's batches are not), and such a batch without a
@@ -100,6 +101,14 @@ def item_numbers(release):
 def layout_rows(release):
     """The release's rows that are rows of the list (a top insert's empty row is not one)."""
     return {row for row in release.get("rows") or [] if row}
+
+
+def withdrawn_rows(release, items, removed):
+    """Rows of the release's layout changes that its batch removes: a deletion removed the post while its growth was
+    held, and its row leaves in the release (a layout change whose row stays is measured like any other)."""
+    rows = {items[number].get("row") for number in item_numbers(release)
+            if (items.get(number) or {}).get("kind") == "layout"}
+    return rows & set(removed)
 
 
 def structure_rows(release, items):
@@ -376,7 +385,7 @@ def check_applied(release, position, items, applied, phase_step, step, problems)
                         f"{batch.get('requests')} differ from the workload log's {sorted(logged_rows)} and "
                         f"{requests}")
     held_inserts, held_gaps = structure_rows(release, items)
-    resized = layout_rows(release) - held_gaps
+    resized = layout_rows(release) - held_gaps - withdrawn_rows(release, items, removed)
     if not resized <= set(changes) or not held_gaps <= set(removed) or len(inserted) < held_inserts \
             or not set(release.get("requests") or []) <= set(requests):
         problems.append(f"{step} hold: release {position} batch in the workload log does not apply its items "

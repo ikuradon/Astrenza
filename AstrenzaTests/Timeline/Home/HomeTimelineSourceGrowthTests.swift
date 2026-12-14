@@ -85,6 +85,40 @@ struct HomeTimelineSourceGrowthTests {
     #expect(shown.resolved.linkPreview?.title == "T" && shown.profile?.name == "Alice")
   }
 
+  /// A deletion removes a post while its growth is held. With the row on screen its removal waits (R11): the release
+  /// batch measures the row, which keeps what it showed. Off screen the removal applies in the release batch, which
+  /// then has nothing to measure.
+  @Test(arguments: [true, false])
+  func aGrowthWhosePostIsDeletedWhileHeldEndsInTheReleaseBatch(onScreen: Bool) {
+    let page = "https://example.com/page"
+    let post = Fix.event(alice, 100, content: "see \(page)")
+    let other = Fix.event(bob, 90)
+    let (source, recorder) = makeSource([post, other])
+    let hold = FakeHold()
+    hold.band = Set(ids([post, other]))
+    hold.onScreen = onScreen
+    source.growthHold = hold
+    hold.decelerating = true
+    recorder.tick(source)
+    source.receive(resolved: [.preview(page, LinkPreview(title: "T", image: nil))])
+    recorder.tick(source)
+    source.receive([Fix.deletion(alice, 200, of: [post.id])])
+    recorder.tick(source)
+    #expect(source.changes.held.contains { $0.work.growth == post.id })
+    hold.decelerating = false
+    let released = recorder.batches.count
+    recorder.tick(source)
+    let row = ids([post])[0]
+    let batch = recorder.batches.dropFirst(released).first
+    if onScreen {
+      #expect(batch?.heightChanges.keys.sorted() == [row] && batch?.updatedIDs.contains(row) == true)
+      #expect(source.row(row) != nil)
+    } else {
+      #expect(batch?.removedIDs.contains(row) == true && batch?.heightChanges[row] == nil)
+    }
+    #expect(source.changes.heldCount == 0)
+  }
+
   /// A list built later (a profile, Home rebuilt after a discovery swap) starts from the pages and picture sizes the
   /// account's lists learned (`HomeLinkMemory`): its first measure has the card at the learned aspect, and the same
   /// page answered again changes no height.

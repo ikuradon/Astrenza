@@ -146,6 +146,22 @@ class CheckHoldTests(unittest.TestCase):
         self.fails(lambda phase: phase["hold"]["items"][1].update(kind="layout"), "a layout change with points",
                    "is a measured layout that announces points")
 
+    def test_held_layout_change_whose_row_the_release_removes_passes(self):
+        # A deletion removed the post while its growth was held: the release's batch removes the row, nothing to
+        # measure. Only a layout change is exempt, and only when the batch removes its row.
+        phase = green_fling()
+        phase["hold"]["items"][1].update(kind="layout", points=None)
+        removed = applied_log(phase)
+        del removed[0]["heightChanges"]["e00005"]
+        removed[0]["removed"] = ["e00005"]
+        self.assertEqual(problems(phase, applied=removed), [])
+        neither = applied_log(phase)
+        del neither[0]["heightChanges"]["e00005"]
+        found = problems(phase, applied=neither)
+        self.assertTrue(any("does not apply its items" in problem for problem in found), found)
+        found = problems(green_fling(), applied=removed)
+        self.assertTrue(any("does not apply its items" in problem for problem in found), found)
+
     def test_other_phases_are_not_checked(self):
         phase = green_fling()
         phase["kind"] = "drag"

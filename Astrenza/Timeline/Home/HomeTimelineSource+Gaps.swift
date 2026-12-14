@@ -285,6 +285,8 @@ struct HomeTickWork {
   var appended: [EventID] = []
   var appendsGap = false
   var resolved = Set<EventID>()
+  /// The posts whose held growth the hold released in this tick.
+  var releasedGrowth: [EventID] = []
   var removedAtOnce: [HomeLateChange] = []
   /// A profile list: the header and the end row apply (the first tick), changed, and the bio opens or closes.
   var profileInsert = false
