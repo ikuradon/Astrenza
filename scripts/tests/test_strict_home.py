@@ -347,6 +347,16 @@ class StrictHomeTests(unittest.TestCase):
                                          "heightChanges": {grown["rowID"]["rawValue"]: None}, "scroll": 0,
                                          "requests": [], "decelerating": decelerating})
 
+    def test_a_growth_without_its_update_or_its_height_map_fails(self):
+        # The same growth with its update left out or null, or its height changes left out: never skipped.
+        for change, text in ((lambda entry: entry.pop("frame"), "has no logged update"),
+                             (lambda entry: entry.update(frame=None), "has no logged update"),
+                             (lambda entry: entry.pop("heightChanges"), "has no logged height changes")):
+            def broken(reports):
+                self.grown_while_coasting(reports, True)
+                change(self.seed(reports)["appliedMutations"][-1])
+            self.fails_with(broken, f"step {FLING} [fling] hold: batch 50 {text}")
+
     def test_a_growth_applied_while_the_fling_coasted_fails(self):
         # Logged as applied while the list coasted, or only placed between the lift and the release: either fails.
         for decelerating in (True, False):

@@ -334,6 +334,30 @@ class CheckHoldTests(unittest.TestCase):
                     "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": True})
         self.assertTrue(any("batch 5" in problem for problem in problems(phase, applied=log)))
 
+    def test_a_growth_without_its_update_or_its_height_map_fails(self):
+        # Its update left out or null, or its height changes left out: never skipped, never read as no change.
+        for change, text in ((lambda entry: entry.pop("frame"), "batch 5 has no logged update"),
+                             (lambda entry: entry.update(frame=None), "batch 5 has no logged update"),
+                             (lambda entry: entry.pop("heightChanges"), "batch 5 has no logged height changes")):
+            phase = green_fling()
+            log = self.grown_while_coasting(phase, applied_log(phase))
+            change(log[-1])
+            found = problems(phase, applied=log)
+            self.assertTrue(any(text in problem for problem in found), f"{text}: {found}")
+
+    def test_another_steps_batch_without_its_update_is_not_judged_here(self):
+        phase = green_fling()
+        log = self.grown_while_coasting(phase, applied_log(phase))
+        log[-1].update(step=6, frame=None)
+        del log[-1]["heightChanges"]
+        self.assertEqual(problems(phase, applied=log), [])
+
+    def test_a_handoff_at_a_batch_with_a_null_flag_cannot_be_reconciled(self):
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["batchApplied"] = None
+        self.fails(change, "batch flag null", UNRECONCILED, handoffs=verdict(batch=[10]))
+
     def test_a_row_measured_with_its_insert_while_coasting_is_no_growth(self):
         # The row the batch inserts is measured for the first time; check_structure judges the insert itself.
         phase = green_fling()

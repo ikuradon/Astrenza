@@ -117,6 +117,16 @@ struct TestList {
   }
 }
 
+extension ProbeSample {
+  /// `sample` as a report that did not log its batch flag decodes it: the key left out, or `null`.
+  static func unlogged(_ sample: ProbeSample, null: Bool) throws -> ProbeSample {
+    let encoded = try JSONEncoder().encode(sample)
+    var object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] ?? [:]
+    object["batchApplied"] = null ? NSNull() : nil
+    return try JSONDecoder().decode(ProbeSample.self, from: JSONSerialization.data(withJSONObject: object))
+  }
+}
+
 extension ProbePhaseResult {
   var reasons: [ProbeFailureReason] { failures.map(\.reason) }
   var inconclusiveReasons: [ProbeFailureReason] { inconclusive.map(\.reason) }

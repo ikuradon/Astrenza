@@ -1344,6 +1344,13 @@ class AnchorHandoffAtBatchTests(unittest.TestCase):
     def test_a_handoff_without_a_presented_batch_fails(self):
         self.assert_fails(lambda samples, index: samples[index].update(batchApplied=False), "illegalRepick")
 
+    def test_a_handoff_at_an_unlogged_batch_fails(self):
+        # A batch flag the report did not log (key left out, or null) is no evidence that a batch was presented.
+        def omitted(samples, index):
+            del samples[index]["batchApplied"]
+        self.assert_fails(omitted, "illegalRepick")
+        self.assert_fails(lambda samples, index: samples[index].update(batchApplied=None), "illegalRepick")
+
     def test_a_handoff_without_a_layout_change_fails(self):
         self.assert_fails(lambda samples, index: samples[index].update(heightChangeApplied=False), "illegalRepick")
 
@@ -1388,6 +1395,39 @@ class HoldHandoffClassificationTests(unittest.TestCase):
 class GrowthWhileCoastingTests(unittest.TestCase):
     """The synthetic gate's fling: a height change applied while it coasted, outside the release, fails the hold
     check like the home replay's."""
+
+    @staticmethod
+    def grown_while_coasting(decelerating=True):
+        """Seed 1's fling with a measured growth at sample 61 (lift at 23, stopped release at 168) outside the release;
+        returns the reports and the batch's log entry."""
+        reports = copy.deepcopy(green())
+        seed = reports[0]["seeds"][0]
+        samples = seed["phases"][7]["samples"]
+        grown = max(samples[61]["rows"], key=lambda item: item["minY"])
+        for entry in samples[61:]:
+            for item in entry["rows"]:
+                if item["order"] > grown["order"]:
+                    item["minY"] += 20
+                elif item["rowID"] == grown["rowID"]:
+                    item["height"] += 20
+        samples[61].update(heightChangeApplied=True, batchApplied=True, changedRows=[grown["rowID"]],
+                           changedOrders=[grown["order"]])
+        entry = {"batch": 50, "frame": samples[61]["frame"], "step": 7, "sample": 61, "inserted": [], "removed": [],
+                 "heightChanges": {grown["rowID"]["rawValue"]: 20}, "scroll": 0, "requests": [],
+                 "decelerating": decelerating}
+        seed["appliedMutations"].append(entry)
+        return reports, entry
+
+    def test_a_growth_without_its_update_or_its_height_map_fails(self):
+        # Its update left out or null, or its height changes left out: never skipped, never read as no change.
+        for change, text in ((lambda entry: entry.pop("frame"), "has no logged update"),
+                             (lambda entry: entry.update(frame=None), "has no logged update"),
+                             (lambda entry: entry.pop("heightChanges"), "has no logged height changes")):
+            reports, entry = self.grown_while_coasting()
+            change(entry)
+            found = problems(reports)
+            self.assertTrue(any("step 7 [fling] hold: batch 50" in problem and text in problem for problem in found),
+                            f"{text}: {found}")
 
     def test_a_growth_applied_while_the_fling_coasted_fails(self):
         for decelerating in (True, False):

@@ -37,7 +37,8 @@ counters:
   logged update fails;
 - no batch of the judged attempt changes the height of a row it does not insert while the list decelerated
   (logged so, or at a sample after the lift and before the first release) unless it is a release's batch; every
-  batch of the attempt logs its motion state;
+  batch of the attempt logs its motion state, and a batch of the step without its height changes, or one that
+  changes a row's height without a logged update, fails;
 - a released row seen once in the samples before and at the release grew by at least its announced points
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
@@ -520,7 +521,8 @@ def check_growth_while_decelerating(releases, applied, phase, step, problems):
     logged as applied while the list coasted (`decelerating`, which every batch of the attempt logs) or at a sample
     after the lift and before the attempt's first release. A row the same batch inserts is measured for the first
     time there, which is no change of a shown row. Only batches logged from the judged attempt's first sample's update
-    on are judged (`check_structure`)."""
+    on are judged (`check_structure`); a batch of the step without its height changes, or one that changes a row's
+    height without a logged update to place it in an attempt, fails."""
     if applied is None:
         return
     samples = phase.get("samples") or []
@@ -533,15 +535,25 @@ def check_growth_while_decelerating(releases, applied, phase, step, problems):
         if entry.get("step") != phase.get("stepIndex"):
             continue
         frame = entry.get("frame")
-        if not is_count(frame) or not is_count(first) or frame < first:
+        placed = is_count(frame)
+        if placed and (not is_count(first) or frame < first):
             continue
-        if not isinstance(entry.get("decelerating"), bool):
+        if placed and not isinstance(entry.get("decelerating"), bool):
             problems.append(f"{step} hold: batch {entry.get('batch')} has no logged motion state (decelerating)")
             continue
+        if entry.get("batch") in released:
+            continue
         changes = entry.get("heightChanges")
+        if not isinstance(changes, dict):
+            problems.append(f"{step} hold: batch {entry.get('batch')} has no logged height changes ({changes!r})")
+            continue
         inserted = set(entry.get("inserted") or [])
-        rows = sorted(row for row in changes if row not in inserted) if isinstance(changes, dict) else []
-        if not rows or entry.get("batch") in released:
+        rows = sorted(row for row in changes if row not in inserted)
+        if not rows:
+            continue
+        if not placed:
+            problems.append(f"{step} hold: batch {entry.get('batch')} has no logged update ({frame!r}) to place its "
+                            f"height change of {rows[:3]} in an attempt")
             continue
         sample = entry.get("sample")
         coasting = is_count(lift) and is_count(sample) and sample > lift and (end is None or sample < end)

@@ -33,14 +33,15 @@ import Foundation
 
     /// The row `sample` must pin when the batch it presents changed the height of the pinned row `pinned`: the
     /// top anchor of the layout before the batch, the visible rows of `previous`. The evidence is the batch
-    /// itself: `sample` presents a batch (`batchApplied`) that changed layout (`heightChangeApplied`) and tags
+    /// itself: `sample` presents a batch (`batchApplied`, logged: an unlogged flag reads as a batch for the late
+    /// pan rule, never as evidence here) that changed layout (`heightChangeApplied`) and tags
     /// `pinned` (`changedRows`, which also holds inserts, removals and rows measured at an unchanged height),
     /// `pinned` is still in the store, and it is seen once in both samples at heights that differ. `nil` without
     /// that evidence (a removed row is handed over as above), or when R6 named the pinned row itself.
     public static func batchSuccessor(
       of pinned: TimelineRowID, previous: ProbeSample, sample: ProbeSample, viewport: ProbeViewport
     ) -> TimelineRowID? {
-      guard sample.batchApplied, sample.heightChangeApplied, sample.changedRows.contains(pinned),
+      guard sample.batchApplied, sample.batchLogged, sample.heightChangeApplied, sample.changedRows.contains(pinned),
         sample.order(of: pinned) != nil, let before = previous.uniqueRow(pinned),
         let after = sample.uniqueRow(pinned), abs(after.height - before.height) > MutationWindows.heightTolerance,
         let next = successor(in: previous, viewport: viewport), next != pinned

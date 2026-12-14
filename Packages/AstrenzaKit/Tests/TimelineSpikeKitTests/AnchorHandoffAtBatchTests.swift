@@ -248,6 +248,19 @@ struct AnchorHandoffAtBatchTests {
     #expect(result.inconclusive.contains { $0.anchor == "outgoing" && $0.reason == .mutationOverlaps(.handoff) })
   }
 
+  /// A batch flag the report did not log (the key missing or null) reads as a batch for the late pan rule, but
+  /// is no evidence that one was presented: the same handoff is an illegal repick.
+  @Test(arguments: [false, true])
+  func aHandoffAtAnUnloggedBatchFails(null: Bool) throws {
+    let built = try Self.phase(.scriptedScroll, Self.scripted(), from: 20, reference: .topAnchor)
+    var samples = built.record.samples
+    samples[built.index] = try ProbeSample.unlogged(samples[built.index], null: null)
+    #expect(samples[built.index].batchApplied)
+    let result = TestList.evaluate(TestList.record(.scriptedScroll, samples))
+    #expect(result.reasons.contains(.illegalRepick), "\(result.failures)")
+    #expect(result.batchHandoffs.isEmpty)
+  }
+
   enum MissingEvidence: CaseIterable {
     case noBatch
     case noLayoutChange
