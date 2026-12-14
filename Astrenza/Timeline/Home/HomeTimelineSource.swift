@@ -121,6 +121,11 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var lateInsertedIDs: Set<TimelineRowID> = []
   /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
   @ObservationIgnored var profile: ProfileListState?
+  /// The link pages and picture sizes the account's lists learned (`HomeLinkMemory`). Set before the first page: the
+  /// list starts from them, so its first measure has every card's form and aspect, and it records what it learns.
+  @ObservationIgnored var links: HomeLinkMemory? {
+    didSet { if let links { _ = materializer.apply(links.known) } }
+  }
   /// How newer posts reach the list (its definition's `updates`).
   let updates: TimelineUpdates
   /// What the screen adds: whether it counts unread posts.

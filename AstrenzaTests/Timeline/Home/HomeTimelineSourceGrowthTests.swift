@@ -84,4 +84,43 @@ struct HomeTimelineSourceGrowthTests {
     }
     #expect(shown.resolved.linkPreview?.title == "T" && shown.profile?.name == "Alice")
   }
+
+  /// A list built later (a profile, Home rebuilt after a discovery swap) starts from the pages and picture sizes the
+  /// account's lists learned (`HomeLinkMemory`): its first measure has the card at the learned aspect, and the same
+  /// page answered again changes no height.
+  @Test func aListBuiltLaterStartsFromThePagesAndSizesAnotherLearned() throws {
+    let page = "https://example.com/page"
+    let picture = "https://img.example.com/og.png"
+    let post = Fix.event(alice, 100, content: "see \(page)")
+    let links = HomeLinkMemory()
+    let (first, firstRecorder) = makeSource([post], links: links)
+    let size = try #require(PictureSize(width: 400, height: 400))
+    first.receive(resolved: [.preview(page, LinkPreview(title: "T", image: picture)), .pictureSize(picture, size)])
+    firstRecorder.tick(first)
+    let learned = HomeLinkCardLayout.large(aspect: HomeLinkCardLayout.aspects.lowerBound, title: "T", description: nil)
+    #expect(layout(first, post) == learned)
+    let (later, recorder) = makeSource([post], links: links)
+    #expect(layout(later, post) == learned)
+    later.receive(resolved: [.preview(page, LinkPreview(title: "T", image: picture))])
+    recorder.tick(later)
+    #expect(recorder.batches.allSatisfy { $0.heightChanges.isEmpty })
+    // A list without the account's memory starts plain, as a list did before any page was read.
+    let (alone, _) = makeSource([post])
+    #expect(layout(alone, post) == .plain)
+  }
+
+  private func makeSource(_ page: [Event], links: HomeLinkMemory) -> (HomeTimelineSource, SourceBatchRecorder) {
+    let source = HomeTimelineSource(authors: [alice, bob])
+    source.links = links
+    let recorder = SourceBatchRecorder()
+    source.addApplyObserver { recorder.batches.append($0) }
+    source.start(page, cut: false)
+    recorder.tick(source)
+    return (source, recorder)
+  }
+
+  private func layout(_ source: HomeTimelineSource, _ event: Event) -> HomeLinkCardLayout? {
+    guard case .post(let post)? = source.row(HomeTimelineSource.rowID(event.id))?.content else { return nil }
+    return HomeTimelineSource.layout(of: post).link
+  }
 }

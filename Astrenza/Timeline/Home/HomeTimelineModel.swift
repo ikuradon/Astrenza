@@ -293,6 +293,7 @@ final class HomeTimelineModel {
   /// replaced the list ends on the rebuilt one.
   private func makeSource(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(inputs.authors))
+    source.links = session.links
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)
       let mark = await sync.refresh()

@@ -80,6 +80,23 @@ struct HomeRowLayoutTests {
     #expect(layout(home, learned.id) == .large(aspect: 150, title: nil, description: nil))
   }
 
+  /// A large card asks for its picture while it knows no size for it, even when the picture is ready (another list
+  /// loaded it): its job announces the size. With a stated or learned size a ready picture is not asked for.
+  @Test func aReadyPictureIsAskedForUntilTheCardKnowsItsSize() {
+    let post = note(100, "see \(page)")
+    var home = materializer([post])
+    _ = home.apply([.preview(page, LinkPreview(title: nil, image: picture))])
+    let jobs = { (home: HomeMaterializer) in
+      home.post(post.id)?.resolveJobs(ready: { _, _ in true }, loadable: everything) ?? []
+    }
+    #expect(jobs(home).contains(.image(picture, .preview)))
+    _ = home.apply([.pictureSize(picture, size(300, 200))])
+    #expect(!jobs(home).contains(.image(picture, .preview)))
+    var stated = materializer([post])
+    _ = stated.apply([.preview(page, LinkPreview(title: nil, image: picture, imageSize: size(1200, 600)))])
+    #expect(!jobs(stated).contains(.image(picture, .preview)))
+  }
+
   /// A page that states its picture's size gives the card its aspect at once; a learned size changes nothing then.
   @Test func aStatedSizeIsTheAspectAndALoadedOneDoesNotReplaceIt() {
     let post = note(100, "see \(page)")

@@ -122,8 +122,8 @@ extension HomePost {
 
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
   /// repost card's note or its author's), the badge, the avatar, the name's and the text's emoji, the media pictures,
-  /// the link's preview and its picture, the quote card's note or its author (none of the body's under a content
-  /// warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for
+  /// the link's preview and its picture (also when ready, while the card knows no size for it), the quote card's note
+  /// or its author (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for
   /// at all (HTTPS, a public host as written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
@@ -135,8 +135,12 @@ extension HomePost {
     jobs += bodyJobs(wanted)
     if let link, !resolved.linkRead {
       if loadable(link) { jobs.append(.preview(link)) }
-    } else if let image = resolved.linkPreview?.image, let job = wanted(image, .preview) {
-      jobs.append(job)
+    } else if let preview = resolved.linkPreview, let image = preview.image, loadable(image),
+      !ready(image, .preview) || (preview.imageSize == nil && resolved.linkPictureSize == nil)
+    {
+      // Also when the picture is ready but its size is not known to this list: its job announces the size again (a
+      // list that started after another loaded the picture would otherwise keep the default aspect).
+      jobs.append(.image(image, .preview))
     }
     if case .repost = body { return jobs }
     return jobs + cardJobs

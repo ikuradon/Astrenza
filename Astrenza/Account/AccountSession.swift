@@ -31,6 +31,8 @@ final class AccountSession {
   /// The sync's count of follow changes the timeline was built for (`DiscoveryState.followsChanges`).
   @ObservationIgnored private var followsChanges = 0
   @ObservationIgnored private(set) var stopped = false
+  /// The link pages and picture sizes its lists learned: Home, its rebuilds and every profile start from them.
+  @ObservationIgnored let links = HomeLinkMemory()
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
