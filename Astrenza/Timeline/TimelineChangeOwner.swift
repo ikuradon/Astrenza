@@ -1,6 +1,5 @@
 import NostrKit
 import Observation
-import SwiftUI
 import TimelineSpikeKit
 
 /// A change the list's momentum hold can hold (decision 0002 "Hold"): a resize of a row, a top insert or a gap load.
@@ -56,14 +55,6 @@ struct WaitingLateChange<Change: TimelineLateChange> {
 enum TimelineAuthorIdentity: Hashable, Sendable {
   case synthetic(Int)
   case publicKey(PublicKey)
-
-  /// The placeholder colour of the author's avatar (no image is loaded before the resolvers, M2b-R).
-  var placeholderColor: Color {
-    switch self {
-    case .synthetic(let seed): TimelineAvatarPlaceholder.color(seed: seed)
-    case .publicKey(let key): TimelineAvatarPlaceholder.color(seed: Int(key.hex.prefix(4), radix: 16) ?? 0)
-    }
-  }
 }
 
 /// The one owner of a source's waiting work (decision 0002: "held late inserts and removals have one owner on the

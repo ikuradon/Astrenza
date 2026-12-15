@@ -74,8 +74,8 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
   @ObservationIgnored private var nextObserverID = 0
-  /// The frames that tick the source and their clock (`HomeSourceHost`).
-  @ObservationIgnored private let host: HomeSourceHost
+  /// What the source takes from the app that shows it: its frames, their clock, a layout constant (`HomeSourceHost`).
+  @ObservationIgnored let host: HomeSourceHost
   @ObservationIgnored private(set) var currentTime: Double
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
