@@ -218,10 +218,11 @@ struct GapBatchMixTests {
   static let mutants: [CollectionTimelineMutant] = [.uncompensated, .partial, .survivorStays, .wrongPick, .gapRowHeld]
 
   /// Every meaningful mix of five changes in one batch (`BatchMix.all`), with the gap above R, at R or below it on
-  /// screen, at rest, in a drag frame, in a drag frame that takes the growing post past the ruler and in the batch that
-  /// releases a momentum's hold. On the real container the check finds no violation, measures the row the rules keep
-  /// in the batch's frame, and never leaves that frame unjudged; every mutant a mix can expose moves that row there.
-  /// Each motion catches every mutant at least once.
+  /// screen, at rest, in a drag frame, in a drag frame that takes the growing post past the ruler, in one that takes
+  /// the post past the ruler as the batch deletes it, and in the batch that releases a momentum's hold. On the real
+  /// container the check finds no violation, measures the row the rules keep in the batch's frame, and never leaves
+  /// that frame unjudged; every mutant a mix can expose moves that row there. Each motion catches every mutant at least
+  /// once.
   @Test(arguments: BatchMix.Motion.allCases)
   func everyMixInOneBatchKeepsTheRowTheRulesKeep(_ motion: BatchMix.Motion) {
     var failures: [String] = []
@@ -256,7 +257,7 @@ struct GapBatchMixTests {
   @Test func theMixesHoldEverySubsetOfTheChanges() {
     let subsets = Set(BatchMix.all.map { $0.changes.map(\.rawValue) })
     #expect(subsets.count == 1 << BatchMix.Change.allCases.count)
-    #expect(BatchMix.all.count == 208)
+    #expect(BatchMix.all.count == 248)
     for motion in [BatchMix.Motion.rest, .drag, .momentum] {
       for place in [BatchMix.Place.above, .below] {
         #expect(BatchMix.all.filter { $0.place == place && $0.motion == motion }.count == 24)
@@ -264,12 +265,14 @@ struct GapBatchMixTests {
       #expect(BatchMix.all.filter { $0.place == .anchor && $0.motion == motion }.count == 8)
     }
     #expect(BatchMix.all.filter { $0.motion == .dragPast }.count == 16 + 16 + 8)
+    #expect(BatchMix.all.filter { $0.motion == .dragPastRemoval }.count == 16 + 16 + 8)
   }
 
   /// Whether `mutant` moves the row kept in `mix` (the table each mutant was run against in full; it moves that row in
   /// these mixes and in no other).
   /// - `uncompensated` moves no row: in every mix that changes height above the row kept (`needsCompensation`).
-  /// - `partial` compensates 90 %: the same mixes; run where the batch also carries the growth.
+  /// - `partial` compensates 90 %: the same mixes; run where the batch also carries the growth or the deletion of the
+  ///   post the drag took past the ruler.
   /// - `survivorStays` leaves the row below a removed R where it was: in every mix that removes R.
   /// - `gapRowHeld` keeps a filled gap row instead of the row above it: with the gap as R and the fill.
   /// - `wrongPick` compensates against the row two below R's, which keeps its place by the same rules: when R is
@@ -281,7 +284,7 @@ struct GapBatchMixTests {
     let growsR = mix.has(.growth) && mix.motion != .dragPast
     switch mutant {
     case .uncompensated: return needsCompensation(mix)
-    case .partial: return mix.has(.growth) && needsCompensation(mix)
+    case .partial: return (mix.has(.growth) || mix.motion == .dragPastRemoval) && needsCompensation(mix)
     case .survivorStays: return mix.has(.anchorRemoval)
     case .gapRowHeld: return mix.place == .anchor && mix.has(.gapFill)
     case .wrongPick:
@@ -300,11 +303,12 @@ struct GapBatchMixTests {
   /// Whether the batch changes the height above the row kept, so that the container moves the content: a top insert;
   /// with the gap above R, the fill or the removal above the gap; with the gap as R, the removal above it without the
   /// fill (with the fill the row kept is above it); with the gap below R, the fill with both removals (the gap row then
-  /// takes R's place and the fill lands above it); and the growing post when the drag takes it past the ruler, unless
-  /// the fill and the removal above the gap make it the row kept.
+  /// takes R's place and the fill lands above it); and the growing or deleted post when the drag takes it past the
+  /// ruler, unless the fill and the removal above the gap make that post (when it is deleted, the row above it) the row
+  /// kept.
   static func needsCompensation(_ mix: BatchMix) -> Bool {
     if mix.has(.topInsert) { return true }
-    let past = mix.motion == .dragPast
+    let past = mix.passesThePin
     let fill = mix.has(.gapFill)
     let aboveGap = mix.has(.aboveGapRemoval)
     switch mix.place {

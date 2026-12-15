@@ -70,8 +70,9 @@ final class ContainerSimulation {
   private(set) var judgedRow: TimelineRowID?
   /// Checked frames in which the anchor check measured no row (no row was pinned, or none was on screen to take over).
   private(set) var unjudgedFrames = 0
-  /// Frames of moving phases whose scroll took the pinned row out of view, so the check followed R6's pick instead.
-  private(set) var scrollHandoffs = 0
+  /// Frames of moving phases in which R6's pick of the layout the batches meet was another row than the pinned one, so
+  /// the check followed it.
+  private(set) var handoffs = 0
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
   /// removal but a gap row's by default; the home source says which of its inserts were late.
   var isLateInsert: (TimelineRowID) -> Bool = { $0.rawValue.hasPrefix("l") }
@@ -208,10 +209,11 @@ final class ContainerSimulation {
   /// One display frame. `scroll`: the user's (finger or deceleration) content motion this frame, in points
   /// (positive = content moves up). `userAction`: the user asked to see what waits (the pill's tap,
   /// pull-to-refresh), so a late change may apply on screen in this frame. `before`: work done at the start of the
-  /// frame (queued mutations). `scrollFault`: a test's fault in the container's handling of the scroll, run once the
-  /// delegate saw it, before any batch; it comes last, because a trailing closure goes to the first closure parameter.
+  /// frame (queued mutations). `afterScroll`: a test's work once the delegate saw the scroll, before any batch (a fault
+  /// in the container's handling of the scroll, or a look at the layout the batches meet); it comes last, because a
+  /// trailing closure goes to the first closure parameter.
   func step(
-    scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}, scrollFault: () -> Void = {}
+    scroll: CGFloat = 0, userAction: Bool = false, before: () -> Void = {}, afterScroll: () -> Void = {}
   ) {
     frame += 1
     time += Self.frameDuration
@@ -224,7 +226,7 @@ final class ContainerSimulation {
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
       collectionView.contentOffset.y += scroll
     }
-    scrollFault()
+    afterScroll()
     let geometry = LayoutSnapshot(controller: controller)
     tickSource(time)
     controller.measureAhead()
@@ -280,17 +282,20 @@ final class ContainerSimulation {
       noteUnjudged("no row was pinned")
       return
     }
-    if !isStaticPhase, !geometry.shows(current.id, insets: controller.barInsets) {
-      // The scroll took the pinned row out of view before the batches met the layout: the container keeps R6's pick
-      // of that layout, so the check follows it there (its top before the frame's motion), and the batch rules below
-      // apply to it.
+    if !isStaticPhase {
+      // The container compensates the frame's batches against R6's pick of the layout they meet, after the scroll, so
+      // the check follows it there (its top before the frame's motion), and the batch rules below apply to it. Not to
+      // the pinned row while part of it still shows: once the scroll took it past the ruler, a batch that removes or
+      // grows it changes a row above the one the container keeps.
       guard let top = rowAnchoredAfterScroll(geometry) else {
         noteUnjudged("no row on screen after the scroll")
         return
       }
-      scrollHandoffs += 1
-      checkScrollStep(of: top.id, userMotion: userMotion, beforeScroll: beforeScroll, geometry: geometry)
-      current = Pin(id: top.id, minY: top.minY - userMotion, expected: 0)
+      if top.id != current.id {
+        handoffs += 1
+        checkScrollStep(of: top.id, userMotion: userMotion, beforeScroll: beforeScroll, geometry: geometry)
+        current = Pin(id: top.id, minY: top.minY - userMotion, expected: 0)
+      }
     }
     // A row the container keeps by a batch's rule in this frame, which may be off screen (above an anchored gap row).
     var kept = false
@@ -299,14 +304,6 @@ final class ContainerSimulation {
     {
       current = Pin(id: handedOver.id, minY: handedOver.minY, expected: 0)
       kept = handedOver.isKept
-    } else if !isStaticPhase, let next = rowKeptAtGrowth(of: current.id, geometry: geometry) {
-      checkScrollStep(of: next.id, userMotion: userMotion, beforeScroll: beforeScroll, geometry: geometry)
-      // The frame's expected motion adds the user's scroll again, which the layout the batch met already holds.
-      let top = next.minY - userMotion
-      // The batch can also fill that row's gap or remove it: the container applies those rules to the row it kept.
-      let taken = rowTakingOver(next.id, top: top, motion: userMotion, rowsBefore: rowsBefore)
-      current = Pin(id: taken?.id ?? next.id, minY: taken?.minY ?? top, expected: 0)
-      kept = taken?.isKept ?? true
     }
     current.expected += expectedMotion
     guard let row = visibleRows().first(where: { $0.rowID == current.id }) else {

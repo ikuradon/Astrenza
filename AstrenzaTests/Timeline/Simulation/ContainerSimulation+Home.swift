@@ -104,22 +104,6 @@ extension ContainerSimulation {
     return TakeOver(id: survivor.id, minY: top + survivor.below, isKept: survivor.inPlace)
   }
 
-  /// When a batch of this frame changed the height of the pinned row `id` (declared, measured or by a delta, and laid
-  /// out at another height), the row the container compensated against and its top in window coordinates: the R6 top
-  /// anchor of the layout the batch met (after this frame's scroll), when that is another row; `nil` otherwise. A
-  /// moving phase pins and judges that row from there, not the pinned row's old top against its new height: when the
-  /// scroll takes the row past the ruler, the container keeps the next row and the pinned row grows upwards, so its
-  /// old top with the new height overlaps the screen where it no longer is and reads as a jump (the rule the probe
-  /// follows at such a batch, `AnchorHandoff.batchSuccessor`).
-  func rowKeptAtGrowth(of id: TimelineRowID, geometry: LayoutSnapshot) -> (id: TimelineRowID, minY: Double)? {
-    guard frameBatches.contains(where: { $0.heightChanges.keys.contains(id) }), let before = geometry.frame(of: id),
-      let index = controller.indexByID[id], index < controller.layout.count,
-      abs(controller.layout.heights[index] - before.height) > Self.geometryNoise,
-      let top = rowAnchoredAfterScroll(geometry), top.id != id
-    else { return nil }
-    return top
-  }
-
   /// R6's pick (`AnchorPicker.topAnchor`) of the layout the frame's batches met (`geometry`, taken after the frame's
   /// scroll), over the same visible area as the container's reference, and its top in window coordinates there.
   func rowAnchoredAfterScroll(_ geometry: LayoutSnapshot) -> (id: TimelineRowID, minY: Double)? {

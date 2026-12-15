@@ -37,6 +37,9 @@ struct BatchMix: CustomStringConvertible, Sendable {
     /// A drag frame whose scroll takes the growing pinned post past the ruler: R is the next row, or the gap row two
     /// rows below the post with the gap as R, and the container keeps R as the post grows (the growth handoff).
     case dragPast
+    /// The same drag frame while the batch deletes the pinned post it took past the ruler (still partly on screen
+    /// with the gap above or below R): the post is no longer R, so its deletion is a change above R, not R's.
+    case dragPastRemoval
     /// The changes arrive while the list coasts and apply in the batch that releases the hold when it stops.
     case momentum
   }
@@ -47,14 +50,18 @@ struct BatchMix: CustomStringConvertible, Sendable {
 
   func has(_ change: Change) -> Bool { changes.contains(change) }
 
+  /// The frame's scroll takes the pinned post past the ruler.
+  var passesThePin: Bool { motion == .dragPast || motion == .dragPastRemoval }
+
   var description: String {
     "\(place.rawValue)/\(motion.rawValue)/[\(changes.map { "\($0)" }.joined(separator: " "))]"
   }
 
   /// Every mix whose parts mean something together, in a stable order. The drag past the ruler is the growth's
-  /// handoff, so it carries the growth. A gap row neither grows nor is deleted by a post's deletion: with the gap as R
-  /// only the drag past it grows a post (the one two rows above it), and R is not removed. A post that grows is not
-  /// also deleted, so the growth and R's removal go together only when R is the row after the growing post.
+  /// handoff, so it carries the growth; the drag past the ruler that deletes the post it passed carries no growth (a
+  /// post that grows is not also deleted). A gap row neither grows nor is deleted by a post's deletion: with the gap as
+  /// R only the drag past it grows a post (the one two rows above it), and R is not removed. The growth and R's removal
+  /// go together only when R is the row after the growing post.
   static let all: [BatchMix] = Place.allCases.flatMap { place in
     Motion.allCases.flatMap { motion in
       (0..<(1 << Change.allCases.count)).compactMap { bits -> BatchMix? in
@@ -63,6 +70,7 @@ struct BatchMix: CustomStringConvertible, Sendable {
         let growth = mix.has(.growth)
         let past = motion == .dragPast
         if past && !growth { return nil }
+        if motion == .dragPastRemoval && growth { return nil }
         if place == .anchor && (mix.has(.anchorRemoval) || (growth && !past)) { return nil }
         if growth && mix.has(.anchorRemoval) && !past { return nil }
         return mix
@@ -122,7 +130,7 @@ final class BatchMixRun {
   }
 
   private func perform() {
-    let past = mix.motion == .dragPast
+    let past = mix.passesThePin
     let distances: (pinned: Int, anchor: Int) =
       switch mix.place {
       case .above: past ? (1, 2) : (1, 1)
@@ -153,8 +161,11 @@ final class BatchMixRun {
   /// What the source receives for the mix's changes.
   private func feed(_ rows: Rows) -> () -> Void {
     let source = fixture.source
-    let deleted = [mix.has(.anchorRemoval) ? rows.anchor : nil, mix.has(.aboveGapRemoval) ? rows.aboveGap : nil]
-      .compactMap { $0 }
+    let deleted = [
+      mix.has(.anchorRemoval) ? rows.anchor : nil, mix.has(.aboveGapRemoval) ? rows.aboveGap : nil,
+      mix.motion == .dragPastRemoval ? rows.pinned : nil,
+    ]
+    .compactMap { $0 }
     let deletedPosts = deleted.compactMap(fixture.post)
     if deletedPosts.count != deleted.count { outcome.problems.append("a removed row is no post") }
     var events = deletedPosts.isEmpty ? [] : [GapBatchFixture.deletion(of: deletedPosts)]
@@ -184,7 +195,7 @@ final class BatchMixRun {
       sim.step(scroll: 2)
       sim.step(scroll: 2)
       return batchFrame(scroll: 3, feed)
-    case .dragPast:
+    case .dragPast, .dragPastRemoval:
       let offset = sim.offset(of: rows.pinned) ?? 0
       let height = fixture.height(rows.pinned) ?? 0
       // The pinned post 30 % visible; with the gap as R, past the post above the gap too, 40 % of it visible.
@@ -215,9 +226,10 @@ final class BatchMixRun {
     return rowsBefore
   }
 
-  /// The mix's changes that no one batch of the batch's frame carried.
+  /// The mix's changes (and the motion's deletion of the pinned post) that no one batch of the batch's frame carried.
   private func missing(_ rows: Rows) -> [String] {
-    guard !mix.changes.isEmpty else { return [] }
+    let removesThePin = mix.motion == .dragPastRemoval
+    guard !mix.changes.isEmpty || removesThePin else { return [] }
     let top = HomeTimelineSource.rowID(GapBatchFixture.topPost.id)
     let carries: [(BatchMix.Change, (TimelineApplyBatch) -> Bool)] = [
       (.growth, { $0.heightChanges.keys.contains(rows.pinned) }),
@@ -226,7 +238,8 @@ final class BatchMixRun {
       (.gapFill, { $0.filledGaps.contains(rows.gap) }),
       (.topInsert, { $0.insertedIDs.contains(top) }),
     ]
-    let wanted = carries.filter { mix.has($0.0) }
+    var wanted = carries.filter { mix.has($0.0) }.map { ("\($0.0)", $0.1) }
+    if removesThePin { wanted.append(("pinnedRemoval", { $0.removedIDs.contains(rows.pinned) })) }
     if sim.frameBatches.contains(where: { batch in wanted.allSatisfy { $0.1(batch) } }) { return [] }
     let landed = wanted.filter { change in sim.frameBatches.contains { change.1($0) } }.map { "\($0.0)" }
     return ["not in one batch: \(sim.frameBatches.count) batches, landed \(landed)"]
@@ -239,6 +252,7 @@ final class BatchMixRun {
     var removed = Set<TimelineRowID>()
     if mix.has(.anchorRemoval) { removed.insert(rows.anchor) }
     if mix.has(.aboveGapRemoval) { removed.insert(rows.aboveGap) }
+    if mix.motion == .dragPastRemoval { removed.insert(rows.pinned) }
     guard let index = rowsBefore.firstIndex(of: rows.anchor) else { return nil }
     if removed.contains(rows.anchor) { return rowsBefore[(index + 1)...].first { !removed.contains($0) } }
     if rows.anchor == rows.gap && mix.has(.gapFill) { return rowsBefore[..<index].last { !removed.contains($0) } }

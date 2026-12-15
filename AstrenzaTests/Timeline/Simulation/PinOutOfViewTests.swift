@@ -76,7 +76,7 @@ struct PinOutOfViewTests {
   /// checks): e00100 pinned at the ruler drifts 2/3 pt down, within the 1 pt threshold; the next frame scrolls 1/3 pt
   /// more than its height, so the scroll alone would take it out of view at its expected top, but 1/3 pt of it still
   /// shows when the batch growing the row three below it applies. The container keeps R6's pick (the next row) and the
-  /// sliver stays; a 40 pt shift of the content after that batch takes the sliver out of view and fails the check.
+  /// sliver stays; the check judges that row, and a 40 pt shift of the content after that batch fails it there.
   @Test(arguments: [false, true])
   func aDriftedPinThatABatchShiftsAsTheScrollTakesItAwayIsJudged(shifted: Bool) throws {
     let sim = ContainerSimulation(seed: 1)
@@ -89,6 +89,7 @@ struct PinOutOfViewTests {
     sim.controller.applyPendingRestore()
     sim.idle(8)
     let index = try #require(sim.controller.indexByID[pinned])
+    let next = sim.controller.ids[index + 1]
     let grown = sim.controller.ids[index + 3]
     if shifted {
       _ = store.addApplyObserver { [weak sim] batch in
@@ -104,15 +105,15 @@ struct PinOutOfViewTests {
     let height = sim.controller.layout.heights[index]
     sim.step(scroll: height + 1.0 / 3) { store.enqueue(.growth(grown, points: 20)) }
     #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())")
-    #expect(sim.judgedRow == pinned, "\(sim.state())")
+    #expect(sim.judgedRow == next, "\(sim.state())")
     if shifted {
       #expect(
-        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix(pinned.rawValue) },
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(next.rawValue) off by") },
         "\(sim.violations.map(\.description))")
     } else {
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
       #expect(sim.visibleRows().contains { $0.rowID == pinned }, "the sliver is gone: \(sim.state())")
-      #expect(sim.topAnchor()?.frame.rowID == sim.controller.ids[index + 1], "\(sim.state())")
+      #expect(sim.topAnchor()?.frame.rowID == next, "\(sim.state())")
     }
   }
 
@@ -160,74 +161,6 @@ struct PinOutOfViewTests {
       #expect(
         sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(next.rawValue) off by") },
         "\(sim.violations.map(\.description))")
-    }
-  }
-
-  enum ScrollStepFault: String, CaseIterable, CustomTestStringConvertible {
-    /// 600 pt, no batch: the scroll takes the pin out of view.
-    case jump
-    /// 600 pt, with a batch growing a row below the one the list anchors to after the scroll.
-    case jumpWithGrowthBelow
-    /// 105 pt, while a batch grows the pinned row: it stays on screen, less than half of it below the ruler.
-    case jumpWhileThePinGrows
-    var testDescription: String { rawValue }
-    var points: CGFloat { self == .jumpWhileThePinGrows ? 105 : 600 }
-  }
-
-  /// A row that takes the pin over in a frame (from a scroll that takes the pin out of view, or a batch growing it) is
-  /// judged against where it was before the frame's scroll, not where the scroll step left it (seed 1, no resolves,
-  /// workload checks, e00100 pinned at the ruler). Scrolling the fault's distance in one drag frame hands the pin over
-  /// and passes; scrolling 1 pt while the container's scroll handling moves the content the rest of the way puts the
-  /// same rows in the same places, and fails the check on the row taking over.
-  @Test(arguments: ScrollStepFault.allCases, [false, true])
-  func aRowTakingThePinOverIsJudgedAgainstItsPlaceBeforeTheScroll(_ fault: ScrollStepFault, faulted: Bool) throws {
-    let sim = ContainerSimulation(seed: 1)
-    defer { sim.tearDown() }
-    let store = sim.store
-    store.resolvesEnabled = false
-    sim.checkAsAWorkload()
-    let pinned = TimelineRowID("e00100")
-    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 0), holdsPosition: false)
-    sim.controller.applyPendingRestore()
-    sim.idle(8)
-    let index = try #require(sim.controller.indexByID[pinned])
-    var grown: TimelineRowID?
-    switch fault {
-    case .jump: break
-    case .jumpWithGrowthBelow:
-      let below = try #require(sim.controller.ids[index...].first { (sim.offset(of: $0) ?? 0) > fault.points + 100 })
-      grown = below
-    case .jumpWhileThePinGrows: grown = pinned
-    }
-    sim.begin("a row takes the pin over", moving: true)
-    #expect(sim.pinnedRow == pinned, "\(sim.state())")
-    let handoffs = sim.scrollHandoffs
-    let unjudged = sim.unjudgedFrames
-    let scroll = faulted ? 1 : fault.points + 1
-    sim.step(
-      scroll: scroll, before: { if let grown { store.enqueue(.growth(grown, points: 20)) } },
-      scrollFault: { if faulted { sim.collectionView.contentOffset.y += fault.points } })
-    if let grown { #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())") }
-    #expect(sim.unjudgedFrames == unjudged, "the frame went unjudged: \(sim.state())")
-    let judged = try #require(sim.judgedRow)
-    let judgedIndex = try #require(sim.controller.indexByID[judged])
-    #expect(judgedIndex > index, "\(sim.state())")
-    if let grown, grown != pinned {
-      #expect(try #require(sim.controller.indexByID[grown]) > judgedIndex, "\(sim.state())")
-    }
-    if fault == .jumpWhileThePinGrows {
-      #expect(sim.scrollHandoffs == handoffs, "the scroll handed the pin over: \(sim.state())")
-      #expect(sim.visibleRows().contains { $0.rowID == pinned }, "the pin left the screen: \(sim.state())")
-    } else {
-      #expect(sim.scrollHandoffs == handoffs + 1, "\(sim.state())")
-    }
-    if faulted {
-      #expect(
-        sim.violations.contains {
-          $0.kind == .anchorMoved && $0.detail.hasPrefix("\(judged.rawValue) off by -\(Int(fault.points)).")
-        }, "\(sim.violations.map(\.description))")
-    } else {
-      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
     }
   }
 
