@@ -84,6 +84,11 @@ var targets: [Target] = [
   .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(
     name: "ResolverCoreTests", dependencies: ["ResolverCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
+  // The rows' ids, their resolve state and the synthetic rows (decision 0002, "Timeline rows"): what the timeline
+  // logic shares with the spike's synthetic timeline. Pure, so that logic can build where this does; `TimelineSpikeKit`
+  // re-exports it.
+  .target(name: "TimelineRows"),
+  .testTarget(name: "TimelineRowsTests", dependencies: ["TimelineRows"]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
   // app project only inside the debug harness product (`DebugTimelineWorld`, test bundles only).
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
@@ -141,7 +146,7 @@ var targets: [Target] = [
       // Hand-written relay traces, read from the source tree by the replay test.
       exclude: ["Traces"]),
     // Synthetic data, scenarios and pure checks for the timeline row-stability spike (plan 4.5 d).
-    .target(name: "TimelineSpikeKit"),
+    .target(name: "TimelineSpikeKit", dependencies: ["TimelineRows"]),
     .testTarget(name: "TimelineSpikeKitTests", dependencies: ["TimelineSpikeKit"]),
     .executableTarget(name: "SpikeRejudge", dependencies: ["TimelineSpikeKit"]),
     // The debug timeline harness: the world loop (fake relays, sessions, the sync machine, an in-memory store) and the

@@ -202,11 +202,9 @@ RELEASE_KEYS = ["confirmedAccounts"]
 # synthetic timeline's reading position (`timeline.readingAnchor.<scope>.<seed>`), a persistence key.
 RELEASE_MADE_KEYS = ["anchorDefaultsKey"]
 # The files of `TimelineSpikeKit` that a Release app keeps: the anchor picker and its viewport type, which the product
-# list uses, and the synthetic rows of the synthetic timeline store. Every other file is wholly `#if DEBUG`.
-RELEASE_SPIKE_KIT_FILES = [
-    "AnchorPicker.swift", "Resolve.swift", "ResolveCoalescer.swift", "SeededGenerator.swift", "SyntheticEvent.swift",
-    "SyntheticTimeline.swift",
-]
+# list uses, and the synthetic timeline and resolve coalescer of the synthetic timeline store (its rows are in
+# `TimelineRows`, which the module re-exports). Every other file is wholly `#if DEBUG`.
+RELEASE_SPIKE_KIT_FILES = ["AnchorPicker.swift", "ResolveCoalescer.swift", "SyntheticTimeline.swift"]
 
 
 def excluded_files(root, patterns):

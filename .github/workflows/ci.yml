@@ -201,8 +201,9 @@ jobs:
         run: python3 scripts/ci_changes.py verdict
 
   linux:
-    # The pure targets (NostrKit, NostrCrypto and their tests) on Linux, blocking (decision 0002, R2): an Apple-only
-    # import in a pure target fails here. The manifest leaves the macOS-only timeline spike targets out on Linux.
+    # The pure targets and their tests on Linux (NostrKit, NostrCrypto, SyncCore, TimelineRows, ...: every target the
+    # manifest builds there), blocking (decision 0002, R2): an Apple-only import in a pure target fails here. The
+    # manifest leaves the Apple-only targets and the macOS-only timeline spike targets out on Linux.
     name: Linux (pure targets)
     needs: changes
     if: needs.changes.outputs.code == 'true'
