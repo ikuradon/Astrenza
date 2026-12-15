@@ -1,4 +1,6 @@
 import Foundation
+import HomeTimeline
+import NostrKit
 import Testing
 import TimelineSpikeKit
 import UIKit
@@ -151,6 +153,62 @@ struct RestoreRequestTests {
       sim.store.enqueue(.growth(Self.restored, points: 50))
       sim.idle(10)
       #expect(abs(RestoreFixture.offset(Self.restored, in: sim) - Self.savedOffset) < 1e-6, "\(sim.state())")
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    }
+  }
+
+  /// The home source drops a relaunch restore whose post a deletion removed (`retargetGoneRestore`, no other post left)
+  /// before the list sees the removal: the request ends while its row is still in the list, and no landing happened.
+  /// The removal keeps the post's place for the row taking it (the window-end gap row), not the requested offset.
+  /// `shifted`: the content moves 40 pt up after the removal applies, and must be reported.
+  @Test(arguments: [false, true])
+  func aRestoreTheSourceDropsWithItsPostIsNotALanding(shifted: Bool) throws {
+    let alice = HomeFixtures.key(1)
+    let post = HomeFixtures.event(alice, 1_000)
+    let row = HomeTimelineSource.rowID(post.id)
+    let order = HomeOrder(createdAt: post.createdAt, id: post.id)
+    let source = HomeTimelineSource(authors: [alice])
+    source.start([post], cut: true)
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    let gap = try #require(source.rowIDs.last)
+    #expect(source.rowIDs == [row, gap], "\(source.rowIDs.map(\.rawValue))")
+    let top = try #require(sim.offset(of: row))
+    let moved = LandedInBatch()
+    _ = source.addApplyObserver { [weak sim] batch in
+      guard let sim, shifted, batch.removedIDs.contains(row) else { return }
+      moved.done = true
+      sim.collectionView.contentOffset.y += 40
+    }
+    var pendingBeforeTheTick = false
+    var rowInTheListBeforeTheTick = false
+    sim.begin("a restore dropped with its post", moving: false)
+    sim.step(userAction: true) {
+      source.restore(
+        HomeRestore(saved: HomeSavedPosition(post: post.id, offset: Double(top - 40), marker: order), order: order))
+      source.receive([HomeFixtures.deletion(alice, 1_100, of: [post.id])])
+      // Shown at once, as the pill's tap shows what waits.
+      source.showWaitingChanges()
+    } afterScroll: {
+      pendingBeforeTheTick = source.pendingRestore?.rowID == row
+      rowInTheListBeforeTheTick = sim.controller.indexByID[row] != nil
+    }
+    #expect(pendingBeforeTheTick, "the restore was not pending before the tick")
+    #expect(rowInTheListBeforeTheTick, "the post's row was not in the list before the tick")
+    #expect(sim.frameBatches.contains { $0.removedIDs.contains(row) }, "the deletion's batch did not run")
+    #expect(source.pendingRestore == nil, "the source did not drop the restore")
+    #expect(source.index(of: row) == nil && sim.controller.indexByID[row] == nil, "the post is still shown")
+    if shifted {
+      #expect(moved.done, "the shift did not run")
+      #expect(
+        sim.violations.contains {
+          $0.kind == .anchorMoved && $0.detail.hasPrefix("\(gap.rawValue) off by -40")
+        },
+        "\(sim.violations.map(\.description))")
+    } else {
+      let gapTop = try #require(sim.offset(of: gap))
+      #expect(abs(gapTop - top) < 1e-6, "the gap row is at \(gapTop), the post was at \(top)")
+      sim.idle(5)
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
     }
   }

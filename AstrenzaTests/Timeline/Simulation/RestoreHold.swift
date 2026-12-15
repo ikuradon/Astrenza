@@ -7,7 +7,11 @@ import TimelineSpikeKit
 /// container's own state. A request's life ends in one of three ways: it lands (the source is told it is done,
 /// `didRestore()`, which every landing path of the container calls once the row is in place: a batch that brings the
 /// row, a layout pass, the request's observation, a direct call), it is replaced by another request, or the source
-/// drops it (also `didRestore()`, while its row is not in the list). Only a landing places a row. A landed relaunch
+/// drops it (also `didRestore()`). The container acknowledges a request only once it placed the row, which needs the
+/// row in its list and in the source (`applyPendingRestore`'s guard); a source drops one whose row it no longer has
+/// (the home source's `retargetGoneRestore`, which runs before the list receives the batch that removes the row, so
+/// the list still has it then). So a request whose life ends without a request after it landed only when both had its
+/// row; never when the source drops it or moves it to another row. Only a landing places a row. A landed relaunch
 /// restore holds its row until the first touch, any scroll that reaches the list's delegate other than the container's
 /// own adjustments (the user's, a direct write, UIKit's clamp), a batch's scroll request once the batch measured its
 /// rows, or a batch that removes the row (`restoredReferenceEnded`); a jump holds nothing and ends an earlier hold.
@@ -18,8 +22,9 @@ final class RestoreHold {
   private struct Change {
     let ending: TimelineAnchor?
     let holds: Bool
-    /// Its row was in the list then: only such a request can have landed.
-    let rowInList: Bool
+    /// Its row was in the list and in the source then, as the container's landing needs: only such a request can have
+    /// landed.
+    let placeable: Bool
   }
 
   /// The row the container keeps while the restore holds.
@@ -39,15 +44,15 @@ final class RestoreHold {
 
   /// Settles the requests whose life ended since the last call: one landed when the value after it is `nil` (read
   /// from the next change, or from the source after the last one), so no request replaced it, and its row was in the
-  /// list. Called before every change the check follows, so a landing takes its place before the next measurement or
-  /// move.
+  /// list and in the source (`Change.placeable`). Called before every change the check follows, so a landing takes
+  /// its place before the next measurement or move.
   func resolve() {
     guard !changes.isEmpty else { return }
     let seen = changes
     changes = []
     for (index, change) in seen.enumerated() {
       let after = index + 1 < seen.count ? seen[index + 1].ending : source.pendingRestore
-      guard let request = change.ending, after == nil, change.rowInList else { continue }
+      guard let request = change.ending, after == nil, change.placeable else { continue }
       row = change.holds ? request.rowID : nil
       changed?(request)
     }
@@ -68,6 +73,11 @@ final class RestoreHold {
     if let row, removed.contains(row) { end() }
   }
 
+  /// The container can place row `id`: it is in the list and the source still has it.
+  private func placeable(_ id: TimelineRowID) -> Bool {
+    controller?.indexByID[id] != nil && source.row(id) != nil
+  }
+
   /// Reads the request each time it changes. The observation calls back before the value changes, so the request read
   /// there is the one whose life ends; how it ended is settled in `resolve()`, once the new value is known.
   private func observe() {
@@ -80,7 +90,7 @@ final class RestoreHold {
         self.changes.append(
           Change(
             ending: request, holds: self.source.pendingRestoreHolds,
-            rowInList: request.map { self.controller?.indexByID[$0.rowID] != nil } ?? false))
+            placeable: request.map { self.placeable($0.rowID) } ?? false))
         self.observe()
       }
     }
