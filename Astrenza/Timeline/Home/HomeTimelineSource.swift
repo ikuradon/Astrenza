@@ -111,8 +111,8 @@ final class HomeTimelineSource: TimelineSource {
     didSet { resolverFeed?.send(.mobileData(resolverState.mobileData)) }
   }
   @ObservationIgnored var resolverState = HomeResolverState()
-  /// Whether a picture is ready to draw (the app's image cache).
-  @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool = { ResolverDisplay.shared.image($0, $1) != nil }
+  /// Whether a picture is ready to draw (the host's, `HomeSourceHost.pictureReady`).
+  @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool
 
   /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
   @ObservationIgnored let mutant: HomeTimelineMutant?
@@ -159,6 +159,7 @@ final class HomeTimelineSource: TimelineSource {
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
     #endif
     self.host = host
+    pictureReady = host.pictureReady
     currentTime = host.clock()
   }
 
