@@ -164,7 +164,7 @@ final class ProfileTimelineModel {
 
   /// One tab's list: its first frame shows the stored posts and the gap rows known now together.
   private func makeList(_ listTab: ProfileListTab, header: ProfileHeader, page: HomeStorePage) -> HomeTimelineSource {
-    let list = HomeTimelineSource(profile: header, tab: listTab, mutant: mutant)
+    let list = HomeTimelineSource(profile: header, tab: listTab, mutant: mutant, host: .display())
     list.links = session.links
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }

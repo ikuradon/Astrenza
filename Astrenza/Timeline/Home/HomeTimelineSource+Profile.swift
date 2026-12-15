@@ -20,13 +20,13 @@ extension HomeTimelineSource {
   /// them.
   convenience init(
     profile header: ProfileHeader, tab: ProfileListTab, rowCap: Int = HomeMaterializer.defaultRowCap,
-    mutant: HomeTimelineMutant? = nil
+    mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
     self.init(
       materializer: HomeMaterializer(authors: [header.author], rowCap: rowCap, includesReplies: tab.includesReplies),
       updates: .bounded, screen: TimelineScreen(countsUnread: false),
       profile: ProfileListState(row: ProfileHeaderRow(header: header, tab: tab)), diagnosticsName: "profile",
-      mutant: mutant)
+      mutant: mutant, host: host)
   }
 
   /// The screen shows a header above the rows.
