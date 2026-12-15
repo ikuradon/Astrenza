@@ -17,7 +17,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
 | Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
@@ -34,8 +34,7 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
   spike screen are Debug only: the Release configuration excludes their sources (`EXCLUDED_SOURCE_FILE_NAMES`), and
   the list's mutant and diagnostics arguments are read only under `#if DEBUG`. The synthetic `TimelineStore` still
-  compiles into Release (it shares files with the hold types), unreachable. The fixture account the UI tests use is
-  `#if DEBUG`.
+  compiles into Release, unreachable. The fixture account the UI tests use is `#if DEBUG`.
 
 Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenarios, hand-written relay traces in
 `RelayPoolTests/Traces`), `AstrenzaTests/` (app unit tests, including the frame-stepped container simulation in
@@ -245,10 +244,10 @@ The testing rule, verbatim:
   `Timeline/SwiftUI`, `TimelineSpikeScreen`, `TimelineListView`, `TimelineImplementation`, `HomeReplayFeed`); in the
   other app sources only `DEBUG` reads the launch arguments of the list's mutants and diagnostics log (their types and
   logging code still compile into Release and stay off there) and compiles the measurement check, the fixture account
-  and the synthetic store's growth gate; in `TimelineSpikeKit`, which the app links, every file but the six kept in
-  Release (the anchor picker with `RowFrame` and `ProbeViewport`, `Resolve`, `ResolveCoalescer`, `SeededGenerator`,
-  `SyntheticEvent`, `SyntheticTimeline`) is wholly `#if DEBUG`: the probe's judges, samples and results, the decay
-  calibration and the spike scenarios. Harness code goes in an excluded file (`Timeline/Harness`, `Timeline/Probe` or
+  and the synthetic store's growth gate; in `TimelineSpikeKit`, which the app links, every file but the three kept in
+  Release (the anchor picker with `RowFrame` and `ProbeViewport`, `ResolveCoalescer`, `SyntheticTimeline`) is wholly
+  `#if DEBUG`: the probe's judges, samples and results, the decay calibration and the spike scenarios (the rows it
+  re-exports from `TimelineRows` ship whole). Harness code goes in an excluded file (`Timeline/Harness`, `Timeline/Probe` or
   a file the Release `EXCLUDED_SOURCE_FILE_NAMES` names). A script test derives the names and fails when the check
   misses one: every top-level type and file name of the excluded sources; every key longer than 15 bytes they read
   with `forKey:` (a string literal without escapes or interpolation, dots allowed, or a `let` constant set to one) or
@@ -256,8 +255,8 @@ The testing rule, verbatim:
   of the `#if DEBUG` files of `TimelineSpikeKit` but `LateChange` (a word of the product's mangled late change names).
   It also fails when a key is read through another name or an interpolated literal (outside the exclusions, unless the
   test lists it as made at run time), when a long key read outside `#if DEBUG` is not listed in the test as a Release
-  key, when a `TimelineSpikeKit` file is neither wholly `#if DEBUG` nor one of the six or the first file by name is
-  not one of the six (the Release debug map names the module after it), and when an app source outside the exclusions
+  key, when a `TimelineSpikeKit` file is neither wholly `#if DEBUG` nor one of the three or the first file by name is
+  not one of the three (the Release debug map names the module after it), and when an app source outside the exclusions
   has `Spike`, `Probe`, `Replay` or `Harness` in its file name or in a type it declares. Not derived: a key a call
   makes, a key of at most 15 bytes (a Swift small string; the check finds the type that reads it) and the types the
   `#if DEBUG` code of other app sources declares; harness code outside the exclusions named otherwise is not detected.
