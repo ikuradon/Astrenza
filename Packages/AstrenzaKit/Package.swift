@@ -256,12 +256,16 @@ var targets: [Target] = [
   ]
 #endif
 
-// A warning fails the build of every target here, tests included, as it does in the app target
-// (`SWIFT_TREAT_WARNINGS_AS_ERRORS`): `swift build`, `swift test`, the Linux job and Xcode's builds of this package.
-// It applies to this package's own targets only, never to its dependencies.
-let warningsAsErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
-for target in targets {
-  target.swiftSettings = (target.swiftSettings ?? []) + warningsAsErrors
+// A warning fails the build of every target here, tests included, when the build asks for it with
+// `ASTRENZA_WARNINGS_AS_ERRORS=1` (`make test-package` and the Linux job), as it does in the app target
+// (`SWIFT_TREAT_WARNINGS_AS_ERRORS`). Not always: Xcode 26 builds this package as the app's dependency with
+// `-suppress-warnings`, which conflicts with it and fails the app's build. It applies to this package's own targets
+// only, never to its dependencies.
+if Context.environment["ASTRENZA_WARNINGS_AS_ERRORS"] == "1" {
+  let warningsAsErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+  for target in targets {
+    target.swiftSettings = (target.swiftSettings ?? []) + warningsAsErrors
+  }
 }
 
 let package = Package(

@@ -219,4 +219,7 @@ jobs:
         run: swift --version
 
       - name: Test AstrenzaKit pure targets (swift test)
+        # A warning in a target of the package fails the build, as in `make test-package` (Package.swift).
+        env:
+          ASTRENZA_WARNINGS_AS_ERRORS: "1"
         run: swift test --package-path Packages/AstrenzaKit

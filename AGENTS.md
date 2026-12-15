@@ -82,7 +82,7 @@ document in the same pull request.
 ```sh
 make lint                       # SwiftLint and swift-format, both strict (make format applies fixes)
 make test-scripts               # checker, gate summary, release symbol check and fixture scrub tests
-make test-package               # swift test in Packages/AstrenzaKit (macOS)
+make test-package               # swift test in Packages/AstrenzaKit (macOS); a warning fails it
 make build                      # app for the simulator, signing off
 make test-app TEST_ONLY=AstrenzaTests                       # app unit tests, as CI runs them
 make test-app TEST_ONLY=AstrenzaUITests/HomeTimelineUITests # one UI test class; TEST_SKIP excludes one
