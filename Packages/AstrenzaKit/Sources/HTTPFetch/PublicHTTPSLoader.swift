@@ -89,12 +89,10 @@ public final class PublicHTTPSLoader: Sendable {
   package var sessionConfiguration: URLSessionConfiguration { session.configuration }
 
   /// The URL as it may be asked for: HTTPS, no user information, and a public host name as written (a percent escape
-  /// in the host is refused too). Nil otherwise.
+  /// in the host is refused too). Nil otherwise. The rule is SyncCore's (`PublicURL.loadable`), so pure code applies it
+  /// too.
   public static func loadableURL(_ url: URL) -> URL? {
-    guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
-      let host = url.host(percentEncoded: true), RouteDiscovery.isPublicHost(host)
-    else { return nil }
-    return url
+    PublicURL.loadable(url)
   }
 
   /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header. The host check and the
