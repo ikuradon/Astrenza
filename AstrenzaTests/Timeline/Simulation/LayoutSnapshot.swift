@@ -7,6 +7,8 @@ import UIKit
 @MainActor
 struct LayoutSnapshot {
   let bounds: CGRect
+  /// The container's `barInsets`: the visible area is the bounds less these, and its top is the ruler.
+  let insets: UIEdgeInsets
   private let ids: [TimelineRowID]
   private let indexByID: [TimelineRowID: Int]
   private let tops: [CGFloat]
@@ -14,30 +16,24 @@ struct LayoutSnapshot {
 
   init(controller: CollectionTimelineController) {
     bounds = controller.collectionView?.bounds ?? .zero
+    insets = controller.barInsets
     ids = controller.ids
     indexByID = controller.indexByID
     heights = controller.layout.heights
     tops = controller.layout.tops
   }
 
-  /// The rows and their heights: the layout the frame's batches meet, with every row the scroll measured.
-  var rows: ContainerSimulation.RowsBefore { (ids, heights) }
+  /// The ruler in content coordinates (the container's `rulerY`).
+  var ruler: CGFloat { bounds.minY + insets.top }
 
   func frame(of id: TimelineRowID) -> CGRect? {
     guard let index = indexByID[id], index < heights.count else { return nil }
     return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])
   }
 
-  /// Row `id`'s top from the top of the bounds: where the screen shows it, whatever the content offset.
-  func top(of id: TimelineRowID) -> Double? {
-    frame(of: id).map { Double($0.minY - bounds.minY) }
-  }
-
-  /// Whether row `id` reaches into the visible area (the bounds less `insets`) by more than the visibility tolerance.
-  func shows(_ id: TimelineRowID, insets: UIEdgeInsets) -> Bool {
-    guard let frame = frame(of: id) else { return false }
-    let overlap = min(frame.maxY, bounds.maxY - insets.bottom) - max(frame.minY, bounds.minY + insets.top)
-    return Double(overlap) > ProbeViewport.visibilityTolerance
+  /// Row `id`'s top minus the ruler: what the container keeps when it keeps the row in place.
+  func offset(of id: TimelineRowID) -> Double? {
+    frame(of: id).map { Double($0.minY - ruler) }
   }
 
   /// The R6 top anchor (`AnchorPicker.topAnchor`) of the rows that reach between `rulerY` and `bottomY` by more than
@@ -52,5 +48,23 @@ struct LayoutSnapshot {
       return RowFrame(rowID: ids[index], minY: minY, height: height)
     }
     return AnchorPicker.topAnchor(rows: rows, rulerY: Double(rulerY), bottomY: Double(bottomY))
+  }
+
+  /// R6's pick over the container's visible area (the bounds less `insets`), as `currentReference()` picks it.
+  var anchor: TimelineRowID? {
+    topAnchor(rulerY: ruler, bottomY: bounds.maxY - insets.bottom)?.frame.rowID
+  }
+
+  /// The nearest row below `id` (`below`), else above it, that is not in `skipped`.
+  func nearestRow(to id: TimelineRowID, below: Bool, skipping skipped: Set<TimelineRowID>) -> TimelineRowID? {
+    guard let index = indexByID[id], index < ids.count else { return nil }
+    let candidates = below ? Array(ids[(index + 1)...]) : ids[..<index].reversed()
+    return candidates.first { !skipped.contains($0) }
+  }
+
+  /// The same rows in the same order, heights and bounds: nothing moved or changed size since `other` was taken.
+  func isSameLayout(as other: LayoutSnapshot?) -> Bool {
+    guard let other else { return false }
+    return bounds == other.bounds && insets == other.insets && ids == other.ids && heights == other.heights
   }
 }

@@ -7,9 +7,9 @@ import UIKit
 
 @testable import Astrenza
 
-/// Every frame is judged, under the workloads' checks too. A batch that takes the pinned row out of view is judged at
-/// the row's layout position; a scroll that takes it out of view hands the pin to the row the list anchors to (R6 of the
-/// layout the batch meets), judged in the same frame.
+/// Every frame is judged, under the workloads' checks too, on the row the container kept last in it, at that row's
+/// layout position wherever it is: a batch that takes the row being read out of view, or a scroll that takes it away,
+/// leaves no frame unjudged.
 @MainActor
 @Suite(.serialized)
 struct PinOutOfViewTests {
@@ -20,9 +20,9 @@ struct PinOutOfViewTests {
 
   /// A profile list whose header shows its whole bio is pinned with a little less than half of it above the ruler (R6:
   /// more than half of it is visible). Closing the bio in a drag frame without scroll shrinks the header to less than
-  /// the part above the ruler, so the header leaves the screen while it keeps its top. The container keeps it there and the
-  /// check measures it there, not as a row the scroll took away; a 40 pt shift of the content after the batch moves the
-  /// header and fails the check.
+  /// the part above the ruler, so the header leaves the screen while it keeps its top. The container keeps it there,
+  /// then measures the rows the collapse brought near the screen against R6's pick of that layout, the row below, which
+  /// the check judges at the end of the frame; a 40 pt shift of the content after the batch fails the check there.
   @Test(arguments: [false, true])
   func aBatchThatShrinksThePinOutOfViewIsJudged(shifted: Bool) throws {
     let source = HomeTimelineSource(profile: ProfileHeader(author: Self.author), tab: .replies)
@@ -54,21 +54,21 @@ struct PinOutOfViewTests {
     sim.momentum.isTracking = true
     sim.begin("close the bio", moving: true)
     #expect(sim.pinnedRow == header, "\(sim.state())")
-    let unjudged = sim.unjudgedFrames
     sim.step { source.setBioOpen(false) }
     let closed = try #require(sim.controller.indexByID[header].map { sim.controller.layout.heights[$0] })
     #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(header) }, "\(sim.state())")
     #expect(closed < above, "the header is \(open) pt open and \(closed) pt closed, \(above) pt above the ruler")
     #expect(!sim.visibleRows().contains { $0.rowID == header }, "the header is still on screen: \(sim.state())")
-    #expect(sim.unjudgedFrames == unjudged, "the frame went unjudged: \(sim.state())")
-    #expect(sim.judgedRow == header, "\(sim.state())")
+    let judged = try #require(sim.judgedRow, "the frame was not judged: \(sim.state())")
+    #expect(judged != header, "\(sim.state())")
     if shifted {
       #expect(
-        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix(header.rawValue) },
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(judged.rawValue) off by -40.000") },
         "\(sim.violations.map(\.description))")
     } else {
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
       #expect(sim.offset(of: header).map { abs($0 + above) < 1e-6 } == true, "\(sim.state())")
+      #expect(judged == sim.topAnchor()?.frame.rowID, "\(sim.state())")
     }
   }
 
@@ -148,11 +148,9 @@ struct PinOutOfViewTests {
     }
     sim.begin("scroll the pin away with a batch", moving: true)
     #expect(sim.pinnedRow == pinned, "\(sim.state())")
-    let unjudged = sim.unjudgedFrames
     sim.step(scroll: sim.controller.layout.heights[index] + 20) { store.enqueue(.growth(grown, points: 20)) }
     #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())")
     #expect(!sim.visibleRows().contains { $0.rowID == pinned }, "e00100 still on screen: \(sim.state())")
-    #expect(sim.unjudgedFrames == unjudged, "the frame went unjudged: \(sim.state())")
     #expect(sim.judgedRow == next, "\(sim.state())")
     if variant == .healthy {
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")

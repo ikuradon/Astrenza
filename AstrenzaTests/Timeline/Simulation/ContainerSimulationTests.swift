@@ -106,7 +106,7 @@ struct ContainerSimulationTests {
     } else {
       #expect(row == nil, "the mutant left e00100 on screen")
       #expect(
-        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("e00100 left the viewport") },
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("e00100 off by") },
         "\(sim.violations.map(\.description))")
     }
   }

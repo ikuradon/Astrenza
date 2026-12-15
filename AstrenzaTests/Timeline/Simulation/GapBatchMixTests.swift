@@ -232,10 +232,9 @@ struct GapBatchMixTests {
       let healthy = BatchMixRun.run(mix, mutant: nil)
       failures += healthy.problems.map { "\(mix): \($0)" }
       if !healthy.violations.isEmpty { failures.append("\(mix): \(healthy.violations[0].description)") }
-      if healthy.kept == nil || healthy.judged != healthy.kept || healthy.unjudgedInBatchFrame != 0 {
+      if healthy.kept == nil || healthy.judged != healthy.kept {
         failures.append(
-          "\(mix): judged \(healthy.judged?.rawValue ?? "none"), kept \(healthy.kept?.rawValue ?? "none"), "
-            + "\(healthy.unjudgedInBatchFrame) unjudged")
+          "\(mix): judged \(healthy.judged?.rawValue ?? "none"), kept \(healthy.kept?.rawValue ?? "none")")
       }
       for mutant in Self.mutants where Self.exposes(mutant, mix) {
         let run = BatchMixRun.run(mix, mutant: mutant)

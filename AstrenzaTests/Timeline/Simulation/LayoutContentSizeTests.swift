@@ -105,4 +105,44 @@ struct LayoutContentSizeTests {
       #expect(collectionView.contentSize.height == 990)
     }
   }
+
+  /// Forty rows of 100 pt laid out (UIKit read 4,000 pt of content), the offset 48 pt short of the end, then two rows
+  /// above it shrunk by 50 pt each in two compensated commits with no layout pass between them: the offset must be
+  /// 100 pt lower and the content 3,900 pt. UIKit holds the first commit's adjustment until its next layout pass, so a
+  /// second difference taken from the height it last read counts the first change again, leaves 3,850 pt of content
+  /// and clamps the offset into it.
+  @Test func aSecondHeightChangeBeforeTheNextLayoutPassKeepsTheOffset() throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+    let layout = TimelineStackLayout()
+    let collectionView = UICollectionView(frame: window.bounds, collectionViewLayout: layout)
+    collectionView.contentInsetAdjustmentBehavior = .never
+    collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "row")
+    let rows = Rows()
+    collectionView.dataSource = rows
+    window.addSubview(collectionView)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    rows.count = 40
+    layout.setHeights(Array(repeating: 100, count: 40))
+    collectionView.reloadData()
+    collectionView.layoutIfNeeded()
+    let end: CGFloat = 4_000 - 852
+    collectionView.contentOffset.y = end - 48
+    collectionView.layoutIfNeeded()
+    #expect(collectionView.contentSize.height == 4_000)
+
+    layout.updateHeights([0: 50])
+    layout.commitHeightChanges(offsetAdjustment: -50)
+    #expect(collectionView.contentOffset.y == end - 98)
+    #expect(collectionView.contentSize.height == 3_950)
+    layout.updateHeights([1: 50])
+    layout.commitHeightChanges(offsetAdjustment: -50)
+    #expect(collectionView.contentOffset.y == end - 148, "the second commit clamped the offset")
+    #expect(collectionView.contentSize.height == 3_900)
+    collectionView.layoutIfNeeded()
+    #expect(collectionView.contentOffset.y == end - 148)
+    #expect(collectionView.contentSize.height == 3_900)
+  }
 }
