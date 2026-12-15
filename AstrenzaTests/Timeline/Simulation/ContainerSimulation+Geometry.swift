@@ -65,4 +65,37 @@ extension ContainerSimulation {
     guard !stale.isEmpty else { return }
     record(.cellOffLayout, stale.joined(separator: "; "))
   }
+
+  /// The row taking the pin over sits where it was before the frame's scroll, moved by the scroll alone: the handoff
+  /// expects it from the layout after the scroll, so a movement the container made while it handled the scroll would
+  /// otherwise pass. The old pin is not judged instead: the rows the scroll measures can move it, off screen, as they
+  /// should.
+  func checkScrollStep(
+    of id: TimelineRowID, userMotion: Double, beforeScroll: LayoutSnapshot, geometry: LayoutSnapshot
+  ) {
+    // The scroll step adds and removes no rows, so a row without a place before it cannot be accepted where it is.
+    guard let before = beforeScroll.top(of: id), let after = geometry.top(of: id) else {
+      record(.anchorMoved, "\(id.rawValue) has no place in the layout before the scroll; \(state())")
+      return
+    }
+    let deviation = after - before - userMotion
+    noteDeviation(deviation)
+    guard abs(deviation) > Double(Self.threshold) else { return }
+    record(.anchorMoved, "\(id.rawValue) off by \(Self.format(deviation)) pt in the scroll step; \(state())")
+  }
+
+  /// The container's state for a violation message: offset, the controller's reference, this frame's batches.
+  func state() -> String {
+    let reference = controller.currentReference().map { "\($0.id.rawValue)@\(Self.format(Double($0.offset)))" }
+    let top = topAnchor().map { "\($0.frame.rowID.rawValue)@\(Self.format($0.offset))" }
+    let batches = frameBatches.map { batch in
+      let growth = batch.heightChanges.map { "\($0.key.rawValue):\($0.value.map { Self.format($0) } ?? "?")" }
+      return
+        "{+\(batch.insertedIDs.count) -\(batch.removedIDs.count) growth [\(growth.sorted().joined(separator: " "))]"
+        + " scroll \(Self.format(Double(batch.scrollDelta)))}"
+    }
+    return "offset \(Self.format(Double(collectionView.contentOffset.y))) reference \(reference ?? "none") "
+      + "top \(top ?? "none") momentum \(momentum.isDecelerating)/\(momentum.isTracking) "
+      + "batches \(batches.joined(separator: " "))"
+  }
 }

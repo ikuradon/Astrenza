@@ -28,6 +28,11 @@ struct LayoutSnapshot {
     return CGRect(x: 0, y: tops[index], width: bounds.width, height: heights[index])
   }
 
+  /// Row `id`'s top from the top of the bounds: where the screen shows it, whatever the content offset.
+  func top(of id: TimelineRowID) -> Double? {
+    frame(of: id).map { Double($0.minY - bounds.minY) }
+  }
+
   /// Whether row `id` reaches into the visible area (the bounds less `insets`) by more than the visibility tolerance.
   func shows(_ id: TimelineRowID, insets: UIEdgeInsets) -> Bool {
     guard let frame = frame(of: id) else { return false }

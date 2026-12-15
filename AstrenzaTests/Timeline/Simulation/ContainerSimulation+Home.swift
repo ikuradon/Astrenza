@@ -153,4 +153,14 @@ extension ContainerSimulation {
     guard !changed.isEmpty else { return }
     record(.undeclaredHeightChange, changed.sorted().joined(separator: ", "))
   }
+
+  /// No batch of a decelerating frame inserted or removed rows.
+  func checkNoStructureChange() {
+    let changed = frameBatches.filter {
+      (!$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty) && !(allowsAppendsWhileDecelerating && Self.onlyAppends($0))
+    }
+    guard !changed.isEmpty else { return }
+    let detail = changed.map { "+\($0.insertedIDs.count) -\($0.removedIDs.map(\.rawValue))" }
+    record(.structureChangedWhileDecelerating, detail.joined(separator: ", ") + "; \(state())")
+  }
 }
