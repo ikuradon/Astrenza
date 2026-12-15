@@ -1,0 +1,53 @@
+name: CI rerun
+
+# Reruns the failed jobs of a CI run when GitHub never gave them a runner: hosted macOS runners are sometimes short,
+# and a job no runner picks up within about 15 minutes is cancelled with a "not acquired" annotation, which fails the
+# required `Build and test` check although nothing was tested. At most two reruns per run (attempts 2 and 3); a run
+# with any other failure, a timeout, a cancellation by a newer push or annotations that cannot be read is never rerun.
+# scripts/ci_rerun.py decides, from the API, and its tests cover each case.
+#
+# Safe for pull requests from forks: a workflow_run workflow always runs the default branch's copy of this file with
+# the base repository's token, and this one never checks out, builds or runs anything from the pull request. The
+# checkout takes the default branch (the default for workflow_run) and only the decision script, without keeping the
+# token. Nothing from the event reaches a shell but the numeric run id, through `env`; job names the script reads from
+# the API are reduced to plain characters before it prints them. The token may read the jobs, their annotations and
+# the repository, and rerun jobs; no secret is used.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+concurrency:
+  group: ci-rerun-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Rerun jobs no runner picked up
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci_rerun.py
+          sparse-checkout-cone-mode: false
+
+      - name: Rerun the failed jobs if no runner picked them up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          decision="$(python3 -I scripts/ci_rerun.py check "$REPOSITORY" "$RUN_ID")"
+          printf '%s\n' "$decision"
+          if [ "$(printf '%s\n' "$decision" | tail -n 1)" = rerun=true ]; then
+            gh run rerun "$RUN_ID" --failed --repo "$REPOSITORY"
+          fi

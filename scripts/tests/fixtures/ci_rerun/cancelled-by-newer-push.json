@@ -1,0 +1,160 @@
+{
+  "run": {
+    "id": 5001,
+    "run_number": 41,
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "cancelled",
+    "event": "pull_request",
+    "head_branch": "feature/example",
+    "head_repository": {
+      "id": 7
+    },
+    "path": ".github/workflows/ci.yml",
+    "workflow_id": 300
+  },
+  "jobs": [
+    {
+      "id": 1001,
+      "name": "Changes",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "name": "Lint",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        }
+      ]
+    },
+    {
+      "id": 1004,
+      "name": "App tests (container)",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        }
+      ],
+      "annotations": [
+        {
+          "path": ".github",
+          "start_line": 1,
+          "end_line": 1,
+          "annotation_level": "failure",
+          "title": "",
+          "message": "Canceling since a higher priority waiting request for ci-CI-refs/pull/7/merge exists",
+          "raw_details": ""
+        },
+        {
+          "path": ".github",
+          "start_line": 1,
+          "end_line": 1,
+          "annotation_level": "failure",
+          "title": "",
+          "message": "The operation was canceled.",
+          "raw_details": ""
+        }
+      ]
+    },
+    {
+      "id": 1005,
+      "name": "App tests (rest)",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "steps": [],
+      "annotations": [
+        {
+          "path": ".github",
+          "start_line": 1,
+          "end_line": 1,
+          "annotation_level": "failure",
+          "title": "",
+          "message": "Canceling since a higher priority waiting request for ci-CI-refs/pull/7/merge exists",
+          "raw_details": ""
+        }
+      ]
+    },
+    {
+      "id": 1009,
+      "name": "Build and test",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1
+        }
+      ],
+      "annotations": null
+    }
+  ],
+  "recent_runs": [
+    {
+      "id": 5004,
+      "run_number": 43,
+      "event": "pull_request",
+      "head_branch": "feature/example",
+      "head_repository": {
+        "id": 99
+      }
+    },
+    {
+      "id": 5003,
+      "run_number": 42,
+      "event": "pull_request",
+      "head_branch": "feature/other",
+      "head_repository": {
+        "id": 7
+      }
+    },
+    {
+      "id": 5001,
+      "run_number": 41,
+      "event": "pull_request",
+      "head_branch": "feature/example",
+      "head_repository": {
+        "id": 7
+      }
+    },
+    {
+      "id": 4990,
+      "run_number": 40,
+      "event": "pull_request",
+      "head_branch": "feature/example",
+      "head_repository": {
+        "id": 7
+      }
+    },
+    {
+      "id": 4995,
+      "run_number": 12,
+      "event": "push",
+      "head_branch": "main",
+      "head_repository": {
+        "id": 7
+      }
+    }
+  ]
+}
