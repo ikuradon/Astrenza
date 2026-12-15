@@ -184,6 +184,59 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(f"    {GATE}", lines, job)
 
 
+def job_value(job, key):
+    """A job's value for a key at job level, such as `runs-on`, or None."""
+    values = [line.split(":", 1)[1].strip() for line in workflow_jobs()[job] if line.startswith(f"    {key}:")]
+    return values[0] if len(values) == 1 else None
+
+
+def lint_environment():
+    lines = workflow_jobs()["lint"]
+    start = lines.index("    env:")
+    entries = {}
+    for line in lines[start + 1:]:
+        if not line.startswith("      "):
+            break
+        if not line.strip().startswith("#"):
+            name, value = line.strip().split(":", 1)
+            entries[name] = value.strip()
+    return entries
+
+
+class LintJobTests(unittest.TestCase):
+    """Lint runs on Linux for every change, with pinned linters, as strict as `make lint`; the script tests run on
+    macOS, since they build a macOS-only package tool and run Xcode's tools."""
+
+    def test_lint_runs_on_linux_for_every_change(self):
+        self.assertEqual(job_value("lint", "runs-on"), "ubuntu-24.04")
+        self.assertIsNone(job_value("lint", "needs"))
+        self.assertIsNone(job_value("lint", "if"), "lint runs for every change, documentation only included")
+        runs = [line.strip() for line in workflow_jobs()["lint"] if line.strip().startswith(("run:", "make "))]
+        self.assertEqual([run for run in runs if "make " in run],
+                         ['make lint SWIFTLINT="$run $SWIFTLINT_IMAGE" SWIFT_FORMAT="$run $SWIFT_IMAGE swift-format"'])
+
+    def test_the_linters_are_pinned_by_digest_and_swift_format_is_the_linux_jobs(self):
+        images = lint_environment()
+        self.assertRegex(images["SWIFTLINT_IMAGE"], r"^ghcr\.io/realm/swiftlint:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$")
+        self.assertRegex(images["SWIFT_IMAGE"], r"^swift:\d+\.\d+\.\d+-noble@sha256:[0-9a-f]{64}$")
+        linux = [line.split("image:", 1)[1].strip() for line in workflow_jobs()["linux"] if "image:" in line]
+        self.assertEqual(linux, [images["SWIFT_IMAGE"]])
+        version = images["SWIFTLINT_IMAGE"].split(":")[1].split("@")[0]
+        self.assertIn(f'test "$swiftlint" = {version}', "\n".join(workflow_jobs()["lint"]))
+
+    def test_lint_is_as_strict_as_make_lint(self):
+        result = subprocess.run(["make", "-n", "-C", ROOT, "lint", "SWIFTLINT=lint-tool", "SWIFT_FORMAT=format-tool"],
+                                capture_output=True, text=True, check=True)
+        commands = [line for line in result.stdout.splitlines() if line.startswith(("lint-tool", "format-tool"))]
+        self.assertEqual(commands[0], "lint-tool lint --strict --quiet")
+        self.assertTrue(commands[1].startswith("format-tool lint --strict --recursive Astrenza "), commands[1])
+
+    def test_the_script_tests_run_on_macos(self):
+        self.assertTrue(job_value("package", "runs-on").startswith("macos-"))
+        runs = [job for job, lines in workflow_jobs().items() if "        run: make test-scripts" in lines]
+        self.assertEqual(runs, ["package"])
+
+
 class VerdictTests(unittest.TestCase):
     def test_a_code_change_passes_only_when_every_test_job_succeeded(self):
         self.assertEqual(verdict(needs("true", package="success", app_tests="success")), 0)

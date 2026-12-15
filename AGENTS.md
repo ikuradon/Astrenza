@@ -120,23 +120,24 @@ Live probes against public relays are local only, read-only and small: `make pro
 `PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs only deterministic checks, on pull requests and `main`:
-`make lint` and `make test-scripts`; on macOS runners (the newest Xcode 27 if installed, else the newest Xcode there,
-older than a current local setup; an iPhone on the newest iOS 26 runtime) one job runs `make test-package` and
-`make check-release-symbols` (simulator only), and three jobs run the app unit tests in parallel,
-`make test-app-shard SHARD=container|gap-replay|rest`, each after `make resolve-packages` with retries; on Linux,
-`swift test` of the pure targets. The shards are named once in the Makefile and `rest` runs every suite the others do
-not, so a new suite needs no CI change; a new shard goes into the CI matrix too (the script tests compare them). There
-is no separate build step: each shard's test action builds the Debug app. The required `Build and test` check passes
-only when all of these jobs passed. Hosted macOS runners are sometimes short, and a job no runner picks up within about
-15 minutes is cancelled with a "not acquired" annotation, which fails the check without testing anything: a second
-workflow ([.github/workflows/ci-rerun.yml](.github/workflows/ci-rerun.yml), deciding with `scripts/ci_rerun.py`)
-reruns the failed jobs of a run when every one of them was never acquired, at most twice per run, and never a run with
-a failed step, a timeout or a cancellation by a newer push. It runs from `main` only, and never runs a pull request's
-code. A pull request into `main` that changes only documentation (`docs/`, or Markdown
-outside the code folders; `scripts/ci_changes.py`) runs lint and the script tests only, and the check passes with the
-other jobs skipped; pushes to `main` and pull requests into other branches run everything. No UI test, `gate-local`,
-device symbol check or probe runs in CI: `gate-local` measures live frame timing, which differs between runners.
-Smoothness and fling feel are checked by hand on a device.
+on Linux, `make lint` with SwiftLint's official image and the Linux job's Swift image (its swift-format), both pinned by
+digest; on macOS runners (the newest Xcode 27 if installed, else the newest Xcode there, older than a current local
+setup; an iPhone on the newest iOS 26 runtime) one job runs `make test-package`, `make test-scripts` (they build the
+macOS-only `spike-rejudge` and use Xcode's tools) and `make check-release-symbols` (simulator only), and three jobs run
+the app unit tests in parallel, `make test-app-shard SHARD=container|gap-replay|rest`, each after
+`make resolve-packages` with retries; on Linux, `swift test` of the pure targets. The shards are named once in the
+Makefile and `rest` runs every suite the others do not, so a new suite needs no CI change; a new shard goes into the CI
+matrix too (the script tests compare them). There is no separate build step: each shard's test action builds the Debug
+app. The required `Build and test` check passes only when all of these jobs passed. Hosted macOS runners are sometimes
+short, and a job no runner picks up within about 15 minutes is cancelled with a "not acquired" annotation, which fails
+the check without testing anything: a second workflow ([.github/workflows/ci-rerun.yml](.github/workflows/ci-rerun.yml),
+deciding with `scripts/ci_rerun.py`) reruns the failed jobs of a run when every one of them was never acquired, at most
+twice per run, and never a run with a failed step, a timeout or a cancellation by a newer push. It runs from `main`
+only, and never runs a pull request's code. A pull request into `main` that changes only documentation (`docs/`, or
+Markdown outside the code folders; `scripts/ci_changes.py`) runs lint only, and the check passes with the other jobs
+skipped; pushes to `main` and pull requests into other branches run everything. No UI test, `gate-local`, device symbol
+check or probe runs in CI: `gate-local` measures live frame timing, which differs between runners. Smoothness and fling
+feel are checked by hand on a device.
 
 ## Pitfalls
 

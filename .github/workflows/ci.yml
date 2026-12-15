@@ -21,8 +21,8 @@ env:
 # Deterministic checks only. The live timeline probe (candidate gate, probe controls, soak) depends on the
 # runner's frame timing and runs locally before a pull request instead: `make gate-local`.
 #
-# A pull request into main that changes only documentation (scripts/ci_changes.py) runs lint and the script tests
-# only; the macOS test jobs and the Linux job are skipped, and `Build and test` passes for that reason alone.
+# A pull request into main that changes only documentation (scripts/ci_changes.py) runs lint only; the macOS test jobs
+# (the script tests with them) and the Linux job are skipped, and `Build and test` passes for that reason alone.
 
 jobs:
   changes:
@@ -57,36 +57,43 @@ jobs:
           echo "$result" | tee -a "$GITHUB_OUTPUT"
 
   lint:
+    # SwiftLint and swift-format, both strict (`make lint`), for every change. On Linux, since lint needs no Apple tool
+    # and hosted macOS runners are scarce. Each linter runs from an image pinned by digest: SwiftLint's official image
+    # (SwiftLint with the Swift runtime and SourceKit it was built with) and the Linux job's Swift image, whose
+    # toolchain brings swift-format; both see the checkout read-only at its own path. The script tests run in the
+    # package job: they build a macOS-only package tool and run Xcode's own tools.
     name: Lint
-    runs-on: macos-26
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # SwiftLint 0.65.1, the official image by tag and digest.
+      SWIFTLINT_IMAGE: ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057
+      # The Linux job's image: Swift 6.4.3 on Ubuntu 24.04, by tag and digest.
+      SWIFT_IMAGE: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select Xcode
-        run: .github/scripts/select-xcode.sh
-
-      - name: Install SwiftLint
-        # Uses the runner image's SwiftLint when present; otherwise installs it from Homebrew.
+      - name: Pull the linters
         run: |
-          if ! command -v swiftlint >/dev/null 2>&1; then
-            brew install swiftlint
-          fi
-          echo "SwiftLint $(swiftlint version) at $(command -v swiftlint)"
+          docker pull --quiet "$SWIFTLINT_IMAGE"
+          docker pull --quiet "$SWIFT_IMAGE"
+          swiftlint="$(docker run --rm "$SWIFTLINT_IMAGE" version)"
+          swift_format="$(docker run --rm "$SWIFT_IMAGE" swift-format --version)"
+          echo "SwiftLint $swiftlint, swift-format $swift_format"
+          test "$swiftlint" = 0.65.1
 
       - name: Lint
-        run: make lint
-
-      - name: Report checker and gate summary tests
-        run: make test-scripts
+        run: |
+          run="docker run --rm --volume $PWD:$PWD:ro --workdir $PWD"
+          make lint SWIFTLINT="$run $SWIFTLINT_IMAGE" SWIFT_FORMAT="$run $SWIFT_IMAGE swift-format"
 
   package:
     name: Package tests and release check
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
-    # About 10 minutes on a hosted runner (package tests 4 to 6, Release build and check 3 to 6); the limit only stops a
-    # hung run.
+    # About 12 minutes on a hosted runner (package tests 4 to 6, script tests 2 to 3, Release build and check 3 to 6);
+    # the limit only stops a hung run.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -105,6 +112,11 @@ jobs:
 
       - name: Test AstrenzaKit (swift test)
         run: make test-package
+
+      - name: Report checker and gate summary tests
+        # Here, not in the lint job on Linux: they build the macOS-only spike-rejudge tool and the release check's tests
+        # build real Mach-O files with Xcode's clang, lipo, nm and otool.
+        run: make test-scripts
 
       - name: Release artifacts name no debug harness module
         # The test signer, the fake relays and the world loop are linked by the test bundles only (AstrenzaTests,
