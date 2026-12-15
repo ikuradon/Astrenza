@@ -22,7 +22,7 @@ env:
 # runner's frame timing and runs locally before a pull request instead: `make gate-local`.
 #
 # A pull request into main that changes only documentation (scripts/ci_changes.py) runs lint only; the macOS test jobs
-# (the script tests with them) and the Linux job are skipped, and `Build and test` passes for that reason alone.
+# (the script tests with them) and the Linux job are skipped, and `Build and test` passes when lint passed.
 
 jobs:
   changes:
@@ -183,12 +183,13 @@ jobs:
 
   build-test:
     # Branch protection requires this check by its name; the test jobs report under their own names. It passes when
-    # the classification succeeded and every other job in `needs` succeeded, or, for a documentation-only change, was
-    # skipped; a failed, cancelled or otherwise skipped job fails it (scripts/ci_changes.py verdict). A new test job
-    # goes into `needs`. The Linux job is in it because the pure targets' Linux build is blocking (decision 0002, R2).
+    # the classification and lint succeeded, and every other job in `needs` succeeded, or, for a documentation-only
+    # change, was skipped; a failed, cancelled or otherwise skipped job, lint included, fails it (scripts/ci_changes.py
+    # verdict). A new test job goes into `needs`. The Linux job is in it because the pure targets' Linux build is
+    # blocking (decision 0002, R2).
     name: Build and test
     if: always()
-    needs: [changes, package, app-tests, linux]
+    needs: [changes, lint, package, app-tests, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

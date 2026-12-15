@@ -35,7 +35,8 @@ def verdict(needs):
 
 
 def needs(code, **results):
-    jobs = {"changes": {"result": "success", "outputs": {"code": code}}}
+    """The `needs` of `Build and test`: the classification, lint (succeeded unless given) and the given jobs."""
+    jobs = {"changes": {"result": "success", "outputs": {"code": code}}, "lint": {"result": "success", "outputs": {}}}
     jobs.update({name.replace("_", "-"): {"result": result, "outputs": {}} for name, result in results.items()})
     return jobs
 
@@ -178,7 +179,7 @@ class WorkflowTests(unittest.TestCase):
         needs = [name.strip() for match in needs if match for name in match.group(1).split(",")]
         gated = sorted(job for job, lines in jobs.items() if f"    {GATE}" in lines)
         self.assertEqual(gated, ["app-tests", "linux", "package"])
-        self.assertEqual(sorted(needs), sorted(["changes"] + gated))
+        self.assertEqual(sorted(needs), sorted(["changes", "lint"] + gated))
         for job, lines in jobs.items():
             if "    needs: changes" in lines:
                 self.assertIn(f"    {GATE}", lines, job)
@@ -248,6 +249,24 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(verdict(needs("false", package="skipped", app_tests="skipped")), 0)
         for result in ("failure", "cancelled", "success"):
             self.assertNotEqual(verdict(needs("false", package="skipped", app_tests=result)), 0, result)
+
+    def test_lint_must_succeed_for_every_change(self):
+        for code, others in (("true", "success"), ("false", "skipped")):
+            self.assertEqual(verdict(needs(code, lint="success", package=others, app_tests=others)), 0, code)
+            for result in ("failure", "cancelled", "skipped"):
+                self.assertNotEqual(verdict(needs(code, lint=result, package=others, app_tests=others)), 0,
+                                    (code, result))
+            without_lint = needs(code, package=others, app_tests=others)
+            del without_lint["lint"]
+            self.assertNotEqual(verdict(without_lint), 0, code)
+
+    def test_a_documentation_change_fails_when_lint_fails_although_the_test_jobs_were_skipped(self):
+        self.assertNotEqual(verdict(needs("false", lint="failure", package="skipped", app_tests="skipped")), 0)
+        self.assertNotEqual(verdict(needs("false", lint="skipped", package="skipped", app_tests="skipped")), 0)
+
+    def test_lint_alone_is_not_enough(self):
+        self.assertNotEqual(verdict(needs("true")), 0)
+        self.assertNotEqual(verdict(needs("false")), 0)
 
     def test_a_failed_or_missing_classification_fails(self):
         for result in ("failure", "cancelled", "skipped"):
