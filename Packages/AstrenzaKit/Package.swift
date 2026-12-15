@@ -256,6 +256,14 @@ var targets: [Target] = [
   ]
 #endif
 
+// A warning fails the build of every target here, tests included, as it does in the app target
+// (`SWIFT_TREAT_WARNINGS_AS_ERRORS`): `swift build`, `swift test`, the Linux job and Xcode's builds of this package.
+// It applies to this package's own targets only, never to its dependencies.
+let warningsAsErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+for target in targets {
+  target.swiftSettings = (target.swiftSettings ?? []) + warningsAsErrors
+}
+
 let package = Package(
   name: "AstrenzaKit",
   platforms: [
