@@ -55,6 +55,9 @@ struct WaitingLateChange<Change: TimelineLateChange> {
 enum TimelineAuthorIdentity: Hashable, Sendable {
   case synthetic(Int)
   case publicKey(PublicKey)
+
+  /// The most authors of new posts the pill shows (`TimelinePendingPill`) and the change owner keeps.
+  static let maximumNewPostAuthors = 3
 }
 
 /// The one owner of a source's waiting work (decision 0002: "held late inserts and removals have one owner on the
@@ -102,7 +105,7 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
 
   /// Posts inserted above the reading position and not acknowledged ("N new"): counted when they arrive, held or not.
   private(set) var newPostsCount = 0
-  /// Authors of the shown new posts, newest first, each once, at most `TimelinePendingPill.maximumAvatars`.
+  /// Authors of the shown new posts, newest first, each once, at most `TimelineAuthorIdentity.maximumNewPostAuthors`.
   private(set) var newPostAuthors: [TimelineAuthorIdentity] = []
 
   init() {}
@@ -277,11 +280,11 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   }
 
   /// Authors of posts just inserted above all others, newest first: they go before the ones noted earlier; each
-  /// author once, at most `TimelinePendingPill.maximumAvatars`.
+  /// author once, at most `TimelineAuthorIdentity.maximumNewPostAuthors`.
   func noteNewPostAuthors(_ authors: [TimelineAuthorIdentity]) {
     var seen = Set<TimelineAuthorIdentity>()
     let merged = (authors + newPostAuthors).filter { seen.insert($0).inserted }
-    newPostAuthors = Array(merged.prefix(TimelinePendingPill.maximumAvatars))
+    newPostAuthors = Array(merged.prefix(TimelineAuthorIdentity.maximumNewPostAuthors))
   }
 
   func acknowledgeNewPosts() {
