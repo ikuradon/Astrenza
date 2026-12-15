@@ -127,7 +127,12 @@ older than a current local setup; an iPhone on the newest iOS 26 runtime) one jo
 `swift test` of the pure targets. The shards are named once in the Makefile and `rest` runs every suite the others do
 not, so a new suite needs no CI change; a new shard goes into the CI matrix too (the script tests compare them). There
 is no separate build step: each shard's test action builds the Debug app. The required `Build and test` check passes
-only when all of these jobs passed. A pull request into `main` that changes only documentation (`docs/`, or Markdown
+only when all of these jobs passed. Hosted macOS runners are sometimes short, and a job no runner picks up within about
+15 minutes is cancelled with a "not acquired" annotation, which fails the check without testing anything: a second
+workflow ([.github/workflows/ci-rerun.yml](.github/workflows/ci-rerun.yml), deciding with `scripts/ci_rerun.py`)
+reruns the failed jobs of a run when every one of them was never acquired, at most twice per run, and never a run with
+a failed step, a timeout or a cancellation by a newer push. It runs from `main` only, and never runs a pull request's
+code. A pull request into `main` that changes only documentation (`docs/`, or Markdown
 outside the code folders; `scripts/ci_changes.py`) runs lint and the script tests only, and the check passes with the
 other jobs skipped; pushes to `main` and pull requests into other branches run everything. No UI test, `gate-local`,
 device symbol check or probe runs in CI: `gate-local` measures live frame timing, which differs between runners.
