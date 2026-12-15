@@ -54,7 +54,7 @@ extension HomeTimelineSource {
       }
     }
     model.resolve(.post(post))
-    if mutant == .resolveGrowsRow { model.update { $0.extraHeight += Double(TimelineLayoutPolicy.nameLineHeight) } }
+    if mutant == .resolveGrowsRow { model.update { $0.extraHeight += host.nameLineHeight } }
     if mutant == .pictureGrowsRow, resolverState.pictureResolved.contains(id) { model.update { $0.extraHeight += 40 } }
     builder.updated.insert(rowID)
   }

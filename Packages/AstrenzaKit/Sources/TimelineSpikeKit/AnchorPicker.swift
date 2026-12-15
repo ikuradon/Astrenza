@@ -1,4 +1,7 @@
 import Foundation
+// Re-exported rather than imported by each user: the app, the tools and the tests that use the row ids and the
+// synthetic rows keep importing this module alone, and every file of this module sees it too.
+@_exported import TimelineRows
 
 /// A row's marker frame, for anchor picking.
 public struct RowFrame: Hashable, Sendable {

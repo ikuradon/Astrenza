@@ -196,10 +196,11 @@ final class StubNIP05: URLProtocol, @unchecked Sendable {
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       client?.urlProtocolDidFinishLoading(self)
     case "offline.example.com", "slow.example.com":
-      // URLSession's errors name the URL they failed for.
+      // URLSession's errors name the URL they failed for, in both keys. The string key by its value: its constant is
+      // deprecated, and URLSession still sets the key.
       let code: URLError.Code = host == "slow.example.com" ? .timedOut : .notConnectedToInternet
       let info: [String: Any] = [
-        NSURLErrorFailingURLErrorKey: url, NSURLErrorFailingURLStringErrorKey: url.absoluteString,
+        NSURLErrorFailingURLErrorKey: url, "NSErrorFailingURLStringKey": url.absoluteString,
       ]
       client?.urlProtocol(self, didFailWithError: URLError(code, userInfo: info))
     case "missing.example.com":

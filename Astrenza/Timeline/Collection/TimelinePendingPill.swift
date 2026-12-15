@@ -13,8 +13,6 @@ struct TimelinePendingPill: View {
   let hidden: Bool
   let action: () -> Void
 
-  static let maximumAvatars = 3
-
   var body: some View {
     if newCount > 0 || waitingCount > 0 {
       Button(action: action) {
@@ -44,7 +42,8 @@ struct TimelinePendingPill: View {
 
   private var avatars: some View {
     HStack(spacing: -6) {
-      ForEach(Array(authors.prefix(Self.maximumAvatars).enumerated()), id: \.offset) { _, author in
+      ForEach(Array(authors.prefix(TimelineAuthorIdentity.maximumNewPostAuthors).enumerated()), id: \.offset) {
+        _, author in
         Circle()
           .fill(author.placeholderColor)
           .frame(width: 22, height: 22)

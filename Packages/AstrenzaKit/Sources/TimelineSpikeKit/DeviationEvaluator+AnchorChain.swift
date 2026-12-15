@@ -106,7 +106,6 @@ import Foundation
     func buildChain(_ context: inout PhaseContext) -> AnchorChain {
       let windows = context.windows
       let samples = context.phase.samples
-      let viewport = context.phase.viewport
       var chain = AnchorChain(
         positions: Array(repeating: nil, count: samples.count), links: Array(repeating: .broken, count: samples.count),
         heights: Array(repeating: 0, count: samples.count))

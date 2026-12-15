@@ -156,7 +156,7 @@ spike-probe: build
 	  scripts/spike-probe.sh
 
 test-package:
-	cd $(PACKAGE_DIR) && swift test
+	cd $(PACKAGE_DIR) && ASTRENZA_WARNINGS_AS_ERRORS=1 swift test
 
 # The live timeline gate, run locally before a pull request on the simulator in DESTINATION (not a CI check:
 # the seeded probe depends on the machine's frame timing). The synthetic mode: the candidate gate UI test over

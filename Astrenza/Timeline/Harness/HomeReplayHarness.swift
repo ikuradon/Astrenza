@@ -158,7 +158,8 @@
       } catch {
         return "the first page could not be read: \(error)"
       }
-      let source = HomeTimelineSource(authors: Set(feed.authors), diagnosticsName: "home-replay-\(seed)")
+      let source = HomeTimelineSource(
+        authors: Set(feed.authors), diagnosticsName: "home-replay-\(seed)", host: .display())
       source.start(page.events, context: page.context, cut: page.cut)
       showingFirstPage = true
       defer { showingFirstPage = false }

@@ -16,47 +16,6 @@ import UIKit
 /// because it changes no height a row was shown with, the first measurement of a row that comes within a screen
 /// of the viewport (`ensureMeasured()`), which replaces the layout's estimate before the row is on screen and
 /// only for rows never measured; measured rows are re-measured only while the list rests (`measureAhead()`).
-///
-/// The decision is tied to the momentum, not to the frame: growth held once stays held until the
-/// momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold only rows within
-/// `growthHoldMargin` of the screen, release as soon as a row leaves that band).
-struct MomentumLatch: Sendable, Equatable {
-  /// Per-frame release instead of the latch (the `perFrameHold` probe sensitivity mutant).
-  let perFrame: Bool
-  /// A momentum is in progress: it began when the list was seen decelerating with no finger on it.
-  private(set) var isActive = false
-  /// Rows whose growth was held in this momentum.
-  private(set) var heldRows: Set<TimelineRowID> = []
-
-  init(perFrame: Bool = false) {
-    self.perFrame = perFrame
-  }
-
-  /// Polled once per store tick with the scroll view's state. The momentum ends when the list no longer
-  /// decelerates (`stopped`) or a touch began (`touch`); everything held is then released.
-  mutating func poll(decelerating: Bool, tracking: Bool) -> GrowthHoldRelease? {
-    if isActive && (!decelerating || tracking) {
-      isActive = false
-      heldRows.removeAll()
-      return tracking ? .touch : .stopped
-    }
-    if !isActive && decelerating && !tracking { isActive = true }
-    return nil
-  }
-
-  /// Whether growth of `id` waits: during a momentum every row's growth is held and latched until the
-  /// momentum ends. The mutant decides per frame from `inBand` (evaluated only for the mutant).
-  mutating func holds(_ id: TimelineRowID, inBand: () -> Bool) -> Bool {
-    guard isActive else { return false }
-    if perFrame { return inBand() }
-    heldRows.insert(id)
-    return true
-  }
-
-  /// Whether a top insert or gap load waits: during a momentum, always (the per-frame mutant too).
-  var holdsStructure: Bool { isActive }
-}
-
 extension CollectionTimelineController: TimelineGrowthHold {
   /// The `perFrameHold` mutant's band: rows within this distance of the visible region (the collection
   /// view's bounds, which reach under the bars).

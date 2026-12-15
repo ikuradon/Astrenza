@@ -292,7 +292,7 @@ final class HomeTimelineModel {
   /// there (its own mark: another request's mark read meanwhile does not end the wait). A load running when a rebuild
   /// replaced the list ends on the rebuilt one.
   private func makeSource(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
-    let source = HomeTimelineSource(authors: Set(inputs.authors))
+    let source = HomeTimelineSource(authors: Set(inputs.authors), host: .display())
     source.links = session.links
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)

@@ -308,7 +308,8 @@
       } catch {
         return failedPhase(step, reason: "the relaunch's first page could not be read: \(error)")
       }
-      let relaunched = HomeTimelineSource(authors: Set(feed.authors), diagnosticsName: "home-replay-\(seed)-relaunch")
+      let relaunched = HomeTimelineSource(
+        authors: Set(feed.authors), diagnosticsName: "home-replay-\(seed)-relaunch", host: .display())
       // As `HomeTimelineModel`: the sync's gaps are known before the first page applies, then the restore.
       relaunched.showGaps(gaps)
       relaunched.start(launch.page.events, context: launch.page.context, cut: launch.page.cut)

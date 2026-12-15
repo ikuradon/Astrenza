@@ -1,8 +1,8 @@
 import Foundation
-import HTTPFetch
 import HomeTimeline
 import NostrKit
 import ResolverCore
+import SyncCore
 import TimelineSpikeKit
 
 /// Where the home timeline sends the resolvers' inputs (decision 0002, "Resolvers"): the app's `Resolvers`, or a
@@ -139,8 +139,8 @@ extension HomeTimelineSource {
     }
   }
 
-  /// HTTPS and a public host as written: what the public loader may ask for.
+  /// HTTPS and a public host as written: what the public loader may ask for (`PublicURL.loadable`).
   nonisolated static func isLoadable(_ url: String) -> Bool {
-    URL(string: url).flatMap(PublicHTTPSLoader.loadableURL) != nil
+    URL(string: url).flatMap(PublicURL.loadable) != nil
   }
 }

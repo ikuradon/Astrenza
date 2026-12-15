@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import HomeTimeline
 import NostrKit
 import TimelineSpikeKit

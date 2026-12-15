@@ -43,8 +43,8 @@ plain string, whatever the mangling does to it elsewhere. A launch argument key 
 string, stored inside the instructions that use it rather than as bytes of its own, so it cannot be searched for; the
 short keys of the spike harness (`TimelineSpike`, `TimelineSeeds`, ...) are found through the configuration types that
 read them. The names are whole identifiers, never a prefix: `TimelineSpikeKit` ships in Release (it holds the anchor
-picker and the viewport type the product list uses, and the synthetic rows), and a mangled name may abbreviate it to
-`TimelineSpike` followed by a substitution.
+picker and the viewport type the product list uses, and the synthetic timeline; the rows it re-exports are in
+`TimelineRows`), and a mangled name may abbreviate it to `TimelineSpike` followed by a substitution.
 
 A pass means it finds no artifact that names the four modules or a harness name; it does not show that no harness code
 could reach the app under another name.

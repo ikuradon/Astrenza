@@ -103,8 +103,8 @@ struct SyncMachineLiveCoverageTests {
     for command in driver.commands {
       switch command {
       case .recordFilterShape(let relay, let shape):
-        try store.recordFilterShape(shape, relay: relay, account: Fix.account)
-      case .recordCompleted(let interval): try store.recordCompleted(interval, account: Fix.account)
+        store.recordFilterShape(shape, relay: relay, account: Fix.account)
+      case .recordCompleted(let interval): store.recordCompleted(interval, account: Fix.account)
       default: continue
       }
     }

@@ -2,7 +2,6 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import Observation
-import QuartzCore
 import ResolverCore
 import TimelineSpikeKit
 
@@ -75,8 +74,8 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
   @ObservationIgnored private var nextObserverID = 0
-  @ObservationIgnored private var displayLink: CADisplayLink?
-  @ObservationIgnored private var displayLinkTarget: DisplayLinkTarget?
+  /// What the source takes from the app that shows it: its frames, their clock, a layout constant (`HomeSourceHost`).
+  @ObservationIgnored let host: HomeSourceHost
   @ObservationIgnored private(set) var currentTime: Double
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
@@ -112,8 +111,8 @@ final class HomeTimelineSource: TimelineSource {
     didSet { resolverFeed?.send(.mobileData(resolverState.mobileData)) }
   }
   @ObservationIgnored var resolverState = HomeResolverState()
-  /// Whether a picture is ready to draw (the app's image cache).
-  @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool = { ResolverDisplay.shared.image($0, $1) != nil }
+  /// Whether a picture is ready to draw (the host's, `HomeSourceHost.pictureReady`).
+  @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool
 
   /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
   @ObservationIgnored let mutant: HomeTimelineMutant?
@@ -134,11 +133,12 @@ final class HomeTimelineSource: TimelineSource {
   /// The home timeline of `authors`: live, counting unread posts.
   convenience init(
     authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
-    mutant: HomeTimelineMutant? = nil
+    mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
     self.init(
       materializer: HomeMaterializer(authors: authors, rowCap: rowCap), updates: .live,
-      screen: TimelineScreen(countsUnread: true), profile: nil, diagnosticsName: diagnosticsName, mutant: mutant)
+      screen: TimelineScreen(countsUnread: true), profile: nil, diagnosticsName: diagnosticsName, mutant: mutant,
+      host: host)
   }
 
   /// A bounded list comes with its end row (in `profile`), which asks for its older pages, and only a bounded list has
@@ -146,7 +146,7 @@ final class HomeTimelineSource: TimelineSource {
   /// boundary between two shown rows, which the top insert rule does not handle.
   init(
     materializer: HomeMaterializer, updates: TimelineUpdates, screen: TimelineScreen, profile: ProfileListState?,
-    diagnosticsName: String, mutant: HomeTimelineMutant?
+    diagnosticsName: String, mutant: HomeTimelineMutant?, host: HomeSourceHost
   ) {
     precondition((updates == .bounded) == (profile != nil), "a bounded list has the end row and a header, a live none")
     self.diagnosticsName = diagnosticsName
@@ -158,7 +158,9 @@ final class HomeTimelineSource: TimelineSource {
     #if DEBUG
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
     #endif
-    currentTime = CACurrentMediaTime()
+    self.host = host
+    pictureReady = host.pictureReady
+    currentTime = host.clock()
   }
 
   // MARK: Feed
@@ -260,22 +262,14 @@ final class HomeTimelineSource: TimelineSource {
     }
   }
 
-  // MARK: Display link
+  // MARK: Frames
 
   func start() {
-    guard displayLink == nil else { return }
-    let target = DisplayLinkTarget { [weak self] link in self?.tick(now: link.timestamp) }
-    let link = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.step(_:)))
-    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-    link.add(to: .main, forMode: .common)
-    displayLink = link
-    displayLinkTarget = target
+    host.frames.start { [weak self] now in self?.tick(now: now) }
   }
 
   func stop() {
-    displayLink?.invalidate()
-    displayLink = nil
-    displayLinkTarget = nil
+    host.frames.stop()
     refreshTask?.cancel()
     // A list whose frames stopped shows no row: the backfill may load what it showed.
     if !toldGapsOnScreen.isEmpty {

@@ -31,25 +31,25 @@ import SyncCore
     public func relays(seen id: EventID) throws -> Set<RelayURL> { base.relays(seen: id) }
 
     public mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) throws {
-      try base.recordFilterShape(shape, relay: relay, account: account)
+      base.recordFilterShape(shape, relay: relay, account: account)
     }
 
     public func filterShapes(relay: RelayURL, account: PublicKey) throws -> Set<FilterShape> {
-      try base.filterShapes(relay: relay, account: account)
+      base.filterShapes(relay: relay, account: account)
     }
 
     public mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
-      try base.recordCompleted(interval, account: account)
+      base.recordCompleted(interval, account: account)
     }
 
     public func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) throws
       -> [ClosedRange<Int64>]
     {
-      try base.completedIntervals(relay: relay, shape: shape, account: account)
+      base.completedIntervals(relay: relay, shape: shape, account: account)
     }
 
     public mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
-      try base.withdrawCompleted(interval, account: account)
+      base.withdrawCompleted(interval, account: account)
     }
   }
 

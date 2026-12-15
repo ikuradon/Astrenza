@@ -50,9 +50,10 @@ final class StubHTTPS: URLProtocol, @unchecked Sendable {
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       client?.urlProtocolDidFinishLoading(self)
     case .failure(let code):
-      // URLSession's errors name the URL they failed for.
+      // URLSession's errors name the URL they failed for, in both keys. The string key by its value: its constant is
+      // deprecated, and URLSession still sets the key.
       let info: [String: Any] = [
-        NSURLErrorFailingURLErrorKey: url, NSURLErrorFailingURLStringErrorKey: url.absoluteString,
+        NSURLErrorFailingURLErrorKey: url, "NSErrorFailingURLStringKey": url.absoluteString,
       ]
       client?.urlProtocol(self, didFailWithError: URLError(code, userInfo: info))
     case .silent:
