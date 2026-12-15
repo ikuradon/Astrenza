@@ -49,8 +49,10 @@ final class ContainerSimulation {
   private(set) var maxDeviation: [String: Double] = [:]
   /// Batches applied in the current frame.
   private(set) var frameBatches: [TimelineApplyBatch] = []
+  /// The restore the container must hold, from the requests and the user's actions.
+  private let hold: RestoreHold
   /// The rows the container keeps, change by change, and where they must be.
-  private lazy var chain = AnchorChain(self)
+  private lazy var chain = AnchorChain(self, hold: hold)
   /// Calls the chain before the container applies a batch (registered on the source before the container's view
   /// loads, so it runs before the container's own observer).
   private let beforeApply = BatchRelay()
@@ -90,12 +92,15 @@ final class ContainerSimulation {
     time = Self.startTime
     let store = TimelineStore(timeline: timeline, persistenceScope: "simulation")
     source = store
+    let hold = RestoreHold(source: store)
+    self.hold = hold
     tickSource = { store.tick(now: $0) }
     store.tick(now: time)
     prepare(store)
     if let anchor { store.requestRestore(anchor, holdsPosition: true) }
     controller = CollectionTimelineController(
       source: store, dynamicTypeSize: .large, activation: .none, mutant: mutant)
+    hold.controller = controller
     controller.reuseMeasurement = reuseMeasurement
     controller.momentumSource = momentum
     store.addApplyObserver { [beforeApply] in beforeApply.handler?($0) }
@@ -112,10 +117,13 @@ final class ContainerSimulation {
     self.seed = seed
     time = Self.startTime
     source = home
+    let hold = RestoreHold(source: home)
+    self.hold = hold
     tickSource = { home.tick(now: $0) }
     if !listFirst { home.tick(now: time) }
     controller = CollectionTimelineController(
       source: home, dynamicTypeSize: .large, activation: .none, mutant: mutant)
+    hold.controller = controller
     controller.momentumSource = momentum
     home.addApplyObserver { [beforeApply] in beforeApply.handler?($0) }
     window = Self.makeWindow(controller)
@@ -149,8 +157,16 @@ final class ContainerSimulation {
     controller.stopMeasuringAhead()
     window.layoutIfNeeded()
     beforeApply.handler = { [weak self] batch in
+      guard let self else { return }
+      if checking {
+        chain.batchWillApply(batch)
+      } else {
+        hold.end(for: batch)
+      }
+    }
+    hold.changed = { [weak self] landed in
       guard let self, checking else { return }
-      chain.batchWillApply(batch)
+      chain.restoreChanged(landed: landed)
     }
     source.addApplyObserver { [weak self] batch in
       guard let self else { return }
@@ -162,7 +178,7 @@ final class ContainerSimulation {
     // the layout that change meets, before its heights change.
     let measure = cache.reuseMeasurement
     cache.reuseMeasurement = { [weak self] row, key, scale, fit in
-      if let self, checking { chain.willMeasure() }
+      if let self, checking { chain.willMeasure(key: key) }
       return measure?(row, key, scale, fit) ?? fit()
     }
     activateVisibleRows()
@@ -194,7 +210,10 @@ final class ContainerSimulation {
   func begin(_ name: String, pinning id: TimelineRowID) {
     phase = name
     checking = true
-    chain.begin(restored: id)
+    chain.begin()
+    if hold.row != id {
+      record(.restoreMissed, "\(id.rawValue) is not the row a landed restore holds")
+    }
     if !visibleRows().contains(where: { $0.rowID == id }) {
       record(.restoreMissed, "\(id.rawValue) not on screen to pin")
     }
@@ -236,12 +255,14 @@ final class ContainerSimulation {
     before()
     if scroll != 0 {
       if checking { chain.scroll(by: scroll) }
+      hold.end()
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
       collectionView.contentOffset.y += scroll
     }
     afterScroll()
     let geometry = LayoutSnapshot(controller: controller)
-    if checking && momentum.isTracking { chain.touch() }
+    // The container's momentum poll, at the start of the tick, sees the touch.
+    if momentum.isTracking { hold.end() }
     tickSource(time)
     controller.measureAhead()
     window.layoutIfNeeded()

@@ -10,8 +10,10 @@ import UIKit
 /// restored row, else R6's pick); a batch keeps R6's pick, or, when it fills that gap row, the nearest row above it the
 /// batch keeps, or, when it removes that row, the next row below it the batch keeps (else above) at the removed row's
 /// top; a restore puts its row at its saved offset. The user's scroll and a batch's scroll requests move the kept row by
-/// the commanded distance. From change to change the expected offset passes to the next kept row through the distance
-/// between the two rows in the layout that change meets, so whatever moved a row in between stays in the difference.
+/// the commanded distance. The restore's hold (`RestoreHold`) is followed from the requests and the user's actions
+/// across phases, and a landing, by whichever path the container lands it, puts its row at its requested offset. From
+/// change to change the expected offset passes to the next kept row through the distance between the two rows in the
+/// layout that change meets, so whatever moved a row in between stays in the difference.
 /// At the end of the frame the last kept row must be at its expected offset within 1 pt; the expectation carries into
 /// the next frame, so drifts below the threshold add up too.
 ///
@@ -37,14 +39,18 @@ final class AnchorChain {
   private(set) var keptInFrame: [TimelineRowID] = []
   /// R, the row the current frame began with.
   private var reference: TimelineRowID?
-  /// The restored row while a relaunch restore holds it: until the first touch or scroll, a scroll request, or its
-  /// removal (`CollectionTimelineController.restoredReferenceEnded`).
-  private var restored: TimelineRowID?
-  /// The layout the last change met: a measurement that meets the same layout belongs to that change.
+  /// The restore the container holds.
+  private let hold: RestoreHold
+  /// The restored row while a relaunch restore holds it.
+  private var restored: TimelineRowID? { hold.row }
+  /// The layout and the height cache's key the last change met: a measurement that meets the same layout with the same
+  /// key, the reference unchanged since, belongs to that change. A new key is a new measurement pass (a type size or
+  /// width rebuild), and a change of the reference (a landing, a touch) makes the next measurement a new change too.
   private var lastLayout: LayoutSnapshot?
+  private var lastKey: RowHeightCache.Key?
   /// While a batch applies: the row its measurements keep (the batch's kept row after a structural batch without
-  /// scroll requests, as `ensureMeasured(holding:)`), and the restore that was pending when it began.
-  private var batch: (held: TimelineRowID?, restore: (anchor: TimelineAnchor, holds: Bool)?)?
+  /// scroll requests, as `ensureMeasured(holding:)`).
+  private var heldByBatch: TimelineRowID?
   /// Whether the frame already recorded that no row could be kept.
   private var lostInFrame = false
   /// Batches that removed the row they would have kept, so that a surviving row took its place.
@@ -54,18 +60,18 @@ final class AnchorChain {
   /// Frames that ended on another row than they began with.
   private(set) var handoffs = 0
 
-  init(_ sim: ContainerSimulation) {
+  init(_ sim: ContainerSimulation, hold: RestoreHold) {
     self.sim = sim
+    self.hold = hold
   }
 
-  /// A phase starts: the row kept is R6's pick where it is now, or `restored` (a relaunch restore's row, which the
-  /// container holds until the first touch or scroll) where it is now.
-  func begin(restored: TimelineRowID? = nil) {
+  /// A phase starts: the row kept is the container's reference where it is now (the restored row while the restore
+  /// holds, else R6's pick).
+  func begin() {
     let layout = LayoutSnapshot(controller: controller)
-    self.restored = restored
     lastLayout = nil
-    batch = nil
-    kept = (restored ?? layout.anchor).flatMap { id in layout.offset(of: id).map { Kept(id: id, offset: $0) } }
+    heldByBatch = nil
+    kept = reference(in: layout).flatMap { id in layout.offset(of: id).map { Kept(id: id, offset: $0) } }
   }
 
   /// Before the frame: R and where it must be.
@@ -81,33 +87,37 @@ final class AnchorChain {
     reference = kept?.id
   }
 
-  /// The user's scroll: the content moves up by `points`. It ends a restore's hold.
+  /// The user's scroll: the content moves up by `points`.
   func scroll(by points: CGFloat) {
     kept?.offset -= Double(points)
-    if points != 0 { restored = nil }
   }
 
-  /// A touch on the list ends a restore's hold (the container's `pollMomentum`, at the start of the tick).
-  func touch() { restored = nil }
+  /// A restore landed (`landed`: its row is at its requested offset now) or the hold ended (`nil`): the container's
+  /// reference changed, so the next measurement starts a new change.
+  func restoreChanged(landed: TimelineAnchor?) {
+    lastLayout = nil
+    if let landed { kept = Kept(id: landed.rowID, offset: Double(landed.offset)) }
+  }
 
-  /// The container is about to measure a row: the first measurement in a layout starts a change that keeps the
-  /// reference in place (`ensureMeasured`, `measureAhead`, a type size or width rebuild).
-  func willMeasure() {
+  /// The container is about to measure a row with the height cache's `key`: the first measurement of a pass in a
+  /// layout starts a change that keeps the reference in place (`ensureMeasured`, `measureAhead`, a type size or width
+  /// rebuild).
+  func willMeasure(key: RowHeightCache.Key) {
     let layout = LayoutSnapshot(controller: controller)
-    guard !layout.isSameLayout(as: lastLayout) else { return }
+    guard !layout.isSameLayout(as: lastLayout) || key != lastKey else { return }
     lastLayout = layout
-    keep(batch?.held ?? reference(in: layout), in: layout)
+    lastKey = key
+    keep(heldByBatch ?? reference(in: layout), in: layout)
   }
 
   /// A batch is about to apply to `layout`'s rows: the row it keeps, by the container's rules (decision 0002, "Removed
-  /// anchor", "Gap load"), and the commanded motion of its scroll requests.
+  /// anchor", "Gap load"), and the commanded motion of its scroll requests. A removal of the restored row or a scroll
+  /// request ends the hold, after the batch picked its reference.
   func batchWillApply(_ applied: TimelineApplyBatch) {
     let layout = LayoutSnapshot(controller: controller)
-    lastLayout = layout
     let removed = Set(applied.removedIDs)
     let filled = Set(applied.filledGaps)
     let base = reference(in: layout)
-    if let restored, removed.contains(restored) { self.restored = nil }
     if let base, filled.contains(base),
       let above = layout.nearestRow(to: base, below: false, skipping: removed.union(filled))
     {
@@ -127,26 +137,27 @@ final class AnchorChain {
     } else {
       keep(base, in: layout)
     }
-    if !applied.scrollRequests.isEmpty {
-      kept?.offset -= Double(applied.scrollDelta)
-      restored = nil
-    }
+    if !applied.scrollRequests.isEmpty { kept?.offset -= Double(applied.scrollDelta) }
+    hold.end(for: applied)
+    // The batch's own measurements meet this layout: they belong to the batch, whatever the hold's end changed.
+    lastLayout = layout
     let structural = !applied.insertedIDs.isEmpty || !applied.removedIDs.isEmpty
-    let restore = sim.source.pendingRestore.map { (anchor: $0, holds: sim.source.pendingRestoreHolds) }
-    batch = (structural && applied.scrollRequests.isEmpty ? kept?.id : nil, restore)
+    heldByBatch = structural && applied.scrollRequests.isEmpty ? kept?.id : nil
   }
 
-  /// The batch applied: a restore it landed puts its row at the saved offset.
+  /// The batch applied.
   func batchDidApply() {
-    if let restore = batch?.restore, sim.source.pendingRestore == nil {
-      kept = Kept(id: restore.anchor.rowID, offset: Double(restore.anchor.offset))
-      restored = restore.holds ? restore.anchor.rowID : nil
-    }
-    batch = nil
+    heldByBatch = nil
   }
 
   /// At the end of the frame: the last kept row against where it must be. Returns the row judged.
   func judge() -> TimelineRowID? {
+    // Judged here as well as at its landing: a request that never lands tells the source nothing, and its row is due at
+    // its offset in the frame it is in the list (the container lands it in that frame's layout pass).
+    if let request = sim.source.pendingRestore, controller.indexByID[request.rowID] != nil {
+      sim.record(
+        .restoreMissed, "\(request.rowID.rawValue) is in the list and its restore did not land; \(sim.state())")
+    }
     guard let kept else {
       if !lostInFrame { lose("no row was kept") }
       return nil

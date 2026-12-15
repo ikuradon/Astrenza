@@ -123,6 +123,130 @@ struct RestoreReferenceTests {
       abs(Self.offset(Self.restored, in: sim) - Self.savedOffset) <= ContainerSimulation.threshold, "\(sim.state())")
   }
 
+  /// A measured phase that begins while the restore holds keeps the restored row: the restored row grows by 50 pt
+  /// and stays at its saved offset while the next row, R6's pick, moves down by the growth. `faulted`: the content
+  /// moves 50 pt up after the growth's batch (as if the growth were compensated against R6's pick), so the restored
+  /// row leaves its saved offset while R6's pick stays, and the check must report the restored row.
+  @Test(arguments: [false, true])
+  func aPhaseThatBeginsWhileARestoreHoldsKeepsTheRestoredRow(faulted: Bool) throws {
+    let sim = Self.restore()
+    defer { sim.tearDown() }
+    let next = Self.row(after: Self.restored, in: sim)
+    let nextTop = Self.offset(next, in: sim)
+    let shift = ShiftOnce()
+    if faulted {
+      _ = sim.store.addApplyObserver { [weak sim] batch in
+        guard let sim, !shift.done, batch.heightChanges.keys.contains(Self.restored) else { return }
+        shift.done = true
+        sim.collectionView.contentOffset.y += 50
+      }
+    }
+    sim.begin("the restored row grows", moving: false)
+    sim.store.enqueue(.growth(Self.restored, points: 50))
+    sim.idle(10)
+    #expect(abs(Self.height(Self.restored, in: sim) - 200) < 1e-6, "the restored row did not grow: \(sim.state())")
+    if faulted {
+      #expect(shift.done, "the growth's batch did not apply")
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(Self.restored.rawValue) off by") },
+        "\(sim.violations.map(\.description))")
+    } else {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(abs(Self.offset(Self.restored, in: sim) - Self.savedOffset) < 1e-6, "\(sim.state())")
+      #expect(abs(Self.offset(next, in: sim) - nextTop - 50) < 1e-6, "\(sim.state())")
+    }
+  }
+
+  /// A touch that releases a Dynamic Type change held during a momentum ends the restore's hold first, so the rebuild
+  /// keeps R6's pick (the row below the restored one) and the restored row moves by its own growth, without any
+  /// scroll in that frame. `faulted`: the container does not see the touch (its momentum source reports none), keeps
+  /// the restored row through the rebuild and moves R6's pick, and the check must report it.
+  @Test(arguments: [false, true])
+  func aTouchThatReleasesAHeldTypeSizeChangeKeepsR6sRow(faulted: Bool) throws {
+    let sim = Self.restore()
+    defer { sim.tearDown() }
+    let controller = sim.controller
+    let next = Self.row(after: Self.restored, in: sim)
+    sim.begin("a type size change waits for a touch", pinning: Self.restored)
+    sim.momentum.isDecelerating = true
+    sim.step { controller.update(dynamicTypeSize: .xxxLarge, activation: .none) }
+    sim.idle(5)
+    #expect(controller.heldRebuild?.dynamicTypeSize == .xxxLarge, "the rebuild was not held")
+    #expect(controller.restoredReference != nil, "the restore no longer holds before the touch")
+    let restoredTop = Self.offset(Self.restored, in: sim)
+    let nextTop = Self.offset(next, in: sim)
+    #expect(abs(restoredTop - Self.savedOffset) < 1e-6, "\(sim.state())")
+    let blind = ScriptedMomentum()
+    if faulted { controller.momentumSource = blind }
+    sim.momentum.isTracking = true
+    sim.momentum.isDecelerating = false
+    sim.step()
+    controller.momentumSource = sim.momentum
+    sim.momentum.isTracking = false
+    #expect(controller.heldRebuild == nil && controller.dynamicTypeSize == .xxxLarge, "the rebuild did not apply")
+    #expect(Self.height(Self.restored, in: sim) > 151, "the restored row did not grow: \(sim.state())")
+    if faulted {
+      #expect(abs(Self.offset(Self.restored, in: sim) - restoredTop) < 1e-6, "\(sim.state())")
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(next.rawValue) off by") },
+        "\(sim.violations.map(\.description))")
+    } else {
+      #expect(controller.restoredReference == nil, "the touch did not end the restore's hold")
+      #expect(abs(Self.offset(next, in: sim) - nextTop) < 1e-6, "\(sim.state())")
+      #expect(Self.offset(Self.restored, in: sim) < restoredTop - 1, "\(sim.state())")
+      sim.idle(5)
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    }
+  }
+
+  enum Landing: String, CaseIterable, CustomTestStringConvertible {
+    case healthy, omitted, displaced
+    var testDescription: String { rawValue }
+  }
+
+  /// A restore requested in a measured frame lands in the container's layout pass, with no batch: the restored row is
+  /// judged at its requested offset. `omitted`: the request is reported done before the container places its row;
+  /// `displaced`: the content moves 40 pt up after the landing. Both must be reported.
+  @Test(arguments: Landing.allCases)
+  func aRestoreThatLandsInALayoutPassIsJudgedAtItsOffset(_ landing: Landing) throws {
+    let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
+    defer { sim.tearDown() }
+    sim.store.requestRestore(TimelineAnchor(rowID: Self.restored, offset: 0), holdsPosition: false)
+    sim.controller.applyPendingRestore()
+    sim.idle(10)
+    #expect(abs(Self.offset(Self.restored, in: sim)) < 1e-6, "\(sim.state())")
+    sim.begin("a restore lands in a layout pass", moving: false)
+    sim.step {
+      sim.store.requestRestore(TimelineAnchor(rowID: Self.restored, offset: Self.savedOffset), holdsPosition: true)
+      if landing == .omitted { sim.store.didRestore() }
+      sim.controller.view.setNeedsLayout()
+      sim.controller.view.layoutIfNeeded()
+      if landing == .displaced { sim.collectionView.contentOffset.y += 40 }
+    }
+    #expect(sim.frameBatches.isEmpty, "a batch applied in the landing frame")
+    switch landing {
+    case .healthy:
+      #expect(sim.store.pendingRestore == nil, "the restore did not land")
+      #expect(abs(Self.offset(Self.restored, in: sim) - Self.savedOffset) < 1e-6, "\(sim.state())")
+      sim.idle(5)
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    case .omitted:
+      #expect(abs(Self.offset(Self.restored, in: sim)) < 1e-6, "the restore landed: \(sim.state())")
+      #expect(
+        sim.violations.contains {
+          $0.kind == .anchorMoved && $0.detail.hasPrefix("\(Self.restored.rawValue) off by 85")
+        },
+        "\(sim.violations.map(\.description))")
+    case .displaced:
+      #expect(sim.store.pendingRestore == nil, "the restore did not land")
+      #expect(
+        sim.violations.contains {
+          $0.kind == .anchorMoved && $0.detail.hasPrefix("\(Self.restored.rawValue) off by -40")
+        },
+        "\(sim.violations.map(\.description))")
+    }
+  }
+
   /// A simulation restored to e00100 at the saved offset, settled; e00100 is 150 pt (unresolved).
   private static func restore() -> ContainerSimulation {
     let sim = ContainerSimulation(seed: 1) { $0.resolvesEnabled = false }
@@ -149,4 +273,10 @@ struct RestoreReferenceTests {
     guard let index = sim.controller.indexByID[id] else { return .nan }
     return sim.controller.layout.top(of: index) - sim.controller.rulerY
   }
+}
+
+/// Whether a test's fault already moved the content.
+@MainActor
+private final class ShiftOnce {
+  var done = false
 }

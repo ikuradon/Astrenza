@@ -62,9 +62,9 @@ struct LayoutSnapshot {
     return candidates.first { !skipped.contains($0) }
   }
 
-  /// The same rows, heights and bounds: nothing moved or changed size since `other` was taken.
+  /// The same rows in the same order, heights and bounds: nothing moved or changed size since `other` was taken.
   func isSameLayout(as other: LayoutSnapshot?) -> Bool {
     guard let other else { return false }
-    return bounds == other.bounds && insets == other.insets && ids.count == other.ids.count && heights == other.heights
+    return bounds == other.bounds && insets == other.insets && ids == other.ids && heights == other.heights
   }
 }
