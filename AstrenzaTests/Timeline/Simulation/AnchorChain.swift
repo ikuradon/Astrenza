@@ -51,6 +51,12 @@ final class AnchorChain {
   /// While a batch applies: the row its measurements keep (the batch's kept row after a structural batch without
   /// scroll requests, as `ensureMeasured(holding:)`).
   private var heldByBatch: TimelineRowID?
+  /// While a batch applies: the layout it met. Its own measurements (the heights it fits before it commits them) meet
+  /// that layout and belong to it, with the reference it took, whatever else changed since.
+  private var batchLayout: LayoutSnapshot?
+  /// The batch has a scroll request: the hold ends once the batch measured its rows and scrolled, as the container
+  /// ends it after compensating them (`applyScrollRequests`), so its measurements keep the reference it took before.
+  private var endsHoldAfterItsMeasurements = false
   /// Whether the frame already recorded that no row could be kept.
   private var lostInFrame = false
   /// Batches that removed the row they would have kept, so that a surviving row took its place.
@@ -68,14 +74,18 @@ final class AnchorChain {
   /// A phase starts: the row kept is the container's reference where it is now (the restored row while the restore
   /// holds, else R6's pick).
   func begin() {
+    hold.resolve()
     let layout = LayoutSnapshot(controller: controller)
     lastLayout = nil
     heldByBatch = nil
+    batchLayout = nil
+    endsHoldAfterItsMeasurements = false
     kept = reference(in: layout).flatMap { id in layout.offset(of: id).map { Kept(id: id, offset: $0) } }
   }
 
   /// Before the frame: R and where it must be.
   func beginFrame() {
+    hold.resolve()
     lostInFrame = false
     keptInFrame = kept.map { [$0.id] } ?? []
     let layout = LayoutSnapshot(controller: controller)
@@ -103,7 +113,13 @@ final class AnchorChain {
   /// layout starts a change that keeps the reference in place (`ensureMeasured`, `measureAhead`, a type size or width
   /// rebuild).
   func willMeasure(key: RowHeightCache.Key) {
+    hold.resolve()
     let layout = LayoutSnapshot(controller: controller)
+    if let batchLayout, layout.isSameLayout(as: batchLayout) { return }
+    if endsHoldAfterItsMeasurements {
+      endsHoldAfterItsMeasurements = false
+      hold.end()
+    }
     guard !layout.isSameLayout(as: lastLayout) || key != lastKey else { return }
     lastLayout = layout
     lastKey = key
@@ -111,9 +127,10 @@ final class AnchorChain {
   }
 
   /// A batch is about to apply to `layout`'s rows: the row it keeps, by the container's rules (decision 0002, "Removed
-  /// anchor", "Gap load"), and the commanded motion of its scroll requests. A removal of the restored row or a scroll
-  /// request ends the hold, after the batch picked its reference.
+  /// anchor", "Gap load"), and the commanded motion of its scroll requests. A removal of the restored row ends the
+  /// hold once the batch picked its reference; a scroll request ends it after the batch's measurements.
   func batchWillApply(_ applied: TimelineApplyBatch) {
+    hold.resolve()
     let layout = LayoutSnapshot(controller: controller)
     let removed = Set(applied.removedIDs)
     let filled = Set(applied.filledGaps)
@@ -138,8 +155,9 @@ final class AnchorChain {
       keep(base, in: layout)
     }
     if !applied.scrollRequests.isEmpty { kept?.offset -= Double(applied.scrollDelta) }
-    hold.end(for: applied)
-    // The batch's own measurements meet this layout: they belong to the batch, whatever the hold's end changed.
+    hold.end(removing: applied.removedIDs)
+    endsHoldAfterItsMeasurements = !applied.scrollRequests.isEmpty
+    batchLayout = layout
     lastLayout = layout
     let structural = !applied.insertedIDs.isEmpty || !applied.removedIDs.isEmpty
     heldByBatch = structural && applied.scrollRequests.isEmpty ? kept?.id : nil
@@ -147,11 +165,18 @@ final class AnchorChain {
 
   /// The batch applied.
   func batchDidApply() {
+    if endsHoldAfterItsMeasurements {
+      endsHoldAfterItsMeasurements = false
+      hold.end(resolvingFirst: false)
+    }
+    hold.resolve()
     heldByBatch = nil
+    batchLayout = nil
   }
 
   /// At the end of the frame: the last kept row against where it must be. Returns the row judged.
   func judge() -> TimelineRowID? {
+    hold.resolve()
     // Judged here as well as at its landing: a request that never lands tells the source nothing, and its row is due at
     // its offset in the frame it is in the list (the container lands it in that frame's layout pass).
     if let request = sim.source.pendingRestore, controller.indexByID[request.rowID] != nil {

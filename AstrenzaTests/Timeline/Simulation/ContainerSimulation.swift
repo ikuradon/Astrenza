@@ -56,6 +56,8 @@ final class ContainerSimulation {
   /// Calls the chain before the container applies a batch (registered on the source before the container's view
   /// loads, so it runs before the container's own observer).
   private let beforeApply = BatchRelay()
+  /// The list's delegate: passes every call to the container, and tells the check first when the list scrolls.
+  private let delegateRelay = ScrollRelay()
   /// The row the check keeps in place now (R6's pick when the phase began, or the row the last change kept).
   var pinnedRow: TimelineRowID? { chain.kept?.id }
   private var checking = false
@@ -153,6 +155,14 @@ final class ContainerSimulation {
   }
 
   private func finishSetUp() {
+    // Any scroll the delegate sees ends the restore's hold, as `scrollViewDidScroll` does, unless the container is
+    // adjusting the offset itself; the check is told before the container measures for that scroll.
+    delegateRelay.target = controller
+    delegateRelay.willScroll = { [weak self] in
+      guard let self, !controller.isAdjusting else { return }
+      hold.end()
+    }
+    collectionView.delegate = delegateRelay
     // Frames are driven by `step`, never by the display link.
     controller.stopMeasuringAhead()
     window.layoutIfNeeded()
@@ -161,7 +171,8 @@ final class ContainerSimulation {
       if checking {
         chain.batchWillApply(batch)
       } else {
-        hold.end(for: batch)
+        hold.end(removing: batch.removedIDs)
+        if !batch.scrollRequests.isEmpty { hold.end() }
       }
     }
     hold.changed = { [weak self] landed in
@@ -211,6 +222,7 @@ final class ContainerSimulation {
     phase = name
     checking = true
     chain.begin()
+    hold.resolve()
     if hold.row != id {
       record(.restoreMissed, "\(id.rawValue) is not the row a landed restore holds")
     }
@@ -251,11 +263,11 @@ final class ContainerSimulation {
     let coasting = momentum.isCoasting
     let heights = coasting || checksUndeclaredHeightChanges ? measuredHeights() : [:]
     frameBatches.removeAll()
+    hold.resolve()
     if checking { chain.beginFrame() }
     before()
     if scroll != 0 {
       if checking { chain.scroll(by: scroll) }
-      hold.end()
       // As UIKit's pan or deceleration does: the delegate sees the scroll (and measures rows coming near).
       collectionView.contentOffset.y += scroll
     }
@@ -321,4 +333,25 @@ extension ContainerSimulation {
 @MainActor
 final class BatchRelay {
   var handler: ((TimelineApplyBatch) -> Void)?
+}
+
+/// Passes the list's delegate calls to the container and calls `willScroll` before the container sees a scroll.
+@MainActor
+final class ScrollRelay: NSObject, UICollectionViewDelegate {
+  /// Read by the Objective-C runtime's forwarding, which UIKit calls on the main thread only.
+  nonisolated(unsafe) weak var target: CollectionTimelineController?
+  var willScroll: (() -> Void)?
+
+  nonisolated override func responds(to selector: Selector?) -> Bool {
+    super.responds(to: selector) || (target?.responds(to: selector) ?? false)
+  }
+
+  nonisolated override func forwardingTarget(for selector: Selector?) -> Any? {
+    target
+  }
+
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    willScroll?()
+    target?.scrollViewDidScroll(scrollView)
+  }
 }
