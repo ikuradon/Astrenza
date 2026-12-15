@@ -28,6 +28,9 @@ extension TimelineSpikeHarness {
     return phase
   }
 
+  /// The list coasts (the store's growth hold's scroll state), as every logged batch records it.
+  var isCoasting: Bool { store?.growthHold?.isDecelerating == true }
+
   /// Starts recording the store's hold events in the phase: the sample that presents each release, and the
   /// batch that applies it (`noteHoldBatch`, after the harness numbered the batch).
   func startHoldRecording(_ store: TimelineStore) -> HoldRecorder {

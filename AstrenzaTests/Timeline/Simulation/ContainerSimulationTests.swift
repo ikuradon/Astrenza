@@ -110,4 +110,84 @@ struct ContainerSimulationTests {
         "\(sim.violations.map(\.description))")
     }
   }
+
+  /// A batch that grows the pinned row in the frame whose scroll takes that row past the ruler (seed 1, no resolves,
+  /// e00100 pinned at the ruler, scrolled 10 pt beyond its height while it grows by 300 pt and the row two below it
+  /// by 200 pt): the container compensates against R6's pick of the layout the batch met, the next row, 10 pt above
+  /// the ruler, and the pinned row grows upwards off screen. The check follows that row and passes the container;
+  /// compensating against nothing, or against the row two below R6's (its growth moves R6's row), fails on it.
+  @Test(arguments: [nil, CollectionTimelineMutant.uncompensated, .wrongPick])
+  func pinnedRowThatGrowsAsTheScrollTakesItAway(mutant: CollectionTimelineMutant?) throws {
+    let sim = ContainerSimulation(seed: 1, mutant: mutant)
+    defer { sim.tearDown() }
+    let store = sim.store
+    store.resolvesEnabled = false
+    let pinned = TimelineRowID("e00100")
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 0), holdsPosition: false)
+    sim.controller.applyPendingRestore()
+    sim.idle(8)
+    sim.begin("pinned row grows as it scrolls away", moving: true)
+    #expect(sim.pinnedRow == pinned, "\(sim.state())")
+    let index = try #require(sim.controller.indexByID[pinned])
+    let next = sim.controller.ids[index + 1]
+    let grownBelow = sim.controller.ids[index + 2]
+    let height = sim.controller.layout.heights[index]
+    sim.step(scroll: height + 10) {
+      store.enqueue(.growth(pinned, points: 300))
+      store.enqueue(.growth(grownBelow, points: 200))
+    }
+    #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(pinned) }, "\(sim.state())")
+    if mutant == nil {
+      #expect(!sim.visibleRows().contains { $0.rowID == pinned }, "e00100 still on screen: \(sim.state())")
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.pinnedRow == next, "\(sim.state())")
+      #expect(sim.offset(of: next).map { abs($0 + 10) < 1e-6 } == true, "\(sim.state())")
+    } else {
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(next.rawValue) off by") },
+        "\(sim.violations.map(\.description))")
+    }
+  }
+
+  /// The same frame, with the batch that grows the pinned row also removing R6's pick of the layout it met (seed 1, no
+  /// resolves, e00100 pinned at the ruler and the next row's removal waiting under R11; one frame scrolls 10 pt beyond
+  /// the pinned row's height, shows the waiting removal and grows the pinned row by 5 pt): the container puts the row
+  /// below the removed one where the removed row was, 10 pt above the ruler. The check judges that row there; the
+  /// `survivorStays` mutant, which leaves it where it was, fails on it.
+  @Test(arguments: [nil, CollectionTimelineMutant.survivorStays])
+  func pinnedRowThatGrowsAsTheScrollTakesItAwayWhileTheNextRowIsRemoved(mutant: CollectionTimelineMutant?) throws {
+    let sim = ContainerSimulation(seed: 1, mutant: mutant)
+    defer { sim.tearDown() }
+    let store = sim.store
+    store.resolvesEnabled = false
+    let pinned = TimelineRowID("e00100")
+    store.requestRestore(TimelineAnchor(rowID: pinned, offset: 0), holdsPosition: false)
+    sim.controller.applyPendingRestore()
+    sim.idle(8)
+    let index = try #require(sim.controller.indexByID[pinned])
+    let removed = sim.controller.ids[index + 1]
+    let survivor = sim.controller.ids[index + 2]
+    store.enqueue(.removeLate(removed), request: 1)
+    sim.idle(5)
+    #expect(store.waitingLateCount == 1, "the removal did not wait")
+    sim.begin("pinned row grows as it scrolls away, the next row removed", moving: true)
+    #expect(sim.pinnedRow == pinned, "\(sim.state())")
+    let height = sim.controller.layout.heights[index]
+    sim.step(scroll: height + 10, userAction: true) {
+      store.showWaitingChanges()
+      store.enqueue(.growth(pinned, points: 5))
+    }
+    #expect(
+      sim.frameBatches.contains { $0.heightChanges.keys.contains(pinned) && $0.removedIDs.contains(removed) },
+      "\(sim.state())")
+    if mutant == nil {
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.pinnedRow == survivor, "\(sim.state())")
+      #expect(sim.offset(of: survivor).map { abs($0 + 10) < 1e-6 } == true, "\(sim.state())")
+    } else {
+      #expect(
+        sim.violations.contains { $0.kind == .anchorMoved && $0.detail.hasPrefix("\(survivor.rawValue) off by") },
+        "\(sim.violations.map(\.description))")
+    }
+  }
 }

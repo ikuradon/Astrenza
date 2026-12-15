@@ -9,7 +9,8 @@ counters:
 - every fling phase carries `hold` with the counters (`held`, `released`, `releasedWhileDecelerating`,
   `pendingAtEnd`), the per-release lists (`releaseSamples`, `releaseReasons`), every held item (`items`:
   number, row, kind, points, count, request; a top insert (`insert`) has no row, a gap load (`gapLoad`) the gap
-  row, and both the rows they insert instead of points), every release (`releases`: reason, the list's scroll state when it
+  row, and both the rows they insert instead of points; an expand and a layout change (`layout`, a resolve that
+  changes its row's layout) are measured when they apply and announce no points), every release (`releases`: reason, the list's scroll state when it
   released, the items, their rows and requests, the presenting sample and UI update, and the applying batch),
   the items still held when the probe closed the phase (`pending`), the hold exercise (`exercise`), the
   insert exercise (`insertExercise`), the batches that inserted or removed rows while the list decelerated
@@ -24,21 +25,28 @@ counters:
   that sample);
 - every release is presented by a judged sample of the same UI update, followed by at least
   `SAMPLES_AFTER_RELEASE` samples; that sample's changed rows and applied requests contain the release's rows
-  and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged
-  in this step at the release's sample and update, with the batch's rows (height changes, inserted and removed
+  and requests, and so does the applying batch; the batch is exactly one entry of the workload log, logged in
+  this step at the release's sample and update, with the batch's rows (height changes, inserted and removed
   rows) and requests, for every released row the logged height change is the sum of the points announced for
-  it (an expand: none), it inserts at least the rows of its held top inserts and gap loads, and it removes each
-  released gap row;
+  it (an expand or a layout change: none), it inserts at least the rows of its held top inserts and gap loads,
+  and it removes each released gap row; a layout change's row that the batch removes needs no height change
+  (its post was deleted while the growth was held);
 - no batch of the step's workload log inserts or removes rows unless it is a release's batch: a top insert or
   gap load applied while the list decelerated (not held) fails; only batches logged from the judged attempt's
   first sample on are judged (an earlier, repeated attempt's batches are not), and such a batch without a
   logged update fails;
+- no batch of the judged attempt changes the height of a row it does not insert while the list decelerated
+  (logged so, or at a sample after the lift and before the first release) unless it is a release's batch; every
+  batch of the attempt logs its motion state, and a batch of the step without its height changes, or one that
+  changes a row's height without a logged update, fails;
 - a released row seen once in the samples before and at the release grew by at least its announced points
   (held growth of rows off the screen, above the anchor, is never in the dumped samples: those rows are
   checked through the batch and the workload log only);
 - after a `stopped` release the top anchor travels at most `STOPPED_TRAVEL` points in total, reconciled
-  across anchor handoffs by the position of the previous anchor row (or the new one) in both samples; a
-  handoff that cannot be reconciled is a problem;
+  across anchor handoffs the way the Swift judge classified each (`handoffs`, its verdict of the phase): at a
+  handoff at a batch that changed the previous anchor row, by the new one in both samples; at any other handoff
+  it allowed, by the previous anchor row in both samples, else the new one; a handoff it judged illegal or did
+  not classify, or one without a row seen in both, cannot be reconciled and is a problem;
 - the hold exercise (a tagged growth of a visible row) is exactly one `holdExercise` entry of the step's
   requested mutations (same request, row and points), one of the held items, and applied by a specific
   release whose sample presents its request; the exercise row is seen once in the sample before that
@@ -63,7 +71,9 @@ HOLD_FIELDS = COUNT_FIELDS + ("releaseSamples", "releaseReasons", "items", "rele
                               "insertExercise", "structureWhileDecelerating", "waits")
 WAITS = ("listStopped", "drained", "releaseSettled")
 RELEASE_REASONS = {"stopped", "touch"}
-ITEM_KINDS = {"resolve", "growth", "expand", "insert", "gapLoad"}
+ITEM_KINDS = {"resolve", "growth", "expand", "layout", "insert", "gapLoad"}
+# Held items whose height is not known up front: the batch that applies them measures their rows.
+MEASURED_KINDS = {"expand", "layout"}
 # Held items that insert or remove rows instead of resizing one (decision 0002 "Hold").
 STRUCTURE_KINDS = {"insert", "gapLoad"}
 # Points the top anchor may travel in total after a `stopped` release (the anchor threshold of the gate).
@@ -73,6 +83,8 @@ STOPPED_TRAVEL = 1.0
 SAMPLES_AFTER_RELEASE = 5
 # Points a released row's observed height may fall short of its announced growth (pixel rounding).
 HEIGHT_TOLERANCE = 0.5
+# Height difference of one row between two samples that counts as a change (`MutationWindows.heightTolerance`).
+ROW_HEIGHT_CHANGE = 0.01
 
 
 def raw_id(value):
@@ -97,6 +109,14 @@ def item_numbers(release):
 def layout_rows(release):
     """The release's rows that are rows of the list (a top insert's empty row is not one)."""
     return {row for row in release.get("rows") or [] if row}
+
+
+def withdrawn_rows(release, items, removed):
+    """Rows of the release's layout changes that its batch removes: a deletion removed the post while its growth was
+    held, and its row leaves in the release (a layout change whose row stays is measured like any other)."""
+    rows = {items[number].get("row") for number in item_numbers(release)
+            if (items.get(number) or {}).get("kind") == "layout"}
+    return rows & set(removed)
 
 
 def structure_rows(release, items):
@@ -165,29 +185,72 @@ def bad_release(release):
     return None
 
 
-def anchor_step(before, after):
+def grew_at_batch(before, after, row):
+    """The later sample presents a batch that changed `row`'s height, the evidence the probe's handoff at a batch
+    needs (`AnchorHandoff.batchSuccessor`): a batch logged as applied, a layout change, `row` among the changed rows
+    (which also hold inserts, removals and rows measured at an unchanged height) and still in the store, and seen
+    once in both samples at heights that differ."""
+    if after.get("batchApplied") is not True or after.get("heightChangeApplied") is not True:
+        return False
+    if row not in [raw_id(item) for item in after.get("changedRows") or []]:
+        return False
+    earlier, later = row_entry(before, row), row_entry(after, row)
+    orders = [item.get("order") for item in after.get("anchorOrders") or [] if raw_id(item.get("rowID")) == row]
+    in_store = is_count((orders or [later.get("order") if later else None])[0])
+    return (in_store and earlier is not None and later is not None and is_finite(earlier.get("height"))
+            and is_finite(later.get("height")) and abs(later["height"] - earlier["height"]) > ROW_HEIGHT_CHANGE)
+
+
+def handoff_kind(handoffs, index):
+    """How the Swift judge classified a change of the pinned anchor at sample `index` (`handoffs`: its verdict of
+    the phase, with `handoffs`, `batchHandoffs` and `illegalHandoffs`): "batch", "allowed", "illegal", or None when
+    it saw no handoff there (or there is no verdict)."""
+    if not isinstance(handoffs, dict):
+        return None
+    listed = lambda key: index in (handoffs.get(key) if isinstance(handoffs.get(key), list) else [])
+    if not listed("handoffs"):
+        return None
+    if listed("illegalHandoffs"):
+        return "illegal"
+    return "batch" if listed("batchHandoffs") else "allowed"
+
+
+def anchor_step(before, after, handoff=None):
     """Movement of the content between two consecutive samples, read from the top anchor: the same row in
-    both, else the previous anchor row's position in the later sample, else the new anchor row's position in
-    the earlier sample. None when no anchor row is seen in both (the handoff cannot be reconciled)."""
+    both; at a handoff (`handoff`, how the Swift judge classified it, `handoff_kind`) at a batch that changed the
+    previous anchor row's height, the new anchor row in both, when the samples show that batch (`grew_at_batch`):
+    the batch moved the previous row by its growth, and the new one is the row the list kept in place; at any other
+    handoff the judge allowed, the previous anchor row's position in the later sample, else the new anchor row's
+    position in the earlier sample. None when the step cannot be reconciled: a handoff the judge found illegal or
+    did not classify, or no anchor row seen in both."""
     top_before, top_after = before.get("topAnchor") or {}, after.get("topAnchor") or {}
     id_before, id_after = raw_id(top_before.get("rowID")), raw_id(top_after.get("rowID"))
-    if id_before is not None and id_before == id_after and is_finite(top_before.get("minY")) \
-            and is_finite(top_after.get("minY")):
-        return top_after["minY"] - top_before["minY"]
+    if id_before is not None and id_before == id_after:
+        if handoff is None and is_finite(top_before.get("minY")) and is_finite(top_after.get("minY")):
+            return top_after["minY"] - top_before["minY"]
+        return None
     old_later = row_entry(after, id_before) if id_before is not None else None
+    new_earlier = row_entry(before, id_after) if id_after is not None else None
+    from_new = new_earlier is not None and is_finite(top_after.get("minY"))
+    if handoff == "batch":
+        if from_new and id_before is not None and grew_at_batch(before, after, id_before):
+            return top_after["minY"] - new_earlier["minY"]
+        return None
+    if handoff != "allowed":
+        return None
     if old_later is not None and is_finite(top_before.get("minY")):
         return old_later["minY"] - top_before["minY"]
-    new_earlier = row_entry(before, id_after) if id_after is not None else None
-    if new_earlier is not None and is_finite(top_after.get("minY")):
+    if from_new:
         return top_after["minY"] - new_earlier["minY"]
     return None
 
 
-def anchor_travel_after(samples, index):
-    """Total movement of the top anchor after sample `index`, across handoffs; (travel, unreconciled sample)."""
+def anchor_travel_after(samples, index, handoffs=None):
+    """Total movement of the top anchor after sample `index`, across handoffs classified as in `handoffs` (the
+    Swift judge's verdict of the phase); (travel, unreconciled sample)."""
     travel = 0.0
     for position in range(index, len(samples) - 1):
-        step = anchor_step(samples[position], samples[position + 1])
+        step = anchor_step(samples[position], samples[position + 1], handoff_kind(handoffs, position + 1))
         if step is None:
             return travel, position + 1
         travel += abs(step)
@@ -217,9 +280,9 @@ def check_items(hold, step, problems):
             why = f"is a {kind} without a row count ({count}) or with points ({points})"
         elif kind not in STRUCTURE_KINDS and count is not None:
             why = f"is a {kind} with a row count ({count})"
-        elif kind == "expand" and points is not None:
-            why = "is an expand that announces points"
-        elif kind not in STRUCTURE_KINDS and kind != "expand" and (not is_finite(points) or points == 0):
+        elif kind in MEASURED_KINDS and points is not None:
+            why = f"is a measured {kind} that announces points"
+        elif kind not in STRUCTURE_KINDS and kind not in MEASURED_KINDS and (not is_finite(points) or points == 0):
             why = f"has no finite growth ({points})"
         elif request is not None and not is_count(request):
             why = f"has an invalid request {request}"
@@ -321,7 +384,7 @@ def check_presentation(release, position, items, samples, step, problems):
 
 
 def announced_growth(release, items):
-    """Points announced per released row: the sum over its items (None when one of them is an expand)."""
+    """Points announced per released row: the sum over its items (None when one of them is measured)."""
     announced = {}
     for number in item_numbers(release):
         if number not in items or items[number].get("kind") in STRUCTURE_KINDS:
@@ -373,7 +436,7 @@ def check_applied(release, position, items, applied, phase_step, step, problems)
                         f"{batch.get('requests')} differ from the workload log's {sorted(logged_rows)} and "
                         f"{requests}")
     held_inserts, held_gaps = structure_rows(release, items)
-    resized = layout_rows(release) - held_gaps
+    resized = layout_rows(release) - held_gaps - withdrawn_rows(release, items, removed)
     if not resized <= set(changes) or not held_gaps <= set(removed) or len(inserted) < held_inserts \
             or not set(release.get("requests") or []) <= set(requests):
         problems.append(f"{step} hold: release {position} batch in the workload log does not apply its items "
@@ -452,6 +515,53 @@ def check_structure(hold, releases, applied, samples, phase_step, step, problems
                             f"release (not held while the list decelerated)")
 
 
+def check_growth_while_decelerating(releases, applied, phase, step, problems):
+    """No batch of the judged attempt changed a row's height while the list decelerated, unless a release applies it:
+    every held height change waits for the momentum's end. A batch counts as applied in the momentum when it is
+    logged as applied while the list coasted (`decelerating`, which every batch of the attempt logs) or at a sample
+    after the lift and before the attempt's first release. A row the same batch inserts is measured for the first
+    time there, which is no change of a shown row. Only batches logged from the judged attempt's first sample's update
+    on are judged (`check_structure`); a batch of the step without its height changes, or one that changes a row's
+    height without a logged update to place it in an attempt, fails."""
+    if applied is None:
+        return
+    samples = phase.get("samples") or []
+    released = {(release.get("batch") or {}).get("sequence") for release in releases}
+    first = samples[0].get("frame") if samples and isinstance(samples[0], dict) else None
+    lift = phase.get("liftIndex")
+    end = min((release.get("sample") for release in releases
+               if is_count(release.get("sample")) and is_count(lift) and release["sample"] > lift), default=None)
+    for entry in applied:
+        if entry.get("step") != phase.get("stepIndex"):
+            continue
+        frame = entry.get("frame")
+        placed = is_count(frame)
+        if placed and (not is_count(first) or frame < first):
+            continue
+        if placed and not isinstance(entry.get("decelerating"), bool):
+            problems.append(f"{step} hold: batch {entry.get('batch')} has no logged motion state (decelerating)")
+            continue
+        if entry.get("batch") in released:
+            continue
+        changes = entry.get("heightChanges")
+        if not isinstance(changes, dict):
+            problems.append(f"{step} hold: batch {entry.get('batch')} has no logged height changes ({changes!r})")
+            continue
+        inserted = set(entry.get("inserted") or [])
+        rows = sorted(row for row in changes if row not in inserted)
+        if not rows:
+            continue
+        if not placed:
+            problems.append(f"{step} hold: batch {entry.get('batch')} has no logged update ({frame!r}) to place its "
+                            f"height change of {rows[:3]} in an attempt")
+            continue
+        sample = entry.get("sample")
+        coasting = is_count(lift) and is_count(sample) and sample > lift and (end is None or sample < end)
+        if entry["decelerating"] or coasting:
+            problems.append(f"{step} hold: batch {entry.get('batch')} at sample {sample} changed the height of "
+                            f"{rows[:3]} while the list decelerated, outside a release (not held)")
+
+
 def check_insert_exercise(hold, items, releases, samples, requested, phase_step, step, problems):
     """The insert exercise: a requested top insert, held, and applied by one specific release that presents it."""
     exercise = hold["insertExercise"]
@@ -514,10 +624,11 @@ def check_held_insert(items, releases, step, problems):
         problems.append(f"{step} hold: no top insert was held during the deceleration and released in the phase")
 
 
-def check_hold(phase, step, problems, applied=None, requested=None, exercises=True):
+def check_hold(phase, step, problems, applied=None, requested=None, exercises=True, handoffs=None):
     """Appends the reasons the fling phase's momentum hold evidence is not green to `problems`. `applied` and
     `requested`: the seed's `appliedMutations` and `requestedMutations`; each is required, and a missing one
-    (or one that is not a list of entries) is a problem. `exercises`: the synthetic scenario's tagged hold and insert
+    (or one that is not a list of entries) is a problem. `handoffs`: the Swift judge's verdict of the phase, whose
+    handoff classification reconciles the anchor's travel after a release (without it no handoff is). `exercises`: the synthetic scenario's tagged hold and insert
     exercises are required; the home replay (`exercises=False`) has none and requires a held top insert of its
     trace instead (`check_held_insert`); every other check is the same."""
     if phase.get("kind") != "fling":
@@ -566,7 +677,7 @@ def check_hold(phase, step, problems, applied=None, requested=None, exercises=Tr
         if applied is not None:
             check_applied(release, position, items, applied, phase.get("stepIndex"), step, problems)
         if release.get("reason") == "stopped":
-            travel, unreconciled = anchor_travel_after(samples, release["sample"])
+            travel, unreconciled = anchor_travel_after(samples, release["sample"], handoffs)
             if unreconciled is not None:
                 problems.append(f"{step} hold: the anchor handoff at sample {unreconciled} after the release at "
                                 f"sample {release['sample']} cannot be reconciled (no anchor row in both samples)")
@@ -575,6 +686,7 @@ def check_hold(phase, step, problems, applied=None, requested=None, exercises=Tr
                                 f"{release['sample']} (released while the list still moved)")
     check_structure(hold, releases, applied, samples, phase.get("stepIndex"), step, problems,
                     until_release=not exercises)
+    check_growth_while_decelerating(releases, applied, phase, step, problems)
     if not exercises:
         check_held_insert(items, releases, step, problems)
         return

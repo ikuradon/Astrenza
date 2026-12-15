@@ -149,11 +149,12 @@ struct ProfileLayoutTests {
     #expect(Set(heights).count == 1, "width \(width), \(size): \(zip(states, heights).map { "\($0) \($1)" })")
   }
 
-  /// The home rows' resolver and load-button cases at the accessibility sizes.
+  /// The home rows' resolver, link card and load-button cases at the accessibility sizes.
   @Test(arguments: accessibilitySizes, widths)
   func theRowsKeepTheirHeightsAtTheAccessibilitySizes(size: DynamicTypeSize, width: CGFloat) throws {
     let rows = HomeResolverLayoutTests()
-    try rows.everyResolverKeepsTheRowsHeight(size: size, width: width)
+    try rows.everyResolverKeepsTheRowsHeightOrDeclaresTheChange(size: size, width: width)
+    try rows.aLearnedPictureSizeIsADeclaredChangeUnlessThePageStatedIt(size: size, width: width)
     try rows.theLoadButtonsOfMobileDataModeKeepTheRowsHeight(size: size, width: width)
   }
 }

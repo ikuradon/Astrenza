@@ -18,7 +18,8 @@
 #
 # Environment: DESTINATION (required), GATE_MODE (synthetic, real or both; default both), IMPL (default
 # collection), SEEDS (default 1-20), GATE_DIR (default DerivedData/LocalGate), MAKE (default make), DERIVED_DATA
-# (passed to make when set).
+# (passed to make when set), GATE_GROWTH_DURING_MOMENTUM (set: a measurement, not a gate: content growth applies
+# during a momentum instead of waiting, `TimelineGrowthDuringMomentum`; the summary says so).
 set -uo pipefail
 
 destination=${DESTINATION:?set DESTINATION, e.g. platform=iOS Simulator,id=<UDID>}
@@ -33,6 +34,7 @@ esac
 implementation=${IMPL:-collection}
 seeds=${SEEDS:-1-20}
 out=${GATE_DIR:-DerivedData/LocalGate}
+growth_during_momentum=${GATE_GROWTH_DURING_MOMENTUM:-}
 make_command=${MAKE:-make}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 1
@@ -66,7 +68,7 @@ app_test() {
   shift 2
   run "$name" "$make_command" test-app DESTINATION="$destination" ${DERIVED_DATA:+DERIVED_DATA="$DERIVED_DATA"} \
     TEST_ONLY="$filter" TIMELINE_IMPL="$implementation" PROBE_REPORT_DIR="$out/$name" \
-    RESULT_BUNDLE="$out/$name.xcresult" "$@"
+    RESULT_BUNDLE="$out/$name.xcresult" ${growth_during_momentum:+TIMELINE_GROWTH_DURING_MOMENTUM=1} "$@"
 }
 
 summary_modes=()
@@ -102,6 +104,10 @@ xcrun simctl list devices -j >"$out/devices.json" 2>/dev/null || true
 python3 scripts/gate-summary.py --implementation "$implementation" --seeds "$seeds" "${summary_modes[@]}" \
   --reports "$out/soak" --logs "$out/logs" --steps "$out/steps.tsv" --commit "$commit" \
   --destination "$destination" --devices "$out/devices.json" >"$out/summary.md" || failed=1
+if [[ -n $growth_during_momentum ]]; then
+  { printf '**Measurement, not a gate: content growth applied during momentum (TimelineGrowthDuringMomentum).**\n\n'
+    cat "$out/summary.md"; } >"$out/summary.tmp" && mv "$out/summary.tmp" "$out/summary.md"
+fi
 echo
 cat "$out/summary.md"
 exit "$failed"

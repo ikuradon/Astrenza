@@ -23,11 +23,16 @@ RESTORE = report_module.HOME_RESTORE_STEP
 
 def home_phase(index, kind, requested, applied):
     """A measured phase of the home replay, built like the candidate's, with its step's requirements; the fling's hold
-    has no tagged exercises."""
+    has no tagged exercises, and the growth it holds is a link card's layout change (no points announced)."""
     phase = base.measured_phase(index, kind, iter(range(100 * (index + 1), 100 * (index + 2))), requested, applied)
     if kind == "fling":
         del phase["hold"]["exercise"]
         del phase["hold"]["insertExercise"]
+        phase["hold"]["items"][0].update(kind="layout", points=None)
+        release = phase["hold"]["releases"][0]
+        for entry in applied:
+            if entry["step"] == index and entry["sample"] == release["sample"]:
+                entry["heightChanges"]["e00004"] = None
     phase["requirements"] = [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]
     return phase
 
@@ -107,7 +112,9 @@ def home_seed(seed):
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
-            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "problems": [],
+            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 1,
+            "growthsHeld": 1,
+            "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
             "restorePending": False, "coldLaunch": False, "seconds": 20, "requestedMutations": requested,
@@ -247,7 +254,8 @@ class StrictHomeTests(unittest.TestCase):
         release = seed["phases"][FLING]["hold"]["releases"][0]
         seed["appliedMutations"].append({
             "batch": 3, "frame": release["frame"] + 2, "step": FLING, "sample": release["sample"] + 2,
-            "inserted": [], "removed": ["e00010"], "heightChanges": {}, "scroll": 0, "requests": []})
+            "inserted": [], "removed": ["e00010"], "heightChanges": {}, "scroll": 0, "requests": [],
+            "decelerating": False})
         seed["home"]["removed"] += 1
         self.assertEqual(problems(reports), [])
         # The synthetic gate keeps judging every batch of the step.
@@ -296,6 +304,64 @@ class StrictHomeTests(unittest.TestCase):
             home["appended"] += home["topInserted"]
             home["topInserted"] = 0
         self.fails_with(none, "seed 1 applied no topInserted")
+
+    def test_no_growth_fails(self):
+        def none(reports):
+            self.seed(reports)["home"]["growths"] = 0
+        self.fails_with(none, "seed 1 applied no growths")
+
+    def test_growths_the_log_does_not_declare_fail(self):
+        def more(reports):
+            self.seed(reports)["home"]["growths"] = 3
+        self.fails_with(more, "counts 3 growths, its workload log declares 2")
+
+    def test_no_held_growth_fails(self):
+        def none(reports):
+            seed = self.seed(reports)
+            seed["home"]["growthsHeld"] = 0
+            seed["phases"][FLING]["hold"]["items"][0]["kind"] = "growth"
+        self.fails_with(none, "seed 1 applied no growthsHeld")
+
+    def test_held_growths_the_hold_evidence_does_not_show_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(growthsHeld=2),
+                        "counts 2 held growths, its hold evidence shows 1")
+
+    def grown_while_coasting(self, reports, decelerating):
+        """An extra growth during the fling's coast (lift at sample 23, stopped release at 168): at sample 61 a batch
+        measures the last row on screen 20 pt taller, compensated (nothing above it moves), outside the release."""
+        seed = self.seed(reports)
+        phase = seed["phases"][FLING]
+        samples = phase["samples"]
+        self.assertEqual((phase["liftIndex"], phase["hold"]["releases"][0]["sample"]), (23, 168))
+        grown = max(samples[61]["rows"], key=lambda item: item["minY"])
+        for entry in samples[61:]:
+            for item in entry["rows"]:
+                if item["order"] > grown["order"]:
+                    item["minY"] += 20
+                elif item["rowID"] == grown["rowID"]:
+                    item["height"] += 20
+        samples[61].update(heightChangeApplied=True, batchApplied=True, changedRows=[grown["rowID"]],
+                           changedOrders=[grown["order"]])
+        seed["appliedMutations"].append({"batch": 50, "frame": samples[61]["frame"], "step": FLING, "sample": 61,
+                                         "inserted": [], "removed": [],
+                                         "heightChanges": {grown["rowID"]["rawValue"]: None}, "scroll": 0,
+                                         "requests": [], "decelerating": decelerating})
+
+    def test_a_growth_without_its_update_or_its_height_map_fails(self):
+        # The same growth with its update left out or null, or its height changes left out: never skipped.
+        for change, text in ((lambda entry: entry.pop("frame"), "has no logged update"),
+                             (lambda entry: entry.update(frame=None), "has no logged update"),
+                             (lambda entry: entry.pop("heightChanges"), "has no logged height changes")):
+            def broken(reports):
+                self.grown_while_coasting(reports, True)
+                change(self.seed(reports)["appliedMutations"][-1])
+            self.fails_with(broken, f"step {FLING} [fling] hold: batch 50 {text}")
+
+    def test_a_growth_applied_while_the_fling_coasted_fails(self):
+        # Logged as applied while the list coasted, or only placed between the lift and the release: either fails.
+        for decelerating in (True, False):
+            self.fails_with(lambda reports: self.grown_while_coasting(reports, decelerating),
+                            f"step {FLING} [fling] hold: batch 50 at sample 61 changed the height of")
 
     def test_counts_disagreeing_with_the_log_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 10")

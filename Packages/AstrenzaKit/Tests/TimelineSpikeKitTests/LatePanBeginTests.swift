@@ -104,6 +104,15 @@ struct LatePanBeginTests {
     #expect(!ProbeSample(timestamp: 1, topAnchor: nil).batchApplied)
   }
 
+  /// A batch flag a report did not log (missing or null) in the window still disqualifies a late pan begin.
+  @Test(arguments: [false, true])
+  func unloggedBatchBeforeThePanStillFails(null: Bool) throws {
+    let pan = Self.panIndex
+    let unlogged = try ProbeSample.unlogged(Self.record().samples[pan - 2], null: null)
+    #expect(unlogged.batchApplied && !unlogged.batchLogged)
+    Self.expectFailure(Self.drag { samples in samples[pan - 2] = unlogged }, "unlogged batch")
+  }
+
   @Test func rowMovedOrResizedBeforeThePanFails() {
     let pan = Self.panIndex
     let lastRow = { (sample: ProbeSample) in sample.rows.count - 1 }

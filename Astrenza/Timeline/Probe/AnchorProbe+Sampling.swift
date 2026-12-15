@@ -13,11 +13,19 @@ extension AnchorProbe {
     // The secondary anchor is picked with the top anchor, and on the first sample when the top anchor
     // was pinned up front (gap load).
     let picksSecondary = phase.topID == nil || phase.samples.isEmpty
-    if phase.topID == nil {
-      pick(&phase, in: window)
-    } else if phase.handoffPending && !outOfCycle && kind.allowsRepick {
-      handOver(&phase, in: window)
+    if phase.samples.isEmpty {
+      // Carry-in: a batch tagged on a commit before the phase may still present in its first commits.
+      phase.commitsSinceChangeBeforeStart = commitsSinceLayoutChange
+      phase.lastBatchFrameBeforeStart = lastBatchFrame
     }
+    // A backstop commit carries the changes of its update like any other sample.
+    let changes = consumePending()
+    let rows = ProbeGeometry.rowObservations(in: window, viewport: viewport, order: rowOrder)
+    // What this commit presents, as the batch handoff reads it (`AnchorHandoff.batchSuccessor`).
+    let presented = ProbeSample(
+      timestamp: updateTimestamp, topAnchor: nil, heightChangeApplied: changes.layoutChanged, rows: rows,
+      changedRows: changes.rows, batchApplied: changes.batchApplied)
+    pinTopAnchor(&phase, in: window, outOfCycle: outOfCycle, presented: presented)
     if picksSecondary && phase.spec.checksSecondaryAnchor && phase.secondaryID == nil {
       pickSecondary(&phase, in: window)
     }
@@ -30,15 +38,7 @@ extension AnchorProbe {
     let secondary = phase.secondaryID.map {
       ProbeGeometry.observe($0, in: window, viewport: viewport, reference: phase.lastSecondaryY)
     }
-    let rows = ProbeGeometry.rowObservations(in: window, viewport: viewport, order: rowOrder)
 
-    if phase.samples.isEmpty {
-      // Carry-in: a batch tagged on a commit before the phase may still present in its first commits.
-      phase.commitsSinceChangeBeforeStart = commitsSinceLayoutChange
-      phase.lastBatchFrameBeforeStart = lastBatchFrame
-    }
-    // A backstop commit carries the changes of its update like any other sample.
-    let changes = consumePending()
     let changedOrders = changes.rows.compactMap(rowOrder)
     let anchorOrders = phase.pinnedIDs.compactMap { id in rowOrder(id).map { RowOrder(rowID: id, order: $0) } }
     if faultArmed {
@@ -99,6 +99,32 @@ extension AnchorProbe {
     phase.topID = picked.frame.rowID
     phase.pinnedIDs.append(picked.frame.rowID)
     phase.lastTopY = picked.frame.minY
+    phase.diagnostics.repicks += 1
+  }
+
+  /// Pins the top anchor on the first sample, hands it over after it left the viewport, or follows a batch
+  /// that changed its height (scroll phases only).
+  private func pinTopAnchor(_ phase: inout ActivePhase, in window: UIWindow, outOfCycle: Bool, presented: ProbeSample) {
+    if phase.topID == nil {
+      pick(&phase, in: window)
+    } else if phase.handoffPending && !outOfCycle && phase.spec.kind.allowsRepick {
+      handOver(&phase, in: window)
+    } else if phase.spec.kind.allowsRepick {
+      followBatch(&phase, presented: presented)
+    }
+  }
+
+  /// The batch this commit presents changed the pinned top anchor's height while R6 named another row: the
+  /// container kept that row in place, so it is pinned from this sample on (`AnchorHandoff.batchSuccessor`).
+  /// The previous sample shows the layout the container picked it from.
+  private func followBatch(_ phase: inout ActivePhase, presented: ProbeSample) {
+    guard let pinned = phase.topID, let previous = phase.samples.last,
+      let next = AnchorHandoff.batchSuccessor(
+        of: pinned, previous: previous, sample: presented, viewport: phase.spec.viewport.probeViewport)
+    else { return }
+    phase.topID = next
+    phase.pinnedIDs.append(next)
+    phase.lastTopY = previous.uniqueRow(next)?.minY ?? phase.lastTopY
     phase.diagnostics.repicks += 1
   }
 

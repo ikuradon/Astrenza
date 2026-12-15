@@ -90,7 +90,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -121,12 +121,21 @@ enum CollectionTimelineMutant: String, Sendable {
   /// A gap load keeps the gap row in place when it is the anchor (the usual rule) instead of the row above it: the post
   /// partly shown above the gap moves up by what the load inserts.
   case gapRowHeld
+  /// Never compensates a store batch that declares a row's height change to be measured (a resolve that changed the
+  /// row's layout, a profile's bio): the post being read moves by every such growth above it. Other batches are
+  /// compensated.
+  case growthUncompensated
+  /// The layout reports a height change against `collectionView.contentSize` again (the defect before): right after a
+  /// structural batch that still reads the old height, so the change is counted twice and UIKit clamps the offset.
+  case staleContentSize
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
-    case .late, .partial, .uncompensated: self
-    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld: nil
+    case .late, .partial, .uncompensated, .growthUncompensated: self
+    case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
+      .staleContentSize:
+      nil
     }
   }
 
@@ -137,6 +146,19 @@ enum CollectionTimelineMutant: String, Sendable {
       defaults.string(forKey: "TimelineCollectionMutant").flatMap(CollectionTimelineMutant.init(rawValue:))
     #else
       nil
+    #endif
+  }
+}
+
+/// A measurement, debug builds only (`-TimelineGrowthDuringMomentum YES`): content growth (a resolve that changes a
+/// row's height) applies during a momentum, compensated, instead of waiting for its end. Top inserts, gap loads and a
+/// Dynamic Type rebuild still wait. The live probe compares runs with and without it; the app always holds.
+enum CollectionTimelineGrowthMeasurement {
+  static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> Bool {
+    #if DEBUG
+      defaults.bool(forKey: "TimelineGrowthDuringMomentum")
+    #else
+      false
     #endif
   }
 }

@@ -143,29 +143,38 @@ The owner's requirement, verbatim:
 
 Every change that moves rows goes through the container's batches. The rules (details in 0001 and 0002):
 
-- **Reserve the size up front.** A row's size is fixed from its first frame (`TimelineLayoutPolicy`): a resolve
-  changes content, never height, and a loaded image never resizes its box. Text cannot rewrap either: inline mentions
-  are fixed-size images, because equal-width text still broke lines differently. Only a Dynamic Type or width change
-  and a user-started expand may change a shown row's height, each as a declared, compensated change.
-- **Resolvers fill reserved boxes.** A profile, a NIP-05 verdict, a picture, a custom emoji, a link preview or a
+- **Rows size to their content** (owner decision 2026-12-14, 0002 "Content-sized rows"). What is known when a row is
+  first measured is in that measure. A resolve that changes a shown row's height changes its layout
+  (`HomeRowLayout`) and is declared in the batch that applies it (`heightChanges[row] = nil`), measured and compensated
+  in that update, and held during a momentum like every height change. Every other resolve draws inside the sizes the
+  row has: text never rewraps (inline mentions and custom emoji are fixed-size images, because equal-width text still
+  broke lines differently), and a picture loading never resizes a box except as a declared layout change. Today only
+  the link card sizes to what resolves (its page's preview, then its picture's size); the media boxes, the quote card
+  and the repost card keep fixed sizes until they too are sized to content. A Dynamic Type or width change and a
+  user-started expand are declared, compensated changes as before.
+- **Resolvers keep the height or declare the change.** A profile, a NIP-05 verdict, a picture, a custom emoji or a
   quoted or reposted note (every state of `HomeNoteCard`: the note, deleted, a content warning, an unsupported kind,
   not found, failed, and mobile data mode's load button in the slot the card reserves) changes what a row draws, never
-  its size, and no resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests`
-  and a path in the home workload's scripted resolvers.
+  its size; a link page and its picture's size change the link card's layout, declared. No resolver job starts while
+  the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
+  layout changes and the timeline declares it) and a path in the home workload's scripted resolvers; one that changes
+  height also gets a path in the home replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
   offset compensation in the same layout update, because a correction one frame later is a visible jump.
 - **The anchor is R6; use `AnchorPicker.topAnchor`, never a local rule.** The row at the top edge stays the anchor
   while more than half of it is visible (of its own height or of the screen's), else the next visible row. "First
   row that starts on screen" moves a tall post when a sliver of the next row shows; "first visible row" moves the
   post being read when a row scrolled almost past grows. After a restore the restored row, not the R6 pick, is kept
-  until the first touch or scroll (`compensationReference()`).
+  until the first touch or scroll (`compensationReference()`). The probe follows the same rule: at a batch that
+  changes the height of the row it pinned, it judges the row R6 named before the batch (`AnchorHandoff`, 0001).
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
   position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
   that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
   applies at once above the anchor, compensated, even at the very top.
-- **Hold during momentum.** While the list decelerates, height changes, top inserts, gap loads and R11 changes wait,
-  then apply, compensated, in one batch when it stops or a touch begins (an R11 change still on screen keeps
-  waiting). Not held: an older page appended below the last row, and a row's first measurement just before it
+- **Hold during momentum.** While the list decelerates, height changes (a resolve's declared growth included, with
+  everything its post gets meanwhile), top inserts, gap loads and R11 changes wait, then apply, compensated, in one
+  batch when it stops or a touch begins (an R11 change still on screen keeps waiting). During a drag a declared growth
+  applies at once, compensated (`HomeTimelineSource.growthWaits` is the one place that says when growth waits). Not held: an older page appended below the last row, and a row's first measurement just before it
   scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
   momentum: deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top; with none below,
@@ -176,13 +185,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
   post below it (else above) at its current layout offset.
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
-  layout pass and clamps the offset into it, so a commit reports the layout's height minus
-  `collectionView.contentSize`.
+  layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
+  what it last read from `collectionViewContentSize` plus the adjustments reported since. Never
+  `collectionView.contentSize`: right after `performBatchUpdates` UIKit already holds the new height while that
+  property still reads the old one, so the difference counts the batch twice and clamps the offset.
 - **Invalidate every index the layout handed out,** not only those near the visible bounds: UIKit keeps cached
   attributes of far items and draws them at stale positions after a scroll back.
 - **No undeclared height change.** A batch that updates a row without declaring a height change marks it stale for a
-  compensated re-measure; the height cache stays pixel-exact, since float noise becomes a one-pixel change outside
-  any batch.
+  compensated re-measure, and the workloads fail on any such change; the height cache stays pixel-exact, since float
+  noise becomes a one-pixel change outside any batch.
 - **Key caches of drawn content by what they draw,** not by an identity that can draw differently.
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`

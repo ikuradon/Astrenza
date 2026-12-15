@@ -77,13 +77,13 @@ struct ImageCacheTests {
     #expect(cache.image(Self.avatar, .media) == nil)
   }
 
-  /// An avatar and a link preview picture fill a square box, so their shorter side covers it; a custom emoji shows
-  /// whole, a media box takes the image's aspect and a grid cell's picture fits too, so they fit their longer side.
+  /// An avatar fills a circle, so its shorter side covers the box; a custom emoji shows whole, a media box and a link
+  /// preview's picture take the image's aspect and a grid cell's picture fits too, so they fit their longer side.
   @Test func eachUseIsDecodedForHowItsBoxDrawsIt() async throws {
     let downloads = FakeDownloads([Self.avatar: try png(width: 400, height: 200)])
     let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.fetch($0, $1) }
     let expected: [ImageUse: (width: Int, height: Int)] = [
-      .avatar: (40, 20), .preview: (60, 30), .emoji: (10, 5), .media: (100, 50), .mediaCell: (80, 40),
+      .avatar: (40, 20), .preview: (30, 15), .emoji: (10, 5), .media: (100, 50), .mediaCell: (80, 40),
     ]
     for use in [ImageUse.avatar, .preview, .emoji, .media, .mediaCell] {
       #expect(await cache.load(Self.avatar, use))
@@ -327,7 +327,11 @@ struct ResolversShellTests {
     #expect(await resolvers.scheduler.running.isEmpty)
     await resolvers.send(.tapped(.preview(page)))
     let preview = LinkPreview(title: "T", image: picture)
-    #expect(await Self.collect(stream, count: 2) == [.preview(page, preview), .image(picture, .preview)])
+    let size = try #require(PictureSize(width: 40, height: 40))
+    #expect(
+      await Self.collect(stream, count: 3) == [
+        .preview(page, preview), .pictureSize(picture, size), .image(picture, .preview),
+      ])
     // A preview read without a tap leaves its picture to the window.
     #expect(Resolvers.picturesOfTappedPreviews([.preview(page, preview)], allowed: []).isEmpty)
   }

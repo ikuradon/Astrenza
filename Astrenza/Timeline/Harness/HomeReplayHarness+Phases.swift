@@ -61,7 +61,9 @@
         return await runInteractionStep(step, seed: seed, source: source, request: request)
       case .fling(let distance):
         let request = interactionRequest(kind: .fling, distance: distance, duration: 0.15)
-        return await runInteractionStep(step, seed: seed, source: source, request: request)
+        let phase = await runInteractionStep(step, seed: seed, source: source, request: request)
+        previews.stopParking(at: virtualTime)
+        return phase
       case .loadGap(let load, let outcome):
         return await runGapLoad(step, seed: seed, load: load, outcome: outcome)
       case .relaunch:
@@ -329,6 +331,8 @@
       var phase = await finishPhase(step, seed: seed, startTime: startTime, workload: phaseWorkload)
       probe.onPhaseClosed = nil
       phase.hold = recorder.evidence
+      workload.growthsHeld +=
+        recorder.evidence?.items.filter { $0.kind == GrowthHoldItemKind.layout.rawValue }.count ?? 0
       return phase
     }
 

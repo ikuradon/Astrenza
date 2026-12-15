@@ -154,7 +154,11 @@ struct HomeResolvedTests {
         .image(blob, .emoji), .image(media, .media), .image("https://example.com/og.png", .preview),
       ])
     let ready: (String, ImageUse) -> Bool = { url, _ in url != media }
-    _ = home.apply([.nip05(alice.publicKey, alicesAddress, .notVerified)])
+    // A ready link picture whose size the card knows is not asked for again.
+    let size = try #require(PictureSize(width: 1200, height: 630))
+    _ = home.apply([
+      .nip05(alice.publicKey, alicesAddress, .notVerified), .pictureSize("https://example.com/og.png", size),
+    ])
     shown = try #require(home.post(post.id))
     #expect(shown.resolveJobs(ready: ready, loadable: all) == [.image(media, .media)])
     #expect(shown.resolveJobs(ready: none, loadable: { $0 != media }).contains(.image(media, .media)) == false)

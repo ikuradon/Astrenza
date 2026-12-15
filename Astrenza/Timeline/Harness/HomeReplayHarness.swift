@@ -49,6 +49,8 @@
     @ObservationIgnored var virtualTime: Int64 = 0
     /// What the seed's trace brought on screen.
     @ObservationIgnored var workload = HomeReplaySeedWorkload()
+    /// The seed's link pages, answered in virtual time.
+    @ObservationIgnored var previews = HomeReplayPreviews()
     /// A replay is reading its batches (the feed is asynchronous; one at a time).
     @ObservationIgnored var feeding = false
     /// The virtual time of the trace's next batch, or `nil` when every batch was replayed.
@@ -109,6 +111,7 @@
       publish()
       batchSequence = 0
       workload = HomeReplaySeedWorkload()
+      previews = HomeReplayPreviews()
       fillPosts = []
       defer {
         feedRate = { 0 }
@@ -166,6 +169,7 @@
     func show(_ source: HomeTimelineSource) {
       self.source?.stop()
       _ = source.addApplyObserver { [weak self] batch in self?.batchApplied(batch) }
+      source.resolverFeed = previews
       deliverGapLoads(to: source)
       probe.rowOrder = { [weak source] id in source?.index(of: id) }
       self.source = source
@@ -241,6 +245,11 @@
       if let gaps = feed.gapFrames.last(where: { $0.at > virtualTime && $0.at <= target })?.gaps {
         source.showGaps(gaps)
       }
+      var pages = previews.due(by: target)
+      // A fling's feed runs only in its coast: the parked page arrives there, and the momentum holds its growth.
+      if holdRecorder != nil { pages += previews.coast() }
+      if !pages.isEmpty { source.receive(resolved: pages) }
+      workload.previewsAnswered = previews.answered
       virtualTime = max(virtualTime, target)
       workload.replayedBatches = await feed.replayed
       workload.virtualMilliseconds = virtualTime
@@ -273,16 +282,18 @@
       count(batch)
       guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
       batchSequence += 1
+      let decelerating = source?.growthHold?.isDecelerating == true
       let entry = SpikeAppliedMutation(
         batch: batchSequence, frame: probe.updateIndex + 1, step: report.currentStep,
         sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
         removed: batch.removedIDs.map(\.rawValue),
         heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
-        scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue)
+        scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
+        decelerating: decelerating)
       currentWorkload?.applied.append(entry)
       updateSeed { $0.appliedMutations.append(entry) }
       if let recorder = holdRecorder, !recorder.isClosed {
-        recorder.note(batch, sequence: batchSequence, decelerating: source?.growthHold?.isDecelerating == true)
+        recorder.note(batch, sequence: batchSequence, decelerating: decelerating)
       }
     }
   }
@@ -346,6 +357,9 @@
         SpikeRequirement(name: "late inserts applied", met: workload.lateInserted > 0),
         SpikeRequirement(name: "removals applied", met: workload.removed > 0),
         SpikeRequirement(name: "resolves applied", met: workload.resolved > 0),
+        SpikeRequirement(name: "link cards grew their rows, declared", met: workload.growths > 0),
+        SpikeRequirement(
+          name: "a link card's growth held during a fling and released at its end", met: workload.growthsHeld > 0),
         SpikeRequirement(
           name: "top inserts held during a fling and released at its end", met: workload.heldReleased > 0),
         SpikeRequirement(

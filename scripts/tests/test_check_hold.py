@@ -12,6 +12,8 @@ hold_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hold_module)
 
 RELEASE = 7
+# The hold check's problem for a handoff after a stopped release whose step it does not read.
+UNRECONCILED = "cannot be reconciled"
 EXERCISE_REQUEST = 11
 INSERT_REQUEST = 13
 # Rows the insert exercise inserts at the top (off screen above the anchor).
@@ -72,7 +74,7 @@ def applied_log(phase=None):
     at = release.get("sample", RELEASE)
     return [{"batch": 3, "frame": at, "step": 7, "sample": at, "inserted": list(INSERTED), "removed": [],
              "heightChanges": {"e00001": 40, "e00005": 25}, "scroll": 0,
-             "requests": [EXERCISE_REQUEST, INSERT_REQUEST]}]
+             "requests": [EXERCISE_REQUEST, INSERT_REQUEST], "decelerating": False}]
 
 
 def requested_log():
@@ -87,13 +89,22 @@ def requested_log():
 DEFAULT = object()
 
 
-def problems(phase, applied=DEFAULT, requested=DEFAULT):
+def verdict(allowed=(), batch=(), illegal=()):
+    """The Swift judge's verdict of the phase as far as the hold check reads it: the samples at which it saw the
+    anchor handed over, allowed by the rule, at a batch that changed the old anchor's height, or illegal."""
+    return {"handoffs": sorted([*allowed, *batch, *illegal]), "batchHandoffs": list(batch),
+            "illegalHandoffs": list(illegal)}
+
+
+def problems(phase, applied=DEFAULT, requested=DEFAULT, handoffs=None):
     """check_hold's problems with the seed's workload log and requested mutations (by default the ones that
-    match the phase's release; pass None to leave one out)."""
+    match the phase's release; pass None to leave one out) and the judge's verdict (by default one without
+    handoffs)."""
     found = []
     hold_module.check_hold(phase, "seed 1 step 7 [fling]", found,
                            applied_log(phase) if applied is DEFAULT else applied,
-                           requested_log() if requested is DEFAULT else requested)
+                           requested_log() if requested is DEFAULT else requested,
+                           handoffs=handoffs if handoffs is not None else verdict())
     return found
 
 
@@ -111,10 +122,10 @@ def move_release(phase, index, reason):
 
 
 class CheckHoldTests(unittest.TestCase):
-    def fails(self, change, label, expect=None):
+    def fails(self, change, label, expect=None, handoffs=None):
         phase = green_fling()
         change(phase)
-        found = problems(phase)
+        found = problems(phase, handoffs=handoffs)
         self.assertTrue(found, f"{label}: accepted")
         if expect:
             self.assertTrue(any(expect in problem for problem in found), f"{label}: {found}")
@@ -131,8 +142,47 @@ class CheckHoldTests(unittest.TestCase):
     def test_reconciled_handoff_after_a_stopped_release_passes(self):
         # The anchor hands over to e00001 at rest: the previous anchor row is seen in both samples, unmoved.
         phase = green_fling()
-        phase["samples"][10]["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": 395, "height": 140}
-        self.assertEqual(problems(phase), [])
+        for entry in phase["samples"][10:]:
+            entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": 395, "height": 140}
+        self.assertEqual(problems(phase, handoffs=verdict(allowed=[10])), [])
+
+    def test_a_handoff_the_judge_did_not_allow_cannot_be_reconciled(self):
+        # The same handoff, judged illegal or not seen by the Swift judge: its step is never read.
+        phase = green_fling()
+        for entry in phase["samples"][10:]:
+            entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": 395, "height": 140}
+        for handoffs in (verdict(illegal=[10]), verdict(), verdict(allowed=[11])):
+            found = problems(phase, handoffs=handoffs)
+            self.assertTrue(any("handoff at sample 10" in problem and "cannot be reconciled" in problem
+                                for problem in found), f"{handoffs}: {found}")
+
+    def test_held_layout_change_is_measured_and_announces_no_points(self):
+        # A resolve that changes its row's layout: the release's batch measures the row (logged as null).
+        phase = green_fling()
+        phase["hold"]["items"][1].update(kind="layout", points=None)
+        measured = applied_log(phase)
+        measured[0]["heightChanges"]["e00005"] = None
+        self.assertEqual(problems(phase, applied=measured), [])
+        found = problems(phase)
+        self.assertTrue(any("e00005 was logged with 25 pt, announced None" in problem for problem in found), found)
+        self.fails(lambda phase: phase["hold"]["items"][1].update(kind="layout"), "a layout change with points",
+                   "is a measured layout that announces points")
+
+    def test_held_layout_change_whose_row_the_release_removes_passes(self):
+        # A deletion removed the post while its growth was held: the release's batch removes the row, nothing to
+        # measure. Only a layout change is exempt, and only when the batch removes its row.
+        phase = green_fling()
+        phase["hold"]["items"][1].update(kind="layout", points=None)
+        removed = applied_log(phase)
+        del removed[0]["heightChanges"]["e00005"]
+        removed[0]["removed"] = ["e00005"]
+        self.assertEqual(problems(phase, applied=removed), [])
+        neither = applied_log(phase)
+        del neither[0]["heightChanges"]["e00005"]
+        found = problems(phase, applied=neither)
+        self.assertTrue(any("does not apply its items" in problem for problem in found), found)
+        found = problems(green_fling(), applied=removed)
+        self.assertTrue(any("does not apply its items" in problem for problem in found), found)
 
     def test_other_phases_are_not_checked(self):
         phase = green_fling()
@@ -172,7 +222,164 @@ class CheckHoldTests(unittest.TestCase):
                     observed["minY"] -= 30
             phase["samples"][9]["topAnchor"] = {"rowID": {"rawValue": "e00001"},
                                                 "minY": phase["samples"][9]["rows"][1]["minY"], "height": 140}
-        self.fails(change, "stopped release, then 30 pt across a handoff", "travelled 30.000")
+        self.fails(change, "stopped release, then 30 pt across a handoff", "travelled 30.000",
+                   handoffs=verdict(allowed=[9]))
+
+    @staticmethod
+    def grow_pinned_at_rest(phase, kept_moves=0):
+        """At rest after the stopped release, sample 10 presents a batch that grows the pinned row e00003 by
+        50 pt; the probe pins e00001, the row R6 names below it, which moves `kept_moves` pt (0: the list kept
+        it in place)."""
+        for entry in phase["samples"][10:]:
+            entry["rows"][0].update(minY=entry["rows"][0]["minY"] - 50 + kept_moves, height=150)
+            entry["rows"][1]["minY"] += kept_moves
+            entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": entry["rows"][1]["minY"], "height": 140}
+        phase["samples"][10].update(changedRows=[{"rawValue": "e00003"}], batchApplied=True, heightChangeApplied=True,
+                                    anchorOrders=[{"rowID": {"rawValue": "e00003"}, "order": 3},
+                                                  {"rowID": {"rawValue": "e00001"}, "order": 4}])
+
+    def test_a_handoff_at_a_batch_that_grew_the_anchor_is_read_from_the_new_anchor(self):
+        phase = green_fling()
+        self.grow_pinned_at_rest(phase)
+        self.assertEqual(problems(phase, handoffs=verdict(batch=[10])), [])
+
+    def test_a_handoff_at_a_batch_whose_new_anchor_moves_fails(self):
+        self.fails(lambda phase: self.grow_pinned_at_rest(phase, kept_moves=20), "the kept row moves 20 pt",
+                   "travelled 20.000", handoffs=verdict(batch=[10]))
+
+    def test_a_handoff_without_a_batch_on_the_old_anchor_reads_the_old_anchor(self):
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["changedRows"] = []
+        self.fails(change, "the old anchor moved 50 pt without a batch that changed it", "travelled 50.000",
+                   handoffs=verdict(allowed=[10]))
+
+    def test_a_handoff_at_a_batch_without_evidence_of_the_growth_cannot_be_reconciled(self):
+        # The new anchor is read at a handoff at a batch only when the later sample presents a batch that changed the
+        # old anchor's height: a batch, a layout change, the old anchor tagged, and its height different in both
+        # samples. Without that the hold check reads no step, whatever the judge's classification says.
+        def missing(field):
+            def change(phase):
+                self.grow_pinned_at_rest(phase)
+                phase["samples"][10][field] = False
+            return change
+        self.fails(missing("batchApplied"), "no batch presented", UNRECONCILED, handoffs=verdict(batch=[10]))
+        self.fails(missing("heightChangeApplied"), "no layout change", UNRECONCILED, handoffs=verdict(batch=[10]))
+        def unlogged(phase):
+            self.grow_pinned_at_rest(phase)
+            del phase["samples"][10]["batchApplied"]
+        self.fails(unlogged, "no batch logged", UNRECONCILED, handoffs=verdict(batch=[10]))
+
+    def test_a_handoff_at_a_batch_to_a_removed_anchor_cannot_be_reconciled(self):
+        # Without a store order the old anchor is no longer in the store: no handoff at a batch.
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["anchorOrders"] = phase["samples"][10]["anchorOrders"][1:]
+        self.fails(change, "the old anchor out of the store", UNRECONCILED, handoffs=verdict(batch=[10]))
+
+    def test_a_handoff_at_a_batch_at_a_structural_tag_cannot_be_reconciled(self):
+        # The old anchor is tagged at its unchanged height (a structural tag): it moved 50 pt without growing.
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["rows"][0]["height"] = 100
+        self.fails(change, "tagged at an unchanged height", UNRECONCILED, handoffs=verdict(batch=[10]))
+
+    def test_an_early_repick_on_a_stale_tag_fails(self):
+        # No batch changes e00003's height: the probe re-pins e00001 at sample 10, where e00003, tagged as changed by
+        # an earlier batch, is drawn 10 pt off.
+        def change(phase):
+            for entry in phase["samples"][10:]:
+                entry["topAnchor"] = {"rowID": {"rawValue": "e00001"}, "minY": entry["rows"][1]["minY"],
+                                      "height": 140}
+            phase["samples"][10]["rows"][0]["minY"] -= 10
+            phase["samples"][10].update(changedRows=[{"rawValue": "e00003"}], heightChangeApplied=True)
+        for handoffs in (verdict(batch=[10]), verdict(illegal=[10])):
+            self.fails(change, "stale tag, the old anchor 10 pt off", UNRECONCILED, handoffs=handoffs)
+
+    def test_a_removed_outgoing_row_is_not_read_from_the_incoming_row(self):
+        # e00003 grows at sample 10 and leaves the store and the screen there; the probe pins e00001, which moves
+        # 12 pt. The judge finds no batch handoff (the old anchor is gone): the hold check reads no step from the
+        # incoming row.
+        def change(phase):
+            self.grow_pinned_at_rest(phase, kept_moves=-12)
+            for entry in phase["samples"][10:]:
+                entry["rows"] = entry["rows"][1:]
+            phase["samples"][10]["anchorOrders"] = phase["samples"][10]["anchorOrders"][1:]
+        for handoffs in (verdict(illegal=[10]), verdict()):
+            self.fails(change, "the outgoing row removed, the incoming one 12 pt off", UNRECONCILED,
+                       handoffs=handoffs)
+
+    @staticmethod
+    def grown_while_coasting(phase, log, decelerating=True, inserted=()):
+        """A measured growth of the off-screen row e00005, applied at sample 3 while the fling coasted (lift at
+        sample 1, released at sample 7), outside the release."""
+        phase["liftIndex"] = 1
+        log.append({"batch": 5, "frame": 3, "step": 7, "sample": 3, "inserted": list(inserted), "removed": [],
+                    "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": decelerating})
+        return log
+
+    def test_a_growth_applied_while_the_list_decelerated_fails(self):
+        # Logged as applied while the list coasted, or only placed between the lift and the release: either fails.
+        for decelerating in (True, False):
+            phase = green_fling()
+            log = self.grown_while_coasting(phase, applied_log(phase), decelerating)
+            found = problems(phase, applied=log)
+            self.assertTrue(any("batch 5 at sample 3 changed the height of ['e00005'] while the list decelerated"
+                                in problem for problem in found), f"{decelerating}: {found}")
+        # Without a lift in the report, the logged motion state alone places it.
+        phase = green_fling()
+        self.assertNotIn("liftIndex", phase)
+        log = applied_log(phase)
+        log.append({"batch": 5, "frame": 3, "step": 7, "sample": 3, "inserted": [], "removed": [],
+                    "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": True})
+        self.assertTrue(any("batch 5" in problem for problem in problems(phase, applied=log)))
+
+    def test_a_growth_without_its_update_or_its_height_map_fails(self):
+        # Its update left out or null, or its height changes left out: never skipped, never read as no change.
+        for change, text in ((lambda entry: entry.pop("frame"), "batch 5 has no logged update"),
+                             (lambda entry: entry.update(frame=None), "batch 5 has no logged update"),
+                             (lambda entry: entry.pop("heightChanges"), "batch 5 has no logged height changes")):
+            phase = green_fling()
+            log = self.grown_while_coasting(phase, applied_log(phase))
+            change(log[-1])
+            found = problems(phase, applied=log)
+            self.assertTrue(any(text in problem for problem in found), f"{text}: {found}")
+
+    def test_another_steps_batch_without_its_update_is_not_judged_here(self):
+        phase = green_fling()
+        log = self.grown_while_coasting(phase, applied_log(phase))
+        log[-1].update(step=6, frame=None)
+        del log[-1]["heightChanges"]
+        self.assertEqual(problems(phase, applied=log), [])
+
+    def test_a_handoff_at_a_batch_with_a_null_flag_cannot_be_reconciled(self):
+        def change(phase):
+            self.grow_pinned_at_rest(phase)
+            phase["samples"][10]["batchApplied"] = None
+        self.fails(change, "batch flag null", UNRECONCILED, handoffs=verdict(batch=[10]))
+
+    def test_a_row_measured_with_its_insert_while_coasting_is_no_growth(self):
+        # The row the batch inserts is measured for the first time; check_structure judges the insert itself.
+        phase = green_fling()
+        log = self.grown_while_coasting(phase, applied_log(phase), inserted=["e00005"])
+        found = problems(phase, applied=log)
+        self.assertFalse(any("changed the height" in problem for problem in found), found)
+        self.assertTrue(any("inserted 1 and removed" in problem for problem in found), found)
+
+    def test_a_growth_at_rest_after_the_release_passes(self):
+        phase = green_fling()
+        phase["liftIndex"] = 1
+        log = applied_log(phase)
+        log.append({"batch": 5, "frame": 9, "step": 7, "sample": 9, "inserted": [], "removed": [],
+                    "heightChanges": {"e00005": None}, "scroll": 0, "requests": [], "decelerating": False})
+        self.assertEqual(problems(phase, applied=log), [])
+
+    def test_a_batch_without_its_motion_state_fails(self):
+        phase = green_fling()
+        log = applied_log(phase)
+        del log[0]["decelerating"]
+        found = problems(phase, applied=log)
+        self.assertTrue(any("batch 3 has no logged motion state" in problem for problem in found), found)
 
     def test_release_on_the_last_sample_fails(self):
         def change(phase):
@@ -428,7 +635,7 @@ class CheckHoldTests(unittest.TestCase):
         log = applied_log(phase)
         log[0].update(inserted=[], requests=[EXERCISE_REQUEST])
         log.append({"batch": 2, "frame": 3, "step": 7, "sample": 3, "inserted": list(INSERTED), "removed": [],
-                    "heightChanges": {}, "scroll": 0, "requests": [INSERT_REQUEST]})
+                    "heightChanges": {}, "scroll": 0, "requests": [INSERT_REQUEST], "decelerating": True})
         return phase, log
 
     def test_mutant_insert_applied_while_decelerating_fails(self):

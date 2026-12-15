@@ -18,8 +18,16 @@ extension ContainerSimulation {
     return batch.rowIDs.prefix(lastKept + 1).allSatisfy { !inserted.contains($0) }
   }
 
-  /// The rows and their laid-out heights at the start of a frame.
+  /// The rows and their laid-out heights in the layout a frame's batches meet: after the frame's scroll, which can
+  /// measure rows that were estimated when the frame began (the container applies its rules to that layout).
   typealias RowsBefore = (ids: [TimelineRowID], heights: [CGFloat])
+
+  /// The checks the home and profile workloads add: an older page may land during a momentum, and every height change
+  /// is declared.
+  func checkAsAWorkload() {
+    allowsAppendsWhileDecelerating = true
+    checksUndeclaredHeightChanges = true
+  }
 
   /// When a batch of this frame removed the anchored row `id` (a removal the user asked to see, a loaded gap row, or a
   /// removal that waited on screen until this frame's motion took the row off it), the row that takes over and where it
@@ -56,13 +64,66 @@ extension ContainerSimulation {
     let inPlace: Bool
   }
 
-  /// When a batch of this frame loads gap row `id` and that row is the anchor, the row right above it before the frame
-  /// and its height: it keeps its place (decision 0002, "Gap load").
-  func rowAboveFilledGap(_ id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, height: Double)? {
-    guard frameBatches.contains(where: { $0.filledGap == id }), rowsBefore.heights.count == rowsBefore.ids.count,
-      let index = rowsBefore.ids.firstIndex(of: id), index > 0
+  /// When a batch of this frame fills gap row `id` and that row is the anchor, the row the container keeps in its place
+  /// and how far above the gap row's top that row's top is in the layout the batch met: the nearest row above the gap
+  /// that the frame's batches neither remove nor fill (decision 0002, "Gap load"). `nil` when no row above it stays:
+  /// the container then keeps the gap row by the removal rule, as any other anchor.
+  func rowAboveFilledGap(_ id: TimelineRowID, rowsBefore: RowsBefore) -> (id: TimelineRowID, distance: Double)? {
+    let filled = Set(frameBatches.flatMap(\.filledGaps))
+    guard filled.contains(id), rowsBefore.heights.count == rowsBefore.ids.count,
+      let index = rowsBefore.ids.firstIndex(of: id)
     else { return nil }
-    return (rowsBefore.ids[index - 1], Double(rowsBefore.heights[index - 1]))
+    let skipped = filled.union(frameBatches.flatMap(\.removedIDs))
+    guard let above = rowsBefore.ids.indices[..<index].last(where: { !skipped.contains(rowsBefore.ids[$0]) }) else {
+      return nil
+    }
+    let distance = rowsBefore.heights[above..<index].reduce(0) { $0 + Double($1) }
+    return (rowsBefore.ids[above], distance)
+  }
+
+  /// The row that takes an anchored row's place in a batch, its window top, and whether the container keeps it there.
+  struct TakeOver {
+    let id: TimelineRowID
+    let minY: Double
+    let isKept: Bool
+  }
+
+  /// When a batch of this frame filled the anchored gap row `id` or removed the anchored row `id`, the row that takes its
+  /// place and its window top, from `id`'s top `top` before the frame's motion `motion`, and whether the container keeps
+  /// that row there (not when the motion took the removed row off screen first); `nil` when the batch did neither.
+  func rowTakingOver(_ id: TimelineRowID, top: Double, motion: Double, rowsBefore: RowsBefore) -> TakeOver? {
+    if let above = rowAboveFilledGap(id, rowsBefore: rowsBefore) {
+      // A gap load whose gap row was the anchor keeps the row above it where it was (decision 0002, "Gap load").
+      gapAnchorHolds += 1
+      return TakeOver(id: above.id, minY: top - above.distance, isKept: true)
+    }
+    guard let survivor = survivor(removed: id, top: top, motion: motion, rowsBefore: rowsBefore) else { return nil }
+    // The container puts the survivor (below, else above) where the removed row was, unless the motion took that row
+    // off screen first.
+    if survivor.inPlace { anchorRemovals += 1 }
+    return TakeOver(id: survivor.id, minY: top + survivor.below, isKept: survivor.inPlace)
+  }
+
+  /// R6's pick (`AnchorPicker.topAnchor`) of the layout the frame's batches met (`geometry`, taken after the frame's
+  /// scroll), over the same visible area as the container's reference, and its top in window coordinates there.
+  func rowAnchoredAfterScroll(_ geometry: LayoutSnapshot) -> (id: TimelineRowID, minY: Double)? {
+    let insets = controller.barInsets
+    guard
+      let top = geometry.topAnchor(
+        rulerY: geometry.bounds.minY + insets.top, bottomY: geometry.bounds.maxY - insets.bottom)
+    else { return nil }
+    return (top.frame.rowID, Double(viewport.minY) + top.offset)
+  }
+
+  /// No measured row changed height in this decelerating frame.
+  func checkHeldHeights(_ before: [TimelineRowID: CGFloat]) {
+    let after = measuredHeights()
+    let changed = before.compactMap { id, height -> String? in
+      guard let now = after[id], now != height else { return nil }
+      return "\(id.rawValue) \(Self.format(Double(height)))->\(Self.format(Double(now)))"
+    }
+    guard !changed.isEmpty else { return }
+    record(.heightChangedWhileDecelerating, changed.sorted().joined(separator: ", "))
   }
 
   /// No measured row changed height in this frame unless one of its batches announced it for that row.
@@ -75,5 +136,15 @@ extension ContainerSimulation {
     }
     guard !changed.isEmpty else { return }
     record(.undeclaredHeightChange, changed.sorted().joined(separator: ", "))
+  }
+
+  /// No batch of a decelerating frame inserted or removed rows.
+  func checkNoStructureChange() {
+    let changed = frameBatches.filter {
+      (!$0.insertedIDs.isEmpty || !$0.removedIDs.isEmpty) && !(allowsAppendsWhileDecelerating && Self.onlyAppends($0))
+    }
+    guard !changed.isEmpty else { return }
+    let detail = changed.map { "+\($0.insertedIDs.count) -\($0.removedIDs.map(\.rawValue))" }
+    record(.structureChangedWhileDecelerating, detail.joined(separator: ", ") + "; \(state())")
   }
 }

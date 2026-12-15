@@ -13,11 +13,13 @@ import UIKit
 /// inserts feeds the home source (`HomeTimelineSource`, through the materializer) frame by frame; the real container
 /// shows it in the frame-stepped simulation while a seeded reader reads, drags, flings and taps the pill. Every frame
 /// is checked like the synthetic workload (the anchored post within 1 pt, no height or structure change while the list
-/// decelerates except an append below the last row, R11 for late inserts and removals), and also for height changes
-/// no batch announced. Each momentum's held top inserts must apply in one batch when it ends. The unread count and "N
-/// new" are checked in every frame (UX-2), and two exercises close the run: the unread badge's tap mid-fling (jump to
-/// newest), and a relaunch that restores the saved reading position in a new source and container from the same store,
-/// the restored post pinned through a top insert and resolves until the reader's first touch.
+/// decelerates except an append below the last row, R11 for late inserts and removals), and also for height changes no
+/// batch announced. Each momentum's held top inserts and held growths must apply in one batch when it ends; until a
+/// growth was held, a slow page (`WorkloadResolvers.parksPages`) ends in a fling's coast, so its link card grows while
+/// the list decelerates. The unread count and "N new" are checked in every frame (UX-2), and two exercises close the
+/// run: the unread badge's tap mid-fling (jump to newest), and a relaunch that restores the saved reading position in a
+/// new source and container from the same store, the restored post pinned through a top insert and resolves until the
+/// reader's first touch.
 ///
 /// The reader's motion is drawn from its own generator, derived from the seed (the plan has another), so neither
 /// changes the other.
@@ -82,6 +84,7 @@ final class HomeWorkloadSimulation {
     Self.plans[seed] = plan
     world = HomeWorld(plan: plan)
     resolvers = WorkloadResolvers(seed: seed, lookedUp: plan.lookedUp)
+    resolvers.parksPages = true
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
     let first = try HomeStoreReads.firstPage(world.store, authors: HomeWorld.follows)
@@ -253,10 +256,11 @@ final class HomeWorkloadSimulation {
     while abs(speed) >= ScenarioSimulation.stopSpeed {
       if let touchAt, coastFrames >= touchAt { break }
       speed *= ScenarioSimulation.decay
-      frame(scroll: CGFloat(speed.rounded()))
+      frame(scroll: CGFloat(speed.rounded())) { if coastFrames == 0 { resolvers.releaseParkedPage() } }
       coastFrames += 1
     }
     let held = source.changes.held.flatMap(\.work.ids)
+    let heldGrowth = source.changes.held.compactMap(\.work.growth)
     tally.momentums += 1
     if touchAt != nil {
       sim.momentum.isTracking = true
@@ -264,7 +268,10 @@ final class HomeWorkloadSimulation {
       sim.momentum.isDecelerating = false
     }
     frame()
-    checkRelease(held: held, releasesBefore: releasesBefore, reason: touchAt == nil ? .stopped : .touch)
+    checkRelease(
+      held: held, growth: heldGrowth, releasesBefore: releasesBefore, reason: touchAt == nil ? .stopped : .touch)
+    // Until a growth was held, the next page waits for the next fling (this one's row may have been off the band).
+    resolvers.parksPages = tally.growthsHeld == 0
     sim.momentum.isDecelerating = false
     sim.momentum.isTracking = false
     frames(4)
@@ -289,14 +296,18 @@ final class HomeWorkloadSimulation {
 
   // MARK: Checks
 
-  /// Every top insert held during the momentum applied in the frame that ended it, in one batch, with one release.
-  private func checkRelease(held: [EventID], releasesBefore: Int, reason: GrowthHoldRelease) {
+  /// Every top insert and every growth held during the momentum applied in the frame that ended it, in one batch, with
+  /// one release: the inserts inserted, the growths declared.
+  private func checkRelease(held: [EventID], growth: [EventID], releasesBefore: Int, reason: GrowthHoldRelease) {
     let log = source.changes.holdLog
     let releases = Array(log.releases.dropFirst(releasesBefore))
-    guard !held.isEmpty else { return }
+    guard !held.isEmpty || !growth.isEmpty else { return }
     tally.heldTop += held.count
+    tally.growthsHeld += growth.count
     let expected = Set(held.filter { source.post(HomeTimelineSource.rowID($0)) != nil }.map(HomeTimelineSource.rowID))
     let inserted = Set(sim.frameBatches.flatMap(\.insertedIDs))
+    let grown = Set(growth.map(HomeTimelineSource.rowID).filter { source.index(of: $0) != nil })
+    let declared = Set(sim.frameBatches.flatMap(\.heightChanges.keys))
     let problems = [
       releases.count == 1 ? nil : "\(releases.count) releases",
       releases.first?.reason == reason ? nil : "reason \(releases.first?.reason.rawValue ?? "none")",
@@ -304,6 +315,7 @@ final class HomeWorkloadSimulation {
       source.changes.heldCount == 0 ? nil : "\(source.changes.heldCount) still held",
       sim.frameBatches.count == 1 ? nil : "\(sim.frameBatches.count) batches in the release frame",
       expected.isSubset(of: inserted) ? nil : "\(expected.subtracting(inserted).count) held posts not inserted",
+      grown.isSubset(of: declared) ? nil : "\(grown.subtracting(declared).count) held growths not declared",
     ].compactMap { $0 }
     if !problems.isEmpty { sim.record(.releaseNotOneBatch, problems.joined(separator: "; ")) }
   }
@@ -326,6 +338,12 @@ extension HomeWorkloadSimulation {
     tally.late += late
     tally.removed += batch.removedIDs.count
     tally.resolved += batch.updatedIDs.count
+    let grown = batch.heightChanges.keys.filter(Self.isPostRow)
+    tally.growths += grown.count
+    if let anchor = source.readingAnchor?.rowID, let anchorIndex = batch.rowIDs.firstIndex(of: anchor) {
+      tally.growthsAboveAnchor +=
+        grown.filter { batch.rowIDs.firstIndex(of: $0).map { $0 < anchorIndex } == true }.count
+    }
     // Appended: below every row the batch kept (not the gap row); the first batch fills an empty list.
     let inserted = Set(batch.insertedIDs)
     let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
@@ -351,8 +369,7 @@ extension HomeWorkloadSimulation {
     sim.isLateRemoval = { _ in true }
     sim.judgesLateInsertsByPosition = true
     sim.isAskedChange = { [weak self] batch, id in self?.isGapLoadChange(batch, id) ?? false }
-    sim.allowsAppendsWhileDecelerating = true
-    sim.checksUndeclaredHeightChanges = true
+    sim.checkAsAWorkload()
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
     home.gapsOnScreenChanged = { [weak self] ranges in self?.world.gapsOnScreen(ranges) }

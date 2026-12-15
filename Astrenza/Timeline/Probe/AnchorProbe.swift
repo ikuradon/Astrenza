@@ -14,7 +14,9 @@ import UIKit
 /// - The top anchor is pinned for the whole phase. In scroll phases it is handed over when the pinned
 ///   row was observed entirely outside the viewport (or no longer on screen): the new top anchor is picked
 ///   at the next sample. Every sample also records the rows on screen, so the evaluator judges the
-///   handoff frame through a bridge row seen in both frames.
+///   handoff frame through a bridge row seen in both frames. At the sample that presents a batch changing
+///   the pinned row's height, the row R6 named in the sample before is pinned instead, the row the container
+///   kept in place (`AnchorHandoff.batchSuccessor`); the evaluator judges that frame on the new row.
 /// - Attribution: a batch is tagged on the sample of the commit that follows its apply (the UI update it
 ///   was applied in), in or out of a phase, post-commit or backstop. The commits since the last tagged
 ///   batch before a phase go into the record (`ProbePhaseRecord.commitsSinceChangeBeforeStart`), so a

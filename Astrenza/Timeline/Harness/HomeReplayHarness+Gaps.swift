@@ -269,6 +269,7 @@
       workload.topInserted += posts.count - filled.count - late - appended
       workload.removed += batch.removedIDs.filter { !Self.isGapRow($0) }.count
       workload.resolved += batch.updatedIDs.count
+      workload.growths += batch.heightChanges.keys.filter { !Self.isGapRow($0) }.count
     }
 
     /// The row that closes the window, or a gap row the sync reported: not a post.

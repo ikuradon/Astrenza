@@ -121,6 +121,11 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var lateInsertedIDs: Set<TimelineRowID> = []
   /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
   @ObservationIgnored var profile: ProfileListState?
+  /// The link pages and picture sizes the account's lists learned (`HomeLinkMemory`). Set before the first page: the
+  /// list starts from them, so its first measure has every card's form and aspect, and it records what it learns.
+  @ObservationIgnored var links: HomeLinkMemory? {
+    didSet { if let links { _ = materializer.apply(links.known) } }
+  }
   /// How newer posts reach the list (its definition's `updates`).
   let updates: TimelineUpdates
   /// What the screen adds: whether it counts unread posts.
@@ -281,25 +286,34 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Tick
 
-  /// Applies what the materializer produced since the last tick, as one batch: resolves, then top inserts and gap
-  /// loads (released by the hold or not held), then the late changes R11 releases, then gap rows, then appends below
-  /// the last row.
-  func tick(now: Double) {
-    // After the batch and the resolvers, whatever the tick applied.
-    defer { tellGapsOnScreen() }
-    currentTime = now
-    changes.beginTick()
-    var work = HomeTickWork()
+  /// What the hold releases in this tick (`TimelineChangeOwner.releaseHeld`): held growths, gap loads, top inserts.
+  private func takeReleased(_ work: inout HomeTickWork, now: Double) {
     for item in changes.releaseHeld(growthHold, now: now) {
-      if !item.work.gaps.isEmpty {
+      if let id = item.work.growth {
+        work.resolved.insert(id)
+        work.releasedGrowth.append(id)
+      } else if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
       } else {
         work.top += item.work.ids
       }
     }
+  }
+
+  /// Applies what the materializer produced since the last tick, as one batch: resolves (one that changes its row's
+  /// height declared, and held during a momentum), then top inserts and gap loads (released by the hold or not held),
+  /// then the late changes R11 releases, then gap rows, then appends below the last row.
+  func tick(now: Double) {
+    // After the batch and the resolvers, whatever the tick applied.
+    defer { tellGapsOnScreen() }
+    currentTime = now
+    changes.beginTick()
+    var work = HomeTickWork()
+    takeReleased(&work, now: now)
     var fresh = HomeHeldWork(ids: [])
     takePending(&work, fill: &fresh, now: now)
+    holdGrowth(&work, now: now)
     finishGapLoads()
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)
@@ -322,6 +336,7 @@ final class HomeTimelineSource: TimelineSource {
     insertTop(work.top, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
     for (change, _) in late { applyLate(change, &builder) }
+    for id in work.releasedGrowth { measureWithdrawn(id, &builder) }
     applyGapRows(work, &builder)
     append(work.appended, gap: work.appendsGap, &builder)
     insertFirstGapRows(work, &builder)

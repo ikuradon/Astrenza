@@ -30,9 +30,10 @@ struct HomeResolverState {
 // MARK: Resolvers
 extension HomeTimelineSource {
   /// What resolvers brought (`Resolvers.results()`); it applies in the next tick, with the other changes, as a
-  /// content-only resolve of the posts it reaches.
+  /// resolve of the posts it reaches: content only, except a link card's change of layout, a declared height change.
   func receive(resolved results: [ResolveResult]) {
     resolverState.requests.received(results)
+    links?.record(results)
     if hasHeader { applyHeader(results) }
     var update = HomeUpdate()
     update.resolved = materializer.apply(results)
@@ -96,6 +97,46 @@ extension HomeTimelineSource {
       hints[card.id] = hints[card.id].map { $0.merged(with: card.hints) } ?? card.hints
     }
     return hints
+  }
+
+  // MARK: Growth
+
+  /// A row's layout (`HomeRowLayout`): what of its post sizes it beyond what it was first shown with.
+  nonisolated static func layout(of post: HomePost) -> HomeRowLayout { post.rowLayout(loadable: isLoadable) }
+
+  /// Whether applying post `id` now changes its row's height: the layout its row shows differs from the post's.
+  func changesHeight(_ id: EventID) -> Bool {
+    guard case .post(let shown) = modelsByID[Self.rowID(id)]?.content, let post = materializer.post(id) else {
+      return false
+    }
+    return Self.layout(of: shown) != Self.layout(of: post)
+  }
+
+  /// When a resolve that changes its row's height waits: during a momentum, latched until it ends (decision 0002,
+  /// "Hold"). A finger on the list does not hold it: the change applies compensated, as every other height change does
+  /// while the list is dragged.
+  func growthWaits(_ rowID: TimelineRowID) -> Bool {
+    guard mutant != .linkGrowthIgnoresHold, let hold = growthHold else { return false }
+    return hold.holds(rowID)
+  }
+
+  /// A released growth whose post a deletion removed meanwhile: its row, still shown while the removal waits (R11), keeps
+  /// what it showed and is measured in the release batch like every released growth, which finds its height unchanged.
+  /// A row this batch removes has nothing to measure.
+  func measureWithdrawn(_ id: EventID, _ builder: inout HomeBatchBuilder) {
+    let rowID = Self.rowID(id)
+    guard materializer.post(id) == nil, modelsByID[rowID] != nil, !builder.removed.contains(rowID) else { return }
+    builder.updated.insert(rowID)
+    builder.heightChanges.updateValue(nil, forKey: rowID)
+  }
+
+  /// Moves this tick's resolves that change their row's height while growth waits to the held list, each post once:
+  /// its row keeps what it shows until the release, which applies everything the post got since in one batch.
+  func holdGrowth(_ work: inout HomeTickWork, now: Double) {
+    for id in work.resolved.sorted() where changesHeight(id) && growthWaits(Self.rowID(id)) {
+      work.resolved.remove(id)
+      if !changes.held.contains(where: { $0.work.growth == id }) { changes.hold(.growth(of: id), time: now) }
+    }
   }
 
   /// HTTPS and a public host as written: what the public loader may ask for.

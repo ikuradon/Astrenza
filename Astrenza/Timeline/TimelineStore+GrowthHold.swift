@@ -245,6 +245,9 @@ enum GrowthHoldItemKind: String, Sendable, Codable {
   case growth
   /// An expand mutation (height not known up front).
   case expand
+  /// A resolve that changes its row's layout (`HomeRowLayout`): its height is not known up front, the batch that
+  /// applies it measures the row.
+  case layout
   /// A top insert (its row is empty: the inserted rows exist only once it applies).
   case insert
   /// A gap load (its row is the gap row it replaces).

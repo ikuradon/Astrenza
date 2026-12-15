@@ -59,6 +59,8 @@ import Foundation
       result.unexcusedStalls = context.unexcusedStalls
       result.observedChanges = context.windows.observedChanges
       result.postChangeSamples = context.postChangeSamples
+      result.batchHandoffs = context.batchHandoffs
+      result.illegalHandoffs = context.illegalHandoffs
       return result
     }
 
@@ -146,18 +148,20 @@ import Foundation
 
     private func evaluateDrag(_ context: inout PhaseContext) {
       let chain = buildChain(&context)
-      context.handoffs = chain.handoffs
+      context.keep(chain)
       checkInteractionWindows(&context, chain: chain)
       judgeFingerLocked(&context, chain: chain, range: context.phase.samples.indices)
     }
 
     /// Interactions: a handoff frame in a mutation window, or an observed height change outside every
     /// window, cannot be judged against an independent reference (inconclusive, the interaction is repeated).
+    /// A handoff at a batch that changed the old anchor's height is measured on the new anchor itself
+    /// (`AnchorChain.batchHandoffs`) and needs none.
     func checkInteractionWindows(_ context: inout PhaseContext, chain: AnchorChain) {
       if let first = context.windows.unattributed.first {
         context.fail(.unattributedHeightChange, anchor: "top", sample: first)
       }
-      if let handoff = chain.handoffs.first(where: { context.windows[$0] }) {
+      if let handoff = chain.handoffs.first(where: { context.windows[$0] && !chain.batchHandoffs.contains($0) }) {
         context.fail(.mutationOverlaps(.handoff), anchor: "top", sample: handoff)
       }
     }
@@ -277,7 +281,16 @@ import Foundation
     var postChangeSamples: [Int] = []
     var maxEnvelopeWidth = 0.0
     var handoffs: [Int] = []
+    var batchHandoffs: [Int] = []
+    var illegalHandoffs: [Int] = []
     var decayPerMillisecond: Double?
+
+    /// The chain's handoffs and how each was judged.
+    mutating func keep(_ chain: AnchorChain) {
+      handoffs = chain.handoffs
+      batchHandoffs = chain.batchHandoffs
+      illegalHandoffs = chain.illegalHandoffs
+    }
 
     /// Records a failure, or (for an inconclusive reason) why the phase cannot be judged.
     mutating func fail(_ reason: ProbeFailureReason, anchor: String, sample: Int?) {

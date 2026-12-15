@@ -90,6 +90,11 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// The run's first picture job failed, and its first NIP-05 check brought a verdict (`finish`).
   private var forcedFailure = false
   private var forcedVerdict = false
+  /// The slow page, the hold's exercise for content growth: while `parksPages`, the first link page job that ends is
+  /// parked instead, its result not given, until `releaseParkedPage` lets it end in a momentum (jobs start only at rest
+  /// and end within a third of a second, so a page would otherwise rarely land in a fling).
+  var parksPages = false
+  private var parked: Running?
   /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
   private let lookedUp: [EventID: Event]
   private var lookedUpAsked = 0
@@ -103,6 +108,8 @@ final class WorkloadResolvers: HomeResolverFeed {
     let mayDownload: Bool
     /// Mobile data mode was on when the job started.
     let mobileData: Bool
+    /// A released page ends when it is due: it is never parked again.
+    var parks = true
   }
 
   init(seed: UInt64, lookedUp: [Event] = []) {
@@ -148,10 +155,13 @@ final class WorkloadResolvers: HomeResolverFeed {
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
+      case .start(.preview) where parksPages && parked == nil && ended.parks:
+        parked = ended
       case .start(let job):
         let tapLoad = ended.mobileData && tappedJobs.contains(job)
         if let result = finish(job, tapLoad: tapLoad) {
           if case .image(_, let use) = job, tapLoad { tally.tappedLoaded[use, default: 0] += 1 }
+          results += pictureSize(of: result)
           results.append(result)
           send(.finished(job, succeeded: true))
         } else {
@@ -191,12 +201,6 @@ final class WorkloadResolvers: HomeResolverFeed {
     guard case .image(let url, let use) = job else { return true }
     return images.image(url, use) != nil
   }
-
-  /// Whether a `kind` load button was tapped in this run.
-  func tapped(_ kind: LoadButton) -> Bool { tally.buttonTaps[kind, default: 0] > 0 }
-
-  /// A tap on a `kind` load button (its jobs reach `send` as taps).
-  func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
 
   /// A note the store holds is found. Of the notes only a lookup stores, the run's first is stored, its second not
   /// found and its third failed (which notes show, and so which lookups run, follows the OS's text layout), the rest
@@ -286,13 +290,18 @@ final class WorkloadResolvers: HomeResolverFeed {
       return .image(url, use)
     case .preview(let url):
       tally.previews += 1
-      let label = Self.hash(url) % 1000
-      let preview =
-        random.int64(in: 0...4) == 0
-        ? nil
-        : LinkPreview(
-          title: String(repeating: "A long synthetic page title \(label) ", count: Int(random.int64(in: 1...8))),
-          image: random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png")
+      let hash = Self.hash(url)
+      let label = hash % 1000
+      // The description and the stated size follow the URL, not the generator: the run's other draws stay as they were.
+      var preview: LinkPreview?
+      if random.int64(in: 0...4) != 0 {
+        let title = String(repeating: "A long synthetic page title \(label) ", count: Int(random.int64(in: 1...8)))
+        let image = random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png"
+        let description = String(repeating: "A synthetic description \(label) ", count: Int(1 + hash / 1000 % 6))
+        preview = LinkPreview(
+          title: title, description: hash % 3 == 0 ? nil : description, image: image,
+          imageSize: hash % 2 == 0 ? PictureSize(width: 1200, height: Int(400 + hash / 50 % 800)) : nil)
+      }
       return .preview(url, preview)
     }
   }
@@ -320,5 +329,30 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// A stable hash of a URL's bytes (FNV-1a; `Hasher` differs between runs).
   private static func hash(_ text: String) -> UInt64 {
     text.utf8.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+  }
+}
+
+extension WorkloadResolvers {
+  /// Lets the parked page end at the next answer: whether its row is then held is the hold's to decide.
+  func releaseParkedPage() {
+    guard let page = parked else { return }
+    parked = nil
+    running.append(
+      Running(
+        at: now, command: page.command, mayDownload: page.mayDownload, mobileData: page.mobileData, parks: false))
+  }
+
+  /// Whether a `kind` load button was tapped in this run.
+  func tapped(_ kind: LoadButton) -> Bool { tally.buttonTaps[kind, default: 0] > 0 }
+
+  /// A tap on a `kind` load button (its jobs reach `send` as taps).
+  func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
+
+  /// A link preview's picture brings its size, as the app's resolvers announce it from the thumbnail.
+  fileprivate func pictureSize(of result: ResolveResult) -> [ResolveResult] {
+    guard case .image(let url, .preview) = result, let picture = images.image(url, .preview),
+      let size = PictureSize(width: picture.pixelWidth, height: picture.pixelHeight)
+    else { return [] }
+    return [.pictureSize(url, size)]
   }
 }

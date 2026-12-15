@@ -12,14 +12,16 @@ import UIKit
 
 @testable import Astrenza
 
-/// A layout test per resolver (decision 0002, "Resolvers"; plan 4.5 a): what each resolver brings draws inside a box
-/// the row reserved from its first frame, so the measured height of the real row is the same, to the pixel, before and
-/// after. Each case starts from the row as first shown and applies one resolver's results, then all of them, at the
-/// widths of an iPhone SE (3rd generation), an iPhone 17 Pro and the narrowest width, at the default and a large
-/// Dynamic Type size. The pictures are extreme on purpose (very tall, very wide, tiny), and so are the texts. The test
-/// compares heights measured on the same machine, so it holds whatever the text layout of the OS. A quote's and a
-/// repost's card go through every state (decision 0002, "Resolvers", by-id reads): a long note by an author with a long
-/// name, not found, failed, deleted, a content warning, an unsupported kind, and the load button of mobile data mode.
+/// A layout test per resolver (decision 0002, "Resolvers" and "Content-sized rows"; plan 4.5 a): what each resolver
+/// brings either draws inside the sizes the row already has, so the measured height of the real row is the same, to the
+/// pixel, before and after, or changes the row's layout (`HomeRowLayout`), which the timeline declares in the batch
+/// that applies it. Only a link card's preview and its picture's size may do the latter. Each case starts from the row
+/// as first shown and applies one resolver's results, then all of them, at the widths of an iPhone SE (3rd generation),
+/// an iPhone 17 Pro and the narrowest width, at the default and a large Dynamic Type size. The pictures are extreme on
+/// purpose (very tall, very wide, tiny), and so are the texts. The test compares heights measured on the same machine,
+/// so it holds whatever the text layout of the OS. A quote's and a repost's card go through every state (decision 0002,
+/// "Resolvers", by-id reads): a long note by an author with a long name, not found, failed, deleted, a content warning,
+/// an unsupported kind, and the load button of mobile data mode.
 @MainActor @Suite(.serialized)
 struct HomeResolverLayoutTests {
   nonisolated static let widths: [CGFloat] = [375, 402, 320]
@@ -33,6 +35,7 @@ struct HomeResolverLayoutTests {
   static let pageImage = "https://img.example.com/page.png"
   static let address = NIP05Address.valid("someone@example.com")
   static let longTitle = String(repeating: "A very long page title that the card clamps to two lines ", count: 6)
+  static let longDescription = String(repeating: "A long description of the page, clamped as well ", count: 8)
 
   /// The profile: a long name with emoji, an avatar, a NIP-05 address.
   static var profile: Event {
@@ -107,23 +110,16 @@ struct HomeResolverLayoutTests {
     ] + cardPosts.map { ($0, cardPost($0, of: cardNote)) }
   }
 
-  /// Each resolver's results for the posts above (pictures are kept in the cache before they are announced).
-  static func results(_ resolver: String) -> [ResolveResult] {
-    let media = (0..<4).flatMap { index in
-      [ImageUse.media, .mediaCell].map { ResolveResult.image("https://media.example.com/\(index).jpg", $0) }
-    }
-    switch resolver {
-    case "nip05": return [.nip05(author, address, .verified)]
-    case "avatar": return [.image(avatar, .avatar)]
-    case "emoji": return [.image(blob, .emoji), .image(wave, .emoji)]
-    case "media": return media
-    case "preview":
-      return [.preview(page, LinkPreview(title: longTitle, image: pageImage)), .image(pageImage, .preview)]
-    default: return []
-    }
-  }
-
-  static let resolvers = ["profile", "nip05", "avatar", "emoji", "media", "preview", "mobile data"]
+  static let resolvers = [
+    "profile", "nip05", "avatar", "emoji", "media", "preview", "preview with its picture's size",
+    "preview without a picture", "page that names nothing", "picture's size learned", "mobile data",
+  ]
+  /// The resolvers that change a link card's layout (`HomeLinkCardLayout`): the timeline declares their height change.
+  static let layoutResolvers: Set<String> = [
+    "preview", "preview with its picture's size", "preview without a picture", "picture's size learned", "all",
+  ]
+  /// The posts that draw a link card.
+  static let linkPosts: Set<String> = ["a link", "everything"]
   /// The resolvers that fill a part of the stored profile's name line.
   static let profileResolvers: Set<String> = ["nip05", "avatar"]
   /// Each state of a card: what a lookup or the store brings it. "All" applies the note.
@@ -190,7 +186,7 @@ struct HomeResolverLayoutTests {
   }
 
   @Test(arguments: sizes, widths)
-  func everyResolverKeepsTheRowsHeight(size: DynamicTypeSize, width: CGFloat) throws {
+  func everyResolverKeepsTheRowsHeightOrDeclaresTheChange(size: DynamicTypeSize, width: CGFloat) throws {
     let display = ResolverDisplay.shared
     let saved = (display.images, display.mobileData)
     defer { (display.images, display.mobileData) = saved }
@@ -227,7 +223,12 @@ struct HomeResolverLayoutTests {
         display.mobileData = applied.contains("mobile data") || resolver.hasSuffix("in mobile data")
         let resolved = try #require(home.post(event.id))
         let after = Self.height(resolved, width: width, size: size)
-        #expect(after == before, "\(name), \(resolver), width \(width), \(size): \(before) -> \(after) pt")
+        let declared = HomeTimelineSource.layout(of: first) != HomeTimelineSource.layout(of: resolved)
+        let expected = Self.linkPosts.contains(name) && Self.layoutResolvers.contains(resolver)
+        #expect(declared == expected, "\(name), \(resolver): declared \(declared)")
+        if !declared {
+          #expect(after == before, "\(name), \(resolver), width \(width), \(size): \(before) -> \(after) pt")
+        }
       }
     }
   }

@@ -100,6 +100,10 @@ import Foundation
     /// without a height change, which tag no layout change and no request). Reports from before it was logged
     /// decode it as `true`: unknown is never "no batch".
     public var batchApplied: Bool
+    /// The report logged `batchApplied` (true or false); `false` when the key is missing or null, where
+    /// `batchApplied` reads `true`. Only a logged batch is evidence that one was presented
+    /// (`AnchorHandoff.batchSuccessor`). Not encoded: a sample made in memory logs its batch.
+    public var batchLogged = true
     /// Relaunch restore: the list's ruler and visible region when the sample was taken (contemporaneous;
     /// `nil` while the list had not reported them).
     public var rulerY: Double?
@@ -155,7 +159,9 @@ import Foundation
       appliedRequests = try container.decodeIfPresent([Int].self, forKey: .appliedRequests) ?? []
       rulerY = try container.decodeIfPresent(Double.self, forKey: .rulerY)
       listViewport = try container.decodeIfPresent(ProbeViewport.self, forKey: .listViewport)
-      batchApplied = try container.decodeIfPresent(Bool.self, forKey: .batchApplied) ?? true
+      let logged = try container.decodeIfPresent(Bool.self, forKey: .batchApplied)
+      batchApplied = logged ?? true
+      batchLogged = logged != nil
     }
 
     /// A batch that changes layout (height change, insert, removal) was tagged on this sample.

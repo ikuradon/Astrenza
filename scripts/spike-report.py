@@ -59,11 +59,12 @@ skipped or inconclusive) with every committed frame sampled and exactly its step
 sampled, the fling held a top insert of the trace, each gap step's tap asked for its row's range and got the trace's
 load of it, which ended as the step expects, the relaunch read the saved post back), the sampling order verified while
 scrolling, and per seed a batch logged at the drag's step with a sample, and the whole trace replayed with top
-inserts, late inserts, removals and resolves applied on screen, a top insert held during the fling and released at
-its end, every gap load of the trace delivered on a tap with posts applied, and the relaunch's first page shown. Each
-seed's counts must agree with its workload log (rows inserted and removed by the logged batches, gap rows apart; the
-first page's and the relaunch's rows are counted on their own, never as top inserts; the posts of gap loads are
-those the gap steps list), and in the run late changes must have waited on screen. Each gap step (UX-3) is
+inserts, late inserts, removals and resolves applied on screen, link cards that grew their rows (each a declared
+height change in the workload log), a top insert held during the fling and released at its end, every gap load of the
+trace delivered on a tap with posts applied, and the relaunch's first page shown. Each seed's counts must agree with
+its workload log (rows inserted and removed by the logged batches, gap rows apart; the first page's and the relaunch's
+rows are counted on their own, never as top inserts; the posts of gap loads are those the gap steps list), and in the
+run late changes must have waited on screen. Each gap step (UX-3) is
 re-derived from its evidence, samples and logged batches (`check_home_gap`: the gap row on screen at the start, never
 the top anchor, at one height; the load's posts presented in a sampled frame, none below the row, and exactly those
 inserted by the step's batches, which name the row; the middle gap's load applied posts, the bottom gap's first load
@@ -167,8 +168,9 @@ HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad",
 # The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
-    "top inserts held during a fling and released at its end", "every gap load of the trace delivered on a tap",
-    "posts of a gap load applied", "the relaunch showed its first page",
+    "link cards grew their rows, declared", "a link card's growth held during a fling and released at its end",
+    "top inserts held during a fling and released at its end",
+    "every gap load of the trace delivered on a tap", "posts of a gap load applied", "the relaunch showed its first page",
 ]
 # The home source's rows that are not posts: the row closing the window (`HomeTimelineSource.gapRowID`) and the gap
 # rows of the sync's gaps (`HomeGap.rowID`), all named with this prefix.
@@ -605,7 +607,14 @@ def check_measured(phase, step, problems):
         problems.append(f"{step} required but not observed: {unmet}")
 
 
-def check_seed(seed, problems):
+def phase_verdict(judged, seed, phase):
+    """The Swift judge's verdict of a seed's final drag or fling (`check_rejudged`), or None."""
+    return (judged or {}).get((seed.get("seed"), phase.get("stepIndex"), None))
+
+
+def check_seed(seed, problems, judged=None):
+    """One seed of the probe report; `judged`: the Swift judge's verdicts (`check_rejudged`), whose handoff
+    classification the hold check reads."""
     label = f"seed {seed['seed']}"
     if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
@@ -630,7 +639,8 @@ def check_seed(seed, problems):
         if phase.get("stepIndex") in SECONDARY_STEPS:
             check_secondary_geometry(phase, step, problems)
         check_evidence(seed, phase, step, problems)
-        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"))
+        check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
+                   handoffs=phase_verdict(judged, seed, phase))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
 
@@ -1002,9 +1012,9 @@ def strict_candidate_details(implementation, seeds, reports, rejudge=None):
         problems.append("measured seeds differ from the planned seeds")
     if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
         problems.append("sampling order not verified while scrolling")
-    for seed in probe.get("seeds", []):
-        check_seed(seed, problems)
     judged = check_rejudged(probe, rejudge, problems)
+    for seed in probe.get("seeds", []):
+        check_seed(seed, problems, judged)
     late_pans, late_problems = late_pan_events(probe, judged)
     problems += late_problems
     restored = []
@@ -1031,7 +1041,7 @@ def check_home_workload(seed, label, problems):
     home = seed.get("home")
     counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
               "lateInserted", "appended", "removed", "resolved", "gapLoads", "filled", "restoredPage", "waitedOnScreen",
-              "heldReleased")
+              "heldReleased", "growths", "growthsHeld")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
         return 0
@@ -1049,7 +1059,8 @@ def check_home_workload(seed, label, problems):
                         f"{home['virtualMilliseconds']}/{home['duration']} ms")
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
-    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage"):
+    for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage",
+                "growths", "growthsHeld"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
     if home["gapLoads"] != len(HOME_GAP_STEPS):
@@ -1070,6 +1081,19 @@ def check_home_workload(seed, label, problems):
     if restored != home["restoredPage"]:
         problems.append(f"{label} counts {home['restoredPage']} rows of the relaunch's first page, the relaunch step's "
                         f"logged batches insert {restored}")
+    # Every growth counted is a post's declared height change in a logged batch (the first pages' batches declare none).
+    declared = sum(1 for entry in applied if isinstance(entry.get("heightChanges"), dict)
+                   for row in entry["heightChanges"] if not home_gap_row(row))
+    if home["growths"] > declared:
+        problems.append(f"{label} counts {home['growths']} growths, its workload log declares {declared}")
+    # Every held growth counted is a layout item of a fling's hold evidence, in the phase or one of its attempts.
+    held = sum(1 for phase in seed.get("phases", []) if isinstance(phase, dict)
+               for report in [phase] + [item for item in phase.get("attempts") or [] if isinstance(item, dict)]
+               if isinstance(report.get("hold"), dict)
+               for item in report["hold"].get("items") or []
+               if isinstance(item, dict) and item.get("kind") == "layout")
+    if home["growthsHeld"] != held:
+        problems.append(f"{label} counts {home['growthsHeld']} held growths, its hold evidence shows {held}")
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \
@@ -1086,8 +1110,8 @@ def home_gap_row(row):
     return not isinstance(row, str) or row.startswith(HOME_GAP_ROW_PREFIX)
 
 
-def check_home_seed(seed, problems, viewport=None):
-    """One seed of the home replay; returns the late changes that waited on screen."""
+def check_home_seed(seed, problems, viewport=None, judged=None):
+    """One seed of the home replay; returns the late changes that waited on screen. `judged`: as for `check_seed`."""
     label = f"seed {seed.get('seed')}"
     if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
@@ -1107,7 +1131,7 @@ def check_home_seed(seed, problems, viewport=None):
         if phase.get("stepIndex") in HOME_GAP_STEPS and phase.get("kind") == "gapLoad":
             check_home_gap(seed, phase, step, HOME_GAP_STEPS[phase["stepIndex"]], viewport, problems)
         check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
-                   exercises=False)
+                   exercises=False, handoffs=phase_verdict(judged, seed, phase))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
     check_home_drag_batch(seed, label, problems)
@@ -1298,10 +1322,10 @@ def strict_home(seeds, reports, rejudge=None):
     order = report.get("observerOrder") or {}
     if not order.get("samplingAfterCommitVerified") or not order.get("verifiedDuringScroll"):
         problems.append("sampling order not verified while scrolling")
-    waited = sum(check_home_seed(seed, problems, report.get("viewport")) for seed in report.get("seeds", []))
+    judged = check_rejudged(report, rejudge, problems)
+    waited = sum(check_home_seed(seed, problems, report.get("viewport"), judged) for seed in report.get("seeds", []))
     if waited == 0:
         problems.append("no late change waited on screen in the run")
-    judged = check_rejudged(report, rejudge, problems)
     late_pans, late_problems = late_pan_events(report, judged)
     return problems + late_problems, late_pans
 

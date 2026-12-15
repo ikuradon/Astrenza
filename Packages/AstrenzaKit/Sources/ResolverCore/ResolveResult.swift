@@ -9,6 +9,9 @@ public enum ResolveResult: Hashable, Sendable {
   case image(String, ImageUse)
   /// A link's page was read: its preview, or `nil` when it names none (the card keeps the URL).
   case preview(String, LinkPreview?)
+  /// The size of a link preview's picture, as its thumbnail decoded (announced with its `image`): the card shows the
+  /// picture at its own aspect when the page did not state it.
+  case pictureSize(String, PictureSize)
   /// A by-id lookup ended without these notes: every relay asked answered without them (`notFound`), or it ended
   /// otherwise (`failed`). A found note is stored and reaches the timeline with the stored events.
   case notes(notFound: Set<EventID>, failed: Set<EventID>)

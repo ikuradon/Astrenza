@@ -59,4 +59,50 @@ struct LayoutContentSizeTests {
       #expect(collectionView.contentSize.height == 21_250)
     }
   }
+
+  /// Forty rows of 100 pt laid out, then a structural batch that leaves ten (UIKit holds the new 1,000 pt while
+  /// `contentSize` still reads 4,000 pt until its next layout pass), the offset at 50 pt and the first row shrunk by
+  /// 10 pt, compensated: the offset must be 40 pt and the content 990 pt. The mutated layout (the difference taken from
+  /// `contentSize`) counts the batch's 3,000 pt twice and clamps the offset to the top.
+  @Test(arguments: [false, true])
+  func aHeightChangeRightAfterAStructuralBatchKeepsTheOffset(mutated: Bool) throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+    let layout = TimelineStackLayout()
+    layout.reportsAgainstHeldHeight = !mutated
+    let collectionView = UICollectionView(frame: window.bounds, collectionViewLayout: layout)
+    collectionView.contentInsetAdjustmentBehavior = .never
+    collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "row")
+    let rows = Rows()
+    collectionView.dataSource = rows
+    window.addSubview(collectionView)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    rows.count = 40
+    layout.setHeights(Array(repeating: 100, count: 40))
+    collectionView.reloadData()
+    collectionView.layoutIfNeeded()
+    collectionView.contentOffset.y = 2_000
+    collectionView.layoutIfNeeded()
+    #expect(collectionView.contentSize.height == 4_000)
+
+    UIView.performWithoutAnimation {
+      collectionView.performBatchUpdates {
+        rows.count = 10
+        layout.setHeights(Array(repeating: 100, count: 10))
+        collectionView.deleteItems(at: (10..<40).map { IndexPath(item: $0, section: 0) })
+      }
+    }
+    collectionView.contentOffset.y = 50
+    layout.updateHeights([0: 90])
+    layout.commitHeightChanges(offsetAdjustment: -10)
+    collectionView.layoutIfNeeded()
+    if mutated {
+      #expect(collectionView.contentOffset.y < 39, "the double-counted change clamps the offset")
+    } else {
+      #expect(collectionView.contentOffset.y == 40)
+      #expect(collectionView.contentSize.height == 990)
+    }
+  }
 }

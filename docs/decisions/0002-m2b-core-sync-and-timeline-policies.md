@@ -371,7 +371,7 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 | --- | --- |
 | R10 | **Default bootstrap relays:** yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es, directory.yabu.me (at least one non-Japanese relay stays in the defaults). They are used for discovery only: kind 10002, 3 and 0 of a newly entered npub, followees' kind 10002 through the index relays, a fallback for authors without kind 10002, and links without relay hints. They are not used for normal outbox reads or for writes. The user can edit the list in settings. **Index relays** (owner decision 2026-12-08, after S1): purplepag.es and directory.yabu.me are asked for kind 10002, 3 and 0 in discovery and are never a read route: they hold relay lists, not notes, so they are left out of every route step (an author's kind 10002 or kind 3 map or NIP-05 relays naming them included), of the account's own read relays, and of the bootstrap fallback route (a fallback route is a read route, and the owner's rule is "never as a read route"); any spelling counts, compared by host whatever the scheme, port or path. For the followees, discovery asks purplepag.es first, then directory.yabu.me for the authors it had nothing for, then the other bootstrap relays for those still missing. In the S1 data, measured with purplepag.es not used, directory.yabu.me raised the share of authors with a kind 10002 from 36.0% to 51.2% and cut the authors left on the bootstrap route from 45.5% to 21.3%; its gain on top of purplepag.es was not measured. |
 | S1 | **Outbox relay budget is a setting:** default 20 relays, 8 in mobile data mode, each followed author read from 2 relays where possible (greedy set cover under the budget), a smaller budget for resume bursts. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
-| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height. The settings screen shows the cost of each option. |
+| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height, except a link card whose page a tap lets the app read, which sizes to that page, and a read card whose picture a tap loads when its page stated no size, which takes the picture's aspect: both declared changes ("Content-sized rows"). The settings screen shows the cost of each option. |
 | R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget or the chosen mode are listed in relay diagnostics, not as gaps. |
 | R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
@@ -380,31 +380,34 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 
 | # | Decision |
 | --- | --- |
-| R6 | **Anchor rule** (owner decision 2026-12-08). The ruler is the top edge of the visible area. The row that contains the ruler is the top anchor while it is more than half visible: its visible part below the ruler is more than half of its own height, or more than half of the viewport height (so a post taller than the screen that fills most of it stays the anchor). Otherwise the next row is the anchor; if no later row is visible, the containing row stays the anchor. This replaces the rule "first row whose top is at or below the ruler" in the picker, the container, the probe, the simulation and the restore, which change together, with one test per failure case: a tall post filling the screen with a sliver of the next row visible, and a top row scrolled almost past. |
+| R6 | **Anchor rule** (owner decision 2026-12-08). The ruler is the top edge of the visible area. The row that contains the ruler is the top anchor while it is more than half visible: its visible part below the ruler is more than half of its own height, or more than half of the viewport height (so a post taller than the screen that fills most of it stays the anchor). Otherwise the next row is the anchor; if no later row is visible, the containing row stays the anchor. This replaces the rule "first row whose top is at or below the ruler" in the picker, the container, the probe, the simulation and the restore, which change together, with one test per failure case: a tall post filling the screen with a sliver of the next row visible, and a top row scrolled almost past. The probe judges the row R6 names when a batch changes its pinned row's height (decision 0001, "How the probe judges"). |
 | R11 | **Late inserts and removals inside the visible range** (multi-relay merge, backfill overlapping the viewport, a deletion, a late mute verdict on a new event): an insert or removal whose position is outside the viewport applies at once with anchor compensation. One whose position is on screen, including between a partly visible top row and the anchor, waits until that position is off screen, the user pulls to refresh, or the user taps the "N new"/"N more" indicator. No visible post moves without a user action. |
 | Removed anchor | **When a batch removes the anchored row** (owner decision 2026-12-10), the next surviving row below takes the removed row's place: it is anchored at the removed row's top, so the reader keeps reading at the same place. With no surviving row below (the removed rows reach the end of the list), the nearest surviving row above takes that place instead; keeping its own position would leave it above the ruler and the screen empty. The rule before kept the next surviving row at its own position, so when the removed rows were tall it ended below the viewport and the reader lost the place (the real-data workload, seed 6 with a 90-frame warm-up: a pill tap removed the anchored row and the row below it, and the survivor stayed below the screen). This applies in the container, for every source, and also when a loaded gap row was the anchored row. Every other anchor rule stays. |
 | Hold | **Everything that moves rows waits during momentum** (owner decision 2026-12-07, extends decision 0001, whose known limit let top inserts and gap loads apply mid-deceleration): while the list decelerates, all height changes, top inserts, gap loads and R11 inserts and removals wait. In the first frame after the list stops or a touch begins they apply, compensated, in one batch, except that an R11 insert or removal whose position is then on screen keeps waiting as R11 says. Not held (accepted by the owner 2026-12-08, see below): an older page appended below the last row, the "N new" count, and a row measured for the first time just before it scrolls into view. |
-| Media | Images, video and link previews always render inside their fixed reserved boxes (plan 4.5 a): NIP-92 `dim`, else 4:3 images and 16:9 video, aspect-fill. A loaded image never resizes its box, and a cached image size is never used to choose a box. |
+| Media | Images and video always render inside their fixed reserved boxes (plan 4.5 a): NIP-92 `dim`, else 4:3 images and 16:9 video, aspect-fill. A loaded image never resizes its box, and a cached image size is never used to choose a box. A link card's picture is sized by the row's layout instead ("Content-sized rows"). |
+| Content-sized rows | **Rows size to their content** (owner decision 2026-12-14, plan 4.5 a). What is known when a row is first measured is in that measure. A resolve that changes what a shown row lays out (`HomeRowLayout`, the layout a post's data gives: today the link card's form and its picture's aspect) is a declared height change of the row in the batch that applies it (`heightChanges[row] = nil`): measured and compensated in that update, so the post being read stays within 1 pt, held during momentum like every height change and released in the batch that ends it, together with everything else the post got meanwhile; when a deletion removes the post while its growth is held, that batch measures its row (or removes it, when the removal applies there too), so the held change still ends there. During a drag it applies at once, compensated, like every height change (owner, 2026-12-14); `HomeTimelineSource.growthWaits` is the one place that says when growth waits. Growth waits for the end of a momentum rather than applying during it, compensated, because the measured alternative is not smooth: applied during the deceleration on the iOS 26.5 simulator (the debug-only launch argument `-TimelineGrowthDuringMomentum YES`, which `make gate-local GATE_GROWTH_DURING_MOMENTUM=1` sets, so it can be measured again on a device), 8 of 19 real-data growths were followed within 3 frames by a presented frame with no motion and then a double step, 3 of them by more than 1 pt (up to 4.8 pt), and 5 of 250 synthetic growths the same way; held, none. Every other resolve draws inside the sizes the row has, and a height change no batch declares fails the workloads. The link card sizes to what resolves ("Resolvers", "Link previews"); the media boxes, the quote card and the repost card keep their fixed sizes until they are sized to content too. |
 
 Also adopted for the timeline: resolves (profiles, quotes, emoji), not only measurement, are prefetched for rows within a few screens of the viewport; paging prefetch stops while rows are buffered and not yet shown, and an older page is released when the window is loaded from the fastest route or after a deadline, so older rows never trickle into the visible range; no animation for inserts, removals or height changes while scrolling; debug builds keep a jump log per batch (anchor id, offset, content height, reason); the "N new" indicator is pure state (count set at arrival, falling as the user reads up). Its look and the other visuals are proposals the owner reviews before M2b-6c (plan D13).
 
 ### Home timeline on real data (M2b-6b part 1)
 
-- **Layout policy on real events (TL-1 a).** A home post's row has a fixed size from its first frame:
+- **Layout policy on real events (TL-1 a).** A home post's row sizes to its content ("Content-sized rows"); of what
+  resolves after it is shown, only the link card changes its size:
   - fixed in size from the start:
     - the avatar (40 pt) and the name line (22 pt), which a stored profile later changes in text and colour only;
     - the repost header and the repost card (the stored note's text, or "Deleted note", or its content-warning cover, or a placeholder until the note is stored);
     - the content-warning cover;
     - the media boxes: one box from NIP-92 `imeta dim`, else 4:3 for images and 16:9 for video, clamped to 0.75-3 and cropped to fit; several items get a fixed grid;
-    - the link card (72 pt, the URL until previews are fetched) and the quote card (112 pt, the stored note's text clamped to the card, else a placeholder);
+    - the quote card (112 pt, the stored note's text clamped to the card, else a placeholder);
   - the text is measured once, at first layout, clamped to 12 lines, and never changes; the full note opens in its thread (M2b-7);
-  - nothing loaded in M2b-6b (no pictures, media or previews); since M2b-R pictures, the NIP-05 badge, custom emoji and
-    link previews load into these boxes (see "Resolvers"), and mobile data mode never changes a reserved size;
+  - pictures, the NIP-05 badge and custom emoji load into these boxes (see "Resolvers"), and mobile data mode never
+    changes a reserved size;
   - all sizes scale with Dynamic Type and are fixed for a given size.
 
   What can still change a shown row's height:
   - a Dynamic Type change, re-measured and compensated;
-  - later user-started expands, such as revealing a content warning or showing more text. M2b-6b has none.
+  - user-started expands, such as revealing a content warning or showing more text (the home row has none yet);
+  - a link card whose page is read, or whose picture's size becomes known ("Content-sized rows").
 
   Each of these goes through the declared height change of a batch, so it waits during momentum and keeps the anchor. A batch that updates a row without declaring a height change marks the row stale, and an idle frame measures it again, compensated.
 - **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the newest and oldest posts ever accepted before that batch. A deletion never moves these bounds while it waits: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows. Once the removal of the newest accepted post has applied (its row is gone, or it never showed), the newest bound falls back to the newest post still accepted or still waiting to be removed, so a later post above it is a top insert again, not a late insert. The oldest bound stays: the closed window still covers the store down to it.
@@ -572,7 +575,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       begin rule;
     - the fling's hold is re-derived by `check_hold.py`, with a held top insert of the trace in place of the synthetic
       tagged exercises. Rows inserted or removed outside a release are judged up to the stop release, because after
-      it the list is at rest and an off-screen late change applies at once;
+      it the list is at rest and an off-screen late change applies at once. A batch outside a release that changes the
+      height of a row it does not insert fails when it applied while the list coasted: every batch logs that motion
+      state, and a batch placed after the lift and before the first release counts as coasting too (the synthetic
+      gate's flings are judged the same way);
     - per seed, the whole trace is replayed, with top inserts, late inserts, removals and resolves applied, and the
       counts agree with the workload log (the first page's rows are counted on their own, so only the trace's batches
       count as top inserts);
@@ -610,7 +616,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Restore past the old content end.** A relaunch restore is placed in the first layout pass of the restored list,
   right after the heights of every row were set. UIKit holds the old content size until its next layout pass and adds
   a height change committed meanwhile to it, clamping the offset into the result; the layout therefore reports the
-  change to its own content height, so the restored offset is kept from the first presented frame.
+  change to its own content height, so the restored offset is kept from the first presented frame. The difference is
+  taken from the height UIKit holds (what it last read from the layout, plus the adjustments reported since), not from
+  `contentSize`: right after a batch that inserts or removes rows UIKit already holds the new height while
+  `contentSize` still reads the old one until its next layout pass. Taken from `contentSize`, the measure that follows
+  such a batch counts its change twice: after a gap load that also removes every post above the gap (a pill's tap
+  with a top insert), UIKit holds a content size far below the rows' height, clamps the offset to the top and moves
+  the post being read down by about 200 pt, though the rows left can hold it.
 - **Fallback.** When the saved post is not shown (a stored deletion removed it, retention evicted it, or it lies past
   the row cap), the nearest older post shown takes its place with its top at the ruler; the time comes from the saved
   post when the store still holds it, else from the read marker. With no older post shown, the oldest post shown takes
@@ -663,12 +675,20 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     saved. On screen, the gate's relaunch step compares the probe's offset of the saved post with the restored one.
   - The offset past the old content end: `LayoutContentSizeTests` commits a height change right after every height was
     set, with the offset past the content end UIKit still holds, and requires the compensated offset (the layout that
-    reports only the change, the earlier defect, clamps it). On screen, the gate's relaunch step judges every presented
-    sample from the first one, so frames shown before the restore settles fail it.
+    reports only the change, the earlier defect, clamps it). It also commits a height change right after a structural
+    batch that left 10 of 40 rows, and requires the compensated offset (the difference taken from `contentSize`, the
+    `staleContentSize` mutant, clamps it to the top); `GapBatchMixTests` runs the gap load that removes every post above
+    the gap in the container, where that mutant moves the gap row. On screen, the gate's relaunch step judges every
+    presented sample from the first one, so frames shown before the restore settles fail it.
 - **Known limit.** A restore at the very end of the list, with rows below the saved post that only the old run showed
   (a gap row that has just loaded its range, for example), cannot reach its offset: the new list's content ends
   sooner and the list rests at its end. It was seen in the workload when the reader rested at the end of the list;
   the workload's and the gate's relaunch read from the middle.
+- **Known limit: a link card that is plain again.** The saved offset is the post's top relative to the ruler. When the
+  reader rested inside a link card that had grown, and after a relaunch the card stays plain (offline, its page failed,
+  or mobile data mode, which reads no page), the post is shorter than when it was saved: its top lands exactly at the
+  saved offset, and the ruler can show the next post. The pages and sizes the account learned are kept in memory only
+  ("Link previews"), so they do not help after a relaunch.
 
 ### Gap load (M2b-6c, UX-3)
 
@@ -862,8 +882,9 @@ on the profile, which draw resolved rows and so follow the resolvers.
 
 ### Resolvers (M2b-R)
 
-What a home row shows after its first frame (TL-1 a), fetched while the list is read. Everything stays inside the box
-the row reserved; a resolve changes content, never a height.
+What a home row shows after its first frame (TL-1 a), fetched while the list is read. Everything but the link card
+stays inside the box the row reserved and changes content, never a height; a link page and its picture's size change
+the link card's layout, a declared height change of the row ("Content-sized rows").
 
 - **Layering (R1).** `ResolverCore` (pure, also built on Linux) decides: `ResolveScheduler` (what starts when),
   `NIP05Verdicts` (verdicts with their expiry), `OpenGraph` (a page's title and image), and the results.
@@ -871,8 +892,9 @@ the row reserved; a resolve changes content, never a height.
   media and the link card), and `HomeMaterializer.apply` puts results into the posts. The `Resolvers` actor runs the
   jobs: profiles through the sync, NIP-05 documents and pictures through `PublicHTTPSLoader` (see "Loads from untrusted
   URLs"), link pages through `LinkPreviewLoader`. The home source sends it the rows' jobs, the list's motion and mobile
-  data mode, and applies what comes back in its next tick, with every other change, as one content-only resolve of the
-  posts it reaches (one snapshot per frame, plan 4.5 c).
+  data mode, and applies what comes back in its next tick, with every other change, as one resolve of the posts it
+  reaches (one snapshot per frame, plan 4.5 c): content only, except a change of a link card's layout, which is a
+  declared height change ("Content-sized rows").
 - **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows, and the notes
   repost cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
   authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
@@ -1005,14 +1027,17 @@ the row reserved; a resolve changes content, never a height.
   relaunch), not when the verdict expires in memory.
 - **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
   (each use's box at 3x: avatar 240 px, emoji 160, a single media box 1,320, a cell of a grid of two to four 880
-  (the tallest cell, the left of three, is two thirds of the box's width), preview 320; an avatar and a preview
-  picture fill their square box, so their shorter side covers it, while an emoji, shown whole, a media picture, in a
-  box of its own aspect, and a cell's picture fit their longer side into it, since filling a cell would make a
-  panorama several times its width), least recently used out first past
+  (the tallest cell, the left of three, is two thirds of the box's width), a link card's picture 1,320, the card's
+  width; an avatar fills its square box, so its shorter side covers it, while an emoji, shown whole, a media picture,
+  in a box of its own aspect, a cell's picture and a link card's picture fit their longer side into it, since filling
+  a cell would make a panorama several times its width, and a link card's picture keeps its aspect for the card to
+  learn), least recently used out first past
   48 MB. Disk: the downloaded bytes in `Caches/ResolverImages` (never backed up, and the system may purge it), named by
   the SHA-256 of the URL, at most 100 MB, trimmed to 80 % by oldest use. No store table and no schema change: pictures
   are not timeline data, and the system may reclaim them like any cache. A picture is ready in memory before its result
-  is announced, so a row draws it in the frame it is resolved.
+  is announced, so a row draws it in the frame it is resolved. A link card's picture also announces its decoded size
+  first (`ResolveResult.pictureSize`), which the timeline keeps for its life like the pages it read: the card's aspect
+  comes from that kept size, never from the cache, so an eviction or a reload changes no height.
 - **Custom emoji (NIP-30).** A shortcode with an `emoji` tag, in a name or a note, is drawn as one inline image of a
   fixed square (the style's line height), with a placeholder until its picture loads. One glyph of one size in both
   states keeps line breaks the same (the reason inline mentions are images). A shortcode without a tag stays text, and
@@ -1020,16 +1045,30 @@ the row reserved; a resolve changes content, never a height.
   paragraph of runs, an author can repeat a shortcode thousands of times, and each different one is a download. The runs are joined as a balanced tree, since joining them one after the
   other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
   the main thread's stack).
-- **Link previews.** The first link of a note gets a card of a fixed height (the URL until its page is read). A page is
+- **Link previews.** The first link of a note gets a card. A page is
   read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
-  `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`) and
-  `og:image` (an absolute HTTPS URL, or one relative to the page), the title cut at 300 characters. A tag, title, script
+  `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`),
+  `og:description` (else the `description` meta tag) and `og:image` (an absolute HTTPS URL, or one relative to the
+  page) with the `og:image:width` and `og:image:height` the page states for that image; the title and the description
+  are cut at 300 characters. The stated size is untrusted: it is kept only when both sides are plain digits (at most
+  six) from 1 to 100,000, else left out, and it is dropped with the image. A tag, title, script
   or style that does not end runs to the end of the bytes and ends the scan, so a page is scanned once: the parse is
   synchronous, and neither the deadline nor a cancellation would stop a scan that went over the rest of the page again
-  for each such tag. The card shows the title (two lines at most), the host and the picture cropped into its square. A
-  page that names neither keeps the URL. Read pages are kept in memory for 1 hour (500 at most); a failure that may pass
-  (network, timeout, 5xx, 429) is not kept. A home timeline keeps the pages it applied for its life, like the verdicts;
-  an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
+  for each such tag. The card has three forms (`HomeLinkCardLayout`): until its page is read, and when the page cannot
+  be read or names nothing the card can show (no title, no description and no picture the public loader takes), the
+  host and the URL, with the slot of mobile data mode's load button; with a title or a description but no picture the
+  public loader takes, the host, the title and the description (two lines each at most); with one, the picture on top at
+  the card's width, cropped into a box of its aspect, then the same text. The aspect is the size the page states, else
+  1.91:1 until the picture has loaded, then the decoded picture's own, rounded to hundredths and clamped to 1.14:1
+  through 3:1. Each change of form or aspect is a declared height change of the row; a picture's size, once learned,
+  sizes every card that shows that picture without a stated size, and a card's picture that is ready but whose size the
+  card does not know yet is asked for again (from memory) until it does. Read pages are kept in memory for 1 hour (500
+  at most); a failure that may pass (network, timeout, 5xx, 429) is not kept. A timeline keeps the pages it applied for
+  its life, like the verdicts; an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
+  The account's session keeps in memory up to 1,000 pages and 1,000 picture sizes any of its lists learned, dropping the
+  first learned past that (`HomeLinkMemory`), and every list it builds later (a Home rebuilt, a profile) starts from
+  them, so a card whose page or picture size is known there is measured at that size the first time and does not grow to
+  it. Nothing of this is stored: it does not outlast a relaunch, which starts every card from its page again.
 - **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
@@ -1049,8 +1088,10 @@ the row reserved; a resolve changes content, never a height.
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together; for a quote and a repost every card state: a long note by an author with a long name,
   not found, failed, deleted, a content warning, an unsupported kind, and not found or failed with mobile data mode's
-  load button) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic Type sizes, with
-  tall, wide, tiny and missing pictures, and requires the same height. The real-data workload runs
+  load button; for a link card a page with a picture and its size, without a picture, naming nothing, and a picture's
+  size learned) measures rows before and after its results, at 320, 375 and 402 pt and at two Dynamic Type sizes, with
+  tall, wide, tiny and missing pictures, and requires the same height, or, for a link page and a picture's size that
+  change the card's layout, that the timeline declares the change. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
   mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
   of load button once: a media or preview box's, an avatar's, and an avatar's on a row whose text draws emoji not
@@ -1061,12 +1102,30 @@ the row reserved; a resolve changes content, never a height.
   so for the text's emoji the workload posts one note that does). Every other quote of the world's history quotes a
   stranger's note no relay holds (`HomeWorldPlan.lookedUp`): the scripted note lookups store some, end some not found
   and fail some (the run's first stored, its second not found, its third failed, the rest seeded), and end any other
-  note not stored not found. Its frame checks catch a result that changes a height (the `pictureGrowsRow`,
-  `repostCardGrows`, `quoteCardGrows` and `notFoundCardShrinks` mutants) and a start while the list moves
-  (`resolvesWhileMoving`); no note lookup starts while the list moves.
-- **The replay stays as it was.** The home replay has no resolvers: no network, store or keychain is reached from it.
-  Its rows show stored profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder),
-  which is what its trace judges. So `gate-local` has no mobile data
+  note not stored not found. Its scripted link pages name a picture with or without its size, only a title and a
+  description, or nothing, so link cards grow, and across its seeds it requires rows that grew, some above the post
+  being read and some held through a fling and released in the batch that ended it. Jobs start only at rest and end
+  within a second, so chance would rarely land a page in a fling: until a growth was held, the run's next page to end
+  waits and ends in the next fling's coast (a slow page). Its frame checks catch a result
+  that changes a height undeclared (the `pictureGrowsRow`, `repostCardGrows`, `quoteCardGrows`, `notFoundCardShrinks`
+  and `linkGrowthUndeclared` mutants), a declared growth applied during momentum (`linkGrowthIgnoresHold`), growth the
+  container applies without compensation (`growthUncompensated`, which moves the post being read) and a start while
+  the list moves (`resolvesWhileMoving`); no note lookup starts while the list moves.
+- **The replay answers link pages only.** The home replay reaches no network, store or keychain. Its rows show stored
+  profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder), which is what its trace
+  judges, and one scripted resolver answers its link pages (`HomeReplayPreviews`), so the gate's real-data mode grows
+  real rows through the declared path. About one history note in four links a page. Each page asked for at rest is
+  answered once, after 0.3 to 3 s of virtual time picked by its URL: half name a picture with its size (no picture
+  loads), three in eight a title and a description, the rest nothing (the plain card stays, as after a failed page).
+  Jobs start only at rest, so such an answer rarely lands in a fling: the first page asked before the fling that grows
+  its card is parked and answered in the fling's coast, so the momentum holds that growth and releases it at its end.
+  Every seed requires that link cards grew rows ("link cards grew their rows, declared") and that a link card's growth
+  was held through the fling ("a link card's growth held during a fling and released at its end"); the strict checker
+  fails a replay that counts more grown rows than its workload log declares, or held growths its hold evidence does not
+  show. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
+  was deleted while its growth was held).
+  `gate-local` has no mobile data
   phase: its synthetic rows have no load buttons, and in the replay mobile data mode would show only the media boxes'
   and link cards' buttons, never an avatar's, because the world's profiles name no picture and its notes draw no
   custom emoji. That would need new trace content (or resolvers) in the replay, which changes what every seed's
@@ -1724,7 +1783,7 @@ The owner shared an outside design note on relay transport and sync. Its points 
 
 - Holding a row until its parent, quote or repost target resolves: the fixed placeholder and resolver prefetch reach the same goal (owner decision 2026-12-07, repost placeholder).
 - Verifying only a sample of events.
-- Choosing a media box from the cached image size.
+- Choosing a media box, or a link card's aspect, from the cached image size.
 - Random relay choice; connecting to every relay of every follow without a budget; leaving anchoring to a library or to corrections after rendering; evaluating mutes while drawing a row; sharing sockets across accounts (D17 stays per account).
 
 ## M2b breakdown
@@ -1745,6 +1804,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-6b | `Timeline` materializer on real data; layout policy on real events; deletions (kind 5) removed under R11; a real-data workload from the world loop in the simulation, and a `gate-local` mode that feeds the container from the fake relay pipeline | 1 pt and hold invariants with the real-data workload; `gate-local` 20/20 in both modes |
 | M2b-6c | Resume position (UX-2) and gap load-more (UX-3) on real data | V1-2 and V1-7 in the simulation; `gate-local` 20/20 in both modes |
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
+| Content rows 1 | Rows size to their content ("Content-sized rows"): a resolve that changes a row's layout declares its height change, compensated, held during momentum; the link card sizes to its page's preview and its picture | `OpenGraph` and layout tests; a layout test per link resolver that the change is declared; the workload's growth requirements and the `linkGrowthUndeclared`, `linkGrowthIgnoresHold` and `growthUncompensated` mutants; the replay's link pages; `gate-local` 20/20 |
 | M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
 | M2b-P | The shared content parser (`ContentParser`): parts with ranges, the composer's tags, `HomeText` and the emoji runs on it, the caps (see "Content parser (M2b-P)") | parser and composer tests on Linux and macOS, a differential test where only the listed rows change; `gate-local` 20/20 |
 | M2b-L | Home from the stored discovery snapshot at launch, discovery in the background, swap of a newer result, rebuilt once Home is off screen or at the next pull (see "Launch from the stored discovery snapshot (M2b-L)") | Sync tests on fake I/O; the swap simulation with its mutants; UI tests locally; `gate-local` 20/20 |

@@ -99,4 +99,65 @@ struct OpenGraphTests {
     let title = OpenGraph.preview(html: bytes, pageURL: page)?.title
     #expect(title == "bad \u{FFFD}\u{FFFD} &bogus; &#0; &#x110000; &amp")
   }
+
+  @Test func readsTheDescriptionAndFallsBackToTheMetaDescription() {
+    let both = """
+      <head><meta name="description" content="plain"><meta property="og:description" content=" An  open\tgraph
+      one "></head>
+      """
+    #expect(preview(both)?.description == "An open graph one")
+    #expect(
+      preview("<head><meta name=\"description\" content=\"only &amp; this\"></head>")?.description == "only & this")
+    #expect(preview("<head><meta name=\"description\" content=\"  \"></head>") == nil)
+    let long = String(repeating: "word ", count: 200)
+    let description = preview("<head><meta property=\"og:description\" content=\"\(long)\"></head>")?.description
+    #expect(description?.count == LinkPreview.maximumDescriptionLength)
+  }
+
+  /// A page states its picture's size with tags after the `og:image` they belong to; its other URLs come in between.
+  @Test func readsTheImageSizeOfTheImageItShows() {
+    let html = """
+      <head><meta property="og:image" content="http://cdn.example.com/a.png">
+      <meta property="og:image:secure_url" content="https://cdn.example.com/a.png">
+      <meta property="og:image:width" content=" 1200 "><meta property="og:image:height" content="630">
+      <meta property="og:image" content="https://cdn.example.com/b.png">
+      <meta property="og:image:width" content="10"><meta property="og:image:height" content="10"></head>
+      """
+    #expect(preview(html)?.image == "https://cdn.example.com/a.png")
+    #expect(preview(html)?.imageSize == PictureSize(width: 1200, height: 630))
+    // The size of an image left out (not HTTPS) is not the size of the next one.
+    let skipped = """
+      <head><meta property="og:image" content="http://cdn.example.com/a.png">
+      <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+      <meta property="og:image" content="https://cdn.example.com/b.png"></head>
+      """
+    #expect(preview(skipped)?.image == "https://cdn.example.com/b.png")
+    #expect(preview(skipped)?.imageSize == nil)
+  }
+
+  /// A page's numbers are untrusted: zero, negative, huge, fractional or partial sizes are left out, never a trap.
+  @Test func anImageSizeThatIsNotTwoSaneSidesIsLeftOut() {
+    func size(_ width: String, _ height: String?) -> PictureSize? {
+      var html = "<head><meta property=\"og:image\" content=\"https://cdn.example.com/a.png\">"
+      html += "<meta property=\"og:image:width\" content=\"\(width)\">"
+      if let height { html += "<meta property=\"og:image:height\" content=\"\(height)\">" }
+      return preview(html + "</head>")?.imageSize
+    }
+    #expect(size("1", "100000") == PictureSize(width: 1, height: 100_000))
+    for (width, height) in [
+      ("0", "10"), ("10", "0"), ("-5", "10"), ("100001", "10"), ("99999999999999999999999", "10"), ("12.5", "10"),
+      ("1e3", "10"), ("", "10"), ("0x10", "10"), ("１２", "10"), ("+10", "10"),
+    ] {
+      #expect(size(width, height) == nil, "\(width) x \(height)")
+    }
+    #expect(size("10", nil) == nil)
+    // Width or height before any image belongs to none.
+    let before = """
+      <head><meta property="og:image:width" content="10"><meta property="og:image:height" content="10">
+      <meta property="og:image" content="https://cdn.example.com/a.png"></head>
+      """
+    #expect(preview(before)?.imageSize == nil)
+    #expect(PictureSize(width: 0, height: 1) == nil && PictureSize(width: 1, height: Int.max) == nil)
+    #expect(LinkPreview(title: "t", image: nil, imageSize: PictureSize(width: 1, height: 1)).imageSize == nil)
+  }
 }

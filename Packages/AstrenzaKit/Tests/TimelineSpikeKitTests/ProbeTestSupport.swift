@@ -4,7 +4,7 @@ import Foundation
 
 /// A synthetic list for evaluator tests: rows stacked from `top`, observed the way the in-app probe does
 /// (on-screen rows with store order and visibility, the pinned top anchor handed over with
-/// `AnchorHandoff`).
+/// `AnchorHandoff`, at a batch that changed its height too).
 struct TestList {
   static let viewport = ProbeViewport(minY: 100, maxY: 800)
   /// The scroll view's clip: rows outside it are not on screen.
@@ -55,13 +55,21 @@ struct TestList {
     var result: [ProbeSample] = []
     for (number, frame) in frames.enumerated() {
       let rows = rows(frame)
-      let probe = ProbeSample(timestamp: frame.time, topAnchor: nil, rows: rows)
+      let batch = !frame.changed.isEmpty
+      let probe = ProbeSample(
+        timestamp: frame.time, topAnchor: nil, heightChangeApplied: batch, rows: rows,
+        changedRows: frame.changed.map(id), batchApplied: batch)
       if pinned == nil || (pending && scroll) {
         pending = false
         if let next = AnchorHandoff.successor(in: probe, viewport: viewport), next != pinned {
           pinned = next
           pinnedIDs.append(next)
         }
+      } else if scroll, let current = pinned, let previous = result.last,
+        let next = AnchorHandoff.batchSuccessor(of: current, previous: previous, sample: probe, viewport: viewport)
+      {
+        pinned = next
+        pinnedIDs.append(next)
       }
       let observed = rows.first { $0.rowID == pinned }
       let anchor = pinned.map {
@@ -72,9 +80,8 @@ struct TestList {
       result.append(
         ProbeSample(
           timestamp: frame.time, topAnchor: anchor, intendedScrollDelta: frame.delta, fingerY: frame.finger,
-          heightChangeApplied: !frame.changed.isEmpty, frame: frameNumbers?[number] ?? number,
-          touching: frame.touching, rows: rows, changedRows: frame.changed.map(id), changedOrders: frame.changed,
-          anchorOrders: orders))
+          heightChangeApplied: batch, frame: frameNumbers?[number] ?? number, touching: frame.touching, rows: rows,
+          changedRows: frame.changed.map(id), changedOrders: frame.changed, anchorOrders: orders, batchApplied: batch))
     }
     return result
   }
@@ -107,6 +114,16 @@ struct TestList {
   /// Pixel alignment on a 3x screen.
   static func aligned(_ value: Double) -> Double {
     (value * 3).rounded() / 3
+  }
+}
+
+extension ProbeSample {
+  /// `sample` as a report that did not log its batch flag decodes it: the key left out, or `null`.
+  static func unlogged(_ sample: ProbeSample, null: Bool) throws -> ProbeSample {
+    let encoded = try JSONEncoder().encode(sample)
+    var object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] ?? [:]
+    object["batchApplied"] = null ? NSNull() : nil
+    return try JSONDecoder().decode(ProbeSample.self, from: JSONSerialization.data(withJSONObject: object))
   }
 }
 

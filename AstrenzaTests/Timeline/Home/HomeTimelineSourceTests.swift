@@ -8,16 +8,16 @@ import TimelineSpikeKit
 
 /// The home source applies what the materializer produces under the timeline's rules (decision 0002, M2b-6b): top
 /// inserts held during a momentum and counted, late inserts and removals under R11, appends at once, and resolves
-/// that change no height.
+/// that change no height (those that do: `HomeTimelineSourceGrowthTests`).
 @MainActor @Suite(.hangCap)
 struct HomeTimelineSourceTests {
   typealias Fix = HomeFixtures
   let alice = Fix.key(1)
   let bob = Fix.key(2)
 
-  private func makeSource(_ page: [Event], cut: Bool = false) -> (HomeTimelineSource, Recorder) {
+  private func makeSource(_ page: [Event], cut: Bool = false) -> (HomeTimelineSource, SourceBatchRecorder) {
     let source = HomeTimelineSource(authors: [alice, bob])
-    let recorder = Recorder()
+    let recorder = SourceBatchRecorder()
     source.addApplyObserver { recorder.batches.append($0) }
     source.start(page, cut: cut)
     recorder.tick(source)
@@ -289,7 +289,7 @@ extension HomeTimelineSourceTests {
     let second = Fix.event(alice, 200, tags: [["q", missing.id.hex, "wss://second.example.com"]])
     let third = Fix.event(alice, 100, tags: [["q", stored.id.hex, "wss://third.example.com"]])
     let source = HomeTimelineSource(authors: [alice])
-    let recorder = Recorder()
+    let recorder = SourceBatchRecorder()
     source.start([first, second, third], context: [stored, Fix.profile(alice, 1, name: "Alice")], cut: false)
     recorder.tick(source)
     let hold = FakeHold()
@@ -350,7 +350,7 @@ private final class RecordingResolverFeed: HomeResolverFeed {
 }
 
 @MainActor
-private final class Recorder {
+final class SourceBatchRecorder {
   var batches: [TimelineApplyBatch] = []
   var time = 1_000.0
 

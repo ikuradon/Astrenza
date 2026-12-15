@@ -73,7 +73,8 @@ NAMES = [name.encode() for name in MODULES]
 HARNESS_TYPES = [
     "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
     "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayClock", "HomeReplayConfiguration", "HomeReplayFeed",
-    "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayHarness", "HomeReplayScreen", "HomeReplaySeedWorkload",
+    "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayHarness", "HomeReplayPreviews", "HomeReplayScreen",
+    "HomeReplaySeedWorkload",
     "HomeReplayStep", "HomeReplayStore", "InteractionTimes", "NaiveTimelineList", "ObserverOrderReport",
     "PanGestureRecorder", "PendingChanges", "PhaseWorkload", "PostChangeStalls", "ProbeDisplayLinkTarget",
     "ProbeGeometry", "ProbePhaseDiagnostics", "ProbePhaseSpec", "ProbeRunLoopOrder", "ProbeTopAnchor",
@@ -89,7 +90,8 @@ HARNESS_TYPES = [
 HARNESS_FILES = ["ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
 HARNESS_KEYS = [
     "AstrenzaAccountFixture", "AstrenzaFixturePositions", "AstrenzaHomeReplay", "TimelineCollectionDiagnostics",
-    "TimelineCollectionMutant", "TimelineCollectionVerifyMeasurements", "TimelineDumpSamples", "TimelineHitchRetries",
+    "TimelineCollectionMutant", "TimelineCollectionVerifyMeasurements", "TimelineDumpSamples",
+    "TimelineGrowthDuringMomentum", "TimelineHitchRetries",
     "TimelineImplementation", "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName",
     "TimelineScenario", "TimelineTimeScale",
 ]

@@ -192,7 +192,7 @@ def measured_phase(index, kind, ids=None, requested=None, applied=None):
         if applied is not None:
             applied.append({"batch": 1, "frame": samples[release]["frame"], "step": index, "sample": release,
                             "inserted": list(inserted), "removed": [], "heightChanges": {"e00004": 40},
-                            "scroll": 0, "requests": [request, insert]})
+                            "scroll": 0, "requests": [request, insert], "decelerating": False})
         phase["hold"] = {
             "held": 2, "released": 2, "releasedWhileDecelerating": 0, "pendingAtEnd": 0,
             "releaseSamples": [release], "releaseReasons": ["stopped"],
@@ -881,20 +881,24 @@ class StrictCandidateTests(unittest.TestCase):
         self.replay_fails(dropped, "hold-exercise requirement removed")
 
     def test_strict_path_passes_the_log_and_requests_to_check_hold(self):
-        """spike-report.py hands check_hold the seed's appliedMutations and requestedMutations: a release batch
-        that is not in the log is reported as such (not as a missing log), and so is a logged growth that
-        differs from the announced one."""
+        """spike-report.py hands check_hold the seed's appliedMutations and requestedMutations, and the Swift
+        judge's verdict of the fling (its handoff classification): a release batch that is not in the log is
+        reported as such (not as a missing log), and so is a logged growth that differs from the announced one."""
         calls = []
         original = report_module.check_hold
-        def recording(phase, step, found, *arguments):
-            calls.append((phase.get("kind"), arguments))
-            return original(phase, step, found, *arguments)
+        def recording(phase, step, found, *arguments, **keywords):
+            calls.append((phase.get("kind"), arguments, keywords.get("handoffs"), phase.get("stepIndex")))
+            return original(phase, step, found, *arguments, **keywords)
         reports = green()
         with mock.patch.object(report_module, "check_hold", recording):
             self.assertEqual(problems(reports), [])
         seeds = reports[0]["seeds"]
-        flings = [arguments for kind, arguments in calls if kind == "fling"]
-        self.assertEqual(flings, [(seed["appliedMutations"], seed["requestedMutations"]) for seed in seeds])
+        flings = [(arguments, handoffs, step) for kind, arguments, handoffs, step in calls if kind == "fling"]
+        self.assertEqual([arguments for arguments, _, _ in flings],
+                         [(seed["appliedMutations"], seed["requestedMutations"]) for seed in seeds])
+        self.assertEqual([(handoffs.get("seed"), handoffs.get("step"), handoffs.get("attempt"), "handoffs" in handoffs)
+                          for _, handoffs, _ in flings],
+                         [(seed["seed"], step, None, True) for seed, (_, _, step) in zip(seeds, flings)])
         def renumbered(reports):
             reports[0]["seeds"][0]["phases"][7]["hold"]["releases"][0]["batch"]["sequence"] = 999999
         reports = copy.deepcopy(green())
@@ -1251,3 +1255,198 @@ class LatePanBeginTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def with_batch_drag(reports, change=None):
+    """Seed 1's drag (step 6) replaced by the fixture's batch drag: a batch grows the pinned row while R6 names
+    the row below it, the list keeps that row in place, and the probe pins it from the batch's sample on.
+    `change(samples, index)` changes the samples first (`index`: the batch's sample)."""
+    phase = reports[0]["seeds"][0]["phases"][6]
+    dumped = copy.deepcopy(INTERACTIONS["batchDrag"])
+    samples = dumped["samples"]
+    samples[len(samples) // 3]["appliedRequests"] = [request for entry in phase["samples"]
+                                                     for request in entry["appliedRequests"]]
+    if change:
+        change(samples, next(index for index, entry in enumerate(samples) if entry["changedRows"]))
+    phase.update(samples=samples, sampleCount=len(samples), coveredFrames=len(samples), expectedFrames=len(samples),
+                 travel=report_module.anchor_travel(samples), gesture=dumped["gesture"],
+                 judgeInput=dumped["judgeInput"])
+    return reports
+
+
+def row_id(entry):
+    return report_module.raw_id(entry["rowID"])
+
+
+def pin(samples, index, row, while_pinned):
+    """From sample `index` on, while the probe pinned `while_pinned`, pin `row` instead (where it is seen)."""
+    for entry in samples[index:]:
+        found = [item for item in entry["rows"] if row_id(item) == row]
+        if row_id(entry["topAnchor"]) != while_pinned or not found:
+            break
+        entry["topAnchor"] = {"rowID": found[0]["rowID"], "minY": found[0]["minY"], "height": found[0]["height"],
+                              "hiddenByClipping": False}
+
+
+class AnchorHandoffAtBatchTests(unittest.TestCase):
+    """The Swift judge's handoff at a batch that changes the pinned row's height, through the strict checker:
+    from that sample on the row judged is the R6 anchor the list compensated against."""
+
+    def judged(self, change=None):
+        return [problem for problem in problems(with_batch_drag(copy.deepcopy(green()), change))
+                if problem.startswith("seed 1 step 6 [drag] judged again")]
+
+    def test_the_handoff_to_the_kept_row_passes(self):
+        self.assertEqual(problems(with_batch_drag(copy.deepcopy(green()))), [])
+
+    def assert_fails(self, change, reason):
+        found = self.judged(change)
+        self.assertTrue(found and "failed" in found[0], found)
+        self.assertIn(reason, found[0])
+
+    def test_compensation_against_the_pinned_row_fails(self):
+        # The pinned row keeps its top: every row sits 40 pt (its growth) lower than where the list kept them.
+        def change(samples, index):
+            for entry in samples[index:]:
+                entry["topAnchor"]["minY"] += 40
+                for item in entry["rows"]:
+                    item["minY"] += 40
+        self.assert_fails(change, "deviationExceeded(points: 40.0)")
+
+    def test_compensation_against_the_row_below_the_top_anchor_fails(self):
+        # The row below keeps its top: the R6 anchor, which grew 20 pt, sits 20 pt higher.
+        def change(samples, index):
+            for entry in samples[index:]:
+                entry["topAnchor"]["minY"] -= 20
+                for item in entry["rows"]:
+                    item["minY"] -= 20
+        self.assert_fails(change, "deviationExceeded(points: 20.0)")
+
+    def test_a_handoff_at_the_batch_to_another_row_fails(self):
+        def change(samples, index):
+            kept = row_id(samples[index]["topAnchor"])
+            rows = [row_id(item) for item in sorted(samples[index]["rows"], key=lambda item: item["minY"])]
+            pin(samples, index, rows[rows.index(kept) + 1], kept)
+        self.assert_fails(change, "illegalRepick")
+
+    def test_judging_the_pinned_row_fails_the_kept_compensation(self):
+        # The pinned row stays pinned through the batch instead of the row R6 named, and moved by its 40 pt growth.
+        def change(samples, index):
+            pin(samples, index, row_id(samples[index - 1]["topAnchor"]), row_id(samples[index]["topAnchor"]))
+        self.assert_fails(change, "deviationExceeded(points: 40.0)")
+
+    @staticmethod
+    def outgoing(samples, index):
+        """The pinned row before the batch, as seen in the batch's sample."""
+        pinned = row_id(samples[index - 1]["topAnchor"])
+        return next(item for item in samples[index]["rows"] if row_id(item) == pinned)
+
+    def test_a_handoff_without_a_presented_batch_fails(self):
+        self.assert_fails(lambda samples, index: samples[index].update(batchApplied=False), "illegalRepick")
+
+    def test_a_handoff_at_an_unlogged_batch_fails(self):
+        # A batch flag the report did not log (key left out, or null) is no evidence that a batch was presented.
+        def omitted(samples, index):
+            del samples[index]["batchApplied"]
+        self.assert_fails(omitted, "illegalRepick")
+        self.assert_fails(lambda samples, index: samples[index].update(batchApplied=None), "illegalRepick")
+
+    def test_a_handoff_without_a_layout_change_fails(self):
+        self.assert_fails(lambda samples, index: samples[index].update(heightChangeApplied=False), "illegalRepick")
+
+    def test_a_handoff_at_a_structural_tag_fails(self):
+        # The pinned row is tagged but keeps its height (its bottom where the batch left it).
+        def change(samples, index):
+            pinned = self.outgoing(samples, index)
+            before = next(item for item in samples[index - 1]["rows"] if row_id(item) == row_id(pinned))
+            pinned.update(minY=pinned["minY"] + pinned["height"] - before["height"], height=before["height"])
+        self.assert_fails(change, "illegalRepick")
+
+    def test_an_early_repick_on_a_stale_tag_fails(self):
+        # No batch presented at the repick: the pinned row is tagged from an earlier batch and drawn 10 pt off.
+        def change(samples, index):
+            samples[index].update(batchApplied=False)
+            self.outgoing(samples, index)["minY"] += 10
+        self.assert_fails(change, "illegalRepick")
+
+
+class HoldHandoffClassificationTests(unittest.TestCase):
+    """The hold check reads the anchor's travel after a stopped release across each handoff the way the Swift judge
+    classified it, from the strict checker's re-judge."""
+
+    def test_a_handoff_the_judge_finds_illegal_is_not_reconciled(self):
+        # Two samples after the release the probe re-pins the row below the pinned one, which still shows: an illegal
+        # repick, whose step the hold check does not read from the old row either.
+        reports = copy.deepcopy(green())
+        phase = reports[0]["seeds"][0]["phases"][7]
+        samples = phase["samples"]
+        release = phase["hold"]["releases"][0]["sample"]
+        pinned = row_id(samples[release + 2]["topAnchor"])
+        below = sorted(samples[release + 2]["rows"], key=lambda item: item["minY"])
+        pin(samples, release + 2, row_id(below[[row_id(item) for item in below].index(pinned) + 1]), pinned)
+        phase["travel"] = report_module.anchor_travel(samples)
+        found = problems(reports)
+        self.assertTrue(any("step 7 [fling] judged again" in problem and "illegalRepick" in problem
+                            for problem in found), found)
+        self.assertTrue(any(f"handoff at sample {release + 2}" in problem and "cannot be reconciled" in problem
+                            for problem in found), found)
+
+
+class GrowthWhileCoastingTests(unittest.TestCase):
+    """The synthetic gate's fling: a height change applied while it coasted, outside the release, fails the hold
+    check like the home replay's."""
+
+    @staticmethod
+    def grown_while_coasting(decelerating=True):
+        """Seed 1's fling with a measured growth at sample 61 (lift at 23, stopped release at 168) outside the release;
+        returns the reports and the batch's log entry."""
+        reports = copy.deepcopy(green())
+        seed = reports[0]["seeds"][0]
+        samples = seed["phases"][7]["samples"]
+        grown = max(samples[61]["rows"], key=lambda item: item["minY"])
+        for entry in samples[61:]:
+            for item in entry["rows"]:
+                if item["order"] > grown["order"]:
+                    item["minY"] += 20
+                elif item["rowID"] == grown["rowID"]:
+                    item["height"] += 20
+        samples[61].update(heightChangeApplied=True, batchApplied=True, changedRows=[grown["rowID"]],
+                           changedOrders=[grown["order"]])
+        entry = {"batch": 50, "frame": samples[61]["frame"], "step": 7, "sample": 61, "inserted": [], "removed": [],
+                 "heightChanges": {grown["rowID"]["rawValue"]: 20}, "scroll": 0, "requests": [],
+                 "decelerating": decelerating}
+        seed["appliedMutations"].append(entry)
+        return reports, entry
+
+    def test_a_growth_without_its_update_or_its_height_map_fails(self):
+        # Its update left out or null, or its height changes left out: never skipped, never read as no change.
+        for change, text in ((lambda entry: entry.pop("frame"), "has no logged update"),
+                             (lambda entry: entry.update(frame=None), "has no logged update"),
+                             (lambda entry: entry.pop("heightChanges"), "has no logged height changes")):
+            reports, entry = self.grown_while_coasting()
+            change(entry)
+            found = problems(reports)
+            self.assertTrue(any("step 7 [fling] hold: batch 50" in problem and text in problem for problem in found),
+                            f"{text}: {found}")
+
+    def test_a_growth_applied_while_the_fling_coasted_fails(self):
+        for decelerating in (True, False):
+            reports = copy.deepcopy(green())
+            seed = reports[0]["seeds"][0]
+            samples = seed["phases"][7]["samples"]
+            grown = max(samples[61]["rows"], key=lambda item: item["minY"])
+            for entry in samples[61:]:
+                for item in entry["rows"]:
+                    if item["order"] > grown["order"]:
+                        item["minY"] += 20
+                    elif item["rowID"] == grown["rowID"]:
+                        item["height"] += 20
+            samples[61].update(heightChangeApplied=True, batchApplied=True, changedRows=[grown["rowID"]],
+                               changedOrders=[grown["order"]])
+            seed["appliedMutations"].append({"batch": 50, "frame": samples[61]["frame"], "step": 7, "sample": 61,
+                                             "inserted": [], "removed": [],
+                                             "heightChanges": {grown["rowID"]["rawValue"]: 20}, "scroll": 0,
+                                             "requests": [], "decelerating": decelerating})
+            found = problems(reports)
+            self.assertTrue(any("step 7 [fling] hold: batch 50 at sample 61 changed the height of" in problem
+                                for problem in found), f"{decelerating}: {found}")
