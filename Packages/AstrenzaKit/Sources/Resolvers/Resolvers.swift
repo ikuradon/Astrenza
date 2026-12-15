@@ -134,10 +134,11 @@ public actor Resolvers {
       let environment = environment
       let mayDownload: Bool
       if case .start(let job) = command { mayDownload = scheduler.mayDownload(job) } else { mayDownload = true }
-      var hints: [EventID: NoteHints] = [:]
+      var collected: [EventID: NoteHints] = [:]
       if case .lookUpNotes(let ids, _) = command {
-        for id in ids { hints[id] = noteHints[id] }
+        for id in ids { collected[id] = noteHints[id] }
       }
+      let hints = collected
       tasks[number] = Task {
         switch command {
         case .start(let job):

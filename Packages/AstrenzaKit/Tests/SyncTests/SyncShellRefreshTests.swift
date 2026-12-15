@@ -46,7 +46,7 @@ struct SyncShellRefreshTests {
     let refresh = Task { await bed.sync.refresh() }
     guard await spin(until: { await bed.state.resuming }) else { return }
     await bed.settle()
-    await refresh.value
+    _ = await refresh.value
     var beforeMark: [EventID] = []
     for await batch in stream {
       if batch.isEmpty { break }
@@ -75,7 +75,7 @@ struct SyncShellRefreshTests {
     let refresh = Task { await bed.sync.refresh() }
     guard await spin(until: { await bed.state.resuming }) else { return }
     await bed.sync.stop()
-    await refresh.value
+    _ = await refresh.value
     await bed.sync.refresh()
     // Both marks come (the suite's time limit ends a wait for one that never does).
     var marks = 0

@@ -164,7 +164,7 @@ struct SyncShellLaunchLifecycleTests {
     let refresh = Task { await bed.sync.refresh() }
     _ = await spin(until: { await bed.state.resuming })
     await bed.settle()
-    await refresh.value
+    _ = await refresh.value
   }
 
   /// The background ends a background discovery (its answers would be missing, not unchanged); back in the foreground it

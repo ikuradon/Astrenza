@@ -137,8 +137,8 @@ struct ShapeCoverageTests {
     let tagged = Self.shape(kinds: [1], tags: ["t": ["nostr"]])
     let authored = Self.shape(authors: [Self.alice], kinds: [1, 5, 6])
     for (shape, range): (FilterShape, ClosedRange<Int64>) in [(tagged, 10...20), (authored, 30...40)] {
-      try store.recordFilterShape(shape, relay: Fix.relayA, account: Fix.account)
-      try store.recordCompleted(Self.interval(shape, range), account: Fix.account)
+      store.recordFilterShape(shape, relay: Fix.relayA, account: Fix.account)
+      store.recordCompleted(Self.interval(shape, range), account: Fix.account)
     }
     let coverage = try ShapeCoverage.load(from: store, account: Fix.account, relays: [Fix.relayA])
     #expect(coverage.covered(tagged, on: Fix.relayA) == [10...20])

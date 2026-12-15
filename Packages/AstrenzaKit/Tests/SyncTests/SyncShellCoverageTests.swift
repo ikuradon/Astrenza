@@ -97,7 +97,7 @@ struct SyncShellCoverageTests {
   @Test func theStoredListsOfEveryChunkOfFollowsAreKnown() async throws {
     let store = try GRDBStore()
     let lists = Fix.authors.map { Fix.relayList($0, write: [Fix.relayA]) }
-    _ = try await store.ingest(Fix.accountEvents(follows: Fix.authors) + lists, from: Fix.bootA)
+    _ = try store.ingest(Fix.accountEvents(follows: Fix.authors) + lists, from: Fix.bootA)
     let bed = try SyncTestBed(account: Fix.account.publicKey, store: store, knownListChunk: 2)
     let known = await bed.sync.knownLists()
     #expect(Set(known.map(\.id)).isSuperset(of: lists.map(\.id)), "four follows in two chunks of two")
@@ -109,7 +109,7 @@ struct SyncShellCoverageTests {
   @Test func theStoreWriterGoesOnWhereTheLastSweepStopped() async throws {
     let store = try GRDBStore()
     let notes = (0..<3).map { Fix.authors[$0].sign(createdAt: Fix.now - 10, kind: 1, content: "live \($0)") }
-    _ = try await store.ingest(notes, from: Fix.relayA)
+    _ = try store.ingest(notes, from: Fix.relayA)
     try await store.database.write { db in
       for suffix in ["a", "b", "c"] {
         try db.execute(

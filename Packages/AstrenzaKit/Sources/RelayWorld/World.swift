@@ -218,6 +218,7 @@ import SyncCore
       return drain()
     }
 
+    @discardableResult
     public mutating func run(for interval: Interval) -> Bool {
       run(until: clock.now + interval)
     }
