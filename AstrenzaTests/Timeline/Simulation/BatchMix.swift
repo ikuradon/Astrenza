@@ -92,14 +92,17 @@ final class BatchMixRun {
     var batchFrame = 0
     var judged: TimelineRowID?
     var kept: TimelineRowID?
-    var unjudgedInBatchFrame = 0
+    /// The rows the check kept in the batch's frame, from the frame's reference to the row it judged.
+    var keptInBatchFrame: [TimelineRowID] = []
 
-    /// The check caught the mix: it found the kept row off (or, in a static phase, gone from the screen) in the batch's
-    /// frame.
+    /// The check caught the mix in the batch's frame: the rows it kept there include the row the rules keep, and it
+    /// found a row it kept there off or gone. That row is the kept row, or one a later change in the frame kept from the
+    /// layout the mutant left (an idle frame's measuring ahead keeps R6's pick of it), which carries the same error.
     var caughtOnKeptRow: Bool {
-      guard let kept else { return false }
-      return violations.contains {
-        $0.frame == batchFrame && [.anchorMoved, .anchorLost].contains($0.kind) && $0.detail.hasPrefix(kept.rawValue)
+      guard let kept, keptInBatchFrame.contains(kept) else { return false }
+      return violations.contains { violation in
+        violation.frame == batchFrame && [.anchorMoved, .anchorLost].contains(violation.kind)
+          && keptInBatchFrame.contains { violation.detail.hasPrefix($0.rawValue) }
       }
     }
   }
@@ -186,7 +189,7 @@ final class BatchMixRun {
   }
 
   /// Steps the mix's motion: the changes apply in one batch, in a frame that shows what waits (the pill's tap), whose
-  /// number, judged row and unjudged count the outcome keeps. Returns the rows before that frame.
+  /// number and judged row the outcome keeps. Returns the rows before that frame.
   private func applyInOneBatch(_ feed: @escaping () -> Void, _ rows: Rows) -> [TimelineRowID] {
     switch mix.motion {
     case .rest:
@@ -215,14 +218,13 @@ final class BatchMixRun {
 
   private func batchFrame(scroll: CGFloat, _ feed: () -> Void) -> [TimelineRowID] {
     let rowsBefore = sim.controller.ids
-    let unjudged = sim.unjudgedFrames
     sim.step(scroll: scroll, userAction: true) {
       feed()
       fixture.source.showWaitingChanges()
     }
     outcome.batchFrame = sim.frame
     outcome.judged = sim.judgedRow
-    outcome.unjudgedInBatchFrame = sim.unjudgedFrames - unjudged
+    outcome.keptInBatchFrame = sim.rowsKeptInFrame
     return rowsBefore
   }
 

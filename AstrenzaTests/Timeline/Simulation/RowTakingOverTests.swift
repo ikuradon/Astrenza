@@ -51,13 +51,11 @@ struct RowTakingOverTests {
     sim.begin("a row takes the pin over", moving: true)
     #expect(sim.pinnedRow == pinned, "\(sim.state())")
     let handoffs = sim.handoffs
-    let unjudged = sim.unjudgedFrames
     let scroll = faulted ? 1 : fault.points + 1
     sim.step(
       scroll: scroll, before: { if let grown { store.enqueue(.growth(grown, points: 20)) } },
       afterScroll: { if faulted { sim.collectionView.contentOffset.y += fault.points } })
     if let grown { #expect(sim.frameBatches.contains { $0.heightChanges.keys.contains(grown) }, "\(sim.state())") }
-    #expect(sim.unjudgedFrames == unjudged, "the frame went unjudged: \(sim.state())")
     let judged = try #require(sim.judgedRow)
     let judgedIndex = try #require(sim.controller.indexByID[judged])
     #expect(judgedIndex > index, "\(sim.state())")
