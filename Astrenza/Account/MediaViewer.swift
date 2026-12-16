@@ -40,12 +40,12 @@ struct MediaViewerOverlay: View {
 private struct MediaViewer: View {
   @State var item: MediaViewerItem
   let close: () -> Void
-  @State private var loaded: [String: DecodedImage] = [:]
+  @State private var loaded = MediaViewerLoaded()
 
   var body: some View {
     let display = ResolverDisplay.shared
     let url = item.url
-    let picture = loaded[url] ?? display.image(url, .media) ?? display.image(url, .mediaCell)
+    let picture = loaded.image(url) ?? display.image(url, .media) ?? display.image(url, .mediaCell)
     ZStack {
       Color.black.ignoresSafeArea()
       VStack(spacing: 12) {
@@ -100,17 +100,49 @@ private struct MediaViewer: View {
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityIdentifier("media.viewer")
-    .task(id: url) { await load(url) }
+    .task(id: url) {
+      loaded.show(url)
+      await load(url)
+    }
   }
 
   /// The box's thumbnail of `url`, when memory does not hold it: through the app's picture cache, so through the
   /// public loader.
   private func load(_ url: String) async {
     let display = ResolverDisplay.shared
-    guard loaded[url] == nil, display.image(url, .media) == nil, HomeTimelineSource.isLoadable(url),
+    guard loaded.image(url) == nil, display.image(url, .media) == nil, HomeTimelineSource.isLoadable(url),
       let images = display.images
     else { return }
     guard await images.load(url, .media), let image = images.image(url, .media) else { return }
-    loaded[url] = image
+    loaded.finished(url, image)
+  }
+}
+
+/// The one picture the viewer holds itself: the shown one's, once its load ends. Paging drops it, and a load that ends
+/// after its picture was paged away is dropped too (a task's cancel does not stop a download), so paging through a
+/// post's pictures never piles them up: the app's picture cache keeps the others within its budget.
+struct MediaViewerLoaded {
+  private(set) var url: String?
+  private var picture: DecodedImage?
+
+  /// The pictures it holds: at most one.
+  var count: Int { picture == nil ? 0 : 1 }
+  var isEmpty: Bool { picture == nil }
+
+  func image(_ url: String) -> DecodedImage? {
+    url == self.url ? picture : nil
+  }
+
+  /// `url` is shown now.
+  mutating func show(_ url: String) {
+    guard url != self.url else { return }
+    self.url = url
+    picture = nil
+  }
+
+  /// The load of `url` ended with `image`: kept while `url` is shown.
+  mutating func finished(_ url: String, _ image: DecodedImage) {
+    guard url == self.url else { return }
+    picture = image
   }
 }

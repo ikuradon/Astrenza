@@ -1123,7 +1123,9 @@ each a declared height change of the row ("Content-sized rows").
   and sends nothing to the source, so opening and closing apply no batch and move no anchor. It shows the tapped
   picture fit to the screen (the `.media` picture, loaded through the picture cache and so `PublicHTTPSLoader`, outside
   the list's resolvers; the tap allows that download in mobile data mode), its `alt` text, a close button and buttons
-  to the previous and next picture (no paging view, which brings a pan, and no zoom).
+  to the previous and next picture (no paging view, which brings a pan, and no zoom). It holds only the shown picture
+  itself: paging drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps
+  the others within its budget.
 - **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
