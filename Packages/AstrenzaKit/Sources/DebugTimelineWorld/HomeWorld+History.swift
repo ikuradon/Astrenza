@@ -55,7 +55,8 @@ import NostrKit
       return (posts.map { $0.compactMap { $0 } }, lookedUp)
     }
 
-    /// One history note: mostly one to eight lines, some with media, a link or a content warning.
+    /// One history note: mostly one to eight lines, some with media (a single picture with `imeta dim` or without, a
+    /// grid of two to five pictures with or without, a video), a link or a content warning.
     private static func post(
       _ author: TestSigner, createdAt: Int64, roll: Int64, at position: (author: Int, step: Int),
       _ random: inout SeededRandom
@@ -65,11 +66,18 @@ import NostrKit
       var tags: [Tag] = []
       switch roll {
       case 10..<25:
-        let url = "https://media.example.com/\(index)-\(step).jpg"
-        content += "\n" + url
+        // Every picture note draws its size, so the stream, and every later note, is the same whatever its form.
         let width = random.int64(in: 400...2_000)
         let height = random.int64(in: 400...2_000)
-        tags.append(["imeta", "url \(url)", "dim \(width)x\(height)", "m image/jpeg"])
+        // A picture without `dim` learns its size when it loads (decision 0002, "Content-sized rows"), and the home
+        // replay sizes every seed's from the pictures it answers; a grid's size is known from the event.
+        let count = roll < 21 ? 1 : 2 + Int((width + height) % 4)
+        let dim = roll < 14 || (roll >= 21 && width % 2 == 0)
+        for item in 0..<count {
+          let url = "https://media.example.com/\(index)-\(step)\(item == 0 ? "" : "-\(item)").jpg"
+          content += "\n" + url
+          tags.append(Tag(["imeta", "url \(url)"] + (dim ? ["dim \(width)x\(height)"] : []) + ["m image/jpeg"]))
+        }
       case 25..<32:
         content += "\nhttps://media.example.com/\(index)-\(step).mp4"
       case 32..<40, 50..<70:

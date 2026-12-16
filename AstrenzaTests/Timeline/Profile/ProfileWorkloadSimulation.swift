@@ -54,6 +54,8 @@ final class ProfileWorkloadSimulation {
   /// The posts of the pages the end row's taps brought.
   var pagePosts: Set<TimelineRowID> = []
   private var movedLastFrame = false
+  /// The media layouts the rows showed: which declared changes were a media box's.
+  private var mediaKeys = WorkloadMediaKeys()
   /// The feed stops for the settling frames, so what waits at the end is what the run left.
   private var feeding = true
   var coverageState = ProfileWorkloadCoverage()
@@ -89,8 +91,10 @@ final class ProfileWorkloadSimulation {
     var gapTaps = 0
     var gapPosts = 0
     var gapFailures = 0
-    /// Post rows whose height change a batch declared (a link card that grew).
+    /// Post rows whose height change a batch declared (a link card or a media box that resolved), and of those the
+    /// media boxes' (a single picture without `imeta dim` that learned its size).
     var growths = 0
+    var mediaGrowths = 0
 
     var description: String {
       "frames \(frames) late \(late) removed \(removed) resolved \(resolved) header resolves \(headerResolves) "
@@ -98,7 +102,8 @@ final class ProfileWorkloadSimulation {
         + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
         + "pill taps \(pillTaps) (skipped \(pillSkips)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
         + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) holes \(holes) (during a momentum "
-        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures)) growths \(growths)"
+        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures)) growths \(growths) "
+        + "(media \(mediaGrowths))"
     }
   }
 
@@ -396,5 +401,6 @@ extension ProfileWorkloadSimulation {
     if batch.updatedIDs.contains(ProfileListState.headerRowID) { tally.headerResolves += 1 }
     tally.gapRows += batch.insertedIDs.filter { HomeGap.lowerBound(of: $0) != nil }.count
     tally.growths += batch.heightChanges.keys.filter { source.post($0) != nil }.count
+    tally.mediaGrowths += mediaKeys.changed(in: batch) { source.post($0) }.count
   }
 }

@@ -87,6 +87,12 @@ struct HomeWorldTests {
     let posts = plan.history.values.flatMap { $0 }
     #expect(posts.filter { $0.kind == 6 }.count >= 2, "seed \(seed): fewer than two reposts")
     #expect(posts.contains { $0.tags.contains { $0.name == "q" } }, "seed \(seed): no quote")
+    // Media of every form: a single picture without `dim` (its box learns its size), and grids.
+    let pictures = posts.map { post in post.tags.filter { $0.name == "imeta" } }
+    #expect(
+      pictures.contains { $0.count == 1 && !$0[0].fields.contains { $0.hasPrefix("dim ") } },
+      "seed \(seed): no single picture without dim")
+    #expect(pictures.contains { $0.count > 1 }, "seed \(seed): no grid")
     // The stranger's quoted notes are held by no relay and no earlier session: only a lookup stores them.
     #expect(!plan.lookedUp.isEmpty, "seed \(seed): no quote of a note only a lookup stores")
     let held = Set((posts + plan.preloaded).map(\.id))
