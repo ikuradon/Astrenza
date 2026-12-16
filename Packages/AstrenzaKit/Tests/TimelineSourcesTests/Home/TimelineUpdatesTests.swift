@@ -2,9 +2,8 @@ import HomeTimeline
 import NostrKit
 import ResolverCore
 import Testing
-import TimelineSpikeKit
+import TimelineRows
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// What differs between a live timeline (Home: a live stream) and a bounded one (a profile: query pages), and what the

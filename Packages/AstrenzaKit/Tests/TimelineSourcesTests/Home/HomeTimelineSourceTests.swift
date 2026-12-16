@@ -2,9 +2,8 @@ import HomeTimeline
 import NostrKit
 import ResolverCore
 import Testing
-import TimelineSpikeKit
+import TimelineRows
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// The home source applies what the materializer produces under the timeline's rules (decision 0002, M2b-6b): top

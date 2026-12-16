@@ -1,10 +1,9 @@
-import DebugTimelineWorld
 import HomeTimeline
 import NostrKit
+import NostrTestSupport
 import StoreCore
 import Testing
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// The home timeline's store reads (decision 0002, M2b-6b): every page and every later batch carries the stored

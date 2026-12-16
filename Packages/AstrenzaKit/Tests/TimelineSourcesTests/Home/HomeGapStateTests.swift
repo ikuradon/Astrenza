@@ -1,10 +1,8 @@
 import HomeTimeline
 import NostrKit
 import Testing
-import TimelineSpikeKit
-import UIKit
+import TimelineRows
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// The state a gap row shows when the sync's gaps change under it (decision 0002, UX-3): a load that moved the gap's

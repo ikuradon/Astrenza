@@ -1,9 +1,8 @@
 import HomeTimeline
 import NostrKit
 import Testing
-import TimelineSpikeKit
+import TimelineRows
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// A profile list's gap rows and its empty list's first load (decision 0002, "Profiles"): a gap known when the list is

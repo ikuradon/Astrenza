@@ -3,9 +3,8 @@ import NostrKit
 import ResolverCore
 import SyncCore
 import Testing
-import TimelineSpikeKit
+import TimelineRows
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// A profile list (decision 0002, "Profiles"): the header first and the end row last from the first tick, newer posts

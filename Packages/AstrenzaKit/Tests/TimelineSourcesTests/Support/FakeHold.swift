@@ -1,0 +1,26 @@
+import TimelineRows
+
+@testable import TimelineSources
+
+/// A list hold driven by the test: the collection controller's latch over a scripted scroll state.
+@MainActor
+final class FakeHold: TimelineGrowthHold {
+  var latch = MomentumLatch()
+  var decelerating = false
+  var tracking = false
+  var band: Set<TimelineRowID> = []
+
+  func pollMomentum() -> GrowthHoldRelease? { latch.poll(decelerating: decelerating, tracking: tracking) }
+  func holds(_ id: TimelineRowID) -> Bool { latch.holds(id) { band.contains(id) } }
+  func holdsStructure() -> Bool { latch.holdsStructure }
+  var releasesPerFrame: Bool { latch.perFrame }
+  var scrollState: GrowthHoldScrollState { GrowthHoldScrollState(decelerating: decelerating, tracking: tracking) }
+  /// Rule R11: every late change's position is on screen (else off screen).
+  var onScreen = false
+  func isOnScreen(_ position: TimelineLatePosition) -> Bool { onScreen }
+  /// A jump ends the deceleration (the next poll reports the momentum's end).
+  func stopMomentum() { decelerating = false }
+  /// The rows the resolvers serve (none: no list geometry).
+  var window: TimelineResolveWindow?
+  func resolveWindow() -> TimelineResolveWindow? { window }
+}

@@ -2,9 +2,8 @@ import HomeTimeline
 import NostrKit
 import ResolverCore
 import Testing
-import TimelineSpikeKit
+import TimelineRows
 
-@testable import Astrenza
 @testable import TimelineSources
 
 /// Decision 0002, "Content-sized rows": a resolve that changes its row's layout declares the height change in the batch
