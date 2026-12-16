@@ -83,6 +83,14 @@ extension HomePost {
     return .single(aspect: HomeMediaLayout.picture(first.size ?? resolved.mediaSize))
   }
 
+  /// The URL of a single picture whose event states no size (no usable `imeta dim`): its box sizes to the picture's
+  /// size once it loaded (`HomeResolved.mediaSize`). `nil` for a video, a grid, or a picture with `dim`.
+  public var learningMediaURL: String? {
+    guard case .media(let media) = body, media.count == 1, let first = media.first, !first.isVideo, first.size == nil
+    else { return nil }
+    return first.url
+  }
+
   /// The single picture's size as its event states it or as it loaded; `nil` for a video, a grid, or before either.
   public var singlePictureSize: PictureSize? {
     guard case .media(let media) = body, media.count == 1, let first = media.first, !first.isVideo else { return nil }

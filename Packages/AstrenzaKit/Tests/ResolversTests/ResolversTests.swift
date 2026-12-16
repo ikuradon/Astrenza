@@ -336,6 +336,30 @@ struct ResolversShellTests {
     #expect(Resolvers.picturesOfTappedPreviews([.preview(page, preview)], allowed: []).isEmpty)
   }
 
+  /// A post's media picture brings its size before itself, in a single box and in a grid's cell, as a link preview's
+  /// does: the box of a single picture without `imeta dim` sizes to it. An avatar or an emoji brings none.
+  @Test func aMediaPictureBringsItsSizeAndAnAvatarNone() async throws {
+    let media = "https://media.example.com/a.jpg"
+    let cell = "https://media.example.com/b.jpg"
+    let emoji = "https://media.example.com/e.png"
+    let downloads = FakeDownloads([
+      media: try png(width: 60, height: 30), cell: try png(width: 20, height: 40), Self.avatar: try png(width: 40, height: 40),
+      emoji: try png(width: 40, height: 40),
+    ])
+    let resolvers = Resolvers(environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads))
+    let stream = await resolvers.results()
+    await resolvers.send(.window(visible: [.image(media, .media)], ahead: []))
+    let wide = try #require(PictureSize(width: 60, height: 30))
+    #expect(await Self.collect(stream, count: 2) == [.pictureSize(media, wide), .image(media, .media)])
+    await resolvers.send(.window(visible: [.image(cell, .mediaCell)], ahead: []))
+    let tall = try #require(PictureSize(width: 20, height: 40))
+    #expect(await Self.collect(stream, count: 2) == [.pictureSize(cell, tall), .image(cell, .mediaCell)])
+    await resolvers.send(.window(visible: [.image(Self.avatar, .avatar)], ahead: []))
+    #expect(await Self.collect(stream, count: 1) == [.image(Self.avatar, .avatar)])
+    await resolvers.send(.window(visible: [.image(emoji, .emoji)], ahead: []))
+    #expect(await Self.collect(stream, count: 1) == [.image(emoji, .emoji)])
+  }
+
   @Test func aKnownVerdictIsNotAskedAgainWhileItHolds() async throws {
     let nip05 = TableNIP05([Self.address: Self.author])
     let memory = ResolverMemory()

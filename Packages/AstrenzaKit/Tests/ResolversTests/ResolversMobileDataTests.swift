@@ -125,13 +125,15 @@ extension ResolversShellTests {
       .window(visible: [.image(onDisk, .media), .image(preview, .preview), .image(missing, .mediaCell)], ahead: []))
     let size = try #require(PictureSize(width: 40, height: 40))
     #expect(
-      Set(await Self.collect(stream, count: 3))
-        == [.image(onDisk, .media), .pictureSize(preview, size), .image(preview, .preview)])
+      Set(await Self.collect(stream, count: 4))
+        == [
+          .pictureSize(onDisk, size), .image(onDisk, .media), .pictureSize(preview, size), .image(preview, .preview),
+        ])
     await resolvers.jobsEnded()
     #expect(downloads.asked.isEmpty)
     #expect(await resolvers.scheduler.refused == [.image(missing, .mediaCell)])
     await resolvers.send(.tapped(.image(missing, .mediaCell)))
-    #expect(await Self.collect(stream, count: 1) == [.image(missing, .mediaCell)])
+    #expect(await Self.collect(stream, count: 2) == [.pictureSize(missing, size), .image(missing, .mediaCell)])
     #expect(downloads.asked == [missing])
   }
 }

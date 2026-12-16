@@ -276,6 +276,69 @@ struct HomeMediaLayoutTests {
     #expect(HomeMedia(url: photo, isVideo: false, alt: String(repeating: "a", count: 5_000)).alt?.utf8.count == 1_000)
   }
 
+  private func materializer(_ events: [Event]) -> HomeMaterializer {
+    var home = HomeMaterializer(authors: [author.publicKey])
+    _ = home.start(events, cut: false)
+    return home
+  }
+
+  /// A loaded picture's size reaches the single pictures without `dim` that show it, once (the same size again changes
+  /// nothing; a new one does); never one with `dim`, a grid's cell, a video, nor a post that shows it as something else.
+  @Test func aLoadedSizeMarksOnlyTheSinglePicturesWithoutDimOnce() throws {
+    let learning = note(100, photo)
+    let dimmed = note(101, "\(photo) ", tags: [imeta(photo, dim: "1200x800")])
+    let grid = note(102, "\(photo) \(second)")
+    let other = note(103, second)
+    var home = materializer([learning, dimmed, grid, other])
+    #expect(home.apply([.pictureSize(photo, size(400, 300))]) == [learning.id])
+    #expect(home.post(learning.id)?.rowLayout(loadable: everything).media == .single(aspect: 133))
+    #expect(home.post(dimmed.id)?.rowLayout(loadable: everything).media == .single(aspect: 150))
+    #expect(home.post(grid.id)?.resolved.mediaSize == nil)
+    #expect(home.post(other.id)?.resolved.mediaSize == nil)
+    #expect(home.apply([.pictureSize(photo, size(400, 300))]).isEmpty)
+    #expect(home.apply([.pictureSize(photo, size(300, 600))]) == [learning.id])
+    #expect(home.post(learning.id)?.rowLayout(loadable: everything).media == .single(aspect: 57))
+    let video = "https://media.example.com/v.mp4"
+    let clip = note(104, video)
+    _ = home.ingest([clip])
+    #expect(home.apply([.pictureSize(video, size(400, 300))]).isEmpty)
+    #expect(home.post(clip.id)?.rowLayout(loadable: everything).media == .single(aspect: 178))
+  }
+
+  /// A post accepted after its picture's size was learned (a gap load, a late insert, a list started from the account's
+  /// memory) is measured at that size first: it never grows.
+  @Test func aPostAcceptedLaterStartsAtTheLearnedSize() {
+    var home = materializer([note(100, "plain")])
+    _ = home.apply([.pictureSize(photo, size(1600, 900))])
+    let later = note(200, photo)
+    _ = home.ingest([later])
+    #expect(home.post(later.id)?.resolved.mediaSize == size(1600, 900))
+    #expect(home.post(later.id)?.rowLayout(loadable: everything).media == .single(aspect: 178))
+  }
+
+  /// A single picture without `dim` is asked for while its box knows no size, even when the picture is ready (another
+  /// list loaded it): its job announces the size. Once known, or with `dim`, a ready picture is not asked for; a grid's
+  /// ready cells and a video never are.
+  @Test func aReadySinglePictureIsAskedForUntilItsBoxKnowsItsSize() throws {
+    let learning = note(100, photo)
+    let dimmed = note(101, "\(photo) ", tags: [imeta(photo, dim: "1200x800")])
+    let grid = note(102, "\(photo) \(second)")
+    let video = note(103, "https://media.example.com/v.mp4")
+    var home = materializer([learning, dimmed, grid, video])
+    func images(_ id: EventID, loadable: (String) -> Bool = everything) -> [ResolveJob] {
+      (home.post(id)?.resolveJobs(ready: { _, _ in true }, loadable: loadable) ?? []).filter {
+        if case .image = $0 { true } else { false }
+      }
+    }
+    #expect(images(learning.id) == [.image(photo, .media)])
+    #expect(images(learning.id, loadable: { _ in false }).isEmpty)
+    #expect(images(dimmed.id).isEmpty)
+    #expect(images(grid.id).isEmpty)
+    #expect(images(video.id).isEmpty)
+    _ = home.apply([.pictureSize(photo, size(400, 300))])
+    #expect(images(learning.id).isEmpty)
+  }
+
   private func media(_ post: HomePost) -> HomeMedia? {
     if case .media(let media) = post.body { return media.first }
     return nil
