@@ -407,7 +407,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       - two or more pictures a 16:9 grid of the column's width: two side by side, three as one large and two small
         (the large one on top when all three are landscape by `dim`, else on the left), four as 2x2, five and more as
         four tiles with the fourth blurred under "+N" (the items not shown); two that `dim` shows both landscape are
-        stacked at their heights, at most the cap height;
+        stacked at their heights (each at most 3:1, cropped past it) with the tiles' gap between them, at most the cap
+        height;
       - an ALT badge on a picture with `imeta alt` (cut to 1,000 bytes), the "tall" badge and the "+N" are overlays of a
         fixed font and size nothing; under a content warning the media stay under its cover and size nothing;
     - the quote card (112 pt, the stored note's text clamped to the card, else a placeholder);

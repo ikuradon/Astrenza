@@ -78,7 +78,8 @@ struct HomeMediaViewTests {
         ? CGSize(width: column, height: column / min(aspect, 3))
         : CGSize(width: cap * max(aspect, 0.57), height: cap)
       let layout = try #require(HomeTimelineSource.layout(of: post).media)
-      let frame = CGSize(width: column, height: column / HomeMediaGeometry.frameAspect(layout, media: Self.media(post)))
+      let frame = CGSize(
+        width: column, height: HomeMediaGeometry.frameHeight(layout, media: Self.media(post), width: column))
       #expect(Self.pixels(frame.height) == Self.pixels(expected.height), "\(hundredths), width \(width), \(size)")
       let box = HomeMediaGeometry.tiles(layout, media: Self.media(post), in: frame)
       #expect(box.count == 1)
@@ -119,7 +120,7 @@ struct HomeMediaViewTests {
   }
 
   /// Grids of two, three, four and seven, without `dim` and with every `dim` landscape: a 16:9 frame (a landscape pair
-  /// stacked as tall as both, up to the cap), tiles inside it with 2 pt gaps; the "+N" tile counts the items not shown.
+  /// stacked as tall as both and the gap, up to the cap), tiles inside it with 2 pt gaps; the "+N" tile counts the items not shown.
   @Test(arguments: widths)
   func gridsFillTheirFrameInBothOrientations(width: CGFloat) throws {
     let column = Self.column(width: width, size: .large)
@@ -130,11 +131,11 @@ struct HomeMediaViewTests {
         let post = try Self.post(urls.joined(separator: " "), tags: tags)
         let layout = try #require(HomeTimelineSource.layout(of: post).media)
         let media = Self.media(post)
-        let height = column / HomeMediaGeometry.frameAspect(layout, media: media)
+        let height = HomeMediaGeometry.frameHeight(layout, media: media, width: column)
         let label: Comment = "\(count), landscape \(landscape), width \(width)"
         if count == 2 && landscape {
           #expect(layout == .grid(count: 2, stacked: 67))
-          #expect(Self.pixels(height) == Self.pixels(column * 0.67), label)
+          #expect(Self.pixels(height) == Self.pixels(column * 0.67 + 2), label)
         } else {
           #expect(Self.pixels(height) == Self.pixels(column * 9 / 16), label)
         }

@@ -250,6 +250,10 @@ struct HomeMediaLayoutTests {
     #expect(pair("3000x1000", "2000x1000") == .grid(count: 2, stacked: 83))
     #expect(pair("1600x900", "1600x900") == .grid(count: 2, stacked: HomeMediaLayout.stackedCap))
     #expect(pair("1001x1000", "1001x1000") == .grid(count: 2, stacked: HomeMediaLayout.stackedCap))
+    // The widest and the nearest square `dim` accepts: each row clamped to the widest box, so the key is never zero.
+    #expect(pair("100000x1", "100000x1") == .grid(count: 2, stacked: 67))
+    #expect(pair("100000x1", "1001x1000") == .grid(count: 2, stacked: HomeMediaLayout.stackedCap))
+    #expect(pair("100000x1", "3000x1000") == .grid(count: 2, stacked: 67))
     #expect(pair("1000x1000", "3000x1000") == .grid(count: 2, stacked: nil))
     #expect(pair("900x1600", "3000x1000") == .grid(count: 2, stacked: nil))
     #expect(pair("900x1600", "900x1600") == .grid(count: 2, stacked: nil))

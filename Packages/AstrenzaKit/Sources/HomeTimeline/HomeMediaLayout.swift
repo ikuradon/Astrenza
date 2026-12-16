@@ -10,7 +10,8 @@ public enum HomeMediaLayout: Hashable, Sendable {
   case single(aspect: Int)
   /// A grid of `count` tiles (two to four: a fifth item and later ones are counted on the fourth tile) in a frame of
   /// `gridAspect`; or, for two pictures whose `dim` shows both landscape, two rows at the column's width whose heights
-  /// add up to `stacked` hundredths of it (at most `stackedCap`). Known from the event, so it never changes.
+  /// add up to `stacked` hundredths of it (at most `stackedCap`), with the tiles' gap between them, the frame at most
+  /// the cap height. Known from the event, so it never changes.
   case grid(count: Int, stacked: Int?)
 
   /// A single picture's aspects: a wider one is centre-cropped to the widest, a taller one to the tallest.
@@ -52,12 +53,20 @@ public enum HomeMediaLayout: Hashable, Sendable {
     size.map { aspect(of: $0) < imageAspects.lowerBound } ?? false
   }
 
-  /// The stacked pair's height in hundredths of the column's width: two items whose `dim` shows both landscape, each
-  /// as tall as the column's width over its aspect, together at most `stackedCap`; `nil` otherwise (side by side).
-  public static func stacked(_ media: [HomeMedia]) -> Int? {
+  /// The stacked pair's rows in hundredths of the column's width: two items whose `dim` shows both landscape, each as
+  /// tall as the column's width over its aspect clamped to `imageAspects` (so between a third and the whole of the
+  /// width: a wider picture is centre-cropped, as a single one is); `nil` otherwise (side by side).
+  public static func stackedRows(_ media: [HomeMedia]) -> [Double]? {
     guard media.count == 2, media.allSatisfy(\.isLandscape) else { return nil }
-    let heights = media.compactMap(\.size).map { Double($0.height) * 100 / Double($0.width) }
-    return min(Int(heights.reduce(0, +).rounded()), stackedCap)
+    let rows = media.compactMap(\.size).map { 10_000 / Double(picture($0)) }
+    return rows.count == 2 ? rows : nil
+  }
+
+  /// The stacked pair's rows together in hundredths of the column's width, at most `stackedCap`: between 67 and the
+  /// cap, never zero, whatever `dim` says (`stackedRows`). The frame adds the gap between the rows and stays within the
+  /// cap height.
+  public static func stacked(_ media: [HomeMedia]) -> Int? {
+    stackedRows(media).map { min(Int($0.reduce(0, +).rounded()), stackedCap) }
   }
 }
 

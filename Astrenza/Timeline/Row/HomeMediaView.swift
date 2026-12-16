@@ -6,9 +6,9 @@ import SwiftUI
 import TimelineSources
 
 /// A post's media (decision 0002, "Content-sized rows"): a frame whose height is the row layout's media key
-/// (`HomeMediaLayout`) at the column's width, and the boxes and tiles drawn inside it. The frame is an aspect at the
-/// column's width (`HomeMediaGeometry.frameAspect`), so nothing drawn in it, a picture loaded or evicted, a badge or the
-/// "+N" tile, can change its height: only a change of the key can, which the timeline declares. In mobile data mode,
+/// (`HomeMediaLayout`) at the column's width, and the boxes and tiles drawn inside it. The frame's height is the key's
+/// at the column's width (`HomeMediaGeometry.frameHeight`), so nothing drawn in it, a picture loaded or evicted, a badge
+/// or the "+N" tile, can change its height: only a change of the key can, which the timeline declares. In mobile data mode,
 /// while a picture is not loaded, a button over the frame loads them (R7); a picture on disk shows without the tap, once
 /// its cache read ends: until then the button shows, an overlay, so the frame keeps its size. A tap on a picture opens
 /// the full-screen viewer (`MediaViewerOverlay`).
@@ -26,50 +26,45 @@ struct HomeMediaView: View {
       let waiting = HomeMedia.waitingForTap(
         media, ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
-      Color.clear
-        .aspectRatio(HomeMediaGeometry.frameAspect(layout, media: media), contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .overlay {
-          HomeMediaTileLayout(layout: layout, media: media) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
-              let tile = HomeMediaTile(
-                item: item, picture: item.isVideo ? nil : display.image(item.url, use),
-                more: index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0,
-                tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
-                cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
-              if let viewer = MediaViewerItem(media: media, tapped: index) {
-                // A plain button, as the avatar: a gesture of its own could hold the list's pan back. In mobile data
-                // mode, while pictures wait, the tap loads them, as the button over the frame does.
-                Button {
-                  if display.mobileData, !waiting.isEmpty {
-                    for job in waiting { actions.perform(.load(job)) }
-                  } else {
-                    actions.openMedia(viewer)
-                  }
-                } label: {
-                  tile
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.alt ?? "Picture")
-                .accessibilityIdentifier("row.media")
-              } else {
-                // A video: no player yet, so no tap.
-                tile
-              }
-            }
-          }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
-        .overlay {
-          if display.mobileData, !waiting.isEmpty {
+      HomeMediaTileLayout(layout: layout, media: media) {
+        ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
+          let tile = HomeMediaTile(
+            item: item, picture: item.isVideo ? nil : display.image(item.url, use),
+            more: index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0,
+            tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
+            cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
+          if let viewer = MediaViewerItem(media: media, tapped: index) {
+            // A plain button, as the avatar: a gesture of its own could hold the list's pan back. In mobile data
+            // mode, while pictures wait, the tap loads them, as the button over the frame does.
             Button {
-              for job in waiting { actions.perform(.load(job)) }
+              if display.mobileData, !waiting.isEmpty {
+                for job in waiting { actions.perform(.load(job)) }
+              } else {
+                actions.openMedia(viewer)
+              }
             } label: {
-              Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+              tile
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.alt ?? "Picture")
+            .accessibilityIdentifier("row.media")
+          } else {
+            // A video: no player yet, so no tap.
+            tile
           }
         }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+      .overlay {
+        if display.mobileData, !waiting.isEmpty {
+          Button {
+            for job in waiting { actions.perform(.load(job)) }
+          } label: {
+            Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+          }
+          .buttonStyle(.bordered)
+        }
+      }
     }
   }
 }
@@ -136,14 +131,16 @@ private struct HomeMediaBadge: View {
   }
 }
 
-/// Places the tiles at `HomeMediaGeometry.tiles` inside the frame it is given (an overlay of the media frame), and
-/// takes exactly that frame: it never sizes the row.
+/// The media frame: the width it is offered, the key's height at that width (`HomeMediaGeometry.frameHeight`) whatever
+/// height it is offered and whatever its tiles draw; the tiles placed at `HomeMediaGeometry.tiles` inside it. Not an
+/// aspect ratio: a stacked pair's frame adds a gap of fixed points to its rows.
 private struct HomeMediaTileLayout: Layout {
   let layout: HomeMediaLayout
   let media: [HomeMedia]
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    proposal.replacingUnspecifiedDimensions()
+    let width = proposal.replacingUnspecifiedDimensions().width
+    return CGSize(width: width, height: HomeMediaGeometry.frameHeight(layout, media: media, width: width))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -162,16 +159,17 @@ enum HomeMediaGeometry {
   /// The gap between tiles.
   static let gap = TimelineLayoutPolicy.mediaTileGap
 
-  /// The frame's aspect (width over height) at the column's width: a single picture's at most the cap's, so a taller
-  /// one takes the cap height and a narrower box; a single video's its own, at the column's width (its rule before the
-  /// rows sized to content); a grid's 16:9; a stacked pair's as tall as both rows.
-  static func frameAspect(_ layout: HomeMediaLayout, media: [HomeMedia]) -> CGFloat {
+  /// The frame's height at the column's `width`: a single picture's at its aspect up to the cap height, so a taller
+  /// one takes the cap height and a narrower box; a single video's at its own aspect (its rule before the rows sized to
+  /// content); a grid's 16:9; a stacked pair's both rows and the gap between them, up to the cap height.
+  static func frameHeight(_ layout: HomeMediaLayout, media: [HomeMedia], width: CGFloat) -> CGFloat {
+    let cap = width * 100 / CGFloat(HomeMediaLayout.capAspect)
     switch layout {
     case .single(let aspect):
       let isVideo = media.first?.isVideo ?? false
-      return CGFloat(isVideo ? aspect : max(aspect, HomeMediaLayout.capAspect)) / 100
-    case .grid(_, let stacked?): return 100 / CGFloat(stacked)
-    case .grid: return TimelineLayoutPolicy.mediaGridAspect
+      return width * 100 / CGFloat(isVideo ? aspect : max(aspect, HomeMediaLayout.capAspect))
+    case .grid(_, let stacked?): return min(width * CGFloat(stacked) / 100 + gap, cap)
+    case .grid: return width / TimelineLayoutPolicy.mediaGridAspect
     }
   }
 
@@ -188,14 +186,14 @@ enum HomeMediaGeometry {
       // Taller than the cap: the cap height, as wide as the aspect gives (half the column at the tallest box), left.
       return [CGRect(x: 0, y: 0, width: min(width, height * CGFloat(aspect) / 100), height: height)]
     case .grid(_, .some):
-      // Two rows at the column's width, each as tall as its picture is at that width, in proportion when capped.
-      let inverse = media.prefix(2).map { item in item.size.map { CGFloat($0.height) / CGFloat($0.width) } ?? 1 }
-      guard inverse.count == 2 else { return [CGRect(origin: .zero, size: size)] }
-      let total = inverse.reduce(0, +)
-      let top = (height - gap) * inverse[0] / total
+      // Two rows at the column's width, each as tall as its clamped picture is at that width, in proportion when
+      // capped: the key keeps the frame taller than the gap, so both rows have a height.
+      guard let rows = HomeMediaLayout.stackedRows(media) else { return [CGRect(origin: .zero, size: size)] }
+      let both = max(height - gap, 0)
+      let top = both * CGFloat(rows[0] / (rows[0] + rows[1]))
       return [
         CGRect(x: 0, y: 0, width: width, height: top),
-        CGRect(x: 0, y: top + gap, width: width, height: height - gap - top),
+        CGRect(x: 0, y: top + gap, width: width, height: both - top),
       ]
     case .grid(let count, nil):
       switch count {
