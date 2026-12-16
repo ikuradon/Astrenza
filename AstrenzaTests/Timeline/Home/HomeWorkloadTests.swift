@@ -12,7 +12,8 @@ import Testing
 /// applied in the release batch; a stored profile and every other result of the resolvers, other pictures, NIP-05
 /// verdicts, quoted and reposted notes looked up by id and their ends, mobile data mode's load buttons, keep it), and
 /// no resolver job starts while the list moves. Gap rows load at every
-/// position (UX-3), and a relaunch restores the reading position (UX-2).
+/// position (UX-3), a picture whose box gets lower at the list's end keeps the post being read with end space
+/// (decision 0002, "End of a list"), and a relaunch restores the reading position (UX-2).
 @MainActor
 @Suite(.serialized)
 struct HomeWorkloadTests {
@@ -30,6 +31,7 @@ struct HomeWorkloadTests {
       let tally = workload.tally
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
       #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
+      #expect(tally.endShrinks == 1, "seed \(seed): the end shrink exercise did not run")
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
       #expect(
         tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
@@ -173,6 +175,7 @@ struct HomeWorkloadTests {
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
+    MutantCase(container: .endShrinkClamped, expected: .anchorMoved),
     MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
     MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
     MutantCase(home: .fillBelowGap, expected: .gapMisplaced),

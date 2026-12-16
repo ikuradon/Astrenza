@@ -145,6 +145,8 @@ final class HomeWorkloadSimulation {
       backfillExercise()
     } else {
       gapExercises()
+      if caught() { return }
+      endShrinkExercise()
     }
     if caught() { return }
     jumpExercise()

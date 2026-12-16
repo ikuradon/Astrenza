@@ -68,7 +68,8 @@ struct ProfileWorkloadTests {
     HomeWorkloadTests.MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     HomeWorkloadTests.MutantCase(container: .uncompensated, expected: .anchorMoved),
     HomeWorkloadTests.MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
-    HomeWorkloadTests.MutantCase(container: .endShrinkClamped, expected: .anchorMoved),
+    // A removal's batch leaves the offset past the end; the simulation's UIKit clamps it only at a later layout pass.
+    HomeWorkloadTests.MutantCase(container: .endShrinkClamped, expected: .offsetPastEnd),
   ])
   func aMutantFailsTheProfileWorkload(_ mutantCase: HomeWorkloadTests.MutantCase) {
     var caught: [SimulationViolation.Kind] = []

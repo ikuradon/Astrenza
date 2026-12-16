@@ -48,6 +48,9 @@ extension HomeWorkloadSimulation {
     var mediaGrowths = 0
     var mediaGrowthsAboveAnchor = 0
     var mediaGrowthsHeld = 0
+    /// Shrinks at the end of the list that left less content below the screen's top than the screen shows
+    /// (`endShrinkExercise()`).
+    var endShrinks = 0
 
     var description: String {
       "frames \(frames) top \(top) late \(late) removed \(removed) resolved \(resolved) appended \(appended) "
@@ -56,7 +59,7 @@ extension HomeWorkloadSimulation {
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
         + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
         + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
-        + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld))"
+        + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)), end shrinks \(endShrinks)"
         + (backfillPositions.isEmpty
           ? ""
           : ", backfill at \(backfillPositions.joined(separator: "/")) (loaded \(backfillLoaded), held \(backfillHeld))")

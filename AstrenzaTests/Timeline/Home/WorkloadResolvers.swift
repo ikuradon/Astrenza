@@ -101,6 +101,8 @@ final class WorkloadResolvers: HomeResolverFeed {
   private var parked: [Running] = []
   /// Every page read names nothing (no link card grows: the growth left is the media's).
   var pagesNameNothing = false
+  /// Pictures that always load (an exercise's precondition); the seeded failure is still drawn, so the rest stays.
+  var alwaysLoads: Set<String> = []
   /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
   private let lookedUp: [EventID: Event]
   private var lookedUpAsked = 0
@@ -283,6 +285,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     default:
       break
     }
+    if case .image(let url, _) = job, alwaysLoads.contains(url) { fails = false }
     guard !fails else { return nil }
     switch job {
     case .profile, .note:
