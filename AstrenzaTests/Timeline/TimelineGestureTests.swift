@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The timeline list adds no gesture of its own (gate rule for a late pan begin, decision 0001): an app gesture
 /// recognizer or failure requirement on the list or its cells could hold the list's pan back and look exactly like

@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Rule R11 (decision 0002) in the real container: a late insert or removal whose position is off screen applies
 /// at once with anchor compensation; one whose position is on screen (inside the collection view's bounds),

@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import Store
+import TimelineSources
 
 /// The position in the account's store: the anchor in `timeline_anchor` and the read marker in `read_marker`, rows of
 /// the timeline named "home" (schema v1: no migration).

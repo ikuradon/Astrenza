@@ -1,4 +1,5 @@
 import HomeTimeline
+import TimelineSources
 
 extension HomeNoteCardContent {
   /// The card a home row draws for its post, in the list's mobile data mode (`ResolverDisplay`): a repost's target or

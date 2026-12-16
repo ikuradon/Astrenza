@@ -5,6 +5,7 @@ import NostrKit
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The real-data mode of the local gate (decision 0002, M2b-6b part 2). The app replays a trace the UI test runner
 /// recorded from the world loop, through a verified in-memory store, `HomeFeed` and the home source. Per seed, the

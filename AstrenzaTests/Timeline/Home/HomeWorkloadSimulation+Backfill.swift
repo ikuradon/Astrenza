@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The backfill exercise of the real-data workload (decision 0002, "Backfill after an absence"), which a run with
 /// `backfills` makes instead of the gap loads: the app leaves and comes back on a free path, and the sync's automatic

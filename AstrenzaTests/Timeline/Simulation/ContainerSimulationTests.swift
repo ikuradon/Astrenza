@@ -3,6 +3,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The deterministic tier of the timeline gate (plan 4.5 b, c): the real collection container, stepped frame
 /// by frame with a test clock through every workload of the synthetic scenario. Same verdict on every run,

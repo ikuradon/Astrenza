@@ -2,6 +2,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 extension ContainerSimulation {
   /// Rule R11, judged from the geometry before this frame's batches (after the user's motion): every late insert

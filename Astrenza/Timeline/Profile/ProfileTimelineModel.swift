@@ -4,6 +4,7 @@ import NostrKit
 import Observation
 import RelayCore
 import SyncCore
+import TimelineSources
 import TimelineSpikeKit
 
 /// A profile screen's lists for one author (decision 0002, "Profiles"): `run()` builds the "Posts" and "With replies"

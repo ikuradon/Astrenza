@@ -2,6 +2,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The momentum hold (plan 4.5 c): the collection controller's latch and both store paths (queued growth
 /// mutations and scheduled resolves).

@@ -1,0 +1,120 @@
+import HomeTimeline
+import NostrKit
+import TimelineRows
+
+/// A deliberate break of the home timeline's rules, which the real-data workload must catch.
+public enum HomeTimelineMutant: String, Sendable {
+  /// A deletion removes a shown post at once, ignoring R11 and the momentum hold.
+  case deletionsAtOnce
+  /// A profile resolve grows its row by a name line, announced as content-only (the layout policy broken).
+  case resolveGrowsRow
+  /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
+  /// insert or an append and moves shown rows.
+  case boundsFollowDeletions
+  /// A repost's card grows by 40 pt when its note resolves, announced as content-only (the layout policy broken).
+  case repostCardGrows
+  /// A quote's card grows by 40 pt when its note resolves (stored by a lookup), announced as content-only.
+  case quoteCardGrows
+  /// A card shrinks by 40 pt when its lookup ends "not found", announced as content-only.
+  case notFoundCardShrinks
+  /// The read marker does not follow the reading position: the unread badge and "N new" ignore reading up.
+  case unreadIgnoresReading
+  /// A relaunch restores the post right below the saved one, at the saved offset.
+  case restoreOffByOne
+  /// A reading position on a gap row saves the post an earlier report saved, at the offset it had then.
+  case gapAnchorStale
+  /// A gap load puts the posts it brings right below the gap row instead of where their order puts them.
+  case fillBelowGap
+  /// A loaded picture grows its row by 40 pt, announced as content-only (a box sized from the picture: the layout
+  /// policy broken).
+  case pictureGrowsRow
+  /// A resolve that changes its row's layout (a link card's preview or picture size) does not declare the height
+  /// change.
+  case linkGrowthUndeclared
+  /// A resolve that changes its row's layout applies while the list decelerates instead of waiting for the momentum's
+  /// end.
+  case linkGrowthIgnoresHold
+  /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
+  case resolvesWhileMoving
+  /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).
+  case headerGrows
+  /// A profile's bio opens or closes without declaring the header's height change.
+  case bioUndeclared
+  /// A profile's bio opens or closes while the list decelerates, instead of waiting for the momentum's end.
+  case bioIgnoresHold
+  /// A profile list's newer posts are top inserts (Home's rule): they apply at once between the header and the first
+  /// post, moving the posts below the header on screen.
+  case profileTopInserts
+  /// The list tells the sync that no gap row is on screen: the automatic backfill loads the row the user looks at.
+  case gapsNeverOnScreen
+  /// A profile list's new gap row is a top insert: it applies at once where it lands (held during a momentum), moving
+  /// the rows below it on screen.
+  case profileGapTopInsert
+  /// A profile list's new gap row applies at once while the list decelerates, instead of waiting for the momentum's end.
+  case profileGapIgnoresHold
+  /// A profile list's new gap row takes the place of the shown posts of its range: they leave as it applies.
+  case profileGapReplacesPosts
+  /// A profile list's end row grows by 20 pt when its state changes, announced as content-only.
+  case profileEndGrows
+  /// An empty profile list's first load is no fill of the end row: its later batches wait as late inserts (R11).
+  case profileEmptyLoadLate
+  /// A profile's shown floor follows its coverage up when the coverage shrinks.
+  case profileFloorRises
+  /// A profile's newest page cut short above older shown posts adds no gap row there.
+  case profileNoCutGap
+}
+
+/// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
+/// released. Or a resolve that changes its row's height (`HomeRowLayout`): the post, whose row shows what it showed
+/// until the release applies everything the post got since.
+public struct HomeHeldWork: TimelineHeldWork {
+  var ids: [EventID]
+  /// The gap rows the gap loads whose posts these are fill (none for a top insert).
+  var gaps: [TimelineRowID] = []
+  /// The post of a held resolve that changes its row's height (`ids` is empty then).
+  var growth: EventID?
+
+  static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
+
+  public var rowID: TimelineRowID { growth.map(HomeTimelineSource.rowID) ?? TimelineRowID("") }
+  public var request: Int? { nil }
+  public var kind: GrowthHoldItemKind { growth == nil ? .insert : .layout }
+  public var count: Int? { growth == nil ? ids.count : nil }
+  public var points: Double? { nil }
+  public var changesStructure: Bool { growth == nil }
+  public var isResolve: Bool { growth != nil }
+}
+
+/// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a
+/// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it.
+public enum HomeLateChange: TimelineLateChange, Hashable {
+  case insert(EventID, after: TimelineRowID?)
+  case remove(TimelineRowID)
+  /// A gap row (by the lower bound of its range) landing below a shown row.
+  case insertGap(Int64, after: TimelineRowID?)
+  case removeGap(TimelineRowID)
+
+  public var latePosition: TimelineLatePosition? {
+    switch self {
+    case .insert(_, let after), .insertGap(_, let after): after.map { .below($0) } ?? .top
+    case .remove(let id), .removeGap(let id): .row(id)
+    }
+  }
+
+  /// Posts it brings, for "N waiting": a gap row is no post.
+  public var insertedCount: Int? {
+    switch self {
+    case .insert: 1
+    case .insertGap, .removeGap: 0
+    case .remove: nil
+    }
+  }
+
+  public func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
+    switch self {
+    case .insert(let id, let after) where after == removed: .insert(id, after: replacement)
+    case .insertGap(let lower, let after) where after == removed: .insertGap(lower, after: replacement)
+    default: nil
+    }
+  }
+}

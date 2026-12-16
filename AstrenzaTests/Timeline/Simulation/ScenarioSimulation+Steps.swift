@@ -3,6 +3,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The scenario's steps, one simulated phase each.
 extension ScenarioSimulation {

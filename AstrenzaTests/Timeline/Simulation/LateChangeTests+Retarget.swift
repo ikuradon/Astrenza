@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A late insert below a row that is removed while the insert waits (a late removal of that row, or a gap load
 /// replacing the gap row) is not lost: it moves below the nearest surviving row above, and applies when shown

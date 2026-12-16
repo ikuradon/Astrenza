@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Every frame is judged, under the workloads' checks too, on the row the container kept last in it, at that row's
 /// layout position wherever it is: a batch that takes the row being read out of view, or a scroll that takes it away,

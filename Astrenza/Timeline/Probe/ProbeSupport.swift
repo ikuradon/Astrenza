@@ -1,4 +1,5 @@
 import QuartzCore
+import TimelineSources
 import TimelineSpikeKit
 import UIKit
 

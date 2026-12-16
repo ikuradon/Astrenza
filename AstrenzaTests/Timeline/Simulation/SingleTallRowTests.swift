@@ -3,6 +3,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A row taller than the viewport that is the only visible row (its top above the ruler, the next row below
 /// the screen) is the anchor: its own growth keeps it in place, and it is the reading position that a

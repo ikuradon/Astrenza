@@ -1,4 +1,5 @@
 import SwiftUI
+import TimelineSources
 import TimelineSpikeKit
 
 /// `UICollectionView` implementation of the timeline (plan 4.3, 4.5 b).

@@ -5,6 +5,7 @@ import Store
 import StoreCore
 import Sync
 import SyncCore
+import TimelineSources
 
 /// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
 /// fixture use their own.

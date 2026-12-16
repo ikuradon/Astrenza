@@ -1,3 +1,5 @@
+import TimelineSources
+
 // Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode's growing link cards.
 #if DEBUG
   import Foundation

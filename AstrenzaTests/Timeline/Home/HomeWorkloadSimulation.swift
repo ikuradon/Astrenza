@@ -7,6 +7,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The real-data timeline workload (decision 0002, M2b-6b; TL-1 on real data): the world loop (fake relays, sessions,
 /// the home sync machine, a recording in-memory store) runs a seeded `HomeWorldPlan` in virtual time; what the store

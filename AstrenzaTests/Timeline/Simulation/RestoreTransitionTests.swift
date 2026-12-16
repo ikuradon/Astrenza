@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Every way the container's restore state changes (a request lands, is replaced or dropped; the hold starts, ends or
 /// carries on) has its counterpart in the anchor check, and each is shown both ways: the healthy container passes, and

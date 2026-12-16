@@ -11,6 +11,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A layout test per resolver (decision 0002, "Resolvers" and "Content-sized rows"; plan 4.5 a): what each resolver
 /// brings either draws inside the sizes the row already has, so the measured height of the real row is the same, to the

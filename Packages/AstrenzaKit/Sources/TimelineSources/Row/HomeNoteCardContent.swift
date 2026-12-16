@@ -1,0 +1,64 @@
+import HomeTimeline
+import NostrKit
+
+/// What the card of a quoted or reposted note draws (decision 0002, "Resolvers"), read from the card's state only: its
+/// author and text, or the line that shows instead of the text (a deletion, a content warning, an unsupported kind,
+/// loading, not found, couldn't load), and whether mobile data mode's load button shows. `HomeNoteCard` draws it in its
+/// fixed frame; the button's slot is reserved there in every state, whatever this says.
+public struct HomeNoteCardContent: Equatable {
+  public struct Status: Equatable {
+    public internal(set) var text: String
+    public internal(set) var symbol: String
+  }
+
+  /// The first line: the note's author (its name, else the short key), or until the note is stored the author a
+  /// repost names; `nil` for a quote whose note is not stored.
+  public internal(set) var title: String?
+  /// The note's text: a kind 1 its author did not delete, without a content warning.
+  public internal(set) var text: String?
+  /// The line that shows when there is no text.
+  public internal(set) var status: Status
+  /// The note mobile data mode's load button asks for: a card left not found or failed (R7); `nil` when no button
+  /// shows.
+  public internal(set) var load: EventID?
+
+  /// A repost's card: its target's state, never the repost's body (which carries the note only for a kind 1).
+  public static func repost(_ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool) -> HomeNoteCardContent {
+    HomeNoteCardContent(
+      card: post.card, namedAuthor: targetAuthor, placeholder: "Reposted note", mobileData: mobileData)
+  }
+
+  /// A quote's card.
+  public static func quote(_ post: HomePost, mobileData: Bool) -> HomeNoteCardContent {
+    HomeNoteCardContent(card: post.card, namedAuthor: nil, placeholder: "Quoted note", mobileData: mobileData)
+  }
+
+  init(card: HomeCardNote?, namedAuthor: PublicKey?, placeholder: String, mobileData: Bool) {
+    let note = card?.note
+    title = note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) } ?? namedAuthor.map(HomeKeyLabel.short)
+    if let note, note.isSupported, !note.isDeleted, note.contentWarning == nil {
+      text = note.text
+    } else {
+      text = nil
+    }
+    status = Self.status(of: card?.state, placeholder: placeholder)
+    if mobileData, let card, card.state == .notFound || card.state == .failed {
+      load = card.id
+    } else {
+      load = nil
+    }
+  }
+
+  private static func status(of state: HomeCardNote.State?, placeholder: String) -> Status {
+    switch state {
+    case .note(let note):
+      if note.isDeleted { return Status(text: "Deleted note", symbol: "trash") }
+      if !note.isSupported { return Status(text: "Unsupported note (kind \(note.kind))", symbol: "doc") }
+      let warning = note.contentWarning ?? ""
+      return Status(text: warning.isEmpty ? "Content warning" : "Content warning: \(warning)", symbol: "eye.slash")
+    case .notFound: return Status(text: "Note not found", symbol: "questionmark.circle")
+    case .failed: return Status(text: "Couldn't load note", symbol: "exclamationmark.triangle")
+    case .loading, nil: return Status(text: placeholder, symbol: "quote.opening")
+    }
+  }
+}

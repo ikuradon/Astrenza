@@ -4,6 +4,7 @@ import RelayPool
 import Resolvers
 import StoreCore
 import Sync
+import TimelineSources
 
 /// One account's sync while the app shows it: the stored discovery snapshot or discovery first, then the home sync once
 /// it is asked for. It follows the app's lifecycle and the network path, and sets mobile data mode from the path and the

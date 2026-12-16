@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// In a moving frame the check judges the row the container compensates the frame's batches against: R6's pick of the
 /// layout they meet, after the scroll. That row must sit where it was before the scroll, moved by the scroll alone, and

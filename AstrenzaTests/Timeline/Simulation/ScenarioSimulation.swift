@@ -3,6 +3,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// What a seed's simulation exercised, so a clean run cannot be vacuous.
 struct SimulationExercise: Equatable, Sendable {

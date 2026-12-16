@@ -2,6 +2,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The anchor check's rule (TL-1 b), judged once per frame. Before the frame the reference R is the row the container
 /// keeps: the restored row while a relaunch restore holds, else R6's pick (`AnchorPicker.topAnchor`) of the layout, as

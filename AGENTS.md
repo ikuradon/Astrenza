@@ -17,7 +17,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it) | Foundation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory) | Foundation, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
 | Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
@@ -27,8 +27,10 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, profile, settings, diagnostics.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
-  `TimelineLayoutPolicy`; `Timeline/Home/`: `HomeTimelineSource`, reading position, unread badge, gaps;
-  `Timeline/Profile/`: a profile's lists (the home source over one author, with its header and end row) and model.
+  `TimelineLayoutPolicy`; `Timeline/Home/`: the home model over `TimelineSources`' `HomeTimelineSource`, its frames
+  (`HomeSourceHost.display()`), the stored reading position, the gap row; `Timeline/Profile/`: a profile's model and
+  rows (its lists are the home source over one author, with its header and end row); `Timeline/`: the synthetic
+  `TimelineStore` and its `TimelineMutation`.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the
@@ -251,8 +253,9 @@ The testing rule, verbatim:
   a file the Release `EXCLUDED_SOURCE_FILE_NAMES` names). A script test derives the names and fails when the check
   misses one: every top-level type and file name of the excluded sources; every key longer than 15 bytes they read
   with `forKey:` (a string literal without escapes or interpolation, dots allowed, or a `let` constant set to one) or
-  as a `"-Name"` literal, and every such key the `#if DEBUG` code of the other app sources reads; every top-level type
-  of the `#if DEBUG` files of `TimelineSpikeKit` but `LateChange` (a word of the product's mangled late change names).
+  as a `"-Name"` literal, and every such key the `#if DEBUG` code of the other app sources (`TimelineSources`'
+  included) reads; every top-level type of the `#if DEBUG` files of `TimelineSpikeKit` but `LateChange` (a word of the
+  product's mangled late change names).
   It also fails when a key is read through another name or an interpolated literal (outside the exclusions, unless the
   test lists it as made at run time), when a long key read outside `#if DEBUG` is not listed in the test as a Release
   key, when a `TimelineSpikeKit` file is neither wholly `#if DEBUG` nor one of the three or the first file by name is

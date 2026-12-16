@@ -9,6 +9,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A store over `InMemoryStore` that records, for each read, the filter and whether it ran on the main thread, and can
 /// be made to fail.

@@ -2,6 +2,7 @@ import Foundation
 import NostrKit
 import ResolverCore
 import Resolvers
+import TimelineSources
 
 /// The timeline one run of `HomeTimelineModel` shows: its source and what feeds it (the store's batches, the sync's
 /// gaps, the resolvers), until a newer run's timeline replaces it. It keeps working while a rebuild waits and builds

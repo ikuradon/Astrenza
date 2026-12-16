@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The anchor check judges a frame once, as a whole: the row the container keeps at the end of the frame must be where
 /// the frame's reference was before it, moved by the commanded scroll and placed by the container's rules, within

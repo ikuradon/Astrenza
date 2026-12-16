@@ -3,6 +3,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The idle re-check of stale rows (`measureAhead`) corrects one row per frame in a fixed order, so which
 /// height change and compensation happen on a given frame is the same on every run (the stale rows are a

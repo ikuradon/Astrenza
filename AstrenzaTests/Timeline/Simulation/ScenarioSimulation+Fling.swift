@@ -3,6 +3,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Simulated flings: a short fast drag, then a deterministic deceleration (the offset step decays by
 /// UIKit's normal rate, 0.998 per millisecond) reported to the controller through the momentum seam.

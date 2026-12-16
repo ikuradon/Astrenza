@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 // MARK: Unread badge and relaunch (UX-2)
 

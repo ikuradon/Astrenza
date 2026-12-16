@@ -3,6 +3,7 @@ import HomeTimeline
 import NostrKit
 import ResolverCore
 import SwiftUI
+import TimelineSources
 import TimelineSpikeKit
 
 /// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"). What has a fixed size

@@ -1,4 +1,5 @@
 import SwiftUI
+import TimelineSources
 import TimelineSpikeKit
 
 /// The tap on a gap row (set by the list from its source; rows are hosted by UIKit cells, so it is passed explicitly

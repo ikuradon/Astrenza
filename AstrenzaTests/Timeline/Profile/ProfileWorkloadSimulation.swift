@@ -8,6 +8,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A profile list's workload (decision 0002, "Profiles"; TL-1): the real container shows a profile source
 /// (`HomeTimelineSource(profile:)`) frame by frame while a seeded reader reads, drags, flings, taps "more" and "less",

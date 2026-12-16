@@ -1,4 +1,5 @@
 import QuartzCore
+import TimelineSources
 
 /// The app's frames: a display link on the main run loop in its common modes (so frames keep coming while the list
 /// tracks a finger), at up to 120 Hz, which ticks with each frame's timestamp.

@@ -2,6 +2,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Checks the home workload adds (decision 0002, M2b-6b).
 extension ContainerSimulation {

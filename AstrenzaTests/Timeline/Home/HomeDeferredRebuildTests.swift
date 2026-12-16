@@ -8,6 +8,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A follows swap while Home is on screen (decision 0002, "Launch from the stored discovery snapshot"): Home is run as
 /// its view runs it (`HomeRunDriver`), the swap waits until Home leaves the screen or the next pull, the shown list keeps

@@ -1,6 +1,7 @@
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The automatic backfill on real data (decision 0002, "Backfill after an absence"): the workload ends with a return on
 /// a free path instead of the gap loads, and the backfill loads the middle gap row on screen (once it left the screen),

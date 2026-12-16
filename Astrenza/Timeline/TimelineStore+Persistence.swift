@@ -1,4 +1,5 @@
 import Foundation
+import TimelineSources
 
 /// Reading-position persistence, and the stable hash that seeds per-row resolve schedules.
 extension TimelineStore {

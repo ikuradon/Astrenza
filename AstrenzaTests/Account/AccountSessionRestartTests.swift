@@ -6,6 +6,7 @@ import SyncCore
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A sync whose first `stop()` calls wait until the test releases them, so a restart can be caught in mid-stop.
 actor GatedSync: AccountSync {

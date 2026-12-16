@@ -1,6 +1,7 @@
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The new and waiting posts pill's text and avatars (owner's M2b-0u look): "N new", "· N waiting" while R11
 /// changes wait, and up to three authors of the new posts, newest first.

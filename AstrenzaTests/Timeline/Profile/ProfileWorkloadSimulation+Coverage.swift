@@ -6,6 +6,7 @@ import SyncCore
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The profile workload's coverage (decision 0002, "Profiles"): the author's posts' coverage as the profile's model
 /// reads it (`ProfileCoverage`), holes that appear below a stretch it gains while the list is read and while it

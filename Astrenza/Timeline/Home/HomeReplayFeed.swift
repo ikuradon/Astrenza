@@ -1,3 +1,5 @@
+import TimelineSources
+
 // Debug builds only (decision 0002, M2b-6b part 2): the real-data mode of the local gate.
 #if DEBUG
   import Foundation

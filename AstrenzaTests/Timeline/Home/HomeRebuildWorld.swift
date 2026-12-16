@@ -7,6 +7,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// What the rebuild tests share: a home sync launched from a stored result with alice and bob as its authors, stored
 /// posts of several heights, and the swaps of a background discovery's result (decision 0002, "Launch from the stored

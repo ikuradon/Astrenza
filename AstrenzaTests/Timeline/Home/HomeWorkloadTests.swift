@@ -1,6 +1,7 @@
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// TL-1 on real data (decision 0002, M2b-6b): the world loop's home sync feeds the real container through the
 /// materializer, with top inserts, late inserts, deletions and profile resolves while the list is read, dragged and

@@ -5,10 +5,12 @@ import Testing
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
-/// What the card of a quoted or reposted note draws (decision 0002, "Resolvers"): every state's line for a quote and a
-/// repost, read from the card's state, mobile data mode's load button, and the drawn card with its button slot
-/// reserved in every state. The card's height in every state is `HomeResolverLayoutTests`'.
+/// What the card of a quoted or reposted note draws (decision 0002, "Resolvers"): the row's card from the app's
+/// display state, the load button's tap, and the drawn card with its button slot reserved in every state. Every
+/// state's line read from the card's state is the package's `HomeNoteCardTests`; the card's height in every state is
+/// `HomeResolverLayoutTests`'.
 @MainActor
 struct HomeNoteCardTests {
   static let poster = FixtureData.key(1)
@@ -48,57 +50,6 @@ struct HomeNoteCardTests {
     HomeRepostedNote(
       author: author, text: text, profile: name.map { HomeProfile(name: $0, picture: nil) }, contentWarning: warning,
       kind: kind)
-  }
-
-  @Test(arguments: Kind.allCases)
-  func everyStateDrawsItsLine(kind: Kind) {
-    let placeholder = kind == .quote ? "Quoted note" : "Reposted note"
-    let loading = Self.content(kind, .loading)
-    #expect(loading.title == (kind == .quote ? nil : HomeKeyLabel.short(Self.named)))
-    #expect(loading.text == nil && loading.status.text == placeholder && loading.load == nil)
-
-    let shown = Self.content(kind, .note(Self.note()))
-    #expect(shown.title == "Carol" && shown.text == "the note" && shown.load == nil)
-    #expect(Self.content(kind, .note(Self.note(name: nil))).title == HomeKeyLabel.short(Self.author))
-
-    let ends: [(HomeCardNote.State, String)] = [
-      (.note(.deleted(by: Self.author)), "Deleted note"),
-      (.note(Self.note(warning: "spoiler")), "Content warning: spoiler"),
-      (.note(Self.note(warning: "")), "Content warning"),
-      (.note(Self.note(kind: 30_023)), "Unsupported note (kind 30023)"),
-      (.notFound, "Note not found"),
-      (.failed, "Couldn't load note"),
-    ]
-    for (state, line) in ends {
-      let content = Self.content(kind, state)
-      #expect(content.text == nil, "\(line)")
-      #expect(content.status.text == line)
-      #expect(content.load == nil, "no button outside mobile data mode: \(line)")
-    }
-  }
-
-  /// R7: in mobile data mode a card left not found or failed shows the load button for its note; no other state does.
-  @Test(arguments: Kind.allCases)
-  func theLoadButtonShowsOnlyForANoteLeftNotFoundOrFailedInMobileData(kind: Kind) {
-    #expect(Self.content(kind, .notFound, mobileData: true).load == Self.noteID)
-    #expect(Self.content(kind, .failed, mobileData: true).load == Self.noteID)
-    for state: HomeCardNote.State in [.loading, .note(Self.note()), .note(.deleted(by: Self.author))] {
-      #expect(Self.content(kind, state, mobileData: true).load == nil)
-    }
-  }
-
-  /// A repost's card draws its card's state, never its body's note (which only a kind 1 target carries).
-  @Test func aRepostsCardDrawsTheCardNeverTheBody() {
-    let bodyNote = Self.note("the body's copy")
-    let notFound = HomeNoteCardContent.repost(
-      Self.post(.repost, .notFound, body: bodyNote), targetAuthor: Self.named, mobileData: false)
-    #expect(notFound.text == nil && notFound.status.text == "Note not found")
-    let unsupported = HomeNoteCardContent.repost(
-      Self.post(.repost, .note(Self.note(kind: 30_023))), targetAuthor: Self.named, mobileData: false)
-    #expect(unsupported.status.text == "Unsupported note (kind 30023)")
-    let shown = HomeNoteCardContent.repost(
-      Self.post(.repost, .note(Self.note("the card's note"))), targetAuthor: Self.named, mobileData: false)
-    #expect(shown.text == "the card's note")
   }
 
   /// The row's card follows the list's mobile data mode: the load button shows only while the mode is on.

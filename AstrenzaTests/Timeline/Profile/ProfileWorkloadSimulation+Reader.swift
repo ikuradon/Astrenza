@@ -2,6 +2,7 @@ import CoreGraphics
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The profile workload's reader: seeded motions and the exercises (the bio, the pill, the end row, back to the top).
 extension ProfileWorkloadSimulation {

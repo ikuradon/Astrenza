@@ -1,4 +1,5 @@
 import SwiftUI
+import TimelineSources
 import TimelineSpikeKit
 
 /// The timeline API the app uses. The implementation behind it is chosen by `implementation`; every

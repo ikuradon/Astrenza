@@ -6,6 +6,7 @@ import NostrKit
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The removed anchor exercise of the real-data workload (decision 0002, "Removed anchor"): right before the first pill
 /// tap, the authors of the post the list keeps in place and of the post right below it delete them. Both rows are on

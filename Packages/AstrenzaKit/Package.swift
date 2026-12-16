@@ -30,6 +30,10 @@ var products: [Product] = [
   // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
   // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.
   .library(name: "ResolverCore", targets: ["ResolverCore"]),
+  // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the source
+  // protocol and row model, the change owner and the momentum hold, and the home and profile sources over stored events
+  // with their gaps, unread count, reading position and link memory; pure.
+  .library(name: "TimelineSources", targets: ["TimelineSources"]),
 ]
 
 var dependencies: [Package.Dependency] = [
@@ -89,6 +93,15 @@ var targets: [Target] = [
   // re-exports it.
   .target(name: "TimelineRows"),
   .testTarget(name: "TimelineRowsTests", dependencies: ["TimelineRows"]),
+  .target(
+    name: "TimelineSources",
+    dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "StoreCore", "SyncCore", "TimelineRows"]),
+  .testTarget(
+    name: "TimelineSourcesTests",
+    dependencies: [
+      "TimelineSources", "HomeTimeline", "NostrKit", "NostrTestSupport", "ResolverCore", "StoreCore", "SyncCore",
+      "TimelineRows",
+    ]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
   // app project only inside the debug harness product (`DebugTimelineWorld`, test bundles only).
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),

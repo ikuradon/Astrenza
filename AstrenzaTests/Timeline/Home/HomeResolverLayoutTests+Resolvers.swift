@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Each resolver's results, and the link card's second growth (decision 0002, "Content-sized rows").
 extension HomeResolverLayoutTests {
