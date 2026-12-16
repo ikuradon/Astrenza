@@ -24,7 +24,7 @@ extension HomeWorkloadSimulation {
     case .image(let url, .media):
       guard tally.mediaGrowthsHeld == 0 else { return false }
       let size = WorkloadResolvers.picture(for: url)
-      let aspect = PictureSize(width: size.pixelWidth, height: size.pixelHeight).map(HomeMediaLayout.picture)
+      let aspect = PictureSize(scaling: size.sourceWidth, size.sourceHeight).map(HomeMediaLayout.picture)
       guard let aspect, aspect > HomeMediaLayout.capAspect else { return false }
       return source.rowIDs.contains { id in
         guard let post = source.post(id) else { return false }

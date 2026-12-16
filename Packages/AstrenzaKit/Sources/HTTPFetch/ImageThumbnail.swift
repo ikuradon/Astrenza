@@ -5,9 +5,20 @@ import ImageIO
 /// A decoded image, immutable. `CGImage` is immutable and safe to share across threads.
 public struct DecodedImage: @unchecked Sendable {
   public let cgImage: CGImage
+  /// The size of the picture it was decoded from, in pixels, with its orientation applied: the same for every
+  /// thumbnail of the same bytes, whatever size the thumbnail has.
+  public let sourceWidth: Int
+  public let sourceHeight: Int
 
+  /// A picture made on the device is its own source.
   public init(cgImage: CGImage) {
+    self.init(cgImage: cgImage, sourceWidth: cgImage.width, sourceHeight: cgImage.height)
+  }
+
+  public init(cgImage: CGImage, sourceWidth: Int, sourceHeight: Int) {
     self.cgImage = cgImage
+    self.sourceWidth = sourceWidth
+    self.sourceHeight = sourceHeight
   }
 
   public var pixelWidth: Int { cgImage.width }
@@ -35,7 +46,7 @@ public enum ImageThumbnail {
     _ data: Data, maximumPixelSize: Int, maximumPixels: Int = ImageThumbnail.maximumPixels
   ) -> DecodedImage? {
     guard maximumPixelSize > 0, let image = open(data, maximumPixels: maximumPixels) else { return nil }
-    return thumbnail(image.source, longerSide: maximumPixelSize)
+    return thumbnail(image, longerSide: maximumPixelSize)
   }
 
   /// A thumbnail whose shorter side covers a square box of `side` pixels, so a box drawn with `scaledToFill` shows it
@@ -53,14 +64,16 @@ public enum ImageThumbnail {
     let (scaled, overflow) = side.multipliedReportingOverflow(by: longer)
     let covering = overflow ? Int.max : (scaled + shorter - 1) / shorter
     let (bound, boundOverflow) = side.multipliedReportingOverflow(by: maximumFillAspect)
-    return thumbnail(image.source, longerSide: min(covering, boundOverflow ? Int.max : bound, longer))
+    return thumbnail(image, longerSide: min(covering, boundOverflow ? Int.max : bound, longer))
   }
 
-  /// An image source and its declared size in pixels.
+  /// An image source and its declared size in pixels, as stored.
   private struct Source {
     let source: CGImageSource
     let width: Int
     let height: Int
+    /// Its EXIF orientation turns it a quarter (orientations 5 to 8): it shows `height` wide.
+    let turned: Bool
   }
 
   /// Nil when `data` is no image or declares more than `maximumPixels` pixels.
@@ -73,10 +86,11 @@ public enum ImageThumbnail {
       let height = properties[kCGImagePropertyPixelHeight] as? Int,
       width > 0, height > 0, width <= maximumPixels / height
     else { return nil }
-    return Source(source: source, width: width, height: height)
+    let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+    return Source(source: source, width: width, height: height, turned: (5...8).contains(orientation))
   }
 
-  private static func thumbnail(_ source: CGImageSource, longerSide: Int) -> DecodedImage? {
+  private static func thumbnail(_ image: Source, longerSide: Int) -> DecodedImage? {
     let thumbnailOptions =
       [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -84,8 +98,10 @@ public enum ImageThumbnail {
         kCGImageSourceShouldCacheImmediately: true,
         kCGImageSourceThumbnailMaxPixelSize: longerSide,
       ] as CFDictionary
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else { return nil }
-    return DecodedImage(cgImage: image)
+    guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(image.source, 0, thumbnailOptions) else { return nil }
+    return DecodedImage(
+      cgImage: thumbnail, sourceWidth: image.turned ? image.height : image.width,
+      sourceHeight: image.turned ? image.width : image.height)
   }
 }
 

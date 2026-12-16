@@ -223,12 +223,13 @@ public actor Resolvers {
   }
 
   /// A link preview's or a post's media picture also brings its size: the card, or a single picture's box without
-  /// `imeta dim`, shows it at its own aspect (a grid's cells keep theirs, and the link memory keeps every size). Its
-  /// thumbnail keeps the picture's aspect (it fits the longer side, `ImageCache.decode`). None when the thumbnail left
-  /// memory already: it comes with the next load. Avatars and emoji are drawn in boxes of their own.
+  /// `imeta dim`, shows it at its own aspect (a grid's cells keep theirs, and the link memory keeps every size). The
+  /// size is the source picture's, orientation applied, never the thumbnail's: thumbnails of other sizes round to other
+  /// aspects, and the same bytes must always give the same box. None when the thumbnail left memory already: it comes
+  /// with the next load. Avatars and emoji are drawn in boxes of their own.
   private static func pictureSize(_ url: String, _ use: ImageUse, _ environment: Environment) -> [ResolveResult] {
     guard use != .avatar, use != .emoji, let image = environment.images.image(url, use),
-      let size = PictureSize(width: image.pixelWidth, height: image.pixelHeight)
+      let size = PictureSize(scaling: image.sourceWidth, image.sourceHeight)
     else { return [] }
     return [.pictureSize(url, size)]
   }

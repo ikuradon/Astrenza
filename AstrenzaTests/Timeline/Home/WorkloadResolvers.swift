@@ -368,10 +368,10 @@ extension WorkloadResolvers {
       imageSize: hash % 2 == 0 ? PictureSize(width: 1200, height: Int(400 + hash / 50 % 800)) : nil)
   }
 
-  /// A link preview's or a media picture brings its size, as the app's resolvers announce it from the thumbnail.
+  /// A link preview's or a media picture brings its size, as the app's resolvers announce it from the decoded picture's source.
   fileprivate func pictureSize(of result: ResolveResult) -> [ResolveResult] {
     guard case .image(let url, let use) = result, use != .avatar, use != .emoji, let picture = images.image(url, use),
-      let size = PictureSize(width: picture.pixelWidth, height: picture.pixelHeight)
+      let size = PictureSize(scaling: picture.sourceWidth, picture.sourceHeight)
     else { return [] }
     return [.pictureSize(url, size)]
   }

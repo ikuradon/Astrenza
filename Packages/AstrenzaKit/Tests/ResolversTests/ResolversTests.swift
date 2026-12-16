@@ -275,7 +275,7 @@ struct ResolversShellTests {
   static func environment(
     nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
     previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
-    directory: URL? = nil,
+    directory: URL? = nil, pixelSizes: [ImageUse: Int] = [.avatar: 20],
     lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] },
     lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult = {
       ids, _, _ in NoteLookupResult(failed: Set(ids))
@@ -284,7 +284,7 @@ struct ResolversShellTests {
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: lookUp, lookUpNotes: lookUpNotes, nip05: nip05,
-      images: ImageCache(pixelSizes: [.avatar: 20], directory: directory) { downloads.download($0, $1) },
+      images: ImageCache(pixelSizes: pixelSizes, directory: directory) { downloads.download($0, $1) },
       previews: previews, memory: memory, now: now)
   }
 

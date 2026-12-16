@@ -38,6 +38,20 @@ struct HomeTimelineSourceMediaGrowthTests {
     return HomeTimelineSource.layout(of: post).media
   }
 
+  /// A picture loaded again (a reload of the same bytes) announces the size its box learned, and that declares nothing.
+  @Test func theSameSizeAnnouncedAgainDeclaresNothing() {
+    let learning = Fix.event(alice, 100, content: photo)
+    let (source, recorder) = makeSource([learning])
+    source.receive(resolved: [.pictureSize(photo, size(2350, 2000)), .image(photo, .media)])
+    recorder.tick(source)
+    #expect(recorder.batches.last?.heightChanges.keys.sorted() == ids([learning]))
+    let learned = recorder.batches.count
+    source.receive(resolved: [.pictureSize(photo, size(2350, 2000)), .image(photo, .media)])
+    recorder.tick(source)
+    #expect(recorder.batches.dropFirst(learned).allSatisfy { $0.heightChanges.isEmpty })
+    #expect(mediaLayout(source, learning) == .single(aspect: 118))
+  }
+
   /// A single picture without `imeta dim` that loads at a size of another aspect than the cap box declares its row's
   /// height change in the batch that applies it, a smaller one too; a size of the same aspect after rounding, a picture
   /// with `dim` and a grid declare nothing. The `mediaGrowthUndeclared` mutant leaves it undeclared.
