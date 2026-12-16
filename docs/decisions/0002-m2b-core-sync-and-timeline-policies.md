@@ -1167,8 +1167,9 @@ each a declared height change of the row ("Content-sized rows").
   and fail some (the run's first stored, its second not found, its third failed, the rest seeded), and end any other
   note not stored not found. Its scripted link pages name a picture with or without its size, only a title and a
   description, or nothing, so link cards grow; its history's single pictures without `dim` load tall, wide, tiny and
-  ordinary pictures, so media boxes grow, and its grids and pictures with `dim` do not. Across its seeds it requires
-  rows that grew, media boxes among them, some above the post being read and some held through a fling and released
+  ordinary pictures, so media boxes grow, and its grids and pictures with `dim` do not. A media box grows only when
+  its frame's height changes: a picture at most the cap's aspect keeps the cap height and changes only its box's
+  width, declared but no growth. Across its seeds it requires rows that grew, media boxes among them, some above the post being read and some held through a fling and released
   in the batch that ended it, a link card's and a media box's (the profile workload requires media growth too). Jobs
   start only at rest and end within a second, so chance would rarely land a result in a fling: until a link card's
   growth was held, the run's next page to end waits and ends in the next fling's coast (a slow page), and until a
@@ -1191,10 +1192,12 @@ each a declared height change of the row ("Content-sized rows").
   a shown box's height, are parked and answered in the fling's coast, so the momentum holds those growths and releases
   them at its end. Every seed requires that link cards and media boxes grew rows ("link cards grew their rows,
   declared", "media boxes grew their rows, declared") and that a growth was held through the fling ("a growth (link or
-  media) held during a fling and released at its end"); the workload log names in each batch the rows whose media box
-  it grew (`mediaGrown`), and the strict checker fails a replay that counts more grown rows than its workload log
-  declares, a media growth its batch does not declare, or held growths, media ones included, its hold evidence and log
-  do not show, and a run in which no media box's growth was held through a fling. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  media) held during a fling and released at its end"); the workload log gives in each batch the media frame's height
+  before and after for every declared row whose media layout changed (`mediaFrames`) and names those whose height
+  changed (`mediaGrown`: a change of a box's width alone is no growth), and the strict checker fails a replay that
+  counts more grown rows than its workload log declares, media frames its batch does not declare, a `mediaGrown` that
+  is not exactly the frames whose height changed, held growths, media ones included, its hold evidence and log do not
+  show, and a run in which no media box's growth was held through a fling. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data

@@ -355,6 +355,6 @@ extension ProfileWorkloadSimulation {
     if batch.updatedIDs.contains(ProfileListState.headerRowID) { tally.headerResolves += 1 }
     tally.gapRows += batch.insertedIDs.filter { HomeGap.lowerBound(of: $0) != nil }.count
     tally.growths += batch.heightChanges.keys.filter { source.post($0) != nil }.count
-    tally.mediaGrowths += mediaKeys.changed(in: batch) { source.post($0) }.count
+    tally.mediaGrowths += mediaKeys.changed(in: batch) { source.post($0) }.grown.count
   }
 }

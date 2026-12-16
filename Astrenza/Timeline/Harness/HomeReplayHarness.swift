@@ -53,9 +53,9 @@ import TimelineSources
     @ObservationIgnored var workload = HomeReplaySeedWorkload()
     /// The seed's link pages and picture sizes, answered in virtual time.
     @ObservationIgnored var previews = HomeReplayPreviews()
-    /// The media layout each row showed after the last batch that inserted or updated it, and per logged batch (by its
-    /// sequence) the rows whose media box it grew.
-    @ObservationIgnored var mediaLayouts: [TimelineRowID: HomeMediaLayout] = [:]
+    /// The media layout each row showed after the last batch that inserted or updated it with its frame's height in a
+    /// column 100 pt wide, and per logged batch (by its sequence) the rows whose media box it grew.
+    @ObservationIgnored var mediaLayouts: [TimelineRowID: (key: HomeMediaLayout, height: CGFloat)] = [:]
     @ObservationIgnored var mediaGrownBySequence: [Int: Set<String>] = [:]
     /// A replay is reading its batches (the feed is asynchronous; one at a time).
     @ObservationIgnored var feeding = false

@@ -19,12 +19,16 @@ FLING = report_module.HOME_PHASES.index("fling")
 DRAG = report_module.HOME_PHASES.index("drag")
 MIDDLE, STALLED, CLOSED = sorted(report_module.HOME_GAP_STEPS)
 RESTORE = report_module.HOME_RESTORE_STEP
+# A media frame's height in a column 100 pt wide: the cap box's, then a 16:9 picture's (a growth), and a picture at
+# most the cap's aspect, which keeps the cap height (only its box's width changes).
+CAP_TO_WIDE = (87.719, 56.18)
+CAP_TO_NARROW = (87.719, 87.719)
 
 
 def home_phase(index, kind, requested, applied):
     """A measured phase of the home replay, built like the candidate's, with its step's requirements; the fling's hold
     has no tagged exercises, and the growth it holds is a media box's layout change (no points announced, its release
-    batch names the row in `mediaGrown`)."""
+    batch logs the frame's heights before and after in `mediaFrames` and names the row in `mediaGrown`)."""
     phase = base.measured_phase(index, kind, iter(range(100 * (index + 1), 100 * (index + 2))), requested, applied)
     if kind == "fling":
         del phase["hold"]["exercise"]
@@ -34,6 +38,7 @@ def home_phase(index, kind, requested, applied):
         for entry in applied:
             if entry["step"] == index and entry["sample"] == release["sample"]:
                 entry["heightChanges"]["e00004"] = None
+                entry["mediaFrames"] = {"e00004": list(CAP_TO_WIDE)}
                 entry["mediaGrown"] = ["e00004"]
     phase["requirements"] = [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]
     return phase
@@ -348,21 +353,72 @@ class StrictHomeTests(unittest.TestCase):
     def test_more_media_growths_than_growths_fail(self):
         def more(reports):
             seed = self.seed(reports)
+            seed["appliedMutations"][-1]["mediaFrames"] = {"e00003": list(CAP_TO_WIDE)}
             seed["appliedMutations"][-1]["mediaGrown"] = ["e00003"]
             seed["home"].update(mediaGrowths=2, growths=1)
         self.fails_with(more, "counts 2 media growths, its workload log names 2 of 1 growths")
 
     def test_a_media_growth_its_batch_does_not_declare_fails(self):
         def undeclared(reports):
-            self.fling_batch(reports)["mediaGrown"] = ["e00099"]
-        self.fails_with(undeclared, "names media growths ['e00099'] it does not declare")
+            batch = self.fling_batch(reports)
+            batch["mediaFrames"] = {"e00099": list(CAP_TO_WIDE)}
+            batch["mediaGrown"] = ["e00099"]
+        self.fails_with(undeclared, "logs media frames {'e00099': [87.719, 56.18]} that are not its declared rows'")
 
     def test_an_empty_or_malformed_media_list_fails(self):
-        for value in ([], "e00004", [4]):
+        for value in ([], "e00004", [4], ["e00004", "e00004"]):
             with self.subTest(value=value):
                 def broken(reports, value=value):
                     self.fling_batch(reports)["mediaGrown"] = value
                 self.fails_with(broken, "names media growths")
+
+    def test_malformed_media_frames_fail(self):
+        for value in ({}, [], {"e00004": [87.7]}, {"e00004": [0, 56.18]}, {"e00004": ["a", 56.18]},
+                      {"e00004": [True, 56.18]}, {"e00004": [float("inf"), 56.18]}, {"gap-100": list(CAP_TO_WIDE)}):
+            with self.subTest(value=value):
+                def broken(reports, value=value):
+                    self.fling_batch(reports)["mediaFrames"] = value
+                self.fails_with(broken, "logs media frames")
+
+    def test_a_media_growth_without_its_frames_fails(self):
+        self.fails_with(lambda r: self.fling_batch(r).pop("mediaFrames"),
+                        "names media growths ['e00004'], its media frames changed the height of []")
+
+    def test_a_frame_that_changed_its_height_unnamed_fails(self):
+        self.fails_with(lambda r: self.fling_batch(r).pop("mediaGrown"),
+                        "names media growths None, its media frames changed the height of ['e00004']")
+
+    def width_only(self, reports):
+        """The drag's batch that declares e00003 changes only its media box's width: logged, not named a growth."""
+        seed = self.seed(reports)
+        drag = next(entry for entry in seed["appliedMutations"]
+                    if entry.get("step") == DRAG and "e00003" in entry["heightChanges"])
+        drag["mediaFrames"] = {"e00003": list(CAP_TO_NARROW)}
+        return drag
+
+    def test_a_width_only_change_logged_and_not_named_passes(self):
+        reports = copy.deepcopy(green())
+        self.width_only(reports)
+        self.assertEqual(problems(reports), [])
+
+    def test_a_width_only_change_named_a_growth_fails(self):
+        def named(reports):
+            self.width_only(reports)["mediaGrown"] = ["e00003"]
+        self.fails_with(named, "names media growths ['e00003'], its media frames changed the height of []")
+
+    def test_a_width_only_change_counted_a_growth_fails(self):
+        def counted(reports):
+            self.width_only(reports)
+            self.seed(reports)["home"].update(mediaGrowths=2)
+        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 2 growths")
+
+    def test_a_held_width_only_change_is_no_held_media_growth(self):
+        def narrow(reports):
+            batch = self.fling_batch(reports)
+            batch["mediaFrames"] = {"e00004": list(CAP_TO_NARROW)}
+            del batch["mediaGrown"]
+            self.seed(reports)["home"].update(mediaGrowths=0)
+        self.fails_with(narrow, "counts 1 held media growths, its hold evidence and workload log show 0")
 
     def test_held_media_growths_the_evidence_does_not_show_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(mediaGrowthsHeld=2),
@@ -370,16 +426,19 @@ class StrictHomeTests(unittest.TestCase):
 
     def test_a_held_link_growth_counted_as_media_fails(self):
         def link(reports):
-            del self.fling_batch(reports)["mediaGrown"]
+            batch = self.fling_batch(reports)
+            del batch["mediaGrown"], batch["mediaFrames"]
             self.seed(reports)["home"].update(mediaGrowths=0)
         self.fails_with(link, "counts 1 held media growths, its hold evidence and workload log show 0")
 
     def link_held(self, reports, index):
         """Seed `index` holds a link card's growth in its fling, and a media box grows in its drag instead."""
-        del self.fling_batch(reports, index)["mediaGrown"]
+        batch = self.fling_batch(reports, index)
+        del batch["mediaGrown"], batch["mediaFrames"]
         seed = self.seed(reports, index)
         drag = next(entry for entry in seed["appliedMutations"]
                     if entry.get("step") == DRAG and "e00003" in entry["heightChanges"])
+        drag["mediaFrames"] = {"e00003": list(CAP_TO_WIDE)}
         drag["mediaGrown"] = ["e00003"]
         seed["home"].update(mediaGrowthsHeld=0)
 

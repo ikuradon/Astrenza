@@ -7,11 +7,14 @@ import ResolverCore
 
 /// The home workload's growths: which jobs a fling's coast receives, and the check of each momentum's release.
 extension HomeWorkloadSimulation {
-  /// Whether post `id`'s held growth is its media box's: the media layout its row shows differs from its post's now.
+  /// Whether post `id`'s held growth is its media box's: the media frame its row shows is of another height than its
+  /// post's now (a change of the box's width alone grows nothing).
   func changesMedia(_ id: EventID) -> Bool {
     let row = HomeTimelineSource.rowID(id)
-    guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row) else { return false }
-    return HomeTimelineSource.layout(of: shown).media != HomeTimelineSource.layout(of: post).media
+    guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row),
+      let old = WorkloadMediaKeys.shown(shown), let new = WorkloadMediaKeys.shown(post)
+    else { return false }
+    return old.key != new.key && old.height != new.height
   }
 
   /// The jobs the resolvers park for a fling's coast (`WorkloadResolvers.parksGrowth`): a link page until a link card's

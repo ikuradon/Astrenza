@@ -322,7 +322,7 @@ extension HomeWorkloadSimulation {
     tally.removed += batch.removedIDs.count
     tally.resolved += batch.updatedIDs.count
     let grown = batch.heightChanges.keys.filter(Self.isPostRow)
-    let media = mediaKeys.changed(in: batch) { source.post($0) }
+    let media = mediaKeys.changed(in: batch) { source.post($0) }.grown
     tally.growths += grown.count
     tally.mediaGrowths += media.count
     if let anchor = source.readingAnchor?.rowID, let anchorIndex = batch.rowIDs.firstIndex(of: anchor) {

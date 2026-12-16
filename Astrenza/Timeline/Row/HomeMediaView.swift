@@ -173,6 +173,14 @@ enum HomeMediaGeometry {
     }
   }
 
+  /// The media frame's height in a column 100 pt wide (`nil`: the post shows no media frame). A key change that keeps it
+  /// changes only a box's width (a single picture at most `capAspect` wide keeps the cap height): the timeline still
+  /// declares it, but the row's height stays.
+  static func columnHeight(of post: HomePost) -> CGFloat? {
+    guard let layout = HomeTimelineSource.layout(of: post).media, case .media(let media) = post.body else { return nil }
+    return frameHeight(layout, media: media, width: 100)
+  }
+
   /// The tiles' frames inside a frame of `size`, in content order.
   static func tiles(_ layout: HomeMediaLayout, media: [HomeMedia], in size: CGSize) -> [CGRect] {
     let width = size.width

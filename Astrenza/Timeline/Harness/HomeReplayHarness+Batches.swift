@@ -2,6 +2,7 @@ import TimelineSources
 
 // Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode of the local gate.
 #if DEBUG
+  import CoreGraphics
   import HomeTimeline
   import TimelineSpikeKit
 
@@ -14,7 +15,7 @@ import TimelineSources
       if batch.changesLayout { probe.noteLayoutChange(rows: batch.layoutChangedRows) }
       probe.noteBatchApplied(requests: batch.requestIDs)
       if probe.isPhaseActive { phaseBatches += 1 }
-      let media = mediaGrown(in: batch)
+      let (media, frames) = mediaGrown(in: batch)
       count(batch)
       if !showingFirstPage { workload.mediaGrowths += media.count }
       guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
@@ -27,6 +28,7 @@ import TimelineSources
         heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
         scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
         decelerating: decelerating)
+      if !frames.isEmpty { entry.mediaFrames = frames }
       if !media.isEmpty {
         entry.mediaGrown = media
         mediaGrownBySequence[batchSequence] = Set(media)
@@ -39,18 +41,25 @@ import TimelineSources
     }
 
     /// The rows whose height change `batch` declared and whose media layout it changed (a single picture that learned
-    /// its size, not a link card), by id; then keeps the media layouts of the rows it inserted or updated.
-    private func mediaGrown(in batch: TimelineApplyBatch) -> [String] {
-      guard let source else { return [] }
-      let grown = batch.heightChanges.keys.filter { id in
-        guard let old = mediaLayouts[id], let post = source.post(id) else { return false }
-        return HomeTimelineSource.layout(of: post).media != old
+    /// its size, not a link card), by id: those whose media frame changed its height, and every one with its frame's
+    /// height before and after (a picture at most the cap's aspect changes only its box's width). Then keeps the media
+    /// layouts of the rows it inserted or updated.
+    private func mediaGrown(in batch: TimelineApplyBatch) -> (grown: [String], frames: [String: [Double]]) {
+      guard let source else { return ([], [:]) }
+      func shown(_ id: TimelineRowID) -> (key: HomeMediaLayout, height: CGFloat)? {
+        guard let post = source.post(id), let key = HomeTimelineSource.layout(of: post).media,
+          let height = HomeMediaGeometry.columnHeight(of: post)
+        else { return nil }
+        return (key, height)
       }
-      for id in batch.insertedIDs + Array(batch.updatedIDs) {
-        mediaLayouts[id] = source.post(id).flatMap { HomeTimelineSource.layout(of: $0).media }
+      var frames: [String: [Double]] = [:]
+      for id in batch.heightChanges.keys {
+        guard let old = mediaLayouts[id], let new = shown(id), new.key != old.key else { continue }
+        frames[id.rawValue] = [Double(old.height), Double(new.height)]
       }
+      for id in batch.insertedIDs + Array(batch.updatedIDs) { mediaLayouts[id] = shown(id) }
       for id in batch.removedIDs { mediaLayouts[id] = nil }
-      return grown.map(\.rawValue).sorted()
+      return (frames.filter { $0.value[0] != $0.value[1] }.keys.sorted(), frames)
     }
 
     /// Whether a picture size for `url` changes the height of a box `source` shows: a single picture without `dim`

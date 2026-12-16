@@ -60,7 +60,8 @@ sampled, the fling held a top insert of the trace, each gap step's tap asked for
 load of it, which ended as the step expects, the relaunch read the saved post back), the sampling order verified while
 scrolling, and per seed a batch logged at the drag's step with a sample, and the whole trace replayed with top
 inserts, late inserts, removals and resolves applied on screen, link cards and media boxes that grew their rows (each
-a declared height change in the workload log, a media box's named in its batch's `mediaGrown`), a growth (link or
+a declared height change in the workload log, a media box's named in its batch's `mediaGrown` when its logged
+`mediaFrames` heights differ, never when the box changed only its width), a growth (link or
 media) and a top insert held during the fling and released at its end, every gap load of the trace delivered on a tap
 with posts applied, and the relaunch's first page shown. Each seed's counts must agree with its workload log (rows
 inserted and removed by the logged batches, gap rows apart; the first page's and the relaunch's rows are counted on
@@ -1192,20 +1193,42 @@ def check_home_workload(seed, label, problems):
     return home["waitedOnScreen"], media_held
 
 
+def media_frames(entry):
+    """A logged batch's `mediaFrames` (row to the media frame's height before and after, in a column 100 pt wide), or
+    None when it is malformed: every row a post's declared height change, every height a positive finite number."""
+    frames = entry.get("mediaFrames", {})
+    declared = entry.get("heightChanges") if isinstance(entry.get("heightChanges"), dict) else {}
+    if not isinstance(frames, dict) or ("mediaFrames" in entry and not frames):
+        return None
+    for row, pair in frames.items():
+        if row not in declared or home_gap_row(row) or not isinstance(pair, list) or len(pair) != 2 \
+                or not all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                           and math.isfinite(value) and value > 0 for value in pair):
+            return None
+    return frames
+
+
 def check_home_media(seed, home, applied, label, problems):
-    """The seed's media growths: every row a logged batch names in `mediaGrown` is one of its declared height changes,
-    the media growths counted are at most those logged (the first page's are not counted) and at most the growths, and
-    the held ones are exactly the layout items of the hold evidence whose release batch names their row in
-    `mediaGrown`. Returns the media growths held (0 when the log disagrees)."""
+    """The seed's media growths: every logged batch's `mediaFrames` are declared height changes with the frame's
+    heights, and its `mediaGrown` names exactly those whose frame changed its height (a media key change that keeps the
+    height changed only a box's width: declared, but no growth); the media growths counted are at most those logged
+    (the first page's are not counted) and at most the growths, and the held ones are exactly the layout items of the
+    hold evidence whose release batch names their row in `mediaGrown`. Returns the media growths held (0 when the log
+    disagrees)."""
     grown = {}
     for entry in applied:
         rows = entry.get("mediaGrown")
-        if rows is None:
+        frames = media_frames(entry)
+        if frames is None:
+            problems.append(f"{label} batch {entry.get('batch')} logs media frames {entry.get('mediaFrames')!r} that "
+                            f"are not its declared rows' heights")
+            return 0
+        changed = sorted(row for row, (before, after) in frames.items() if before != after)
+        if rows is None and not changed:
             continue
-        heights = entry.get("heightChanges") if isinstance(entry.get("heightChanges"), dict) else {}
-        if not isinstance(rows, list) or not rows or not all(isinstance(row, str) and row in heights
-                                                              and not home_gap_row(row) for row in rows):
-            problems.append(f"{label} batch {entry.get('batch')} names media growths {rows!r} it does not declare")
+        if not isinstance(rows, list) or sorted(rows) != changed or len(set(rows)) != len(rows):
+            problems.append(f"{label} batch {entry.get('batch')} names media growths {rows!r}, its media frames "
+                            f"changed the height of {changed!r}")
             return 0
         grown[entry.get("batch")] = set(rows)
     logged = sum(len(rows) for rows in grown.values())
