@@ -20,8 +20,9 @@ extension ProfileWorkloadSimulation {
     var bioAboveAnchor = 0
     var momentums = 0
     var pillTaps = 0
-    /// Pill taps skipped at the container's limit (`removalsClampTheOffset()`).
-    var pillSkips = 0
+    /// Pill taps (the last showing of what waits included) whose removals leave the rows too short for the offset, kept
+    /// with end space (`removalsShortenTheContent()`).
+    var pillTapsAtTheEnd = 0
     var waitingFrames = 0
     var endTaps = 0
     var mobileDataFrames = 0
@@ -42,7 +43,7 @@ extension ProfileWorkloadSimulation {
       "frames \(frames) late \(late) removed \(removed) resolved \(resolved) header resolves \(headerResolves) "
         + "pages \(pages) (posts \(appended), failed \(failedPages)) bio opens \(bioOpens) closes \(bioCloses) "
         + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
-        + "pill taps \(pillTaps) (skipped \(pillSkips)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
+        + "pill taps \(pillTaps) (at the end \(pillTapsAtTheEnd)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
         + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) holes \(holes) (during a momentum "
         + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures)) growths \(growths) "
         + "(media \(mediaGrowths))"

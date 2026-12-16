@@ -33,6 +33,7 @@ struct ProfileWorkloadTests {
       totals.bioCloses += tally.bioCloses
       totals.waitingFrames += tally.waitingFrames
       totals.pillTaps += tally.pillTaps
+      totals.pillTapsAtTheEnd += tally.pillTapsAtTheEnd
       totals.headerLoadTaps += tally.headerLoadTaps
       totals.holesDuringMomentum += tally.holesDuringMomentum
       totals.gapPosts += tally.gapPosts
@@ -44,6 +45,7 @@ struct ProfileWorkloadTests {
     #expect(totals.bioAboveAnchor > 0, "the bio never changed while the header was not the anchor")
     #expect(totals.bioCloses > 0, "the bio was never closed")
     #expect(totals.waitingFrames > 0 && totals.pillTaps > 0, "no newer post waited on screen")
+    #expect(totals.pillTapsAtTheEnd > 0, "no pill tap removed rows the content needed below the screen's top")
     #expect(totals.headerLoadTaps > 0, "the header avatar's load button was never tapped")
     #expect(totals.holesDuringMomentum > 0, "no hole appeared during a momentum")
     #expect(totals.gapPosts > 0 && totals.gapFailures > 0, "no gap load brought posts, or none failed")
@@ -66,6 +68,7 @@ struct ProfileWorkloadTests {
     HomeWorkloadTests.MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     HomeWorkloadTests.MutantCase(container: .uncompensated, expected: .anchorMoved),
     HomeWorkloadTests.MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
+    HomeWorkloadTests.MutantCase(container: .endShrinkClamped, expected: .anchorMoved),
   ])
   func aMutantFailsTheProfileWorkload(_ mutantCase: HomeWorkloadTests.MutantCase) {
     var caught: [SimulationViolation.Kind] = []

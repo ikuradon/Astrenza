@@ -129,11 +129,7 @@ final class ProfileWorkloadSimulation {
     feeding = false
     sim.begin("settle", moving: false)
     frames(60)
-    // Not where the waiting removals leave the content too short for the offset (`tapPill()`): from the top.
-    if removalsClampTheOffset() {
-      toTop()
-      sim.begin("settle", moving: false)
-    }
+    if removalsShortenTheContent() { tally.pillTapsAtTheEnd += 1 }
     frame(userAction: true) { source.showWaitingChanges() }
     frames(10)
     checkRows()
