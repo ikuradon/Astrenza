@@ -32,6 +32,14 @@ class MakefileEnvironmentTests(unittest.TestCase):
         self.assertEqual(last_word("TEST_ACTION=build-for-testing"), "build-for-testing")
         self.assertEqual(last_word("TEST_ACTION=test-without-building"), "test-without-building")
 
+    def test_the_gate_gets_its_second_destination(self):
+        # Read, not dry-run: `make -n gate-local` would run the gate (its recipe names $(MAKE)).
+        with open(os.path.join(ROOT, "Makefile")) as handle:
+            makefile = handle.read()
+        recipe = makefile.partition("\ngate-local:\n")[2].partition("\n\n")[0]
+        self.assertIn("DESTINATION_B='$(GATE_DESTINATION_B)'", recipe)
+        self.assertIn("\nGATE_DESTINATION_B ?=\n", makefile)
+
 
 if __name__ == "__main__":
     unittest.main()

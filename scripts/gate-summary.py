@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Prints a markdown summary of a local timeline gate run (`make gate-local`, `scripts/gate-local.sh`) for a
-pull request body: the commit, the simulator, every step's result, the result of every seed (probe and
-cold restore), the largest deviation of every phase over all seeds, the strict checker's verdict and the run's
-late UIKit pan begins.
+pull request body: the commit, the simulator (or both simulators and the steps each ran, when the gate split its
+steps over two), every step's result, the result of every seed (probe and cold restore), the largest deviation of
+every phase over all seeds, the strict checker's verdict and the run's late UIKit pan begins.
 
 The strict verdict is computed here with the strict checker itself (`spike-report.py --strict-candidate`)
 from the candidate gate's reports, so the summary cannot disagree with it. The real-data mode (`--home`, the home
@@ -232,16 +232,23 @@ def home_section(seeds_text, home_directory, rejudge):
 
 
 def summary_and_late_pans(implementation, seeds_text, candidate_directory, commit, device, steps,
-                          report_directories=(), log_directory=None, rejudge=None, home_directory=None):
+                          report_directories=(), log_directory=None, rejudge=None, home_directory=None, lanes=None):
     """The summary and whether the run's late pan begins fail it (`late_pan_rows`). `candidate_directory` or
-    `home_directory` may be None when the run left that mode out."""
+    `home_directory` may be None when the run left that mode out. `lanes`: when the gate split its steps over two
+    simulators, (lane, device, steps) of each, and `device` is unused."""
     seeds = spike_report.seed_list(seeds_text)
     modes = [name for name, directory in (("synthetic", candidate_directory), ("real data", home_directory))
              if directory]
     lines = ["## Local timeline gate", "",
-             f"- Commit: `{commit}`",
-             f"- Device: {device}",
-             f"- Modes: {' and '.join(modes)}"]
+             f"- Commit: `{commit}`"]
+    if lanes:
+        lines.append("- Devices: two simulators, the steps split between them; the app built once for testing, then "
+                     "tested on both without building")
+        lines += [f"  - {lane}: {lane_device}: {', '.join(lane_steps) or 'no step'}"
+                  for lane, lane_device, lane_steps in lanes]
+    else:
+        lines.append(f"- Device: {device}")
+    lines.append(f"- Modes: {' and '.join(modes)}")
     if candidate_directory:
         lines.append(f"- Candidate: `{implementation}`, seeds {seeds_text}, full scenario, then a cold restore per seed")
     if home_directory:
@@ -314,6 +321,10 @@ def main(argv=None):
     parser.add_argument("--commit", default="unknown")
     parser.add_argument("--destination", default="")
     parser.add_argument("--devices", help="`xcrun simctl list devices -j` output")
+    parser.add_argument("--destination-b", default="",
+                        help="the second simulator, when the gate split its steps over two (lane B)")
+    parser.add_argument("--lane-a", default="", help="comma-separated steps that ran on --destination (lane A)")
+    parser.add_argument("--lane-b", default="", help="comma-separated steps that ran on --destination-b (lane B)")
     parser.add_argument("--rejudge", metavar="PATH",
                         help="spike-rejudge executable (default: built with swift build, as spike-report.py does)")
     options = parser.parse_args(argv)
@@ -328,10 +339,15 @@ def main(argv=None):
     if options.devices and os.path.exists(options.devices):
         with open(options.devices) as handle:
             devices = json.load(handle)
+    lanes = None
+    if options.destination_b:
+        lanes = [(lane, describe_destination(destination, devices), [step for step in names.split(",") if step])
+                 for lane, destination, names in (("A", options.destination, options.lane_a),
+                                                  ("B", options.destination_b, options.lane_b))]
     text, late_failed = summary_and_late_pans(
         options.implementation, options.seeds, options.candidate, options.commit,
         describe_destination(options.destination, devices), read_steps(options.steps), options.reports, options.logs,
-        rejudge, options.home)
+        rejudge, options.home, lanes)
     print(text, end="")
     # More late pan begins than the cap, or a probe test's that does not qualify, fail the run (the candidate's
     # alone already fail the strict step).

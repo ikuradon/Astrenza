@@ -1,9 +1,12 @@
 """The local gate script (gate-local.sh) passes the growth-during-momentum measurement to the test runner only when
-asked through GATE_GROWTH_DURING_MOMENTUM, and then marks the summary (run with `make test-scripts`). A stub make
-records what each step receives, and stub swift and xcrun fail at once; no test runs and nothing is built."""
+asked through GATE_GROWTH_DURING_MOMENTUM, and then marks the summary; on one simulator it runs the same commands and
+writes the same files as before the second simulator was added; with DESTINATION_B it builds once and splits the steps
+over two lanes that run at the same time (run with `make test-scripts`). A stub make records what each step receives,
+and stub swift and xcrun fail at once or answer with fixed devices; no test runs and nothing is built."""
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -62,6 +65,263 @@ class GateLocalGrowthMeasurementTests(unittest.TestCase):
         for step in steps:
             self.assertIn("TIMELINE_GROWTH_DURING_MOMENTUM=1", step)
         self.assertTrue(summary.startswith(f"**{MARK}"))
+
+
+# Records each call's arguments (separated by the unit separator) and its TEST_ACTION from the environment. Fails the
+# step whose TEST_ONLY is in STUB_FAIL, and the build when STUB_FAIL_BUILD is set. With STUB_BARRIER, the candidate and
+# probe steps each wait for the other to start (at a generous cap), so they pass only when both lanes run at once.
+STUB_RECORDING_MAKE = """#!/bin/sh
+{
+  for argument in "$@"; do printf '%s\\037' "$argument"; done
+  printf 'env-TEST_ACTION=%s\\n' "${TEST_ACTION-unset}"
+} >>"$STUB_LOG"
+case " $* " in
+*" TEST_ACTION=build-for-testing"*) [ -n "$STUB_FAIL_BUILD" ] && exit 4 ;;
+esac
+if [ -n "$STUB_BARRIER" ]; then
+  case " $* " in
+  *"TEST_ONLY=AstrenzaUITests/TimelineCandidateUITests "*) mine=candidate other=probe ;;
+  *"TEST_ONLY=AstrenzaUITests/TimelineProbeUITests "*) mine=probe other=candidate ;;
+  *) mine= ;;
+  esac
+  if [ -n "$mine" ]; then
+    : >"$STUB_BARRIER/$mine"
+    count=0
+    while [ ! -e "$STUB_BARRIER/$other" ]; do
+      count=$((count + 1))
+      [ "$count" -gt 300 ] && exit 9
+      sleep 0.1
+    done
+  fi
+fi
+for failing in $STUB_FAIL; do
+  case " $* " in *" TEST_ONLY=$failing "*) exit 3 ;; esac
+done
+exit 0
+"""
+
+DEVICES = ('{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":['
+           '{"udid":"AAA","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17"},'
+           '{"udid":"BBB","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"}]}}')
+
+# `simctl list` prints the two simulators; `simctl get_app_container <id>` prints the id's folder under
+# STUB_CONTAINERS when there is one.
+STUB_XCRUN = """#!/bin/sh
+if [ "$2" = list ]; then
+  echo '%s'
+  exit 0
+fi
+if [ "$2" = get_app_container ] && [ -d "$STUB_CONTAINERS/$3" ]; then
+  echo "$STUB_CONTAINERS/$3"
+  exit 0
+fi
+exit 1
+""" % DEVICES
+
+# The strict checkers pass (they are tested on their own) and every other python3 call runs the real one, so a gate
+# whose steps all pass exits 0.
+STUB_PYTHON = """#!/bin/sh
+case "$1" in
+scripts/spike-report.py) exit 0 ;;
+esac
+exec "%s" "$@"
+""" % sys.executable
+
+A = "platform=iOS Simulator,id=AAA"
+B = "platform=iOS Simulator,id=BBB"
+TEST_CLASS = {
+    "candidate": "AstrenzaUITests/TimelineCandidateUITests",
+    "probe": "AstrenzaUITests/TimelineProbeUITests",
+    "home": "AstrenzaUITests/HomeReplayUITests",
+    "soak": "AstrenzaUITests/TimelineSmoothnessUITests",
+}
+STEPS = {
+    "both": ["candidate", "strict", "probe", "home", "home-strict", "soak"],
+    "synthetic": ["candidate", "strict", "probe", "soak"],
+    "real": ["home", "home-strict", "soak"],
+}
+LANE_A = ["probe", "soak"]
+
+
+class GateRun:
+    def __init__(self, code, stdout, stderr, calls, files, steps, summary, diagnostics, gate):
+        self.code, self.stdout, self.stderr, self.calls = code, stdout, stderr, calls
+        self.files, self.steps, self.summary, self.diagnostics, self.gate = files, steps, summary, diagnostics, gate
+
+    def step_calls(self):
+        """The test steps' calls by step name, each (arguments, TEST_ACTION from the environment)."""
+        by_class = {test_class: name for name, test_class in TEST_CLASS.items()}
+        found = {}
+        for arguments, environment in self.calls:
+            for argument in arguments:
+                if argument.startswith("TEST_ONLY="):
+                    found[by_class[argument.partition("=")[2]]] = (arguments, environment)
+        return found
+
+
+class GateLocalDestinationTests(unittest.TestCase):
+    def run_gate(self, mode="both", destination=A, destination_b=None, fail=(), fail_build=False, barrier=False,
+                 **environment):
+        with tempfile.TemporaryDirectory() as directory:
+            make = os.path.join(directory, "make")
+            executable(make, STUB_RECORDING_MAKE)
+            executable(os.path.join(directory, "swift"), FAIL)
+            executable(os.path.join(directory, "xcrun"), STUB_XCRUN)
+            executable(os.path.join(directory, "python3"), STUB_PYTHON)
+            containers = os.path.join(directory, "containers")
+            for udid in ("AAA", "BBB"):
+                os.makedirs(os.path.join(containers, udid, "Documents"))
+                with open(os.path.join(containers, udid, "Documents", "collection-diagnostics.json"), "w") as handle:
+                    handle.write(udid)
+            barrier_directory = os.path.join(directory, "barrier")
+            os.makedirs(barrier_directory)
+            log = os.path.join(directory, "make.log")
+            gate = os.path.join(directory, "gate")
+            env = {key: value for key, value in os.environ.items()
+                   if not key.startswith(("TIMELINE_", "GATE_", "TEST_RUNNER_", "DESTINATION", "TEST_ACTION",
+                                          "DERIVED_DATA", "STUB_"))}
+            env.update(DESTINATION=destination, GATE_MODE=mode, SEEDS="1", MAKE=make, STUB_LOG=log,
+                       STUB_CONTAINERS=containers, STUB_FAIL=" ".join(TEST_CLASS[step] for step in fail),
+                       PATH=directory + os.pathsep + os.environ.get("PATH", ""), GATE_DIR=gate, **environment)
+            if destination_b is not None:
+                env["DESTINATION_B"] = destination_b
+            if fail_build:
+                env["STUB_FAIL_BUILD"] = "1"
+            if barrier:
+                env["STUB_BARRIER"] = barrier_directory
+            result = subprocess.run(["bash", os.path.join(ROOT, "scripts", "gate-local.sh")], env=env, cwd=ROOT,
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            calls = []
+            if os.path.exists(log):
+                with open(log) as handle:
+                    for line in handle.read().splitlines():
+                        *arguments, environment_part = line.split("\x1f")
+                        calls.append((arguments, environment_part.partition("=")[2]))
+            files = []
+            for folder, _, names in os.walk(gate):
+                relative = os.path.relpath(folder, gate)
+                files += [os.path.normpath(os.path.join(relative, name)) for name in names]
+            steps = summary = None
+            if os.path.exists(os.path.join(gate, "steps.tsv")):
+                with open(os.path.join(gate, "steps.tsv")) as handle:
+                    steps = [tuple(line.split("\t")) for line in handle.read().splitlines()]
+            if os.path.exists(os.path.join(gate, "summary.md")):
+                with open(os.path.join(gate, "summary.md")) as handle:
+                    summary = handle.read()
+            diagnostics = {}
+            for name in sorted(files):
+                if name.startswith("diagnostics"):
+                    with open(os.path.join(gate, name)) as handle:
+                        diagnostics[name] = handle.read()
+        return GateRun(result.returncode, result.stdout, result.stderr, calls, sorted(files), steps, summary,
+                       diagnostics, gate)
+
+    def expected_test_call(self, run, name, destination, action=None):
+        arguments = [run.gate.rpartition("/")[0] + "/make", "test-app", f"DESTINATION={destination}",
+                     f"TEST_ONLY={TEST_CLASS[name]}", "TIMELINE_IMPL=collection", f"PROBE_REPORT_DIR={run.gate}/{name}",
+                     f"RESULT_BUNDLE={run.gate}/{name}.xcresult"]
+        if action:
+            arguments.append(f"TEST_ACTION={action}")
+        if name in ("candidate", "home"):
+            arguments.append("TIMELINE_SEEDS=1")
+        return arguments[1:]
+
+    # One simulator: the commands, their order and the files are those of the gate before DESTINATION_B.
+
+    def test_one_simulator_runs_the_same_commands_and_writes_the_same_files(self):
+        run = self.run_gate(TEST_ACTION="build-for-testing")
+        self.assertEqual(run.code, 0, run.stdout + run.stderr)
+        self.assertEqual([arguments for arguments, _ in run.calls],
+                         [self.expected_test_call(run, name, A) for name in ("candidate", "probe", "home", "soak")])
+        self.assertEqual({environment for _, environment in run.calls}, {"unset"},
+                         "an exported TEST_ACTION does not reach the steps")
+        self.assertEqual(run.steps, [(name, "0") for name in STEPS["both"]])
+        self.assertEqual(run.files, sorted([
+            "devices.json", "steps.tsv", "summary.md", "diagnostics/collection-diagnostics.json",
+            "logs/candidate.log", "logs/strict.log", "logs/probe.log", "logs/home.log", "logs/home-strict.log",
+            "logs/soak.log"]))
+        self.assertEqual(run.diagnostics, {"diagnostics/collection-diagnostics.json": "AAA"})
+        announced = [line for line in run.stdout.splitlines() if line.startswith("== ") and ": exit " not in line]
+        self.assertEqual(announced[0], f"== candidate: {run.gate.rpartition('/')[0]}/make "
+                                       + " ".join(self.expected_test_call(run, "candidate", A)))
+        self.assertEqual(announced[1], f"== strict: python3 scripts/spike-report.py --strict-candidate collection "
+                                       f"--seeds 1 {run.gate}/candidate/uitest-probe-collection.json")
+        self.assertEqual(announced[4], f"== home-strict: python3 scripts/spike-report.py --strict-home --seeds 1 "
+                                       f"{run.gate}/home/uitest-home-replay.json")
+        self.assertIn("- Device: iPhone 17, iOS 26.5 simulator\n", run.summary)
+        self.assertNotIn("Devices:", run.summary)
+
+    def test_one_simulator_runs_the_steps_of_each_mode_in_order(self):
+        for mode in ("synthetic", "real"):
+            with self.subTest(mode=mode):
+                run = self.run_gate(mode=mode)
+                self.assertEqual(run.code, 0, run.stdout + run.stderr)
+                self.assertEqual(run.steps, [(name, "0") for name in STEPS[mode]])
+                self.assertEqual([arguments for arguments, _ in run.calls],
+                                 [self.expected_test_call(run, name, A) for name in STEPS[mode] if name in TEST_CLASS])
+
+    # Two simulators.
+
+    def test_two_simulators_build_once_then_test_each_step_on_its_lane_without_building(self):
+        for mode in ("both", "synthetic", "real"):
+            with self.subTest(mode=mode):
+                run = self.run_gate(mode=mode, destination_b=B, barrier=mode != "real")
+                self.assertEqual(run.code, 0, run.stdout + run.stderr)
+                self.assertEqual(run.calls[0], (["test-app", f"DESTINATION={A}", "TEST_ACTION=build-for-testing"],
+                                                "unset"))
+                builds = [call for call in run.calls if any(argument.startswith("TEST_ACTION=build")
+                                                            for argument in call[0])]
+                self.assertEqual(len(builds), 1)
+                tests = run.step_calls()
+                expected = [name for name in STEPS[mode] if name in TEST_CLASS]
+                self.assertEqual(sorted(tests), sorted(expected))
+                self.assertEqual(len(run.calls), 1 + len(expected))
+                for name in expected:
+                    destination = A if name in LANE_A else B
+                    self.assertEqual(tests[name][0],
+                                     self.expected_test_call(run, name, destination, "test-without-building"))
+                self.assertEqual(run.steps, [(name, "0") for name in STEPS[mode]], "steps.tsv in the old order")
+                lanes = [line for line in run.summary.splitlines() if line.startswith("  - ")]
+                self.assertEqual(lanes, [
+                    "  - A: iPhone 17, iOS 26.5 simulator: "
+                    + ", ".join(name for name in STEPS[mode] if name in LANE_A),
+                    "  - B: iPhone 17 Pro, iOS 26.5 simulator: "
+                    + ", ".join(name for name in STEPS[mode] if name not in LANE_A)])
+                self.assertEqual(run.diagnostics, {"diagnostics/A/collection-diagnostics.json": "AAA",
+                                                   "diagnostics/B/collection-diagnostics.json": "BBB"})
+                self.assertEqual(sorted(name for name in run.files if not name.startswith("logs/")), sorted([
+                    "devices.json", "steps.tsv", "summary.md", "diagnostics/A/collection-diagnostics.json",
+                    "diagnostics/B/collection-diagnostics.json"]))
+                self.assertIn("logs/build-for-testing.log", run.files)
+
+    def test_a_failing_step_in_one_lane_stops_neither_lane_and_fails_the_gate(self):
+        for failing in ("probe", "candidate"):
+            with self.subTest(failing=failing):
+                run = self.run_gate(destination_b=B, fail=[failing], barrier=True)
+                self.assertEqual(run.code, 1, run.stdout + run.stderr)
+                self.assertEqual(sorted(run.step_calls()), sorted(TEST_CLASS))
+                self.assertEqual(run.steps, [(name, "3" if name == failing else "0") for name in STEPS["both"]])
+                self.assertIn(f"| {failing} | **FAIL** (exit 3) |", run.summary)
+
+    def test_a_failed_build_runs_no_step_and_fails_the_gate(self):
+        run = self.run_gate(destination_b=B, fail_build=True)
+        self.assertNotEqual(run.code, 0)
+        self.assertEqual(len(run.calls), 1)
+        self.assertIn("TEST_ACTION=build-for-testing", run.calls[0][0])
+        self.assertIn("build-for-testing: exit 4; no step ran", run.stderr)
+        self.assertEqual(run.steps, [])
+        self.assertIsNone(run.summary)
+
+    def test_two_simulators_must_be_different_simulators_given_by_id(self):
+        for destination, destination_b in ((A, A), (A, "platform=iOS Simulator,id=AAA,arch=arm64"),
+                                           (A, "platform=iOS Simulator,name=iPhone 17,OS=26.5"),
+                                           ("platform=iOS Simulator,name=iPhone 17", B),
+                                           (A, "platform=iOS,id=BBB"), (A, "platform=iOS Simulator,id=")):
+            with self.subTest(destination=destination, destination_b=destination_b):
+                run = self.run_gate(destination=destination, destination_b=destination_b)
+                self.assertEqual(run.code, 2, run.stdout + run.stderr)
+                self.assertEqual(run.calls, [])
+                self.assertEqual(run.files, [])
 
 
 if __name__ == "__main__":
