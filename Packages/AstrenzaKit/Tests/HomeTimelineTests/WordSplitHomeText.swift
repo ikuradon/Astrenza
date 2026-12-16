@@ -72,8 +72,9 @@ struct WordSplitHomeText {
   }
 
   static func media(_ url: String, attachment: MediaAttachment?, isVideo: Bool) -> HomeMedia {
-    let dimensions = attachment?.dimensions.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
-    return HomeMedia(url: url, isVideo: isVideo, width: dimensions?.width, height: dimensions?.height)
+    let dimensions = attachment?.dimensions
+    return HomeMedia(
+      url: url, isVideo: isVideo, width: dimensions?.width, height: dimensions?.height, alt: attachment?.alt)
   }
 
   static func isVideo(_ url: String, _ attachment: MediaAttachment?) -> Bool {

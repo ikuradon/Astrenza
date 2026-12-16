@@ -1,5 +1,6 @@
 import ContentParser
 import NostrKit
+import ResolverCore
 
 /// Where a post sits in the home timeline: newest first, then by id (the store's order), so the order is stable.
 public struct HomeOrder: Hashable, Comparable, Sendable {
@@ -49,20 +50,41 @@ public struct HomeProfile: Hashable, Sendable {
   }
 }
 
-/// One media box of a post, sized before anything loads (decision 0002, M2b-6b layout policy): from the NIP-92 `imeta`
-/// `dim` of its URL, else a fixed aspect by kind.
+/// One media item of a post (decision 0002, "Content-sized rows"): its URL and kind, and what its NIP-92 `imeta` entry
+/// says of it. The box's size is `HomeMediaLayout`'s.
 public struct HomeMedia: Hashable, Sendable {
   public let url: String
   public let isVideo: Bool
-  /// Pixels from `imeta dim`, when the post gives them.
+  /// Pixels from `imeta dim`, when the post gives both within `PictureSize.sides` (an event's numbers are untrusted:
+  /// anything else is no `dim`).
   public let width: Int?
   public let height: Int?
+  /// `imeta alt`, at most `maximumAltBytes` bytes of it; `nil` when empty or blank.
+  public let alt: String?
 
-  public init(url: String, isVideo: Bool, width: Int? = nil, height: Int? = nil) {
+  /// An `alt` drawn in the full-screen viewer, at most: an event's text is untrusted and may be any length.
+  public static let maximumAltBytes = 1_000
+
+  public init(url: String, isVideo: Bool, width: Int? = nil, height: Int? = nil, alt: String? = nil) {
+    let size = width.flatMap { width in height.flatMap { PictureSize(width: width, height: $0) } }
     self.url = url
     self.isVideo = isVideo
-    self.width = width
-    self.height = height
+    self.width = size?.width
+    self.height = size?.height
+    self.alt = alt.flatMap(Self.cut)
+  }
+
+  /// `alt`'s first `maximumAltBytes` bytes, ending at a scalar; `nil` when nothing but whitespace is left.
+  static func cut(_ alt: String) -> String? {
+    var bytes = 0
+    var kept = String.UnicodeScalarView()
+    for scalar in alt.unicodeScalars {
+      bytes += UTF8.width(scalar)
+      guard bytes <= maximumAltBytes else { break }
+      kept.append(scalar)
+    }
+    let text = String(kept)
+    return text.allSatisfy(\.isWhitespace) ? nil : text
   }
 }
 
@@ -145,7 +167,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public enum Body: Hashable, Sendable {
     /// A note without media.
     case text
-    /// A note with media: placeholder boxes in content order (one box, or a fixed grid for several).
+    /// A note with media, in content order: one box, or a grid for several (`HomeMediaLayout`).
     case media([HomeMedia])
     /// A repost (kind 6) of `target`, shown in a fixed card: its stored note, or a placeholder until it is stored.
     case repost(target: EventID?, targetAuthor: PublicKey?, note: HomeRepostedNote?)
@@ -265,9 +287,11 @@ struct HomeText {
 }
 
 extension HomeMedia {
-  /// A box sized from the `imeta dim` of its URL, when both sides are positive.
+  /// An item with the `imeta dim` and `alt` of its URL.
   init(_ link: WebLink) {
-    let dimensions = link.attachment?.dimensions.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
-    self.init(url: link.url, isVideo: link.kind == .video, width: dimensions?.width, height: dimensions?.height)
+    let dimensions = link.attachment?.dimensions
+    self.init(
+      url: link.url, isVideo: link.kind == .video, width: dimensions?.width, height: dimensions?.height,
+      alt: link.attachment?.alt)
   }
 }

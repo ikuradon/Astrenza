@@ -3,7 +3,8 @@ import NostrKit
 import ResolverCore
 
 /// What the resolvers brought for a home row (decision 0002, "Resolvers"). The link card sizes to its preview and its
-/// picture (`HomeRowLayout`); every other part draws in a box reserved from the row's first frame.
+/// picture, and a single media picture without `imeta dim` to its picture (`HomeRowLayout`); every other part draws in
+/// a box reserved from the row's first frame.
 public struct HomeResolved: Hashable, Sendable {
   /// The badge verdict for the author's current NIP-05 address; `nil` until it is known.
   public var nip05: NIP05Verdict?
@@ -12,6 +13,9 @@ public struct HomeResolved: Hashable, Sendable {
   public var linkPreview: LinkPreview?
   /// The size of the preview's picture as it loaded, for a page that did not state it (`LinkPreview.imageSize`).
   public var linkPictureSize: PictureSize?
+  /// The size of a single media picture as it loaded, for an event whose `imeta dim` does not state it (the box sizes
+  /// to it: `HomeMediaLayout`).
+  public var mediaSize: PictureSize?
   /// Counts the pictures of the row that became ready in the image cache, so the row draws again; the row reads the
   /// pictures from the cache, which may evict them (then they load again and count again).
   public var picturesReady = 0

@@ -3,11 +3,19 @@ import ResolverCore
 /// What a home row's height depends on beyond what the row is first shown with (decision 0002, "Content-sized rows"):
 /// rows size to their content, so a resolve that changes this value changes the row's height, and the timeline declares
 /// that change in the batch that applies it (measured and compensated there, held during a momentum). A resolve that
-/// leaves it equal draws inside the sizes the row already has. Today only the link card sizes to what resolves; the
-/// media boxes, the quote card and the repost card keep fixed sizes.
+/// leaves it equal draws inside the sizes the row already has. The link card and a single picture without `imeta dim`
+/// size to what resolves; the other media boxes are known from the event, and the quote card and the repost card keep
+/// fixed sizes.
 public struct HomeRowLayout: Hashable, Sendable {
   /// The link card, when the row draws one.
   public var link: HomeLinkCardLayout?
+  /// The media boxes, when the row draws them.
+  public var media: HomeMediaLayout?
+
+  public init(link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil) {
+    self.link = link
+    self.media = media
+  }
 }
 
 /// The form of a link card, and what in it sizes the card.
@@ -25,8 +33,8 @@ public enum HomeLinkCardLayout: Hashable, Sendable {
   public static let defaultAspect = 191
   /// The aspects a large card's picture takes (hundredths): a wider picture is cropped to the widest, a taller one to
   /// the tallest, whose height at the text column's width is near 0.7 of the screen's width (the column is about 0.8
-  /// of it).
-  public static let aspects = 114...300
+  /// of it), the single media picture's cap (`HomeMediaLayout.capAspect`).
+  public static let aspects = HomeMediaLayout.capAspect...HomeMediaLayout.imageAspects.upperBound
 
   /// `size`'s aspect in hundredths, within `aspects`: rounded, so the same picture always gives the same card.
   public static func aspect(of size: PictureSize) -> Int {
@@ -39,7 +47,7 @@ extension HomePost {
   /// The row's layout (`HomeRowLayout`). `loadable` says whether a picture URL may be asked for at all: a picture
   /// that may not gives the card no picture.
   public func rowLayout(loadable: (String) -> Bool) -> HomeRowLayout {
-    HomeRowLayout(link: linkCardLayout(loadable: loadable))
+    HomeRowLayout(link: linkCardLayout(loadable: loadable), media: mediaLayout)
   }
 
   /// The link card's form: none under a content warning's cover or in a repost (neither draws the card).
