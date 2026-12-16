@@ -1179,8 +1179,8 @@ each a declared height change of the row ("Content-sized rows").
   show stored profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder), which is
   what its trace judges, and one scripted resolver answers its link pages and its media pictures' sizes
   (`HomeReplayPreviews`), so the gate's real-data mode grows real rows through the declared path. About one history
-  note in four links a page, and some show a single picture without `dim` or a grid. Each job asked for at rest is
-  answered once, after 0.3 to 3 s of virtual time picked by its URL. A page: half name a picture with its size (no
+  note in four links a page, one in five shows a single picture without `dim`, and some a grid. Each job asked for at
+  rest is answered once, after 0.3 to 3 s of virtual time picked by its URL. A page: half name a picture with its size (no
   picture loads), three in eight a title and a description, the rest nothing (the plain card stays, as after a failed
   page). A media picture: its size only, never a picture (the replay has no cache), three in four landscape (a lower
   box), the rest portrait; only a single picture without `dim` takes it. Jobs start only at rest, so such an answer

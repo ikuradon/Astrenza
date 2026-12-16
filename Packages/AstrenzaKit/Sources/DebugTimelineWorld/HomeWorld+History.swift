@@ -65,14 +65,16 @@ import NostrKit
       var content = text(lines: Int(random.int64(in: 1...8)), label: "\(index)-\(step)", &random)
       var tags: [Tag] = []
       switch roll {
-      case 10..<25:
+      case 10..<25, 70..<85:
         // Every picture note draws its size, so the stream, and every later note, is the same whatever its form.
         let width = random.int64(in: 400...2_000)
         let height = random.int64(in: 400...2_000)
         // A picture without `dim` learns its size when it loads (decision 0002, "Content-sized rows"), and the home
-        // replay sizes every seed's from the pictures it answers; a grid's size is known from the event.
-        let count = roll < 21 ? 1 : 2 + Int((width + height) % 4)
-        let dim = roll < 14 || (roll >= 21 && width % 2 == 0)
+        // replay sizes the ones it shows from the pictures it answers: about one note in five is one, so every seed
+        // shows some at rest. A grid's size is known from the event.
+        let grid = (21..<25).contains(roll)
+        let count = grid ? 2 + Int((width + height) % 4) : 1
+        let dim = roll < 14 || (grid && width % 2 == 0)
         for item in 0..<count {
           let url = "https://media.example.com/\(index)-\(step)\(item == 0 ? "" : "-\(item)").jpg"
           content += "\n" + url
