@@ -301,9 +301,16 @@ def harness_names(root, files):
     return types, stems, keys, unresolved
 
 
+# The package target that holds the app's timeline logic: product code the app compiles into Release like its own
+# sources, so the same naming and key rules apply to it.
+APP_PACKAGE_SOURCES = os.path.join("Packages", "AstrenzaKit", "Sources", "TimelineSources")
+
+
 def app_sources(root):
-    return sorted(os.path.relpath(path, root)
-                  for path in glob.glob(os.path.join(root, "Astrenza", "**", "*.swift"), recursive=True))
+    """The app's own sources and those of `APP_PACKAGE_SOURCES`."""
+    paths = glob.glob(os.path.join(root, "Astrenza", "**", "*.swift"), recursive=True)
+    paths += glob.glob(os.path.join(root, APP_PACKAGE_SOURCES, "**", "*.swift"), recursive=True)
+    return sorted(os.path.relpath(path, root) for path in paths)
 
 
 def product_keys(root, excluded):
@@ -426,6 +433,11 @@ class HarnessSourceTests(unittest.TestCase):
     def test_every_app_source_named_like_the_harness_is_excluded_from_release(self):
         _, files = self.excluded_sources()
         self.assertEqual(unexcluded_harness_sources(self.ROOT, files), [])
+
+    def test_the_timeline_logic_package_target_is_searched_as_app_source(self):
+        sources = app_sources(self.ROOT)
+        self.assertIn(os.path.join(APP_PACKAGE_SOURCES, "Home", "HomeTimelineSource.swift"), sources)
+        self.assertIn(os.path.join("Astrenza", "Timeline", "TimelineStore.swift"), sources)
 
     def test_every_long_key_the_debug_code_of_the_other_app_sources_reads_is_searched_for(self):
         _, files = self.excluded_sources()
