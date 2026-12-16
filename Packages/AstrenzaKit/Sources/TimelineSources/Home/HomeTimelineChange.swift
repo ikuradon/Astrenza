@@ -28,12 +28,17 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A loaded picture grows its row by 40 pt, announced as content-only (a box sized from the picture: the layout
   /// policy broken).
   case pictureGrowsRow
-  /// A resolve that changes its row's layout (a link card's preview or picture size) does not declare the height
+  /// A resolve that changes its row's link card (its preview or its picture's size) does not declare the height
   /// change.
   case linkGrowthUndeclared
   /// A resolve that changes its row's layout applies while the list decelerates instead of waiting for the momentum's
   /// end.
   case linkGrowthIgnoresHold
+  /// A resolve that changes its row's media box (a single picture's learned size) does not declare the height change.
+  case mediaGrowthUndeclared
+  /// A resolve that changes its row's media box applies while the list decelerates instead of waiting for the
+  /// momentum's end.
+  case mediaGrowthIgnoresHold
   /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
   case resolvesWhileMoving
   /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).

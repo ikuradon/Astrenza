@@ -106,18 +106,27 @@ extension HomeTimelineSource {
 
   /// Whether applying post `id` now changes its row's height: the layout its row shows differs from the post's.
   func changesHeight(_ id: EventID) -> Bool {
-    guard case .post(let shown) = modelsByID[Self.rowID(id)]?.content, let post = materializer.post(id) else {
-      return false
-    }
-    return Self.layout(of: shown) != Self.layout(of: post)
+    layouts(id).map { $0.shown != $0.post } ?? false
   }
 
-  /// When a resolve that changes its row's height waits: during a momentum, latched until it ends, and while the band
-  /// of a refresh control ended at the list's top closes (decision 0002, "Hold"). A drag alone does not hold it: the
-  /// change applies compensated, as every other height change does while the list is dragged.
-  func growthWaits(_ rowID: TimelineRowID) -> Bool {
-    guard mutant != .linkGrowthIgnoresHold, let hold = growthHold else { return false }
-    return hold.holds(rowID)
+  /// The layout row `id` shows and the one its post has now; `nil` when it shows no post or the post is gone.
+  private func layouts(_ id: EventID) -> (shown: HomeRowLayout, post: HomeRowLayout)? {
+    guard case .post(let shown) = modelsByID[Self.rowID(id)]?.content, let post = materializer.post(id) else {
+      return nil
+    }
+    return (Self.layout(of: shown), Self.layout(of: post))
+  }
+
+  /// When a resolve of post `id` that changes its row's height waits: during a momentum, latched until it ends, and
+  /// while the band of a refresh control ended at the list's top closes (decision 0002, "Hold"). A drag alone does not
+  /// hold it: the change applies compensated, as every other height change does while the list is dragged.
+  func growthWaits(_ id: EventID) -> Bool {
+    guard let hold = growthHold else { return false }
+    switch mutant {
+    case .linkGrowthIgnoresHold: return false
+    case .mediaGrowthIgnoresHold where layouts(id).map({ $0.shown.media != $0.post.media }) ?? false: return false
+    default: return hold.holds(Self.rowID(id))
+    }
   }
 
   /// A released growth whose post a deletion removed meanwhile: its row, still shown while the removal waits (R11), keeps
@@ -133,7 +142,7 @@ extension HomeTimelineSource {
   /// Moves this tick's resolves that change their row's height while growth waits to the held list, each post once:
   /// its row keeps what it shows until the release, which applies everything the post got since in one batch.
   func holdGrowth(_ work: inout HomeTickWork, now: Double) {
-    for id in work.resolved.sorted() where changesHeight(id) && growthWaits(Self.rowID(id)) {
+    for id in work.resolved.sorted() where changesHeight(id) && growthWaits(id) {
       work.resolved.remove(id)
       if !changes.held.contains(where: { $0.work.growth == id }) { changes.hold(.growth(of: id), time: now) }
     }
