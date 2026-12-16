@@ -7,6 +7,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A profile's model on the session's fake sync, and what its tests read: the rows of "With replies" and the end row.
 @MainActor

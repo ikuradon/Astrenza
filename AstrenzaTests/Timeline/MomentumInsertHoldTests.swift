@@ -2,6 +2,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The momentum hold for top inserts and gap loads (decision 0002 "Hold"): the store holds them under the list's
 /// latch like growth and applies them in the release batch.

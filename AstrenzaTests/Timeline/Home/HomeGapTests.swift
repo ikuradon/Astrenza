@@ -5,6 +5,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Gap rows of the home timeline and their loads (decision 0002, UX-3): where a gap row sits, its loading state at the
 /// same height, the posts a load brings above it, a failed load tappable again with its reason, a closed gap's row

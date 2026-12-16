@@ -3,6 +3,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The scroll state the controller's momentum hold reads (`TimelineMomentumSource`), set by the simulation.
 @MainActor

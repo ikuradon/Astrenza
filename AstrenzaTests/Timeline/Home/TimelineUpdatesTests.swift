@@ -5,6 +5,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// What differs between a live timeline (Home: a live stream) and a bounded one (a profile: query pages), and what the
 /// screen that hosts it adds (decision 0005, section 3): each rule is pinned for both, so that neither side of a

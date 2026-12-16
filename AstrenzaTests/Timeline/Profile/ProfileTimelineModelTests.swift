@@ -7,6 +7,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A profile's lists on the session's sync (decision 0002, "Profiles"): the stored posts at once down to the shown
 /// floor, batches above it, older posts from the end row, the retries of a failed newest query, the bio's state on

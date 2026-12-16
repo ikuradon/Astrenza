@@ -1,7 +1,7 @@
 import HomeTimeline
 import NostrKit
 import ResolverCore
-import TimelineSpikeKit
+import TimelineRows
 
 /// A profile list (decision 0002, "Profiles"): a bounded home source over one author (`TimelineUpdates.bounded`) on a
 /// screen that counts no unread posts, with the profile's header as its first row and the end row as its last. Every
@@ -18,7 +18,7 @@ import TimelineSpikeKit
 extension HomeTimelineSource {
   /// A profile list of `header`'s author: its header first, its end row last, the replies left out unless `tab` lists
   /// them.
-  convenience init(
+  public convenience init(
     profile header: ProfileHeader, tab: ProfileListTab, rowCap: Int = HomeMaterializer.defaultRowCap,
     mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
@@ -42,14 +42,14 @@ extension HomeTimelineSource {
   }
 
   /// The bio opens or closes in the next tick that holds no structure (a tap ends a momentum).
-  func setBioOpen(_ open: Bool) {
+  public func setBioOpen(_ open: Bool) {
     guard var state = profile, (state.row.openedBio != nil) != open || state.bioRequest != nil else { return }
     state.bioRequest = open ? .open : .close
     profile = state
   }
 
   /// The end row's state; it shows in the next tick.
-  func setEnd(_ end: ProfileEnd) {
+  public func setEnd(_ end: ProfileEnd) {
     guard var state = profile, state.end != end, state.end != .capped else { return }
     state.end = end
     state.endChanged = true
@@ -57,7 +57,7 @@ extension HomeTimelineSource {
   }
 
   /// The tab the header shows as selected.
-  func setTab(_ tab: ProfileListTab) {
+  public func setTab(_ tab: ProfileListTab) {
     guard var state = profile, state.row.tab != tab else { return }
     state.row.tab = tab
     state.headerChanged = true
@@ -88,14 +88,14 @@ extension HomeTimelineSource {
   /// held only during a momentum, and the batch names the end row as the row it fills, so the header stays when the end
   /// row is the anchor. Without it the first batch would append, and every later one, newer, would wait under R11
   /// below the header, on screen in a list that cannot scroll.
-  func beginEndFill() {
+  public func beginEndFill() {
     guard var state = profile, rows.allSatisfy({ order($0.id) == nil }), materializer.order.isEmpty else { return }
     state.endFill = .running
     profile = state
   }
 
   /// The end row's load ended: the posts received before this still take its fill, in the next tick.
-  func endFillEnded() {
+  public func endFillEnded() {
     guard profile?.endFill == .running else { return }
     profile?.endFill = .finishing(updates: pending.count)
   }

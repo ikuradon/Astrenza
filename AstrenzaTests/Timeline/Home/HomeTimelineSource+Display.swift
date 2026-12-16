@@ -2,6 +2,7 @@ import HomeTimeline
 import NostrKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The sources the tests build, on the host the app's models pass (`HomeSourceHost.display()`), so a source in a test
 /// starts from the app's clock like the app's.

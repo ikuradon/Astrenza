@@ -3,7 +3,7 @@ import HomeTimeline
 import NostrKit
 import Observation
 import ResolverCore
-import TimelineSpikeKit
+import TimelineRows
 
 /// The home timeline on real data (decision 0002, M2b-6b): a `TimelineSource` over the materializer
 /// (`HomeMaterializer`), fed the first page from the store and then every batch the store inserts. Changes apply
@@ -17,14 +17,14 @@ import TimelineSpikeKit
 /// - a profile, or a stored note a quote or repost card shows, is a content-only resolve: it changes no height (UX-2
 ///   counts: `HomeUnread`).
 @MainActor @Observable
-final class HomeTimelineSource: TimelineSource {
+public final class HomeTimelineSource: TimelineSource {
   /// The container's diagnostics name (never an account key).
-  let diagnosticsName: String
-  var rows: [TimelineRowModel] = []
-  @ObservationIgnored let changes = TimelineChangeOwner<HomeHeldWork, HomeLateChange>()
+  public let diagnosticsName: String
+  public internal(set) var rows: [TimelineRowModel] = []
+  @ObservationIgnored public let changes = TimelineChangeOwner<HomeHeldWork, HomeLateChange>()
   /// Current reading position, reported by the list; its post is saved per account (`savedPosition`, UX-2) and moves
   /// the read marker up.
-  var readingAnchor: TimelineAnchor? {
+  public var readingAnchor: TimelineAnchor? {
     didSet {
       // A shown post whose deletion waits under R11 is read too, but not saved (a relaunch would not show it).
       guard let readingAnchor else { return }
@@ -43,31 +43,31 @@ final class HomeTimelineSource: TimelineSource {
   /// The count behind the unread badge and "N new" (`HomeUnread`).
   @ObservationIgnored var unread = HomeUnread()
   /// Posts above the read marker, shown or held (the unread badge, "↑ N").
-  private(set) var unreadCount = 0
+  public private(set) var unreadCount = 0
   /// The unread posts that arrived as top posts since "N new" was last acknowledged.
-  private(set) var newPostsCount = 0
+  public private(set) var newPostsCount = 0
   /// The unread badge was tapped: the next tick that holds no top insert jumps to the newest post.
   @ObservationIgnored var jumpRequested = false
   /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
   /// (a gap row) the post `placedPost(near:)` picked then.
   @ObservationIgnored private(set) var readPost: (id: EventID, offset: CGFloat)?
   /// Where the list lays out a row now: the offset of the post saved for a reading position that is not saved itself.
-  @ObservationIgnored weak var rowPlacement: (any TimelineRowPlacement)?
+  @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
-  private(set) var pendingRestore: TimelineAnchor?
-  @ObservationIgnored private(set) var pendingRestoreHolds = false
+  public private(set) var pendingRestore: TimelineAnchor?
+  @ObservationIgnored public private(set) var pendingRestoreHolds = false
   /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
   @ObservationIgnored var restoreRequest: HomeRestore?
   /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
-  private(set) var isRefreshing = false
+  public private(set) var isRefreshing = false
   /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control
   /// spins until it returns and what waited at the pull is shown.
-  @ObservationIgnored var refreshAction: (@MainActor () async -> Void)?
-  @ObservationIgnored weak var growthHold: (any TimelineGrowthHold)? {
+  @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
+  @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? {
     didSet { changes.holdChanged() }
   }
 
-  @ObservationIgnored var materializer: HomeMaterializer
+  @ObservationIgnored public internal(set) var materializer: HomeMaterializer
   /// Materialized updates not applied yet (applied in the next tick).
   @ObservationIgnored var pending: [HomeUpdate] = []
   @ObservationIgnored var modelsByID: [TimelineRowID: TimelineRowModel] = [:]
@@ -76,20 +76,20 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored private var nextObserverID = 0
   /// What the source takes from the app that shows it: its frames, their clock, a layout constant (`HomeSourceHost`).
   @ObservationIgnored let host: HomeSourceHost
-  @ObservationIgnored private(set) var currentTime: Double
+  @ObservationIgnored public private(set) var currentTime: Double
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
-  static let gapRowID = TimelineRowID("gap-end")
+  public static let gapRowID = TimelineRowID("gap-end")
 
   // Gap rows (UX-3, `HomeTimelineSource+Gaps.swift`).
   /// The sync's gaps as last reported (`showGaps(_:)`).
-  @ObservationIgnored var reportedGaps: [ClosedRange<Int64>] = []
+  @ObservationIgnored public internal(set) var reportedGaps: [ClosedRange<Int64>] = []
   /// Gap loads running, by the lower bound of the gap: the range asked for.
-  @ObservationIgnored var loadingGaps: [Int64: ClosedRange<Int64>] = [:]
+  @ObservationIgnored public internal(set) var loadingGaps: [Int64: ClosedRange<Int64>] = [:]
   /// Why the last load of a gap failed, by its lower bound, until it is tapped again.
   @ObservationIgnored var failedGaps: [Int64: String] = [:]
   /// Gap loads that ended, with why they failed, to end in the next tick (after the posts they stored).
-  @ObservationIgnored var finishingGapLoads: [Int64: String?] = [:]
+  @ObservationIgnored public internal(set) var finishingGapLoads: [Int64: String?] = [:]
   /// Gap loads that ended: when the sync no longer reports the gap, its row leaves at once.
   @ObservationIgnored var endedGapLoads: Set<Int64> = []
   /// Reported gaps that overlap the range of a load that just ended, by lower bound, and the gap row tapped: the load
@@ -97,32 +97,32 @@ final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var carriedGaps: [Int64: TimelineRowID] = [:]
   /// Loads the gap row's range (the sync's gap fill): the app's model, or a workload. It calls `gapLoadEnded` when
   /// the fill ended and what it stored reached this source.
-  @ObservationIgnored var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
+  @ObservationIgnored public var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
   /// Hears the ranges of the gap rows on screen whenever they change (`tellGapsOnScreen`): the app's model, or a
   /// workload. The sync's automatic backfill leaves those rows to the user.
-  @ObservationIgnored var gapsOnScreenChanged: (@MainActor ([ClosedRange<Int64>]) -> Void)?
+  @ObservationIgnored public var gapsOnScreenChanged: (@MainActor ([ClosedRange<Int64>]) -> Void)?
   /// The ranges it last heard.
   @ObservationIgnored var toldGapsOnScreen: [ClosedRange<Int64>] = []
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
   /// feed hears the mode first (`setMobileData`), before any window.
-  @ObservationIgnored var resolverFeed: (any HomeResolverFeed)? {
+  @ObservationIgnored public var resolverFeed: (any HomeResolverFeed)? {
     didSet { resolverFeed?.send(.mobileData(resolverState.mobileData)) }
   }
-  @ObservationIgnored var resolverState = HomeResolverState()
+  @ObservationIgnored public var resolverState = HomeResolverState()
   /// Whether a picture is ready to draw (the host's, `HomeSourceHost.pictureReady`).
   @ObservationIgnored var pictureReady: (String, ImageUse) -> Bool
 
   /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
   @ObservationIgnored let mutant: HomeTimelineMutant?
   /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
-  @ObservationIgnored var lateInsertedIDs: Set<TimelineRowID> = []
+  @ObservationIgnored public internal(set) var lateInsertedIDs: Set<TimelineRowID> = []
   /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
-  @ObservationIgnored var profile: ProfileListState?
+  @ObservationIgnored public var profile: ProfileListState?
   /// The link pages and picture sizes the account's lists learned (`HomeLinkMemory`). Set before the first page: the
   /// list starts from them, so its first measure has every card's form and aspect, and it records what it learns.
-  @ObservationIgnored var links: HomeLinkMemory? {
+  @ObservationIgnored public var links: HomeLinkMemory? {
     didSet { if let links { _ = materializer.apply(links.known) } }
   }
   /// How newer posts reach the list (its definition's `updates`).
@@ -131,7 +131,7 @@ final class HomeTimelineSource: TimelineSource {
   let screen: TimelineScreen
 
   /// The home timeline of `authors`: live, counting unread posts.
-  convenience init(
+  public convenience init(
     authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
     mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
@@ -168,7 +168,7 @@ final class HomeTimelineSource: TimelineSource {
   /// The first page from the store (`HomeStoreReads.firstPage`): its posts, and apart from them the stored deletions,
   /// profiles and the quoted and reposted notes they need (never shown as posts). `cut`: the page reached its limit.
   /// Its rows apply in the next tick, appended to the empty list.
-  func start(_ events: [Event], context: [Event] = [], cut: Bool) {
+  public func start(_ events: [Event], context: [Event] = [], cut: Bool) {
     var update = HomeUpdate()
     update.appended = materializer.start(events, context: context, cut: cut).compactMap {
       if case .post(let id) = $0 { return id }
@@ -181,7 +181,7 @@ final class HomeTimelineSource: TimelineSource {
 
   /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
   /// (`HomeStoreReads.context`); they apply in the next tick.
-  func receive(_ events: [Event], context: [Event] = []) {
+  public func receive(_ events: [Event], context: [Event] = []) {
     if hasHeader { ingestHeader(context + events) }
     let update = materializer.ingest(events, context: context)
     if !update.isEmpty { pending.append(update) }
@@ -189,45 +189,45 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Lookup
 
-  var rowIDs: [TimelineRowID] { rows.map(\.id) }
+  public var rowIDs: [TimelineRowID] { rows.map(\.id) }
 
-  func row(_ id: TimelineRowID) -> TimelineRowModel? { modelsByID[id] }
+  public func row(_ id: TimelineRowID) -> TimelineRowModel? { modelsByID[id] }
 
-  func index(of id: TimelineRowID) -> Int? { indexByID[id] }
+  public func index(of id: TimelineRowID) -> Int? { indexByID[id] }
 
   /// The post a row shows (`nil` for the gap row).
-  func post(_ id: TimelineRowID) -> HomePost? {
+  public func post(_ id: TimelineRowID) -> HomePost? {
     EventID(hex: id.rawValue).flatMap { materializer.post($0) }
   }
 
-  nonisolated static func rowID(_ id: EventID) -> TimelineRowID { TimelineRowID(id.hex) }
+  public nonisolated static func rowID(_ id: EventID) -> TimelineRowID { TimelineRowID(id.hex) }
 
   // MARK: Apply observers
 
   @discardableResult
-  func addApplyObserver(_ handler: @escaping @MainActor (TimelineApplyBatch) -> Void) -> Int {
+  public func addApplyObserver(_ handler: @escaping @MainActor (TimelineApplyBatch) -> Void) -> Int {
     nextObserverID += 1
     observers[nextObserverID] = handler
     return nextObserverID
   }
 
-  func removeApplyObserver(_ token: Int) {
+  public func removeApplyObserver(_ token: Int) {
     observers[token] = nil
   }
 
   // MARK: Restore and counts (UX-2; restore, the saved position and the jump: `HomeTimelineSource+Reading.swift`)
 
   /// `holdsPosition`: a relaunch restore, whose row stays put until the user acts; false for a jump.
-  func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
+  public func requestRestore(_ anchor: TimelineAnchor, holdsPosition: Bool) {
     (pendingRestore, pendingRestoreHolds) = (anchor, holdsPosition)
     restoreRequest = nil
   }
 
-  func didRestore() {
+  public func didRestore() {
     pendingRestore = nil
     restoreRequest = nil
   }
-  func didApplyScroll(_ id: Int) {}
+  public func didApplyScroll(_ id: Int) {}
 
   /// Counts again (`HomeUnread.recount`) and publishes the counts; with nothing new, the pill's avatars go too. A
   /// screen that counts no unread posts counts nothing.
@@ -241,18 +241,18 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: New posts, R11 and refresh
 
-  var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
-  var waitingLateCount: Int { changes.waitingLateCount }
-  func acknowledgeNewPosts() {
+  public var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
+  public var waitingLateCount: Int { changes.waitingLateCount }
+  public func acknowledgeNewPosts() {
     unread.acknowledge()
     changes.acknowledgeNewPosts()
     recount()
   }
-  func showWaitingChanges() { changes.showWaitingChanges() }
-  var showsWaitingRequested: Bool { changes.showsWaitingRequested }
+  public func showWaitingChanges() { changes.showWaitingChanges() }
+  public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
 
   /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
-  func refresh() {
+  public func refresh() {
     showWaitingChanges()
     guard let refreshAction, !isRefreshing else { return }
     isRefreshing = true
@@ -264,11 +264,11 @@ final class HomeTimelineSource: TimelineSource {
 
   // MARK: Frames
 
-  func start() {
+  public func start() {
     host.frames.start { [weak self] now in self?.tick(now: now) }
   }
 
-  func stop() {
+  public func stop() {
     host.frames.stop()
     refreshTask?.cancel()
     // A list whose frames stopped shows no row: the backfill may load what it showed.
@@ -298,7 +298,7 @@ final class HomeTimelineSource: TimelineSource {
   /// Applies what the materializer produced since the last tick, as one batch: resolves (one that changes its row's
   /// height declared, and held during a momentum), then top inserts and gap loads (released by the hold or not held),
   /// then the late changes R11 releases, then gap rows, then appends below the last row.
-  func tick(now: Double) {
+  public func tick(now: Double) {
     // After the batch and the resolvers, whatever the tick applied.
     defer { tellGapsOnScreen() }
     currentTime = now

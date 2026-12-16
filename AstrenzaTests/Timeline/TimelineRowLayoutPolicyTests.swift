@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Proves the plan 4.5(a) layout policy on the real row view: every policy-compliant resolve leaves
 /// the row height unchanged (exact after pixel rounding), and unclamped growth changes it by exactly

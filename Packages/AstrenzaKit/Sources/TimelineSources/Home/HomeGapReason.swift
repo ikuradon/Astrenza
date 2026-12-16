@@ -4,8 +4,8 @@ import RelayCore
 import SyncCore
 
 /// Why a gap row's load failed, in a few words (UX-3).
-enum HomeGapReason {
-  static func text(_ stop: RangeStop) -> String { text(failure(stop)) }
+public enum HomeGapReason {
+  public static func text(_ stop: RangeStop) -> String { text(failure(stop)) }
 
   /// The failure a stop shows (the real-data replay's recorder maps stops the same way).
   static func failure(_ stop: RangeStop) -> HomeGapFailure {
@@ -23,7 +23,7 @@ enum HomeGapReason {
     }
   }
 
-  static func text(_ failure: HomeGapFailure) -> String {
+  public static func text(_ failure: HomeGapFailure) -> String {
     switch failure {
     case .noConnection: String(localized: "No connection")
     case .background: String(localized: "Paused in the background")

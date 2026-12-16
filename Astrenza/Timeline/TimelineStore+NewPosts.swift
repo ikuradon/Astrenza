@@ -1,3 +1,4 @@
+import TimelineSources
 import TimelineSpikeKit
 
 /// The "N new" count and the pill's avatars: authors of the new posts shown above the reading position since the user

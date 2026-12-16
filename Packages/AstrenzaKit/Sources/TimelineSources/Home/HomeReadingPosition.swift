@@ -6,21 +6,27 @@ import Synchronization
 /// The home timeline's reading position as saved per account (decision 0002, UX-2): the post being read and its
 /// offset from the ruler (the anchor, rule R6), and the read marker, the newest post the user has read (the unread
 /// badge counts the posts above it).
-struct HomeSavedPosition: Hashable, Sendable {
-  var post: EventID
+public struct HomeSavedPosition: Hashable, Sendable {
+  public internal(set) var post: EventID
   /// The post's top minus the ruler, in points.
-  var offset: Double
-  var marker: HomeOrder?
+  public internal(set) var offset: Double
+  public internal(set) var marker: HomeOrder?
+
+  public init(post: EventID, offset: Double, marker: HomeOrder? = nil) {
+    self.post = post
+    self.offset = offset
+    self.marker = marker
+  }
 }
 
 /// A saved position to restore, with the order of its post when the store still holds that post.
-struct HomeRestore: Hashable, Sendable {
+public struct HomeRestore: Hashable, Sendable {
   var saved: HomeSavedPosition
-  var order: HomeOrder?
+  public internal(set) var order: HomeOrder?
   /// A rebuild in place (decision 0002, "Launch from the stored discovery snapshot"): when the saved post is not
   /// shown, the post taking its place keeps its saved offset (the removed-anchor rule), so the list does not move
   /// under the reader. A relaunch puts that post's top at the ruler.
-  var keepsOffset = false
+  public var keepsOffset = false
 
   /// The offset of a post restored in place of the saved one.
   var replacementOffset: CGFloat { keepsOffset ? CGFloat(saved.offset) : 0 }
@@ -49,22 +55,22 @@ struct HomeRestore: Hashable, Sendable {
 }
 
 /// Where the reading position is kept between launches.
-protocol HomePositionStore: Sendable {
+public protocol HomePositionStore: Sendable {
   func homePosition() throws -> HomeSavedPosition?
   func saveHomePosition(_ position: HomeSavedPosition) throws
 }
 
 /// A position kept in memory (the fixture backend and tests).
-final class MemoryHomePosition: HomePositionStore {
+public final class MemoryHomePosition: HomePositionStore {
   private let position = Mutex<HomeSavedPosition?>(nil)
 
-  init(_ initial: HomeSavedPosition? = nil) {
+  public init(_ initial: HomeSavedPosition? = nil) {
     position.withLock { $0 = initial }
   }
 
-  func homePosition() throws -> HomeSavedPosition? { position.withLock { $0 } }
+  public func homePosition() throws -> HomeSavedPosition? { position.withLock { $0 } }
 
-  func saveHomePosition(_ new: HomeSavedPosition) throws {
+  public func saveHomePosition(_ new: HomeSavedPosition) throws {
     position.withLock { $0 = new }
   }
 }

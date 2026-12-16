@@ -5,31 +5,31 @@ import NostrKit
 /// author and text, or the line that shows instead of the text (a deletion, a content warning, an unsupported kind,
 /// loading, not found, couldn't load), and whether mobile data mode's load button shows. `HomeNoteCard` draws it in its
 /// fixed frame; the button's slot is reserved there in every state, whatever this says.
-struct HomeNoteCardContent: Equatable {
-  struct Status: Equatable {
-    var text: String
-    var symbol: String
+public struct HomeNoteCardContent: Equatable {
+  public struct Status: Equatable {
+    public internal(set) var text: String
+    public internal(set) var symbol: String
   }
 
   /// The first line: the note's author (its name, else the short key), or until the note is stored the author a
   /// repost names; `nil` for a quote whose note is not stored.
-  var title: String?
+  public internal(set) var title: String?
   /// The note's text: a kind 1 its author did not delete, without a content warning.
-  var text: String?
+  public internal(set) var text: String?
   /// The line that shows when there is no text.
-  var status: Status
+  public internal(set) var status: Status
   /// The note mobile data mode's load button asks for: a card left not found or failed (R7); `nil` when no button
   /// shows.
-  var load: EventID?
+  public internal(set) var load: EventID?
 
   /// A repost's card: its target's state, never the repost's body (which carries the note only for a kind 1).
-  static func repost(_ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool) -> HomeNoteCardContent {
+  public static func repost(_ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool) -> HomeNoteCardContent {
     HomeNoteCardContent(
       card: post.card, namedAuthor: targetAuthor, placeholder: "Reposted note", mobileData: mobileData)
   }
 
   /// A quote's card.
-  static func quote(_ post: HomePost, mobileData: Bool) -> HomeNoteCardContent {
+  public static func quote(_ post: HomePost, mobileData: Bool) -> HomeNoteCardContent {
     HomeNoteCardContent(card: post.card, namedAuthor: nil, placeholder: "Quoted note", mobileData: mobileData)
   }
 

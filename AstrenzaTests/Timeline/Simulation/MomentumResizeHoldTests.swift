@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The momentum hold covers every change that resizes a row, not only growth (owner decision Q1): an expand
 /// enqueued while the list decelerates, a Dynamic Type change and a width change wait for the end of the

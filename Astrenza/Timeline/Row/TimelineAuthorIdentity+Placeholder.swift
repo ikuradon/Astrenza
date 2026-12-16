@@ -1,4 +1,5 @@
 import SwiftUI
+import TimelineSources
 
 extension TimelineAuthorIdentity {
   /// The placeholder colour of the author's avatar (no image is loaded before the resolvers, M2b-R).

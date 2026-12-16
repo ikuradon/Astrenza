@@ -6,6 +6,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// How a profile's model runs its queries (decision 0002, "Profiles"): a cut page's real claim (from the second after
 /// its oldest post) and the gap row below it, the cut second's posts on the next open and in an empty list's fill,

@@ -8,6 +8,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A newer discovery result with other follows rebuilds Home's timeline in place (decision 0002, "Launch from the
 /// stored discovery snapshot"): the shown list stays until the new one is ready, the new one is built while the shown

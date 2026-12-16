@@ -5,6 +5,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The home source applies what the materializer produces under the timeline's rules (decision 0002, M2b-6b): top
 /// inserts held during a momentum and counted, late inserts and removals under R11, appends at once, and resolves

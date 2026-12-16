@@ -9,6 +9,7 @@ import Resolvers
 import SyncCore
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The resolvers of the home workload: the real `ResolveScheduler` decides what starts and when, as in the app's
 /// `Resolvers`; each started job ends after a seeded number of frames with a synthetic result, and some fail. A profile

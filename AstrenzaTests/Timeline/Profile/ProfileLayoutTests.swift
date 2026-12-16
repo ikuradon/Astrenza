@@ -9,6 +9,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The profile header and the end row keep their measured heights through everything that resolves (decision 0002,
 /// "Profiles"; plan 4.5 a): a stored profile with a long name, a long bio and custom emoji, the follow count, the badge,

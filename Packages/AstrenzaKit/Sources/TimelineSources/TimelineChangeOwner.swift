@@ -1,10 +1,10 @@
 import NostrKit
 import Observation
-import TimelineSpikeKit
+import TimelineRows
 
 /// A change the list's momentum hold can hold (decision 0002 "Hold"): a resize of a row, a top insert or a gap load.
 /// Each source has its own work type; `TimelineChangeOwner` holds and releases it.
-protocol TimelineHeldWork {
+public protocol TimelineHeldWork {
   /// The resized row, the gap row of a gap load, or the empty id of a top insert.
   var rowID: TimelineRowID { get }
   /// The tagged request of a mutation.
@@ -21,7 +21,7 @@ protocol TimelineHeldWork {
 }
 
 /// A late insert or removal (decision 0002, R11), the change type of one source.
-protocol TimelineLateChange {
+public protocol TimelineLateChange {
   /// Where it lands; never `nil` for a change queued as late.
   var latePosition: TimelineLatePosition? { get }
   /// Rows it inserts (`nil` for a removal).
@@ -32,19 +32,19 @@ protocol TimelineLateChange {
 }
 
 /// A held change with its item number in the owner's hold log.
-struct TimelineHeldItem<Work: TimelineHeldWork> {
-  let item: Int
-  let work: Work
+public struct TimelineHeldItem<Work: TimelineHeldWork> {
+  public let item: Int
+  public let work: Work
 
   var rowID: TimelineRowID { work.rowID }
   var request: Int? { work.request }
-  var isResolve: Bool { work.isResolve }
+  public var isResolve: Bool { work.isResolve }
   /// A held top insert or gap load.
   var changesStructure: Bool { work.changesStructure }
 }
 
 /// A late insert or removal waiting under rule R11.
-struct WaitingLateChange<Change: TimelineLateChange> {
+public struct WaitingLateChange<Change: TimelineLateChange> {
   let change: Change
   let request: Int?
   let position: TimelineLatePosition
@@ -52,12 +52,12 @@ struct WaitingLateChange<Change: TimelineLateChange> {
 
 /// Who wrote a row, for the new posts pill's avatars: the synthetic generator's author number, or a real author's
 /// public key.
-enum TimelineAuthorIdentity: Hashable, Sendable {
+public enum TimelineAuthorIdentity: Hashable, Sendable {
   case synthetic(Int)
   case publicKey(PublicKey)
 
   /// The most authors of new posts the pill shows (`TimelinePendingPill`) and the change owner keeps.
-  static let maximumNewPostAuthors = 3
+  public static let maximumNewPostAuthors = 3
 }
 
 /// The one owner of a source's waiting work (decision 0002: "held late inserts and removals have one owner on the
@@ -75,15 +75,15 @@ enum TimelineAuthorIdentity: Hashable, Sendable {
 /// waits; without a list they apply at once. A change whose row is gone is dropped, unless a top insert or gap load
 /// that may create its row is still pending (it is judged after that batch).
 @MainActor @Observable
-final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange> {
+public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange> {
   // MARK: Momentum hold
 
   /// Changes the list holds, in the order they were held.
-  @ObservationIgnored private(set) var held: [TimelineHeldItem<Work>] = []
+  @ObservationIgnored public private(set) var held: [TimelineHeldItem<Work>] = []
   /// Hold and release events since the owner was created.
-  @ObservationIgnored private(set) var holdLog = GrowthHoldLog()
+  @ObservationIgnored public private(set) var holdLog = GrowthHoldLog()
   /// Called inside the tick that releases held changes, before the batch reaches the apply observers.
-  @ObservationIgnored var onHoldRelease: (@MainActor (GrowthHoldLog.Release) -> Void)?
+  @ObservationIgnored public var onHoldRelease: (@MainActor (GrowthHoldLog.Release) -> Void)?
   /// Counts the lists the source was given (`holdChanged()`); `heldGeneration` is the one the held items were held
   /// under. Items held by a list that another list replaced are released (`detached`), not left to the new list.
   @ObservationIgnored private var holdGeneration = 0
@@ -92,46 +92,46 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   // MARK: Rule R11
 
   /// Late changes waiting for their position to leave the screen, in arrival order.
-  @ObservationIgnored private(set) var waitingLate: [WaitingLateChange<Late>] = []
+  @ObservationIgnored public private(set) var waitingLate: [WaitingLateChange<Late>] = []
   /// The user asked to see what waits (indicator tap, pull-to-refresh), and the tick that shows it has not run yet.
-  @ObservationIgnored private(set) var showsWaitingRequested = false
-  @ObservationIgnored private(set) var lateLog = LateChangeLog()
+  @ObservationIgnored public private(set) var showsWaitingRequested = false
+  @ObservationIgnored public private(set) var lateLog = LateChangeLog()
   /// Rows removed in this tick and where late inserts below them moved (`retargetLateInserts`).
   @ObservationIgnored private var lateRetargets: [TimelineRowID: TimelineRowID?] = [:]
   /// Rows that waiting late changes would insert or remove ("N waiting").
-  private(set) var waitingLateCount = 0
+  public private(set) var waitingLateCount = 0
 
   // MARK: New posts
 
   /// Posts inserted above the reading position and not acknowledged ("N new"): counted when they arrive, held or not.
-  private(set) var newPostsCount = 0
+  public private(set) var newPostsCount = 0
   /// Authors of the shown new posts, newest first, each once, at most `TimelineAuthorIdentity.maximumNewPostAuthors`.
-  private(set) var newPostAuthors: [TimelineAuthorIdentity] = []
+  public private(set) var newPostAuthors: [TimelineAuthorIdentity] = []
 
-  init() {}
+  public init() {}
 
   // MARK: Tick
 
   /// The start of every source tick.
-  func beginTick() {
+  public func beginTick() {
     lateRetargets.removeAll()
   }
 
   // MARK: Momentum hold
 
   /// The source was given another list (or none).
-  func holdChanged() {
+  public func holdChanged() {
     holdGeneration += 1
   }
 
   /// Items held right now.
-  var heldCount: Int { held.count }
+  public var heldCount: Int { held.count }
 
   /// A held top insert or gap load.
-  var holdsStructure: Bool { held.contains { $0.changesStructure } }
+  public var holdsStructure: Bool { held.contains { $0.changesStructure } }
 
   /// Moves `work` to the held list under the current hold, logged at `time`.
-  func hold(_ work: Work, time: Double) {
+  public func hold(_ work: Work, time: Double) {
     let item = holdLog.recordHeld(work, time: time)
     held.append(TimelineHeldItem(item: item, work: work))
     heldGeneration = holdGeneration
@@ -140,7 +140,7 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   /// Held items the list releases in this tick, logged as one release: all of them when its momentum ended, or when
   /// the list that held them is gone (torn down, or replaced by another list on this source); the per-frame mutant
   /// re-asks for every item. The list is polled once per tick in any case.
-  func releaseHeld(_ hold: (any TimelineGrowthHold)?, now: Double) -> [TimelineHeldItem<Work>] {
+  public func releaseHeld(_ hold: (any TimelineGrowthHold)?, now: Double) -> [TimelineHeldItem<Work>] {
     let polled = hold?.pollMomentum()
     let reason: GrowthHoldRelease?
     var released: [TimelineHeldItem<Work>] = []
@@ -172,12 +172,12 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
 
   /// The user asks to see every waiting late change (indicator tap, pull-to-refresh): they apply in the next tick
   /// whose batch is not held by a momentum, compensated so the post being read does not move.
-  func showWaitingChanges() {
+  public func showWaitingChanges() {
     showsWaitingRequested = true
   }
 
   /// Queues a late change in arrival order; it is first judged in the same tick.
-  func waitLate(_ change: Late, request: Int?, time: Double) {
+  public func waitLate(_ change: Late, request: Int?, time: Double) {
     guard let position = change.latePosition else { return }
     waitingLate.append(WaitingLateChange(change: change, request: request, position: position))
     lateLog.queued(request: request, position: position, time: time)
@@ -189,7 +189,7 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   /// row does not exist (`exists`) while a top insert or gap load is queued, held or applying in this tick
   /// (`structurePending`) keeps waiting, unjudged: that batch may create its row (a removal of a post a held insert
   /// brings). It is judged after that batch, and dropped only then if its row is still missing.
-  func releaseLateChanges(
+  public func releaseLateChanges(
     now: Double, hold: (any TimelineGrowthHold)?, structurePending: Bool, exists: (TimelineRowID) -> Bool
   ) -> [(change: Late, request: Int?)] {
     guard !waitingLate.isEmpty else {
@@ -228,7 +228,7 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   /// Row `removed` leaves the list (a late removal, a gap load): late inserts below it, waiting or released in this
   /// tick and not applied yet, move below the nearest surviving row above it (`replacement`), or above the first row
   /// when there is none, so they still apply when shown instead of being lost.
-  func retargetLateInserts(below removed: TimelineRowID, to replacement: TimelineRowID?) {
+  public func retargetLateInserts(below removed: TimelineRowID, to replacement: TimelineRowID?) {
     lateRetargets[removed] = .some(replacement)
     waitingLate = waitingLate.map { waiting in
       guard let change = waiting.change.retargeted(below: removed, to: replacement) else { return waiting }
@@ -237,14 +237,14 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   }
 
   /// Where an insert below `id` goes in this tick: `id`, or where its row's removal retargeted it.
-  func resolvedLateTarget(_ id: TimelineRowID?) -> TimelineRowID? {
+  public func resolvedLateTarget(_ id: TimelineRowID?) -> TimelineRowID? {
     var current = id
     while let row = current, let next = lateRetargets[row] { current = next }
     return current
   }
 
   /// A late change whose row is gone when it would apply: logged as dropped.
-  func lateDropped(_ request: Int?, time: Double) -> Bool {
+  public func lateDropped(_ request: Int?, time: Double) -> Bool {
     lateLog.ended(request: request, reason: .dropped, time: time)
     return false
   }
@@ -270,7 +270,7 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
   // MARK: New posts
 
   /// Counts posts newer than the newest shown post when they arrive (held or not).
-  func countNewPosts(_ count: Int) {
+  public func countNewPosts(_ count: Int) {
     newPostsCount += count
   }
 
@@ -281,13 +281,13 @@ final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange
 
   /// Authors of posts just inserted above all others, newest first: they go before the ones noted earlier; each
   /// author once, at most `TimelineAuthorIdentity.maximumNewPostAuthors`.
-  func noteNewPostAuthors(_ authors: [TimelineAuthorIdentity]) {
+  public func noteNewPostAuthors(_ authors: [TimelineAuthorIdentity]) {
     var seen = Set<TimelineAuthorIdentity>()
     let merged = (authors + newPostAuthors).filter { seen.insert($0).inserted }
     newPostAuthors = Array(merged.prefix(TimelineAuthorIdentity.maximumNewPostAuthors))
   }
 
-  func acknowledgeNewPosts() {
+  public func acknowledgeNewPosts() {
     newPostsCount = 0
     newPostAuthors = []
   }

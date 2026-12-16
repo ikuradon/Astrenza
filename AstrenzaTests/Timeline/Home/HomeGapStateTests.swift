@@ -5,6 +5,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The state a gap row shows when the sync's gaps change under it (decision 0002, UX-3): a load that moved the gap's
 /// oldest end hands the tapped row's state to the gap that remains, in the same batch.

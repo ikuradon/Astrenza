@@ -1,5 +1,5 @@
 import Foundation
-import TimelineSpikeKit
+import TimelineRows
 
 /// The reading position every timeline implementation must keep (plan 4.5 b).
 ///
@@ -15,24 +15,31 @@ import TimelineSpikeKit
 ///   anchor row; then call `TimelineStore.didRestore()`.
 /// - Implementations report the current anchor through `TimelineStore.readingAnchor` (at least when
 ///   scrolling ends) so it can be persisted.
-struct TimelineAnchor: Hashable, Codable, Sendable {
-  var rowID: TimelineRowID
+public struct TimelineAnchor: Hashable, Codable, Sendable {
+  public internal(set) var rowID: TimelineRowID
   /// Row top minus the viewport ruler, in points.
-  var offset: CGFloat
+  public internal(set) var offset: CGFloat
+
+  public init(rowID: TimelineRowID, offset: CGFloat) {
+    self.rowID = rowID
+    self.offset = offset
+  }
 }
 
 /// Visible region of the list in window coordinates, shared by the probe and all implementations.
-struct TimelineViewport: Hashable, Sendable {
+public struct TimelineViewport: Hashable, Sendable {
   /// Fixed y the anchor offset is measured from: the top of the list's safe area.
-  var rulerY: CGFloat
-  var minY: CGFloat
-  var maxY: CGFloat
+  public internal(set) var rulerY: CGFloat
+  public internal(set) var minY: CGFloat
+  public internal(set) var maxY: CGFloat
 
-  static let zero = TimelineViewport(rulerY: 0, minY: 0, maxY: 0)
-
-  var probeViewport: ProbeViewport {
-    ProbeViewport(minY: Double(minY), maxY: Double(maxY))
+  public init(rulerY: CGFloat, minY: CGFloat, maxY: CGFloat) {
+    self.rulerY = rulerY
+    self.minY = minY
+    self.maxY = maxY
   }
+
+  public static let zero = TimelineViewport(rulerY: 0, minY: 0, maxY: 0)
 }
 
 /// Scripted-scroll contract (binding for every implementation): the probe's only way to scroll the list.
@@ -51,51 +58,72 @@ struct TimelineViewport: Hashable, Sendable {
 ///
 /// The probe judges the anchor against the requested deltas, measured in window geometry. The harness
 /// never sends a request while a finger is down or the list is decelerating.
-struct TimelineScrollRequest: Hashable, Sendable {
-  let id: Int
+public struct TimelineScrollRequest: Hashable, Sendable {
+  public let id: Int
   /// Points; positive = content moves up. Whole device pixels.
   let delta: CGFloat
+
+  public init(id: Int, delta: CGFloat) {
+    self.id = id
+    self.delta = delta
+  }
 }
 
 /// One coalesced apply: everything that changed in one display frame. Exactly one batch per frame.
-struct TimelineApplyBatch: Sendable {
+public struct TimelineApplyBatch: Sendable {
   /// Display-link timestamp of the frame.
-  let time: Double
+  public let time: Double
   /// Row order after the apply.
-  let rowIDs: [TimelineRowID]
+  public let rowIDs: [TimelineRowID]
   /// Rows inserted in this apply (top inserts and gap fills).
-  let insertedIDs: [TimelineRowID]
+  public let insertedIDs: [TimelineRowID]
   /// Rows removed in this apply (a loaded gap row).
-  let removedIDs: [TimelineRowID]
+  public let removedIDs: [TimelineRowID]
   /// Rows whose presentation state changed (reconfigure these).
-  let updatedIDs: Set<TimelineRowID>
+  public let updatedIDs: Set<TimelineRowID>
   /// Rows whose height is expected to change: scheduled growth in points, or `nil` when the amount
   /// is not known up front (user-started expand).
-  let heightChanges: [TimelineRowID: Double?]
+  public let heightChanges: [TimelineRowID: Double?]
   /// Scripted scroll to apply in this update (see `TimelineScrollRequest`), in request order.
-  var scrollRequests: [TimelineScrollRequest] = []
+  public var scrollRequests: [TimelineScrollRequest] = []
   /// Ids of the tagged mutations applied in this batch (`TimelineStore.enqueue(_:request:)`), in order.
-  var requestIDs: [Int] = []
+  public var requestIDs: [Int] = []
   /// The gap rows whose loads this batch applies (UX-3; a row may leave in it), in order. When one is the row the list
   /// keeps in place, the nearest row above it that stays is kept instead, so the post read above the gap stays and the
   /// loaded posts push the gap row down (decision 0002, "Gap load").
-  var filledGaps: [TimelineRowID] = []
+  public internal(set) var filledGaps: [TimelineRowID] = []
+
+  public init(
+    time: Double, rowIDs: [TimelineRowID], insertedIDs: [TimelineRowID], removedIDs: [TimelineRowID],
+    updatedIDs: Set<TimelineRowID>, heightChanges: [TimelineRowID: Double?],
+    scrollRequests: [TimelineScrollRequest] = [], requestIDs: [Int] = [], filledGaps: [TimelineRowID] = []
+  ) {
+    self.time = time
+    self.rowIDs = rowIDs
+    self.insertedIDs = insertedIDs
+    self.removedIDs = removedIDs
+    self.updatedIDs = updatedIDs
+    self.heightChanges = heightChanges
+    self.scrollRequests = scrollRequests
+    self.requestIDs = requestIDs
+    self.filledGaps = filledGaps
+  }
 
   /// The first of `filledGaps` (one per batch in the logs).
-  var filledGap: TimelineRowID? {
+  public internal(set) var filledGap: TimelineRowID? {
     get { filledGaps.first }
     set { filledGaps = newValue.map { [$0] } ?? [] }
   }
 
-  var changesLayout: Bool {
+  public var changesLayout: Bool {
     !insertedIDs.isEmpty || !removedIDs.isEmpty || !heightChanges.isEmpty
   }
 
   /// Rows whose layout changes in this batch (inserted, removed, height changed).
-  var layoutChangedRows: [TimelineRowID] {
+  public var layoutChangedRows: [TimelineRowID] {
     insertedIDs + removedIDs + heightChanges.keys.sorted { $0.rawValue < $1.rawValue }
   }
 
   /// Sum of the scripted scroll deltas of this batch.
-  var scrollDelta: CGFloat { scrollRequests.reduce(0) { $0 + $1.delta } }
+  public var scrollDelta: CGFloat { scrollRequests.reduce(0) { $0 + $1.delta } }
 }

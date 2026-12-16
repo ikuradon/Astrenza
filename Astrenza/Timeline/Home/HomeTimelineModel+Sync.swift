@@ -3,6 +3,7 @@ import HomeTimeline
 import Resolvers
 import Sync
 import SyncCore
+import TimelineSources
 
 // What a run of `HomeTimelineModel` connects its source to: the sync's states and the resolvers.
 extension HomeTimelineModel {

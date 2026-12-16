@@ -1,6 +1,7 @@
 import Foundation
 import ResolverCore
 import Resolvers
+import TimelineSources
 
 /// A profile's resolvers (decision 0002, "Resolvers"): one set for both lists. Only the list shown sends windows (the
 /// other applies nothing), and what the resolvers bring reaches both, which may show the same posts.

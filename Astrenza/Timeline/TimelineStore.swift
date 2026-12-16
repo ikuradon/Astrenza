@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import QuartzCore
+import TimelineSources
 import TimelineSpikeKit
 
 /// Timeline state for the spike, and the spike's synthetic `TimelineSource`. Resolves and mutations are applied

@@ -7,6 +7,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A follows swap's rebuild that must not replace the list shown (decision 0002, "Launch from the stored discovery
 /// snapshot"): one taken when Home left finds Home on screen again (only a pull the user started after the swap was

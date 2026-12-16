@@ -5,31 +5,31 @@ import SyncCore
 /// What a profile list shows from the coverage of the author's posts (decision 0002, "Profiles"): the shown floor, the
 /// gap rows and the end row's state. Pure: the profile's model reads the coverage (`Sync.queryCoverage`) when the list
 /// is built and after each of its queries ended, and hands it here; the profile workload does the same with its own.
-struct ProfileCoverage {
+public struct ProfileCoverage {
   /// The shown floor S: the lowest covered point. The author's stored posts older than the second below it wait until
   /// it falls; `nil` while nothing is covered (every stored post shows). It only falls: a retention or a withdrawal
   /// that shrinks the coverage never raises it, so no shown post leaves for it and no post that showed would wait.
-  private(set) var floor: Int64?
+  public private(set) var floor: Int64?
   /// The covered ranges this list has read, merged: a range read once stays, so a coverage that shrinks later makes no
   /// hole the list shows (nothing proved posts missing there).
   private(set) var covered: [ClosedRange<Int64>] = []
   /// The `profileFloorRises` and `profileNoCutGap` mutants.
   let mutant: HomeTimelineMutant?
 
-  init(mutant: HomeTimelineMutant? = nil) {
+  public init(mutant: HomeTimelineMutant? = nil) {
     self.mutant = mutant
   }
 
   /// What a coverage read changed.
-  struct Change: Equatable {
+  public struct Change: Equatable {
     /// The seconds newly shown below the floor, which fell: its stored posts show now.
-    var proven: ClosedRange<Int64>?
+    public internal(set) var proven: ClosedRange<Int64>?
     /// The read covers a second the ones before did not.
-    var grew = false
+    public internal(set) var grew = false
   }
 
   /// Takes the covered ranges read now.
-  mutating func take(_ ranges: [ClosedRange<Int64>]) -> Change {
+  public mutating func take(_ ranges: [ClosedRange<Int64>]) -> Change {
     let read = ClosedRange.merged(ranges)
     var change = Change()
     change.grew = read.contains { !GapReport.subtract(covered, from: $0).isEmpty }
@@ -54,16 +54,16 @@ struct ProfileCoverage {
   static func shownSecond(below floor: Int64) -> Int64 { floor == .min ? floor : floor - 1 }
 
   /// The oldest second whose stored posts show now; `nil`: every one.
-  var shownFrom: Int64? { floor.map(Self.shownSecond) }
+  public var shownFrom: Int64? { floor.map(Self.shownSecond) }
 
   /// Whether a post of this time shows now.
-  func shows(_ time: Int64) -> Bool { shownFrom.map { time >= $0 } ?? true }
+  public func shows(_ time: Int64) -> Bool { shownFrom.map { time >= $0 } ?? true }
 
   /// The gap rows, by range: the holes of the coverage from the newest post shown below the floor's cut second (a
   /// newest page cut short above older shown posts), else from the floor or the oldest post shown, whichever is newer,
   /// up to the top of the coverage. Above the top nothing is proven, so no gap row is ever there; below the floor the
   /// end row stands for the rest. `shown`: the times of the posts the list holds.
-  func gaps(shown: [Int64]) -> [ClosedRange<Int64>] {
+  public func gaps(shown: [Int64]) -> [ClosedRange<Int64>] {
     guard let top = covered.last?.upperBound, let floor, let from = shownFrom, let oldest = shown.min() else {
       return []
     }
@@ -81,7 +81,7 @@ struct ProfileCoverage {
   /// posts found" once the coverage reaches the query's floor and the last load it stands for ended complete
   /// (`complete`: one relay's empty answer claims the whole window while another's was cut short), else "Load older
   /// posts".
-  func end(loading: Bool, failure: String?, complete: Bool) -> ProfileEnd {
+  public func end(loading: Bool, failure: String?, complete: Bool) -> ProfileEnd {
     if loading { return .loading }
     if let failure { return .failed(failure) }
     if complete, let floor, floor <= ProfileCoverage.queryFloor { return .exhausted }
@@ -89,12 +89,12 @@ struct ProfileCoverage {
   }
 
   /// The oldest second a profile's queries page.
-  static let queryFloor: Int64 = 0
+  public static let queryFloor: Int64 = 0
 
   /// Why a query of the author's posts failed, for the end row or the gap row it ran for; `nil` when it did not:
   /// it ended complete, or brought coverage (`grew`) though partial. Without a network path it failed whatever it
   /// brought, since it asked nothing.
-  static func failure(_ end: QueryEnd, grew: Bool) -> String? {
+  public static func failure(_ end: QueryEnd, grew: Bool) -> String? {
     guard case .partial(let reasons) = end else { return nil }
     if reasons.contains(.paused(.networkPathDown)) { return String(localized: "No connection") }
     guard !grew else { return nil }

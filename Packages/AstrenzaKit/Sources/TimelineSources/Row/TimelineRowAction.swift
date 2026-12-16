@@ -1,7 +1,7 @@
 import ResolverCore
 
 /// A tap inside a row that its list's source handles.
-enum TimelineRowAction: Hashable, Sendable {
+public enum TimelineRowAction: Hashable, Sendable {
   /// A load button in mobile data mode (R7): the job starts on the resolvers of the list the row is in.
   case load(ResolveJob)
   /// A profile header's "more" (true) or "less" (false).

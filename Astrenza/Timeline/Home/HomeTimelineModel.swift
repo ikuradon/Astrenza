@@ -8,6 +8,7 @@ import ResolverCore
 import Resolvers
 import Sync
 import SyncCore
+import TimelineSources
 
 /// The Home tab's timeline for the session's home sync (decision 0002, M2b-6b): `run()` builds a `HomeTimelineSource`
 /// for the sync running now, feeds it the first page and then every batch the store inserts, with the context

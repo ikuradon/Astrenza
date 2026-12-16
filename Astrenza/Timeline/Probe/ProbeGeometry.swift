@@ -1,4 +1,5 @@
 import QuartzCore
+import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
@@ -143,5 +144,11 @@ enum ProbeGeometry {
       counts[ObjectIdentifier(scrollView), default: (scrollView, 0)].count += 1
     }
     return counts.values.max { $0.count < $1.count }?.view
+  }
+}
+
+extension TimelineViewport {
+  var probeViewport: ProbeViewport {
+    ProbeViewport(minY: Double(minY), maxY: Double(maxY))
   }
 }

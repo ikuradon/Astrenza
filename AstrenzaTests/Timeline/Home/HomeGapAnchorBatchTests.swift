@@ -5,6 +5,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The anchored gap row's rule in the container (decision 0002, "Gap load"): the row kept in place instead of the gap
 /// row is the nearest one above it that stays in the batch, and every gap row a batch fills counts.

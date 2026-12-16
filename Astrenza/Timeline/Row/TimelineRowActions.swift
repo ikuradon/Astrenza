@@ -1,5 +1,6 @@
 import NostrKit
 import SwiftUI
+import TimelineSources
 
 /// What a row's taps reach, set by the list for its rows. Rows are hosted by UIKit cells, which do not inherit the
 /// screen's environment, so it is passed explicitly like the gap action; a load goes to the row's own list, not to one

@@ -7,12 +7,12 @@ import StoreCore
 /// stored kind 0 and kind 3 with the author's relay list, the author's stored posts down to what coverage proves, and
 /// the context of every batch. It keeps the
 /// authors whose stored profile it already read, so a batch does not read them again.
-actor ProfileFeed {
+public actor ProfileFeed {
   private let store: any EventStore & Sendable
   let author: PublicKey
   private var knownProfiles: Set<PublicKey> = []
 
-  init(store: any EventStore & Sendable, author: PublicKey) {
+  public init(store: any EventStore & Sendable, author: PublicKey) {
     self.store = store
     self.author = author
   }
@@ -20,14 +20,14 @@ actor ProfileFeed {
   /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read). Not
   /// learned as known: only the header takes them, so the first read's context still brings the kind 0 to the lists'
   /// rows.
-  func lists() throws -> [Event] {
+  public func lists() throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     return try store.events(matching: Filter(authors: [author], kinds: [0, 3, RelayLists.relayListKind]))
   }
 
   /// The author's stored notes and reposts from `since` (inclusive; `nil`: no lower bound) down from `until`
   /// (inclusive; `nil`: the newest), at most the list's row cap, with their context.
-  func posts(since: Int64?, until: Int64?) throws -> HomeStorePage {
+  public func posts(since: Int64?, until: Int64?) throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let page = try store.timelineEvents(
       matching: Filter(
@@ -39,7 +39,7 @@ actor ProfileFeed {
   }
 
   /// The context of a batch the sync stored (`HomeStoreReads.context`).
-  func context(for batch: [Event]) throws -> [Event] {
+  public func context(for batch: [Event]) throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     learnProfiles(batch)
     let context = try HomeStoreReads.context(for: batch, in: store) { knownProfiles.contains($0) }

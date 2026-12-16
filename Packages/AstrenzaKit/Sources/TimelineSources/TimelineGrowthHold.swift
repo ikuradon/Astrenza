@@ -1,11 +1,11 @@
-import TimelineSpikeKit
+import TimelineRows
 
 /// The list's momentum hold (plan 4.5 c, decision 0002 "Hold"): while the list decelerates after a fling, no
 /// row changes height and no row is inserted or removed. Implemented by the list; the store asks it once per
 /// tick (`pollMomentum()`) and then for every change that would resize a row (`holds(_:)`) or insert or
 /// remove rows (`holdsStructure()`).
 @MainActor
-protocol TimelineGrowthHold: AnyObject {
+public protocol TimelineGrowthHold: AnyObject {
   /// Called once at the start of every store tick, before any `holds(_:)`. Returns why the momentum
   /// ended in this tick (everything held is then released in this tick), or `nil`.
   func pollMomentum() -> GrowthHoldRelease?
@@ -30,9 +30,14 @@ protocol TimelineGrowthHold: AnyObject {
 
 /// The rows the resolvers serve: the visible rows from the top, then the rows within a few screens above and below,
 /// nearest the visible rows first (plan 4.5 c, prefetch).
-struct TimelineResolveWindow: Equatable, Sendable {
+public struct TimelineResolveWindow: Equatable, Sendable {
   var visible: [TimelineRowID]
   var ahead: [TimelineRowID]
+
+  public init(visible: [TimelineRowID], ahead: [TimelineRowID]) {
+    self.visible = visible
+    self.ahead = ahead
+  }
 }
 
 extension TimelineGrowthHold {
@@ -46,7 +51,7 @@ extension TimelineGrowthHold {
   func resolveWindow() -> TimelineResolveWindow? { nil }
 
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
-  var isDecelerating: Bool { scrollState.isCoasting }
+  public var isDecelerating: Bool { scrollState.isCoasting }
 
   /// The per-frame mutant's re-ask for a held item: its row for a resize, the structure hold for an insert.
   func stillHolds<Work>(_ item: TimelineHeldItem<Work>) -> Bool {
@@ -55,18 +60,23 @@ extension TimelineGrowthHold {
 }
 
 /// Whether the list decelerates and whether a finger is on it.
-struct GrowthHoldScrollState: Sendable, Equatable, Codable {
-  var decelerating = false
-  var tracking = false
+public struct GrowthHoldScrollState: Sendable, Equatable, Codable {
+  public internal(set) var decelerating = false
+  public internal(set) var tracking = false
 
-  static let atRest = GrowthHoldScrollState()
+  public init(decelerating: Bool = false, tracking: Bool = false) {
+    self.decelerating = decelerating
+    self.tracking = tracking
+  }
+
+  public static let atRest = GrowthHoldScrollState()
 
   /// Decelerating with no finger on it (a momentum).
   var isCoasting: Bool { decelerating && !tracking }
 }
 
 /// Why held growth was released.
-enum GrowthHoldRelease: String, Codable, Sendable {
+public enum GrowthHoldRelease: String, Codable, Sendable {
   /// The list stopped decelerating.
   case stopped
   /// A touch began (the list is tracking).
@@ -80,41 +90,41 @@ enum GrowthHoldRelease: String, Codable, Sendable {
 /// Hold and release events of a store. Counts are per held item (a scheduled growth resolve, a resizing
 /// mutation of one row, a top insert or a gap load), so background resolves count like tagged mutations. Every item has a number, and
 /// every release lists the items it applied.
-struct GrowthHoldLog: Sendable, Equatable {
+public struct GrowthHoldLog: Sendable, Equatable {
   /// One held change.
-  struct Item: Sendable, Equatable {
+  public struct Item: Sendable, Equatable {
     /// Number of the item in this store (from 1).
-    let item: Int
-    let rowID: TimelineRowID
-    let kind: GrowthHoldItemKind
+    public let item: Int
+    public let rowID: TimelineRowID
+    public let kind: GrowthHoldItemKind
     /// Announced growth in points (`nil` for expand, top insert and gap load).
-    let points: Double?
+    public let points: Double?
     /// Rows a top insert or gap load inserts (`nil` for the others).
-    let count: Int?
+    public let count: Int?
     /// The tagged request of a mutation.
-    let request: Int?
+    public let request: Int?
     /// Store tick in which it was held.
     let time: Double
   }
 
-  struct Release: Sendable, Equatable {
+  public struct Release: Sendable, Equatable {
     /// Store tick of the release; the batch built in that tick (`TimelineApplyBatch.time`) applies the items.
-    let time: Double
-    let reason: GrowthHoldRelease
+    public let time: Double
+    public let reason: GrowthHoldRelease
     /// Numbers of the items released, in hold order, and their rows.
-    let items: [Int]
-    let rowIDs: [TimelineRowID]
+    public let items: [Int]
+    public let rowIDs: [TimelineRowID]
     /// The list's scroll state when it released them.
-    let state: GrowthHoldScrollState
+    public let state: GrowthHoldScrollState
     /// Tagged mutation requests among the released items.
-    let requests: [Int]
+    public let requests: [Int]
 
     var count: Int { items.count }
     var whileDecelerating: Bool { state.isCoasting }
   }
 
-  private(set) var items: [Item] = []
-  private(set) var releases: [Release] = []
+  public private(set) var items: [Item] = []
+  public private(set) var releases: [Release] = []
   private(set) var released = 0
   private(set) var releasedWhileDecelerating = 0
   /// Tagged mutation requests that were held, and those released.
@@ -142,7 +152,7 @@ struct GrowthHoldLog: Sendable, Equatable {
 }
 
 /// What a held item is.
-enum GrowthHoldItemKind: String, Sendable, Codable {
+public enum GrowthHoldItemKind: String, Sendable, Codable {
   /// A scheduled growth resolve.
   case resolve
   /// A growth mutation.

@@ -8,6 +8,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The home reading position (decision 0002, UX-2): the first page of a relaunch reads down to the saved post, the
 /// source restores it at its saved offset, and when it is not shown, the nearest older post shown takes its place at

@@ -8,6 +8,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Gap loads in the real-data mode of the local gate (decision 0002, UX-3). The trace records the sync's gaps whenever
 /// they changed and, after the plan, the gap loads the workload's exercises run (relay B's gap in the middle, then the

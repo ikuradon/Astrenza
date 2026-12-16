@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Top inserts and gap loads wait while the list decelerates (decision 0002 "Hold") and apply, compensated, in
 /// the release batch of the frame the momentum ends. Run in the frame-stepped container simulation (seed 1,

@@ -3,6 +3,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Anchor rule R6 (decision 0002) in the real container: the row containing the ruler is the anchor while more
 /// than half of it is visible (of its own height or of the visible area's), else the next row. Run in the

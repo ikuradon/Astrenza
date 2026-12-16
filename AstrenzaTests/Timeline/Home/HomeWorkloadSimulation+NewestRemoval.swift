@@ -4,6 +4,7 @@ import NostrKit
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 // MARK: The newest removal exercise
 

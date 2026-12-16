@@ -3,6 +3,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// `TimelineStackLayout` and UIKit's cached layout attributes: a height change must invalidate every item
 /// UIKit holds attributes for that it moves, however far from the viewport (run in the frame-stepped

@@ -8,6 +8,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The gap load exercises of the real-data workload (decision 0002, UX-3): the sync's gaps show as gap rows every
 /// frame; a tap loads one through the world's gap fill, and the frames until it ended are checked like every other

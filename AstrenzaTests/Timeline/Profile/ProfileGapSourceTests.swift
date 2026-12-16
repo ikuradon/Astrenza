@@ -4,6 +4,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A profile list's gap rows and its empty list's first load (decision 0002, "Profiles"): a gap known when the list is
 /// built applies with its first rows; one that appears later is a late insert (R11), held during a momentum, placed at

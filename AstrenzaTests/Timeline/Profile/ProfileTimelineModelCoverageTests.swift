@@ -8,6 +8,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// What a profile shows from the coverage of the author's posts (decision 0002, "Profiles"), on the session's sync:
 /// the four opens (nothing stored; a reopen after a partial page; offline; a newest page cut short above older stored

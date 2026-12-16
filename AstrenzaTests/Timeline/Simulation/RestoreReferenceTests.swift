@@ -3,6 +3,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A restore lands exactly and stays (owner requirement TL-1 b): after a restore the restored row is the
 /// compensation reference until the user first touches the list or it scrolls, so a later resolve of the

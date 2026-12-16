@@ -1,3 +1,4 @@
+import TimelineSources
 import TimelineSpikeKit
 
 /// Scheduling the synthetic resolves of rows that appear, and what is still to resolve.

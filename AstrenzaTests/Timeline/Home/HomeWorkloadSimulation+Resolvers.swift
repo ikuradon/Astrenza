@@ -5,6 +5,7 @@ import ResolverCore
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The resolvers in the home workload (decision 0002, "Resolvers"): the source sends its rows' jobs and the list's
 /// motion to scripted resolvers (`WorkloadResolvers`), whose profiles reach the store and whose pictures, verdicts and

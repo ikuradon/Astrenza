@@ -4,6 +4,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The unread badge and "N new" from one count source (decision 0002, UX-2 "Unread badge"): posts above the newest
 /// post read are unread; the top posts that arrived since the pill's last tap are the new ones among them; both fall as

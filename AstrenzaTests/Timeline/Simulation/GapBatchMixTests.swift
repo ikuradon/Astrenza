@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A home list with one gap row for the simulation's batch mixes: posts by one author, each with a link whose read page
 /// grows its row (a declared, measured height change), the gap between them, and a load of the gap running so that its

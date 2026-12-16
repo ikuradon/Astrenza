@@ -7,6 +7,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A position store whose saves can be held, logging when a save ended and when the position was read.
 final class HeldHomePosition: HomePositionStore {

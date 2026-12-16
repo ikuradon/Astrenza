@@ -3,24 +3,24 @@ import HomeTimeline
 import NostrKit
 import ResolverCore
 import SyncCore
-import TimelineSpikeKit
+import TimelineRows
 
 /// Where the home timeline sends the resolvers' inputs (decision 0002, "Resolvers"): the app's `Resolvers`, or a
 /// workload's scripted resolvers.
 @MainActor
-protocol HomeResolverFeed: AnyObject {
+public protocol HomeResolverFeed: AnyObject {
   func send(_ input: ResolveScheduler.Input)
   /// A window, with the hints of its cards' notes (`HomeTimelineSource.noteHints`) for the lookups it starts.
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints])
 }
 
 /// What the timeline told the resolvers last, so it tells them only what changed.
-struct HomeResolverState {
+public struct HomeResolverState {
   var mobileData = false
   var moving = false
   var window: TimelineResolveWindow?
   /// Rows of the window changed (inserted, resolved) since the window was sent: send it again at rest.
-  var stale = true
+  public var stale = true
   /// The jobs the window's rows want, less what was delivered to rows that stayed in it.
   var requests = HomeResolveWindow()
   /// Posts a picture result reached in this tick (the `pictureGrowsRow` mutant grows them).
@@ -31,7 +31,7 @@ struct HomeResolverState {
 extension HomeTimelineSource {
   /// What resolvers brought (`Resolvers.results()`); it applies in the next tick, with the other changes, as a
   /// resolve of the posts it reaches: content only, except a link card's change of layout, a declared height change.
-  func receive(resolved results: [ResolveResult]) {
+  public func receive(resolved results: [ResolveResult]) {
     resolverState.requests.received(results)
     links?.record(results)
     if hasHeader { applyHeader(results) }
@@ -47,7 +47,7 @@ extension HomeTimelineSource {
   /// offer their loads. Kept for a feed attached later, which hears it before the first window: a window the resolvers
   /// took for one off mobile data would download its pictures and read its pages. The window goes again at
   /// the next rest: the jobs that ended refused left the resolvers' window, and the change lets them start.
-  func setMobileData(_ on: Bool) {
+  public func setMobileData(_ on: Bool) {
     if on != resolverState.mobileData { resolverState.stale = true }
     resolverState.mobileData = on
     resolverFeed?.send(.mobileData(on))
@@ -55,7 +55,7 @@ extension HomeTimelineSource {
 
   /// A row's tap: a load button's job starts on this list's resolvers (R7), as a tap, so it downloads in mobile data
   /// mode.
-  func perform(_ action: TimelineRowAction) {
+  public func perform(_ action: TimelineRowAction) {
     switch action {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .expandBio, .showTab: performProfile(action)
@@ -102,7 +102,7 @@ extension HomeTimelineSource {
   // MARK: Growth
 
   /// A row's layout (`HomeRowLayout`): what of its post sizes it beyond what it was first shown with.
-  nonisolated static func layout(of post: HomePost) -> HomeRowLayout { post.rowLayout(loadable: isLoadable) }
+  public nonisolated static func layout(of post: HomePost) -> HomeRowLayout { post.rowLayout(loadable: isLoadable) }
 
   /// Whether applying post `id` now changes its row's height: the layout its row shows differs from the post's.
   func changesHeight(_ id: EventID) -> Bool {
@@ -140,7 +140,7 @@ extension HomeTimelineSource {
   }
 
   /// HTTPS and a public host as written: what the public loader may ask for (`PublicURL.loadable`).
-  nonisolated static func isLoadable(_ url: String) -> Bool {
+  public nonisolated static func isLoadable(_ url: String) -> Bool {
     URL(string: url).flatMap(PublicURL.loadable) != nil
   }
 }

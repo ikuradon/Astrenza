@@ -2,6 +2,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 @MainActor
 struct TimelineStoreTests {

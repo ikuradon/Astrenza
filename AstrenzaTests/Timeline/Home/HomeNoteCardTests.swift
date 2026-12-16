@@ -5,6 +5,7 @@ import Testing
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// What the card of a quoted or reposted note draws (decision 0002, "Resolvers"): every state's line for a quote and a
 /// repost, read from the card's state, mobile data mode's load button, and the drawn card with its button slot

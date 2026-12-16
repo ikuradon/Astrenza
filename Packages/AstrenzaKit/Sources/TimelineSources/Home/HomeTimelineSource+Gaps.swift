@@ -1,6 +1,6 @@
 import HomeTimeline
 import NostrKit
-import TimelineSpikeKit
+import TimelineRows
 
 /// Gap rows and their loads (decision 0002, UX-3 "Gap load"):
 /// - A gap the sync reports shows as a row at the oldest end of its range (`HomeGapKeys`), so the posts of the range
@@ -19,13 +19,13 @@ import TimelineSpikeKit
 ///   keeps in place, the list keeps the nearest row above it that stays instead.
 extension HomeTimelineSource {
   /// The sync's gaps now (its `SyncState.gaps`): the rows follow in the next tick.
-  func showGaps(_ gaps: [ClosedRange<Int64>]) {
+  public func showGaps(_ gaps: [ClosedRange<Int64>]) {
     reportedGaps = gaps
   }
 
   /// A rebuilt timeline takes over the gap loads of the one it replaces (call before its first page applies): a load
   /// running at the rebuild ends on it (`gapLoadEnded`), and a failed gap keeps its reason.
-  func takeGapLoads(from shown: HomeTimelineSource) {
+  public func takeGapLoads(from shown: HomeTimelineSource) {
     loadingGaps = shown.loadingGaps
     failedGaps = shown.failedGaps
     finishingGapLoads = shown.finishingGapLoads
@@ -33,7 +33,7 @@ extension HomeTimelineSource {
 
   /// The user tapped gap row `id`: its range loads unless a load of it runs. A bounded list's end row loads the next
   /// older page.
-  func loadGap(_ id: TimelineRowID) {
+  public func loadGap(_ id: TimelineRowID) {
     if updates == .bounded, id == Self.gapRowID { return loadOlder() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
       let gap = visibleGaps()[lower], let gapLoadRequested
@@ -45,7 +45,7 @@ extension HomeTimelineSource {
 
   /// The load of gap row `id` ended, and what it stored reached this source (`receive`): `failure` is why it failed or
   /// stalled (`nil`: it loaded what it could), `gaps` the sync's gaps after it.
-  func gapLoadEnded(_ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>]) {
+  public func gapLoadEnded(_ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>]) {
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] != nil else { return }
     finishingGapLoads[lower] = failure
     reportedGaps = gaps

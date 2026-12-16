@@ -1,16 +1,16 @@
 import Foundation
 import HomeTimeline
 import NostrKit
-import TimelineSpikeKit
+import TimelineRows
 
 /// A profile's two lists (decision 0002, "Profiles"): the author's posts without NIP-10 replies, and every post.
-enum ProfileListTab: String, CaseIterable, Hashable, Sendable {
+public enum ProfileListTab: String, CaseIterable, Hashable, Sendable {
   case posts
   case replies
 
   var includesReplies: Bool { self == .replies }
 
-  var title: String {
+  public var title: String {
     switch self {
     case .posts: String(localized: "Posts")
     case .replies: String(localized: "With replies")
@@ -20,7 +20,7 @@ enum ProfileListTab: String, CaseIterable, Hashable, Sendable {
 
 /// The last row of a profile list: what a tap on it does now. A fixed height whatever its state, so a tap and its end
 /// change no height.
-enum ProfileEnd: Hashable, Sendable {
+public enum ProfileEnd: Hashable, Sendable {
   /// A page is being fetched (the first one when the profile opens, or an older one).
   case loading
   /// "Load older posts".
@@ -32,7 +32,7 @@ enum ProfileEnd: Hashable, Sendable {
   /// The list holds its most posts (`HomeMaterializer.defaultRowCap`): no older page is shown.
   case capped
 
-  var isTappable: Bool {
+  public var isTappable: Bool {
     switch self {
     case .more, .failed, .exhausted: true
     case .loading, .capped: false
@@ -41,23 +41,28 @@ enum ProfileEnd: Hashable, Sendable {
 }
 
 /// What the header row of a profile list draws (`ProfileHeaderRowContent`).
-struct ProfileHeaderRow: Hashable, Sendable {
-  var header: ProfileHeader
-  var tab: ProfileListTab
+public struct ProfileHeaderRow: Hashable, Sendable {
+  public internal(set) var header: ProfileHeader
+  public internal(set) var tab: ProfileListTab
   /// The bio as it showed when the user opened it ("more"), `nil` while it is closed: an open bio keeps its text, and so
   /// its height, until "less", whatever newer profile arrives meanwhile.
-  var openedBio: ProfileBio?
+  public internal(set) var openedBio: ProfileBio?
 }
 
 /// A bio's text and the custom emoji it draws.
-struct ProfileBio: Hashable, Sendable {
-  var text: String
-  var emoji: [String: String]
+public struct ProfileBio: Hashable, Sendable {
+  public internal(set) var text: String
+  public internal(set) var emoji: [String: String]
+
+  public init(text: String, emoji: [String: String]) {
+    self.text = text
+    self.emoji = emoji
+  }
 }
 
 /// A profile list's part of a `HomeTimelineSource`: the header row, the end row, and what changed in them since the
 /// last tick.
-struct ProfileListState {
+public struct ProfileListState {
   var row: ProfileHeaderRow
   var end: ProfileEnd = .loading
   /// The header and the end row were inserted (the first tick).
@@ -67,11 +72,11 @@ struct ProfileListState {
   /// The bio was opened or closed and the change has not applied yet.
   var bioRequest: ProfileBioChange?
   /// The end row's load fills a list that showed no post when it began (`HomeTimelineSource.beginEndFill()`).
-  var endFill: ProfileEndFill?
+  public internal(set) var endFill: ProfileEndFill?
   /// Where a tap in the header or on the end row goes (the profile's model).
-  var actions: ((ProfileListAction) -> Void)?
+  public var actions: ((ProfileListAction) -> Void)?
 
-  static let headerRowID = TimelineRowID("profile-header")
+  public static let headerRowID = TimelineRowID("profile-header")
   /// The header sorts before every post: newer than any time, the lowest id.
   static let headerKey = HomeOrder(createdAt: .max, id: lowestID)
 
@@ -84,7 +89,7 @@ struct ProfileListState {
 /// The end row's load on a list that showed no post: it runs, or it ended and the updates received before its end (the
 /// first `updates` the list holds) still take the fill in the next tick, however late that tick comes (a hidden tab
 /// does not tick); those received after it are late inserts again.
-enum ProfileEndFill: Hashable, Sendable {
+public enum ProfileEndFill: Hashable, Sendable {
   case running
   case finishing(updates: Int)
 }
@@ -96,7 +101,7 @@ enum ProfileBioChange: Hashable, Sendable {
 }
 
 /// A tap in a profile list that its model handles: it reaches both lists (the bio's state) or the screen (the tab).
-enum ProfileListAction: Hashable, Sendable {
+public enum ProfileListAction: Hashable, Sendable {
   case expandBio(Bool)
   case showTab(ProfileListTab)
   case loadOlder

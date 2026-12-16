@@ -8,6 +8,7 @@ import SyncCore
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A sync that records what it was asked and publishes the states a test gives it.
 actor FakeSync: AccountSync {

@@ -1,6 +1,6 @@
 import HomeTimeline
 import NostrKit
-import TimelineSpikeKit
+import TimelineRows
 
 // MARK: Taking updates
 extension HomeTimelineSource {

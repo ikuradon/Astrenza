@@ -2,6 +2,7 @@ import Observation
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The restore the container must hold, followed from the restore requests and the user's actions, never from the
 /// container's own state. A request's life ends in one of three ways: it lands (the source is told it is done,

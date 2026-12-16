@@ -5,6 +5,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A relaunch keeps the saved read marker (decision 0002, "Reading position and unread badge"): the list must not report
 /// its position before the restore landed, or the newest post at the top of the not yet restored list becomes the

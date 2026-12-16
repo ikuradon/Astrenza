@@ -4,6 +4,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// TL-1 (b) for gap load-more (decision 0002, "Recorded for later milestones", M2b-6a): the post the container
 /// holds when the gap loads stays within 1 pt, wherever the gap is on screen. The post below the gap is placed

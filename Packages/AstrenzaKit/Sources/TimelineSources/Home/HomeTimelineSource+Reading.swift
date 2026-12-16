@@ -1,7 +1,7 @@
 import Foundation
 import HomeTimeline
 import NostrKit
-import TimelineSpikeKit
+import TimelineRows
 
 /// The reading position (decision 0002, UX-2 "Reading position and unread badge"): the relaunch restore, the position
 /// to save, and the unread badge's jump to the newest post.
@@ -9,7 +9,7 @@ extension HomeTimelineSource {
   /// Restores a saved reading position once the first page's rows apply (call after `start(_:context:cut:)`), holding
   /// the restored post until the user first touches or scrolls the list (`HomeRestore.anchor(in:offByOne:)` picks the
   /// post); the posts above the saved read marker are unread.
-  func restore(_ restore: HomeRestore) {
+  public func restore(_ restore: HomeRestore) {
     if let marker = restore.marker { unread.setMarker(marker) }
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
@@ -43,7 +43,7 @@ extension HomeTimelineSource {
   /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
   /// reported, at its reported offset; or, when the reading position is a row that is not saved (a gap row, or a post
   /// whose deletion waits under R11), the post next to it at its offset in the list's layout now (`placedPost(near:)`).
-  var savedPosition: HomeSavedPosition? {
+  public var savedPosition: HomeSavedPosition? {
     let anchor = readingAnchor
     let current =
       anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
@@ -73,7 +73,7 @@ extension HomeTimelineSource {
 
   /// The unread badge's tap: acknowledges "N new", ends a deceleration, and asks the next tick for the jump (after the
   /// top posts the momentum held are shown).
-  func jumpToNewest() {
+  public func jumpToNewest() {
     acknowledgeNewPosts()
     jumpRequested = true
     growthHold?.stopMomentum()

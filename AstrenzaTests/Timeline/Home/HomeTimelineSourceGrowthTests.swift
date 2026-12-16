@@ -5,6 +5,7 @@ import Testing
 import TimelineSpikeKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// Decision 0002, "Content-sized rows": a resolve that changes its row's layout declares the height change in the batch
 /// that applies it, and waits during a momentum, with everything its post gets meanwhile, for the release batch.

@@ -77,8 +77,14 @@ enum HomeStoreReads {
 
 /// The home timeline's first page as read from the store: the posts, the context they need (never shown as posts), and
 /// whether the page reached its limit.
-struct HomeStorePage: Sendable {
-  let events: [Event]
-  let context: [Event]
-  let cut: Bool
+public struct HomeStorePage: Sendable {
+  public let events: [Event]
+  public let context: [Event]
+  public let cut: Bool
+
+  public init(events: [Event], context: [Event], cut: Bool) {
+    self.events = events
+    self.context = context
+    self.cut = cut
+  }
 }

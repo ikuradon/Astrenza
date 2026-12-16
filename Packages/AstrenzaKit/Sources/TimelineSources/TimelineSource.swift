@@ -1,12 +1,12 @@
 import Foundation
 import HomeTimeline
 import Observation
-import TimelineSpikeKit
+import TimelineRows
 
 /// What a timeline row shows. The container never reads it: it measures and draws `TimelineRowView`, which renders
 /// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`), and the home
 /// timeline's materializer on real data (`HomeTimelineSource`).
-enum TimelineRowContent: Sendable {
+public enum TimelineRowContent: Sendable {
   /// A range not loaded yet, loaded on demand (a fixed-height row).
   case gap
   /// A post of the spike's synthetic generator.
@@ -25,13 +25,13 @@ enum TimelineRowContent: Sendable {
 /// updates only the row that changed; the row order (`TimelineSource.rowIDs`) changes only on inserts and
 /// removals.
 @MainActor @Observable
-final class TimelineRowModel: Identifiable {
-  nonisolated let id: TimelineRowID
+public final class TimelineRowModel: Identifiable {
+  public nonisolated let id: TimelineRowID
   /// Replaced only by a resolve that keeps the row's height (`resolve(_:)`).
-  private(set) var content: TimelineRowContent
-  private(set) var state: RowResolveState
+  public private(set) var content: TimelineRowContent
+  public private(set) var state: RowResolveState
 
-  init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
+  public init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
     self.id = id
     self.content = content
     self.state = state
@@ -44,7 +44,7 @@ final class TimelineRowModel: Identifiable {
   }
 
   /// Changes the state in place; assigns only when something changed, so unchanged rows do not re-render.
-  func update(_ change: (inout RowResolveState) -> Void) {
+  public func update(_ change: (inout RowResolveState) -> Void) {
     var next = state
     change(&next)
     if next != state { state = next }
@@ -56,7 +56,7 @@ final class TimelineRowModel: Identifiable {
 /// the frame is committed), the list's momentum hold, restore requests and the reading position. The spike's
 /// synthetic generator (`TimelineStore`) is one source; the materializer on real data (M2b-6b) is the next.
 @MainActor
-protocol TimelineSource: AnyObject {
+public protocol TimelineSource: AnyObject {
   /// Row ids in display order, newest first.
   var rowIDs: [TimelineRowID] { get }
   func row(_ id: TimelineRowID) -> TimelineRowModel?
@@ -122,19 +122,19 @@ protocol TimelineSource: AnyObject {
 /// Where the list lays out a row now, for a source that saves the reading position at a moment of its own (the home
 /// timeline, when the reading position is a row it does not save: UX-2).
 @MainActor
-protocol TimelineRowPlacement: AnyObject {
+public protocol TimelineRowPlacement: AnyObject {
   /// The row's top minus the ruler in the list's layout now (`TimelineAnchor.offset`), or `nil` for a row the list does
   /// not show.
   func rulerOffset(of id: TimelineRowID) -> CGFloat?
 }
 
 extension TimelineSource {
-  var rowPlacement: (any TimelineRowPlacement)? {
+  public var rowPlacement: (any TimelineRowPlacement)? {
     get { nil }
     set {}  // swiftlint:disable:this unused_setter_value
   }
-  var unreadCount: Int { 0 }
-  func jumpToNewest() {}
-  func loadGap(_ id: TimelineRowID) {}
-  func perform(_ action: TimelineRowAction) {}
+  public var unreadCount: Int { 0 }
+  public func jumpToNewest() {}
+  public func loadGap(_ id: TimelineRowID) {}
+  public func perform(_ action: TimelineRowAction) {}
 }

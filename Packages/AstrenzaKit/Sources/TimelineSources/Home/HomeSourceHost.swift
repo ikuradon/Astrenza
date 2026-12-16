@@ -4,7 +4,7 @@ import ResolverCore
 /// that tick it, the clock of their timestamps, the app's picture cache and one layout constant a mutant uses. The app's
 /// models pass `HomeSourceHost.display()`.
 @MainActor
-struct HomeSourceHost {
+public struct HomeSourceHost {
   /// Ticks the source once per display frame between `start()` and `stop()`.
   var frames: any TimelineFrameDriver
   /// The time base of the frames' timestamps: the source's time until its first tick.
@@ -13,4 +13,14 @@ struct HomeSourceHost {
   var pictureReady: (String, ImageUse) -> Bool
   /// The height of a row's name line: what the `resolveGrowsRow` mutant grows a resolved row by.
   var nameLineHeight: Double
+
+  public init(
+    frames: any TimelineFrameDriver, clock: @escaping () -> Double, pictureReady: @escaping (String, ImageUse) -> Bool,
+    nameLineHeight: Double
+  ) {
+    self.frames = frames
+    self.clock = clock
+    self.pictureReady = pictureReady
+    self.nameLineHeight = nameLineHeight
+  }
 }

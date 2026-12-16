@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The position saved when the reading position is a gap row (decision 0002, "Reading position and unread badge"): a
 /// gap row is never saved, so the post next to it is, at its offset in the list's layout when the position is saved.

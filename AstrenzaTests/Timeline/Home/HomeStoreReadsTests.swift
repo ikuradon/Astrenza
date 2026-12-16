@@ -5,6 +5,7 @@ import StoreCore
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The home timeline's store reads (decision 0002, M2b-6b): every page and every later batch carries the stored
 /// deletions naming its posts and the stored profiles of their authors, since the store applies no deletion and never

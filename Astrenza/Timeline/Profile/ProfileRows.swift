@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import SwiftUI
+import TimelineSources
 import TimelineSpikeKit
 
 /// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the banner at

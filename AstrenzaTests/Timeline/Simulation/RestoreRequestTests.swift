@@ -6,6 +6,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// A restore request lands by every path the container lands it and is judged at its requested offset; a request
 /// replaced or dropped before it lands is no landing. Each case is shown both ways: the healthy container passes, and

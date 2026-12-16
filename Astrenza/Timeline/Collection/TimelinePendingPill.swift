@@ -1,4 +1,5 @@
 import SwiftUI
+import TimelineSources
 
 /// The new and waiting posts pill (owner's M2b-0u look, decision 0002): one pill at the top centre, "N new" for
 /// posts inserted above the reading position, plus "· N waiting" while late inserts and removals wait under rule

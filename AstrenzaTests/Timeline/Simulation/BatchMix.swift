@@ -5,6 +5,7 @@ import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// One batch's mix of changes around R, the row the container keeps (R6's pick of the layout the batch meets), where
 /// the gap sits, and how the list moves when the batch applies.

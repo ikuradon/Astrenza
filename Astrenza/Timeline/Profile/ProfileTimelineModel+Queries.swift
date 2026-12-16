@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import SyncCore
+import TimelineSources
 import TimelineSpikeKit
 
 // MARK: Queries

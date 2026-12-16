@@ -1,6 +1,6 @@
 /// What happened to each tagged late change: when it arrived, whether it ever waited on screen, and how it ended.
-struct LateChangeLog: Sendable, Equatable {
-  enum Reason: String, Sendable, Codable {
+public struct LateChangeLog: Sendable, Equatable {
+  public enum Reason: String, Sendable, Codable {
     /// Its position was off screen (at once, or after it left the screen).
     case offScreen
     /// The user asked to see it (indicator tap, pull-to-refresh) while its position was on screen.
@@ -11,19 +11,19 @@ struct LateChangeLog: Sendable, Equatable {
     case dropped
   }
 
-  struct Entry: Sendable, Equatable {
-    let request: Int
+  public struct Entry: Sendable, Equatable {
+    public let request: Int
     let position: TimelineLatePosition
-    let queuedAt: Double
+    public let queuedAt: Double
     /// Judged on screen at least once (it waited under R11).
-    var waitedOnScreen = false
-    var endedAt: Double?
-    var reason: Reason?
+    public internal(set) var waitedOnScreen = false
+    public internal(set) var endedAt: Double?
+    public internal(set) var reason: Reason?
   }
 
-  private(set) var entries: [Entry] = []
+  public private(set) var entries: [Entry] = []
 
-  func entry(_ request: Int) -> Entry? { entries.first { $0.request == request } }
+  public func entry(_ request: Int) -> Entry? { entries.first { $0.request == request } }
 
   mutating func queued(request: Int?, position: TimelineLatePosition, time: Double) {
     guard let request else { return }

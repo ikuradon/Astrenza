@@ -5,6 +5,7 @@ import ResolverCore
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 /// The account's link memory (decision 0002, "Link previews"): every list the session builds starts from the pages and
 /// picture sizes it learned, and it keeps at most `HomeLinkMemory.capacity` of each.

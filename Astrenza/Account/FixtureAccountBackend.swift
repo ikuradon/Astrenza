@@ -1,3 +1,5 @@
+import TimelineSources
+
 #if DEBUG
   import Foundation
   import NostrKit

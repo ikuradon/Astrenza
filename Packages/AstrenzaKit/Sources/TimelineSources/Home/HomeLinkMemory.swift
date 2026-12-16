@@ -6,12 +6,14 @@ import ResolverCore
 /// loaded first still sizes its card. Memory only, like the picture cache, and no timeline state: it holds what the
 /// resolvers brought, as they brought it, the oldest out past `capacity` of each kind.
 @MainActor
-final class HomeLinkMemory {
+public final class HomeLinkMemory {
   /// A page keeps at most a title and a description of 300 characters and an image URL of 2 KiB.
   nonisolated static let capacity = 1_000
 
   private var pages = Remembered<LinkPreview?>()
   private var sizes = Remembered<PictureSize>()
+
+  public init() {}
 
   /// Keeps the pages and picture sizes among `results`.
   func record(_ results: [ResolveResult]) {

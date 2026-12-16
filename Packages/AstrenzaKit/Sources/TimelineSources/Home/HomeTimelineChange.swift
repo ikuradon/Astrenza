@@ -1,9 +1,9 @@
 import HomeTimeline
 import NostrKit
-import TimelineSpikeKit
+import TimelineRows
 
 /// A deliberate break of the home timeline's rules, which the real-data workload must catch.
-enum HomeTimelineMutant: String, Sendable {
+public enum HomeTimelineMutant: String, Sendable {
   /// A deletion removes a shown post at once, ignoring R11 and the momentum hold.
   case deletionsAtOnce
   /// A profile resolve grows its row by a name line, announced as content-only (the layout policy broken).
@@ -67,7 +67,7 @@ enum HomeTimelineMutant: String, Sendable {
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
 /// released. Or a resolve that changes its row's height (`HomeRowLayout`): the post, whose row shows what it showed
 /// until the release applies everything the post got since.
-struct HomeHeldWork: TimelineHeldWork {
+public struct HomeHeldWork: TimelineHeldWork {
   var ids: [EventID]
   /// The gap rows the gap loads whose posts these are fill (none for a top insert).
   var gaps: [TimelineRowID] = []
@@ -76,25 +76,25 @@ struct HomeHeldWork: TimelineHeldWork {
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 
-  var rowID: TimelineRowID { growth.map(HomeTimelineSource.rowID) ?? TimelineRowID("") }
-  var request: Int? { nil }
-  var kind: GrowthHoldItemKind { growth == nil ? .insert : .layout }
-  var count: Int? { growth == nil ? ids.count : nil }
-  var points: Double? { nil }
-  var changesStructure: Bool { growth == nil }
-  var isResolve: Bool { growth != nil }
+  public var rowID: TimelineRowID { growth.map(HomeTimelineSource.rowID) ?? TimelineRowID("") }
+  public var request: Int? { nil }
+  public var kind: GrowthHoldItemKind { growth == nil ? .insert : .layout }
+  public var count: Int? { growth == nil ? ids.count : nil }
+  public var points: Double? { nil }
+  public var changesStructure: Bool { growth == nil }
+  public var isResolve: Bool { growth != nil }
 }
 
 /// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a
 /// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it.
-enum HomeLateChange: TimelineLateChange, Hashable {
+public enum HomeLateChange: TimelineLateChange, Hashable {
   case insert(EventID, after: TimelineRowID?)
   case remove(TimelineRowID)
   /// A gap row (by the lower bound of its range) landing below a shown row.
   case insertGap(Int64, after: TimelineRowID?)
   case removeGap(TimelineRowID)
 
-  var latePosition: TimelineLatePosition? {
+  public var latePosition: TimelineLatePosition? {
     switch self {
     case .insert(_, let after), .insertGap(_, let after): after.map { .below($0) } ?? .top
     case .remove(let id), .removeGap(let id): .row(id)
@@ -102,7 +102,7 @@ enum HomeLateChange: TimelineLateChange, Hashable {
   }
 
   /// Posts it brings, for "N waiting": a gap row is no post.
-  var insertedCount: Int? {
+  public var insertedCount: Int? {
     switch self {
     case .insert: 1
     case .insertGap, .removeGap: 0
@@ -110,7 +110,7 @@ enum HomeLateChange: TimelineLateChange, Hashable {
     }
   }
 
-  func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
+  public func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
     switch self {
     case .insert(let id, let after) where after == removed: .insert(id, after: replacement)
     case .insertGap(let lower, let after) where after == removed: .insertGap(lower, after: replacement)

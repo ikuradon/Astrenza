@@ -1,3 +1,5 @@
+import TimelineSources
+
 extension HomeSourceHost {
   /// A list on screen: ticked by the display link, on its clock, with the pictures of the app's image cache
   /// (`ResolverDisplay`) and the rows' layout (`TimelineLayoutPolicy`).
