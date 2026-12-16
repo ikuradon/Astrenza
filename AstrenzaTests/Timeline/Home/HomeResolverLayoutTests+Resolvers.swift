@@ -1,4 +1,6 @@
+import HTTPFetch
 import HomeTimeline
+import NostrKit
 import ResolverCore
 import SwiftUI
 import Testing
@@ -6,18 +8,27 @@ import Testing
 @testable import Astrenza
 @testable import TimelineSources
 
-/// Each resolver's results, and the link card's second growth (decision 0002, "Content-sized rows").
+/// Each resolver's results, the link card's second growth and the media box's learned size (decision 0002,
+/// "Content-sized rows").
 extension HomeResolverLayoutTests {
   /// Each resolver's results for the posts above (pictures are kept in the cache before they are announced).
   static func results(_ resolver: String) -> [ResolveResult] {
-    let media = (0..<4).flatMap { index in
-      [ImageUse.media, .mediaCell].map { ResolveResult.image("https://media.example.com/\(index).jpg", $0) }
+    // As the app's resolvers bring them: each picture's size, then the picture.
+    let sizes = mediaSizes.indices.map { index in
+      ResolveResult.pictureSize(
+        "https://media.example.com/\(index).jpg", pictureSize(width: mediaSizes[index].0, height: mediaSizes[index].1))
+    }
+    let media = mediaSizes.indices.flatMap { index in
+      [ImageUse.media, .mediaCell].flatMap { use in
+        [sizes[index], ResolveResult.image("https://media.example.com/\(index).jpg", use)]
+      }
     }
     switch resolver {
     case "nip05": return [.nip05(author, address, .verified)]
     case "avatar": return [.image(avatar, .avatar)]
     case "emoji": return [.image(blob, .emoji), .image(wave, .emoji)]
-    case "media": return media
+    case "media", "media in mobile data after a tap": return media
+    case "media size learned": return sizes
     case "preview":
       return [.preview(page, LinkPreview(title: longTitle, image: pageImage)), .image(pageImage, .preview)]
     case "preview with its picture's size":
@@ -35,6 +46,68 @@ extension HomeResolverLayoutTests {
         .pictureSize(pageImage, pictureSize(width: 4000, height: 30)), .image(pageImage, .preview),
       ]
     default: return []
+    }
+  }
+
+  /// A single picture's box takes its loaded picture's aspect when its event states no `dim`: a declared change, which
+  /// does change the height here (a very wide picture is far lower than the cap box), so the test above is not passing
+  /// on a layout that never changes; a picture with `dim`, and a grid, keep their height whatever loads.
+  @Test(arguments: sizes, widths)
+  func aLearnedMediaSizeIsADeclaredChangeUnlessTheEventStatedIt(size: DynamicTypeSize, width: CGFloat) throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    display.images = Self.display()
+    display.mobileData = false
+    let wide = "https://media.example.com/1.jpg"
+    let cases: [(Event, Bool)] = [
+      (HomeFixtures.event(Self.author, 102, content: "no dim \(wide)"), true),
+      (HomeFixtures.event(Self.author, 101, tags: [["imeta", "url \(wide)", "dim 1200x800"]], content: wide), false),
+      (HomeFixtures.event(Self.author, 103, content: "two \(wide) https://media.example.com/0.jpg"), false),
+    ]
+    for (event, learns) in cases {
+      var home = HomeMaterializer(authors: [Self.author])
+      _ = home.start([event], cut: false)
+      let first = try #require(home.post(event.id))
+      _ = home.apply([.pictureSize(wide, Self.pictureSize(width: 3000, height: 10)), .image(wide, .media)])
+      let learned = try #require(home.post(event.id))
+      let changed = HomeTimelineSource.layout(of: first) != HomeTimelineSource.layout(of: learned)
+      #expect(changed == learns, "\(event.content)")
+      let before = Self.height(first, width: width, size: size)
+      let after = Self.height(learned, width: width, size: size)
+      if learns {
+        #expect(after < before, "learned, width \(width), \(size): \(before) -> \(after) pt")
+      } else {
+        #expect(after == before, "\(event.content), width \(width), \(size): \(before) -> \(after) pt")
+      }
+    }
+  }
+
+  /// A media box never takes its size from the picture cache: whatever pictures the cache holds for a post's media, of
+  /// any size, or none, the row measures the same while its layout is the same.
+  @Test(arguments: sizes, widths)
+  func aMediaBoxNeverTakesItsSizeFromTheCache(size: DynamicTypeSize, width: CGFloat) throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    display.mobileData = false
+    let swapped = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
+    for (index, pictureSize) in Self.mediaSizes.reversed().enumerated() {
+      for use in [ImageUse.media, .mediaCell] {
+        swapped.keep(
+          Self.picture(width: pictureSize.0, height: pictureSize.1), for: "https://media.example.com/\(index).jpg", use)
+      }
+    }
+    for (name, event) in Self.posts {
+      var home = HomeMaterializer(authors: [Self.author])
+      _ = home.start([event], cut: false)
+      let post = try #require(home.post(event.id))
+      display.images = nil
+      let empty = Self.height(post, width: width, size: size)
+      display.images = Self.display()
+      #expect(Self.height(post, width: width, size: size) == empty, "\(name), width \(width), \(size)")
+      display.images = swapped
+      #expect(Self.height(post, width: width, size: size) == empty, "\(name), width \(width), \(size)")
     }
   }
 

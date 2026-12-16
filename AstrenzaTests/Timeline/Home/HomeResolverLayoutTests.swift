@@ -16,7 +16,8 @@ import UIKit
 /// A layout test per resolver (decision 0002, "Resolvers" and "Content-sized rows"; plan 4.5 a): what each resolver
 /// brings either draws inside the sizes the row already has, so the measured height of the real row is the same, to the
 /// pixel, before and after, or changes the row's layout (`HomeRowLayout`), which the timeline declares in the batch
-/// that applies it. Only a link card's preview and its picture's size may do the latter. Each case starts from the row
+/// that applies it. Only a link card's preview and its picture's size, and the loaded size of a single picture without
+/// `imeta dim`, may do the latter (`declared`). Each case starts from the row
 /// as first shown and applies one resolver's results, then all of them, at the widths of an iPhone SE (3rd generation),
 /// an iPhone 17 Pro and the narrowest width, at the default and a large Dynamic Type size. The pictures are extreme on
 /// purpose (very tall, very wide, tiny), and so are the texts. The test compares heights measured on the same machine,
@@ -83,11 +84,12 @@ struct HomeResolverLayoutTests {
       : HomeFixtures.event(author, 109, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]])
   }
 
-  /// One post per part a resolver fills: text with emoji, a single picture with and without `dim`, galleries of two,
-  /// three and four, a link, all of them at once, a quote and a repost.
+  /// One post per part a resolver fills: text with emoji, a single picture with and without `dim` (a very wide and a
+  /// very tall one), grids of two, three, four and five, a landscape pair with `dim`, a link, all of them at once, a
+  /// quote and a repost.
   static var posts: [(String, Event)] {
     let emoji: [NostrKit.Tag] = [["emoji", "blob", blob], ["emoji", "wave", wave]]
-    let media = (0..<4).map { "https://media.example.com/\($0).jpg" }
+    let media = (0..<5).map { "https://media.example.com/\($0).jpg" }
     let emojiText = (0..<30).map { $0 % 3 == 0 ? ":blob:" : $0 % 3 == 1 ? "words around" : ":wave:" }.joined(
       separator: " ")
     return [
@@ -98,9 +100,17 @@ struct HomeResolverLayoutTests {
           author, 101, tags: [["imeta", "url \(media[0])", "dim 1200x800"]], content: "with dim \(media[0])")
       ),
       ("a picture without dim", HomeFixtures.event(author, 102, content: "no dim \(media[1])")),
+      ("a tall picture without dim", HomeFixtures.event(author, 110, content: "tall \(media[0])")),
       ("two pictures", HomeFixtures.event(author, 103, content: "two \(media[0]) \(media[1])")),
       ("three pictures", HomeFixtures.event(author, 104, content: "three \(media[0]) \(media[1]) \(media[2])")),
-      ("four pictures", HomeFixtures.event(author, 105, content: "four " + media.joined(separator: " "))),
+      ("four pictures", HomeFixtures.event(author, 105, content: "four " + media.prefix(4).joined(separator: " "))),
+      ("five pictures", HomeFixtures.event(author, 111, content: "five " + media.joined(separator: " "))),
+      (
+        "landscape pair with dim",
+        HomeFixtures.event(
+          author, 112, tags: [["imeta", "url \(media[0])", "dim 1600x900"], ["imeta", "url \(media[1])", "dim 1200x400"]],
+          content: "pair \(media[0]) \(media[1])")
+      ),
       ("a link", HomeFixtures.event(author, 106, content: "read \(page)")),
       (
         "everything",
@@ -112,15 +122,22 @@ struct HomeResolverLayoutTests {
   }
 
   static let resolvers = [
-    "profile", "nip05", "avatar", "emoji", "media", "preview", "preview with its picture's size",
-    "preview without a picture", "page that names nothing", "picture's size learned", "mobile data",
+    "profile", "nip05", "avatar", "emoji", "media", "media size learned", "media in mobile data after a tap",
+    "preview", "preview with its picture's size", "preview without a picture", "page that names nothing",
+    "picture's size learned", "mobile data",
   ]
-  /// The resolvers that change a link card's layout (`HomeLinkCardLayout`): the timeline declares their height change.
-  static let layoutResolvers: Set<String> = [
+  /// The resolvers that change a link card's layout (`HomeLinkCardLayout`).
+  static let linkResolvers: Set<String> = [
     "preview", "preview with its picture's size", "preview without a picture", "picture's size learned", "all",
   ]
-  /// The posts that draw a link card.
-  static let linkPosts: Set<String> = ["a link", "everything"]
+  /// The resolvers that bring a media picture's size (`HomeMediaLayout`).
+  static let mediaResolvers: Set<String> = ["media", "media size learned", "media in mobile data after a tap", "all"]
+  /// The (post, resolver) cases that change the row's layout, which the timeline declares: a link card's form or
+  /// picture, and a single picture without `dim`. Every other case keeps the row's height to the pixel.
+  static let declared: [String: Set<String>] = [
+    "a link": linkResolvers, "everything": linkResolvers, "a picture without dim": mediaResolvers,
+    "a tall picture without dim": mediaResolvers,
+  ]
   /// The resolvers that fill a part of the stored profile's name line.
   static let profileResolvers: Set<String> = ["nip05", "avatar"]
   /// Each state of a card: what a lookup or the store brings it. "All" applies the note.
@@ -173,13 +190,16 @@ struct HomeResolverLayoutTests {
     cache.keep(picture(width: 3000, height: 20), for: blob, .emoji)
     cache.keep(picture(width: 2, height: 2), for: wave, .emoji)
     cache.keep(picture(width: 4000, height: 30), for: pageImage, .preview)
-    for (index, size) in [(10, 3000), (3000, 10), (1, 1), (800, 600)].enumerated() {
+    for (index, size) in mediaSizes.enumerated() {
       for use in [ImageUse.media, .mediaCell] {
         cache.keep(picture(width: size.0, height: size.1), for: "https://media.example.com/\(index).jpg", use)
       }
     }
     return cache
   }
+
+  /// The media pictures in the cache, by URL index: very tall, very wide, tiny, ordinary, very wide.
+  static let mediaSizes = [(10, 3000), (3000, 10), (1, 1), (800, 600), (5000, 20)]
 
   static func height(_ post: HomePost, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
     let cache = RowHeightCache(key: .init(dynamicTypeSize: size, width: width), scale: 3)
@@ -221,11 +241,13 @@ struct HomeResolverLayoutTests {
             Self.shows(home.post(event.id)?.card, card),
             "\(name), \(card): \(String(describing: home.post(event.id)?.card))")
         }
-        display.mobileData = applied.contains("mobile data") || resolver.hasSuffix("in mobile data")
+        display.mobileData =
+          applied.contains("mobile data") || resolver.hasSuffix("in mobile data")
+          || applied.contains("media in mobile data after a tap")
         let resolved = try #require(home.post(event.id))
         let after = Self.height(resolved, width: width, size: size)
         let declared = HomeTimelineSource.layout(of: first) != HomeTimelineSource.layout(of: resolved)
-        let expected = Self.linkPosts.contains(name) && Self.layoutResolvers.contains(resolver)
+        let expected = Self.declared[name]?.contains(resolver) ?? false
         #expect(declared == expected, "\(name), \(resolver): declared \(declared)")
         if !declared {
           #expect(after == before, "\(name), \(resolver), width \(width), \(size): \(before) -> \(after) pt")
