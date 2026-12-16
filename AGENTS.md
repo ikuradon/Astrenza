@@ -96,6 +96,8 @@ make check-release-symbols                                  # Release app names 
 make check-release-symbols DESTINATION='generic/platform=iOS'   # the same for a device build
 python3 scripts/scrub_fixtures.py                           # committed test data is synthetic (also in test-scripts)
 make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'  # the live timeline gate, local only
+make gate-local DESTINATION='platform=iOS Simulator,id=<UDID A>' GATE_DESTINATION_B='platform=iOS Simulator,id=<UDID B>'
+                                # the same gate, split over two simulators
 ```
 
 The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; override it with `DESTINATION`.
@@ -116,6 +118,16 @@ loads, drags and flings, that held changes apply when the momentum ends, and tha
 checker judges every drag and fling again from the raw samples. An inconclusive attempt is repeated up to three
 times, a failure never; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a
 checker.
+
+With `GATE_DESTINATION_B`, a second simulator (both given by `id=`, and different), the same steps run split over the
+two by step, not by seed: the app is built once for testing, then the probe and the soak run on `DESTINATION` while
+the candidate, the strict checker, the home replay and its strict checker run on `GATE_DESTINATION_B`, at the same
+time and without building; each simulator runs its steps in the usual order, every step runs after a failure, and
+there is one `GATE_DIR` and one summary, which names both simulators and their steps. It takes about 21 minutes
+instead of about 38, with the same seeds, checkers, retries and verdicts. By step, because the probe cannot be split by
+seed (its fault matrix alone is the longest step, about as long as the other simulator's steps) and the candidate and
+home reports then stay whole, with nothing to merge. Memory, not CPU, is the limit: two simulators kept about 17 of
+18 GB in use, with some swapping, so run nothing else heavy during a gate.
 
 Live probes against public relays are local only, read-only and small: `make probe-relays`, and
 `PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).
