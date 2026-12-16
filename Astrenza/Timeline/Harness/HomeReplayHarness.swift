@@ -51,8 +51,12 @@ import TimelineSources
     @ObservationIgnored var virtualTime: Int64 = 0
     /// What the seed's trace brought on screen.
     @ObservationIgnored var workload = HomeReplaySeedWorkload()
-    /// The seed's link pages, answered in virtual time.
+    /// The seed's link pages and picture sizes, answered in virtual time.
     @ObservationIgnored var previews = HomeReplayPreviews()
+    /// The media layout each row showed after the last batch that inserted or updated it, and per logged batch (by its
+    /// sequence) the rows whose media box it grew.
+    @ObservationIgnored var mediaLayouts: [TimelineRowID: HomeMediaLayout] = [:]
+    @ObservationIgnored var mediaGrownBySequence: [Int: Set<String>] = [:]
     /// A replay is reading its batches (the feed is asynchronous; one at a time).
     @ObservationIgnored var feeding = false
     /// The virtual time of the trace's next batch, or `nil` when every batch was replayed.
@@ -114,6 +118,8 @@ import TimelineSources
       batchSequence = 0
       workload = HomeReplaySeedWorkload()
       previews = HomeReplayPreviews()
+      mediaLayouts = [:]
+      mediaGrownBySequence = [:]
       fillPosts = []
       defer {
         feedRate = { 0 }
@@ -173,6 +179,7 @@ import TimelineSources
       self.source?.stop()
       _ = source.addApplyObserver { [weak self] batch in self?.batchApplied(batch) }
       source.resolverFeed = previews
+      previews.growsBox = Self.growsBox(in: source)
       deliverGapLoads(to: source)
       probe.rowOrder = { [weak source] id in source?.index(of: id) }
       self.source = source
@@ -273,32 +280,6 @@ import TimelineSources
         (probe.commitsSinceLayoutChange ?? .max) > TimelineSpikeHarness.quietCommits
       }
     }
-
-    // MARK: Applied batches
-
-    /// Every applied batch: tells the probe what changed in this frame, logs the workload (like the synthetic gate) and
-    /// counts what the trace brought.
-    private func batchApplied(_ batch: TimelineApplyBatch) {
-      if batch.changesLayout { probe.noteLayoutChange(rows: batch.layoutChangedRows) }
-      probe.noteBatchApplied(requests: batch.requestIDs)
-      if probe.isPhaseActive { phaseBatches += 1 }
-      count(batch)
-      guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
-      batchSequence += 1
-      let decelerating = source?.growthHold?.isDecelerating == true
-      let entry = SpikeAppliedMutation(
-        batch: batchSequence, frame: probe.updateIndex + 1, step: report.currentStep,
-        sample: probe.isPhaseActive ? probe.activeSampleCount : nil, inserted: batch.insertedIDs.map(\.rawValue),
-        removed: batch.removedIDs.map(\.rawValue),
-        heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
-        scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
-        decelerating: decelerating)
-      currentWorkload?.applied.append(entry)
-      updateSeed { $0.appliedMutations.append(entry) }
-      if let recorder = holdRecorder, !recorder.isClosed {
-        recorder.note(batch, sequence: batchSequence, decelerating: decelerating)
-      }
-    }
   }
 
   // MARK: Frames, waiting and the report
@@ -360,9 +341,10 @@ import TimelineSources
         SpikeRequirement(name: "late inserts applied", met: workload.lateInserted > 0),
         SpikeRequirement(name: "removals applied", met: workload.removed > 0),
         SpikeRequirement(name: "resolves applied", met: workload.resolved > 0),
-        SpikeRequirement(name: "link cards grew their rows, declared", met: workload.growths > 0),
+        SpikeRequirement(name: "link cards grew their rows, declared", met: workload.growths > workload.mediaGrowths),
+        SpikeRequirement(name: "media boxes grew their rows, declared", met: workload.mediaGrowths > 0),
         SpikeRequirement(
-          name: "a link card's growth held during a fling and released at its end", met: workload.growthsHeld > 0),
+          name: "a growth (link or media) held during a fling and released at its end", met: workload.growthsHeld > 0),
         SpikeRequirement(
           name: "top inserts held during a fling and released at its end", met: workload.heldReleased > 0),
         SpikeRequirement(

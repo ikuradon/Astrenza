@@ -23,7 +23,8 @@ RESTORE = report_module.HOME_RESTORE_STEP
 
 def home_phase(index, kind, requested, applied):
     """A measured phase of the home replay, built like the candidate's, with its step's requirements; the fling's hold
-    has no tagged exercises, and the growth it holds is a link card's layout change (no points announced)."""
+    has no tagged exercises, and the growth it holds is a media box's layout change (no points announced, its release
+    batch names the row in `mediaGrown`)."""
     phase = base.measured_phase(index, kind, iter(range(100 * (index + 1), 100 * (index + 2))), requested, applied)
     if kind == "fling":
         del phase["hold"]["exercise"]
@@ -33,6 +34,7 @@ def home_phase(index, kind, requested, applied):
         for entry in applied:
             if entry["step"] == index and entry["sample"] == release["sample"]:
                 entry["heightChanges"]["e00004"] = None
+                entry["mediaGrown"] = ["e00004"]
     phase["requirements"] = [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]
     return phase
 
@@ -107,13 +109,13 @@ def home_seed(seed):
     # A batch of the first phase: a top insert and a late insert, and a removal.
     applied.append({"batch": 2, "frame": 3, "step": 0, "sample": 3, "inserted": ["t0001", "l0001"],
                     "removed": ["e00009"], "heightChanges": {}, "scroll": 0, "requests": []})
-    # A batch applied while the drag was sampled: a profile resolve that grows a row.
+    # A batch applied while the drag was sampled: a link card that grows its row.
     applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
-            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 1,
-            "growthsHeld": 1,
+            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 2,
+            "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1,
             "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
@@ -325,6 +327,72 @@ class StrictHomeTests(unittest.TestCase):
     def test_held_growths_the_hold_evidence_does_not_show_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(growthsHeld=2),
                         "counts 2 held growths, its hold evidence shows 1")
+
+    def fling_batch(self, reports, index=0):
+        """The logged batch that applied the fling's held growth (the release's batch)."""
+        seed = self.seed(reports, index)
+        sequence = seed["phases"][FLING]["hold"]["releases"][0]["batch"]["sequence"]
+        return next(entry for entry in seed["appliedMutations"]
+                    if entry.get("step") == FLING and entry["batch"] == sequence)
+
+    def test_no_media_growth_fails(self):
+        def none(reports):
+            self.seed(reports)["home"].update(mediaGrowths=0)
+        self.fails_with(none, "seed 1 applied no mediaGrowths")
+
+    def test_media_growths_the_log_does_not_name_fail(self):
+        def more(reports):
+            self.seed(reports)["home"].update(mediaGrowths=2)
+        self.fails_with(more, "counts 2 media growths, its workload log names 1 of 2 growths")
+
+    def test_more_media_growths_than_growths_fail(self):
+        def more(reports):
+            seed = self.seed(reports)
+            seed["appliedMutations"][-1]["mediaGrown"] = ["e00003"]
+            seed["home"].update(mediaGrowths=2, growths=1)
+        self.fails_with(more, "counts 2 media growths, its workload log names 2 of 1 growths")
+
+    def test_a_media_growth_its_batch_does_not_declare_fails(self):
+        def undeclared(reports):
+            self.fling_batch(reports)["mediaGrown"] = ["e00099"]
+        self.fails_with(undeclared, "names media growths ['e00099'] it does not declare")
+
+    def test_an_empty_or_malformed_media_list_fails(self):
+        for value in ([], "e00004", [4]):
+            with self.subTest(value=value):
+                def broken(reports, value=value):
+                    self.fling_batch(reports)["mediaGrown"] = value
+                self.fails_with(broken, "names media growths")
+
+    def test_held_media_growths_the_evidence_does_not_show_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(mediaGrowthsHeld=2),
+                        "counts 2 held media growths, its hold evidence and workload log show 1")
+
+    def test_a_held_link_growth_counted_as_media_fails(self):
+        def link(reports):
+            del self.fling_batch(reports)["mediaGrown"]
+            self.seed(reports)["home"].update(mediaGrowths=0)
+        self.fails_with(link, "counts 1 held media growths, its hold evidence and workload log show 0")
+
+    def link_held(self, reports, index):
+        """Seed `index` holds a link card's growth in its fling, and a media box grows in its drag instead."""
+        del self.fling_batch(reports, index)["mediaGrown"]
+        seed = self.seed(reports, index)
+        drag = next(entry for entry in seed["appliedMutations"]
+                    if entry.get("step") == DRAG and "e00003" in entry["heightChanges"])
+        drag["mediaGrown"] = ["e00003"]
+        seed["home"].update(mediaGrowthsHeld=0)
+
+    def test_a_seed_holding_only_a_link_growth_passes(self):
+        reports = copy.deepcopy(green())
+        self.link_held(reports, 1)
+        self.assertEqual(problems(reports), [])
+
+    def test_a_run_without_a_held_media_growth_fails(self):
+        def links(reports):
+            for index in range(len(SEEDS)):
+                self.link_held(reports, index)
+        self.fails_with(links, "no media box's growth was held during a fling in the run")
 
     def grown_while_coasting(self, reports, decelerating):
         """An extra growth during the fling's coast (lift at sample 23, stopped release at 168): at sample 61 a batch

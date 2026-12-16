@@ -1,61 +1,70 @@
 import TimelineSources
 
-// Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode's growing link cards.
+// Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode's growing link cards
+// and media boxes.
 #if DEBUG
   import Foundation
+  import HomeTimeline
   import NostrKit
   import ResolverCore
 
-  /// The home replay's link pages: the source's resolver feed, answering the link cards of the trace's notes in virtual
-  /// time, so the replayed rows grow (a declared, compensated height change, held during a fling) like the app's rows
-  /// when their pages are read. Only page jobs are answered, each once, after a delay of 0.3-3 s of virtual time picked
-  /// by the URL: half of the pages name a picture with its size (a large card at that aspect, no picture to load), three
-  /// in eight a title and a description (a compact card), the rest nothing (the plain card stays, as after a failed
-  /// page). Jobs reach it only at rest, through the source's resolver window.
+  /// The home replay's link pages and picture sizes: the source's resolver feed, answering in virtual time so the
+  /// replayed rows grow (a declared, compensated height change, held during a fling) like the app's rows when their
+  /// pages are read and their pictures load. Each job is answered once, after a delay of 0.3-3 s of virtual time picked
+  /// by the URL. A page job: half of the pages name a picture with its size (a large card at that aspect, no picture to
+  /// load), three in eight a title and a description (a compact card), the rest nothing (the plain card stays, as after
+  /// a failed page). A media picture's job (`.media`, `.mediaCell`): its size only, never a picture (the replay has no
+  /// cache), so a single picture without `imeta dim` takes its box at that aspect (the source keeps no other media's
+  /// size). Jobs reach it only at rest, through the source's resolver window.
   ///
   /// Jobs start only at rest, so an answer due after 0.3-3 s rarely lands in a fling. The first page asked before the
-  /// fling that grows its card is parked instead, and the fling's coast receives it (`coast()`), so every seed that asked
-  /// one holds a growth until the momentum ends. After the fling (`stopParking(at:)`) nothing is parked, and a page
-  /// parked but not received is due like the others.
+  /// fling that grows its card, and the first picture size that changes a shown box's height, are parked instead, and
+  /// the fling's coast receives them (`coast()`), so every seed that asked one holds a growth until the momentum ends,
+  /// a link card's and a media box's when it asked both. After the fling (`stopParking(at:)`) nothing is parked, and an
+  /// answer parked but not received is due like the others.
   @MainActor
   final class HomeReplayPreviews: HomeResolverFeed {
-    /// Pages asked for and not answered yet, with the virtual time their answer is due, in the order they were asked.
-    private var waiting: [(url: String, due: Int64)] = []
-    private var asked: Set<String> = []
-    /// The page that waits for the fling's coast, and whether a page is still parked.
-    private var parked: String?
+    /// Answers not given yet, with the virtual time each is due, in the order they were asked.
+    private var waiting: [(answer: ResolveResult, due: Int64)] = []
+    private var asked: Set<ResolveJob> = []
+    /// The answers that wait for the fling's coast (a page's and a picture size's at most), and whether a job is still
+    /// parked.
+    private var parked: [ResolveResult] = []
     private var parks = true
+    /// Whether a picture size for `url` changes the height of a box the list shows: a single picture without `dim`
+    /// (`HomePost.learningMediaURL`) not under a content warning. Set by the harness for the list it shows.
+    var growsBox: @MainActor (String) -> Bool = { _ in false }
     /// The virtual time of the replay (set by the harness before it asks for due answers).
     var now: Int64 = 0
-    /// Pages answered.
+    /// Jobs answered.
     private(set) var answered = 0
 
     func send(_ input: ResolveScheduler.Input) {
       guard case .window(let visible, let ahead) = input else { return }
       for job in visible + ahead {
-        guard case .preview(let url) = job, asked.insert(url).inserted else { continue }
-        if parks, parked == nil, Self.preview(of: url) != nil {
-          parked = url
+        guard let answer = Self.answer(job), asked.insert(job).inserted else { continue }
+        if parks, grows(answer), !parked.contains(where: { $0.isPage == answer.isPage }) {
+          parked.append(answer)
         } else {
-          waiting.append((url, now + 300 + Int64(Self.hash(url) % 2_700)))
+          waiting.append((answer, now + 300 + Int64(Self.hash(answer.replayURL) % 2_700)))
         }
       }
     }
 
-    /// In the fling's coast: the parked page's answer, once.
+    /// In the fling's coast: the parked answers, once.
     func coast() -> [ResolveResult] {
-      guard let url = parked else { return [] }
-      parked = nil
+      guard !parked.isEmpty else { return [] }
+      defer { parked = [] }
       parks = false
-      answered += 1
-      return [.preview(url, Self.preview(of: url))]
+      answered += parked.count
+      return parked
     }
 
-    /// The fling is over: nothing more is parked, and a page still parked is due from `time` like any other.
+    /// The fling is over: nothing more is parked, and an answer still parked is due from `time` like any other.
     func stopParking(at time: Int64) {
       parks = false
-      if let url = parked { waiting.append((url, time + 300)) }
-      parked = nil
+      waiting += parked.map { (answer: $0, due: time + 300) }
+      parked = []
     }
 
     func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
@@ -69,7 +78,34 @@ import TimelineSources
       guard !due.isEmpty else { return [] }
       waiting.removeAll { $0.due <= time }
       answered += due.count
-      return due.map { .preview($0.url, Self.preview(of: $0.url)) }
+      return due.map(\.answer)
+    }
+
+    /// Whether `answer` grows a row: a page that names something, or a size that changes a shown box's height (a box
+    /// wider than the cap's aspect is lower; a narrower one keeps the cap height).
+    private func grows(_ answer: ResolveResult) -> Bool {
+      switch answer {
+      case .preview(_, let preview): preview != nil
+      case .pictureSize(let url, let size): HomeMediaLayout.aspect(of: size) > HomeMediaLayout.capAspect && growsBox(url)
+      default: false
+      }
+    }
+
+    /// What the replay answers to `job`: a page job its page, a media picture's job its size; `nil` for the others.
+    static func answer(_ job: ResolveJob) -> ResolveResult? {
+      switch job {
+      case .preview(let url): .preview(url, preview(of: url))
+      case .image(let url, .media), .image(let url, .mediaCell): pictureSize(of: url).map { .pictureSize(url, $0) }
+      default: nil
+      }
+    }
+
+    /// The size of the picture at `url`, by its hash: three in four landscape (a box lower than the cap), the rest
+    /// portrait (a narrower box at the cap height), some taller than the tallest box.
+    static func pictureSize(of url: String) -> PictureSize? {
+      let hash = Self.hash(url)
+      let height = hash % 4 == 0 ? 1_300 + Int(hash / 4 % 1_500) : 450 + Int(hash / 4 % 550)
+      return PictureSize(width: 1_200, height: height)
     }
 
     /// The page at `url`: a large card's, a compact card's, or none, by its hash.
@@ -94,6 +130,21 @@ import TimelineSources
     /// A stable hash of a URL's bytes (FNV-1a; `Hasher` differs between runs).
     static func hash(_ text: String) -> UInt64 {
       text.utf8.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+    }
+  }
+
+  extension ResolveResult {
+    /// The URL a replay's answer is for (a page's or a picture's).
+    fileprivate var replayURL: String {
+      switch self {
+      case .preview(let url, _), .pictureSize(let url, _), .image(let url, _): url
+      case .nip05, .notes: ""
+      }
+    }
+
+    /// A page's answer, not a picture size.
+    fileprivate var isPage: Bool {
+      if case .preview = self { true } else { false }
     }
   }
 #endif
