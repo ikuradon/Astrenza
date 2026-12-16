@@ -177,8 +177,8 @@ Decided by the owner on 2026-12-07 and recorded in plan 4.5:
 | Item | Decision |
 | --- | --- |
 | Repost whose target is not stored yet | Fixed-height placeholder |
-| Media without `dim` | 4:3 image, 16:9 video, aspect-fill |
-| Gallery grid | 2:1 / 3:2 / 1:1 boxes by count (recheck with real content) |
+| Media without `dim` | 4:3 image, 16:9 video, aspect-fill (for an image, replaced by rows sized to content, owner decision 2026-12-14: decision 0002, "Media boxes") |
+| Gallery grid | 2:1 / 3:2 / 1:1 boxes by count (replaced after the recheck with real content by a 16:9 grid by count and orientation: decision 0002, "Layout policy on real events") |
 | New posts while at the top | Keep the anchor, show an "N new" pill |
 | Mute added by the user | Dim at once, collapse on the next refresh |
 | Visible-row growth during a fling | Held until the list stops, then applied with compensation (spike fallback) |

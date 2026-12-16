@@ -12,11 +12,11 @@ final class MediaViewerPresenter {
   var item: MediaViewerItem?
 }
 
-/// The full-screen viewer, an overlay above the account's tabs (decision 0002, "Content-sized rows"). Not a
-/// `fullScreenCover`: a cover takes the screen under it out of the window, so Home would get `onDisappear`, which stops
-/// its timeline's source, saves the reading position and lets a waiting discovery swap rebuild the timeline. Under the
-/// overlay the list stays mounted with its frames and rules running, and opening or closing the viewer sends nothing
-/// to its source, so no batch and no change of anchor. Only this view reads the presenter, so the tabs and the list
+/// The full-screen viewer, an overlay above the account's tabs (decision 0002, "Media viewer"). Not a
+/// `fullScreenCover`: a cover can take the screen under it out of the window, so Home would get `onDisappear`, which
+/// stops its timeline's source, saves the reading position and lets a waiting discovery swap rebuild the timeline.
+/// Under the overlay the list stays mounted with its frames and rules running, and opening or closing the viewer sends
+/// nothing to its source, so no batch and no change of anchor. Only this view reads the presenter, so the tabs and the list
 /// are not drawn again when it opens or closes.
 struct MediaViewerOverlay: View {
   let presenter: MediaViewerPresenter
