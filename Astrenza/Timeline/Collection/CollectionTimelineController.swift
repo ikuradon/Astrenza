@@ -74,6 +74,9 @@ final class CollectionTimelineController: UIViewController {
   private(set) var barInsets = UIEdgeInsets.zero
   /// Content offset at the last `scrollViewDidScroll`, compensations included.
   var lastScrollOffsetY: CGFloat = 0
+  /// The end space the change running in `preservingAnchor` may need (`CollectionTimelineController+EndSpace`): a
+  /// batch's structure update reserves it before UIKit reads the content size.
+  var runningEndReservation: EndReservation?
 
   init(
     source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,

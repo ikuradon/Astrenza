@@ -67,7 +67,9 @@ extension CollectionTimelineController {
   }
 
   /// Performs `change` (heights, rows) and moves the content so `reference` (default:
-  /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed.
+  /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed. Near the end of the
+  /// list the change gets the end space that offset needs before UIKit learns of it (`reserveEndSpace`), and the end
+  /// space shrinks to what the offset still needs after it (`trimEndSpace`).
   /// `mutable`: the probe sensitivity mutants apply to this compensation (store batches and Dynamic
   /// Type changes, not setup work such as restore). `measuresGrowth`: the change measures a row whose height change a
   /// batch declared (only the `growthUncompensated` mutant reads it).
@@ -76,7 +78,11 @@ extension CollectionTimelineController {
     _ change: () -> Void
   ) {
     let reference = explicit ?? compensationReference()
+    let reservation = endReservation(for: reference)
+    runningEndReservation = reservation
     change()
+    runningEndReservation = nil
+    reserveEndSpace(reservation, report: !layout.hasPendingHeightChanges)
     var delta: CGFloat = 0
     if let reference, let index = indexByID[reference.id], let collectionView {
       let target = layout.top(of: index) - reference.offset - barInsets.top
@@ -94,6 +100,7 @@ extension CollectionTimelineController {
       layout.commitHeightChanges(offsetAdjustment: 0)
       compensate(by: delta, mutant: mutant)
     }
+    trimEndSpace()
   }
 
   /// Shifts `contentOffset` by `delta` (the mutants deliberately get this wrong).
@@ -114,7 +121,7 @@ extension CollectionTimelineController {
       }
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld:
+      .partialBandNotHeld, .endShrinkClamped:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -155,6 +162,7 @@ extension CollectionTimelineController {
       }
     }
     applyScrollRequests(batch)
+    trimEndSpace()
     // Rows this batch inserted near the screen are measured now, against the post the batch held: after a gap
     // load (or any insert or removal) a fresh R6 pick can be one of the new, still estimated rows, and
     // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
@@ -218,6 +226,8 @@ extension CollectionTimelineController {
         ids = batch.rowIDs
         rebuildIndex()
         updateLayoutHeights()
+        // UIKit reads the content size when the batch ends, and clamps the offset into it then.
+        reserveEndSpace(runningEndReservation, report: false)
         let inserted = batch.insertedIDs.compactMap { indexByID[$0] }.map { IndexPath(item: $0, section: 0) }
         collectionView.deleteItems(at: deleted)
         collectionView.insertItems(at: inserted)
@@ -375,6 +385,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     guard !isAdjusting else { return }
     log("scroll")
     restoredReferenceEnded("scroll")
+    trimEndSpace()
     ensureMeasured()
     reportReadingAnchor()
     trackScrollDirection(scrollView)

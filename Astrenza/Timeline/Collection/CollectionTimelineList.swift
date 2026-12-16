@@ -152,6 +152,9 @@ enum CollectionTimelineMutant: String, Sendable {
   /// a control that ends with the list scrolled partway into its band arms no hold, and what arrives while UIKit takes
   /// the list over the rest of the band back to the content's top applies meanwhile, undone by the return's next frame.
   case partialBandNotHeld
+  /// A change near the end of the list gets no end space: UIKit clamps the offset into the shorter content, and the
+  /// post being read moves down by what the content lacks.
+  case endShrinkClamped
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -159,7 +162,7 @@ enum CollectionTimelineMutant: String, Sendable {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld:
+      .partialBandNotHeld, .endShrinkClamped:
       nil
     }
   }
