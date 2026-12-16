@@ -12,6 +12,9 @@ SWIFT_FORMAT ?= xcrun swift-format
 SWIFTLINT    ?= swiftlint
 # Optional xcresult path for `make test-app`; must not exist yet (xcodebuild refuses to overwrite it).
 RESULT_BUNDLE ?=
+# The xcodebuild action of `make test-app`: `test`, or `build-for-testing` once and then `test-without-building`
+# (the local gate on two simulators).
+TEST_ACTION ?= test
 # Optional test filter for `make test-app`: one test identifier or a space-separated list, each passed as its own
 # -only-testing, e.g. TEST_ONLY=AstrenzaUITests/TimelineProbeUITests.
 TEST_ONLY ?=
@@ -80,7 +83,7 @@ check-release-symbols:
 # $(call APP_TESTS,<only-testing list>,<skip-testing list>)
 APP_TESTS = env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
   $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(foreach test,$(1),-only-testing:$(test)) \
-  $(foreach test,$(2),-skip-testing:$(test)) test
+  $(foreach test,$(2),-skip-testing:$(test)) $(TEST_ACTION)
 
 test-app:
 	$(call APP_TESTS,$(TEST_ONLY),$(TEST_SKIP))
