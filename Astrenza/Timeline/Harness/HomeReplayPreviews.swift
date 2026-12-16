@@ -86,7 +86,8 @@ import TimelineSources
     private func grows(_ answer: ResolveResult) -> Bool {
       switch answer {
       case .preview(_, let preview): preview != nil
-      case .pictureSize(let url, let size): HomeMediaLayout.aspect(of: size) > HomeMediaLayout.capAspect && growsBox(url)
+      case .pictureSize(let url, let size):
+        HomeMediaLayout.aspect(of: size) > HomeMediaLayout.capAspect && growsBox(url)
       default: false
       }
     }

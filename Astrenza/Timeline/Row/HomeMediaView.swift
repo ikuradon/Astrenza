@@ -200,7 +200,9 @@ enum HomeMediaGeometry {
     case .grid(let count, nil):
       switch count {
       case 2:
-        return [CGRect(x: 0, y: 0, width: half, height: height), CGRect(x: half + gap, y: 0, width: half, height: height)]
+        return [
+          CGRect(x: 0, y: 0, width: half, height: height), CGRect(x: half + gap, y: 0, width: half, height: height),
+        ]
       case 3 where media.prefix(3).allSatisfy(\.isLandscape):
         // One large on top, two side by side below, each as wide for its height as the top one.
         let top = (height - gap) * 2 / 3

@@ -343,7 +343,8 @@ struct ResolversShellTests {
     let cell = "https://media.example.com/b.jpg"
     let emoji = "https://media.example.com/e.png"
     let downloads = FakeDownloads([
-      media: try png(width: 60, height: 30), cell: try png(width: 20, height: 40), Self.avatar: try png(width: 40, height: 40),
+      media: try png(width: 60, height: 30), cell: try png(width: 20, height: 40),
+      Self.avatar: try png(width: 40, height: 40),
       emoji: try png(width: 40, height: 40),
     ])
     let resolvers = Resolvers(environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads))

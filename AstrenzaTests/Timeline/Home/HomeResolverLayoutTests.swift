@@ -108,7 +108,8 @@ struct HomeResolverLayoutTests {
       (
         "landscape pair with dim",
         HomeFixtures.event(
-          author, 112, tags: [["imeta", "url \(media[0])", "dim 1600x900"], ["imeta", "url \(media[1])", "dim 1200x400"]],
+          author, 112,
+          tags: [["imeta", "url \(media[0])", "dim 1600x900"], ["imeta", "url \(media[1])", "dim 1200x400"]],
           content: "pair \(media[0]) \(media[1])")
       ),
       ("a link", HomeFixtures.event(author, 106, content: "read \(page)")),

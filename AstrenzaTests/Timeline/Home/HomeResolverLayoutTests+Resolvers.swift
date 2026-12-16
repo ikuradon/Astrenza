@@ -29,6 +29,13 @@ extension HomeResolverLayoutTests {
     case "emoji": return [.image(blob, .emoji), .image(wave, .emoji)]
     case "media", "media in mobile data after a tap": return media
     case "media size learned": return sizes
+    default: return linkResults(resolver)
+    }
+  }
+
+  /// The link resolvers' results: the page, then its picture's size and the picture.
+  static func linkResults(_ resolver: String) -> [ResolveResult] {
+    switch resolver {
     case "preview":
       return [.preview(page, LinkPreview(title: longTitle, image: pageImage)), .image(pageImage, .preview)]
     case "preview with its picture's size":

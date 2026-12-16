@@ -293,24 +293,9 @@ final class WorkloadResolvers: HomeResolverFeed {
       images.keep(Self.picture(for: url), for: url, use)
       tally.pictures += 1
       return .image(url, use)
-    case .preview(let url) where pagesNameNothing:
-      tally.previews += 1
-      return .preview(url, nil)
     case .preview(let url):
       tally.previews += 1
-      let hash = Self.hash(url)
-      let label = hash % 1000
-      // The description and the stated size follow the URL, not the generator: the run's other draws stay as they were.
-      var preview: LinkPreview?
-      if random.int64(in: 0...4) != 0 {
-        let title = String(repeating: "A long synthetic page title \(label) ", count: Int(random.int64(in: 1...8)))
-        let image = random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png"
-        let description = String(repeating: "A synthetic description \(label) ", count: Int(1 + hash / 1000 % 6))
-        preview = LinkPreview(
-          title: title, description: hash % 3 == 0 ? nil : description, image: image,
-          imageSize: hash % 2 == 0 ? PictureSize(width: 1200, height: Int(400 + hash / 50 % 800)) : nil)
-      }
-      return .preview(url, preview)
+      return .preview(url, page(url))
     }
   }
 
@@ -359,6 +344,20 @@ extension WorkloadResolvers {
 
   /// A tap on a `kind` load button (its jobs reach `send` as taps).
   func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
+
+  /// The page at `url`: nothing when the run's pages name nothing, else four in five a page with a title.
+  fileprivate func page(_ url: String) -> LinkPreview? {
+    guard !pagesNameNothing, random.int64(in: 0...4) != 0 else { return nil }
+    let hash = Self.hash(url)
+    let label = hash % 1000
+    // The description and the stated size follow the URL, not the generator: the run's other draws stay as they were.
+    let title = String(repeating: "A long synthetic page title \(label) ", count: Int(random.int64(in: 1...8)))
+    let image = random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png"
+    let description = String(repeating: "A synthetic description \(label) ", count: Int(1 + hash / 1000 % 6))
+    return LinkPreview(
+      title: title, description: hash % 3 == 0 ? nil : description, image: image,
+      imageSize: hash % 2 == 0 ? PictureSize(width: 1200, height: Int(400 + hash / 50 % 800)) : nil)
+  }
 
   /// A link preview's or a media picture brings its size, as the app's resolvers announce it from the thumbnail.
   fileprivate func pictureSize(of result: ResolveResult) -> [ResolveResult] {

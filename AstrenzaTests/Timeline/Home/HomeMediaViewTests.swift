@@ -26,7 +26,8 @@ struct HomeMediaViewTests {
   /// beside it.
   static func column(width: CGFloat, size: DynamicTypeSize) -> CGFloat {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-    let avatar = UIFontMetrics(forTextStyle: .body).scaledValue(for: TimelineLayoutPolicy.avatarSize, compatibleWith: traits)
+    let avatar = UIFontMetrics(forTextStyle: .body).scaledValue(
+      for: TimelineLayoutPolicy.avatarSize, compatibleWith: traits)
     return width - 32 - avatar - 10
   }
 
@@ -145,7 +146,7 @@ struct HomeMediaViewTests {
         }
         let area = tiles.map { $0.width * $0.height }.reduce(0, +)
         #expect(area < column * height && area > column * height - 3 * 2 * max(column, height), label)
-        Self.checkForm(count: count, landscape: landscape, tiles: tiles, column: column, height: height, label)
+        Self.checkForm(count: count, landscape: landscape, tiles: tiles, frame: frame.size, label)
       }
     }
     #expect(HomeMediaGeometry.hiddenCount(4) == 0)
@@ -153,7 +154,8 @@ struct HomeMediaViewTests {
     #expect(HomeMediaGeometry.hiddenCount(7) == 4)
   }
 
-  static func checkForm(count: Int, landscape: Bool, tiles: [CGRect], column: CGFloat, height: CGFloat, _ label: String) {
+  static func checkForm(count: Int, landscape: Bool, tiles: [CGRect], frame: CGSize, _ label: String) {
+    let (column, height) = (frame.width, frame.height)
     let half = (column - 2) / 2
     switch (count, landscape) {
     case (2, false):
@@ -187,7 +189,8 @@ struct HomeMediaViewTests {
     let base = Self.pixels(plain, column: column, size: size)
     #expect(Self.pixels(alt, column: column, size: size) == base)
     let four = try Self.post(Self.urls.prefix(4).joined(separator: " "))
-    let seven = try Self.post(Self.urls.joined(separator: " "), tags: Self.urls.map { ["imeta", "url \($0)", "alt x"] })
+    let seven = try Self.post(
+      Self.urls.joined(separator: " "), tags: Self.urls.map { ["imeta", "url \($0)", "alt x"] })
     let grid = Self.pixels(four, column: column, size: size)
     #expect(Self.pixels(seven, column: column, size: size) == grid)
     let cache = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
