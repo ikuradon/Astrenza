@@ -217,6 +217,11 @@ Every change that moves rows goes through the container's batches. The rules (de
   momentum (and per closing band): deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top; with none below,
   the nearest one above. Keeping the survivor at its own position can push it off screen.
+- **The end of a list keeps the post too.** When a change leaves less content below the screen's top than the screen
+  shows (a row shrinking or rows removed near the end), the container adds the shortfall as end space below the last
+  row in the same update; without it UIKit clamps the offset and every row on screen moves down. The end space is no
+  row, and it shrinks only to what the offset still needs (a scroll back up, content below growing, an older page), so
+  its going moves nothing.
 - **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
   stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
