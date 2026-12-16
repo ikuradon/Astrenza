@@ -30,6 +30,8 @@ struct AppRootView: View {
 struct AccountTabs: View {
   let useAnotherAccount: () async -> Void
   @State private var tabs: AccountTabsModel
+  /// The full-screen picture viewer, an overlay above the tabs (`MediaViewerOverlay`).
+  @State private var viewer = MediaViewerPresenter()
 
   init(session: AccountSession, useAnotherAccount: @escaping () async -> Void) {
     self.useAnotherAccount = useAnotherAccount
@@ -54,6 +56,8 @@ struct AccountTabs: View {
         NavigationStack { SettingsView(model: tabs.settings, useAnotherAccount: useAnotherAccount) }
       }
     }
+    .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
+    .overlay { MediaViewerOverlay(presenter: viewer) }
     // Each home sync gets its timeline and the profiles: a restart with new settings starts another, and all are
     // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
     .task(id: tabs.homeRunKey) {

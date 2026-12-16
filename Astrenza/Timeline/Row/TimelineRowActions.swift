@@ -1,3 +1,4 @@
+import HomeTimeline
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -8,6 +9,18 @@ import TimelineSources
 struct TimelineRowActions: Sendable {
   let perform: @MainActor @Sendable (TimelineRowAction) -> Void
   let openAuthor: @MainActor @Sendable (PublicKey) -> Void
+  /// A tap on a media box: the full-screen viewer over the app (`MediaViewerOverlay`).
+  let openMedia: @MainActor @Sendable (MediaViewerItem) -> Void
+
+  init(
+    perform: @escaping @MainActor @Sendable (TimelineRowAction) -> Void,
+    openAuthor: @escaping @MainActor @Sendable (PublicKey) -> Void,
+    openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in }
+  ) {
+    self.perform = perform
+    self.openAuthor = openAuthor
+    self.openMedia = openMedia
+  }
 
   static let none = TimelineRowActions(perform: { _ in }, openAuthor: { _ in })
 }
@@ -20,7 +33,35 @@ struct TimelineOpenAuthor: Sendable {
   static let none = TimelineOpenAuthor { _ in }
 }
 
+/// How the app shows a post's pictures full screen (`MediaViewerOverlay`); a list without one opens nothing.
+struct TimelineOpenMedia: Sendable {
+  let handler: @MainActor @Sendable (MediaViewerItem) -> Void
+
+  static let none = TimelineOpenMedia { _ in }
+}
+
+/// The pictures of a post the viewer shows (its videos are not: there is no player), the one tapped first, and their
+/// `imeta alt`.
+struct MediaViewerItem: Hashable, Sendable {
+  let pictures: [String]
+  let alts: [String?]
+  var index: Int
+
+  /// The pictures of `media`, from the one at `tapped`; `nil` when that one is a video.
+  init?(media: [HomeMedia], tapped: Int) {
+    guard media.indices.contains(tapped), !media[tapped].isVideo else { return nil }
+    let pictures = media.enumerated().filter { !$0.element.isVideo }
+    self.pictures = pictures.map(\.element.url)
+    alts = pictures.map(\.element.alt)
+    index = pictures.firstIndex { $0.offset == tapped } ?? 0
+  }
+
+  var url: String { pictures[index] }
+  var alt: String? { alts[index] }
+}
+
 extension EnvironmentValues {
   @Entry var timelineRowActions = TimelineRowActions.none
   @Entry var timelineOpenAuthor = TimelineOpenAuthor.none
+  @Entry var timelineOpenMedia = TimelineOpenMedia.none
 }

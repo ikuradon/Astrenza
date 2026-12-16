@@ -44,8 +44,15 @@
       let repost = event(
         author: 9, at: start + 40 * 600, kind: 6,
         tags: [["e", target.id.hex], ["p", target.pubkey.hex]], content: "")
-      return profiles + notes + [repost] + account(replyingTo: target)
+      return profiles + notes + [repost, picture] + account(replyingTo: target)
     }()
+
+    /// A note with one picture, its size stated, right below the newest note: its box opens the media viewer. The
+    /// fixture has no picture cache, so the box shows its placeholder.
+    static let picture = event(
+      author: 3, at: start + 38 * 600 + 300, kind: 1,
+      tags: [["imeta", "url https://media.example.com/fixture.jpg", "dim 1600x900", "alt A synthetic picture"]],
+      content: "Synthetic picture https://media.example.com/fixture.jpg")
 
     /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more
     /// than a profile page, every tenth one a reply ("With replies" only).

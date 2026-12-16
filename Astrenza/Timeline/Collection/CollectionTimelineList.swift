@@ -21,12 +21,13 @@ struct CollectionTimelineList: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
   @Environment(\.timelineOpenAuthor) private var openAuthor
+  @Environment(\.timelineOpenMedia) private var openMedia
   @State private var scrollDirection = TimelineScrollDirection()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      scrollDirection: scrollDirection
+      openMedia: openMedia, scrollDirection: scrollDirection
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
@@ -54,6 +55,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
   let openAuthor: TimelineOpenAuthor
+  let openMedia: TimelineOpenMedia
   let scrollDirection: TimelineScrollDirection
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
@@ -62,12 +64,14 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
     controller.openAuthor = openAuthor
+    controller.openMedia = openMedia
     return controller
   }
 
   func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {
     controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
     controller.openAuthor = openAuthor
+    controller.openMedia = openMedia
   }
 }
 

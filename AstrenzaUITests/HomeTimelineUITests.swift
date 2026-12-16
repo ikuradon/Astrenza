@@ -8,44 +8,6 @@ final class HomeTimelineUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  @MainActor
-  func launch(_ fixture: String) -> XCUIApplication {
-    let app = XCUIApplication()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
-    app.launch()
-    return app
-  }
-
-  @MainActor
-  func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
-    app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-  }
-
-  @MainActor
-  func attach(_ app: XCUIApplication, _ name: String) {
-    let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = name
-    attachment.lifetime = .keepAlways
-    add(attachment)
-  }
-
-  /// The top of the list's highest row.
-  @MainActor
-  func topRowY(_ list: XCUIElement) -> CGFloat {
-    list.cells.allElementsBoundByIndex.map(\.frame.minY).min() ?? .infinity
-  }
-
-  /// The topmost post wholly in the list: its "Synthetic note N:" and the top of its text.
-  @MainActor
-  func topPost(_ list: XCUIElement) -> (prefix: String, minY: CGFloat)? {
-    let texts = list.descendants(matching: .staticText)
-      .matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic note ")).allElementsBoundByIndex
-    let frame = list.frame
-    let inside = texts.map { ($0.label, $0.frame) }.filter { $0.1.minY >= frame.minY + 1 && $0.1.maxY <= frame.maxY }
-    guard let top = inside.min(by: { $0.1.minY < $1.1.minY }), let colon = top.0.firstIndex(of: ":") else { return nil }
-    return (String(top.0[...colon]), top.1.minY)
-  }
-
   /// UX-2 across a real relaunch (decision 0002): the reader scrolls down; the app goes to the background, which saves
   /// the position in the account store's tables (here the fixture's positions file, `-AstrenzaFixturePositions`), and
   /// is terminated. Launched again, the same post is at the top of the list, at the same place within 1 pt.
@@ -103,6 +65,42 @@ final class HomeTimelineUITests: XCTestCase {
       XCTAssertEqual(badge.exists ? badge.label : nil, unread, "round \(round): the unread count changed")
     }
     attach(app, "tabs-after")
+  }
+
+  /// A picture's box opens the full-screen viewer over the list, and its close button closes it: the viewer is an
+  /// overlay, so the list under it stays mounted, and the box and the post being read are where they were, within
+  /// half a point. A full-screen cover would take Home out of the window, stop its timeline and save its position.
+  @MainActor
+  func testAPictureOpensTheViewerOverTheListAndClosingKeepsTheList() throws {
+    let app = launch("account")
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    let top = app.navigationBars.firstMatch.frame.maxY
+    let bottom = app.tabBars.firstMatch.frame.minY
+    let box = list.buttons.matching(identifier: "row.media").firstMatch
+    for _ in 0..<4 where !(box.exists && box.frame.minY > top + 4 && box.frame.maxY < bottom - 4) {
+      list.swipeUp(velocity: .slow)
+      sleep(2)
+    }
+    XCTAssertTrue(box.exists && box.frame.minY > top + 4 && box.frame.maxY < bottom - 4, "no picture between the bars")
+    let frame = box.frame
+    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
+    attach(app, "viewer-before")
+    box.tap()
+    let viewer = app.descendants(matching: .any)["media.viewer"]
+    XCTAssertTrue(viewer.waitForExistence(timeout: 5), "no viewer")
+    XCTAssertTrue(element(app, containing: "A synthetic picture").exists, "the viewer shows the picture's alt")
+    attach(app, "viewer-open")
+    app.buttons["media.viewer.close"].tap()
+    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5), "the viewer stayed")
+    sleep(1)
+    attach(app, "viewer-closed")
+    XCTAssertEqual(box.frame.minY, frame.minY, accuracy: 0.5, "the box moved")
+    XCTAssertEqual(box.frame.height, frame.height, accuracy: 0.5, "the box changed height")
+    let after = try XCTUnwrap(topPost(list), "no post wholly in the list after the viewer")
+    XCTAssertEqual(after.prefix, read.prefix, "another post is read")
+    XCTAssertEqual(after.minY, read.minY, accuracy: 0.5, "\(read.prefix) moved")
   }
 
   /// UIKit's refresh control's band: what it adds to the content inset while it refreshes. The control is not in the
