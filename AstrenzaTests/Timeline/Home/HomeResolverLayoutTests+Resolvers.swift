@@ -2,6 +2,7 @@ import HTTPFetch
 import HomeTimeline
 import NostrKit
 import ResolverCore
+import Resolvers
 import SwiftUI
 import Testing
 

@@ -91,13 +91,14 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// The run's first picture job failed, and its first NIP-05 check brought a verdict (`finish`).
   private var forcedFailure = false
   private var forcedVerdict = false
-  /// The slow job, the hold's exercise for content growth: while `parksGrowth`, the first job that ends whose result
-  /// changes a row's layout (`growsRow`: a link page, a single picture without `imeta dim`) is parked instead, its
-  /// result not given, until `releaseParked` lets it end in a momentum (jobs start only at rest and end within a third
-  /// of a second, so a growth would otherwise rarely land in a fling).
+  /// The slow jobs, the hold's exercise for content growth: while `parksGrowth`, the first job of each kind that ends
+  /// whose result changes a row's layout (`growsRow`: a link page, a single picture without `imeta dim`) is parked
+  /// instead, its result not given, until `releaseParked` lets it end in a momentum (jobs start only at rest and end
+  /// within a third of a second, so a growth would otherwise rarely land in a fling). One slot per kind: a page parked
+  /// first must not keep every picture loading before a media box's growth can be held.
   var parksGrowth = false
   var growsRow: (ResolveJob) -> Bool = { if case .preview = $0 { true } else { false } }
-  private var parked: Running?
+  private var parked: [Running] = []
   /// Every page read names nothing (no link card grows: the growth left is the media's).
   var pagesNameNothing = false
   /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
@@ -160,8 +161,8 @@ final class WorkloadResolvers: HomeResolverFeed {
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
-      case .start(let job) where parksGrowth && parked == nil && ended.parks && growsRow(job):
-        parked = ended
+      case .start(let job) where parksGrowth && ended.parks && !parks(sameKindAs: job) && growsRow(job):
+        parked.append(ended)
       case .start(let job):
         let tapLoad = ended.mobileData && tappedJobs.contains(job)
         if let result = finish(job, tapLoad: tapLoad) {
@@ -330,13 +331,21 @@ final class WorkloadResolvers: HomeResolverFeed {
 }
 
 extension WorkloadResolvers {
-  /// Lets the parked job end at the next answer: whether its row is then held is the hold's to decide.
+  /// Lets the parked jobs end at the next answer: whether their rows are then held is the hold's to decide.
   func releaseParked() {
-    guard let page = parked else { return }
-    parked = nil
-    running.append(
-      Running(
-        at: now, command: page.command, mayDownload: page.mayDownload, mobileData: page.mobileData, parks: false))
+    for job in parked {
+      running.append(
+        Running(at: now, command: job.command, mayDownload: job.mayDownload, mobileData: job.mobileData, parks: false))
+    }
+    parked = []
+  }
+
+  /// Whether a job of `job`'s kind (a page, or a picture) is parked.
+  fileprivate func parks(sameKindAs job: ResolveJob) -> Bool {
+    parked.contains { running in
+      guard case .start(let other) = running.command else { return false }
+      return other.kind == job.kind
+    }
   }
 
   /// Whether a `kind` load button was tapped in this run.

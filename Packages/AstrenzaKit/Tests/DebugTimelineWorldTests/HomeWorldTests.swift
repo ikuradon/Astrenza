@@ -63,8 +63,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0xD676_7D0E_4306_606A, 0xD1CB_2F19_1265_A3A8, 0xC6D5_5BAA_AB5C_A79F, 0xB222_4AF0_F6EA_2AE1, 0x0E95_9630_7CE4_02A4,
-    0x620B_188A_CDA0_5082,
+    0x9469_C8D5_02AB_64BF, 0xB895_AB42_1F9C_5A8E, 0xF50E_C548_D1BE_DB60, 0x887E_791B_4B4D_3C84, 0x6677_5325_4AC7_D336,
+    0x1E9C_9833_F02F_2F92,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {

@@ -9,9 +9,8 @@ import ResolverCore
 extension HomeWorkloadSimulation {
   /// Whether post `id`'s held growth is its media box's: the media layout its row shows differs from its post's now.
   func changesMedia(_ id: EventID) -> Bool {
-    guard let shown = source.post(HomeTimelineSource.rowID(id)), let post = source.materializer.post(id) else {
-      return false
-    }
+    let row = HomeTimelineSource.rowID(id)
+    guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row) else { return false }
     return HomeTimelineSource.layout(of: shown).media != HomeTimelineSource.layout(of: post).media
   }
 

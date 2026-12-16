@@ -3,8 +3,10 @@ import HTTPFetch
 import HomeTimeline
 import NostrKit
 import ResolverCore
+import Resolvers
 import SwiftUI
 import Testing
+import TimelineRows
 import UIKit
 
 @testable import Astrenza
@@ -43,7 +45,8 @@ struct HomeMediaViewTests {
     return []
   }
 
-  /// The view's height at `column` points wide, in whole pixels at 3x.
+  /// The view's height at `column` points wide, in whole pixels at 3x. SwiftUI rounds the frame to the pixel grid, so it
+  /// can be a pixel over the frame's exact height; the same post always measures the same.
   static func pixels(_ post: HomePost, column: CGFloat, size: DynamicTypeSize) -> Int {
     let host = UIHostingController(
       rootView: HomeMediaView(post: post, media: media(post)).environment(\.dynamicTypeSize, size))
@@ -82,7 +85,8 @@ struct HomeMediaViewTests {
       #expect(abs(box[0].width - expected.width) < 0.001 && box[0].minX == 0, "\(hundredths): \(box)")
       #expect(Self.pixels(box[0].height) == Self.pixels(expected.height))
       let measured = Self.pixels(post, column: column, size: size)
-      #expect(measured == Self.pixels(expected.height), "\(hundredths), width \(width), \(size): \(measured) px")
+      #expect(
+        abs(measured - Self.pixels(expected.height)) <= 1, "\(hundredths), width \(width), \(size): \(measured) px")
       #expect(Self.pixels(post, column: column, size: size) == measured, "measured twice")
       // The tall badge is the post's (from its size), never the key's.
       #expect(HomeMediaLayout.isTall(post.singlePictureSize) == (hundredths < 57))
@@ -127,19 +131,19 @@ struct HomeMediaViewTests {
         let layout = try #require(HomeTimelineSource.layout(of: post).media)
         let media = Self.media(post)
         let height = column / HomeMediaGeometry.frameAspect(layout, media: media)
-        let label = "\(count), landscape \(landscape), width \(width)"
+        let label: Comment = "\(count), landscape \(landscape), width \(width)"
         if count == 2 && landscape {
           #expect(layout == .grid(count: 2, stacked: 67))
           #expect(Self.pixels(height) == Self.pixels(column * 0.67), label)
         } else {
           #expect(Self.pixels(height) == Self.pixels(column * 9 / 16), label)
         }
-        #expect(Self.pixels(post, column: column, size: .large) == Self.pixels(height), label)
+        #expect(abs(Self.pixels(post, column: column, size: .large) - Self.pixels(height)) <= 1, label)
         let tiles = HomeMediaGeometry.tiles(layout, media: media, in: CGSize(width: column, height: height))
         #expect(tiles.count == min(count, 4), label)
         let frame = CGRect(x: 0, y: 0, width: column, height: height)
         for (index, tile) in tiles.enumerated() {
-          #expect(frame.insetBy(dx: -0.001, dy: -0.001).contains(tile), "\(label): tile \(index) \(tile)")
+          #expect(frame.insetBy(dx: -0.001, dy: -0.001).contains(tile), "\(label.rawValue): tile \(index) \(tile)")
           for other in tiles[(index + 1)...] {
             #expect(tile.intersection(other).width * tile.intersection(other).height < 0.001, label)
           }
@@ -154,7 +158,7 @@ struct HomeMediaViewTests {
     #expect(HomeMediaGeometry.hiddenCount(7) == 4)
   }
 
-  static func checkForm(count: Int, landscape: Bool, tiles: [CGRect], frame: CGSize, _ label: String) {
+  static func checkForm(count: Int, landscape: Bool, tiles: [CGRect], frame: CGSize, _ label: Comment) {
     let (column, height) = (frame.width, frame.height)
     let half = (column - 2) / 2
     switch (count, landscape) {

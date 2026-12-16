@@ -126,9 +126,10 @@ extension HomePost {
 
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
   /// repost card's note or its author's), the badge, the avatar, the name's and the text's emoji, the media pictures (a
-  /// single one without `imeta dim` also when ready, while its box knows no size for it), the link's preview and its picture (also when ready, while the card knows no size for it), the quote card's note
-  /// or its author (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for
-  /// at all (HTTPS, a public host as written).
+  /// single one without `imeta dim` also when ready, while its box knows no size for it), the link's preview and its
+  /// picture (also when ready, while the card knows no size for it), the quote card's note or its author (none of the
+  /// body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a
+  /// URL may be asked for at all (HTTPS, a public host as written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
@@ -136,7 +137,7 @@ extension HomePost {
     var jobs = profileJobs(wanted)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
     guard contentWarning == nil else { return jobs }
-    jobs += bodyJobs(wanted)
+    jobs += bodyJobs(wanted, loadable: loadable)
     if let link, !resolved.linkRead {
       if loadable(link) { jobs.append(.preview(link)) }
     } else if let preview = resolved.linkPreview, let image = preview.image, loadable(image),
@@ -169,7 +170,7 @@ extension HomePost {
   }
 
   /// A repost card's note or its author's profile; the text's emoji and the media pictures (no video, four at most).
-  private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
+  private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
     switch body {
     case .repost(_, _, let note):
       if card != nil { return cardJobs }

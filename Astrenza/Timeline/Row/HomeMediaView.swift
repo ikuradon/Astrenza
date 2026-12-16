@@ -245,16 +245,17 @@ final class HomeMediaBlur {
 
   /// The downsample's longer side, in pixels.
   static let side = 12
-  private let cache = NSCache<NSString, CGImage>()
-
-  init() {
-    cache.countLimit = 200
-  }
+  /// The downsamples kept, the oldest made out first past `capacity` (each a few hundred bytes).
+  static let capacity = 200
+  private var made: [String: CGImage] = [:]
+  private var order: [String] = []
 
   func tiny(_ url: String, _ picture: DecodedImage) -> CGImage? {
-    if let known = cache.object(forKey: url as NSString) { return known }
+    if let known = made[url] { return known }
     guard let tiny = Self.downsample(picture.cgImage) else { return nil }
-    cache.setObject(tiny, forKey: url as NSString)
+    made[url] = tiny
+    order.append(url)
+    if order.count > Self.capacity { made[order.removeFirst()] = nil }
     return tiny
   }
 

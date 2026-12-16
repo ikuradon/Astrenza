@@ -63,8 +63,7 @@ struct HomeWorkloadTests {
     // position, and held during a momentum.
     #expect(
       totals.mediaGrowths > 0 && totals.mediaGrowthsAboveAnchor > 0 && totals.mediaGrowthsHeld > 0,
-      "media growths \(totals.mediaGrowths), above the anchor \(totals.mediaGrowthsAboveAnchor), "
-        + "held \(totals.mediaGrowthsHeld)")
+      "media growths \(totals.mediaGrowths), above \(totals.mediaGrowthsAboveAnchor), held \(totals.mediaGrowthsHeld)")
     // Decision 0002, "Resolvers", by-id reads: lookups stored notes that cards on shown rows waited for, and ended
     // others not found and failed, each a content-only resolve.
     #expect(
