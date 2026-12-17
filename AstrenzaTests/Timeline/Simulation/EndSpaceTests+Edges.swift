@@ -8,8 +8,8 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The end space at a momentum's end, and a removal whose survivor above would end above the ruler (decision 0002, "End
-/// of a list", "Removed anchor").
+/// The end space at a momentum's end, a removal whose survivor above would end above the ruler, and a restore into
+/// content shorter than when its position was saved (decision 0002, "End of a list", "Removed anchor").
 extension EndSpaceTests {
   static let tallPicture = "https://media.example.com/tall.jpg"
   /// Twelve lines of text and a picture box: a post several times as tall as a one-line post.
@@ -109,5 +109,53 @@ extension EndSpaceTests {
     #expect(sim.visibleRows().contains { $0.rowID == aboveRow }, "\(sim.state())")
     sim.idle(3)
     Self.expectKept(.init(id: aboveRow, offset: 0), in: sim, mutant: nil)
+  }
+
+  /// A reading position saved while end space kept it (the post being read and the posts below it deleted at the end),
+  /// restored at a relaunch whose list has no rows below it: the restore gets the end space it needs and lands exactly,
+  /// and a later height change (a picture above learning its size) does not let UIKit clamp it.
+  @Test func aPositionSavedOverEndSpaceIsRestoredExactlyAtARelaunch() throws {
+    let top = Fix.event(bob, 3_050, content: Self.picture)
+    let last = (0..<4).map { Fix.event(alice, 500 - 10 * Int64($0)) }
+    let source = start(first: [top], last: last)
+    let saved: HomeSavedPosition
+    let deleted: [EventID]
+    do {
+      let sim = ContainerSimulation(home: source)
+      defer { sim.tearDown() }
+      Self.toEnd(sim)
+      let anchor = try #require(sim.controller.currentReference())
+      let index = try #require(source.index(of: anchor.id))
+      #expect(index > 0 && index < source.rowIDs.count - 1, "\(sim.state())")
+      deleted = source.rowIDs[index...].compactMap { source.post($0)?.id }
+      sim.begin("deleted at the end", moving: false)
+      sim.step { source.receive([Fix.deletion(alice, 3_100, of: deleted)]) }
+      sim.idle(2)
+      sim.step(userAction: true) { source.showWaitingChanges() }
+      sim.idle(3)
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+      #expect(sim.controller.layout.endSpace > 0, "no end space kept the position: \(sim.state())")
+      saved = try #require(source.savedPosition)
+    }
+    let remaining = ([top] + middle + last).filter { event in !deleted.contains(event.id) }
+    let post = try #require(remaining.first { $0.id == saved.post })
+    let relaunched = HomeTimelineSource(authors: [alice, bob])
+    relaunched.start(remaining, cut: false)
+    relaunched.restore(HomeRestore(saved: saved, order: HomeOrder(createdAt: post.createdAt, id: post.id)))
+    let sim = ContainerSimulation(home: relaunched, listFirst: true)
+    defer { sim.tearDown() }
+    let row = HomeTimelineSource.rowID(saved.post)
+    sim.begin("restored", pinning: row)
+    let restored = try #require(sim.offset(of: row))
+    #expect(abs(Double(restored) - saved.offset) <= Double(ContainerSimulation.geometryNoise), "\(sim.state())")
+    #expect(sim.controller.layout.endSpace > 0, "the restore needed no end space: \(sim.state())")
+    sim.idle(3)
+    let topRow = HomeTimelineSource.rowID(top.id)
+    let topBefore = try #require(Self.height(topRow, in: sim))
+    let size = try Self.size(3_000, 1_000)
+    sim.step { relaunched.receive(resolved: [.pictureSize(Self.picture, size), .image(Self.picture, .media)]) }
+    sim.idle(3)
+    #expect(try #require(Self.height(topRow, in: sim)) < topBefore - 100, "the picture above did not shrink")
+    Self.expectKept(.init(id: row, offset: CGFloat(saved.offset)), in: sim, mutant: nil)
   }
 }
