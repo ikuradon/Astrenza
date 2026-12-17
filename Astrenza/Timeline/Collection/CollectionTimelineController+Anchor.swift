@@ -121,7 +121,8 @@ extension CollectionTimelineController {
       }
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen:
+      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
+      .closingRowAboveScreen:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -236,11 +237,14 @@ extension CollectionTimelineController {
   }
 
   /// The compensation reference, or when this batch removes it (owner decision, decision 0002 "Removed anchor") the
-  /// next surviving row below it, anchored at the removed row's top, so the reader keeps reading at the same place;
-  /// with no surviving row below, the nearest surviving row above takes that place, or, when it would end above the
-  /// ruler there, its top goes to the ruler, so a post stays on screen (the end space fills what is below it). A removed
-  /// restored row ends the restored reference. The `survivorStays` mutant keeps the survivor where it was, and the
-  /// `survivorAboveScreen` mutant leaves the survivor above at the removed row's top when it ends above the ruler.
+  /// next surviving row below it, anchored at the removed row's top, so the reader keeps reading at the same place.
+  /// When every row left from it to the end would end at or above the ruler there (the rows that close a list: a closed
+  /// window's gap row, a profile's end row), the nearest surviving post above takes the ruler and those rows follow
+  /// it; with no post above, the first of them takes the ruler. With no surviving row below, the nearest surviving row
+  /// above takes the removed row's place, or, when it would end above the ruler there, its top goes to the ruler. Either
+  /// way a post stays on screen, and the end space fills what is below it. A removed restored row ends the restored
+  /// reference. The `survivorStays` mutant keeps the survivor where it was; the `closingRowAboveScreen` and
+  /// `survivorAboveScreen` mutants leave the survivor at the removed row's top when the rows left end above the ruler.
   private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
     let reference = compensationReference()
     if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
@@ -251,10 +255,7 @@ extension CollectionTimelineController {
     let removedSet = Set(removed)
     var below = index
     while below < ids.count && removedSet.contains(ids[below]) { below += 1 }
-    if below < ids.count {
-      let offset = mutant == .survivorStays ? layout.top(of: below) - rulerY : reference.offset
-      return Reference(id: ids[below], offset: offset)
-    }
+    if below < ids.count { return referenceBelow(below, removedAt: index, offset: reference.offset, removedSet) }
     guard mutant != .survivorStays else { return nil }
     var above = index - 1
     while above >= 0 && removedSet.contains(ids[above]) { above -= 1 }
@@ -262,6 +263,21 @@ extension CollectionTimelineController {
     let endsAboveRuler = above < layout.count && reference.offset + layout.heights[above] <= 0
     let offset = endsAboveRuler && mutant != .survivorAboveScreen ? 0 : reference.offset
     return Reference(id: ids[above], offset: offset)
+  }
+
+  /// `referenceSurviving` with a surviving row `below` the anchored row, removed at `index` and `offset` from the ruler.
+  private func referenceBelow(
+    _ below: Int, removedAt index: Int, offset: CGFloat, _ removedSet: Set<TimelineRowID>
+  ) -> Reference {
+    guard mutant != .survivorStays else { return Reference(id: ids[below], offset: layout.top(of: below) - rulerY) }
+    let left = (below..<min(ids.count, layout.count)).filter { !removedSet.contains(ids[$0]) }
+    let leftHeight = left.reduce(CGFloat(0)) { $0 + layout.heights[$1] }
+    guard offset + leftHeight <= 0, mutant != .closingRowAboveScreen else {
+      return Reference(id: ids[below], offset: offset)
+    }
+    var post = index - 1
+    while post >= 0 && (removedSet.contains(ids[post]) || source.row(ids[post])?.content.isPost != true) { post -= 1 }
+    return Reference(id: ids[post >= 0 ? post : below], offset: 0)
   }
 
   /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the

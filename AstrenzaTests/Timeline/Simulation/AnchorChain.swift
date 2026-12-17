@@ -10,8 +10,8 @@ import UIKit
 /// change meets the way the container picks it: a measurement keeps the reference (the row a structural batch held, the
 /// restored row, else R6's pick); a batch keeps R6's pick, or, when it fills that gap row, the nearest row above it the
 /// batch keeps, or, when it removes that row, the next row below it the batch keeps (else above) at the removed row's
-/// top, a row above that would end above the ruler there at the ruler; a restore puts its row at its saved offset. The user's scroll and a batch's scroll requests move the kept row by
-/// the commanded distance. The restore's hold (`RestoreHold`) is followed from the requests and the user's actions
+/// top, unless the rows left there would all end at or above the ruler (`survivorOfRemoval`); a restore puts its row
+/// at its saved offset. The user's scroll and a batch's scroll requests move the kept row by the commanded distance. The restore's hold (`RestoreHold`) is followed from the requests and the user's actions
 /// across phases, and a landing, by whichever path the container lands it, puts its row at its requested offset. From
 /// change to change the expected offset passes to the next kept row through the distance between the two rows in the
 /// layout that change meets, so whatever moved a row in between stays in the difference.
@@ -143,12 +143,9 @@ final class AnchorChain {
       keep(above, in: layout)
     } else if let base, removed.contains(base) {
       keep(base, in: layout)
-      let below = layout.nearestRow(to: base, below: true, skipping: removed)
-      let survivor = below ?? layout.nearestRow(to: base, below: false, skipping: removed)
-      if let survivor, let offset = kept?.offset, let height = layout.frame(of: survivor)?.height {
+      if let offset = kept?.offset, let survivor = survivorOfRemoval(base, at: offset, removed: removed, in: layout) {
         anchorRemovals += 1
-        let endsAboveRuler = below == nil && offset + Double(height) <= 0
-        kept = Kept(id: survivor, offset: endsAboveRuler ? 0 : offset)
+        kept = survivor
       } else {
         lose("no row survives the removal of \(base.rawValue)")
       }
@@ -162,6 +159,26 @@ final class AnchorChain {
     lastLayout = layout
     let structural = !applied.insertedIDs.isEmpty || !applied.removedIDs.isEmpty
     heldByBatch = structural && applied.scrollRequests.isEmpty ? kept?.id : nil
+  }
+
+  /// Decision 0002, "Removed anchor": the row that takes the place of `base`, removed at `offset` from the ruler, and
+  /// where. The next row left below, at the removed row's top; when every row left below would end at or above the
+  /// ruler there, the nearest post above at the ruler, else the first row below at the ruler. With no row left below, the
+  /// nearest row above at the removed row's top, or at the ruler when it would end at or above the ruler there.
+  private func survivorOfRemoval(
+    _ base: TimelineRowID, at offset: Double, removed: Set<TimelineRowID>, in layout: LayoutSnapshot
+  ) -> Kept? {
+    let height = { (id: TimelineRowID) in Double(layout.frame(of: id)?.height ?? 0) }
+    let below = layout.rows(from: base, below: true, skipping: removed)
+    if let first = below.first {
+      guard offset + below.map(height).reduce(0, +) <= 0 else { return Kept(id: first, offset: offset) }
+      let posts = layout.rows(from: base, below: false, skipping: removed).filter {
+        controller.source.row($0)?.content.isPost == true
+      }
+      return Kept(id: posts.first ?? first, offset: 0)
+    }
+    guard let above = layout.nearestRow(to: base, below: false, skipping: removed) else { return nil }
+    return Kept(id: above, offset: offset + height(above) <= 0 ? 0 : offset)
   }
 
   /// The batch applied.

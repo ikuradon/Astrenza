@@ -57,9 +57,15 @@ struct LayoutSnapshot {
 
   /// The nearest row below `id` (`below`), else above it, that is not in `skipped`.
   func nearestRow(to id: TimelineRowID, below: Bool, skipping skipped: Set<TimelineRowID>) -> TimelineRowID? {
-    guard let index = indexByID[id], index < ids.count else { return nil }
+    rows(from: id, below: below, skipping: skipped).first
+  }
+
+  /// The rows below `id` (`below`, in order down to the last row), else above it (in order up to the first row), that
+  /// are not in `skipped`.
+  func rows(from id: TimelineRowID, below: Bool, skipping skipped: Set<TimelineRowID>) -> [TimelineRowID] {
+    guard let index = indexByID[id], index < ids.count else { return [] }
     let candidates = below ? Array(ids[(index + 1)...]) : ids[..<index].reversed()
-    return candidates.first { !skipped.contains($0) }
+    return candidates.filter { !skipped.contains($0) }
   }
 
   /// The same rows in the same order, heights and bounds: nothing moved or changed size since `other` was taken.

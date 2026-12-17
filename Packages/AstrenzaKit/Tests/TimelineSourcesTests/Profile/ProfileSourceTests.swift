@@ -42,6 +42,19 @@ struct ProfileSourceTests {
     #expect(source.unreadCount == 0 && source.newPostsCount == 0)
   }
 
+  /// The removed-anchor rule picks only a post as the row that takes the ruler: never a profile's header or end row, nor
+  /// the gap row that closes a home window whose first page was cut.
+  @Test func onlyPostsArePostsInTheRowsThatCloseAList() {
+    let page = [Fix.event(alice, 100), Fix.event(alice, 300)]
+    let (profile, _) = makeSource(page)
+    #expect(profile.rowIDs.map { profile.row($0)?.content.isPost } == [false, true, true, false])
+    let home = HomeTimelineSource(authors: [alice])
+    home.start(page, cut: true)
+    home.tick(now: 1)
+    #expect(home.rowIDs.count == 3)
+    #expect(home.rowIDs.map { home.row($0)?.content.isPost } == [true, true, false])
+  }
+
   @Test func anEmptyListShowsTheHeaderAndTheEndRow() {
     let (source, _) = makeSource([])
     #expect(source.rowIDs == [header, end])
