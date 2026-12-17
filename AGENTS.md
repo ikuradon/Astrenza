@@ -215,11 +215,14 @@ Every change that moves rows goes through the container's batches. The rules (de
   Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one place that says when growth waits). Not held: an older page appended below the last row, and a row's first measurement just before it
   scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
   momentum (and per closing band): deciding per frame releases held growth mid-fling, which stutters.
-- **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless every
-  row left below would end above the ruler there (a closed window's gap row, a profile's end row): then the nearest
-  post above takes the ruler and those rows follow it, or with no post above the first of them does. With none below,
-  the nearest row above takes the removed row's top, or the ruler when it would end above the ruler there. A row stays
-  on screen, a post where one is left; keeping the survivor at its own position can push it off screen.
+- **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
+  post is left below and that top is at or above the ruler, or every row left below would end at or above the ruler
+  there (a closed window's gap row, a profile's end row): then the nearest post above takes the ruler and those rows
+  follow it, or with no post above the first of them does. With none below, the nearest row above takes the removed
+  row's top, or the ruler when it would end above the ruler there; when that row is a gap row and the removed top is
+  at or above the ruler, the nearest post above takes the ruler. "At or above" allows the picker's tolerance (float
+  noise). A row stays on screen, a post where one is left; keeping the survivor at its own position can push it off
+  screen.
 - **The end of a list keeps the post too.** When a change leaves less content below the screen's top than the screen
   shows (a row shrinking or rows removed near the end), the container adds the shortfall as end space below the last
   row in the same update; without it UIKit clamps the offset and every row on screen moves down. The end space is no
