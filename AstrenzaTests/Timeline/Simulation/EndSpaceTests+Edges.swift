@@ -8,8 +8,8 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The end space at a momentum's end, a removal whose survivor above would end above the ruler, and a restore into
-/// content shorter than when its position was saved (decision 0002, "End of a list", "Removed anchor").
+/// The end space at a momentum, a pull past the end, a removal whose survivor above would end above the ruler, and a
+/// restore into content shorter than when its position was saved (decision 0002, "End of a list", "Removed anchor").
 extension EndSpaceTests {
   static let tallPicture = "https://media.example.com/tall.jpg"
   /// Twelve lines of text and a picture box: a post several times as tall as a one-line post.
@@ -157,5 +157,59 @@ extension EndSpaceTests {
     sim.idle(3)
     #expect(try #require(Self.height(topRow, in: sim)) < topBefore - 100, "the picture above did not shrink")
     Self.expectKept(.init(id: row, offset: CGFloat(saved.offset)), in: sim, mutant: nil)
+  }
+
+  /// The reader pulls the list 40 pt past its end, and a picture below the post being read learns it is wide: the end
+  /// space keeps the post, but not the pull, so the offset stays 40 pt past the end the content allows and the list
+  /// bounces back to it when the finger lifts.
+  @Test func aPullPastTheEndBeforeAShrinkGetsNoEndSpaceForThePull() throws {
+    let last = Fix.event(bob, 100, content: Self.picture)
+    let source = start(last: [last])
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    Self.toEnd(sim)
+    let controller = sim.controller
+    let row = HomeTimelineSource.rowID(last.id)
+    let before = try #require(Self.height(row, in: sim))
+    let pastEnd = {
+      sim.collectionView.contentOffset.y - controller.maximumOffsetY(contentHeight: controller.layout.contentHeight)
+    }
+    sim.begin("pulled past the end", moving: true)
+    sim.momentum.isTracking = true
+    sim.step(scroll: 40)
+    #expect(abs(pastEnd() - 40) <= ContainerSimulation.geometryNoise, "\(sim.state())")
+    #expect(controller.currentReference()?.id != row, "the picture's post is the one being read: \(sim.state())")
+    let size = try Self.size(3_000, 1_000)
+    sim.step { source.receive(resolved: [.pictureSize(Self.picture, size), .image(Self.picture, .media)]) }
+    #expect(try #require(Self.height(row, in: sim)) < before - 100, "the box did not shrink")
+    #expect(controller.layout.endSpace > 0, "\(sim.state())")
+    #expect(abs(pastEnd() - 40) <= 1.0 / 256 + ContainerSimulation.geometryNoise, "\(pastEnd()) pt past the end")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
+  /// The post being read and the posts below it are deleted at the end, shown by the pill's tap: the batch removing
+  /// them gets its end space inside its update, before UIKit reads the shorter content's size, so UIKit never moves the
+  /// offset itself in that frame.
+  @Test func aRemovalAtTheEndGetsItsEndSpaceBeforeUIKitReadsTheContentSize() throws {
+    let source = start(last: (0..<4).map { Fix.event(alice, 500 - 10 * Int64($0)) })
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    Self.toEnd(sim)
+    let anchor = try #require(sim.controller.currentReference())
+    let index = try #require(source.index(of: anchor.id))
+    let survivor = source.rowIDs[index - 1]
+    let deleted = source.rowIDs[index...].compactMap { source.post($0)?.id }
+    sim.begin("deleted at the end", moving: false)
+    sim.step { source.receive([Fix.deletion(alice, 3_100, of: deleted)]) }
+    sim.idle(2)
+    let scrolls = sim.scrollsNotByTheContainer
+    let offset = sim.collectionView.contentOffset.y
+    sim.step(userAction: true) { source.showWaitingChanges() }
+    #expect(source.rowIDs.last == survivor, "\(sim.state())")
+    #expect(
+      sim.scrollsNotByTheContainer == scrolls,
+      "UIKit moved the offset in the removal's frame: \(offset) -> \(sim.collectionView.contentOffset.y)")
+    sim.idle(3)
+    Self.expectKept(.init(id: survivor, offset: anchor.offset), in: sim, mutant: nil)
   }
 }

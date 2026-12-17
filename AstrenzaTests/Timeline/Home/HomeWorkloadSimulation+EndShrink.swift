@@ -9,8 +9,9 @@ import ResolverCore
 
 /// The end of the list exercise of the real-data workload (decision 0002, "End of a list"): a home author's older post
 /// with a single picture without `imeta dim` reaches the store late, between the two oldest posts, while the reader is
-/// at the top. The reader drags down to the list's end and rests there. The post's picture loads 3:1 or wider, and its
-/// box gets lower: the post being read stays only with the end space the container adds. The picture's URL is picked
+/// at the top. The reader drags down to the list's end and rests there. The post's picture loads wider than the media
+/// box's cap (`HomeMediaLayout.capAspect`), and its box gets lower: the post being read stays only with the end space
+/// the container adds. The picture's URL is picked
 /// for the size the scripted resolvers answer, and the exercise records a missing workload when the shrink did not
 /// leave less content below the screen's top than the screen shows.
 extension HomeWorkloadSimulation {

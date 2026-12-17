@@ -86,6 +86,9 @@ final class ContainerSimulation {
   var allowsAppendsWhileDecelerating = false
   /// Checks `undeclaredHeightChange` in every frame.
   var checksUndeclaredHeightChanges = false
+  /// Scrolls the list's delegate saw that the container did not make: the user's (a step's `scroll`), and any UIKit
+  /// made itself, such as clamping the offset into a shorter content.
+  private(set) var scrollsNotByTheContainer = 0
 
   init(
     timeline: SyntheticTimeline, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
@@ -161,6 +164,7 @@ final class ContainerSimulation {
     delegateRelay.target = controller
     delegateRelay.willScroll = { [weak self] in
       guard let self, !controller.isAdjusting else { return }
+      scrollsNotByTheContainer += 1
       hold.end()
     }
     collectionView.delegate = delegateRelay
