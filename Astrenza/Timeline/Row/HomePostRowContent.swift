@@ -6,18 +6,42 @@ import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
 
-/// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"). What has a fixed size
-/// from the first frame: the avatar and the name line with its NIP-05 badge slot (a stored profile, a verdict or a
-/// loaded picture later changes what they draw, never their size), the repost header and card, the content-warning
-/// cover and the quote card. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a
-/// fixed aspect (`HomeMediaView`; a loaded picture is cropped into its box), and the link card to its page's preview
-/// (`HomeLinkCard`): a change of either is a declared height change of the row. The
-/// text is measured once, at first layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are
-/// glyphs of one fixed size, loaded or not.
+/// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers", "Content-sized rows" and "Reposts"): a note's
+/// block (`HomePostBlock`), or a repost's strip above the block of the note it reposts, or above a placeholder of a fixed
+/// height until that note is stored (`HomeRepostPlaceholder`). The note's arrival, and its deletion after it showed, are
+/// declared height changes of the row (`HomeRowLayout.repost`).
+struct HomePostRowContent: View {
+  let post: HomePost
+
+  var body: some View {
+    if case .repost(_, let targetAuthor, let target) = post.body {
+      VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
+        HomeRepostStrip(post: post)
+        if let target {
+          HomePostBlock(post: target)
+        } else {
+          HomeRepostPlaceholder(
+            content: .repost(post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData))
+        }
+      }
+    } else {
+      HomePostBlock(post: post)
+    }
+  }
+}
+
+/// A note's block (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"), a note's row or the note a
+/// repost draws. What has a fixed size from the first frame: the avatar and the name line with its NIP-05 badge slot (a
+/// stored profile, a verdict or a loaded picture later changes what they draw, never their size), the content-warning
+/// cover and the quote card. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a fixed
+/// aspect (`HomeMediaView`; a loaded picture is cropped into its box), and the link card to its page's preview
+/// (`HomeLinkCard`): a change of either is a declared height change of the row. The text is measured once, at first
+/// layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are glyphs of one fixed size, loaded or
+/// not.
 ///
 /// The avatar and the name line are buttons that open the author's profile; the text has none (decision 0002,
 /// "Profiles").
-struct HomePostRowContent: View {
+struct HomePostBlock: View {
   let post: HomePost
   @Environment(\.timelineRowActions) private var actions
 
@@ -93,6 +117,25 @@ struct HomeAvatar: View {
   }
 }
 
+/// A row's time, relative to now, on one line at the end of a line of a fixed height (the name line, a repost's strip):
+/// a newer text as time passes or a longer one never changes the line's height, and the text before it truncates first.
+struct HomeRowTime: View {
+  let createdAt: Int64
+
+  var body: some View {
+    Self.text(createdAt)
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+      .layoutPriority(1)
+  }
+
+  /// The time as the row shows it, also for an accessibility value.
+  static func text(_ createdAt: Int64) -> Text {
+    Text(Date(timeIntervalSince1970: TimeInterval(createdAt)), format: .relative(presentation: .numeric))
+  }
+}
+
 /// The fixed-height name line: the stored profile's name (its custom emoji as fixed glyphs), else the short key; the
 /// NIP-05 badge in a slot of a fixed width, empty until the address is verified; the time.
 private struct HomeNameLine: View {
@@ -117,10 +160,7 @@ private struct HomeNameLine: View {
       }
       .frame(width: badgeWidth)
       Spacer(minLength: 4)
-      Text(Date(timeIntervalSince1970: TimeInterval(createdAt)), format: .relative(presentation: .numeric))
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+      HomeRowTime(createdAt: createdAt)
     }
     .frame(height: height)
   }
@@ -135,7 +175,6 @@ private struct HomeNameLine: View {
 
 private struct HomePostBody: View {
   let post: HomePost
-  @ScaledMetric(relativeTo: .footnote) private var headerHeight = TimelineLayoutPolicy.repostHeaderHeight
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -143,15 +182,8 @@ private struct HomePostBody: View {
     VStack(alignment: .leading, spacing: 8) {
       switch post.body {
       case .repost:
-        Label("reposted", systemImage: "arrow.2.squarepath")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .frame(height: headerHeight)
-        if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
-          HomeNoteCard(content: card)
-        }
+        // A repost's row draws its strip and the note it reposts (`HomePostRowContent`), never a body of its own.
+        EmptyView()
       case .text, .media:
         if let warning = post.contentWarning {
           RoundedRectangle(cornerRadius: 8)

@@ -8,13 +8,21 @@ enum TimelineLayoutPolicy {
   static let nameLineHeight: CGFloat = 22
   static let nip05SlotWidth: CGFloat = 18
   static let replyContextHeight: CGFloat = 18
+  /// The synthetic rows' repost header.
   static let repostHeaderHeight: CGFloat = 18
+  /// A home repost (decision 0002, "Reposts"): the strip above the note it reposts (the repost icon in the avatar's
+  /// column, the reposter's small avatar and name), the space below it, and the placeholder's status line (one line in
+  /// every state, beside the slot of mobile data mode's load button).
+  static let repostStripHeight: CGFloat = 20
+  static let repostAvatarSize: CGFloat = 16
+  static let repostStripSpacing: CGFloat = 6
+  static let repostStatusLineHeight: CGFloat = 18
   static let showMoreHeight: CGFloat = 22
   static let contentWarningHeight: CGFloat = 64
   static let linkPreviewHeight: CGFloat = 72
   static let quoteCardHeight: CGFloat = 112
-  /// The trailing slot of a quote or repost card, reserved in every state for the load button of mobile data mode
-  /// (decision 0002, "Resolvers"), so the card's text keeps its width and line breaks.
+  /// The trailing slot of a quote card or a repost's placeholder, reserved in every state for the load button of mobile
+  /// data mode (decision 0002, "Resolvers"), so the card's text keeps its width and line breaks.
   static let noteCardButtonSlotWidth: CGFloat = 28
   static let actionBarHeight: CGFloat = 28
   static let gapRowHeight: CGFloat = 48

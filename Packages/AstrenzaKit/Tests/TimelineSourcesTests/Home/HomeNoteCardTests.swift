@@ -58,7 +58,7 @@ struct HomeNoteCardTests {
 
   @Test(arguments: Kind.allCases)
   func everyStateDrawsItsLine(kind: Kind) {
-    let placeholder = kind == .quote ? "Quoted note" : "Reposted note"
+    let placeholder = kind == .quote ? "Quoted note" : "Loading note"
     let loading = Self.content(kind, .loading)
     #expect(loading.title == (kind == .quote ? nil : HomeKeyLabel.short(Self.named)))
     #expect(loading.text == nil && loading.status.text == placeholder && loading.load == nil)
