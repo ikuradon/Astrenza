@@ -14,9 +14,9 @@ import test_spike_report as base  # noqa: E402  (the candidate gate's fixtures: 
 import check_hold as hold_module  # noqa: E402  (on the path: spike-report.py adds its directory)
 
 report_module = base.report_module
-SEEDS = [1, 2, 3]
-# The seed whose fling holds a repost's growth (its media box grows in the drag instead).
-REPOST_HELD = 3
+SEEDS = [1, 2]
+# The seed whose fling holds a repost's growth (its media box grows in the drag instead); the other holds a media box's.
+REPOST_HELD = 2
 FLING = report_module.HOME_PHASES.index("fling")
 DRAG = report_module.HOME_PHASES.index("drag")
 MIDDLE, STALLED, CLOSED = sorted(report_module.HOME_GAP_STEPS)
@@ -482,11 +482,6 @@ class StrictHomeTests(unittest.TestCase):
         drag["mediaGrown"] = ["e00003"]
         seed["home"].update(mediaGrowthsHeld=0)
 
-    def test_a_seed_holding_only_a_link_growth_passes(self):
-        reports = copy.deepcopy(green())
-        self.link_held(reports, 1)
-        self.assertEqual(problems(reports), [])
-
     def test_a_run_without_a_held_media_growth_fails(self):
         def links(reports):
             for index in range(len(SEEDS)):
@@ -495,11 +490,13 @@ class StrictHomeTests(unittest.TestCase):
         self.fails_with(links, "no media box's growth was held during a fling in the run")
 
     def test_a_run_without_a_held_repost_growth_fails(self):
-        def link(reports):
-            index = SEEDS.index(REPOST_HELD)
-            del self.fling_batch(reports, index)["repostGrown"]
-            self.seed(reports, index)["home"].update(repostGrowths=1, repostGrowthsHeld=0)
-        self.fails_with(link, "no repost's growth was held during a fling in the run")
+        # The seed's fling holds a link card's growth instead: the run fails, and only for that (no seed needs a held
+        # media or repost growth of its own, and the green run's repost seed holds no media growth).
+        reports = copy.deepcopy(green())
+        index = SEEDS.index(REPOST_HELD)
+        del self.fling_batch(reports, index)["repostGrown"]
+        self.seed(reports, index)["home"].update(repostGrowths=1, repostGrowthsHeld=0)
+        self.assertEqual(problems(reports), ["no repost's growth was held during a fling in the run"])
 
     def test_held_repost_growths_the_evidence_does_not_show_fail(self):
         for index, held in ((0, 1), (SEEDS.index(REPOST_HELD), 0), (SEEDS.index(REPOST_HELD), 2)):
@@ -774,7 +771,7 @@ class StrictHomeTests(unittest.TestCase):
                 json.dump(reports[0], handle)
             with contextlib.redirect_stdout(io.StringIO()):
                 return report_module.main(
-                    ["--strict-home", "--seeds", "1-3", "--rejudge", base.rejudge_path(), path])
+                    ["--strict-home", "--seeds", "1-2", "--rejudge", base.rejudge_path(), path])
 
     def test_cli_passes_green_and_fails_weaker(self):
         self.assertEqual(self.cli_exit(green()), 0)
