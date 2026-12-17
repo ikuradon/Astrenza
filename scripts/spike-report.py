@@ -77,8 +77,9 @@ every drag and fling, earlier attempts included, by the Swift judge, with the sa
 Earlier attempts of a repeated drag or fling are judged again too: none may fail. The attempts must follow the
 retry rule (`InteractionAttempts` in the Swift package; `check_attempts`): each earlier attempt is inconclusive (a
 failure or a pass is never repeated), at most three attempts count, a touch-gap attempt (`touchGapBeforeLift` among
-the re-judge's reasons) does not, and no drag or fling has more than six attempts; a final attempt with a touch gap
-is never a pass. A late UIKit pan begin
+the re-judge's reasons, or the report's own for an attempt without dumped samples) does not, and no drag or fling has
+more than six attempts; a final attempt with a touch gap is never a pass. The gate allows no hitch-window retries,
+and neither does this check. A late UIKit pan begin
 (decision 0002, gate tooling; `LatePanBegin` in the Swift judge) is the one inconclusive interaction the run
 counts: the content stayed still while the finger travelled 40 pt because the list's pan began late. Each one
 is re-derived here from the attempt's dump (`late_pan`), independently of the judge: it qualifies only when
@@ -699,9 +700,10 @@ def swift_rejudge(executable):
     return rejudge
 
 
-# The retry rule of the harnesses (`InteractionAttempts` in the Swift package).
+# The retry rule of the harnesses (`InteractionAttempts` in the Swift package; a script test reads both there).
 ATTEMPTS_COUNTED = 3  # InteractionAttempts.counted: attempts that count, touch-gap ones not
 ATTEMPTS_MAXIMUM = 6  # InteractionAttempts.maximum: attempts in all
+TOUCH_GAP_REASON = "touchGapBeforeLift"  # ProbeFailureReason.touchGapBeforeLift, as a reason prints it
 
 
 def repeats_after(outcomes, hitch_retries=0):
@@ -717,16 +719,25 @@ def repeats_after(outcomes, hitch_retries=0):
     return made < ATTEMPTS_COUNTED or (hitch_only and made < ATTEMPTS_COUNTED + extra)
 
 
-def touch_gap(verdict):
-    """Whether the re-judge lists a touch gap before the lift among an attempt's inconclusive reasons."""
-    return any("touchGapBeforeLift" in str(reason) for reason in (verdict or {}).get("inconclusive") or [])
+def lists_touch_gap(reasons):
+    """Whether inconclusive reasons (a report's or the re-judge's) list a touch gap before the lift."""
+    return any(TOUCH_GAP_REASON in str(reason) for reason in reasons or [])
+
+
+def touch_gap(attempt, verdict):
+    """Whether an attempt had a touch gap before the lift: by the re-judge's reasons, or by the report's own when the
+    re-judge could not judge it (`unjudgeable`: no dumped samples, as in the negative control), which lists none."""
+    if verdict.get("verdict") == "unjudgeable":
+        return lists_touch_gap(attempt.get("inconclusive"))
+    return lists_touch_gap(verdict.get("inconclusive"))
 
 
 def check_attempts(probe, judged, problems):
-    """Every repeated drag and fling followed the retry rule (`repeats_after`), with each attempt's reported status
-    and the re-judge's reasons (`check_rejudged`) for the touch gap: an attempt follows only an inconclusive one the
-    rule repeats (never a failure or a pass, at most three that count, six in all), and a final attempt with a touch
-    gap is never a pass. A phase with an attempt that was not judged again is left to `check_rejudged`."""
+    """Every repeated drag and fling followed the retry rule (`repeats_after`) with no hitch-window retries (the gate
+    allows none), by each attempt's reported status and its touch gap (`touch_gap`): an attempt follows only an
+    inconclusive one the rule repeats (never a failure or a pass, at most three that count, six in all), and a final
+    attempt with a touch gap is never a pass. A phase with an attempt missing from the re-judge's verdicts is left to
+    `check_rejudged`."""
     if judged is None:
         return
     for seed in probe.get("seeds", []):
@@ -739,11 +750,12 @@ def check_attempts(probe, judged, problems):
             verdicts.append(judged.get((seed.get("seed"), phase.get("stepIndex"), None)))
             if any(verdict is None for verdict in verdicts):
                 continue
-            if touch_gap(verdicts[-1]) and (phase.get("status") == "passed" or verdicts[-1].get("verdict") == "passed"):
+            final = verdicts[-1]
+            if touch_gap(phase, final) and (phase.get("status") == "passed" or final.get("verdict") == "passed"):
                 problems.append(f"{step} passed with a touch gap before the lift (never a pass)")
             outcomes = []
             for index, (attempt, verdict) in enumerate(zip(earlier + [phase], verdicts)):
-                if index > 0 and not repeats_after(outcomes, phase.get("hitchRetries") or 0):
+                if index > 0 and not repeats_after(outcomes):
                     problems.append(f"{step} attempt {index + 1} of {len(verdicts)} breaks the retry rule after "
                                     f"{[outcome[0] + (' (touch gap)' if outcome[1] else '') for outcome in outcomes]} "
                                     f"(a failure or a pass is final; at most {ATTEMPTS_COUNTED} attempts count, a "
@@ -751,7 +763,7 @@ def check_attempts(probe, judged, problems):
                     break
                 # The reported status: the harness also makes an attempt inconclusive for an unmet requirement the
                 # judge does not see; a failure the re-judge finds is reported by `check_rejudged`.
-                outcomes.append((attempt.get("status"), touch_gap(verdict),
+                outcomes.append((attempt.get("status"), touch_gap(attempt, verdict),
                                  bool(attempt.get("hitchWindowInconclusive"))))
 
 

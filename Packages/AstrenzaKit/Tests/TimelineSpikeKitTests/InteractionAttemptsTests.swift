@@ -43,9 +43,9 @@ struct InteractionAttemptsTests {
     #expect(!InteractionAttempts.repeats(after: []))
   }
 
-  /// Hitch retries are as before when no attempt has a touch gap: an attempt inconclusive only for a hitch or stall
-  /// window gets up to N more attempts that count, within six in all.
-  @Test func hitchRetriesAsBefore() {
+  /// With N hitch retries, an attempt inconclusive only for a hitch or stall window gets up to N more attempts that
+  /// count, within six in all.
+  @Test func hitchRetriesAddAttemptsThatCountWithinSixInAll() {
     #expect(run([other, other, hitch, hitch, .passed], hitchRetries: 1) == [other, other, hitch, hitch])
     #expect(run([other, other, hitch, hitch, .passed], hitchRetries: 2) == [other, other, hitch, hitch, .passed])
     #expect(run([other, other, other, hitch, .passed], hitchRetries: 3) == [other, other, other])

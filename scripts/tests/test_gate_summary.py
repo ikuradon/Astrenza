@@ -127,6 +127,39 @@ class GateSummaryTests(unittest.TestCase):
                       "after ['failed']", text)
         self.assertIn("at most 2 attempts at one step.", text)
 
+    def test_probe_tests_without_dumped_samples_follow_the_retry_rule(self):
+        """A probe test that dumps no samples (the negative control): the re-judge cannot judge its attempts, so a
+        touch gap is the one the report lists, and the retry rule holds as with samples."""
+        def control(statuses):
+            report = json.loads(json.dumps(fixtures.green()[0]))
+            for seed in report["seeds"]:
+                for phase in seed["phases"]:
+                    phase.pop("samples", None)
+            fling = report["seeds"][0]["phases"][7]
+            self.assertEqual(fling["kind"], "fling")
+            def attempt(status):
+                reasons = {"gap": [fixtures.GAP_REASON], "other": [fixtures.OTHER_REASON]}.get(status, [])
+                return dict({key: value for key, value in fling.items() if key != "attempts"},
+                            status="inconclusive" if reasons else status, inconclusive=reasons)
+            fling.update(attempt(statuses[-1]), attempts=[attempt(status) for status in statuses[:-1]])
+            return report
+        for statuses in (["gap", "gap", "gap", "failed"], ["other", "gap", "other", "failed"],
+                         ["gap", "other", "gap", "other", "gap", "failed"]):
+            with self.subTest(statuses=statuses):
+                text, failed = render_with_late_pans(fixtures.green(), others=[control(statuses)])
+                self.assertFalse(failed, text)
+                self.assertNotIn("breaks the retry rule", text)
+        text, _ = render_with_late_pans(fixtures.green(), others=[control(["gap", "gap", "gap", "failed"])])
+        self.assertIn("Probe tests' drags and flings: Inconclusive attempts: 3 with a touch gap (not counted), 0 "
+                      "other; at most 4 attempts at one step.", text)
+        for statuses, attempt in ((["gap"] * 6 + ["failed"], 7), (["gap", "gap", "gap", "failed", "failed"], 5),
+                                  (["other", "gap", "other", "other", "failed"], 5)):
+            with self.subTest(statuses=statuses):
+                text, failed = render_with_late_pans(fixtures.green(), others=[control(statuses)])
+                self.assertTrue(failed, text)
+                self.assertIn(f"- **FAIL**: uitest-static-0.json: seed 1 step 7 [fling] attempt {attempt} of "
+                              f"{len(statuses)} breaks the retry rule", text)
+
     def test_main_exits_non_zero_above_the_cap(self):
         with tempfile.TemporaryDirectory() as candidate, tempfile.TemporaryDirectory() as other:
             write_run(candidate, fixtures.with_late_pan(fixtures.green()))

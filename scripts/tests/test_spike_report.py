@@ -1451,26 +1451,35 @@ class GrowthWhileCoastingTests(unittest.TestCase):
 
 GAP_REASON = "seed 1 step 7 [fling] top anchor sample 35 t=0.6: touchGapBeforeLift (inconclusive)"
 OTHER_REASON = "seed 1 step 7 [fling] top anchor sample 40 t=0.7: unresolvedOnset (inconclusive)"
+HITCH_REASON = "seed 1 step 7 [fling] top anchor sample 40 t=0.7: unevaluableHitchWindow (inconclusive)"
+# The re-judge's verdict on an attempt without dumped samples (the negative control's): no reasons.
+UNJUDGEABLE = {"verdict": "unjudgeable", "inconclusive": [], "failures": [], "problem": "no dumped samples"}
 
 
-def attempt_report(statuses, final_reasons=()):
+def attempt_report(statuses, dumped=True, final_verdict=None, hitch_retries=None):
     """A probe report with one fling (seed 1, step 7) whose attempts end with the given statuses, in order: "gap"
-    (inconclusive with a touch gap), "other" (inconclusive without), "passed" or "failed"; and the re-judge's
-    verdicts of each, keyed as `check_rejudged` returns them."""
+    (inconclusive with a touch gap), "other" (inconclusive without), "hitch" (inconclusive only for a hitch window),
+    "passed" or "failed"; and the re-judge's verdicts of each, keyed as `check_rejudged` returns them: the reported
+    ones, `UNJUDGEABLE` for every attempt when not `dumped`, `final_verdict` for the final attempt when given.
+    `hitch_retries`: the phase's reported `hitchRetries`."""
     def entry(status):
-        inconclusive = [GAP_REASON] if status == "gap" else [OTHER_REASON] if status == "other" else []
-        reported = "inconclusive" if status in ("gap", "other") else status
-        return ({"stepIndex": 7, "kind": "fling", "status": reported, "inconclusive": inconclusive},
-                {"verdict": reported, "inconclusive": inconclusive, "failures": []})
+        inconclusive = {"gap": [GAP_REASON], "other": [OTHER_REASON], "hitch": [HITCH_REASON]}.get(status, [])
+        reported = "inconclusive" if inconclusive else status
+        attempt = {"stepIndex": 7, "kind": "fling", "status": reported, "inconclusive": inconclusive,
+                   "hitchWindowInconclusive": status == "hitch"}
+        verdict = {"verdict": reported, "inconclusive": inconclusive, "failures": []} if dumped else UNJUDGEABLE
+        return attempt, verdict
     entries = [entry(status) for status in statuses]
     phase = dict(entries[-1][0], attempts=[attempt for attempt, _ in entries[:-1]])
+    if hitch_retries is not None:
+        phase["hitchRetries"] = hitch_retries
     judged = {(1, 7, index): verdict for index, (_, verdict) in enumerate(entries[:-1])}
-    judged[(1, 7, None)] = dict(entries[-1][1], inconclusive=list(final_reasons) or entries[-1][1]["inconclusive"])
+    judged[(1, 7, None)] = final_verdict or entries[-1][1]
     return {"seeds": [{"seed": 1, "phases": [phase]}]}, judged
 
 
-def attempt_problems(statuses, final_reasons=()):
-    probe, judged = attempt_report(statuses, final_reasons)
+def attempt_problems(statuses, **options):
+    probe, judged = attempt_report(statuses, **options)
     found = []
     report_module.check_attempts(probe, judged, found)
     return found
@@ -1501,8 +1510,43 @@ class RetryRuleTests(unittest.TestCase):
             self.assertTrue(any("attempt 2 of 2 breaks the retry rule" in problem for problem in found), found)
 
     def test_a_pass_with_a_touch_gap_fails(self):
-        found = attempt_problems(["gap", "passed"], final_reasons=[GAP_REASON])
+        """A reported pass the re-judge finds inconclusive with a touch gap."""
+        gapped = {"verdict": "inconclusive", "inconclusive": [GAP_REASON], "failures": []}
+        found = attempt_problems(["gap", "passed"], final_verdict=gapped)
         self.assertTrue(any("passed with a touch gap before the lift" in problem for problem in found), found)
+
+    def test_without_dumped_samples_the_report_names_the_touch_gap(self):
+        """The re-judge lists no reasons for an attempt without dumped samples (the negative control): its touch
+        gap is the one the report lists, so a run that follows the rule passes and one that breaks it fails."""
+        for statuses in (["gap", "gap", "gap", "failed"], ["other", "gap", "other", "failed"],
+                         ["gap", "other", "gap", "other", "gap", "failed"]):
+            with self.subTest(statuses=statuses):
+                self.assertEqual(attempt_problems(statuses, dumped=False), [])
+        for statuses, attempt in ((["gap"] * 6 + ["failed"], 7), (["gap", "gap", "gap", "failed", "failed"], 5),
+                                  (["other", "gap", "other", "other", "failed"], 5)):
+            with self.subTest(statuses=statuses):
+                found = attempt_problems(statuses, dumped=False)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"attempt {attempt} of {len(statuses)} breaks the retry rule", found[0])
+
+    def test_no_hitch_window_retries(self):
+        """The gate allows no hitch-window retries, whatever the report says it allowed."""
+        found = attempt_problems(["other", "other", "hitch", "passed"], hitch_retries=1)
+        self.assertTrue(any("attempt 4 of 4 breaks the retry rule" in problem for problem in found), found)
+
+    def test_the_limits_and_the_reason_are_the_swift_ones(self):
+        """The constants and the reason name the checker copies are those of the Swift sources."""
+        sources = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, "Packages", "AstrenzaKit", "Sources",
+                               "TimelineSpikeKit")
+        with open(os.path.join(sources, "InteractionAttempts.swift")) as handle:
+            attempts = handle.read()
+        self.assertRegex(attempts, rf"public static let counted = {report_module.ATTEMPTS_COUNTED}\n")
+        self.assertRegex(attempts, rf"public static let maximum = {report_module.ATTEMPTS_MAXIMUM}\n")
+        with open(os.path.join(sources, "ProbeResults.swift")) as handle:
+            results = handle.read()
+        reasons = results[results.index("public enum ProbeFailureReason"):]
+        reasons = reasons[:reasons.index("\n  }\n")]
+        self.assertRegex(reasons, rf"\n\s*case {report_module.TOUCH_GAP_REASON}\n")
 
     def test_the_rule_is_the_harness_rule(self):
         repeats = report_module.repeats_after

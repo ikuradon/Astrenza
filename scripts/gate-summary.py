@@ -83,7 +83,7 @@ def attempt_counts(*reports):
             for attempt in attempts:
                 if attempt.get("status") != "inconclusive":
                     continue
-                if any("touchGapBeforeLift" in str(reason) for reason in attempt.get("inconclusive") or []):
+                if spike_report.lists_touch_gap(attempt.get("inconclusive")):
                     gapped += 1
                 else:
                     other += 1
