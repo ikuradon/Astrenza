@@ -56,6 +56,8 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A resolve that changes a quote card's layout applies while the list decelerates instead of waiting for the
   /// momentum's end.
   case quoteGrowthIgnoresHold
+  /// A quote card's reveal of its note's content warning does not declare the height change.
+  case quoteRevealUndeclared
   /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
   case resolvesWhileMoving
   /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).
@@ -146,5 +148,13 @@ extension HomeRowLayout {
   var quotes: [HomeQuoteLayout?] {
     guard case .post(let target) = repost else { return [quote, nil] }
     return [quote, target.quote]
+  }
+
+  /// Whether a quote card goes from its cover to its note between `self` and `after`: a reveal.
+  func reveals(_ after: HomeRowLayout) -> Bool {
+    zip(quotes, after.quotes).contains { before, after in
+      guard before == .covered, case .note = after else { return false }
+      return true
+    }
   }
 }
