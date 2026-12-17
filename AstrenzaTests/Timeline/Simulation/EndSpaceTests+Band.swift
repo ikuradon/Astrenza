@@ -35,12 +35,8 @@ extension EndSpaceTests {
     }
   }
 
-  /// How far below the ruler the rows left would end at the removed post's top: exactly at it, or by less than the
-  /// picker's tolerance.
-  nonisolated static let boundaryEnds: [CGFloat] = [0, CGFloat(ProbeViewport.visibilityTolerance) / 2]
-
   /// Scrolls back from the end until the tall post's top is `offset` from the ruler, read from the live layout, and
-  /// checks that it is still the post being read there.
+  /// checks that it is still the post being read there and that the offset stays inside the content (no pull).
   static func place(_ setUp: ClosingSetUp, at offset: CGFloat, sourceLocation: SourceLocation = #_sourceLocation) {
     let sim = setUp.sim
     sim.beginSetup("back up")
@@ -52,10 +48,27 @@ extension EndSpaceTests {
     }
     sim.idle(2)
     let anchor = sim.controller.currentReference()
+    let controller = sim.controller
     #expect(anchor?.id == setUp.tall, "the tall post is not read: \(sim.state())", sourceLocation: sourceLocation)
     #expect(
       abs((anchor?.offset ?? .nan) - offset) < 1e-9, "the tall post is not at \(offset): \(sim.state())",
       sourceLocation: sourceLocation)
+    #expect(
+      sim.collectionView.contentOffset.y <= controller.maximumOffsetY(contentHeight: controller.layout.contentHeight),
+      "placed past the end: \(sim.state())", sourceLocation: sourceLocation)
+  }
+
+  /// Places the tall post where the rows `left` would end at the ruler at its top, by their heights in the live layout
+  /// (UIKit keeps the offset on the pixel grid), and whether they then end below the ruler by the float noise of content
+  /// coordinates: not visible, and the side a comparison with zero gets wrong.
+  static func placeAtTheBoundary(_ setUp: ClosingSetUp, left: [TimelineRowID]) -> Bool {
+    let heights = left.compactMap { height($0, in: setUp.sim) }
+    guard heights.count == left.count else { return false }
+    let total = heights.reduce(CGFloat(0), +)
+    place(setUp, at: -total)
+    guard let anchor = setUp.sim.controller.currentReference(), anchor.id == setUp.tall else { return false }
+    let end = anchor.offset + total
+    return end > 0 && end <= CGFloat(ProbeViewport.visibilityTolerance)
   }
 
   /// After the removal the post `above` is at the ruler with `below` (if any) under it, both on screen; with the mutant it is
@@ -84,50 +97,52 @@ extension EndSpaceTests {
     expectKept(.init(id: above, offset: 0), in: sim, mutant: nil, sourceLocation: sourceLocation)
   }
 
-  /// The closing row would end at the ruler at the removed post's top, or below it by less than the picker's
-  /// tolerance, where it is not visible: the post above takes the ruler.
-  @Test(arguments: ClosingList.allCases, EndSpaceTests.boundaryEnds)
-  func atTheBoundaryThePostAboveTakesTheRuler(shape: ClosingList, end: CGFloat) throws {
-    let setUp = try closingSetUp(shape, postsAbove: true, mutant: nil) { $0 + $1 < -8 }
+  /// The closing row would end at the ruler at the removed post's top, below it by float noise, where it is not
+  /// visible: the post above takes the ruler.
+  @Test(arguments: ClosingList.allCases)
+  func atTheBoundaryThePostAboveTakesTheRuler(shape: ClosingList) throws {
+    let setUp = try endSetUp(
+      postsAbove: true, mutant: nil, fits: { $0 + $1 < -8 },
+      placed: { Self.placeAtTheBoundary($0, left: Array($0.source.rowIDs.suffix(1))) },
+      make: { closingSource(shape, events: $0) })
     let (source, sim) = (setUp.source, setUp.sim)
     defer { sim.tearDown() }
     let closing = try #require(source.rowIDs.last)
     let above = try #require(source.index(of: setUp.tall).map { source.rowIDs[$0 - 1] })
-    let height = try #require(Self.height(closing, in: sim))
-    Self.place(setUp, at: -height + end)
     Self.deleteAndShow(setUp, alice: alice)
     Self.expectPostAboveAtTheRuler(above, below: closing, in: sim, mutant: nil)
   }
 
   /// The same where a post is left below the removed ones: the last short post and the closing row would end at the
-  /// ruler at the removed post's top.
-  @Test(arguments: ClosingList.allCases, EndSpaceTests.boundaryEnds)
-  func atTheBoundaryWithAPostLeftThePostAboveTakesTheRuler(shape: ClosingList, end: CGFloat) throws {
-    let setUp = try closingSetUp(shape, postsAbove: true, mutant: nil) { $0 + $1 < -8 }
+  /// ruler at the removed post's top, below it by float noise.
+  @Test(arguments: ClosingList.allCases)
+  func atTheBoundaryWithAPostLeftThePostAboveTakesTheRuler(shape: ClosingList) throws {
+    let setUp = try endSetUp(
+      postsAbove: true, mutant: nil, fits: { $0 + 2 * $1 < -16 },
+      placed: { Self.placeAtTheBoundary($0, left: Array($0.source.rowIDs.suffix(2))) },
+      make: { closingSource(shape, events: $0) })
     let (source, sim) = (setUp.source, setUp.sim)
     defer { sim.tearDown() }
     let closing = try #require(source.rowIDs.last)
     let kept = try HomeTimelineSource.rowID(#require(setUp.removed.last).id)
     let above = try #require(source.index(of: setUp.tall).map { source.rowIDs[$0 - 1] })
-    let keptHeight = try #require(Self.height(kept, in: sim))
-    let left = try keptHeight + #require(Self.height(closing, in: sim))
-    Self.place(setUp, at: -left + end)
     Self.deleteAndShow(setUp, alice: alice, events: setUp.removed.dropLast())
     #expect(source.rowIDs.suffix(3) == [above, kept, closing], "\(source.rowIDs.suffix(3).map(\.rawValue))")
     Self.expectPostAboveAtTheRuler(above, below: kept, in: sim, mutant: nil)
   }
 
   /// An open home window ends with its oldest post: with no row left below, the post above, which would end at the
-  /// ruler at the removed post's top, takes the ruler.
-  @Test(arguments: EndSpaceTests.boundaryEnds)
-  func atTheBoundaryWithNoRowLeftThePostAboveTakesTheRuler(end: CGFloat) throws {
+  /// ruler at the removed post's top, below it by float noise, takes the ruler.
+  @Test func atTheBoundaryWithNoRowLeftThePostAboveTakesTheRuler() throws {
     let setUp = try endSetUp(
-      postsAbove: true, mutant: nil, fits: { offset, _ in offset < -8 }, make: { openSource($0) })
+      postsAbove: true, mutant: nil, fits: { offset, _ in offset < -80 },
+      placed: { setUp in
+        let above = setUp.source.index(of: setUp.tall).map { setUp.source.rowIDs[$0 - 1] }
+        return Self.placeAtTheBoundary(setUp, left: above.map { [$0] } ?? [])
+      }, make: { openSource($0) })
     let (source, sim) = (setUp.source, setUp.sim)
     defer { sim.tearDown() }
     let above = try #require(source.index(of: setUp.tall).map { source.rowIDs[$0 - 1] })
-    let height = try #require(Self.height(above, in: sim))
-    Self.place(setUp, at: -height + end)
     Self.deleteAndShow(setUp, alice: alice)
     #expect(source.rowIDs.last == above, "\(source.rowIDs.suffix(2).map(\.rawValue))")
     Self.expectPostAboveAtTheRuler(above, below: nil, in: sim, mutant: nil)

@@ -42,27 +42,36 @@ extension EndSpaceTests {
     try endSetUp(postsAbove: postsAbove, mutant: mutant, fits: fits) { closingSource(shape, events: $0) }
   }
 
-  /// The same over the list `make` builds from the posts; `fits` gets the last row's height.
+  /// The same over the list `make` builds from the posts; `fits` gets the last row's height. `placed`: places the list
+  /// once it fits, and whether the placement is the one the test needs; else the next count is tried, then with posts
+  /// above, up to five newer posts at the top (they move the content coordinates, and so their float noise).
   func endSetUp(
     postsAbove: Bool, mutant: CollectionTimelineMutant?,
     fits: (_ anchorOffset: CGFloat, _ lastHeight: CGFloat) -> Bool,
+    placed: (ClosingSetUp) -> Bool = { _ in true },
     make: ([Event]) -> HomeTimelineSource
   ) throws -> ClosingSetUp {
     let tall = Fix.event(alice, 390, content: Self.tallText)
     let above = postsAbove ? middle + [Fix.event(alice, 400)] : []
     var tried: [String] = []
-    for count in 1...14 {
-      let below = (0..<count).map { Fix.event(alice, 380 - 10 * Int64($0)) }
-      let source = make(above + [tall] + below)
-      let sim = ContainerSimulation(home: source, mutant: mutant)
-      Self.toEnd(sim)
-      let anchor = sim.controller.currentReference()
-      let last = source.rowIDs.last.flatMap { Self.height($0, in: sim) } ?? .nan
-      tried.append("\(count): \(anchor?.id == HomeTimelineSource.rowID(tall.id)) at \(anchor?.offset ?? .nan)")
-      if let anchor, anchor.id == HomeTimelineSource.rowID(tall.id), fits(anchor.offset, last) {
-        return ClosingSetUp(source: source, sim: sim, removed: [tall] + below)
+    for extra in 0..<(postsAbove ? 6 : 1) {
+      let top = (0..<extra).map { Fix.event(alice, 3_200 - 10 * Int64($0)) }
+      for count in 1...14 {
+        let below = (0..<count).map { Fix.event(alice, 380 - 10 * Int64($0)) }
+        let source = make(top + above + [tall] + below)
+        let sim = ContainerSimulation(home: source, mutant: mutant)
+        Self.toEnd(sim)
+        let anchor = sim.controller.currentReference()
+        let last = source.rowIDs.last.flatMap { Self.height($0, in: sim) } ?? .nan
+        tried.append(
+          "\(extra)/\(count): \(anchor?.id == HomeTimelineSource.rowID(tall.id)) at \(anchor?.offset ?? .nan)")
+        if let anchor, anchor.id == HomeTimelineSource.rowID(tall.id), fits(anchor.offset, last) {
+          let setUp = ClosingSetUp(source: source, sim: sim, removed: [tall] + below)
+          if placed(setUp) { return setUp }
+          tried[tried.count - 1] += " not placed"
+        }
+        sim.tearDown()
       }
-      sim.tearDown()
     }
     Issue.record("no list puts the tall post where the test needs it: \(tried)")
     throw NoListFits()
