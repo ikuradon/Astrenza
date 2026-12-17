@@ -122,7 +122,7 @@ extension CollectionTimelineController {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen:
+      .closingRowAboveScreen, .closingRowInBand:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -236,15 +236,22 @@ extension CollectionTimelineController {
     }
   }
 
-  /// The compensation reference, or when this batch removes it (owner decision, decision 0002 "Removed anchor") the
-  /// next surviving row below it, anchored at the removed row's top, so the reader keeps reading at the same place.
-  /// When every row left from it to the end would end at or above the ruler there (the rows that close a list: a closed
-  /// window's gap row, a profile's end row), the nearest surviving post above takes the ruler and those rows follow
-  /// it; with no post above, the first of them takes the ruler. With no surviving row below, the nearest surviving row
-  /// above takes the removed row's place, or, when it would end above the ruler there, its top goes to the ruler. Either
-  /// way a post stays on screen, and the end space fills what is below it. A removed restored row ends the restored
-  /// reference. The `survivorStays` mutant keeps the survivor where it was; the `closingRowAboveScreen` and
-  /// `survivorAboveScreen` mutants leave the survivor at the removed row's top when the rows left end above the ruler.
+  /// The compensation reference, or when this batch removes it (owner decision, decision 0002 "Removed anchor") the row
+  /// that takes its place, so a post stays on screen wherever one is left:
+  /// - When no post is left below the removed row and its top is at or above the ruler, the nearest surviving post
+  ///   above takes the ruler and the rows below follow it; with no post above, the first row left below does. A row
+  ///   that is no post (a closed window's gap row, a profile's end row) at the removed row's top would show a sliver
+  ///   of itself and nothing else. With no row left below, this applies when the row above is no post (a gap row).
+  /// - Else the next surviving row below takes the removed row's top, unless every row left from it to the end would
+  ///   end at or above the ruler there: then the nearest surviving post above takes the ruler, or with none the first
+  ///   of those rows.
+  /// - With no surviving row below, the nearest surviving row above takes the removed row's top, or, when it would end
+  ///   at or above the ruler there, the ruler.
+  /// "At or above" allows the picker's tolerance (`ProbeViewport.visibilityTolerance`): content coordinates carry float
+  /// noise, and a row that ends that close below the ruler is not visible. The end space fills what is below. A removed
+  /// restored row ends the restored reference. The `survivorStays` mutant keeps the survivor where it was; the
+  /// `closingRowInBand`, `closingRowAboveScreen` and `survivorAboveScreen` mutants leave a row that is no post, or one
+  /// ending above the ruler, at the removed row's top.
   private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
     let reference = compensationReference()
     if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
@@ -253,32 +260,34 @@ extension CollectionTimelineController {
       return reference
     }
     let removedSet = Set(removed)
-    var below = index
-    while below < ids.count && removedSet.contains(ids[below]) { below += 1 }
-    if below < ids.count { return referenceBelow(below, removedAt: index, offset: reference.offset, removedSet) }
-    guard mutant != .survivorStays else { return nil }
-    var above = index - 1
-    while above >= 0 && removedSet.contains(ids[above]) { above -= 1 }
-    guard above >= 0 else { return nil }
-    let endsAboveRuler = above < layout.count && reference.offset + layout.heights[above] <= 0
-    let offset = endsAboveRuler && mutant != .survivorAboveScreen ? 0 : reference.offset
-    return Reference(id: ids[above], offset: offset)
+    let rows = 0..<min(ids.count, layout.count)
+    let left = rows.filter { $0 > index && !removedSet.contains(ids[$0]) }
+    if mutant == .survivorStays {
+      return left.first.map { Reference(id: ids[$0], offset: layout.top(of: $0) - rulerY) }
+    }
+    let above = rows.last { $0 < index && !removedSet.contains(ids[$0]) }
+    let post = rows.last { $0 < index && !removedSet.contains(ids[$0]) && isPost($0) }
+    let offset = reference.offset
+    let tolerance = CGFloat(ProbeViewport.visibilityTolerance)
+    if offset <= tolerance, !left.contains(where: isPost), mutant != .closingRowInBand,
+      mutant != .closingRowAboveScreen, let taking = left.first ?? above.flatMap({ isPost($0) ? nil : post })
+    {
+      return Reference(id: ids[post ?? taking], offset: 0)
+    }
+    if let first = left.first {
+      let leftHeight = left.reduce(CGFloat(0)) { $0 + layout.heights[$1] }
+      guard offset + leftHeight <= tolerance, mutant != .closingRowAboveScreen else {
+        return Reference(id: ids[first], offset: offset)
+      }
+      return Reference(id: ids[post ?? first], offset: 0)
+    }
+    guard let above else { return nil }
+    let endsAboveRuler = offset + layout.heights[above] <= tolerance
+    return Reference(id: ids[above], offset: endsAboveRuler && mutant != .survivorAboveScreen ? 0 : offset)
   }
 
-  /// `referenceSurviving` with a surviving row `below` the anchored row, removed at `index` and `offset` from the ruler.
-  private func referenceBelow(
-    _ below: Int, removedAt index: Int, offset: CGFloat, _ removedSet: Set<TimelineRowID>
-  ) -> Reference {
-    guard mutant != .survivorStays else { return Reference(id: ids[below], offset: layout.top(of: below) - rulerY) }
-    let left = (below..<min(ids.count, layout.count)).filter { !removedSet.contains(ids[$0]) }
-    let leftHeight = left.reduce(CGFloat(0)) { $0 + layout.heights[$1] }
-    guard offset + leftHeight <= 0, mutant != .closingRowAboveScreen else {
-      return Reference(id: ids[below], offset: offset)
-    }
-    var post = index - 1
-    while post >= 0 && (removedSet.contains(ids[post]) || source.row(ids[post])?.content.isPost != true) { post -= 1 }
-    return Reference(id: ids[post >= 0 ? post : below], offset: 0)
-  }
+  /// Row `index` is a post someone reads, not a row the list adds around the posts.
+  private func isPost(_ index: Int) -> Bool { source.row(ids[index])?.content.isPost == true }
 
   /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the
   /// gap that stays (not removed in this batch, nor another gap row it fills) keeps its place instead, so the post

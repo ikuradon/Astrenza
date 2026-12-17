@@ -160,9 +160,14 @@ enum CollectionTimelineMutant: String, Sendable {
   /// When a batch removes the anchored row and every row below it, the survivor above takes the removed row's top even
   /// when it then ends above the ruler: no post is left on screen.
   case survivorAboveScreen
-  /// When a batch removes the anchored row and every post below it, and the rows left below (a closing gap row, a
-  /// profile's end row) end above the ruler at the removed row's top, they stay there: no post is left on screen.
+  /// When a batch removes the anchored row and every post below it, the rows left below (a closing gap row, a
+  /// profile's end row) stay at the removed row's top: at or above the ruler no row is left on screen, and a little
+  /// below it only those rows are.
   case closingRowAboveScreen
+  /// When a batch removes the anchored row, whose top is at or above the ruler, and every post below it, the rows left
+  /// below take the removed row's top whenever they reach below the ruler there, and with no row left below a gap row
+  /// above takes it: a sliver of a row that is no post stays on screen, and the post above it is off screen.
+  case closingRowInBand
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -171,7 +176,7 @@ enum CollectionTimelineMutant: String, Sendable {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen:
+      .closingRowAboveScreen, .closingRowInBand:
       nil
     }
   }
