@@ -172,7 +172,6 @@ struct HomeWorkloadTests {
     MutantCase(home: .boundsFollowDeletions, expected: .lateChangeOnScreen),
     MutantCase(container: .uncompensated, expected: .anchorMoved),
     MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
-    MutantCase(home: .quoteCardGrows, expected: .undeclaredHeightChange),
     MutantCase(home: .notFoundCardShrinks, expected: .undeclaredHeightChange),
     MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
     MutantCase(home: .linkGrowthUndeclared, expected: .undeclaredHeightChange),

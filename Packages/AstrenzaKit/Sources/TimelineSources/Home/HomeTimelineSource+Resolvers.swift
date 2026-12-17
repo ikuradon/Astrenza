@@ -127,6 +127,7 @@ extension HomeTimelineSource {
     case .linkGrowthIgnoresHold: return false
     case .mediaGrowthIgnoresHold where layouts(id).map({ $0.shown.media != $0.post.media }) ?? false: return false
     case .repostGrowthIgnoresHold where layouts(id).map({ $0.shown.repost != $0.post.repost }) ?? false: return false
+    case .quoteGrowthIgnoresHold where layouts(id).map({ $0.shown.quotes != $0.post.quotes }) ?? false: return false
     default: return hold.holds(Self.rowID(id))
     }
   }

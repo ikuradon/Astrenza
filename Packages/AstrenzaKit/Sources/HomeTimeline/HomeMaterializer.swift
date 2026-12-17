@@ -24,7 +24,7 @@ public struct HomeUpdate: Hashable, Sendable {
   /// Accepted posts a deletion (kind 5) removed: shown ones, and ones still waiting to be shown.
   public var removed: [EventID] = []
   /// Accepted posts whose content changed (an author's profile, a card's note); a change of a row's layout among them
-  /// (a repost's stored target, `HomeRowLayout`) is a declared height change.
+  /// (a repost's stored target, a quote card's note, `HomeRowLayout`) is a declared height change.
   public var resolved: [EventID] = []
 
   public init() {}
@@ -53,7 +53,8 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   A card's note (a quote's, a repost's target), once stored, resolves the post; until then the card shows the
 ///   lookup's end (`notesEnded(notFound:failed:)`). A card shows a deletion only by the stored note's author.
 /// - A repost draws its stored kind 1 target as a full post (`HomePost.Body.repost`), whose own profile, resolver
-///   results and quote card are kept like a post's; every rule that reaches a post reaches it too.
+///   results and quote card are kept like a post's; every rule that reaches a post reaches it too. So does every rule
+///   reach the note a quote card draws (`HomeCardNote.post`), a row's or a repost's target's.
 public struct HomeMaterializer: Sendable {
   public let authors: Set<PublicKey>
   /// Rows of the window before it closes with a gap row.
@@ -230,22 +231,6 @@ public struct HomeMaterializer: Sendable {
     return post
   }
 
-  /// A note that replies to another note (NIP-10 `e` tags, marked or positional).
-  static func isReply(_ event: Event) -> Bool {
-    event.kind == 1 && ThreadReferences(tags: event.tags).isReply
-  }
-
-  /// Where `key` goes in `order` (binary search).
-  private func insertionIndex(_ key: HomeOrder) -> Int {
-    var low = 0
-    var high = order.count
-    while low < high {
-      let middle = (low + high) / 2
-      if order[middle] < key { low = middle + 1 } else { high = middle }
-    }
-    return low
-  }
-
   // MARK: Deletions
 
   private mutating func applyDeletion(_ event: Event, _ update: inout HomeUpdate, _ resolved: inout Set<EventID>) {
@@ -346,16 +331,30 @@ public struct HomeMaterializer: Sendable {
   }
 
   /// The post with its card showing `note` and its author's known profile. A repost draws the note as a post when it
-  /// is a kind 1 not deleted (`shownTarget`), else its placeholder.
+  /// is a kind 1 not deleted (`shownTarget`), else its placeholder; a quote card draws it as its `post`
+  /// (`quotedPost`), else its small card.
   private mutating func filled(_ post: HomePost, with note: HomeRepostedNote, batch: [EventID: Event]) -> HomePost {
     var post = post
     let shown = withProfile(note)
     post.card?.state = .note(shown)
-    if case .repost(let target, let targetAuthor, _) = post.body, let card = post.card {
-      let drawn = shown.isSupported && !shown.isDeleted ? shownTarget(card.id, of: post.id, batch) : nil
+    guard let card = post.card else { return post }
+    let drawable = shown.isSupported && !shown.isDeleted
+    if case .repost(let target, let targetAuthor, _) = post.body {
+      let drawn = drawable ? shownTarget(card.id, of: post.id, batch) : nil
       post.body = .repost(target: target, targetAuthor: targetAuthor, post: drawn)
+    } else {
+      post.card?.post = drawable ? quotedPost(card.id) : nil
     }
     return post
+  }
+
+  /// The stored note `id` as a quote card draws it: with its author's known profile and the resolver results known for
+  /// it, and no card of its own (its quote is one line, never looked up).
+  private func quotedPost(_ id: EventID) -> HomePost? {
+    guard var post = targetPosts[id] else { return nil }
+    post.profile = profiles[post.author]?.profile
+    post.card = nil
+    return withKnownResults(post)
   }
 
   /// The stored target `id` as repost `repost` draws it: with its author's known profile, the resolver results known
@@ -371,13 +370,14 @@ public struct HomeMaterializer: Sendable {
     note.profile = profiles[note.author]?.profile
     return note
   }
+}
 
-  // MARK: Lookups
-
+// MARK: Lookups
+extension HomeMaterializer {
   /// A by-id lookup ended without these notes (decision 0002, "Resolvers"): the cards that wait for them show "not
-  /// found" (every relay asked answered without it) or "failed" (any other end), at the card's height. A note stored
-  /// later still fills them. The end is kept for posts accepted later, until the note is stored. Returns the posts
-  /// whose card changed, in timeline order.
+  /// found" (every relay asked answered without it) or "failed" (any other end), in the card's placeholder (a quote's
+  /// small card, a repost's placeholder). A note stored later still fills them. The end is kept for posts accepted
+  /// later, until the note is stored. Returns the posts whose card changed, in timeline order.
   public mutating func notesEnded(notFound: Set<EventID>, failed: Set<EventID>) -> [EventID] {
     var changed = Set<EventID>()
     let ends: [(Set<EventID>, HomeCardNote.State)] = [(notFound, .notFound), (failed.subtracting(notFound), .failed)]
