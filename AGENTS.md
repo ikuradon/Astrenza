@@ -216,7 +216,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
   momentum (and per closing band): deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
-  post is left below and that top is at or above the ruler, or every row left below would end at or above the ruler
+  post is left below and the nearest post above would end at or above the ruler where the rows then stand (with no
+  row between them: the removed top is at or above the ruler), or every row left below would end at or above the ruler
   there (a closed window's gap row, a profile's end row): then the nearest post above takes the ruler and those rows
   follow it, or with no post above the first of them does. With none below, the nearest row above takes the removed
   row's top, or the ruler when it would end above the ruler there; when that row is a gap row and the removed top is
