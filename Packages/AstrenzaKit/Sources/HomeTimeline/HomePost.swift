@@ -88,8 +88,8 @@ public struct HomeMedia: Hashable, Sendable {
   }
 }
 
-/// The note a quote or repost card shows in its fixed card: the stored note, never the event embedded in a repost's
-/// content (it carries no checked signature).
+/// The note a quote card shows in its fixed card, or a repost's placeholder its state: the stored note, never the event
+/// embedded in a repost's content (it carries no checked signature).
 public struct HomeRepostedNote: Hashable, Sendable {
   public let author: PublicKey
   /// The note's text; empty once its author deleted it, and for a kind the card does not draw.
@@ -128,8 +128,10 @@ public struct HomeRepostedNote: Hashable, Sendable {
 }
 
 /// The card of a quoted note (a kind 1's quote) or a reposted note (a kind 6's target): the note it shows, or why it
-/// shows none (decision 0002, "Resolvers", by-id reads). Every state draws inside the card's fixed height, so a change
-/// of state is a content-only resolve.
+/// shows none (decision 0002, "Resolvers", by-id reads). Every state of a quote card draws inside the card's fixed
+/// height, so a change of state is a content-only resolve. A repost draws its stored kind 1 as a full post
+/// (`HomePost.Body.repost`), and every other state in one placeholder of a fixed height: the note's arrival, and its
+/// deletion after it showed, change the row's layout (`HomeRowLayout.repost`).
 public struct HomeCardNote: Hashable, Sendable {
   public enum State: Hashable, Sendable {
     /// The note is not stored: a placeholder, asked for or not yet.
@@ -169,8 +171,11 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     case text
     /// A note with media, in content order: one box, or a grid for several (`HomeMediaLayout`).
     case media([HomeMedia])
-    /// A repost (kind 6) of `target`, shown in a fixed card: its stored note, or a placeholder until it is stored.
-    case repost(target: EventID?, targetAuthor: PublicKey?, note: HomeRepostedNote?)
+    /// A repost (kind 6) of `target`, under a strip naming the reposter: `post` is the stored target, a kind 1 its
+    /// author did not delete, drawn as a full post with its own profile, resolver results and quote card (decision
+    /// 0002, "Reposts"); `nil` until it is stored, and for every other state of `card` (the placeholder). Never the
+    /// event embedded in the repost's content. A kind 1 is never a repost, so the nesting is one level.
+    indirect case repost(target: EventID?, targetAuthor: PublicKey?, post: HomePost?)
   }
 
   public let id: EventID
@@ -194,7 +199,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   /// What the resolvers brought for the row (decision 0002, "Resolvers"): content only, never a height.
   public var resolved = HomeResolved()
   /// The card of the quoted note (a note) or the reposted note (a repost), with its hints and state; `nil` when the
-  /// post has none. A repost's `body` carries the same note once it is a stored kind 1.
+  /// post has none. A repost's `body` carries the note as a full post once it is a stored kind 1 not deleted.
   public var card: HomeCardNote?
 
   public var order: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
@@ -239,7 +244,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
       }
       self.init(
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: "",
-        body: .repost(target: repost?.target?.id, targetAuthor: repost?.targetAuthor, note: nil), card: card)
+        body: .repost(target: repost?.target?.id, targetAuthor: repost?.targetAuthor, post: nil), card: card)
     default:
       return nil
     }
@@ -249,6 +254,24 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var repostTarget: EventID? {
     if case .repost(let target, _, _) = body { return target }
     return nil
+  }
+
+  /// The stored target a repost draws as a full post; `nil` for a note, and for a repost showing its placeholder.
+  public var repostedPost: HomePost? {
+    if case .repost(_, _, let post) = body { return post }
+    return nil
+  }
+
+  /// Applies `change` to this post and to the post its repost draws (each rule of a resolve reaches both, keyed by
+  /// what each shows); whether either changed.
+  mutating func updatingShown(_ change: (inout HomePost) -> Void) -> Bool {
+    let before = self
+    change(&self)
+    if case .repost(let target, let targetAuthor, var post?) = body {
+      change(&post)
+      body = .repost(target: target, targetAuthor: targetAuthor, post: post)
+    }
+    return self != before
   }
 }
 

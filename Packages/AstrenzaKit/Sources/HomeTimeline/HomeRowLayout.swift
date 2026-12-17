@@ -4,18 +4,31 @@ import ResolverCore
 /// rows size to their content, so a resolve that changes this value changes the row's height, and the timeline declares
 /// that change in the batch that applies it (measured and compensated there, held during a momentum). A resolve that
 /// leaves it equal draws inside the sizes the row already has. The link card and a single picture without `imeta dim`
-/// size to what resolves; the other media boxes are known from the event, and the quote card and the repost card keep
-/// fixed sizes.
+/// size to what resolves, and a repost to its stored target; the other media boxes are known from the event, and the
+/// quote card keeps a fixed size.
 public struct HomeRowLayout: Hashable, Sendable {
   /// The link card, when the row draws one.
   public var link: HomeLinkCardLayout?
   /// The media boxes, when the row draws them.
   public var media: HomeMediaLayout?
+  /// What a repost draws under its strip, when the row is a repost.
+  public var repost: HomeRepostLayout?
 
-  public init(link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil) {
+  public init(link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil) {
     self.link = link
     self.media = media
+    self.repost = repost
   }
+}
+
+/// What a repost row draws under its strip (decision 0002, "Reposts"). The target's text, content warning and quote card
+/// are fixed for its id, so only its own layout can change once it shows.
+public indirect enum HomeRepostLayout: Hashable, Sendable {
+  /// One placeholder of a fixed height: the target is not stored (loading, not found, failed), was deleted by its
+  /// author, or is a kind the row does not draw.
+  case placeholder
+  /// The stored target as a full post, at its own layout.
+  case post(HomeRowLayout)
 }
 
 /// The form of a link card, and what in it sizes the card.
@@ -47,7 +60,14 @@ extension HomePost {
   /// The row's layout (`HomeRowLayout`). `loadable` says whether a picture URL may be asked for at all: a picture
   /// that may not gives the card no picture.
   public func rowLayout(loadable: (String) -> Bool) -> HomeRowLayout {
-    HomeRowLayout(link: linkCardLayout(loadable: loadable), media: mediaLayout)
+    HomeRowLayout(
+      link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable))
+  }
+
+  /// A repost's: its stored target's layout, else the placeholder; `nil` for a note.
+  func repostLayout(loadable: (String) -> Bool) -> HomeRepostLayout? {
+    guard case .repost(_, _, let post) = body else { return nil }
+    return post.map { .post($0.rowLayout(loadable: loadable)) } ?? .placeholder
   }
 
   /// The link card's form: none under a content warning's cover or in a repost (neither draws the card).

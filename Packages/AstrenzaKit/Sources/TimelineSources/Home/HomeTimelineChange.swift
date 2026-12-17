@@ -11,7 +11,7 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
   /// insert or an append and moves shown rows.
   case boundsFollowDeletions
-  /// A repost's card grows by 40 pt when its note resolves, announced as content-only (the layout policy broken).
+  /// A repost grows by 40 pt when its target resolves, and the change of its layout is left undeclared.
   case repostCardGrows
   /// A quote's card grows by 40 pt when its note resolves (stored by a lookup), announced as content-only.
   case quoteCardGrows

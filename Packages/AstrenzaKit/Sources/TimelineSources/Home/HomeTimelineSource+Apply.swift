@@ -61,11 +61,13 @@ extension HomeTimelineSource {
     builder.updated.insert(rowID)
   }
 
-  /// The growth mutants that leave a change of layout undeclared: one of the link card's, or one of the media box's.
+  /// The growth mutants that leave a change of layout undeclared: one of the link card's, the media box's or a
+  /// repost's.
   private func undeclaredByMutant(_ before: HomeRowLayout, _ after: HomeRowLayout) -> Bool {
     switch mutant {
     case .linkGrowthUndeclared: before.link != after.link
     case .mediaGrowthUndeclared: before.media != after.media
+    case .repostCardGrows: before.repost != after.repost
     default: false
     }
   }

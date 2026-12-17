@@ -276,10 +276,7 @@ struct ProfileTimelineModelTests {
     let model = ProfileTimelineModel(session: session, author: alice.publicKey)
     let task = await running(model)
     defer { task.cancel() }
-    func card() -> HomeRepostedNote? {
-      guard case .repost(_, _, let note) = model.replies?.materializer.post(repost.id)?.body else { return nil }
-      return note
-    }
+    func card() -> HomePost? { model.replies?.materializer.post(repost.id)?.repostedPost }
     await eventually { model.replies?.materializer.post(repost.id) != nil }
     #expect(card() == nil, "the note was shown before it was stored")
     store.add([target])

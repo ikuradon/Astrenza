@@ -24,9 +24,9 @@ struct HomeNoteCardTests {
 
   enum Kind: String, CaseIterable { case quote, repost }
 
-  /// A post of `kind` whose card is in `state`; a repost names `named` as its target's author and carries `body` as
-  /// its body's note.
-  static func post(_ kind: Kind, _ state: HomeCardNote.State, body: HomeRepostedNote? = nil) -> HomePost {
+  /// A post of `kind` whose card is in `state`; a repost names `named` as its target's author and draws `body` as its
+  /// target's post.
+  static func post(_ kind: Kind, _ state: HomeCardNote.State, body: HomePost? = nil) -> HomePost {
     let card = HomeCardNote(id: noteID, state: state)
     switch kind {
     case .quote:
@@ -36,7 +36,7 @@ struct HomeNoteCardTests {
     case .repost:
       return HomePost(
         id: HomeFixtures.event(poster, 100, kind: 6).id, author: poster, createdAt: 100, text: "",
-        body: .repost(target: noteID, targetAuthor: named, note: body), card: card)
+        body: .repost(target: noteID, targetAuthor: named, post: body), card: card)
     }
   }
 
@@ -95,7 +95,7 @@ struct HomeNoteCardTests {
 
   /// A repost's card draws its card's state, never its body's note (which only a kind 1 target carries).
   @Test func aRepostsCardDrawsTheCardNeverTheBody() {
-    let bodyNote = Self.note("the body's copy")
+    let bodyNote = HomePost(id: Self.noteID, author: Self.author, createdAt: 50, text: "the body's copy")
     let notFound = HomeNoteCardContent.repost(
       Self.post(.repost, .notFound, body: bodyNote), targetAuthor: Self.named, mobileData: false)
     #expect(notFound.text == nil && notFound.status.text == "Note not found")

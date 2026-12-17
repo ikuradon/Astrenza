@@ -287,8 +287,7 @@ struct HomeMaterializerTests {
   }
 
   private func card(_ home: HomeMaterializer, _ repost: Event) -> HomeRepostedNote? {
-    guard case .repost(_, _, let note)? = home.post(repost.id)?.body else { return nil }
-    return note
+    home.post(repost.id)?.card?.note
   }
 }
 
@@ -342,8 +341,7 @@ struct HomeMaterializerContextTests {
   }
 
   private func card(_ home: HomeMaterializer, _ repost: Event) -> HomeRepostedNote? {
-    guard case .repost(_, _, let note)? = home.post(repost.id)?.body else { return nil }
-    return note
+    home.post(repost.id)?.card?.note
   }
 }
 

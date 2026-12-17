@@ -88,13 +88,14 @@ extension HomeTimelineSource {
   }
 
   /// Where the notes of the cards without one may be found (decision 0002, "Resolvers", by-id reads): each card's
-  /// hints, merged across the rows that reference the same note, in the rows' order. The lookup jobs are keyed by id
-  /// only, so the hints go beside them.
+  /// hints (a repost's target's quote card too), merged across the rows that reference the same note, in the rows'
+  /// order. The lookup jobs are keyed by id only, so the hints go beside them.
   nonisolated static func noteHints(of posts: [HomePost]) -> [EventID: NoteHints] {
     var hints: [EventID: NoteHints] = [:]
     for post in posts {
-      guard let card = post.card, card.note == nil else { continue }
-      hints[card.id] = hints[card.id].map { $0.merged(with: card.hints) } ?? card.hints
+      for card in [post.card, post.repostedPost?.card].compactMap(\.self) where card.note == nil {
+        hints[card.id] = hints[card.id].map { $0.merged(with: card.hints) } ?? card.hints
+      }
     }
     return hints
   }

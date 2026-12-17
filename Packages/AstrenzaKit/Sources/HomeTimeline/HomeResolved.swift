@@ -111,8 +111,9 @@ extension HomeMedia {
 
 extension HomePost {
   /// The pictures a tap on the avatar's load button asks for in mobile data mode (R7): the avatar and the name's emoji,
-  /// and the emoji of the text the row draws (none under a content warning's cover or in a repost card), each once.
-  /// The text has no button of its own, so the avatar's loads it too. None: the avatar offers no button.
+  /// and the emoji of the text the row draws (none under a content warning's cover), each once. The text has no button
+  /// of its own, so the avatar's loads it too. None: the avatar offers no button. A repost's are the reposter's (its
+  /// strip's button); the post it draws has its own.
   public func waitingForAvatarTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     var jobs = profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
     if case .repost = body { return jobs }
@@ -124,17 +125,23 @@ extension HomePost {
     return jobs
   }
 
-  /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
-  /// repost card's note or its author's), the badge, the avatar, the name's and the text's emoji, the media pictures (a
-  /// single one without `imeta dim` also when ready, while its box knows no size for it), the link's preview and its
-  /// picture (also when ready, while the card knows no size for it), the quote card's note or its author (none of the
-  /// body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a
-  /// URL may be asked for at all (HTTPS, a public host as written).
+  /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile, the badge,
+  /// the avatar, the name's and the text's emoji, the media pictures (a single one without `imeta dim` also when ready,
+  /// while its box knows no size for it), the link's preview and its picture (also when ready, while the card knows no
+  /// size for it), the quote card's note or its author (none of the body's under a content warning). A repost's: its
+  /// strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of the post it draws,
+  /// or while it draws none its target's lookup or the stored note's author. `ready` says whether a picture is in the
+  /// image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
     }
-    var jobs = profileJobs(wanted)
+    if case .repost(_, _, let shown) = body {
+      let jobs = profileJobs(wanted, badge: false)
+      guard let shown else { return jobs + cardJobs }
+      return jobs + shown.resolveJobs(ready: ready, loadable: loadable).filter { !jobs.contains($0) }
+    }
+    var jobs = profileJobs(wanted, badge: true)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
     guard contentWarning == nil else { return jobs }
     jobs += bodyJobs(wanted, loadable: loadable)
@@ -147,36 +154,33 @@ extension HomePost {
       // list that started after another loaded the picture would otherwise keep the default aspect).
       jobs.append(.image(image, .preview))
     }
-    if case .repost = body { return jobs }
     return jobs + cardJobs
   }
 
   /// The card's: its note's lookup by id while the card shows none (loading, not found, failed: the scheduler holds a
   /// lookup that ended without it for its wait), else the profile of the note's author (the card's title). A card
-  /// without its note shows no author: a profile that arrived would have no note to reach.
+  /// without its note shows no author's name: a profile that arrived would have no note to reach, and the author a
+  /// repost's tag names is untrusted.
   private var cardJobs: [ResolveJob] {
     guard let card else { return [] }
     guard let note = card.note else { return [.note(card.id)] }
     return note.profile == nil ? [.profile(note.author)] : []
   }
 
-  /// The author's profile, else its badge, avatar and name emoji.
-  private func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
+  /// The author's profile, else its badge (when the row draws one), avatar and name emoji.
+  private func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?, badge: Bool) -> [ResolveJob] {
     guard let profile else { return [.profile(author)] }
     var jobs: [ResolveJob] = []
-    if let address = profile.nip05, resolved.nip05 == nil { jobs.append(.nip05(author, address: address)) }
+    if badge, let address = profile.nip05, resolved.nip05 == nil { jobs.append(.nip05(author, address: address)) }
     if let url = profile.picture, let job = wanted(url, .avatar) { jobs.append(job) }
     return jobs + Self.emojiURLs(in: profile.name ?? "", profile.emoji).compactMap { wanted($0, .emoji) }
   }
 
-  /// A repost card's note or its author's profile; the text's emoji and the media pictures (no video, four at most).
+  /// The text's emoji and the media pictures (no video, four at most).
   private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
     switch body {
-    case .repost(_, _, let note):
-      if card != nil { return cardJobs }
-      // A card without its note shows no author: a profile that arrived would have no note to reach.
-      guard let note, note.profile == nil else { return [] }
-      return [.profile(note.author)]
+    case .repost:
+      return []
     case .media(let media):
       let use = HomeMedia.use(count: media.count)
       let learning = learningMediaURL
@@ -196,8 +200,9 @@ extension HomePost {
     HomeEmojiText.used(in: text, emoji: emoji).map(\.url)
   }
 
-  /// Every picture URL the row may draw, for matching a picture that became ready: a few dozen at most, since the
-  /// emoji are only those the name and the text draw.
+  /// Every picture URL the post may draw, for matching a picture that became ready: a few dozen at most, since the
+  /// emoji are only those the name and the text draw. A repost's strip draws the reposter's; the post it draws is
+  /// matched on its own (`updatingShown`).
   func pictureURLs() -> Set<String> {
     var urls = Set<String>()
     if let profile {
@@ -218,6 +223,7 @@ extension HomeMaterializer {
   /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it,
   /// a picture's size to the posts whose link page or event did not state it (`pictureSized`), a lookup's end to the
   /// cards that wait for its notes (`notesEnded`).
+  /// Each rule reaches a post and the post its repost draws, keyed by what each shows (a repost reports the change).
   /// Returns the posts whose content changed, in timeline order; a read page and a picture's size may change a row's
   /// layout (`HomeRowLayout`), which the timeline declares. Verdicts, pages and picture sizes are kept for posts
   /// accepted later.
@@ -227,20 +233,20 @@ extension HomeMaterializer {
       switch result {
       case .nip05(let author, let address, let verdict):
         nip05Verdicts[author] = (address, verdict)
-        for (id, post) in posts where post.author == author && post.profile?.nip05 == address {
-          guard post.resolved.nip05 != verdict else { continue }
-          posts[id]?.resolved.nip05 = verdict
-          changed.insert(id)
-        }
+        changed.formUnion(
+          updateShown { post in
+            guard post.author == author, post.profile?.nip05 == address else { return }
+            post.resolved.nip05 = verdict
+          })
       case .preview(let url, let preview):
         changed.formUnion(pageRead(url, preview))
       case .pictureSize(let url, let size):
         changed.formUnion(pictureSized(url, size))
       case .image(let url, _):
-        for (id, post) in posts where post.pictureURLs().contains(url) {
-          posts[id]?.resolved.picturesReady += 1
-          changed.insert(id)
-        }
+        changed.formUnion(
+          updateShown { post in
+            if post.pictureURLs().contains(url) { post.resolved.picturesReady += 1 }
+          })
       case .notes(let notFound, let failed):
         changed.formUnion(notesEnded(notFound: notFound, failed: failed))
       }
@@ -251,17 +257,27 @@ extension HomeMaterializer {
     }
   }
 
-  /// A link's page was read: the posts linking it that had not read it.
-  private mutating func pageRead(_ url: String, _ preview: LinkPreview?) -> [EventID] {
-    previews[url] = .some(preview)
+  /// Applies `change` to every accepted post and to the post each repost draws; the posts that changed.
+  mutating func updateShown(_ change: (inout HomePost) -> Void) -> [EventID] {
     var changed: [EventID] = []
-    for (id, post) in posts where post.link == url && !post.resolved.linkRead {
-      posts[id]?.resolved.linkRead = true
-      posts[id]?.resolved.linkPreview = preview
-      posts[id]?.resolved.linkPictureSize = preview?.image.flatMap { pictureSizes[$0] }
+    for id in posts.keys where !isRemoved(id) {
+      guard var post = posts[id], post.updatingShown(change) else { continue }
+      posts[id] = post
       changed.append(id)
     }
     return changed
+  }
+
+  /// A link's page was read: the posts linking it that had not read it.
+  private mutating func pageRead(_ url: String, _ preview: LinkPreview?) -> [EventID] {
+    previews[url] = .some(preview)
+    let pictureSize = preview?.image.flatMap { pictureSizes[$0] }
+    return updateShown { post in
+      guard post.link == url, !post.resolved.linkRead else { return }
+      post.resolved.linkRead = true
+      post.resolved.linkPreview = preview
+      post.resolved.linkPictureSize = pictureSize
+    }
   }
 
   /// A picture loaded at `size`: the posts showing it as a link preview's picture whose page did not state its size,
@@ -269,21 +285,16 @@ extension HomeMaterializer {
   /// its box: the card or the box is already at that aspect.
   private mutating func pictureSized(_ url: String, _ size: PictureSize) -> [EventID] {
     pictureSizes[url] = size
-    var changed: [EventID] = []
-    for (id, post) in posts {
-      var resolved = post.resolved
+    return updateShown { post in
       if post.resolved.linkPreview?.image == url && post.resolved.linkPreview?.imageSize == nil {
-        resolved.linkPictureSize = size
+        post.resolved.linkPictureSize = size
       }
-      if post.learningMediaURL == url { resolved.mediaSize = size }
-      guard resolved != post.resolved else { continue }
-      posts[id]?.resolved = resolved
-      changed.append(id)
+      if post.learningMediaURL == url { post.resolved.mediaSize = size }
     }
-    return changed
   }
 
-  /// What resolvers brought before the post was accepted, or before its author's profile changed.
+  /// What resolvers brought before the post was accepted, or before its author's profile changed. A repost's target
+  /// gets them when it is filled (`HomeMaterializer.shownTarget`).
   func withKnownResults(_ post: HomePost) -> HomePost {
     var post = post
     if let address = post.profile?.nip05, let known = nip05Verdicts[post.author], known.address == address {

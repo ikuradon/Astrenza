@@ -20,9 +20,9 @@ struct HomeNoteCardTests {
 
   enum Kind: String, CaseIterable { case quote, repost }
 
-  /// A post of `kind` whose card is in `state`; a repost names `named` as its target's author and carries `body` as
-  /// its body's note.
-  static func post(_ kind: Kind, _ state: HomeCardNote.State, body: HomeRepostedNote? = nil) -> HomePost {
+  /// A post of `kind` whose card is in `state`; a repost names `named` as its target's author and draws `body` as its
+  /// target's post.
+  static func post(_ kind: Kind, _ state: HomeCardNote.State, body: HomePost? = nil) -> HomePost {
     let card = HomeCardNote(id: noteID, state: state)
     switch kind {
     case .quote:
@@ -32,7 +32,7 @@ struct HomeNoteCardTests {
     case .repost:
       return HomePost(
         id: HomeFixtures.event(poster, 100, kind: 6).id, author: poster, createdAt: 100, text: "",
-        body: .repost(target: noteID, targetAuthor: named, note: body), card: card)
+        body: .repost(target: noteID, targetAuthor: named, post: body), card: card)
     }
   }
 
@@ -67,7 +67,7 @@ struct HomeNoteCardTests {
   @Test func theRowsRepostCardComesFromTheCardState() throws {
     let display = ResolverDisplay()
     let repost = try #require(
-      HomeNoteCardContent.card(of: Self.post(.repost, .notFound, body: Self.note("the body's copy")), display: display))
+      HomeNoteCardContent.card(of: Self.post(.repost, .notFound), display: display))
     #expect(repost.text == nil && repost.status.text == "Note not found")
     #expect(repost.title == HomeKeyLabel.short(Self.named))
     let plain = HomePost(id: HomeFixtures.event(Self.poster, 300).id, author: Self.poster, createdAt: 300, text: "hi")
