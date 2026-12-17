@@ -339,7 +339,8 @@ import TimelineSources
       phase.hold = recorder.evidence
       workload.growthsHeld +=
         recorder.evidence?.items.filter { $0.kind == GrowthHoldItemKind.layout.rawValue }.count ?? 0
-      workload.mediaGrowthsHeld += heldMediaGrowths(recorder.evidence)
+      workload.mediaGrowthsHeld += heldGrowths(recorder.evidence, grown: mediaGrownBySequence)
+      workload.repostGrowthsHeld += heldGrowths(recorder.evidence, grown: repostGrownBySequence)
       return phase
     }
 

@@ -4,10 +4,11 @@ import TimelineSources
 #if DEBUG
   import CoreGraphics
   import HomeTimeline
+  import NostrKit
   import TimelineSpikeKit
 
   /// The home replay's applied batches: what the probe and the workload log hear of each, and which growths were a
-  /// media box's.
+  /// media box's or a repost's.
   extension HomeReplayHarness {
     /// Every applied batch: tells the probe what changed in this frame, logs the workload (like the synthetic gate) and
     /// counts what the trace brought.
@@ -16,8 +17,12 @@ import TimelineSources
       probe.noteBatchApplied(requests: batch.requestIDs)
       if probe.isPhaseActive { phaseBatches += 1 }
       let (media, frames) = mediaGrown(in: batch)
+      let reposts = repostGrown(in: batch)
       count(batch)
-      if !showingFirstPage { workload.mediaGrowths += media.count }
+      if !showingFirstPage {
+        workload.mediaGrowths += media.count
+        workload.repostGrowths += reposts.count
+      }
       guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
       batchSequence += 1
       let decelerating = source?.growthHold?.isDecelerating == true
@@ -32,6 +37,10 @@ import TimelineSources
       if !media.isEmpty {
         entry.mediaGrown = media
         mediaGrownBySequence[batchSequence] = Set(media)
+      }
+      if !reposts.isEmpty {
+        entry.repostGrown = reposts
+        repostGrownBySequence[batchSequence] = Set(reposts)
       }
       currentWorkload?.applied.append(entry)
       updateSeed { $0.appliedMutations.append(entry) }
@@ -62,6 +71,35 @@ import TimelineSources
       return (frames.filter { $0.value[0] != $0.value[1] }.keys.sorted(), frames)
     }
 
+    /// The rows whose height change `batch` declared and whose repost layout it changed (a target that arrived in place
+    /// of the placeholder, went back to it, or changed its own layout), by id. Then keeps the repost layouts of the
+    /// rows it inserted or updated.
+    private func repostGrown(in batch: TimelineApplyBatch) -> [String] {
+      guard let source else { return [] }
+      func shown(_ id: TimelineRowID) -> HomeRepostLayout? {
+        source.post(id).flatMap { HomeTimelineSource.layout(of: $0).repost }
+      }
+      let grown = batch.heightChanges.keys.filter { id in
+        guard let old = repostLayouts[id], let new = shown(id) else { return false }
+        return new != old
+      }
+      for id in batch.insertedIDs + Array(batch.updatedIDs) { repostLayouts[id] = shown(id) }
+      for id in batch.removedIDs { repostLayouts[id] = nil }
+      return grown.map(\.rawValue).sorted()
+    }
+
+    /// Whether storing note `id` changes the height of a row `source` shows: a repost that waits for it with its
+    /// placeholder.
+    static func growsRepost(in source: HomeTimelineSource) -> @MainActor (EventID) -> Bool {
+      { [weak source] id in
+        guard let source else { return false }
+        return source.rowIDs.contains { row in
+          guard case .repost(let target?, _, nil)? = source.post(row)?.body else { return false }
+          return target == id
+        }
+      }
+    }
+
     /// Whether a picture size for `url` changes the height of a box `source` shows: a single picture without `dim`
     /// (`HomePost.learningMediaURL`) not under a content warning.
     static func growsBox(in source: HomeTimelineSource) -> @MainActor (String) -> Bool {
@@ -73,14 +111,15 @@ import TimelineSources
       }
     }
 
-    /// The layout items of a fling's hold evidence whose release batch grew their row's media box.
-    func heldMediaGrowths(_ evidence: SpikeHoldEvidence?) -> Int {
+    /// The layout items of a fling's hold evidence whose release batch names their row in `grown` (by the logged
+    /// batch's sequence: `mediaGrownBySequence` or `repostGrownBySequence`).
+    func heldGrowths(_ evidence: SpikeHoldEvidence?, grown: [Int: Set<String>]) -> Int {
       guard let evidence else { return 0 }
       return evidence.items.filter { item in
         item.kind == GrowthHoldItemKind.layout.rawValue
           && evidence.releases.contains { release in
             guard release.items.contains(item.item), let batch = release.batch else { return false }
-            return mediaGrownBySequence[batch.sequence]?.contains(item.row) == true
+            return grown[batch.sequence]?.contains(item.row) == true
           }
       }.count
     }

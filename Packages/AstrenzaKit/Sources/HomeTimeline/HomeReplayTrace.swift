@@ -6,8 +6,9 @@ import NostrKit
   /// the app's debug replay mode reads it, so the app shows real-data batches without linking the world loop, the fake
   /// relays or the test signer. It is plain data: what the store held before the sync started, then every batch the
   /// store inserted, with its virtual time, the sync's gaps whenever they changed, and the gap loads run after the
-  /// plan (UX-3), each with the batches it stored, delivered only when the replay taps that gap row. Events are kept
-  /// as their JSON, exactly as signed.
+  /// plan (UX-3), each with the batches it stored, delivered only when the replay taps that gap row, and the notes only
+  /// a note lookup stores, stored when the replay's source asks for one. Events are kept as their JSON, exactly as
+  /// signed.
   public struct HomeReplayTrace: Codable, Sendable, Equatable {
     public struct Frame: Codable, Sendable, Equatable {
       /// Virtual milliseconds from the start.
@@ -40,10 +41,13 @@ import NostrKit
     public let gapFrames: [GapFrame]
     /// The gap loads run after the plan, in order.
     public let fills: [GapFill]
+    /// The notes no relay holds and a lookup by id stores (`HomeWorldPlan.lookedUp`: a stranger's notes the history
+    /// quotes or reposts): the replay stores one when the source's lookup asks for it.
+    public let lookedUp: [String]
 
     public init(
       seed: UInt64, authors: [PublicKey], initial: [Event], frames: [(at: Int64, events: [Event])], duration: Int64,
-      gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])] = [], fills: [Fill] = []
+      gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])] = [], fills: [Fill] = [], lookedUp: [Event] = []
     ) {
       self.seed = seed
       self.authors = authors.map(\.hex)
@@ -52,6 +56,7 @@ import NostrKit
       self.duration = duration
       self.gapFrames = gapFrames.map { GapFrame(at: $0.at, gaps: Self.pairs($0.gaps)) }
       self.fills = fills.map(GapFill.init)
+      self.lookedUp = lookedUp.map(Self.json)
     }
 
     /// The event's JSON as received or signed (a parsed event's bytes are UTF-8; anything else is written empty, which
@@ -67,6 +72,7 @@ import NostrKit
       public let duration: Int64
       public let gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])]
       public let fills: [Fill]
+      public let lookedUp: [Event]
     }
 
     public enum DecodingError: Error, Equatable {
@@ -80,10 +86,13 @@ import NostrKit
       case gapFrame(index: Int, String)
       /// The gap load at `index` is out of bounds (`checkGaps()`).
       case fill(index: Int, String)
+      /// The looked-up notes are out of bounds, or the note at `index` is not a kind 1 note no other part of the trace
+      /// holds, once (`decodedLookedUp(besides:)`).
+      case lookedUp(index: Int, String)
     }
 
-    /// The trace with its events parsed; times or gaps out of bounds (`checkTimes()`, `checkGaps()`), or an author or
-    /// an event that does not parse, are an error.
+    /// The trace with its events parsed; times or gaps out of bounds (`checkTimes()`, `checkGaps()`), looked-up notes
+    /// out of bounds (`decodedLookedUp(besides:)`), or an author or an event that does not parse, are an error.
     public func decoded() throws(DecodingError) -> Decoded {
       try checkTimes()
       try checkGaps()
@@ -94,9 +103,35 @@ import NostrKit
       }
       var parsed: [(at: Int64, events: [Event])] = []
       for frame in frames { parsed.append((frame.at, try Self.parse(frame.events))) }
+      let first = try Self.parse(initial)
+      let loads = try decodedFills()
+      let held = first + parsed.flatMap(\.events) + loads.flatMap { $0.batches.flatMap(\.self) }
       return Decoded(
-        seed: seed, authors: keys, initial: try Self.parse(initial), frames: parsed, duration: duration,
-        gapFrames: gapFrames.map { ($0.at, Self.ranges($0.gaps)) }, fills: try decodedFills())
+        seed: seed, authors: keys, initial: first, frames: parsed, duration: duration,
+        gapFrames: gapFrames.map { ($0.at, Self.ranges($0.gaps)) }, fills: loads,
+        lookedUp: try decodedLookedUp(besides: held))
+    }
+
+    /// The most notes a trace may hold for lookups: far above what the recorder writes (a few dozen), and small enough
+    /// that the replay's work stays bounded.
+    public static let maximumLookedUp = 1_024
+
+    /// The looked-up notes parsed: at most `maximumLookedUp`, each a kind 1 note, once, and none of `held` (the first
+    /// page's, the batches' and the gap loads' events), so storing one on a lookup never meets a stored copy. Their
+    /// signatures are verified when the replay opens the trace (`HomeReplayFeed`).
+    func decodedLookedUp(besides held: [Event]) throws(DecodingError) -> [Event] {
+      guard lookedUp.count <= Self.maximumLookedUp else {
+        throw .lookedUp(index: lookedUp.count, "more than \(Self.maximumLookedUp) notes")
+      }
+      let notes = try Self.parse(lookedUp)
+      var seen = Set(held.map(\.id))
+      for (index, note) in notes.enumerated() {
+        guard note.kind == 1 else { throw .lookedUp(index: index, "kind \(note.kind), not a note") }
+        guard seen.insert(note.id).inserted else {
+          throw .lookedUp(index: index, "\(note.id.hex.prefix(16)) is held twice")
+        }
+      }
+      return notes
     }
 
     /// The times the replay plays by: a duration from 0 to `maximumDuration`, and frames at increasing times from 0

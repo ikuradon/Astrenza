@@ -14,7 +14,9 @@ import test_spike_report as base  # noqa: E402  (the candidate gate's fixtures: 
 import check_hold as hold_module  # noqa: E402  (on the path: spike-report.py adds its directory)
 
 report_module = base.report_module
-SEEDS = [1, 2]
+SEEDS = [1, 2, 3]
+# The seed whose fling holds a repost's growth (its media box grows in the drag instead).
+REPOST_HELD = 3
 FLING = report_module.HOME_PHASES.index("fling")
 DRAG = report_module.HOME_PHASES.index("drag")
 MIDDLE, STALLED, CLOSED = sorted(report_module.HOME_GAP_STEPS)
@@ -111,21 +113,35 @@ def home_seed(seed):
     # The first page, shown before the trace replays (no step, no sample; numbered apart from the fixture's batches).
     applied.insert(0, {"batch": 90, "frame": 1, "step": None, "sample": None, "inserted": ["p0001", "p0002"],
                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": []})
-    # A batch of the first phase: a top insert and a late insert, and a removal.
+    # A batch of the first phase: a top insert and a late insert, a removal, and a repost whose target arrived.
     applied.append({"batch": 2, "frame": 3, "step": 0, "sample": 3, "inserted": ["t0001", "l0001"],
-                    "removed": ["e00009"], "heightChanges": {}, "scroll": 0, "requests": []})
+                    "removed": ["e00009"], "heightChanges": {"r0003": 30}, "scroll": 0, "requests": [],
+                    "repostGrown": ["r0003"]})
     # A batch applied while the drag was sampled: a link card that grows its row.
     applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
-            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 2,
-            "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1,
+            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 3,
+            "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1, "repostGrowths": 1, "repostGrowthsHeld": 0,
             "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
+    if seed == REPOST_HELD:
+        hold_repost_growth(applied, home)
     return {"seed": seed, "passed": True, "plannedPhases": list(report_module.HOME_PHASES), "phases": phases,
             "restorePending": False, "coldLaunch": False, "seconds": 20, "requestedMutations": requested,
             "appliedMutations": applied, "home": home, "checkpoint": dict(base.CHECKPOINT)}
+
+
+def hold_repost_growth(applied, home):
+    """The fling's held growth is a repost's whose target arrived (the release batch names it in `repostGrown`), and
+    the drag's link card growth is a media box's instead."""
+    fling = next(entry for entry in applied if entry["step"] == FLING and "mediaGrown" in entry)
+    del fling["mediaGrown"], fling["mediaFrames"]
+    fling["repostGrown"] = ["e00004"]
+    drag = next(entry for entry in applied if entry["step"] == DRAG and "e00003" in entry["heightChanges"])
+    drag.update(mediaFrames={"e00003": list(CAP_TO_WIDE)}, mediaGrown=["e00003"])
+    home.update(mediaGrowthsHeld=0, repostGrowths=2, repostGrowthsHeld=1)
 
 
 def green():
@@ -319,8 +335,8 @@ class StrictHomeTests(unittest.TestCase):
 
     def test_growths_the_log_does_not_declare_fail(self):
         def more(reports):
-            self.seed(reports)["home"]["growths"] = 3
-        self.fails_with(more, "counts 3 growths, its workload log declares 2")
+            self.seed(reports)["home"]["growths"] = 4
+        self.fails_with(more, "counts 4 growths, its workload log declares 3")
 
     def test_no_held_growth_fails(self):
         def none(reports):
@@ -340,6 +356,30 @@ class StrictHomeTests(unittest.TestCase):
         return next(entry for entry in seed["appliedMutations"]
                     if entry.get("step") == FLING and entry["batch"] == sequence)
 
+    def repost_batch(self, reports):
+        """The logged batch whose repost's target arrived."""
+        return next(entry for entry in self.seed(reports)["appliedMutations"] if "repostGrown" in entry)
+
+    def test_no_repost_growth_fails(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(repostGrowths=0), "seed 1 applied no repostGrowths")
+
+    def test_repost_growths_the_log_does_not_name_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(repostGrowths=2),
+                        "counts 2 repost growths, its workload log names 1, with 1 media growths of 3 growths")
+
+    def test_more_media_and_repost_growths_than_growths_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(growths=1),
+                        "counts 1 repost growths, its workload log names 1, with 1 media growths of 1 growths")
+
+    def test_a_repost_growth_its_batch_does_not_declare_fails(self):
+        for value in (["r0099"], [], "r0003", ["r0003", "r0003"], ["gap-100"], [3]):
+            with self.subTest(value=value):
+                def broken(reports, value=value):
+                    batch = self.repost_batch(reports)
+                    batch["repostGrown"] = value
+                    batch["heightChanges"]["gap-100"] = 20
+                self.fails_with(broken, "names repost growths")
+
     def test_no_media_growth_fails(self):
         def none(reports):
             self.seed(reports)["home"].update(mediaGrowths=0)
@@ -348,7 +388,7 @@ class StrictHomeTests(unittest.TestCase):
     def test_media_growths_the_log_does_not_name_fail(self):
         def more(reports):
             self.seed(reports)["home"].update(mediaGrowths=2)
-        self.fails_with(more, "counts 2 media growths, its workload log names 1 of 2 growths")
+        self.fails_with(more, "counts 2 media growths, its workload log names 1 of 3 growths")
 
     def test_more_media_growths_than_growths_fail(self):
         def more(reports):
@@ -410,7 +450,7 @@ class StrictHomeTests(unittest.TestCase):
         def counted(reports):
             self.width_only(reports)
             self.seed(reports)["home"].update(mediaGrowths=2)
-        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 2 growths")
+        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 3 growths")
 
     def test_a_held_width_only_change_is_no_held_media_growth(self):
         def narrow(reports):
@@ -450,8 +490,31 @@ class StrictHomeTests(unittest.TestCase):
     def test_a_run_without_a_held_media_growth_fails(self):
         def links(reports):
             for index in range(len(SEEDS)):
-                self.link_held(reports, index)
+                if SEEDS[index] != REPOST_HELD:
+                    self.link_held(reports, index)
         self.fails_with(links, "no media box's growth was held during a fling in the run")
+
+    def test_a_run_without_a_held_repost_growth_fails(self):
+        def link(reports):
+            index = SEEDS.index(REPOST_HELD)
+            del self.fling_batch(reports, index)["repostGrown"]
+            self.seed(reports, index)["home"].update(repostGrowths=1, repostGrowthsHeld=0)
+        self.fails_with(link, "no repost's growth was held during a fling in the run")
+
+    def test_held_repost_growths_the_evidence_does_not_show_fail(self):
+        for index, held in ((0, 1), (SEEDS.index(REPOST_HELD), 0), (SEEDS.index(REPOST_HELD), 2)):
+            with self.subTest(seed=SEEDS[index], held=held):
+                self.fails_with(lambda r: self.seed(r, index)["home"].update(repostGrowthsHeld=held),
+                                f"counts {held} held repost growths, its hold evidence and workload log show "
+                                f"{1 if index else 0}")
+
+    def test_a_held_growth_named_both_media_and_repost_fails(self):
+        def both(reports):
+            index = SEEDS.index(REPOST_HELD)
+            batch = self.fling_batch(reports, index)
+            batch.update(mediaFrames={"e00004": list(CAP_TO_WIDE)}, mediaGrown=["e00004"])
+            self.seed(reports, index)["home"].update(mediaGrowths=2, mediaGrowthsHeld=1, growths=4)
+        self.fails_with(both, "counts 1 held repost growths, its hold evidence and workload log show 1")
 
     def grown_while_coasting(self, reports, decelerating):
         """An extra growth during the fling's coast (lift at sample 23, stopped release at 168): at sample 61 a batch
@@ -711,7 +774,7 @@ class StrictHomeTests(unittest.TestCase):
                 json.dump(reports[0], handle)
             with contextlib.redirect_stdout(io.StringIO()):
                 return report_module.main(
-                    ["--strict-home", "--seeds", "1-2", "--rejudge", base.rejudge_path(), path])
+                    ["--strict-home", "--seeds", "1-3", "--rejudge", base.rejudge_path(), path])
 
     def test_cli_passes_green_and_fails_weaker(self):
         self.assertEqual(self.cli_exit(green()), 0)

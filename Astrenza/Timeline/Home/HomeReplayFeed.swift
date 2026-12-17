@@ -111,7 +111,12 @@ import TimelineSources
     /// The sync's gaps at each frame where they changed, and the gap loads recorded after the plan (UX-3).
     nonisolated let gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])]
     nonisolated let fills: [HomeReplayTrace.Fill]
+    /// The ids of the notes only a lookup stores (`HomeReplayTrace.lookedUp`).
+    nonisolated let lookedUpIDs: Set<EventID>
     private let frames: [(at: Int64, events: [Event])]
+    /// The notes only a lookup stores, by id, and those stored so far.
+    private let lookedUp: [EventID: Event]
+    private var lookedUpStored: Set<EventID> = []
     private let store: HomeReplayStore
     private let feed: HomeFeed
     private var next = 0
@@ -133,10 +138,11 @@ import TimelineSources
     /// Reads the seed's trace from `directory` and opens its feed. A file larger than `byteBudget` (checked before it is
     /// decoded), a file that cannot be read or decoded, a trace of
     /// another seed, times or gaps out of bounds (`HomeReplayTrace.checkTimes()`, `checkGaps()`), a gap load's event
-    /// outside its gap, and an event that does not parse or verify are each a problem, never a trap. Every event is
-    /// verified here, the scheduled batches' and the gap loads' included, and the whole trace is inserted once in the
-    /// order playback stores it, so an unverified trace, or one with an event playback would not insert, fails at
-    /// set-up, before any phase runs.
+    /// outside its gap, looked-up notes out of bounds (`decodedLookedUp(besides:)`: too many, not a kind 1 note, held
+    /// twice), and an event that does not parse or verify are each a problem, never a trap. Every event is verified
+    /// here, the scheduled batches', the gap loads' and the looked-up notes' included, and the whole trace is inserted
+    /// once in the order playback stores it, so an unverified trace, or one with an event playback would not insert,
+    /// fails at set-up, before any phase runs.
     nonisolated static func open(seed: UInt64, directory: String, byteBudget: Int = maximumTraceBytes) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
@@ -175,6 +181,9 @@ import TimelineSources
       batchCount = trace.frames.count
       gapFrames = trace.gapFrames
       fills = trace.fills
+      let notes = try HomeReplayStore.verified(trace.lookedUp).map(\.event)
+      lookedUp = Dictionary(notes.map { ($0.id, $0) }) { first, _ in first }
+      lookedUpIDs = Set(lookedUp.keys)
       // Every event is verified now, and the whole trace is inserted once into a scratch store in the order playback
       // stores it: the first page, every batch, then the gap loads in order (playback delivers a load only after every
       // batch, and the loads in their order). An event playback would not insert fails here, at set-up.
@@ -226,6 +235,19 @@ import TimelineSources
     /// that row asks.
     func fill(range: ClosedRange<Int64>) async throws -> FillOutcome {
       try await inTurn { try await self.deliverFill(range: range) }
+    }
+
+    /// The source's lookup of `ids` (`HomeReplayPreviews`): the notes of them only a lookup stores and not stored yet,
+    /// stored now and read with their context, as the app's lookup stores what it found; `nil` when none is.
+    func lookUp(_ ids: [EventID]) async throws -> HomeReplayBatch? {
+      try await inTurn { try await self.storeLookedUp(ids) }
+    }
+
+    private func storeLookedUp(_ ids: [EventID]) async throws -> HomeReplayBatch? {
+      let notes = ids.compactMap { lookedUp[$0] }.filter { lookedUpStored.insert($0.id).inserted }
+      guard !notes.isEmpty else { return nil }
+      try store.add(notes)
+      return HomeReplayBatch(at: -1, events: notes, context: try await context(for: notes))
     }
 
     /// The batches due by `milliseconds`, in order, each stored and read with its context.

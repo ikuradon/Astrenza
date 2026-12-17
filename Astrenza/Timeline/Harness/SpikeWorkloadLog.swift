@@ -41,4 +41,7 @@ struct SpikeAppliedMutation: Codable, Sendable {
   /// Those of `mediaFrames` whose frame changed its height: the media boxes that grew their rows, the others having
   /// changed only a box's width; `nil` when none.
   var mediaGrown: [String]?
+  /// Home replay: the rows of `heightChanges` whose repost drew something else below its strip (its target arrived in
+  /// place of the placeholder, went back to it, or changed its own layout); `nil` when none.
+  var repostGrown: [String]?
 }
