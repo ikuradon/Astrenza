@@ -757,13 +757,14 @@ class StrictHomeTests(unittest.TestCase):
             self.seed(reports, index)["home"].update(quoteGrowths=2, quoteGrowthsHeld=1, growths=6)
         self.fails_with(both, "counts 1 held quote growths, its hold evidence and workload log show 1")
 
-    def test_a_run_without_a_reveal_fails(self):
-        # The revealed row stays a declared growth (a link card's): the run fails, and only for the reveal.
+    def test_a_run_without_a_reveal_passes(self):
+        # Whether a covered quote card is on screen at rest is up to the trace and the text layout, so no run is
+        # required to reveal one (the home workload requires it); the revealed row stays a declared growth.
         reports = copy.deepcopy(green())
         for index in range(len(SEEDS)):
             del self.quote_batch_of(reports, index)["quoteRevealed"]
             self.seed(reports, index)["home"].update(quoteReveals=0)
-        self.assertEqual(problems(reports), ["no quote card was revealed in the run"])
+        self.assertEqual(problems(reports), [])
 
     def quote_batch_of(self, reports, index):
         return next(entry for entry in self.seed(reports, index)["appliedMutations"] if "quoteGrown" in entry)
