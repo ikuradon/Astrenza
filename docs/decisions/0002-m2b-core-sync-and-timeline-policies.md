@@ -1255,7 +1255,10 @@ each a declared height change of the row ("Content-sized rows").
   names the quote cards whose drawn note it changed (`quoteGrown`) and those a tap revealed (`quoteRevealed`, never
   also a growth), and the checker fails the same faults for quote growths and reveals, held quote growths included,
   and a run in which no quote card was revealed. A held quote growth is checked against the hold evidence in each
-  seed, but no run is required to hold one: the workload requires it across its seeds. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  seed, but no run is required to hold one: a quote's note is parked only when a quote card shown before the fling
+  asked for it, which depends on what the screen shows, and a requirement on it would be timing-dependent. The
+  deterministic home workload requires held quote growths across its seeds instead (its slow lookup waits for a fling
+  until one was held). A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data
