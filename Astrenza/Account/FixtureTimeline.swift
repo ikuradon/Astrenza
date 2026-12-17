@@ -40,8 +40,10 @@
           author: author, at: start, kind: 0, tags: [],
           content: #"{"name":"Example Author \#(author)","about":"\#(bio)"}"#)
       }
+      // Below the newest note and its picture note, so the first author name on screen is a followed author's with a
+      // profile: the reposted note's author, whose name the repost draws, has none.
       let repost = event(
-        author: 9, at: start + 40 * 600, kind: 6,
+        author: 9, at: start + 38 * 600 + 150, kind: 6,
         tags: [["e", reposted.id.hex], ["p", reposted.pubkey.hex]], content: "")
       return profiles + notes + [repost, reposted, picture] + account(replyingTo: notes[3])
     }()
