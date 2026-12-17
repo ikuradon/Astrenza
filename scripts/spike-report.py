@@ -59,16 +59,18 @@ skipped or inconclusive) with every committed frame sampled and exactly its step
 sampled, the fling held a top insert of the trace, each gap step's tap asked for its row's range and got the trace's
 load of it, which ended as the step expects, the relaunch read the saved post back), the sampling order verified while
 scrolling, and per seed a batch logged at the drag's step with a sample, and the whole trace replayed with top
-inserts, late inserts, removals and resolves applied on screen, link cards, media boxes and reposts' targets that grew
-their rows (each a declared height change in the workload log, a media box's named in its batch's `mediaGrown` when its
-logged `mediaFrames` heights differ, never when the box changed only its width, a repost's named in its batch's
-`repostGrown`), a growth (link, media or repost) and a top insert held during the fling and released at its end,
+inserts, late inserts, removals and resolves applied on screen, link cards, media boxes, reposts' targets and quote
+cards that grew their rows (each a declared height change in the workload log, a media box's named in its batch's
+`mediaGrown` when its logged `mediaFrames` heights differ, never when the box changed only its width, a repost's named
+in its batch's `repostGrown`, a quote card's in its `quoteGrown`), a growth (link, media, repost or quote) and a top
+insert held during the fling and released at its end,
 every gap load of the trace delivered on a tap with posts applied, and the relaunch's first page shown. Each seed's counts must agree with its workload log (rows
 inserted and removed by the logged batches, gap rows apart; the first page's and the relaunch's rows are counted on
-their own, never as top inserts; the posts of gap loads are those the gap steps list; a held media or repost growth
-is a layout item of the hold evidence whose release batch grew that row's media box or drew that repost's target), and
-in the run late changes must have waited on screen and a media box's growth and a repost's must each have been held
-during a fling. Each gap step (UX-3) is
+their own, never as top inserts; the posts of gap loads are those the gap steps list; a held media, repost or quote
+growth is a layout item of the hold evidence whose release batch grew that row's media box, drew that repost's target
+or that quote card's note; a quote card a tap revealed is named in its batch's `quoteRevealed`, a declared height
+change named as no other growth), and in the run late changes must have waited on screen, a media box's growth and a
+repost's must each have been held during a fling, and a tap must have revealed a quote card. Each gap step (UX-3) is
 re-derived from its evidence, samples and logged batches (`check_home_gap`: the gap row on screen at the start, never
 the top anchor, at one height; the load's posts presented in a sampled frame, none below the row, and exactly those
 inserted by the step's batches, which name the row; the middle gap's load applied posts, the bottom gap's first load
@@ -183,8 +185,8 @@ HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad",
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
     "link cards grew their rows, declared", "media boxes grew their rows, declared",
-    "repost targets grew their rows, declared",
-    "a growth (link, media or repost) held during a fling and released at its end",
+    "repost targets grew their rows, declared", "quote cards grew their rows, declared",
+    "a growth (link, media, repost or quote) held during a fling and released at its end",
     "top inserts held during a fling and released at its end",
     "every gap load of the trace delivered on a tap", "posts of a gap load applied", "the relaunch showed its first page",
 ]
@@ -1125,16 +1127,16 @@ def count_of(value):
 
 def check_home_workload(seed, label, problems):
     """The seed's home workload: the whole trace replayed, every kind of change applied, and its counts in agreement
-    with the seed's workload log. Returns the late changes that waited on screen and the media and repost growths held
-    during a fling (0 when unusable)."""
+    with the seed's workload log. Returns the late changes that waited on screen, the media, repost and quote growths
+    held during a fling and the quote cards revealed (0 when unusable)."""
     home = seed.get("home")
     counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
               "lateInserted", "appended", "removed", "resolved", "gapLoads", "filled", "restoredPage", "waitedOnScreen",
               "heldReleased", "growths", "growthsHeld", "mediaGrowths", "mediaGrowthsHeld", "repostGrowths",
-              "repostGrowthsHeld", "linkGrowths", "linkGrowthsHeld")
+              "repostGrowthsHeld", "linkGrowths", "linkGrowthsHeld", "quoteGrowths", "quoteGrowthsHeld", "quoteReveals")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
-        return 0, 0, 0
+        return 0, 0, 0, 0, 0
     requirements = home.get("requirements")
     if not isinstance(requirements, list) or [item.get("name") for item in requirements if isinstance(item, dict)] \
             != HOME_REQUIREMENTS:
@@ -1150,7 +1152,7 @@ def check_home_workload(seed, label, problems):
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
     for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage",
-                "growths", "growthsHeld", "mediaGrowths", "repostGrowths", "linkGrowths"):
+                "growths", "growthsHeld", "mediaGrowths", "repostGrowths", "linkGrowths", "quoteGrowths"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
     if home["gapLoads"] != len(HOME_GAP_STEPS):
@@ -1163,7 +1165,7 @@ def check_home_workload(seed, label, problems):
     applied = seed.get("appliedMutations")
     if not isinstance(applied, list) or not all(isinstance(entry, dict) for entry in applied):
         problems.append(f"{label} has no workload log")
-        return home["waitedOnScreen"], 0, 0
+        return home["waitedOnScreen"], 0, 0, 0, 0
     # The relaunch's first page is the posts the relaunch step's logged batches inserted, and only those: an insert
     # logged in an earlier phase cannot stand in for it.
     restored = sum(1 for entry in applied if entry.get("step") == HOME_RESTORE_STEP
@@ -1187,6 +1189,8 @@ def check_home_workload(seed, label, problems):
     media_held = check_home_media(seed, home, applied, label, problems)
     repost_held = check_home_reposts(seed, home, applied, label, problems)
     check_home_links(seed, home, applied, label, problems)
+    quote_held = check_home_quotes(seed, home, applied, label, problems)
+    reveals = check_home_reveals(home, applied, label, problems)
     check_growth_classes(applied, label, problems)
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
@@ -1196,7 +1200,7 @@ def check_home_workload(seed, label, problems):
                         f"{home['lateInserted']} appended {home['appended']} filled {home['filled']} restored page "
                         f"{home['restoredPage']} removed {home['removed']}, its workload log inserts {inserted} and "
                         f"removes {removed} rows")
-    return home["waitedOnScreen"], media_held, repost_held
+    return home["waitedOnScreen"], media_held, repost_held, quote_held, reveals
 
 
 def media_frames(entry):
@@ -1249,18 +1253,28 @@ def check_home_media(seed, home, applied, label, problems):
     return held
 
 
+def logged_rows(entry, key):
+    """A logged batch's rows named in `key` (a list of post ids whose height change the batch declared, once each), or
+    None when it is malformed."""
+    rows = entry[key]
+    declared = entry.get("heightChanges") if isinstance(entry.get("heightChanges"), dict) else {}
+    if not isinstance(rows, list) or not rows or len(set(map(repr, rows))) != len(rows) \
+            or not all(isinstance(row, str) and row in declared and not home_gap_row(row) for row in rows):
+        return None
+    return rows
+
+
 def named_growths(applied, key, kind, label, problems):
-    """The logged batches' `key` lists (`repostGrown`, `linkGrown`): each names, once each, posts whose height change
-    its batch declared. Returns a logged batch's sequence to the rows it names, or None when a list is malformed."""
+    """The logged batches' `key` lists (`repostGrown`, `linkGrown`, `quoteGrown`): each names, once each, posts whose
+    height change its batch declared. Returns a logged batch's sequence to the rows it names, or None when a list is
+    malformed."""
     grown = {}
     for entry in applied:
         if key not in entry:
             continue
-        rows = entry[key]
-        declared = entry.get("heightChanges") if isinstance(entry.get("heightChanges"), dict) else {}
-        if not isinstance(rows, list) or not rows or len(set(map(repr, rows))) != len(rows) \
-                or not all(isinstance(row, str) and row in declared and not home_gap_row(row) for row in rows):
-            problems.append(f"{label} batch {entry.get('batch')} names {kind} growths {rows!r} that are not its "
+        rows = logged_rows(entry, key)
+        if rows is None:
+            problems.append(f"{label} batch {entry.get('batch')} names {kind} growths {entry[key]!r} that are not its "
                             f"declared rows")
             return None
         grown[entry.get("batch")] = set(rows)
@@ -1272,17 +1286,37 @@ def check_home_reposts(seed, home, applied, label, problems):
     declared; the repost growths counted are exactly those logged (the replay classifies no first page's batch), and
     with the media growths at most the growths; the held ones are exactly the layout items of the hold evidence whose
     release batch names their row in `repostGrown`. Returns the repost growths held (0 when the log disagrees)."""
-    grown = named_growths(applied, "repostGrown", "repost", label, problems)
+    return check_home_cards(seed, home, applied, label, problems, "repost", ("mediaGrowths",), ("mediaGrowthsHeld",))
+
+
+def check_home_quotes(seed, home, applied, label, problems):
+    """The seed's quote card growths, as `check_home_reposts` with `quoteGrown`: with the media and repost growths and
+    the reveals at most the growths, and held with the media and repost growths held at most the growths held. Returns
+    the quote growths held (0 when the log disagrees)."""
+    return check_home_cards(seed, home, applied, label, problems, "quote",
+                            ("mediaGrowths", "repostGrowths", "quoteReveals"), ("mediaGrowthsHeld", "repostGrowthsHeld"))
+
+
+def check_home_cards(seed, home, applied, label, problems, kind, other_growths, other_held):
+    """The seed's growths of one kind of card (`kind`: its batches' `<kind>Grown`, its counts `<kind>Growths` and
+    `<kind>GrowthsHeld`): every logged batch names, once each, posts whose height change it declared; the growths
+    counted are exactly those logged (the replay classifies no first page's batch), and with `other_growths` at most
+    the growths; the held ones are exactly the layout items of the hold evidence whose release batch names their row,
+    and with `other_held` at most the growths held. Returns the growths held (0 when the log disagrees)."""
+    key, count, held_count = f"{kind}Grown", f"{kind}Growths", f"{kind}GrowthsHeld"
+    grown = named_growths(applied, key, kind, label, problems)
     if grown is None:
         return 0
     logged = sum(len(rows) for rows in grown.values())
-    if home["repostGrowths"] != logged or home["mediaGrowths"] + home["repostGrowths"] > home["growths"]:
-        problems.append(f"{label} counts {home['repostGrowths']} repost growths, its workload log names {logged}, "
-                        f"with {home['mediaGrowths']} media growths of {home['growths']} growths")
+    labels = {"mediaGrowths": "media growths", "repostGrowths": "repost growths", "quoteReveals": "reveals"}
+    others = ", ".join(f"{home[other]} {labels[other]}" for other in other_growths)
+    if home[count] != logged or home[count] + sum(home[other] for other in other_growths) > home["growths"]:
+        problems.append(f"{label} counts {home[count]} {kind} growths, its workload log names {logged}, with {others} "
+                        f"of {home['growths']} growths")
     held = held_growths(seed, grown)
-    if home["repostGrowthsHeld"] != held or held + home["mediaGrowthsHeld"] > home["growthsHeld"]:
-        problems.append(f"{label} counts {home['repostGrowthsHeld']} held repost growths, its hold evidence and "
-                        f"workload log show {held}")
+    if home[held_count] != held or held + sum(home[other] for other in other_held) > home["growthsHeld"]:
+        problems.append(f"{label} counts {home[held_count]} held {kind} growths, its hold evidence and workload log "
+                        f"show {held}")
         return 0
     return held
 
@@ -1328,6 +1362,28 @@ def check_growth_classes(applied, label, problems):
                 problems.append(f"{label} batch {entry.get('batch')} names {both} both a {kind} and a repost growth")
 
 
+def check_home_reveals(home, applied, label, problems):
+    """The seed's quote cards a tap revealed: every logged batch's `quoteRevealed` names, once each, posts whose height
+    change it declared and that it names as no other growth; the reveals counted are at most those logged. Returns the
+    reveals counted (0 when the log disagrees)."""
+    logged = 0
+    for entry in applied:
+        if "quoteRevealed" not in entry:
+            continue
+        rows = logged_rows(entry, "quoteRevealed")
+        grown = {row for key in ("mediaGrown", "repostGrown", "quoteGrown")
+                 if isinstance(entry.get(key), list) for row in entry[key]}
+        if rows is None or grown.intersection(rows):
+            problems.append(f"{label} batch {entry.get('batch')} names reveals {entry['quoteRevealed']!r} that are not "
+                            f"its declared rows, or that it names as growths")
+            return 0
+        logged += len(rows)
+    if home["quoteReveals"] > logged:
+        problems.append(f"{label} counts {home['quoteReveals']} reveals, its workload log names {logged}")
+        return 0
+    return home["quoteReveals"]
+
+
 def held_growths(seed, grown):
     """The layout items of the seed's hold evidence (each fling's, attempts included) whose release batch names their
     row in `grown` (a logged batch's sequence to the rows it grew)."""
@@ -1356,8 +1412,8 @@ def home_gap_row(row):
 
 
 def check_home_seed(seed, problems, viewport=None, judged=None):
-    """One seed of the home replay; returns the late changes that waited on screen and the media and repost growths
-    held during a fling. `judged`: as for `check_seed`."""
+    """One seed of the home replay; returns the late changes that waited on screen, the media, repost and quote growths
+    held during a fling and the quote cards revealed. `judged`: as for `check_seed`."""
     label = f"seed {seed.get('seed')}"
     if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
@@ -1571,12 +1627,14 @@ def strict_home(seeds, reports, rejudge=None):
     judged = check_rejudged(report, rejudge, problems)
     check_attempts(report, judged, problems)
     counts = [check_home_seed(seed, problems, report.get("viewport"), judged) for seed in report.get("seeds", [])]
-    if sum(waited for waited, _, _ in counts) == 0:
+    if sum(count[0] for count in counts) == 0:
         problems.append("no late change waited on screen in the run")
-    if sum(held for _, held, _ in counts) == 0:
+    if sum(count[1] for count in counts) == 0:
         problems.append("no media box's growth was held during a fling in the run")
-    if sum(held for _, _, held in counts) == 0:
+    if sum(count[2] for count in counts) == 0:
         problems.append("no repost's growth was held during a fling in the run")
+    if sum(count[4] for count in counts) == 0:
+        problems.append("no quote card was revealed in the run")
     late_pans, late_problems = late_pan_events(report, judged)
     return problems + late_problems, late_pans
 
