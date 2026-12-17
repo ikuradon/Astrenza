@@ -53,9 +53,10 @@ struct FlingOnsetTests {
 
   /// Measured (CI): a touch was not delivered two frames before the lift (finger and content stood still
   /// for a frame, then caught up in the next), and the first deceleration step came out 2 pt short.
-  private func touchGapBeforeLift(lagging: Double) -> TestGesture.Built {
+  /// Measured (home replay): with the touch skipped three frames before the lift it came out 1.1 pt short.
+  private func touchGapBeforeLift(lagging: Double, offset: Int = 2) -> TestGesture.Built {
     var built = TestGesture().build()
-    let gap = built.lift - 2
+    let gap = built.lift - offset
     built.frames[gap].finger = built.frames[gap - 1].finger
     built.frames[gap].top = built.frames[gap - 1].top
     for index in (built.lift + 1)..<built.frames.count { built.frames[index].shift = lagging }
@@ -69,8 +70,17 @@ struct FlingOnsetTests {
     #expect(evaluate(touchGapBeforeLift(lagging: 0)).verdict == .inconclusive, "never a pass")
   }
 
+  @Test func touchGapThreeFramesBeforeTheLiftIsInconclusive() {
+    for lagging in [1.1, 2] {
+      let result = evaluate(touchGapBeforeLift(lagging: lagging, offset: 3))
+      #expect(result.verdict == .inconclusive, "lagging \(lagging) pt")
+      #expect(result.inconclusiveReasons.contains(.touchGapBeforeLift), "lagging \(lagging) pt")
+    }
+    #expect(evaluate(touchGapBeforeLift(lagging: 0, offset: 3)).verdict == .inconclusive, "never a pass")
+  }
+
   @Test func touchGapsElsewhereAreJudged() {
-    for offset in [1, 3, 5] {
+    for offset in [1, 4, 5] {
       var built = TestGesture().build()
       let gap = built.lift - offset
       built.frames[gap].finger = built.frames[gap - 1].finger

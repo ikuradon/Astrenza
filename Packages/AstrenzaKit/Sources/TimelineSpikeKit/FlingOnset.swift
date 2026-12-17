@@ -8,20 +8,26 @@ import Foundation
     let y: Double
     let velocity: Double
 
-    /// Touch gap: the last finger move before the lift sample (into sample `lift - 1`) was a catch-up
-    /// after a skipped touch, that is the finger stood still for a frame (moved less than
-    /// `FlingJudge.stallMotion`) at sample `lift - 2` while touching. A fling's finger moves several points
-    /// per frame, so a still finger means a touch was not delivered in that frame; the scroll view then
-    /// estimates its release velocity from a double move (measured on CI: the first deceleration step came
-    /// out 2 pt short of the steps after it). Input only: the anchor is not consulted. A skipped touch
-    /// earlier, or one in the lift sample itself, did not affect the onset in the measured flings (152
-    /// flings: offsets -1 to -5 equally frequent, failures only at -2).
+    /// Touch gap: a touch was skipped shortly before the lift, that is the finger stood still for a frame
+    /// (moved less than `FlingJudge.stallMotion`) at sample `lift - 2` or `lift - 3` while touching from the
+    /// sample before it through `lift - 1`, and caught up in the moves after it. A fling's finger moves
+    /// several points per frame, so a still finger means a touch was not delivered in that frame; the scroll
+    /// view then estimates its release velocity from a double move, not from the motion the probe saw.
+    /// Measured: with the gap at `lift - 2` the first deceleration step came out 2 pt short of the steps
+    /// after it (CI); with the gap at `lift - 3` it came out 1.1 pt short in one of 11 such home replay
+    /// flings, while the other 10 and runs with the same finger record were normal (every other fling's
+    /// second deceleration step was at most its first), so the release velocity varies from run to run. A
+    /// skipped touch at `lift - 1`, in the lift sample, or at `lift - 4` or earlier did not affect the onset
+    /// in the measured flings. Input only: the finger record and the touching flags; the anchor and the
+    /// content are not consulted.
     static func hasTouchGap(samples: [ProbeSample], before lift: Int) -> Bool {
-      let gap = lift - 2
-      guard gap >= 1, samples[gap - 1].touching, samples[gap].touching, samples[lift - 1].touching,
-        let finger = samples[gap].fingerY, let previous = samples[gap - 1].fingerY
-      else { return false }
-      return abs(finger - previous) < FlingJudge.stallMotion - FlingJudge.reversalTolerance
+      [2, 3].contains { offset in
+        let gap = lift - offset
+        guard gap >= 1, ((gap - 1)..<lift).allSatisfy({ samples[$0].touching }),
+          let finger = samples[gap].fingerY, let previous = samples[gap - 1].fingerY
+        else { return false }
+        return abs(finger - previous) < FlingJudge.stallMotion - FlingJudge.reversalTolerance
+      }
     }
 
     /// The deceleration's origin, from the independent finger record only (never from the anchor):

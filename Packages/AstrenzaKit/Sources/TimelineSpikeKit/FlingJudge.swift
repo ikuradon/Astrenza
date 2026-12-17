@@ -12,8 +12,9 @@ import Foundation
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
   ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the
   ///   lift or the onset makes the phase inconclusive (`MutationWindows`), and so does a skipped touch
-  ///   just before the lift (`FlingOnset.hasTouchGap`; the release velocity of the scroll view then does
-  ///   not come from the motion the probe saw).
+  ///   two or three frames before the lift (`FlingOnset.hasTouchGap`, input only; the release velocity of
+  ///   the scroll view then does not come from the motion the probe saw). Inconclusive is never a pass:
+  ///   the attempt is repeated like any other inconclusive one.
   /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
   /// - Mutation windows (`MutationWindows`) on regular frames: each affected sample, and the first sample
   ///   after the window, is judged by its position against the trajectory of the last clean on-time state
