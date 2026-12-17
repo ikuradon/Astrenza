@@ -47,4 +47,10 @@ struct SpikeAppliedMutation: Codable, Sendable {
   /// Home replay: the rows of `heightChanges` whose link card changed its layout (its page's preview, its picture's
   /// aspect); `nil` when none.
   var linkGrown: [String]?
+  /// Home replay: the rows of `heightChanges` whose own quote card drew something else (its note arrived in place of
+  /// the small card, went back to it, or changed its media's layout), a tap's reveal apart; `nil` when none.
+  var quoteGrown: [String]?
+  /// Home replay: the rows of `heightChanges` whose quote card a tap revealed (it covered its note, and draws it now);
+  /// `nil` when none.
+  var quoteRevealed: [String]?
 }

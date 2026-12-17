@@ -1,7 +1,7 @@
 import TimelineSources
 
 // Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode's growing link cards,
-// media boxes and reposts.
+// media boxes, reposts and quote cards.
 #if DEBUG
   import Foundation
   import HomeTimeline
@@ -17,12 +17,12 @@ import TimelineSources
   /// cache), so a single picture without `imeta dim` takes its box at that aspect (the source keeps no other media's
   /// size). A note's job (`.note`) of a note only a lookup stores (`HomeReplayFeed.lookedUpIDs`): the note, which the
   /// harness stores and hands to the source as the app's lookup does, so a repost shown with its placeholder draws its
-  /// target; a quote's card draws it at its fixed size. Other notes are not answered. Jobs reach it only at rest,
+  /// target and a quote card shown small draws the note. Other notes are not answered. Jobs reach it only at rest,
   /// through the source's resolver window.
   ///
   /// Jobs start only at rest, so an answer due after 0.3-3 s rarely lands in a fling. The first page asked before the
-  /// fling that grows its card, the first picture size that changes a shown box's height and the first note a repost
-  /// shown with its placeholder waits for are parked instead, and the fling's coast receives them (`coast()`), so every
+  /// fling that grows its card, the first picture size that changes a shown box's height, the first note a repost
+  /// shown with its placeholder waits for and the first a quote card shown small waits for are parked instead, and the fling's coast receives them (`coast()`), so every
   /// seed that asked one holds a growth until the momentum ends. After the fling (`stopParking(at:)`) nothing is
   /// parked, and an answer parked but not received is due like the others.
   @MainActor
@@ -39,16 +39,22 @@ import TimelineSources
     private var waiting: [(answer: ResolveResult, due: Int64)] = []
     private var waitingNotes: [(id: EventID, due: Int64)] = []
     private var asked: Set<ResolveJob> = []
-    /// The answers that wait for the fling's coast (a page's, a picture size's and a note's at most), and whether a
-    /// job is still parked.
+    /// The answers that wait for the fling's coast (a page's, a picture size's and a note per kind of card at most),
+    /// and whether a job is still parked.
     private var parked: [ResolveResult] = []
-    private var parkedNote: EventID?
+    private var parkedNotes: [WaitingCard: EventID] = [:]
     private var parks = true
     /// The notes only a lookup stores (set by the harness from the trace).
     var lookedUp: Set<EventID> = []
-    /// Whether storing note `id` changes the height of a row the list shows: a repost that waits for it with its
-    /// placeholder. Set by the harness for the list it shows.
-    var growsRepost: @MainActor (EventID) -> Bool = { _ in false }
+    /// A row whose height storing a note changes: a repost shown with its placeholder, a quote shown with its small card.
+    enum WaitingCard: CaseIterable {
+      case repost
+      case quote
+    }
+
+    /// The card of a row the list shows whose height storing note `id` changes, if any. Set by the harness for the list
+    /// it shows.
+    var growsCard: @MainActor (EventID) -> WaitingCard? = { _ in nil }
     /// Whether a picture size for `url` changes the height of a box the list shows: a single picture without `dim`
     /// (`HomePost.learningMediaURL`) not under a content warning. Set by the harness for the list it shows.
     var growsBox: @MainActor (String) -> Bool = { _ in false }
@@ -62,8 +68,8 @@ import TimelineSources
       for job in visible + ahead {
         if case .note(let id) = job {
           guard lookedUp.contains(id), asked.insert(job).inserted else { continue }
-          if parks, parkedNote == nil, growsRepost(id) {
-            parkedNote = id
+          if parks, let card = growsCard(id), parkedNotes[card] == nil {
+            parkedNotes[card] = id
           } else {
             waitingNotes.append((id, now + 300 + Int64(Self.hash(id.hex) % 2_700)))
           }
@@ -80,10 +86,10 @@ import TimelineSources
 
     /// In the fling's coast: the parked answers, once.
     func coast() -> Answers {
-      guard !parked.isEmpty || parkedNote != nil else { return Answers() }
-      defer { (parked, parkedNote) = ([], nil) }
+      guard !parked.isEmpty || !parkedNotes.isEmpty else { return Answers() }
+      defer { (parked, parkedNotes) = ([], [:]) }
       parks = false
-      let answers = Answers(results: parked, notes: parkedNote.map { [$0] } ?? [])
+      let answers = Answers(results: parked, notes: WaitingCard.allCases.compactMap { parkedNotes[$0] })
       answered += answers.results.count + answers.notes.count
       return answers
     }
@@ -92,8 +98,8 @@ import TimelineSources
     func stopParking(at time: Int64) {
       parks = false
       waiting += parked.map { (answer: $0, due: time + 300) }
-      waitingNotes += parkedNote.map { [(id: $0, due: time + 300)] } ?? []
-      (parked, parkedNote) = ([], nil)
+      waitingNotes += WaitingCard.allCases.compactMap { parkedNotes[$0] }.map { (id: $0, due: time + 300) }
+      (parked, parkedNotes) = ([], [:])
     }
 
     func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {

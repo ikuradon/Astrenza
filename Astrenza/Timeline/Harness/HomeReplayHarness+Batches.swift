@@ -8,7 +8,7 @@ import TimelineSources
   import TimelineSpikeKit
 
   /// The home replay's applied batches: what the probe and the workload log hear of each, and which growths were a
-  /// link card's, a media box's or a repost's.
+  /// link card's, a media box's, a repost's or a quote card's, and which a tap's reveal.
   extension HomeReplayHarness {
     /// Every applied batch: tells the probe what changed in this frame, logs the workload (like the synthetic gate) and
     /// counts what the trace brought.
@@ -20,12 +20,16 @@ import TimelineSources
       // workload log names exactly the growths the seed counts.
       let measured = mediaGrown(in: batch)
       let (media, frames) = showingFirstPage ? ([], [:]) : measured
-      let reposts = repostGrown(in: batch).filter { _ in !showingFirstPage }
+      let revealed = quoteRevealed(in: batch)
+      let reposts = repostGrown(in: batch).filter { !showingFirstPage && !revealed.contains($0) }
+      let quotes = quoteGrown(in: batch).filter { !showingFirstPage && !revealed.contains($0) }
       let links = linkGrown(in: batch).filter { _ in !showingFirstPage }
       count(batch)
       workload.mediaGrowths += media.count
       workload.repostGrowths += reposts.count
       workload.linkGrowths += links.count
+      workload.quoteGrowths += quotes.count
+      workload.quoteReveals += revealed.count
       guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
       batchSequence += 1
       let decelerating = source?.growthHold?.isDecelerating == true
@@ -49,6 +53,11 @@ import TimelineSources
         entry.linkGrown = links
         grown.linkBySequence[batchSequence] = Set(links)
       }
+      if !quotes.isEmpty {
+        entry.quoteGrown = quotes
+        grown.quoteBySequence[batchSequence] = Set(quotes)
+      }
+      if !revealed.isEmpty { entry.quoteRevealed = revealed }
       currentWorkload?.applied.append(entry)
       updateSeed { $0.appliedMutations.append(entry) }
       if let recorder = holdRecorder, !recorder.isClosed {
@@ -114,15 +123,70 @@ import TimelineSources
       return changed.map(\.rawValue).sorted()
     }
 
-    /// Whether storing note `id` changes the height of a row `source` shows: a repost that waits for it with its
-    /// placeholder.
-    static func growsRepost(in source: HomeTimelineSource) -> @MainActor (EventID) -> Bool {
+    /// The rows whose height change `batch` declared and whose own quote card drew something else (its note arrived in
+    /// place of the small card, went back to it, or changed its media's layout), by id. Then keeps the quote layouts of
+    /// the rows it inserted or updated.
+    private func quoteGrown(in batch: TimelineApplyBatch) -> [String] {
+      guard let source else { return [] }
+      func shown(_ id: TimelineRowID) -> HomeQuoteLayout? {
+        source.post(id).flatMap { HomeTimelineSource.layout(of: $0).quote }
+      }
+      let changed = batch.heightChanges.keys.filter { id in
+        guard let old = grown.quoteLayouts[id], let new = shown(id) else { return false }
+        return new != old
+      }
+      for id in batch.insertedIDs + Array(batch.updatedIDs) { grown.quoteLayouts[id] = shown(id) }
+      for id in batch.removedIDs { grown.quoteLayouts[id] = nil }
+      return changed.map(\.rawValue).sorted()
+    }
+
+    /// The rows a tap revealed (`revealQuote()`) whose height change `batch` declared and whose card draws the note now,
+    /// by id; they are no longer waited for.
+    private func quoteRevealed(in batch: TimelineApplyBatch) -> [String] {
+      guard let source else { return [] }
+      let revealed = revealing.filter { row in
+        guard batch.heightChanges.keys.contains(row), let post = source.post(row) else { return false }
+        return !Self.coversQuote(post)
+      }
+      revealing.subtract(revealed)
+      return revealed.map(\.rawValue).sorted()
+    }
+
+    /// Whether `post`'s row draws a quote card that covers its note (its own, or its reposted note's).
+    static func coversQuote(_ post: HomePost) -> Bool {
+      let layout = HomeTimelineSource.layout(of: post)
+      if layout.quote == .covered { return true }
+      guard case .post(let target)? = layout.repost else { return false }
+      return target.quote == .covered
+    }
+
+    /// The reader taps the reveal button of the first quote card on screen that covers its note, at rest: the card
+    /// draws the note, a declared height change of the row. Once per seed.
+    func revealQuote() {
+      guard let source, let window = probe.window, let viewport, revealedQuotes == 0, revealing.isEmpty,
+        listIsAtRest()
+      else { return }
+      let rows = ProbeGeometry.rowObservations(in: window, viewport: viewport, order: { _ in nil })
+        .filter(\.visible).map(\.rowID)
+      guard let row = rows.first(where: { id in source.post(id).map(Self.coversQuote) == true }),
+        let post = source.post(row)
+      else { return }
+      revealing.insert(row)
+      revealedQuotes += 1
+      source.perform(.revealQuote(post.id))
+    }
+
+    /// The card of a row `source` shows whose height storing note `id` changes: a repost that waits for it with its
+    /// placeholder, or a quote that waits for it with its small card.
+    static func growsCard(in source: HomeTimelineSource) -> @MainActor (EventID) -> HomeReplayPreviews.WaitingCard? {
       { [weak source] id in
-        guard let source else { return false }
-        return source.rowIDs.contains { row in
-          guard case .repost(let target?, _, nil)? = source.post(row)?.body else { return false }
-          return target == id
+        guard let source else { return nil }
+        for row in source.rowIDs {
+          guard let post = source.post(row) else { continue }
+          if case .repost(let target?, _, nil) = post.body, target == id { return .repost }
+          if post.quote == id, post.quotedPost == nil, post.card?.note == nil { return .quote }
         }
+        return nil
       }
     }
 

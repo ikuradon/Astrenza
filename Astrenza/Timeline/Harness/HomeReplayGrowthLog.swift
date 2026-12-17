@@ -20,5 +20,8 @@ import TimelineSources
     /// A post's link card.
     var linkLayouts: [TimelineRowID: HomeLinkCardLayout] = [:]
     var linkBySequence: [Int: Set<String>] = [:]
+    /// What a row's own quote card drew.
+    var quoteLayouts: [TimelineRowID: HomeQuoteLayout] = [:]
+    var quoteBySequence: [Int: Set<String>] = [:]
   }
 #endif
