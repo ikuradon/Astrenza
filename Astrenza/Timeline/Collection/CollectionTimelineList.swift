@@ -168,6 +168,10 @@ enum CollectionTimelineMutant: String, Sendable {
   /// below take the removed row's top whenever they reach below the ruler there, and with no row left below a gap row
   /// above takes it: a sliver of a row that is no post stays on screen, and the post above it is off screen.
   case closingRowInBand
+  /// When a batch removes the anchored row, posts are left below it and none of them reaches below the ruler at its
+  /// top while the rows below them do, the first row left stays at the removed row's top: only rows that are no post
+  /// stay on screen.
+  case postBelowAboveScreen
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -176,7 +180,7 @@ enum CollectionTimelineMutant: String, Sendable {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen, .closingRowInBand:
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen:
       nil
     }
   }

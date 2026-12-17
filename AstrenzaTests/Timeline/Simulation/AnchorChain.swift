@@ -168,7 +168,8 @@ final class AnchorChain {
   ///   them at the removed row's top): that post at the ruler. With no post above, the first row left below at the
   ///   ruler when the removed row's top is at or above it.
   /// - Else the next row left below, at the removed row's top; when every row left below would end at or above the
-  ///   ruler there, the nearest post above at the ruler, else the first row below at the ruler.
+  ///   ruler there, the nearest post above at the ruler, else the first row below at the ruler; when the rows left
+  ///   would reach below the ruler but none of the posts left would, the post left nearest the ruler at the ruler.
   /// - With no row left below, the nearest row above at the removed row's top, or at the ruler when it would end at or
   ///   above the ruler there.
   private func survivorOfRemoval(
@@ -191,8 +192,16 @@ final class AnchorChain {
       }
     }
     if let first = below.first {
-      guard offset + below.map(height).reduce(0, +) <= tolerance else { return Kept(id: first, offset: offset) }
-      return Kept(id: post ?? first, offset: 0)
+      if offset + below.map(height).reduce(0, +) <= tolerance { return Kept(id: post ?? first, offset: 0) }
+      var end = offset
+      var nearest: TimelineRowID?
+      for row in below {
+        end += height(row)
+        guard isPost(row) else { continue }
+        guard end <= tolerance else { return Kept(id: first, offset: offset) }
+        nearest = row
+      }
+      return nearest.map { Kept(id: $0, offset: 0) } ?? Kept(id: first, offset: offset)
     }
     guard let row = above.first else { return nil }
     return Kept(id: row, offset: offset + height(row) <= tolerance ? 0 : offset)
