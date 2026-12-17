@@ -34,7 +34,7 @@ struct HomeRepostLayoutTests {
   }
 
   /// The notes a repost may draw: short and long text, a picture with and without `dim`, a grid, a link, a content
-  /// warning, a quote.
+  /// warning, a quote of a note not stored and of a stored one.
   static var targets: [(String, Event)] {
     let media = (0..<3).map { "https://media.example.com/\($0).jpg" }
     let long = (0..<30).map { "A long line \($0) of a reposted note that wraps" }.joined(separator: "\n")
@@ -53,7 +53,16 @@ struct HomeRepostLayoutTests {
         "quote",
         HomeFixtures.event(author, 17, tags: [["q", HomeFixtures.event(author, 5).id.hex]], content: "quoting")
       ),
+      ("quote of a stored note", HomeFixtures.event(author, 18, tags: [["q", quotedNote.id.hex]], content: "quoting")),
     ]
+  }
+
+  /// The note a target quotes that the store holds: its quote card draws it (a picture, several lines, a quote of its
+  /// own).
+  static var quotedNote: Event {
+    HomeFixtures.event(
+      author, 6, tags: [["q", HomeFixtures.event(author, 4).id.hex]],
+      content: "a quoted note\nwith\nlines https://media.example.com/2.jpg")
   }
 
   static func repost(of target: Event, second: Int64 = 100, named: Bool = true) -> Event {
@@ -90,7 +99,7 @@ struct HomeRepostLayoutTests {
         for (index, profile) in Self.reposterProfiles.enumerated() {
           let shared = Self.repost(of: target, second: 100 + Int64(index))
           var home = HomeMaterializer(authors: [Self.reposter, Self.author])
-          _ = home.start([target, shared], context: profile.map { [$0] } ?? [], cut: false)
+          _ = home.start([target, shared], context: (profile.map { [$0] } ?? []) + [Self.quotedNote], cut: false)
           _ = home.apply([.preview(Self.page, LinkPreview(title: "A title", description: "Words", image: nil))])
           let note = try #require(home.post(target.id))
           let row = try #require(home.post(shared.id))
