@@ -38,17 +38,20 @@ struct EndSpaceTests {
     try #require(PictureSize(width: width, height: height))
   }
 
-  /// Scrolls until the screen's bottom is the last row's bottom (rows measured on the way).
-  static func toEnd(_ sim: ContainerSimulation) {
+  /// Scrolls until the screen's bottom is the last row's bottom, at most 400 pt a frame, so the rows are measured before
+  /// they come near, as a reader's scroll measures them: a jump over estimated rows can leave end space from their
+  /// estimates.
+  static func toEnd(_ sim: ContainerSimulation, sourceLocation: SourceLocation = #_sourceLocation) {
     sim.beginSetup("to the end")
-    for _ in 0..<40 {
+    for _ in 0..<80 {
       let controller = sim.controller
       let end = controller.maximumOffsetY(contentHeight: controller.layout.contentHeight)
       let delta = end - sim.collectionView.contentOffset.y
       if abs(delta) < 1e-9 { break }
-      sim.step(scroll: delta)
+      sim.step(scroll: min(delta, 400))
     }
     sim.idle(3)
+    #expect(sim.controller.layout.endSpace == 0, "end space on the way: \(sim.state())", sourceLocation: sourceLocation)
   }
 
   static func height(_ id: TimelineRowID, in sim: ContainerSimulation) -> CGFloat? {

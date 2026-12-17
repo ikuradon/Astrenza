@@ -32,7 +32,8 @@ extension EndSpaceTests {
     sim.step { source.receive(resolved: [.pictureSize(Self.picture, size), .image(Self.picture, .media)]) }
     sim.idle(3)
     let controller = sim.controller
-    #expect(controller.layout.endSpace > 100, "\(sim.state())")
+    let space = controller.layout.endSpace
+    #expect(space > 100 && space < 300, "the coast does not cover the end space: \(sim.state())")
     let height = controller.layout.contentHeight
     #expect(sim.collectionView.contentSize.height == height)
     sim.begin("coast back up", moving: true)
@@ -73,21 +74,23 @@ extension EndSpaceTests {
     let tallRow = HomeTimelineSource.rowID(tall.id)
     // As many posts below the tall one as put its top far enough above the ruler at the end of the list.
     var found: (sim: ContainerSimulation, removed: [Event])?
+    var tried: [String] = []
     var source = HomeTimelineSource(authors: [alice, bob])
     for count in 1...12 {
       let below = (0..<count).map { Fix.event(alice, 380 - 10 * Int64($0)) }
       source = start(last: [above, tall] + below)
       let sim = ContainerSimulation(home: source, mutant: mutant)
       Self.toEnd(sim)
-      if let anchor = sim.controller.currentReference(), anchor.id == tallRow,
-        let height = Self.height(aboveRow, in: sim), anchor.offset + height < -8
-      {
+      let anchor = sim.controller.currentReference()
+      let height = Self.height(aboveRow, in: sim) ?? .nan
+      tried.append("\(count) below: tall at \(sim.offset(of: tallRow) ?? .nan), anchor at \(anchor?.offset ?? .nan)")
+      if let anchor, anchor.id == tallRow, anchor.offset + height < -8 {
         found = (sim, [tall] + below)
         break
       }
       sim.tearDown()
     }
-    let (sim, removed) = try #require(found, "no list ends with the tall post read far enough above the ruler")
+    let (sim, removed) = try #require(found, "no list puts the tall post far enough above the ruler: \(tried)")
     defer { sim.tearDown() }
     let aboveHeight = try #require(Self.height(aboveRow, in: sim))
     sim.begin("deleted at the end", moving: false)
@@ -160,8 +163,10 @@ extension EndSpaceTests {
   }
 
   /// The reader pulls the list 40 pt past its end, and a picture below the post being read learns it is wide: the end
-  /// space keeps the post, but not the pull, so the offset stays 40 pt past the end the content allows and the list
-  /// bounces back to it when the finger lifts.
+  /// space covers the offset that keeps the post being read without the pull, so UIKit takes the pull back at the
+  /// shrink's layout update, as the bounce would when the finger lifts: the offset ends at the content's end and the post
+  /// lower by the pull. End space for the pull would hold the list past the end the content allows. Not judged by the
+  /// anchor chain, which expects the pull to stay.
   @Test func aPullPastTheEndBeforeAShrinkGetsNoEndSpaceForThePull() throws {
     let last = Fix.event(bob, 100, content: Self.picture)
     let source = start(last: [last])
@@ -174,17 +179,20 @@ extension EndSpaceTests {
     let pastEnd = {
       sim.collectionView.contentOffset.y - controller.maximumOffsetY(contentHeight: controller.layout.contentHeight)
     }
-    sim.begin("pulled past the end", moving: true)
+    sim.beginSetup("pulled past the end")
     sim.momentum.isTracking = true
     sim.step(scroll: 40)
-    #expect(abs(pastEnd() - 40) <= ContainerSimulation.geometryNoise, "\(sim.state())")
-    #expect(controller.currentReference()?.id != row, "the picture's post is the one being read: \(sim.state())")
+    let pull = pastEnd()
+    #expect(abs(pull - 40) <= 0.01, "\(sim.state())")
+    let anchor = try #require(controller.currentReference())
+    #expect(anchor.id != row, "the picture's post is the one being read: \(sim.state())")
     let size = try Self.size(3_000, 1_000)
     sim.step { source.receive(resolved: [.pictureSize(Self.picture, size), .image(Self.picture, .media)]) }
     #expect(try #require(Self.height(row, in: sim)) < before - 100, "the box did not shrink")
     #expect(controller.layout.endSpace > 0, "\(sim.state())")
-    #expect(abs(pastEnd() - 40) <= 1.0 / 256 + ContainerSimulation.geometryNoise, "\(pastEnd()) pt past the end")
-    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    #expect(abs(pastEnd()) <= 1.0 / 256, "\(pastEnd()) pt past the end")
+    let moved = (sim.offset(of: anchor.id) ?? .nan) - anchor.offset
+    #expect(abs(moved - pull) <= 1.0 / 256 + ContainerSimulation.geometryNoise, "the post moved \(moved) pt")
   }
 
   /// The post being read and the posts below it are deleted at the end, shown by the pill's tap: the batch removing
