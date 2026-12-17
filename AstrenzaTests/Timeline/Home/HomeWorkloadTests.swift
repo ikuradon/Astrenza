@@ -76,8 +76,9 @@ struct HomeWorkloadTests {
   }
 
   /// Across the seeds, link cards grew their rows: declared, above the reading position (so compensated), and held
-  /// during a momentum. Media boxes too (single pictures without `dim` took their loaded pictures' size), and reposts
-  /// (targets took the placeholder's place), some of them targets only a note lookup stores.
+  /// during a momentum. Media boxes too (single pictures without `dim` took their loaded pictures' size), reposts
+  /// (targets took the placeholder's place) and quote cards (notes took the small card's place), some of them notes
+  /// only a note lookup stores.
   static func expectGrowthsRan(_ totals: HomeWorkloadSimulation.Tally) {
     #expect(
       totals.growths > 0 && totals.growthsAboveAnchor > 0,
@@ -92,6 +93,10 @@ struct HomeWorkloadTests {
       totals.repostGrowths > 0 && totals.repostGrowthsAboveAnchor > 0 && totals.repostGrowthsHeld > 0,
       "reposts \(totals.repostGrowths), above \(totals.repostGrowthsAboveAnchor), held \(totals.repostGrowthsHeld)")
     #expect(totals.repostsLookedUp > 0, "no repost's target a lookup stored grew its row")
+    #expect(
+      totals.quoteGrowths > 0 && totals.quoteGrowthsAboveAnchor > 0 && totals.quoteGrowthsHeld > 0,
+      "quotes \(totals.quoteGrowths), above \(totals.quoteGrowthsAboveAnchor), held \(totals.quoteGrowthsHeld)")
+    #expect(totals.quotesLookedUp > 0, "no quote's note a lookup stored grew its row")
   }
 
   /// The resolvers ran in every seed: profiles stored, verdicts, pictures, note lookups (never started while the list
@@ -183,8 +188,10 @@ struct HomeWorkloadTests {
     MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .media),
     MutantCase(home: .repostGrowthUndeclared, expected: .undeclaredHeightChange),
     MutantCase(home: .repostGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
-    // Neither pages nor media pictures name a size: the only growth left is the reposts' targets.
-    MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .reposts),
+    MutantCase(home: .quoteGrowthUndeclared, expected: .undeclaredHeightChange),
+    MutantCase(home: .quoteGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+    // Neither pages nor media pictures name a size: the only growth left is the reposts' targets and the quotes' notes.
+    MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .cards),
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
@@ -199,7 +206,7 @@ struct HomeWorkloadTests {
     for seed in Self.seeds {
       let workload = try HomeWorkloadSimulation(
         seed: seed, mutant: mutant, homeMutant: homeMutant, pagesNameNothing: mutantCase.only != nil,
-        picturesNameNoSize: mutantCase.only == .reposts)
+        picturesNameNoSize: mutantCase.only == .cards)
       defer { workload.tearDown() }
       try workload.run(until: [expected])
       caught = workload.violations.map(\.kind)
@@ -213,7 +220,7 @@ struct HomeWorkloadTests {
     var container: CollectionTimelineMutant?
     var home: HomeTimelineMutant?
     let expected: SimulationViolation.Kind
-    /// The only growth the run has: every link page names nothing, so no link card grows; for the reposts, no media
+    /// The only growth the run has: every link page names nothing, so no link card grows; for the cards, no media
     /// picture names a size either.
     var only: OnlyGrowth?
 
@@ -225,6 +232,7 @@ struct HomeWorkloadTests {
 
   enum OnlyGrowth: String, Sendable {
     case media
-    case reposts
+    /// The cards' notes: a repost's target, a quote's note.
+    case cards
   }
 }

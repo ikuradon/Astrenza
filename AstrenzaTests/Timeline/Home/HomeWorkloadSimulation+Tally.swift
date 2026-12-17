@@ -1,6 +1,9 @@
 import Foundation
+import HomeTimeline
+import TimelineRows
 
 @testable import Astrenza
+@testable import TimelineSources
 
 extension HomeWorkloadSimulation {
   struct Tally: CustomStringConvertible {
@@ -39,7 +42,8 @@ extension HomeWorkloadSimulation {
     var backfillPositions: [String] = []
     var backfillLoaded = 0
     var backfillHeld = 0
-    /// Rows whose height change a batch declared (a link card, a media box or a repost's target that resolved: decision
+    /// Rows whose height change a batch declared (a link card, a media box, a repost's target or a quote's note that
+    /// resolved: decision
     /// 0002, "Content-sized rows"), those above the reading position when it applied, and those a momentum held until
     /// its end.
     var growths = 0
@@ -55,6 +59,12 @@ extension HomeWorkloadSimulation {
     var repostGrowthsHeld = 0
     /// Of the reposts' growths, those whose target a note lookup stored.
     var repostsLookedUp = 0
+    /// Of those, the quote cards' (a note that arrived, changed its layout or went), and of them those whose note a
+    /// note lookup stored.
+    var quoteGrowths = 0
+    var quoteGrowthsAboveAnchor = 0
+    var quoteGrowthsHeld = 0
+    var quotesLookedUp = 0
     /// Of those, the link cards' (a page's preview, then its picture's aspect), read from the card itself.
     var linkGrowths = 0
     var linkGrowthsHeld = 0
@@ -71,6 +81,7 @@ extension HomeWorkloadSimulation {
         + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
         + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
+        + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), "
         + "links \(linkGrowths) (held \(linkGrowthsHeld)), "
         + "end shrinks \(endShrinks)"
         + (backfillPositions.isEmpty
@@ -100,5 +111,48 @@ extension HomeWorkloadSimulation.Tally {
     repostsLookedUp += seed.repostsLookedUp
     linkGrowths += seed.linkGrowths
     linkGrowthsHeld += seed.linkGrowthsHeld
+    quoteGrowths += seed.quoteGrowths
+    quoteGrowthsAboveAnchor += seed.quoteGrowthsAboveAnchor
+    quoteGrowthsHeld += seed.quoteGrowthsHeld
+    quotesLookedUp += seed.quotesLookedUp
+  }
+}
+
+extension HomeWorkloadSimulation {
+  /// Counts what `batch` applied into the tally.
+  func count(_ batch: TimelineApplyBatch) {
+    let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
+    tally.late += late
+    tally.removed += batch.removedIDs.count
+    tally.resolved += batch.updatedIDs.count
+    let grown = batch.heightChanges.keys.filter(Self.isPostRow)
+    let media = mediaKeys.changed(in: batch) { source.post($0) }.grown
+    let reposts = repostKeys.changed(in: batch) { source.post($0) }
+    let quotes = quoteKeys.changed(in: batch) { source.post($0) }
+    tally.growths += grown.count
+    tally.mediaGrowths += media.count
+    tally.repostGrowths += reposts.count
+    tally.linkGrowths += linkKeys.changed(in: batch) { source.post($0) }.count
+    tally.repostsLookedUp +=
+      reposts.filter { source.post($0)?.repostedPost.map(resolvers.storesOnlyByLookup) == true }
+      .count
+    tally.quoteGrowths += quotes.count
+    tally.quotesLookedUp +=
+      quotes.filter { source.post($0)?.quotedPost.map(resolvers.storesOnlyByLookup) == true }.count
+    if let anchor = source.readingAnchor?.rowID, let anchorIndex = batch.rowIDs.firstIndex(of: anchor) {
+      let above = grown.filter { batch.rowIDs.firstIndex(of: $0).map { $0 < anchorIndex } == true }
+      tally.growthsAboveAnchor += above.count
+      tally.mediaGrowthsAboveAnchor += above.filter(media.contains).count
+      tally.repostGrowthsAboveAnchor += above.filter(reposts.contains).count
+      tally.quoteGrowthsAboveAnchor += above.filter(quotes.contains).count
+    }
+    // Appended: below every row the batch kept (not the gap row); the first batch fills an empty list.
+    let inserted = Set(batch.insertedIDs)
+    let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
+    let appended = batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter(Self.isPostRow).count
+    let filled = batch.filledGap == nil ? 0 : batch.insertedIDs.filter(Self.isPostRow).count
+    tally.appended += appended
+    tally.filled += filled
+    tally.top += batch.insertedIDs.filter(Self.isPostRow).count - late - appended - filled
   }
 }
