@@ -63,8 +63,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0x21C7_DF5B_4C54_85B0, 0x5C5A_20BB_A87D_FD06, 0x91B7_1EBC_DBDA_C69B, 0x1F27_9B67_484C_ACBA, 0x3981_E2CE_99B9_FB3A,
-    0xA5C1_0A72_B4BD_70EE,
+    0x46B6_9C99_F600_D79D, 0xD621_480B_DE7E_196D, 0x3348_BC7F_2789_D272, 0x2E16_6946_11EF_C939, 0x8A8D_B951_D4D0_55F1,
+    0x63DF_F2A4_AFBE_86C8,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {
@@ -105,6 +105,11 @@ struct HomeWorldTests {
     #expect(plan.lookedUp.contains(where: quoted), "seed \(seed): no quote of a note only a lookup stores")
     #expect(plan.lookedUp.contains(where: reposted), "seed \(seed): no repost of a note only a lookup stores")
     #expect(plan.lookedUp.allSatisfy { quoted($0) || reposted($0) })
+    // The first of them a quote quotes is under a content warning: its card covers it until a tap reveals it.
+    let quotedNotes = plan.lookedUp.filter(quoted)
+    #expect(
+      quotedNotes.first?.tags.contains { $0.name == "content-warning" } == true,
+      "seed \(seed): the first looked-up quoted note has no content warning")
     // The stranger's note is stored only after its repost was accepted, and resolves it.
     let late = plan.timeline.compactMap { timed -> Event? in
       if case .storeTarget(let event) = timed.action { return event }
@@ -117,6 +122,25 @@ struct HomeWorldTests {
     }
     #expect(target.map { materializer.post($0.id) != nil && !materializer.isRemoved($0.id) } == true, "seed \(seed)")
     #expect(Set(produced.inserted).count == produced.inserted.count, "seed \(seed): an event inserted twice")
+  }
+
+  /// Across the seeds, the stranger's quoted notes take each form a quote card draws differently: under a content
+  /// warning, with a single picture without `imeta dim`, and longer than the six lines the card shows.
+  @Test func theQuotedNotesTakeEveryForm() {
+    let notes = Self.seeds.flatMap { seed in
+      let plan = HomeWorldPlan(seed: seed)
+      let quoting = plan.history.values.flatMap { $0 }.filter { $0.kind == 1 }
+      return plan.lookedUp.filter { note in
+        quoting.contains { $0.tags.contains { $0.name == "q" && $0.value == note.id.hex } }
+      }
+    }
+    #expect(notes.contains { $0.tags.contains { $0.name == "content-warning" } }, "no quoted note under a warning")
+    #expect(
+      notes.contains { note in
+        let pictures = note.tags.filter { $0.name == "imeta" }
+        return pictures.count == 1 && !pictures[0].fields.contains { $0.hasPrefix("dim ") }
+      }, "no quoted note with a single picture without dim")
+    #expect(notes.contains { $0.content.split(separator: "\n").count > 6 }, "no quoted note of more than six lines")
   }
 
   @Test func aSeedRunsTheSameTwice() throws {
