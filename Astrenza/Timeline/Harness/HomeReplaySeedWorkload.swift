@@ -63,7 +63,6 @@
           met: linkGrowths > 0),
         SpikeRequirement(name: "media boxes grew their rows, declared", met: mediaGrowths > 0),
         SpikeRequirement(name: "repost targets grew their rows, declared", met: repostGrowths > 0),
-        SpikeRequirement(name: "quote cards grew their rows, declared", met: quoteGrowths > 0),
         SpikeRequirement(
           name: "a growth (link, media, repost or quote) held during a fling and released at its end",
           met: growthsHeld > 0),

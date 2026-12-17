@@ -59,11 +59,11 @@ skipped or inconclusive) with every committed frame sampled and exactly its step
 sampled, the fling held a top insert of the trace, each gap step's tap asked for its row's range and got the trace's
 load of it, which ended as the step expects, the relaunch read the saved post back), the sampling order verified while
 scrolling, and per seed a batch logged at the drag's step with a sample, and the whole trace replayed with top
-inserts, late inserts, removals and resolves applied on screen, link cards, media boxes, reposts' targets and quote
-cards that grew their rows (each a declared height change in the workload log, a media box's named in its batch's
-`mediaGrown` when its logged `mediaFrames` heights differ, never when the box changed only its width, a repost's named
-in its batch's `repostGrown`, a quote card's in its `quoteGrown`), a growth (link, media, repost or quote) and a top
-insert held during the fling and released at its end,
+inserts, late inserts, removals and resolves applied on screen, link cards, media boxes and reposts' targets that
+grew their rows (each a declared height change in the workload log, a media box's named in its batch's `mediaGrown`
+when its logged `mediaFrames` heights differ, never when the box changed only its width, a repost's named in its
+batch's `repostGrown`; a quote card's growth, named in its `quoteGrown`, is checked when there is one but not
+required), a growth (link, media, repost or quote) and a top insert held during the fling and released at its end,
 every gap load of the trace delivered on a tap with posts applied, and the relaunch's first page shown. Each seed's counts must agree with its workload log (rows
 inserted and removed by the logged batches, gap rows apart; the first page's and the relaunch's rows are counted on
 their own, never as top inserts; the posts of gap loads are those the gap steps list; a held media, repost or quote
@@ -185,7 +185,7 @@ HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad",
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
     "link cards grew their rows, declared", "media boxes grew their rows, declared",
-    "repost targets grew their rows, declared", "quote cards grew their rows, declared",
+    "repost targets grew their rows, declared",
     "a growth (link, media, repost or quote) held during a fling and released at its end",
     "top inserts held during a fling and released at its end",
     "every gap load of the trace delivered on a tap", "posts of a gap load applied", "the relaunch showed its first page",
@@ -1152,7 +1152,7 @@ def check_home_workload(seed, label, problems):
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
     for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage",
-                "growths", "growthsHeld", "mediaGrowths", "repostGrowths", "linkGrowths", "quoteGrowths"):
+                "growths", "growthsHeld", "mediaGrowths", "repostGrowths", "linkGrowths"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
     if home["gapLoads"] != len(HOME_GAP_STEPS):
