@@ -70,7 +70,7 @@ their own, never as top inserts; the posts of gap loads are those the gap steps 
 growth is a layout item of the hold evidence whose release batch grew that row's media box, drew that repost's target
 or that quote card's note; a quote card a tap revealed is named in its batch's `quoteRevealed`, a declared height
 change named as no other growth), and in the run late changes must have waited on screen, a media box's growth and a
-repost's must each have been held during a fling, and a tap must have revealed a quote card. Each gap step (UX-3) is
+repost's must each have been held during a fling. Each gap step (UX-3) is
 re-derived from its evidence, samples and logged batches (`check_home_gap`: the gap row on screen at the start, never
 the top anchor, at one height; the load's posts presented in a sampled frame, none below the row, and exactly those
 inserted by the step's batches, which name the row; the middle gap's load applied posts, the bottom gap's first load
@@ -1633,8 +1633,6 @@ def strict_home(seeds, reports, rejudge=None):
         problems.append("no media box's growth was held during a fling in the run")
     if sum(count[2] for count in counts) == 0:
         problems.append("no repost's growth was held during a fling in the run")
-    if sum(count[4] for count in counts) == 0:
-        problems.append("no quote card was revealed in the run")
     late_pans, late_problems = late_pan_events(report, judged)
     return problems + late_problems, late_pans
 

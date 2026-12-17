@@ -1193,8 +1193,9 @@ each a declared height change of the row ("Content-sized rows").
   store some, end some not found and fail some (the run's first stored, its second not found, its third failed, the
   rest seeded), and end any other note not stored not found; a repost's target they store grows its row, and a
   quote's note its card. The quoted ones are, in turn, under a content warning, with a single picture without `dim`,
-  and longer than six lines; once a read at rest is under way, the workload taps the reveal of a covered quote card on
-  screen. Its scripted link pages name a picture with or without its size, only a title and a
+  and longer than six lines. Since the lookups end most of them not found or failed, once per seed a home author posts
+  a note under a content warning and another a quote of it, and the workload scrolls to the quote and taps its reveal
+  at rest. Its scripted link pages name a picture with or without its size, only a title and a
   description, or nothing, so link cards grow; its history's single pictures without `dim` load tall, wide, tiny and
   ordinary pictures, so media boxes grow, and its grids and pictures with `dim` do not. A media box grows only when
   its frame's height changes: a picture at most the cap's aspect keeps the cap height and changes only its box's
@@ -1253,12 +1254,12 @@ each a declared height change of the row ("Content-sized rows").
   fails a batch that names one row both a repost growth and a media or link growth, which the totals alone accept
   when another growth makes them fit; a post's link card and its media box may both change in one batch. Each batch
   names the quote cards whose drawn note it changed (`quoteGrown`) and those a tap revealed (`quoteRevealed`, never
-  also a growth), and the checker fails the same faults for quote growths and reveals, held quote growths included,
-  and a run in which no quote card was revealed. A held quote growth is checked against the hold evidence in each
-  seed, but no run is required to hold one: a quote's note is parked only when a quote card shown before the fling
-  asked for it, which depends on what the screen shows, and a requirement on it would be timing-dependent. The
-  deterministic home workload requires held quote growths across its seeds instead (its slow lookup waits for a fling
-  until one was held). A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  also a growth), and the checker fails the same faults for quote growths and reveals, held quote growths included. A held quote
+  growth and a reveal are checked in each seed, but no run is required to hold or reveal one: a quote's note is
+  parked only when a quote card shown before the fling asked for it, and a reveal needs a covered quote card on screen
+  at rest, both up to what the screen shows, so a requirement on them would depend on timing and text layout. The
+  deterministic home workload requires both across its seeds instead (its slow lookup waits for a fling until a quote
+  growth was held, and its reveal exercise posts a quote of a covered note and taps it). A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data
