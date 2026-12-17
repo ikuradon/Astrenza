@@ -56,13 +56,16 @@ import Foundation
     }
 
     /// After a touch gap before the lift: the walk starts at the sample after the origin with no previous
-    /// position, so the first deceleration step is not judged, and the model seeds, unjudged, at the first
-    /// later sample that is clean and on time, as is the sample before it (`isSeedable`). The seed's velocity
-    /// is its own step, never the first one, and nothing earlier backs it: unlike the re-seed after an
-    /// unjudgeable mutation window, which keeps the earlier valid velocity, it is not valid until the on-time
-    /// history spans `FlingJudge.velocitySpan`. Until then no sample is judged against its trajectory
-    /// (`judgeOnTime`); per-frame steps are judged as usual. Samples before the seed are not judged and not
-    /// counted as excused.
+    /// position, so the first deceleration step is not judged, and the model seeds at the first later sample
+    /// that is clean and on time, as is the sample before it (`isSeedable`): normally the second step. Both
+    /// ends of the seed's step are clean and on time, so it is one frame, and the next on-time sample is
+    /// judged per frame against it (a jump in the second step fails there). The seed's velocity is that one
+    /// step and nothing earlier backs it: unlike the re-seed after an unjudgeable mutation window, which keeps
+    /// the earlier valid velocity, it is not valid until the on-time history spans `FlingJudge.velocitySpan`.
+    /// Until then a late frame's or a stall's window exit is not judged against its trajectory
+    /// (`judgeOnTime`) and re-seeds it. Unjudged, then: the first step, the exit of a late frame or a stall
+    /// before the velocity is valid, and the samples before the seed when a late frame, stall, mutation
+    /// window or handoff right after the first step delays it; none of them is counted as excused.
     mutating func startAfterFirstStep() {
       state = nil
       previous = nil
@@ -95,7 +98,7 @@ import Foundation
         awaitingSeed = false
         seededWithoutVelocity = true
         let point = FlingPoint(index: index, time: time, y: y, displacement: y - last.y)
-        state = onTimeState(point, interval: (time - last.time) * 1_000, perFrame: false)
+        state = onTimeState(point, interval: (time - last.time) * 1_000, perFrame: true)
       }
       return true
     }

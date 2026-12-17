@@ -90,8 +90,8 @@ struct FlingOnsetTests {
     }
   }
 
-  /// After a touch gap only the first deceleration step goes unjudged: a fault later in the deceleration
-  /// still fails the phase, which still lists the touch gap.
+  /// After a touch gap the first deceleration step goes unjudged and the rest is judged frame to frame: a
+  /// fault later in the deceleration still fails the phase, which still lists the touch gap.
   @Test func aFailureAfterATouchGapFails() {
     for offset in [2, 3] {
       var early = touchGapBeforeLift(lagging: 0, offset: offset)
@@ -105,6 +105,28 @@ struct FlingOnsetTests {
       var permanent = touchGapBeforeLift(lagging: 0, offset: offset)
       for index in (permanent.lift + 20)..<permanent.frames.count { permanent.frames[index].shift = 1.5 }
       #expect(evaluate(permanent).verdict == .failed, "permanent 1.5 pt, gap at lift-\(offset)")
+    }
+  }
+
+  /// After a touch gap only the first deceleration step goes unjudged, pinned from both sides: a lasting shift
+  /// that starts in the second step, or a one-commit jump in the first step (undone in the second), fails at
+  /// the sample after the seed, judged per frame against the seed's step; a lasting shift that starts in the
+  /// first step is the decided unjudged case and never fails.
+  @Test func onlyTheFirstStepGoesUnjudgedAfterATouchGap() {
+    for offset in [2, 3] {
+      var second = touchGapBeforeLift(lagging: 0, offset: offset)
+      for index in (second.lift + 2)..<second.frames.count { second.frames[index].shift = 1.5 }
+      let secondResult = evaluate(second)
+      #expect(secondResult.verdict == .failed, "lasting 1.5 pt from lift+2, gap at lift-\(offset)")
+      #expect(secondResult.inconclusiveReasons.contains(.touchGapBeforeLift), "gap at lift-\(offset)")
+      var jump = touchGapBeforeLift(lagging: 0, offset: offset)
+      jump.frames[jump.lift + 1].shift = 2
+      #expect(evaluate(jump).verdict == .failed, "one-commit 2 pt at lift+1, gap at lift-\(offset)")
+      for lagging in [1.5, 5] {
+        let first = evaluate(touchGapBeforeLift(lagging: lagging, offset: offset))
+        #expect(first.verdict == .inconclusive, "lasting \(lagging) pt from lift+1, gap at lift-\(offset)")
+        #expect(first.inconclusiveReasons.contains(.touchGapBeforeLift), "gap at lift-\(offset)")
+      }
     }
   }
 

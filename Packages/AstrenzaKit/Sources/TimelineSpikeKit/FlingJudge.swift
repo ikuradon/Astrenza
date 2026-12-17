@@ -17,12 +17,14 @@ import Foundation
   ///   view's release velocity then does not come from the motion the probe saw (measured: the first
   ///   deceleration step came out short of the steps after it). Only the start of the deceleration goes
   ///   unjudged: the lift sample is still judged finger-locked when the finger moved into it; the first
-  ///   deceleration step and any samples before the seed are not judged (nor counted as excused); the model
-  ///   seeds at the first clean on-time sample after the first step whose previous sample is clean and on
-  ///   time too, from the samples alone, with no onset fit (`FlingWalker.startAfterFirstStep`). Until the
-  ///   seeded model's velocity is valid (`velocitySpan` of on-time history), a sample that would be judged
-  ///   against its trajectory is not judged and re-seeds it: one pixel-aligned step is no reference. Every
-  ///   other sample after the seed is judged by the rules below, so a failure there fails the phase.
+  ///   deceleration step is not judged; the model seeds at the first clean on-time sample after it whose
+  ///   previous sample is clean and on time too (normally the second step), from the samples alone, with no
+  ///   onset fit, and the next on-time sample is judged per frame against that step
+  ///   (`FlingWalker.startAfterFirstStep`). Until the seeded model's velocity is valid (`velocitySpan` of
+  ///   on-time history), a late frame's or a stall's window exit is not judged against its trajectory and
+  ///   re-seeds it: one pixel-aligned step is no reference. Samples before a seed that a late frame, stall,
+  ///   mutation window or handoff delays are not judged either; none of these counts as excused. Every other
+  ///   sample is judged by the rules below, so a failure there fails the phase.
   /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
   /// - Mutation windows (`MutationWindows`) on regular frames: each affected sample, and the first sample
   ///   after the window, is judged by its position against the trajectory of the last clean on-time state
