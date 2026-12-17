@@ -88,6 +88,10 @@ struct SpikePhaseReport: Codable, Sendable {
   /// intervals above 1.5x the median, stalls); such an attempt may be repeated beyond the usual attempts.
   var hitchWindowInconclusive = false
   var hitchEvidence: String?
+  /// Interactions: inconclusive with a touch gap before the lift among the reasons
+  /// (`ProbeFailureReason.touchGapBeforeLift`); such an attempt does not count as one of the three
+  /// (`InteractionAttempts`).
+  var touchGapInconclusive = false
   /// Interactions: attempts made beyond the usual ones for hitch-window inconclusives.
   var hitchRetries: Int?
   var diagnostics: ProbePhaseDiagnostics?

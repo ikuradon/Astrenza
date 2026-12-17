@@ -244,5 +244,15 @@ extension SpikePhaseReport {
     hitchWindowInconclusive =
       status == .inconclusive && !reasons.isEmpty && reasons.allSatisfy(\.isHitchWindowInconclusive)
       && inconclusive.count == result.inconclusive.count && failures.isEmpty && (!late.isEmpty || stalls > 0)
+    touchGapInconclusive = status == .inconclusive && reasons.contains(.touchGapBeforeLift)
+  }
+
+  /// The attempt for `InteractionAttempts`: a skipped one is final like a failure.
+  var attemptOutcome: InteractionAttempts.Outcome {
+    switch status {
+    case .passed: .passed
+    case .failed, .skipped: .failed
+    case .inconclusive: .inconclusive(touchGap: touchGapInconclusive, hitchWindowOnly: hitchWindowInconclusive)
+    }
   }
 }

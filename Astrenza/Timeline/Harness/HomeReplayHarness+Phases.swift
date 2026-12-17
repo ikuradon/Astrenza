@@ -113,8 +113,9 @@ import TimelineSources
 
     // MARK: Interactions
 
-    /// Attempts of a real interaction, as in the synthetic gate: an attempt that is inconclusive is repeated (three
-    /// attempts at most); a failure is final.
+    /// Attempts of a real interaction, as in the synthetic gate (`InteractionAttempts`, without hitch retries): an
+    /// attempt that is inconclusive is repeated (three attempts that count at most, a touch-gap attempt not counted,
+    /// six in all); a failure is final.
     private func runInteractionStep(
       _ step: HomeReplayStep, seed: UInt64, source: HomeTimelineSource, request: SpikeInteractionRequest?
     ) async -> SpikePhaseReport {
@@ -124,16 +125,19 @@ import TimelineSources
       }
       guard var request else { return failedPhase(step, reason: "no viewport") }
       var attempts: [SpikePhaseReport] = []
-      for attempt in 1...TimelineSpikeHarness.interactionAttempts {
+      var outcomes: [InteractionAttempts.Outcome] = []
+      for attempt in 1...InteractionAttempts.maximum {
         request.attempt = attempt
         var phase = await runInteraction(step, seed: seed, source: source, request: request)
-        if phase.status != .inconclusive || attempt == TimelineSpikeHarness.interactionAttempts {
+        outcomes.append(phase.attemptOutcome)
+        if !InteractionAttempts.repeats(after: outcomes) {
           phase.attempts = attempts
           phase.hitchRetries = 0
           return phase
         }
         report.notes.append(
-          "seed \(seed) step \(step.index) \(request.kind.rawValue) attempt \(attempt) inconclusive: "
+          "seed \(seed) step \(step.index) \(request.kind.rawValue) attempt \(attempt) inconclusive"
+            + (phase.touchGapInconclusive ? " (touch gap, not counted)" : "") + ": "
             + phase.inconclusive.prefix(2).joined(separator: "; "))
         attempts.append(phase)
         await showWaitingChanges(source)

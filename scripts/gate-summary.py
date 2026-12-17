@@ -11,7 +11,9 @@ its report, the result and workload of every seed and the largest deviation of e
 summarises that mode only. Late pan begins (decision 0002, gate tooling) are the candidate's and the home replay's
 qualifying ones as the strict checker re-derives them, plus those the probe tests' reports state, re-derived from
 their dumps with the same rules; more than one in the run (both modes together), or one of the probe tests' that
-does not qualify, fails it: the summary says so and exits 1."""
+does not qualify, fails it: the summary says so and exits 1. The probe tests' repeated drags and flings (the
+fault-matrix controls') are checked against the retry rule as the strict checker checks the candidate's and the
+home replay's, and counted; a repeat the rule does not allow fails the run the same way."""
 import argparse
 import glob
 import importlib.util
@@ -66,6 +68,32 @@ def interactions(seed):
     """Repeated attempts and hitch-window retries of the seed's drags and flings."""
     phases = [phase for phase in seed.get("phases", []) if phase.get("kind") in ("drag", "fling")]
     return sum(len(phase.get("attempts", [])) for phase in phases), sum(phase.get("hitchRetries") or 0 for phase in phases)
+
+
+def attempt_counts(*reports):
+    """The drag and fling attempts of reports: (touch-gap attempts, other inconclusive attempts, the largest number
+    of attempts of one step). A touch-gap attempt is inconclusive with `touchGapBeforeLift` among its reasons."""
+    gapped = other = largest = 0
+    for seed in (seed for report in reports for seed in (report or {}).get("seeds", [])):
+        for phase in seed.get("phases", []):
+            if phase.get("kind") not in ("drag", "fling"):
+                continue
+            attempts = [item for item in phase.get("attempts") or [] if isinstance(item, dict)] + [phase]
+            largest = max(largest, len(attempts))
+            for attempt in attempts:
+                if attempt.get("status") != "inconclusive":
+                    continue
+                if spike_report.lists_touch_gap(attempt.get("inconclusive")):
+                    gapped += 1
+                else:
+                    other += 1
+    return gapped, other, largest
+
+
+def describe_attempts(*reports):
+    gapped, other, largest = attempt_counts(*reports)
+    return (f"Inconclusive attempts: {gapped} with a touch gap (not counted), {other} other; at most {largest} "
+            f"attempts at one step.")
 
 
 def restore_by_seed(reports):
@@ -149,18 +177,30 @@ def read_steps(path):
     return steps
 
 
-def late_pan_rows(checked_events, report_directories, rejudge):
-    """The run's late pan begins: the candidate's and the home replay's (re-derived by the strict checkers), as
-    (mode label, event) pairs, and the other reports' (the probe tests'), re-derived with the same rules
-    (`spike_report.probe_test_late_pans`). Returns (lines, failed): failed when more than the cap occur or another
-    report's late pan begin does not qualify or cannot be re-derived."""
-    events = list(checked_events)
-    problems = []
+def probe_tests(report_directories, rejudge):
+    """The other reports (the probe tests', the fault-matrix controls' among them), checked with the re-judge
+    (`spike_report.check_probe_test`): (late pan begins as (report name, event) pairs, the problems with them, the
+    lines on their repeated drags and flings, whether one broke the retry rule)."""
+    events, problems, broken, reports = [], [], [], []
     for directory in report_directories:
         for name, report in load_reports(directory).items():
-            found, issues = spike_report.probe_test_late_pans(report, rejudge)
+            found, issues, attempts = spike_report.check_probe_test(report, rejudge)
             events += [(name, event) for event in found]
             problems += [f"{name}: {issue}" for issue in issues]
+            broken += [f"{name}: {issue}" for issue in attempts]
+            reports.append(report)
+    lines = [f"Probe tests' drags and flings: {describe_attempts(*reports)}"]
+    lines += [f"- **FAIL**: {problem}" for problem in broken]
+    return events, problems, lines, bool(broken)
+
+
+def late_pan_rows(checked_events, probe_events, probe_problems):
+    """The run's late pan begins: the candidate's and the home replay's (re-derived by the strict checkers), as
+    (mode label, event) pairs, and the probe tests' (`probe_tests`), re-derived with the same rules. Returns (lines,
+    failed): failed when more than the cap occur or a probe test's late pan begin does not qualify or cannot be
+    re-derived."""
+    events = list(checked_events) + list(probe_events)
+    problems = list(probe_problems)
     cap = spike_report.LATE_PAN_CAP
     lines = [f"Late pan begins (inconclusive, max {cap}): {len(events)}"]
     lines += [f"- {source}: {spike_report.describe_late_pan(event)}" for source, event in events]
@@ -224,7 +264,7 @@ def home_section(seeds_text, home_directory, rejudge):
         lines.append(f"- … {len(problems) - 20} more")
     if report is not None:
         repeated = sum(interactions(seed)[0] for seed in report.get("seeds", []))
-        lines += ["", f"Repeated interaction attempts: {repeated}. "
+        lines += ["", f"Repeated interaction attempts: {repeated}. {describe_attempts(report)} "
                   f"{spike_report.describe_stalls(spike_report.post_change_stalls(report)).capitalize()}."]
     lines += ["", "#### Seeds", ""] + home_seed_rows(report, seeds)
     lines += ["", "#### Max deviation per phase (all seeds)", ""] + phase_rows(report, {})
@@ -233,7 +273,8 @@ def home_section(seeds_text, home_directory, rejudge):
 
 def summary_and_late_pans(implementation, seeds_text, candidate_directory, commit, device, steps,
                           report_directories=(), log_directory=None, rejudge=None, home_directory=None, lanes=None):
-    """The summary and whether the run's late pan begins fail it (`late_pan_rows`). `candidate_directory` or
+    """The summary and whether the run's late pan begins or the probe tests' retries fail it (`late_pan_rows`,
+    `probe_tests`). `candidate_directory` or
     `home_directory` may be None when the run left that mode out. `lanes`: when the gate split its steps over two
     simulators, (lane, device, steps) of each, and `device` is unused."""
     seeds = spike_report.seed_list(seeds_text)
@@ -253,7 +294,9 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
         lines.append(f"- Candidate: `{implementation}`, seeds {seeds_text}, full scenario, then a cold restore per seed")
     if home_directory:
         lines.append(f"- Real data: the home replay, seeds {seeds_text}")
-    lines += ["- Interactions: an inconclusive drag or fling is repeated up to 3 times, failures never; no extra "
+    lines += ["- Interactions: an inconclusive drag or fling is repeated, failures never: at most "
+              f"{spike_report.ATTEMPTS_COUNTED} attempts count, an attempt inconclusive for a touch gap before the lift "
+              f"does not (never a pass), at most {spike_report.ATTEMPTS_MAXIMUM} in all; no extra "
               "hitch-window retries; a late UIKit pan begin is inconclusive only when the strict checker re-derives "
               f"its conditions, at most {spike_report.LATE_PAN_CAP} per run", ""]
     if steps:
@@ -271,8 +314,11 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
     if home_directory:
         home_lines, home_late_pans = home_section(seeds_text, home_directory, rejudge)
         late_pans += [("home", event) for event in home_late_pans]
-    late_lines, late_failed = late_pan_rows(late_pans, report_directories, rejudge)
+    probe_events, probe_problems, probe_lines, probe_failed = probe_tests(report_directories, rejudge)
+    late_lines, late_failed = late_pan_rows(late_pans, probe_events, probe_problems)
     lines += [""] + late_lines
+    if report_directories:
+        lines += [""] + probe_lines
     if candidate_directory:
         reports = load_reports(candidate_directory)
         probe = next((r for r in reports.values() if r.get("mode") == "scenario"), None)
@@ -285,7 +331,7 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
                     + list(report_directories), log_directory)
     lines += ["", "### Setup detours and repeated launches", ""]
     lines += [f"- {line}" for line in found] if found else ["None."]
-    return "\n".join(lines) + "\n", late_failed
+    return "\n".join(lines) + "\n", late_failed or probe_failed
 
 
 def candidate_section(implementation, seeds_text, candidate_directory, rejudge):
@@ -306,6 +352,7 @@ def candidate_section(implementation, seeds_text, candidate_directory, rejudge):
         repeated = sum(interactions(seed)[0] for seed in probe.get("seeds", []))
         hitch = sum(interactions(seed)[1] for seed in probe.get("seeds", []))
         lines += ["", f"Repeated interaction attempts: {repeated} (hitch-window retries: {hitch}). "
+                  f"{describe_attempts(probe)} "
                   f"{spike_report.describe_stalls(spike_report.post_change_stalls(probe)).capitalize()}."]
     return lines, late_pans
 
@@ -350,8 +397,8 @@ def main(argv=None):
         describe_destination(options.destination, devices), read_steps(options.steps), options.reports, options.logs,
         rejudge, options.home, lanes)
     print(text, end="")
-    # More late pan begins than the cap, or a probe test's that does not qualify, fail the run (the candidate's
-    # alone already fail the strict step).
+    # More late pan begins than the cap, a probe test's that does not qualify, or a probe test's repeat the retry
+    # rule does not allow fail the run (the candidate's alone already fail the strict step).
     return 1 if late_failed else 0
 
 
