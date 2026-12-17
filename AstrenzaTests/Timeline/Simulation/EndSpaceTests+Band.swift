@@ -37,7 +37,7 @@ extension EndSpaceTests {
 
   /// How far below the ruler the rows left would end at the removed post's top: exactly at it, or by less than the
   /// picker's tolerance.
-  static let boundaryEnds: [CGFloat] = [0, CGFloat(ProbeViewport.visibilityTolerance) / 2]
+  nonisolated static let boundaryEnds: [CGFloat] = [0, CGFloat(ProbeViewport.visibilityTolerance) / 2]
 
   /// Scrolls back from the end until the tall post's top is `offset` from the ruler, read from the live layout, and
   /// checks that it is still the post being read there.
