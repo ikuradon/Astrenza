@@ -4,8 +4,8 @@ import ResolverCore
 /// rows size to their content, so a resolve that changes this value changes the row's height, and the timeline declares
 /// that change in the batch that applies it (measured and compensated there, held during a momentum). A resolve that
 /// leaves it equal draws inside the sizes the row already has. The link card and a single picture without `imeta dim`
-/// size to what resolves, and a repost to its stored target; the other media boxes are known from the event, and the
-/// quote card keeps a fixed size.
+/// size to what resolves, a repost to its stored target and a quote card to its stored note; the other media boxes are
+/// known from the event.
 public struct HomeRowLayout: Hashable, Sendable {
   /// The link card, when the row draws one.
   public var link: HomeLinkCardLayout?
@@ -13,16 +13,34 @@ public struct HomeRowLayout: Hashable, Sendable {
   public var media: HomeMediaLayout?
   /// What a repost draws under its strip, when the row is a repost.
   public var repost: HomeRepostLayout?
+  /// The quote card, when the row draws one.
+  public var quote: HomeQuoteLayout?
 
-  public init(link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil) {
+  public init(
+    link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil,
+    quote: HomeQuoteLayout? = nil
+  ) {
     self.link = link
     self.media = media
     self.repost = repost
+    self.quote = quote
   }
 }
 
-/// What a repost row draws under its strip (decision 0002, "Reposts"). The target's text, content warning and quote card
-/// are fixed for its id, so only its own layout can change once it shows.
+/// What a quote card draws (decision 0002, "Quote cards"). The quoted note's text, its author line and the line of its
+/// own quote are fixed for its id, so only these forms and its media's layout can change once it shows.
+public enum HomeQuoteLayout: Hashable, Sendable {
+  /// One line of a fixed height: the note is not stored (loading, not found, failed), was deleted by its author, or is
+  /// a kind the card does not draw.
+  case small
+  /// The note's author line and its content warning's line with the reveal button.
+  case covered
+  /// The note: its author line, its text, its media at `media` (`nil`: none) and the line of its own quote.
+  case note(media: HomeMediaLayout?)
+}
+
+/// What a repost row draws under its strip (decision 0002, "Reposts"). The target's text and content warning are fixed
+/// for its id, so only its own layout (its link card, media and quote card) can change once it shows.
 public indirect enum HomeRepostLayout: Hashable, Sendable {
   /// One placeholder of a fixed height: the target is not stored (loading, not found, failed), was deleted by its
   /// author, or is a kind the row does not draw.
@@ -61,8 +79,22 @@ extension HomePost {
   /// that may not gives the card no picture.
   public func rowLayout(loadable: (String) -> Bool) -> HomeRowLayout {
     HomeRowLayout(
-      link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable))
+      link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
+      quote: quoteLayout)
   }
+
+  /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover) or in a repost
+  /// (the post it draws has its own).
+  var quoteLayout: HomeQuoteLayout? {
+    guard contentWarning == nil, let card else { return nil }
+    if case .repost = body { return nil }
+    guard let quoted = card.post else { return .small }
+    if quoted.isCovered(revealed: card.revealed) { return .covered }
+    return .note(media: quoted.drawnMediaLayout)
+  }
+
+  /// Whether a card draws this post's content warning instead of its content.
+  public func isCovered(revealed: Bool) -> Bool { contentWarning != nil && !revealed }
 
   /// A repost's: its stored target's layout, else the placeholder; `nil` for a note.
   func repostLayout(loadable: (String) -> Bool) -> HomeRepostLayout? {

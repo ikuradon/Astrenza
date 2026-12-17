@@ -58,27 +58,22 @@ extension HomeTimelineSource {
     builder.updated.insert(rowID)
   }
 
-  /// The growth mutants that leave a change of layout undeclared: one of the link card's, the media box's or a
-  /// repost's.
+  /// The growth mutants that leave a change of layout undeclared: one of the link card's, the media box's, a repost's
+  /// or a quote card's.
   private func undeclaredByMutant(_ before: HomeRowLayout, _ after: HomeRowLayout) -> Bool {
     switch mutant {
     case .linkGrowthUndeclared: before.link != after.link
     case .mediaGrowthUndeclared: before.media != after.media
     case .repostGrowthUndeclared: before.repost != after.repost
+    case .quoteGrowthUndeclared: before.quotes != after.quotes
     default: false
     }
   }
 
-  /// The card mutants: a quote's card that gets its note grows, a card that ends not found shrinks.
+  /// The card mutant: a card that ends not found shrinks.
   private func cardMutant(_ shown: HomePost, _ post: HomePost, _ model: TimelineRowModel) {
-    switch mutant {
-    case .quoteCardGrows where post.quote != nil && shown.card?.note == nil && post.card?.note != nil:
-      model.update { $0.extraHeight += 40 }
-    case .notFoundCardShrinks where shown.card?.state != .notFound && post.card?.state == .notFound:
-      model.update { $0.extraHeight -= 40 }
-    default:
-      break
-    }
+    guard mutant == .notFoundCardShrinks, shown.card?.state != .notFound, post.card?.state == .notFound else { return }
+    model.update { $0.extraHeight -= 40 }
   }
 
   func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {
