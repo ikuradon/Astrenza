@@ -25,11 +25,12 @@ struct RecordedTraceTests {
   static let expectations: [String: Expectation] = [
     "fling passed": Expectation(verdict: "passed", maxDeviation: 0.9238968535845515, failures: [], inconclusive: []),
     // An on-time stall three samples after growth of an off-screen row above the anchor was applied,
-    // compensated, mid-deceleration (the mechanism the all-rows momentum hold removes).
+    // compensated, mid-deceleration (the mechanism the all-rows momentum hold removes). A touch was skipped
+    // three frames before the lift (sample 32): the start of the deceleration is not judged, the stall is.
     "fling failed: on-time stall after compensated off-screen growth mid-deceleration": Expectation(
       verdict: "failed", maxDeviation: 3.964314657313139, failures: ["60 deviationExceeded(points: 3.964314657313139)"],
       inconclusive: [
-        "159 unattributedHeightChange", "156 ambiguousStop",
+        "159 unattributedHeightChange", "35 touchGapBeforeLift", "156 ambiguousStop",
         "159 mutationOverlaps(TimelineSpikeKit.MutationOverlap.windowExit)",
       ]),
     "fling inconclusive: hitch window": Expectation(

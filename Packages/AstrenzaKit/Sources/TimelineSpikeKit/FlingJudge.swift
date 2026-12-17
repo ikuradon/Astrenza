@@ -11,10 +11,16 @@ import Foundation
   ///   (`FlingOnset.origin`). Its initial velocity is fitted with that start fixed, from the on-time samples
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
   ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the
-  ///   lift or the onset makes the phase inconclusive (`MutationWindows`), and so does a skipped touch
-  ///   two or three frames before the lift (`FlingOnset.hasTouchGap`, input only; the release velocity of
-  ///   the scroll view then does not come from the motion the probe saw). Inconclusive is never a pass:
-  ///   the attempt is repeated like any other inconclusive one.
+  ///   lift or the onset makes the phase inconclusive (`MutationWindows`).
+  /// - Touch gap: a touch skipped two or three frames before the lift (`FlingOnset.hasTouchGap`, from the
+  ///   finger record and the touching flags only) makes the phase inconclusive, never a pass: the scroll
+  ///   view's release velocity then does not come from the motion the probe saw (measured: the first
+  ///   deceleration step came out short of the steps after it). Only the start of the deceleration goes
+  ///   unjudged: the lift sample is still judged finger-locked when the finger moved into it, the first
+  ///   deceleration step is not judged, and the model seeds after it at the first clean on-time sample whose
+  ///   previous sample is clean and on time too, from the samples alone, with no onset fit
+  ///   (`FlingWalker.startAfterFirstStep`). Every sample after the seed is judged by the rules below, so a
+  ///   failure there fails the phase.
   /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
   /// - Mutation windows (`MutationWindows`) on regular frames: each affected sample, and the first sample
   ///   after the window, is judged by its position against the trajectory of the last clean on-time state
@@ -153,13 +159,13 @@ import Foundation
       }
       context.decayPerMillisecond = decay
       let frameMs = FlingJudge.medianInterval(timestamps: samples[lift...].map(\.timestamp)) * 1_000
-      guard let onset = resolveOnset(&context, chain: chain, lift: lift, excused: excused, decay: decay)
+      guard let start = resolveOnset(&context, chain: chain, lift: lift, excused: excused, decay: decay)
       else { return }
       var walker = FlingWalker(
         evaluator: self, decay: decay, excused: excused, earlierExcused: classes.calibrationExcluded,
         postChange: classes.postChange, cleanOnTime: classes.cleanOnTime, windows: windows, frameMs: frameMs)
-      walker.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
-      for index in (onset.index + 1)..<samples.count {
+      walker.start(start, samples: samples)
+      for index in (start.origin + 1)..<samples.count {
         walker.step(&context, index: index, chain: chain)
       }
       if let last = walker.lastDisplacement, abs(last) > stopThreshold {

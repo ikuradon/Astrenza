@@ -19,7 +19,8 @@ import Foundation
     /// second deceleration step was at most its first), so the release velocity varies from run to run. A
     /// skipped touch at `lift - 1`, in the lift sample, or at `lift - 4` or earlier did not affect the onset
     /// in the measured flings. Input only: the finger record and the touching flags; the anchor and the
-    /// content are not consulted.
+    /// content are not consulted. The phase is inconclusive and only the start of its deceleration goes
+    /// unjudged (`DeviationEvaluator.resolveOnset`).
     static func hasTouchGap(samples: [ProbeSample], before lift: Int) -> Bool {
       [2, 3].contains { offset in
         let gap = lift - offset
@@ -47,6 +48,23 @@ import Foundation
     }
   }
 
+  /// How the deceleration model starts (`DeviationEvaluator.resolveOnset`).
+  enum FlingStart {
+    /// Seeded at the origin with the onset velocity fitted from the probe's samples.
+    case onset(FlingOnset)
+    /// A touch gap before the lift (`FlingOnset.hasTouchGap`): the first deceleration step (from the origin
+    /// to the sample after it) is not judged, and the model seeds after it from the samples alone
+    /// (`FlingWalker.startAfterFirstStep`).
+    case afterFirstStep(origin: Int)
+
+    var origin: Int {
+      switch self {
+      case .onset(let onset): onset.index
+      case .afterFirstStep(let origin): origin
+      }
+    }
+  }
+
   extension DeviationEvaluator {
     /// The deceleration starts at `origin` (`FlingOnset.origin`) from its finger-locked position with an
     /// initial velocity fitted with the start fixed at that sample's time, from the on-time samples of the
@@ -59,9 +77,16 @@ import Foundation
     /// the onset cannot be judged against an independent reference and the phase is inconclusive. Fewer
     /// than `FlingJudge.minimumOnsetSamples` on-time samples in the span is an unresolved onset
     /// (inconclusive).
+    ///
+    /// A touch gap before the lift (`FlingOnset.hasTouchGap`) makes the phase inconclusive (never a pass),
+    /// and only the start of the deceleration goes unjudged: the scroll view's release velocity then does
+    /// not come from the motion the probe saw, so no velocity fitted from that motion is a reference, and
+    /// the measured effect was a short first deceleration step. The lift sample is still judged
+    /// finger-locked when the finger moved into it, and the rest of the deceleration is judged frame to
+    /// frame from a model seeded after the first step (`FlingStart.afterFirstStep`).
     func resolveOnset(
       _ context: inout PhaseContext, chain: AnchorChain, lift: Int, excused: [Bool], decay: Double
-    ) -> FlingOnset? {
+    ) -> FlingStart? {
       let samples = context.phase.samples
       let origin = FlingOnset.origin(samples: samples, lift: lift)
       guard let y = chain.positions[origin], chain.positions[lift] != nil, !chain.startsSegment(lift),
@@ -70,25 +95,24 @@ import Foundation
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
         return nil
       }
-      if FlingOnset.hasTouchGap(samples: samples, before: lift) {
-        context.fail(.touchGapBeforeLift, anchor: "top", sample: lift)
-        return nil
-      }
-      let start = samples[origin].timestamp
-      let span = ((origin + 1)..<samples.count).filter { samples[$0].timestamp - start <= FlingJudge.onsetSpan }
+      let touchGap = FlingOnset.hasTouchGap(samples: samples, before: lift)
+      if touchGap { context.fail(.touchGapBeforeLift, anchor: "top", sample: lift) }
       if context.windows[lift] {
         context.fail(.mutationOverlaps(.liftSample), anchor: "top", sample: lift)
         return nil
       }
+      if touchGap {
+        judgeLiftSample(&context, chain: chain, lift: lift, origin: origin, offset: offset)
+        return .afterFirstStep(origin: origin)
+      }
+      let start = samples[origin].timestamp
+      let span = ((origin + 1)..<samples.count).filter { samples[$0].timestamp - start <= FlingJudge.onsetSpan }
       if context.windows.any(in: origin...(span.last ?? origin)) {
         let first = (origin...(span.last ?? origin)).first { context.windows[$0] }
         context.fail(.mutationOverlaps(.onset), anchor: "top", sample: first)
         return nil
       }
-      if origin == lift, let liftY = chain.positions[lift], let finger = samples[lift].fingerY {
-        // The finger moved into the lift sample: the list still follows it there.
-        context.record(abs(liftY - (finger + offset)), threshold: threshold, anchor: "top", sample: lift)
-      }
+      judgeLiftSample(&context, chain: chain, lift: lift, origin: origin, offset: offset)
       let window = span.filter { !excused[$0] && chain.positions[$0] != nil }
       guard window.count >= FlingJudge.minimumOnsetSamples else {
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
@@ -109,7 +133,16 @@ import Foundation
         context.record(
           abs(position - (y + velocity * shape(index))), threshold: threshold, anchor: "top", sample: index)
       }
-      return FlingOnset(index: origin, y: y, velocity: velocity)
+      return .onset(FlingOnset(index: origin, y: y, velocity: velocity))
+    }
+
+    /// With the origin at the lift sample the finger moved into it, and the list still follows it there.
+    private func judgeLiftSample(
+      _ context: inout PhaseContext, chain: AnchorChain, lift: Int, origin: Int, offset: Double
+    ) {
+      guard origin == lift, let liftY = chain.positions[lift], let finger = context.phase.samples[lift].fingerY
+      else { return }
+      context.record(abs(liftY - (finger + offset)), threshold: threshold, anchor: "top", sample: lift)
     }
 
     /// `anchor - finger` once the content follows the finger (the last finger-locked sample before `index`).

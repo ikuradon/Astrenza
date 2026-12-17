@@ -90,6 +90,42 @@ struct FlingOnsetTests {
     }
   }
 
+  /// After a touch gap only the first deceleration step goes unjudged: a fault later in the deceleration
+  /// still fails the phase, which still lists the touch gap.
+  @Test func aFailureAfterATouchGapFails() {
+    for offset in [2, 3] {
+      var early = touchGapBeforeLift(lagging: 0, offset: offset)
+      early.frames[early.lift + 4].shift = 2
+      #expect(evaluate(early).verdict == .failed, "one-commit 2 pt at lift+4, gap at lift-\(offset)")
+      var transient = touchGapBeforeLift(lagging: 0, offset: offset)
+      transient.frames[transient.lift + 20].shift = 2
+      let transientResult = evaluate(transient)
+      #expect(transientResult.verdict == .failed, "one-commit 2 pt, gap at lift-\(offset)")
+      #expect(transientResult.inconclusiveReasons.contains(.touchGapBeforeLift), "gap at lift-\(offset)")
+      var permanent = touchGapBeforeLift(lagging: 0, offset: offset)
+      for index in (permanent.lift + 20)..<permanent.frames.count { permanent.frames[index].shift = 1.5 }
+      #expect(evaluate(permanent).verdict == .failed, "permanent 1.5 pt, gap at lift-\(offset)")
+    }
+  }
+
+  /// A late frame after a touch gap is judged in its hitch window's envelope by the model seeded after the
+  /// first step: 12 ms late, the trajectory is about 4.4 pt further on than the frame's own position, so a
+  /// jump of 8 pt ahead leaves the envelope.
+  @Test func aHitchAfterATouchGapIsJudged() {
+    var built = touchGapBeforeLift(lagging: 0, offset: 3)
+    let late = built.lift + 20
+    built.frames[late].time += 0.012
+    built.frames[late].shift = -8
+    #expect(evaluate(built).verdict == .failed)
+  }
+
+  /// The lift sample is still judged finger-locked after a touch gap.
+  @Test func aLiftSampleOffTheFingerAfterATouchGapFails() {
+    var built = touchGapBeforeLift(lagging: 0, offset: 3)
+    built.frames[built.lift].shift = 4
+    #expect(evaluate(built).verdict == .failed)
+  }
+
   @Test func theSameOnsetLagWithoutATouchGapFails() {
     var built = TestGesture().build()
     for index in (built.lift + 1)..<built.frames.count { built.frames[index].shift = 2 }

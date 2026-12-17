@@ -34,6 +34,18 @@ import Foundation
     /// nothing is judged until the first clean on-time sample, which re-seeds the model unjudged.
     var suspended = false
 
+    /// Samples up to this one are not judged and the model is not seeded yet (`startAfterFirstStep`).
+    var unjudgedThrough: Int?
+
+    mutating func start(_ start: FlingStart, samples: [ProbeSample]) {
+      switch start {
+      case .onset(let onset):
+        self.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
+      case .afterFirstStep(let origin):
+        startAfterFirstStep(origin: origin)
+      }
+    }
+
     /// Seeds the model at the origin with the onset velocity (points per millisecond).
     mutating func start(lift: Int, y: Double, time: Double, velocity: Double) {
       state = FlingState(
@@ -41,8 +53,51 @@ import Foundation
       previous = (y, time)
     }
 
+    /// After a touch gap before the lift: the first deceleration step (into the sample after `origin`) is not
+    /// judged, and the model seeds, unjudged, at the first later sample that is clean and on time, as is the
+    /// sample before it (`isSeedable`), from the samples alone, like the re-seed after an unjudgeable
+    /// mutation window: the seed's velocity is its own step, never the first one (the walk starts at the
+    /// sample after the origin with no previous position, and the seed comes after the first step). It is
+    /// valid once the on-time history spans `FlingJudge.velocitySpan`; every sample after the seed is judged.
+    mutating func startAfterFirstStep(origin: Int) {
+      state = nil
+      previous = nil
+      unjudgedThrough = origin + 1
+    }
+
+    /// Clean and on time in both rules (not excused, not mutation-affected, outside post-change windows),
+    /// in the chain segment of the sample before it.
+    private func isSeedable(_ index: Int, chain: AnchorChain) -> Bool {
+      index > 0 && chain.positions[index] != nil && chain.positions[index - 1] != nil && !chain.startsSegment(index)
+        && !excused[index] && !earlierExcused[index] && !windows[index] && !postChange[index]
+    }
+
+    /// While the model waits for its seed after a touch gap: records the position, judges nothing, and seeds
+    /// at the first seedable sample after the first step whose previous sample is seedable too. Returns
+    /// whether the sample was handled here.
+    private mutating func awaitSeed(index: Int, chain: AnchorChain, time: Double) -> Bool {
+      guard let firstStep = unjudgedThrough else { return false }
+      guard let y = chain.positions[index] else {
+        previous = nil
+        return true
+      }
+      defer {
+        previous = (y, time)
+        afterExcused = excused[index] || earlierExcused[index]
+      }
+      guard let last = previous else { return true }
+      lastDisplacement = y - last.y
+      if index > firstStep && isSeedable(index, chain: chain) && isSeedable(index - 1, chain: chain) {
+        unjudgedThrough = nil
+        let point = FlingPoint(index: index, time: time, y: y, displacement: y - last.y)
+        state = onTimeState(point, interval: (time - last.time) * 1_000, perFrame: false)
+      }
+      return true
+    }
+
     mutating func step(_ context: inout PhaseContext, index: Int, chain: AnchorChain) {
       let sample = context.phase.samples[index]
+      if awaitSeed(index: index, chain: chain, time: sample.timestamp) { return }
       let affected = windows[index]
       guard let y = chain.positions[index] else {
         previous = nil

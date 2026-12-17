@@ -101,8 +101,8 @@ HARNESS_KEYS = [
 # nor one it names as kept in Release.
 PROBE_JUDGE_TYPES = [
     "AnchorChain", "AnchorHandoff", "AnchorObservation", "AtTopPolicy", "DecayCalibration", "DeviationEvaluator",
-    "FingerLock", "FlingJudge", "FlingOnset", "FlingPoint", "FlingSampleClasses", "FlingState", "FlingWalker",
-    "GestureRecord", "GrowthInjection", "GrowthPlacement", "LatePanBegin", "MutationOverlap",
+    "FingerLock", "FlingJudge", "FlingOnset", "FlingPoint", "FlingSampleClasses", "FlingStart", "FlingState",
+    "FlingWalker", "GestureRecord", "GrowthInjection", "GrowthPlacement", "LatePanBegin", "MutationOverlap",
     "MutationWindows", "PhaseContext", "ProbeEvaluationReport", "ProbeFailure", "ProbeFailureReason", "ProbeJudgeInput",
     "ProbePhaseKind", "ProbePhaseRecord", "ProbePhaseResult", "ProbeSample", "ProbeVerdict", "RejudgedPhase",
     "RejudgedReport", "RejudgedSeed", "RelativeRowTarget", "ReportRejudge", "RowObservation", "RowOrder",

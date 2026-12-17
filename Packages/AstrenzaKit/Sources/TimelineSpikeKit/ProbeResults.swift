@@ -53,7 +53,8 @@ import Foundation
     case unresolvedOnset
     /// Fling: the touches skipped a frame two or three frames before the lift (the finger stood still for a
     /// frame while touching, then caught up; `FlingOnset.hasTouchGap`), so the scroll view's release
-    /// velocity is not measured on the same motion the probe saw.
+    /// velocity is not measured on the same motion the probe saw. The onset is not judged; the rest of the
+    /// deceleration is (`FlingJudge`), and a failure there still fails the phase.
     case touchGapBeforeLift
     /// Drag or fling: the list's pan gesture recognizer never began (the gesture was not delivered).
     case gestureNotDelivered
