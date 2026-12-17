@@ -111,6 +111,22 @@ class GateSummaryTests(unittest.TestCase):
         self.assertFalse(failed, text)
         self.assertIn("Late pan begins (inconclusive, max 1): 0", text)
 
+    def test_probe_tests_follow_the_retry_rule(self):
+        """The probe tests' reports (the fault-matrix controls') are checked against the retry rule and counted."""
+        probe_test = json.loads(json.dumps(fixtures.green()[0]))
+        text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
+        self.assertFalse(failed, text)
+        self.assertIn("Probe tests' drags and flings: Inconclusive attempts: 0 with a touch gap (not counted), 0 "
+                      "other; at most 1 attempts at one step.", text)
+        attempt = fixtures.late_attempt()
+        attempt["status"] = "failed"
+        probe_test["seeds"][0]["phases"][attempt["stepIndex"]]["attempts"] = [attempt]
+        text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
+        self.assertTrue(failed, text)
+        self.assertIn("- **FAIL**: uitest-static-0.json: seed 1 step 6 [drag] attempt 2 of 2 breaks the retry rule "
+                      "after ['failed']", text)
+        self.assertIn("at most 2 attempts at one step.", text)
+
     def test_main_exits_non_zero_above_the_cap(self):
         with tempfile.TemporaryDirectory() as candidate, tempfile.TemporaryDirectory() as other:
             write_run(candidate, fixtures.with_late_pan(fixtures.green()))

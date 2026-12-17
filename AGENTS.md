@@ -115,9 +115,9 @@ seed, the strict checker, the probe controls (negative control, static scenario,
 each seed's world-loop trace replayed into the home timeline, the strict checker. Every mode also runs the smoothness
 soak. It proves, on that simulator, that the read post stays within 1 pt through resolves, inserts, removals, gap
 loads, drags and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict
-checker judges every drag and fling again from the raw samples. An inconclusive attempt is repeated up to three
-times, a failure never; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a
-checker.
+checker judges every drag and fling again from the raw samples. An inconclusive attempt is repeated, a failure never:
+at most three attempts count, and one inconclusive for a touch gap before the lift does not (never a pass), six in
+all; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a checker.
 
 With `GATE_DESTINATION_B`, a second simulator (both given by `id=`, and different), the same steps run split over the
 two by step, not by seed: the app is built once for testing, then the probe and the soak run on `DESTINATION` while the

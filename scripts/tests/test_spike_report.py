@@ -1245,16 +1245,13 @@ class LatePanBeginTests(unittest.TestCase):
 
     def test_probe_test_late_pans_are_re_derived(self):
         report = with_late_pan(green())[0]
-        events, found = report_module.probe_test_late_pans(report, report_module.swift_rejudge(rejudge_path()))
-        self.assertEqual((events, found), ([{"seed": 1, "step": 6, "kind": "drag", "attempt": 1, "attempts": 2,
-                                             "delay": LATE_PAN_DELAY}], []))
-        events, found = report_module.probe_test_late_pans(report, None)
+        events, found, attempts = report_module.check_probe_test(report, report_module.swift_rejudge(rejudge_path()))
+        self.assertEqual((events, found, attempts), ([{"seed": 1, "step": 6, "kind": "drag", "attempt": 1,
+                                                       "attempts": 2, "delay": LATE_PAN_DELAY}], [], []))
+        events, found, _ = report_module.check_probe_test(report, None)
         self.assertEqual(events, [])
         self.assertTrue(any("not judged again" in problem for problem in found), found)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 def with_batch_drag(reports, change=None):
@@ -1450,3 +1447,92 @@ class GrowthWhileCoastingTests(unittest.TestCase):
             found = problems(reports)
             self.assertTrue(any("step 7 [fling] hold: batch 50 at sample 61 changed the height of" in problem
                                 for problem in found), f"{decelerating}: {found}")
+
+
+GAP_REASON = "seed 1 step 7 [fling] top anchor sample 35 t=0.6: touchGapBeforeLift (inconclusive)"
+OTHER_REASON = "seed 1 step 7 [fling] top anchor sample 40 t=0.7: unresolvedOnset (inconclusive)"
+
+
+def attempt_report(statuses, final_reasons=()):
+    """A probe report with one fling (seed 1, step 7) whose attempts end with the given statuses, in order: "gap"
+    (inconclusive with a touch gap), "other" (inconclusive without), "passed" or "failed"; and the re-judge's
+    verdicts of each, keyed as `check_rejudged` returns them."""
+    def entry(status):
+        inconclusive = [GAP_REASON] if status == "gap" else [OTHER_REASON] if status == "other" else []
+        reported = "inconclusive" if status in ("gap", "other") else status
+        return ({"stepIndex": 7, "kind": "fling", "status": reported, "inconclusive": inconclusive},
+                {"verdict": reported, "inconclusive": inconclusive, "failures": []})
+    entries = [entry(status) for status in statuses]
+    phase = dict(entries[-1][0], attempts=[attempt for attempt, _ in entries[:-1]])
+    judged = {(1, 7, index): verdict for index, (_, verdict) in enumerate(entries[:-1])}
+    judged[(1, 7, None)] = dict(entries[-1][1], inconclusive=list(final_reasons) or entries[-1][1]["inconclusive"])
+    return {"seeds": [{"seed": 1, "phases": [phase]}]}, judged
+
+
+def attempt_problems(statuses, final_reasons=()):
+    probe, judged = attempt_report(statuses, final_reasons)
+    found = []
+    report_module.check_attempts(probe, judged, found)
+    return found
+
+
+class RetryRuleTests(unittest.TestCase):
+    """The strict checker re-derives the harnesses' retry rule (`InteractionAttempts`): at most three attempts that
+    count, a touch-gap attempt not counted, six in all, a failure or a pass final, a touch gap never a pass."""
+
+    def test_touch_gap_attempts_do_not_count(self):
+        self.assertEqual(attempt_problems(["gap", "gap", "gap", "passed"]), [])
+        self.assertEqual(attempt_problems(["other", "gap", "other", "gap", "gap", "passed"]), [])
+        self.assertEqual(attempt_problems(["other", "other", "other"]), [])
+
+    def test_seven_attempts_fail(self):
+        found = attempt_problems(["gap"] * 6 + ["passed"])
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in problem for problem in found), found)
+
+    def test_a_fourth_attempt_that_counts_fails(self):
+        found = attempt_problems(["other", "other", "other", "passed"])
+        self.assertTrue(any("attempt 4 of 4 breaks the retry rule" in problem for problem in found), found)
+        found = attempt_problems(["other", "gap", "other", "other", "gap"])
+        self.assertTrue(any("attempt 5 of 5 breaks the retry rule" in problem for problem in found), found)
+
+    def test_a_repeat_after_a_failure_or_a_pass_fails(self):
+        for first in ("failed", "passed"):
+            found = attempt_problems([first, "passed"])
+            self.assertTrue(any("attempt 2 of 2 breaks the retry rule" in problem for problem in found), found)
+
+    def test_a_pass_with_a_touch_gap_fails(self):
+        found = attempt_problems(["gap", "passed"], final_reasons=[GAP_REASON])
+        self.assertTrue(any("passed with a touch gap before the lift" in problem for problem in found), found)
+
+    def test_the_rule_is_the_harness_rule(self):
+        repeats = report_module.repeats_after
+        gap, other = ("inconclusive", True, False), ("inconclusive", False, False)
+        hitch = ("inconclusive", False, True)
+        self.assertTrue(repeats([gap] * 5))
+        self.assertFalse(repeats([gap] * 6))
+        self.assertFalse(repeats([other] * 3))
+        self.assertTrue(repeats([other, other, hitch], hitch_retries=1))
+        self.assertFalse(repeats([other, other, hitch, hitch], hitch_retries=1))
+        self.assertFalse(repeats([("failed", False, False)]))
+
+    def test_both_strict_modes_check_the_attempts(self):
+        with mock.patch.object(report_module, "check_attempts", wraps=report_module.check_attempts) as checked:
+            problems(green())
+            self.assertEqual(checked.call_count, 1)
+            report_module.strict_home(SEEDS, [base_report(report_module.HOME_MODE, SEEDS, "done")],
+                                      report_module.swift_rejudge(rejudge_path()))
+            self.assertEqual(checked.call_count, 2)
+
+    def test_a_repeated_failure_fails_the_candidate(self):
+        def change(reports):
+            attempt = late_attempt()
+            attempt["status"] = "failed"
+            reports[0]["seeds"][0]["phases"][attempt["stepIndex"]]["attempts"] = [attempt]
+        reports = copy.deepcopy(green())
+        change(reports)
+        found = problems(reports)
+        self.assertTrue(any("attempt 2 of 2 breaks the retry rule" in problem for problem in found), found)
+
+
+if __name__ == "__main__":
+    unittest.main()

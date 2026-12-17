@@ -10,7 +10,8 @@
 #   home-strict  the strict checker on its report (spike-report.py --strict-home)
 # and in either mode:
 #   soak       TimelineSmoothnessUITests: the smoothness soak smoke check
-# An inconclusive drag or fling is repeated up to 3 times and a failure never (the probe driver's rule); no
+# An inconclusive drag or fling is repeated and a failure never (the harness's rule, `InteractionAttempts`): at
+# most 3 attempts count, an attempt inconclusive for a touch gap before the lift does not, at most 6 in all; no
 # extra hitch-window retries. A late UIKit pan begin is inconclusive only when its conditions hold, and more than
 # one in the run fails it (decision 0002; the summary exits 1). Reports, logs, result bundles and the collection list's diagnostics go to
 # $GATE_DIR; the markdown summary for the pull request body is printed at the end and kept in

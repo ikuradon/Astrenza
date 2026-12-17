@@ -5,13 +5,12 @@ import UIKit
 
 /// Real interactions (drag and fling through XCUITest): attempts, the growth gate and fault points.
 extension TimelineSpikeHarness {
-  /// Attempts of one real interaction. A delivered attempt that failed is final; an attempt that was not
-  /// delivered or was inconclusive (for example a height change in a hitch window) is repeated. With
-  /// `-TimelineHitchRetries N` (CI), an attempt that is inconclusive only because of a hitch or stall
-  /// window (`SpikePhaseReport.hitchWindowInconclusive`) gets up to N further attempts; nothing else does,
-  /// and a failure is never repeated.
-  static let interactionAttempts = 3
-  static let maximumHitchRetries = 3
+  /// Attempts of one real interaction (`InteractionAttempts`): a delivered attempt that failed is final; an
+  /// attempt that was not delivered or was inconclusive (for example a height change in a hitch window) is
+  /// repeated, three attempts that count at most, a touch-gap attempt not counted, six in all. With
+  /// `-TimelineHitchRetries N` (CI), an attempt that is inconclusive only because of a hitch or stall window
+  /// (`SpikePhaseReport.hitchWindowInconclusive`) gets up to N further attempts; nothing else does.
+  static let maximumHitchRetries = InteractionAttempts.maximum - InteractionAttempts.counted
   /// Seconds after the lift at which a mid-fling fault is injected (deceleration well under way).
   static let flingFaultDelay = 0.3
   /// Interactions: no height change in the first samples after touch-down.
@@ -30,22 +29,23 @@ extension TimelineSpikeHarness {
     }
     guard var request else { return failedPhase(step, reason: "no viewport") }
     var attempts: [SpikePhaseReport] = []
+    var outcomes: [InteractionAttempts.Outcome] = []
     let hitchRetries = min(max(configuration.hitchRetries, 0), Self.maximumHitchRetries)
-    for attempt in 1...(Self.interactionAttempts + hitchRetries) {
+    for attempt in 1...InteractionAttempts.maximum {
       request.attempt = attempt
       var phase = await runInteraction(step, store: store, seed: seed, request: request)
-      let repeatable =
-        phase.status == .inconclusive
-        && (attempt < Self.interactionAttempts
-          || (attempt < Self.interactionAttempts + hitchRetries && phase.hitchWindowInconclusive))
-      if !repeatable {
+      outcomes.append(phase.attemptOutcome)
+      let counted = outcomes.filter(\.countsAsAttempt).count
+      if !InteractionAttempts.repeats(after: outcomes, hitchRetries: hitchRetries) {
         phase.attempts = attempts
-        phase.hitchRetries = max(0, attempt - Self.interactionAttempts)
+        phase.hitchRetries = max(0, counted - InteractionAttempts.counted)
         return phase
       }
       report.notes.append(
         "seed \(seed) step \(step.index) \(request.kind.rawValue) attempt \(attempt) inconclusive"
-          + (attempt >= Self.interactionAttempts ? " (hitch window: \(phase.hitchEvidence ?? "?"))" : "") + ": "
+          + (phase.touchGapInconclusive ? " (touch gap, not counted)" : "")
+          + (!phase.touchGapInconclusive && counted >= InteractionAttempts.counted
+            ? " (hitch window: \(phase.hitchEvidence ?? "?"))" : "") + ": "
           + phase.inconclusive.prefix(2).joined(separator: "; "))
       attempts.append(phase)
     }
