@@ -159,6 +159,8 @@ struct TestGesture {
   /// Frames the pan begins after the finger passed `FingerLock.panHysteresis` (a late UIKit pan begin,
   /// `LatePanBegin`); the content then follows the finger's travel since the pan began.
   var panDelayFrames = 0
+  /// Interval between frames (seconds).
+  var frameSeconds = TestList.frameSeconds
 
   struct Built {
     var frames: [TestList.Frame]
@@ -209,7 +211,7 @@ struct TestGesture {
           time: time, top: TestList.aligned(startTop + displacement), heights: heights, finger: finger,
           touching: true))
       top = startTop + displacement
-      time += TestList.frameSeconds
+      time += frameSeconds
     }
     guard lift else { return Built(frames: frames, gesture: gesture, liftIndex: nil) }
     // Lift: the last finger step is still followed; then exponential decay from the lift sample.
@@ -220,9 +222,9 @@ struct TestGesture {
     gesture.liftFrame = liftIndex
     gesture.liftFingerY = finger
     gesture.liftTime = liftTime - 0.006
-    let velocity = step / (TestList.frameSeconds * 1_000)
+    let velocity = step / (frameSeconds * 1_000)
     for index in 0...decelerationFrames {
-      let elapsed = Double(index) * TestList.frameSeconds * 1_000
+      let elapsed = Double(index) * frameSeconds * 1_000
       let y = top + velocity * FlingJudge.decayShape(elapsedMs: elapsed, decay: decay)
       frames.append(
         TestList.Frame(time: liftTime + elapsed / 1_000, top: TestList.aligned(y), heights: heights, finger: finger))

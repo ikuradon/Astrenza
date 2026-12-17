@@ -119,6 +119,49 @@ struct FlingOnsetTests {
     #expect(evaluate(built).verdict == .failed)
   }
 
+  /// After a touch gap the model seeds from one pixel-aligned step (`FlingWalker.startAfterFirstStep`), which
+  /// is no trajectory reference: a late frame or a stall right after the seed, whose window exit would be
+  /// judged on that trajectory, never fails a correct fling. Fast flings (12 and 20 pt per frame at 60 Hz, 10
+  /// pt per frame at 120 Hz) at several sub-pixel phases, the late frame or stall one to three frames after
+  /// the seed (the sample after the lift's next one: the walk starts there without a previous position).
+  @Test func aHitchRightAfterTheSeedOfATouchGapIsNotJudgedOnOneStep() {
+    let speeds = [(-12.0, 60.0), (-20, 60), (-10, 120)].map { step, hertz in
+      var gesture = TestGesture()
+      gesture.step = step
+      gesture.frameSeconds = 1 / hertz
+      gesture.decelerationFrames = Int(2.5 * hertz)
+      return gesture
+    }
+    for speed in speeds {
+      for gap in [2, 3] {
+        for phase in [0.0, 1.0 / 9, 2.0 / 9] {
+          for after in 1...3 {
+            for stall in [false, true] {
+              var gesture = speed
+              gesture.startTop += phase
+              var built = gesture.build()
+              let skipped = built.lift - gap
+              built.frames[skipped].finger = built.frames[skipped - 1].finger
+              built.frames[skipped].top = built.frames[skipped - 1].top
+              let hitch = built.lift + 2 + after
+              if stall {
+                built.frames[hitch].top = built.frames[hitch - 1].top
+              } else {
+                built.frames.remove(at: hitch)
+              }
+              let result = evaluate(built)
+              let label =
+                "\(speed.step) pt at \(Int((1 / speed.frameSeconds).rounded())) Hz, gap at lift-\(gap), phase \(phase), "
+                + "\(stall ? "stall" : "late frame") at seed+\(after): \(result.failures)"
+              #expect(result.verdict == .inconclusive, "\(label)")
+              #expect(result.inconclusiveReasons.contains(.touchGapBeforeLift), "\(label)")
+            }
+          }
+        }
+      }
+    }
+  }
+
   /// The lift sample is still judged finger-locked after a touch gap.
   @Test func aLiftSampleOffTheFingerAfterATouchGapFails() {
     var built = touchGapBeforeLift(lagging: 0, offset: 3)

@@ -34,15 +34,17 @@ import Foundation
     /// nothing is judged until the first clean on-time sample, which re-seeds the model unjudged.
     var suspended = false
 
-    /// Samples up to this one are not judged and the model is not seeded yet (`startAfterFirstStep`).
-    var unjudgedThrough: Int?
+    /// After a touch gap the model is not seeded yet, and no sample is judged (`startAfterFirstStep`).
+    var awaitingSeed = false
+    /// The model was seeded after a touch gap and its velocity is not valid yet (`startAfterFirstStep`).
+    var seededWithoutVelocity = false
 
     mutating func start(_ start: FlingStart, samples: [ProbeSample]) {
       switch start {
       case .onset(let onset):
         self.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
-      case .afterFirstStep(let origin):
-        startAfterFirstStep(origin: origin)
+      case .afterFirstStep:
+        startAfterFirstStep()
       }
     }
 
@@ -53,16 +55,18 @@ import Foundation
       previous = (y, time)
     }
 
-    /// After a touch gap before the lift: the first deceleration step (into the sample after `origin`) is not
-    /// judged, and the model seeds, unjudged, at the first later sample that is clean and on time, as is the
-    /// sample before it (`isSeedable`), from the samples alone, like the re-seed after an unjudgeable
-    /// mutation window: the seed's velocity is its own step, never the first one (the walk starts at the
-    /// sample after the origin with no previous position, and the seed comes after the first step). It is
-    /// valid once the on-time history spans `FlingJudge.velocitySpan`; every sample after the seed is judged.
-    mutating func startAfterFirstStep(origin: Int) {
+    /// After a touch gap before the lift: the walk starts at the sample after the origin with no previous
+    /// position, so the first deceleration step is not judged, and the model seeds, unjudged, at the first
+    /// later sample that is clean and on time, as is the sample before it (`isSeedable`). The seed's velocity
+    /// is its own step, never the first one, and nothing earlier backs it: unlike the re-seed after an
+    /// unjudgeable mutation window, which keeps the earlier valid velocity, it is not valid until the on-time
+    /// history spans `FlingJudge.velocitySpan`. Until then no sample is judged against its trajectory
+    /// (`judgeOnTime`); per-frame steps are judged as usual. Samples before the seed are not judged and not
+    /// counted as excused.
+    mutating func startAfterFirstStep() {
       state = nil
       previous = nil
-      unjudgedThrough = origin + 1
+      awaitingSeed = true
     }
 
     /// Clean and on time in both rules (not excused, not mutation-affected, outside post-change windows),
@@ -73,10 +77,10 @@ import Foundation
     }
 
     /// While the model waits for its seed after a touch gap: records the position, judges nothing, and seeds
-    /// at the first seedable sample after the first step whose previous sample is seedable too. Returns
-    /// whether the sample was handled here.
+    /// at the first seedable sample whose previous sample is seedable too. Returns whether the sample was
+    /// handled here.
     private mutating func awaitSeed(index: Int, chain: AnchorChain, time: Double) -> Bool {
-      guard let firstStep = unjudgedThrough else { return false }
+      guard awaitingSeed else { return false }
       guard let y = chain.positions[index] else {
         previous = nil
         return true
@@ -87,8 +91,9 @@ import Foundation
       }
       guard let last = previous else { return true }
       lastDisplacement = y - last.y
-      if index > firstStep && isSeedable(index, chain: chain) && isSeedable(index - 1, chain: chain) {
-        unjudgedThrough = nil
+      if isSeedable(index, chain: chain) && isSeedable(index - 1, chain: chain) {
+        awaitingSeed = false
+        seededWithoutVelocity = true
         let point = FlingPoint(index: index, time: time, y: y, displacement: y - last.y)
         state = onTimeState(point, interval: (time - last.time) * 1_000, perFrame: false)
       }
@@ -246,6 +251,10 @@ import Foundation
           context.record(
             abs(point.y - state.trajectory(at: point.time, decay: decay)), threshold: evaluator.threshold,
             anchor: "top", sample: point.index)
+        } else if seededWithoutVelocity && !state.validVelocity {
+          // Seeded after a touch gap from one pixel-aligned step: its trajectory is no reference (rounding
+          // alone moves it by more than the threshold within a few frames at fling speeds). Not judged; the
+          // model re-seeds here.
         } else {
           // The exit of a hitch or mutation window: against the trajectory at every speed. Its displacement
           // spans the window, so the next sample is judged on the trajectory too.
@@ -284,6 +293,7 @@ import Foundation
         state.validVelocity = true
       }
       history.append(point)
+      if state.validVelocity { seededWithoutVelocity = false }
       return state
     }
 

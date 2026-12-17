@@ -16,11 +16,13 @@ import Foundation
   ///   finger record and the touching flags only) makes the phase inconclusive, never a pass: the scroll
   ///   view's release velocity then does not come from the motion the probe saw (measured: the first
   ///   deceleration step came out short of the steps after it). Only the start of the deceleration goes
-  ///   unjudged: the lift sample is still judged finger-locked when the finger moved into it, the first
-  ///   deceleration step is not judged, and the model seeds after it at the first clean on-time sample whose
-  ///   previous sample is clean and on time too, from the samples alone, with no onset fit
-  ///   (`FlingWalker.startAfterFirstStep`). Every sample after the seed is judged by the rules below, so a
-  ///   failure there fails the phase.
+  ///   unjudged: the lift sample is still judged finger-locked when the finger moved into it; the first
+  ///   deceleration step and any samples before the seed are not judged (nor counted as excused); the model
+  ///   seeds at the first clean on-time sample after the first step whose previous sample is clean and on
+  ///   time too, from the samples alone, with no onset fit (`FlingWalker.startAfterFirstStep`). Until the
+  ///   seeded model's velocity is valid (`velocitySpan` of on-time history), a sample that would be judged
+  ///   against its trajectory is not judged and re-seeds it: one pixel-aligned step is no reference. Every
+  ///   other sample after the seed is judged by the rules below, so a failure there fails the phase.
   /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
   /// - Mutation windows (`MutationWindows`) on regular frames: each affected sample, and the first sample
   ///   after the window, is judged by its position against the trajectory of the last clean on-time state

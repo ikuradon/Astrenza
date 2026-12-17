@@ -53,8 +53,8 @@ import Foundation
     /// Seeded at the origin with the onset velocity fitted from the probe's samples.
     case onset(FlingOnset)
     /// A touch gap before the lift (`FlingOnset.hasTouchGap`): the first deceleration step (from the origin
-    /// to the sample after it) is not judged, and the model seeds after it from the samples alone
-    /// (`FlingWalker.startAfterFirstStep`).
+    /// to the sample after it) and any sample before the seed are not judged, and the model seeds after the
+    /// first step from the samples alone (`FlingWalker.startAfterFirstStep`).
     case afterFirstStep(origin: Int)
 
     var origin: Int {
