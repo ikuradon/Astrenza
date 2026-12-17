@@ -715,8 +715,13 @@ class StrictHomeTests(unittest.TestCase):
         """The logged batch whose quote's note arrived and whose quote card a tap revealed."""
         return next(entry for entry in self.seed(reports)["appliedMutations"] if "quoteGrown" in entry)
 
-    def test_no_quote_growth_fails(self):
-        self.fails_with(lambda r: self.seed(r)["home"].update(quoteGrowths=0), "seed 1 applied no quoteGrowths")
+    def test_a_seed_without_a_quote_growth_passes(self):
+        # Whether a quote card shown at rest waits for its note is up to the trace and the text layout, so no seed is
+        # required to grow one (the home workload requires it); the row's growth stays a declared one (a link card's).
+        reports = copy.deepcopy(green())
+        del self.quote_batch(reports)["quoteGrown"]
+        self.seed(reports)["home"].update(quoteGrowths=0)
+        self.assertEqual(problems(reports), [])
 
     def test_quote_growths_the_log_does_not_name_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(quoteGrowths=2),
