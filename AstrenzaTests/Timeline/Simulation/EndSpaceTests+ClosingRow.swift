@@ -132,7 +132,15 @@ extension EndSpaceTests {
     }
     #expect(abs((sim.offset(of: closing) ?? .nan)) <= ContainerSimulation.geometryNoise, "\(sim.state())")
     sim.idle(3)
-    Self.expectKept(.init(id: closing, offset: 0), in: sim, mutant: nil)
+    // Not `expectKept`: with no row above the closing row (a home window with no post left), the list rests at its top
+    // and needs no end space.
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    #expect(abs((sim.offset(of: closing) ?? .nan)) <= ContainerSimulation.geometryNoise, "\(sim.state())")
+    let controller = sim.controller
+    #expect(
+      sim.collectionView.contentOffset.y <= controller.maximumOffsetY(contentHeight: controller.layout.contentHeight))
+    #expect(sim.collectionView.contentSize.height == controller.layout.contentHeight)
+    #expect(shape == .closedHome || controller.layout.endSpace > 0, "no end space under the profile's header")
   }
 
   /// The tall post being read is less far above the ruler than the closing row is tall: at the removed post's top the
