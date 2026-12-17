@@ -12,6 +12,9 @@ SWIFT_FORMAT ?= xcrun swift-format
 SWIFTLINT    ?= swiftlint
 # Optional xcresult path for `make test-app`; must not exist yet (xcodebuild refuses to overwrite it).
 RESULT_BUNDLE ?=
+# The xcodebuild action of `make test-app`: `test`, or `build-for-testing` once and then `test-without-building`
+# (the local gate on two simulators).
+TEST_ACTION ?= test
 # Optional test filter for `make test-app`: one test identifier or a space-separated list, each passed as its own
 # -only-testing, e.g. TEST_ONLY=AstrenzaUITests/TimelineProbeUITests.
 TEST_ONLY ?=
@@ -80,7 +83,7 @@ check-release-symbols:
 # $(call APP_TESTS,<only-testing list>,<skip-testing list>)
 APP_TESTS = env $(TIMELINE_ENV) $(XCODEBUILD) -parallel-testing-enabled NO \
   $(if $(RESULT_BUNDLE),-resultBundlePath '$(RESULT_BUNDLE)') $(foreach test,$(1),-only-testing:$(test)) \
-  $(foreach test,$(2),-skip-testing:$(test)) test
+  $(foreach test,$(2),-skip-testing:$(test)) $(TEST_ACTION)
 
 test-app:
 	$(call APP_TESTS,$(TEST_ONLY),$(TEST_SKIP))
@@ -165,16 +168,21 @@ test-package:
 # GATE_SEEDS (each seed's world-loop trace replayed into the home timeline) and the strict checker on its report.
 # GATE_MODE picks synthetic, real or both (the default); either way the smoothness soak smoke check runs too.
 # Prints a markdown summary for the pull request body (also in GATE_DIR/summary.md); fails when any step failed.
-# See scripts/gate-local.sh.
+# With GATE_DESTINATION_B, a second simulator (both given by id), the app is built once and the steps are split over
+# the two by step: probe and soak on DESTINATION, the candidate, home and strict steps on GATE_DESTINATION_B, at the
+# same time, without building; one GATE_DIR, one summary. Two simulators take most of the memory of an 18 GB
+# machine: run nothing else heavy during the gate. See scripts/gate-local.sh.
 #   make gate-local DESTINATION='platform=iOS Simulator,id=<UDID>'
+#   make gate-local DESTINATION='platform=iOS Simulator,id=<A>' GATE_DESTINATION_B='platform=iOS Simulator,id=<B>'
+GATE_DESTINATION_B ?=
 GATE_MODE  ?= both
 GATE_IMPL  ?= collection
 GATE_SEEDS ?= 1-20
 GATE_DIR   ?= $(DERIVED_DATA)/LocalGate
 
 gate-local:
-	DESTINATION='$(DESTINATION)' GATE_MODE='$(GATE_MODE)' IMPL='$(GATE_IMPL)' SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' \
-	  DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
+	DESTINATION='$(DESTINATION)' DESTINATION_B='$(GATE_DESTINATION_B)' GATE_MODE='$(GATE_MODE)' IMPL='$(GATE_IMPL)' \
+	  SEEDS='$(GATE_SEEDS)' GATE_DIR='$(GATE_DIR)' DERIVED_DATA='$(DERIVED_DATA)' MAKE='$(MAKE)' scripts/gate-local.sh
 
 # The live relay probe (decision 0002, R10; local tier only, never a CI check: it needs the network and real relays
 # come and go). Opens one read-only connection to each bootstrap relay with the RelayPool transport and NIP-11

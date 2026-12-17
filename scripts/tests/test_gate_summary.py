@@ -231,6 +231,42 @@ class GateSummaryTests(unittest.TestCase):
         self.assertEqual(describe("platform=iOS Simulator,name=iPhone 17,OS=26.5", None),
                          "iPhone 17, iOS 26.5 simulator")
 
+    def test_two_simulators_name_both_devices_and_their_steps_and_keep_the_verdict(self):
+        devices = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+            {"udid": "AAA", "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"},
+            {"udid": "BBB", "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"}]}}
+        with tempfile.TemporaryDirectory() as candidate, tempfile.TemporaryDirectory() as other, \
+                tempfile.TemporaryDirectory() as files:
+            write_run(candidate, fixtures.with_late_pan(fixtures.green()))
+            with open(os.path.join(other, "uitest-static.json"), "w") as handle:
+                json.dump(fixtures.with_late_pan(fixtures.green())[0], handle)
+            devices_path = os.path.join(files, "devices.json")
+            with open(devices_path, "w") as handle:
+                json.dump(devices, handle)
+            steps_path = os.path.join(files, "steps.tsv")
+            with open(steps_path, "w") as handle:
+                handle.write("candidate\t0\nstrict\t1\nprobe\t0\nsoak\t0\n")
+            arguments = ["--seeds", "1-2", "--candidate", candidate, "--reports", other, "--steps", steps_path,
+                         "--destination", "platform=iOS Simulator,id=AAA", "--devices", devices_path,
+                         "--rejudge", fixtures.rejudge_path()]
+            outputs = {}
+            for name, extra in (("one", []), ("two", ["--destination-b", "platform=iOS Simulator,id=BBB",
+                                                      "--lane-a", "probe,soak", "--lane-b", "candidate,strict"])):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    outputs[name] = (summary_module.main(arguments + extra), output.getvalue())
+        (one_code, one), (two_code, two) = outputs["one"], outputs["two"]
+        self.assertEqual(one_code, 1, one)
+        self.assertEqual(two_code, one_code)
+        self.assertIn("- Device: iPhone 17, iOS 26.5 simulator\n", one)
+        self.assertNotIn("- Device: ", two)
+        lane_lines = ["- Devices: two simulators, the steps split between them; the app built once for testing, then "
+                      "tested on both without building",
+                      "  - A: iPhone 17, iOS 26.5 simulator: probe, soak",
+                      "  - B: iPhone 17 Pro, iOS 26.5 simulator: candidate, strict"]
+        self.assertIn("\n".join(lane_lines) + "\n", two)
+        self.assertEqual(two.replace("\n".join(lane_lines), "- Device: iPhone 17, iOS 26.5 simulator"), one)
+
 
 if __name__ == "__main__":
     unittest.main()

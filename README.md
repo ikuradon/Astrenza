@@ -74,6 +74,9 @@ summary into the pull request:
 make gate-local DESTINATION='platform=iOS Simulator,name=iPhone 17'
 ```
 
+With a second simulator, `GATE_DESTINATION_B` splits the gate's steps over the two (both given by `id=`); see
+`AGENTS.md`.
+
 Smoothness (hitch ratio) and fling feel are checked by hand on a device.
 
 ## Project layout
