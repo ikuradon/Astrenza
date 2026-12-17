@@ -67,14 +67,21 @@ class GateLocalGrowthMeasurementTests(unittest.TestCase):
         self.assertTrue(summary.startswith(f"**{MARK}"))
 
 
-# Records each call's arguments (separated by the unit separator) and its TEST_ACTION from the environment. Fails the
-# step whose TEST_ONLY is in STUB_FAIL, and the build when STUB_FAIL_BUILD is set. With STUB_BARRIER, the candidate and
-# probe steps each wait for the other to start (at a generous cap), so they pass only when both lanes run at once.
+# Records each call's arguments (separated by the unit separator) and its TEST_ACTION from the environment, as one line
+# written at once under a lock, since the two lanes' calls run at the same time. Fails the step whose TEST_ONLY is in
+# STUB_FAIL, and the build when STUB_FAIL_BUILD is set. With STUB_BARRIER, the candidate and probe steps each wait for
+# the other to start (at a generous cap), so they pass only when both lanes run at once.
 STUB_RECORDING_MAKE = """#!/bin/sh
-{
-  for argument in "$@"; do printf '%s\\037' "$argument"; done
-  printf 'env-TEST_ACTION=%s\\n' "${TEST_ACTION-unset}"
-} >>"$STUB_LOG"
+record=$(for argument in "$@"; do printf '%s\\037' "$argument"; done)
+record="${record}env-TEST_ACTION=${TEST_ACTION-unset}"
+count=0
+until mkdir "$STUB_LOG.lock" 2>/dev/null; do
+  count=$((count + 1))
+  [ "$count" -gt 3000 ] && exit 8
+  sleep 0.01
+done
+printf '%s\\n' "$record" >>"$STUB_LOG"
+rmdir "$STUB_LOG.lock"
 case " $* " in
 *" TEST_ACTION=build-for-testing"*) [ -n "$STUB_FAIL_BUILD" ] && exit 4 ;;
 esac
