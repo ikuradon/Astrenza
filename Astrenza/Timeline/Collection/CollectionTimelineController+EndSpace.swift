@@ -46,9 +46,14 @@ extension CollectionTimelineController {
     if report { layout.commitContentSize() }
   }
 
-  /// Shrinks the end space to what the current offset still needs, never below it (nothing moves).
+  /// Shrinks the end space to what the current offset still needs, never below it (nothing moves). Not while the list
+  /// coasts: the momentum hold keeps every layout change out of a deceleration, since one can make UIKit skip a
+  /// deceleration step, and a trim changes UIKit's content size in every frame of a fling back up. What the coast left
+  /// goes in the first tick that no longer coasts (`pollMomentum()`: the momentum ended or a touch began).
   func trimEndSpace() {
-    guard layout.endSpace > 0, let collectionView else { return }
+    guard layout.endSpace > 0, let collectionView, mutant == .endSpaceTrimWhileDecelerating || !isDecelerating else {
+      return
+    }
     let y = collectionView.contentOffset.y
     let needed =
       y > maximumOffsetY(contentHeight: layout.top(of: layout.count)) ? Self.endSpace(covering: shortfall(at: y)) : 0

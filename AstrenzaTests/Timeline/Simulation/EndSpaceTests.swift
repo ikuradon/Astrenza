@@ -23,21 +23,23 @@ struct EndSpaceTests {
   static let page = "https://example.com/end-page"
   static let pageImage = "https://example.com/og/end.png"
 
-  /// `first` (the newest posts), thirty text posts, then `last` (the oldest posts), all shown at once: no row closes
-  /// the window.
-  private func start(first: [Event] = [], last: [Event]) -> HomeTimelineSource {
+  /// Thirty text posts.
+  var middle: [Event] { (0..<30).map { Fix.event(alice, 3_000 - 10 * Int64($0)) } }
+
+  /// `first` (the newest posts), `middle`, then `last` (the oldest posts), all shown at once: no row closes the window.
+  func start(first: [Event] = [], last: [Event]) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: [alice, bob])
-    source.start(first + (0..<30).map { Fix.event(alice, 3_000 - 10 * Int64($0)) } + last, cut: false)
+    source.start(first + middle + last, cut: false)
     source.tick(now: 1)
     return source
   }
 
-  private static func size(_ width: Int, _ height: Int) throws -> PictureSize {
+  static func size(_ width: Int, _ height: Int) throws -> PictureSize {
     try #require(PictureSize(width: width, height: height))
   }
 
   /// Scrolls until the screen's bottom is the last row's bottom (rows measured on the way).
-  private static func toEnd(_ sim: ContainerSimulation) {
+  static func toEnd(_ sim: ContainerSimulation) {
     sim.beginSetup("to the end")
     for _ in 0..<40 {
       let controller = sim.controller
@@ -49,13 +51,13 @@ struct EndSpaceTests {
     sim.idle(3)
   }
 
-  private static func height(_ id: TimelineRowID, in sim: ContainerSimulation) -> CGFloat? {
+  static func height(_ id: TimelineRowID, in sim: ContainerSimulation) -> CGFloat? {
     sim.controller.indexByID[id].map { sim.controller.layout.heights[$0] }
   }
 
   /// The post being read kept its place to the geometry's noise, the end space covers the offset, and UIKit holds the
   /// layout's content height; with the mutant, the post moved.
-  private static func expectKept(
+  static func expectKept(
     _ anchor: CollectionTimelineController.Reference, in sim: ContainerSimulation,
     mutant: CollectionTimelineMutant?, sourceLocation: SourceLocation = #_sourceLocation
   ) {

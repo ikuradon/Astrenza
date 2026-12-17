@@ -94,8 +94,7 @@ struct CollectionRowContent: View {
   }
 }
 
-/// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld|bandReturnFromOffset|closingIgnoresBounceEnd|partialBandNotHeld`.
+/// Probe sensitivity mutants, selected with `-TimelineCollectionMutant <case name>` (`late`, `partial`, ...).
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -155,6 +154,9 @@ enum CollectionTimelineMutant: String, Sendable {
   /// A change near the end of the list gets no end space: UIKit clamps the offset into the shorter content, and the
   /// post being read moves down by what the content lacks.
   case endShrinkClamped
+  /// The end space is trimmed in every frame of a deceleration, so each of them changes UIKit's content size, instead
+  /// of once when the momentum ends or a touch begins.
+  case endSpaceTrimWhileDecelerating
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -162,7 +164,7 @@ enum CollectionTimelineMutant: String, Sendable {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld, .endShrinkClamped:
+      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating:
       nil
     }
   }
