@@ -258,7 +258,8 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
               f"its conditions, at most {spike_report.LATE_PAN_CAP} per run", ""]
     if steps:
         lines += ["| Step | Result |", "| --- | --- |"]
-        lines += [f"| {name} | {'pass' if code == 0 else f'**FAIL** (exit {code})'} |" for name, code in steps]
+        results = {0: "pass", None: "**FAIL** (no result)"}
+        lines += [f"| {name} | {results.get(code, f'**FAIL** (exit {code})')} |" for name, code in steps]
         lines.append("")
     late_pans = []
     if candidate_directory:

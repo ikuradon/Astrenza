@@ -21,10 +21,12 @@
 # before any step), then two lanes run at the same time, each in the order above and without building
 # (TEST_ACTION=test-without-building): lane A on DESTINATION runs probe and soak, lane B on DESTINATION_B
 # candidate, strict, home and home-strict, as the mode selects them. By step, because the probe cannot be split by
-# seed (its fault matrix alone is the longest step, about as long as lane B) and the candidate and home reports stay
-# whole, so nothing is merged but steps.tsv, which lists the steps in the order above. Each lane's diagnostics go to
-# diagnostics/A or diagnostics/B. Both destinations must be `id=` simulators, and different ones. Two simulators use
-# up memory, not CPU (about 17 of 18 GB in use, with some swapping): run nothing else heavy during the gate.
+# seed (it is the longest step; a split by seed would run it on both simulators) and the candidate and home reports
+# stay whole, so nothing is merged but steps.tsv, which lists the steps in the order above (a step a lane did not
+# record, as "no result"). Each lane's diagnostics go to diagnostics/A or diagnostics/B. An interrupt or a termination
+# stops the build or both lanes with their current steps and exits non-zero without a summary. Both destinations
+# must be `id=` simulators, and different ones. Two simulators use up memory, not CPU (about 17 of 18 GB in use, with
+# some swapping): run nothing else heavy during the gate.
 #
 # Environment: DESTINATION (required), DESTINATION_B (optional, see above), GATE_MODE (synthetic, real or both;
 # default both), IMPL (default collection), SEEDS (default 1-20), GATE_DIR (default DerivedData/LocalGate), MAKE
@@ -163,10 +165,37 @@ else
   for step in "${steps[@]}"; do
     if [[ $(lane_of "$step") == A ]]; then lane_a+=("$step"); else lane_b+=("$step"); fi
   done
+  # An interrupt or a termination stops the build or both lanes with their current steps, so no later step starts
+  # and no lane keeps writing into GATE_DIR. Background jobs of a script ignore SIGINT, so Ctrl-C reaches only this
+  # shell; it stops its own jobs' process trees, not its process group, which may hold the caller.
+  pids=()
+  # shellcheck disable=SC2329 # called from the traps below
+  stop_tree() {
+    local pid=$1 child
+    kill -STOP "$pid" 2>/dev/null || return 0
+    for child in $(pgrep -P "$pid"); do stop_tree "$child"; done
+    kill -TERM "$pid" 2>/dev/null
+    kill -CONT "$pid" 2>/dev/null
+  }
+  # shellcheck disable=SC2329 # called from the traps below
+  interrupted() {
+    trap '' INT TERM HUP
+    echo "== interrupted: stopping the build or both lanes with their steps; no later step runs, no summary" >&2
+    local pid
+    for pid in ${pids[@]+"${pids[@]}"}; do stop_tree "$pid"; done
+    wait
+    exit "$1"
+  }
+  trap 'interrupted 130' INT
+  trap 'interrupted 143' TERM
+  trap 'interrupted 129' HUP
+
   # Built once, so the lanes share one build and never build at the same time in one DerivedData.
   echo "== build-for-testing: on $destination"
   "$make_command" test-app DESTINATION="$destination" ${DERIVED_DATA:+DERIVED_DATA="$DERIVED_DATA"} \
-    TEST_ACTION=build-for-testing >"$out/logs/build-for-testing.log" 2>&1
+    TEST_ACTION=build-for-testing >"$out/logs/build-for-testing.log" 2>&1 &
+  pids=($!)
+  wait "${pids[0]}"
   code=$?
   if ((code != 0)); then
     tail -n 20 "$out/logs/build-for-testing.log"
@@ -198,6 +227,7 @@ else
     pids+=($!)
   fi
   for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+  trap - INT TERM HUP
 
   for step in "${steps[@]}"; do
     line=$(grep -h "^$step	" "$out/steps-$(lane_of "$step").tsv" 2>/dev/null)
@@ -205,6 +235,7 @@ else
       printf '%s\n' "$line" >>"$out/steps.tsv"
     else
       echo "== $step: no result recorded" >&2
+      printf '%s\t%s\n' "$step" "no result" >>"$out/steps.tsv"
       failed=1
     fi
   done

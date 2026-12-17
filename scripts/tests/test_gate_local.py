@@ -3,11 +3,14 @@ asked through GATE_GROWTH_DURING_MOMENTUM, and then marks the summary; on one si
 writes the same files as before the second simulator was added; with DESTINATION_B it builds once and splits the steps
 over two lanes that run at the same time (run with `make test-scripts`). A stub make records what each step receives,
 and stub swift and xcrun fail at once or answer with fixed devices; no test runs and nothing is built."""
+import contextlib
 import os
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
@@ -70,7 +73,9 @@ class GateLocalGrowthMeasurementTests(unittest.TestCase):
 # Records each call's arguments (separated by the unit separator) and its TEST_ACTION from the environment, as one line
 # written at once under a lock, since the two lanes' calls run at the same time. Fails the step whose TEST_ONLY is in
 # STUB_FAIL, and the build when STUB_FAIL_BUILD is set. With STUB_BARRIER, the candidate and probe steps each wait for
-# the other to start (at a generous cap), so they pass only when both lanes run at once.
+# the other to start (at a generous cap), so they pass only when both lanes run at once. A call whose TEST_ONLY (or
+# TEST_ACTION, for the build) is in STUB_HOLD writes its own and its parent's process ids to STUB_HOLD_DIR/<word> and
+# waits there for STUB_HOLD_DIR/release (at a generous cap). A call whose TEST_ONLY is in STUB_KILL_LANE kills its lane.
 STUB_RECORDING_MAKE = """#!/bin/sh
 record=$(for argument in "$@"; do printf '%s\\037' "$argument"; done)
 record="${record}env-TEST_ACTION=${TEST_ACTION-unset}"
@@ -82,6 +87,23 @@ until mkdir "$STUB_LOG.lock" 2>/dev/null; do
 done
 printf '%s\\n' "$record" >>"$STUB_LOG"
 rmdir "$STUB_LOG.lock"
+for held in $STUB_HOLD; do
+  case " $* " in
+  *" TEST_ONLY=$held "* | *" TEST_ACTION=$held"*)
+    name=$(echo "$held" | tr '/' '-')
+    echo "$$ $PPID" >"$STUB_HOLD_DIR/$name.tmp" && mv "$STUB_HOLD_DIR/$name.tmp" "$STUB_HOLD_DIR/$name"
+    count=0
+    while [ ! -e "$STUB_HOLD_DIR/release" ]; do
+      count=$((count + 1))
+      [ "$count" -gt 300 ] && exit 7
+      sleep 0.1
+    done
+    ;;
+  esac
+done
+for killed in $STUB_KILL_LANE; do
+  case " $* " in *" TEST_ONLY=$killed "*) kill -KILL "$PPID"; exit 0 ;; esac
+done
 case " $* " in
 *" TEST_ACTION=build-for-testing"*) [ -n "$STUB_FAIL_BUILD" ] && exit 4 ;;
 esac
@@ -150,6 +172,26 @@ STEPS = {
 LANE_A = ["probe", "soak"]
 
 
+def wait_until(condition, cap=30):
+    """Polls `condition` until it holds; False after the generous cap (a hang, not a timing judgement)."""
+    deadline = time.monotonic() + cap
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 class GateRun:
     def __init__(self, code, stdout, stderr, calls, files, steps, summary, diagnostics, gate):
         self.code, self.stdout, self.stderr, self.calls = code, stdout, stderr, calls
@@ -168,7 +210,11 @@ class GateRun:
 
 class GateLocalDestinationTests(unittest.TestCase):
     def run_gate(self, mode="both", destination=A, destination_b=None, fail=(), fail_build=False, barrier=False,
-                 **environment):
+                 hold=(), interrupt=None, kill_lane=(), **environment):
+        """`hold`: TEST_ONLY classes (or `build-for-testing`) whose calls wait until released; `interrupt`, a signal
+        and whether it goes to the gate's process group (as Ctrl-C) or the gate alone, sent once every held call
+        waits; the gate runs in a session of its own. The held calls' process ids and their lanes' are kept in
+        `held`."""
         with tempfile.TemporaryDirectory() as directory:
             make = os.path.join(directory, "make")
             executable(make, STUB_RECORDING_MAKE)
@@ -196,8 +242,42 @@ class GateLocalDestinationTests(unittest.TestCase):
                 env["STUB_FAIL_BUILD"] = "1"
             if barrier:
                 env["STUB_BARRIER"] = barrier_directory
-            result = subprocess.run(["bash", os.path.join(ROOT, "scripts", "gate-local.sh")], env=env, cwd=ROOT,
-                                    capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            hold_directory = os.path.join(directory, "hold")
+            os.makedirs(hold_directory)
+            env.update(STUB_HOLD=" ".join(hold), STUB_HOLD_DIR=hold_directory, STUB_KILL_LANE=" ".join(kill_lane))
+            held = {}
+            with open(os.path.join(directory, "stdout"), "w+") as stdout, \
+                    open(os.path.join(directory, "stderr"), "w+") as stderr:
+                gate_process = subprocess.Popen(["bash", os.path.join(ROOT, "scripts", "gate-local.sh")], env=env,
+                                                cwd=ROOT, stdout=stdout, stderr=stderr, stdin=subprocess.DEVNULL,
+                                                start_new_session=True)
+                try:
+                    if interrupt:
+                        names = [word.replace("/", "-") for word in hold]
+                        paths = [os.path.join(hold_directory, name) for name in names]
+                        self.assertTrue(wait_until(lambda: all(os.path.exists(path) for path in paths)),
+                                        "every held call started")
+                        for name, path in zip(names, paths):
+                            with open(path) as handle:
+                                held[name] = [int(value) for value in handle.read().split()]
+                        number, to_group = interrupt
+                        if to_group:
+                            os.killpg(gate_process.pid, number)
+                        else:
+                            os.kill(gate_process.pid, number)
+                    returncode = gate_process.wait(timeout=120)
+                    # Before the release: a held call or its lane that outlived the gate would go on from here.
+                    survivors = [pid for pids in held.values() for pid in pids
+                                 if not wait_until(lambda pid=pid: not alive(pid), cap=10)]
+                finally:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(gate_process.pid, signal.SIGKILL)
+                    gate_process.wait()
+                    with open(os.path.join(hold_directory, "release"), "w"):
+                        pass
+                stdout.seek(0)
+                stderr.seek(0)
+                result = subprocess.CompletedProcess(gate_process.args, returncode, stdout.read(), stderr.read())
             calls = []
             if os.path.exists(log):
                 with open(log) as handle:
@@ -220,8 +300,10 @@ class GateLocalDestinationTests(unittest.TestCase):
                 if name.startswith("diagnostics"):
                     with open(os.path.join(gate, name)) as handle:
                         diagnostics[name] = handle.read()
-        return GateRun(result.returncode, result.stdout, result.stderr, calls, sorted(files), steps, summary,
-                       diagnostics, gate)
+        run = GateRun(result.returncode, result.stdout, result.stderr, calls, sorted(files), steps, summary,
+                      diagnostics, gate)
+        run.held, run.survivors = held, survivors
+        return run
 
     def expected_test_call(self, run, name, destination, action=None):
         arguments = [run.gate.rpartition("/")[0] + "/make", "test-app", f"DESTINATION={destination}",
@@ -318,6 +400,37 @@ class GateLocalDestinationTests(unittest.TestCase):
         self.assertIn("build-for-testing: exit 4; no step ran", run.stderr)
         self.assertEqual(run.steps, [])
         self.assertIsNone(run.summary)
+
+    def test_an_interrupt_stops_both_lanes_inside_their_steps_and_no_later_step_starts(self):
+        for number, to_group in ((signal.SIGINT, True), (signal.SIGTERM, False)):
+            with self.subTest(signal=number.name, to_group=to_group):
+                run = self.run_gate(destination_b=B, hold=[TEST_CLASS["candidate"], TEST_CLASS["probe"]],
+                                    interrupt=(number, to_group))
+                self.assertEqual(run.code, 128 + number, run.stdout + run.stderr)
+                self.assertIn("interrupted", run.stderr)
+                lanes = {pids[1] for pids in run.held.values()}
+                self.assertEqual(len(lanes), 2, "each held step runs in its own lane")
+                self.assertEqual(run.survivors, [], "the held steps and their lanes end with the gate")
+                self.assertEqual(sorted(run.step_calls()), ["candidate", "probe"], "no later step started")
+                self.assertEqual(len(run.calls), 3)
+                self.assertIsNone(run.summary)
+
+    def test_an_interrupt_during_the_build_stops_it_and_runs_no_step(self):
+        run = self.run_gate(destination_b=B, hold=["build-for-testing"], interrupt=(signal.SIGINT, True))
+        self.assertEqual(run.code, 130, run.stdout + run.stderr)
+        self.assertIn("interrupted", run.stderr)
+        self.assertEqual(run.survivors, [])
+        self.assertEqual(len(run.calls), 1)
+        self.assertIsNone(run.summary)
+
+    def test_a_lane_that_ends_without_results_fails_its_steps_in_the_summary(self):
+        run = self.run_gate(destination_b=B, kill_lane=[TEST_CLASS["probe"]])
+        self.assertEqual(run.code, 1, run.stdout + run.stderr)
+        self.assertEqual(sorted(run.step_calls()), ["candidate", "home", "probe"])
+        self.assertEqual(run.steps, [("candidate", "0"), ("strict", "0"), ("probe", "no result"), ("home", "0"),
+                                     ("home-strict", "0"), ("soak", "no result")])
+        self.assertIn("| probe | **FAIL** (no result) |", run.summary)
+        self.assertIn("| soak | **FAIL** (no result) |", run.summary)
 
     def test_two_simulators_must_be_different_simulators_given_by_id(self):
         for destination, destination_b in ((A, A), (A, "platform=iOS Simulator,id=AAA,arch=arm64"),
