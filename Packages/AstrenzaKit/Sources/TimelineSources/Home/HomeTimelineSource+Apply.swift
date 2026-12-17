@@ -66,6 +66,7 @@ extension HomeTimelineSource {
     case .mediaGrowthUndeclared: before.media != after.media
     case .repostGrowthUndeclared: before.repost != after.repost
     case .quoteGrowthUndeclared: before.quotes != after.quotes
+    case .quoteRevealUndeclared: before.reveals(after)
     default: false
     }
   }
