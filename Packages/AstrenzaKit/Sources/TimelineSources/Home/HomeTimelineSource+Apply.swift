@@ -42,11 +42,6 @@ extension HomeTimelineSource {
   func resolve(_ id: EventID, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
     guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }
-    if mutant == .repostCardGrows, case .post(let shown) = model.content, case .repost(_, _, nil) = shown.body,
-      case .repost(_, _, .some) = post.body
-    {
-      model.update { $0.extraHeight += 40 }
-    }
     if case .post(let shown) = model.content {
       cardMutant(shown, post, model)
       let before = Self.layout(of: shown)
@@ -67,7 +62,7 @@ extension HomeTimelineSource {
     switch mutant {
     case .linkGrowthUndeclared: before.link != after.link
     case .mediaGrowthUndeclared: before.media != after.media
-    case .repostCardGrows: before.repost != after.repost
+    case .repostGrowthUndeclared: before.repost != after.repost
     default: false
     }
   }

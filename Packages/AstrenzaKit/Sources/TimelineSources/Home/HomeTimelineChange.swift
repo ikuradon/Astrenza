@@ -11,8 +11,6 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
   /// insert or an append and moves shown rows.
   case boundsFollowDeletions
-  /// A repost grows by 40 pt when its target resolves, and the change of its layout is left undeclared.
-  case repostCardGrows
   /// A quote's card grows by 40 pt when its note resolves (stored by a lookup), announced as content-only.
   case quoteCardGrows
   /// A card shrinks by 40 pt when its lookup ends "not found", announced as content-only.
@@ -45,6 +43,12 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A resolve that changes its row's media box applies while the list decelerates instead of waiting for the
   /// momentum's end.
   case mediaGrowthIgnoresHold
+  /// A repost whose target arrives (drawn as a full post in place of the placeholder), or whose drawn target changes
+  /// its layout, does not declare the height change.
+  case repostGrowthUndeclared
+  /// A resolve that changes a repost's drawn target applies while the list decelerates instead of waiting for the
+  /// momentum's end.
+  case repostGrowthIgnoresHold
   /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
   case resolvesWhileMoving
   /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).

@@ -58,8 +58,8 @@ import SyncCore
   /// fingerprint is pinned by a test).
   ///
   /// Three relays hold the posts of nine throwaway authors from the last two hours (notes of varied length, media with
-  /// and without `dim`, links, quotes, content warnings, reposts). Every other quote quotes a stranger's note that no
-  /// relay holds: only a lookup by id stores it (`lookedUp`). The store already holds the older part of relay A's
+  /// and without `dim`, links, quotes, content warnings, reposts). Every other quote quotes, and every other repost
+  /// reposts, a stranger's note that no relay holds: only a lookup by id stores it (`lookedUp`). The store already holds the older part of relay A's
   /// history (an earlier session), so the first page comes from the store. Relay C is unreachable at first, so its
   /// history arrives between shown posts while the timeline is read. Relay B goes away for a few seconds while its
   /// authors post more than its resume fetches, which leaves a gap row in the middle of the timeline (UX-3); the oldest
@@ -86,8 +86,8 @@ import SyncCore
     }
 
     public static let authors = (0..<9).map { TestSigner(label: "home-world-author-\($0)") }
-    /// An author nobody here follows: the target of a repost, looked up and stored only later, and the author of the
-    /// notes in `lookedUp`.
+    /// An author nobody here follows: the target of a live repost, stored only later, and the author of the notes in
+    /// `lookedUp`.
     public static let stranger = TestSigner(label: "home-world-stranger")
     /// The relay a quote of a stranger's note names for it (no relay of the world: a hint for the lookup).
     public static let lookupHint = RelayURL("wss://home-lookup.example")
@@ -103,8 +103,8 @@ import SyncCore
     public let history: [RelayURL: [Event]]
     /// Events an earlier session stored: the older part of relay A's history and some profiles.
     public let preloaded: [Event]
-    /// The stranger's notes that history posts quote and no relay holds: a lookup by id stores them (the workload's
-    /// resolvers).
+    /// The stranger's notes that history posts quote or repost and no relay holds: a lookup by id stores them (the
+    /// workload's resolvers, the home replay's).
     public let lookedUp: [Event]
     /// What happens, in time order.
     public let timeline: [Timed]
@@ -113,7 +113,8 @@ import SyncCore
       self.seed = seed
       var random = SeededRandom(seed: seed).fork(0x6B_6B)
       var history: [RelayURL: [Event]] = [:]
-      // The stranger's quoted notes draw from a generator of their own, so the rest of the plan draws as before.
+      // The stranger's quoted and reposted notes draw from a generator of their own, so the rest of the plan draws as
+      // before.
       var quoted = SeededRandom(seed: seed).fork(0x71_71)
       let (posts, lookedUp) = Self.historyPosts(&random, quoted: &quoted)
       self.lookedUp = lookedUp

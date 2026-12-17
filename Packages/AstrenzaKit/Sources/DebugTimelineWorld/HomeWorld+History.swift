@@ -5,8 +5,8 @@ import NostrKit
 #if DEBUG
   extension HomeWorldPlan {
     /// Twelve history posts per author over the last two hours. The notes are drawn first; then the quotes and reposts
-    /// take their targets from every other author's notes, but every other quote quotes a stranger's note no relay
-    /// holds (returned second), drawn from `quoted`.
+    /// take their targets from every other author's notes, but every other quote quotes, and every other repost
+    /// reposts, a stranger's note no relay holds (returned second), drawn from `quoted`.
     static func historyPosts(
       _ random: inout SeededRandom, quoted: inout SeededRandom
     ) -> (posts: [[Event]], lookedUp: [Event]) {
@@ -28,11 +28,17 @@ import NostrKit
       }
       var lookedUp: [Event] = []
       var quotes = 0
+      var reposts = 0
       for (index, author) in authors.enumerated() {
         let others = notes.filter { $0.pubkey != author.publicKey }
         for (step, drawn) in rolls[index].enumerated() where posts[index][step] == nil {
-          let target = others[Int(random.int64(in: 0...Int64(others.count - 1)))]
+          var target = others[Int(random.int64(in: 0...Int64(others.count - 1)))]
           if drawn.roll < 10 {
+            reposts += 1
+            if reposts % 2 == 1 {
+              target = strangersNote(before: drawn.createdAt, lines: 1...8, label: "reposted \(index)-\(step)", &quoted)
+              lookedUp.append(target)
+            }
             posts[index][step] = author.sign(
               createdAt: drawn.createdAt, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]],
               content: "")
@@ -41,9 +47,8 @@ import NostrKit
           var tag: Tag = ["q", target.id.hex]
           quotes += 1
           if quotes % 2 == 1 {
-            let note = stranger.sign(
-              createdAt: drawn.createdAt - quoted.int64(in: 600...86_400), kind: 1,
-              content: text(lines: Int(quoted.int64(in: 1...6)), label: "looked up \(index)-\(step)", &quoted))
+            let note = strangersNote(
+              before: drawn.createdAt, lines: 1...6, label: "looked up \(index)-\(step)", &quoted)
             lookedUp.append(note)
             tag = ["q", note.id.hex, lookupHint.string, stranger.publicKey.hex]
           }
@@ -53,6 +58,15 @@ import NostrKit
         }
       }
       return (posts.map { $0.compactMap { $0 } }, lookedUp)
+    }
+
+    /// A note of the stranger's, ten minutes to a day older than `createdAt`, that no relay holds.
+    private static func strangersNote(
+      before createdAt: Int64, lines: ClosedRange<Int64>, label: String, _ quoted: inout SeededRandom
+    ) -> Event {
+      stranger.sign(
+        createdAt: createdAt - quoted.int64(in: 600...86_400), kind: 1,
+        content: text(lines: Int(quoted.int64(in: lines)), label: label, &quoted))
     }
 
     /// One history note: mostly one to eight lines, some with media (a single picture with `imeta dim` or without, a

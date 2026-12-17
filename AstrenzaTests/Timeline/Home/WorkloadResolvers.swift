@@ -92,15 +92,19 @@ final class WorkloadResolvers: HomeResolverFeed {
   private var forcedFailure = false
   private var forcedVerdict = false
   /// The slow jobs, the hold's exercise for content growth: while `parksGrowth`, the first job of each kind that ends
-  /// whose result changes a row's layout (`growsRow`: a link page, a single picture without `imeta dim`) is parked
-  /// instead, its result not given, until `releaseParked` lets it end in a momentum (jobs start only at rest and end
-  /// within a third of a second, so a growth would otherwise rarely land in a fling). One slot per kind: a page parked
-  /// first must not keep every picture loading before a media box's growth can be held.
+  /// whose result changes a row's layout (`growsRow`: a link page, a single picture without `imeta dim`;
+  /// `lookupGrowsRow`: a note lookup that may store a repost's target) is parked instead, its result not given, until
+  /// `releaseParked` lets it end in a momentum (jobs start only at rest and end within a third of a second, so a growth
+  /// would otherwise rarely land in a fling). One slot per kind: a page parked first must not keep every picture
+  /// loading before a media box's growth can be held.
   var parksGrowth = false
   var growsRow: (ResolveJob) -> Bool = { if case .preview = $0 { true } else { false } }
+  var lookupGrowsRow: ([EventID]) -> Bool = { _ in false }
   private var parked: [Running] = []
   /// Every page read names nothing (no link card grows: the growth left is the media's).
   var pagesNameNothing = false
+  /// No media picture announces its size (no media box grows).
+  var picturesNameNoSize = false
   /// Pictures that always load (an exercise's precondition); the seeded failure is still drawn, so the rest stays.
   var alwaysLoads: Set<String> = []
   /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
@@ -154,6 +158,8 @@ final class WorkloadResolvers: HomeResolverFeed {
       case .lookUpProfiles(let authors):
         let found = lookUp(authors, store: store)
         send(.profilesFinished(authors, found: found))
+      case .lookUpNotes(let ids, _) where parksGrowth && ended.parks && !parksLookup && lookupGrowsRow(ids):
+        parked.append(ended)
       case .lookUpNotes(let ids, _):
         let ended = lookUpNotes(ids, store: store, stored: stored)
         if !ended.notFound.isEmpty || !ended.failed.isEmpty {
@@ -351,6 +357,17 @@ extension WorkloadResolvers {
     }
   }
 
+  /// Whether `post` is one of the notes only a lookup stores (`HomeWorldPlan.lookedUp`).
+  func storesOnlyByLookup(_ post: HomePost) -> Bool { lookedUp[post.id] != nil }
+
+  /// Whether a note lookup is parked.
+  fileprivate var parksLookup: Bool {
+    parked.contains { running in
+      if case .lookUpNotes = running.command { return true }
+      return false
+    }
+  }
+
   /// Whether a `kind` load button was tapped in this run.
   func tapped(_ kind: LoadButton) -> Bool { tally.buttonTaps[kind, default: 0] > 0 }
 
@@ -373,7 +390,8 @@ extension WorkloadResolvers {
 
   /// A link preview's or a media picture brings its size, as the app's resolvers announce it from the decoded picture's source.
   fileprivate func pictureSize(of result: ResolveResult) -> [ResolveResult] {
-    guard case .image(let url, let use) = result, use != .avatar, use != .emoji, let picture = images.image(url, use),
+    guard case .image(let url, let use) = result, use != .avatar, use != .emoji, !picturesNameNoSize || use != .media,
+      let picture = images.image(url, use),
       let size = PictureSize(scaling: picture.sourceWidth, picture.sourceHeight)
     else { return [] }
     return [.pictureSize(url, size)]
