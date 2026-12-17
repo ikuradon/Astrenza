@@ -235,6 +235,71 @@ extension EndSpaceTests {
     Self.expectPostAboveAtTheRuler(above, below: gap, in: sim, mutant: mutant)
   }
 
+  /// A gap row stands between the post above and the post being read, the ruler in its lower half (`shown`: the part
+  /// of it on screen, on the pixel grid): R6 reads the post below it, whose top is below the ruler.
+  func gapRowBetweenSetUp(
+    _ shape: ClosingList, shown: CGFloat, mutant: CollectionTimelineMutant?
+  ) throws -> GapRowBetween {
+    let setUp = try endSetUp(
+      postsAbove: true, mutant: mutant, fits: { offset, _ in offset < 0 },
+      make: { closingSource(shape, events: $0, gap: 391...399) })
+    let (source, sim) = (setUp.source, setUp.sim)
+    let gap = HomeGap.rowID(lowerBound: 391)
+    let index = try #require(source.index(of: setUp.tall))
+    #expect(source.rowIDs[index - 1] == gap, "\(source.rowIDs[(index - 2)...].prefix(3).map(\.rawValue))")
+    let height = try #require(Self.height(gap, in: sim))
+    let offset = (height * shown * 3).rounded(.down) / 3
+    Self.place(setUp, at: offset)
+    return GapRowBetween(setUp: setUp, above: source.rowIDs[index - 2], gap: gap, offset: offset)
+  }
+
+  /// A list with a gap row right above the post being read, placed: the post above the gap row, and the post being
+  /// read's offset.
+  struct GapRowBetween {
+    let setUp: ClosingSetUp
+    let above: TimelineRowID
+    let gap: TimelineRowID
+    let offset: CGFloat
+  }
+
+  /// On a profile, with the post being read below a gap row and every post below it removed, the end row at its top
+  /// would leave the gap row's sliver and itself on screen, and the post above ends above the ruler: it takes the
+  /// ruler, and the gap row and the end row follow it. The `closingRowInBand` mutant keeps the end row at the removed
+  /// post's top.
+  @Test(arguments: [0.25, 0.5 - 1.0 / 216])
+  func withAGapRowBetweenThePostAboveTakesTheRuler(shown: CGFloat) throws {
+    for mutant in [nil, CollectionTimelineMutant.closingRowInBand] {
+      let between = try gapRowBetweenSetUp(.profile, shown: shown, mutant: mutant)
+      let (setUp, above, gap) = (between.setUp, between.above, between.gap)
+      let (source, sim) = (setUp.source, setUp.sim)
+      defer { sim.tearDown() }
+      let closing = try #require(source.rowIDs.last)
+      Self.deleteAndShow(setUp, alice: alice)
+      #expect(source.rowIDs.suffix(3) == [above, gap, closing], "\(source.rowIDs.suffix(4).map(\.rawValue))")
+      Self.expectPostAboveAtTheRuler(above, below: gap, in: sim, mutant: mutant)
+    }
+  }
+
+  /// The same in a closed home window: the gap row then lies wholly below the window and leaves with the posts, so the
+  /// gap row that closes the window takes the removed post's top, below the ruler, and the post above stands on it, on
+  /// screen.
+  @Test(arguments: [0.25, 0.5 - 1.0 / 216])
+  func inAClosedWindowAGapRowAboveTheRemovedPostsLeavesWithThem(shown: CGFloat) throws {
+    let between = try gapRowBetweenSetUp(.closedHome, shown: shown, mutant: nil)
+    let (setUp, above, offset) = (between.setUp, between.above, between.offset)
+    let (source, sim) = (setUp.source, setUp.sim)
+    defer { sim.tearDown() }
+    let closing = try #require(source.rowIDs.last)
+    Self.deleteAndShow(setUp, alice: alice)
+    #expect(source.index(of: between.gap) == nil, "the gap row stayed")
+    #expect(source.rowIDs.suffix(2) == [above, closing], "\(source.rowIDs.suffix(3).map(\.rawValue))")
+    #expect(sim.anchorRemovals == 1, "the anchored row was not removed")
+    #expect(abs((sim.offset(of: closing) ?? .nan) - offset) <= ContainerSimulation.geometryNoise, "\(sim.state())")
+    #expect(sim.visibleRows().contains { $0.rowID == above }, "the post above is off screen: \(sim.state())")
+    sim.idle(3)
+    Self.expectKept(.init(id: closing, offset: offset), in: sim, mutant: nil)
+  }
+
   /// A home window over `events` that is not closed: it ends with its oldest post. `gap`: a gap the sync reports.
   func openSource(_ events: [Event], gap: ClosedRange<Int64>? = nil) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: [alice, bob])

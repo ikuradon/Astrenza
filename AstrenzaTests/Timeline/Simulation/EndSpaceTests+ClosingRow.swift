@@ -79,14 +79,17 @@ extension EndSpaceTests {
 
   struct NoListFits: Error {}
 
-  func closingSource(_ shape: ClosingList, events: [Event]) -> HomeTimelineSource {
+  /// A list of `shape` over `events`; `gap`: a gap the sync reports, shown as a row at its oldest end.
+  func closingSource(_ shape: ClosingList, events: [Event], gap: ClosedRange<Int64>? = nil) -> HomeTimelineSource {
     let source: HomeTimelineSource
     switch shape {
     case .closedHome:
       source = HomeTimelineSource(authors: [alice, bob])
+      if let gap { source.showGaps([gap]) }
       source.start(events, cut: true)
     case .profile:
       source = HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies)
+      if let gap { source.showGaps([gap]) }
       source.start(events, cut: false)
     }
     source.tick(now: 1)

@@ -163,8 +163,10 @@ final class AnchorChain {
 
   /// Decision 0002, "Removed anchor": the row that takes the place of `base`, removed at `offset` from the ruler, and
   /// where. "At or above the ruler" allows the picker's tolerance.
-  /// - No post left below, and the removed row's top at or above the ruler: the nearest post above at the ruler, else
-  ///   the first row left below; with no row left below, this applies when the row above is no post and a post is above.
+  /// - No post left below, and the nearest post above would end at or above the ruler where the rows stand after the
+  ///   removal (the rows between it and the removed row above the rows left below, or with none left the nearest of
+  ///   them at the removed row's top): that post at the ruler. With no post above, the first row left below at the
+  ///   ruler when the removed row's top is at or above it.
   /// - Else the next row left below, at the removed row's top; when every row left below would end at or above the
   ///   ruler there, the nearest post above at the ruler, else the first row below at the ruler.
   /// - With no row left below, the nearest row above at the removed row's top, or at the ruler when it would end at or
@@ -178,9 +180,15 @@ final class AnchorChain {
     let below = layout.rows(from: base, below: true, skipping: removed)
     let above = layout.rows(from: base, below: false, skipping: removed)
     let post = above.first(where: isPost)
-    if offset <= tolerance, !below.contains(where: isPost) {
-      if let first = below.first { return Kept(id: post ?? first, offset: 0) }
-      if let row = above.first, !isPost(row), let post { return Kept(id: post, offset: 0) }
+    if !below.contains(where: isPost) {
+      if let post {
+        let between = Array(above.prefix { $0 != post }.reversed())
+        let staying = below.isEmpty ? between.dropLast() : between[...]
+        let end = offset - staying.map(height).reduce(0, +)
+        if !below.isEmpty || !between.isEmpty, end <= tolerance { return Kept(id: post, offset: 0) }
+      } else if let first = below.first, offset <= tolerance {
+        return Kept(id: first, offset: 0)
+      }
     }
     if let first = below.first {
       guard offset + below.map(height).reduce(0, +) <= tolerance else { return Kept(id: first, offset: offset) }
