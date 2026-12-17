@@ -11,15 +11,20 @@ struct TimelineRowActions: Sendable {
   let openAuthor: @MainActor @Sendable (PublicKey) -> Void
   /// A tap on a media box: the full-screen viewer over the app (`MediaViewerOverlay`).
   let openMedia: @MainActor @Sendable (MediaViewerItem) -> Void
+  /// A tap on a quote card's note: opens the note. No screen shows one note yet, so no list sets it and the tap does
+  /// nothing.
+  let openNote: @MainActor @Sendable (EventID) -> Void
 
   init(
     perform: @escaping @MainActor @Sendable (TimelineRowAction) -> Void,
     openAuthor: @escaping @MainActor @Sendable (PublicKey) -> Void,
-    openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in }
+    openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in },
+    openNote: @escaping @MainActor @Sendable (EventID) -> Void = { _ in }
   ) {
     self.perform = perform
     self.openAuthor = openAuthor
     self.openMedia = openMedia
+    self.openNote = openNote
   }
 
   static let none = TimelineRowActions(perform: { _ in }, openAuthor: { _ in })

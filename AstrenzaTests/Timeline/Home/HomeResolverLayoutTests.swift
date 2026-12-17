@@ -23,7 +23,8 @@ import UIKit
 /// purpose (very tall, very wide, tiny), and so are the texts. The test compares heights measured on the same machine,
 /// so it holds whatever the text layout of the OS. A quote's and a repost's card go through every state (decision 0002,
 /// "Resolvers", by-id reads): a long note by an author with a long name, not found, failed, deleted, a content warning,
-/// an unsupported kind, and the load button of mobile data mode.
+/// an unsupported kind, and the load button of mobile data mode. A quote card's reveal and its note's deletion after it
+/// showed are `HomeQuoteCardLayoutTests`'.
 @MainActor @Suite(.serialized)
 struct HomeResolverLayoutTests {
   nonisolated static let widths: [CGFloat] = [375, 402, 320]
@@ -120,6 +121,7 @@ struct HomeResolverLayoutTests {
           content: "\(emojiText) \(media[2]) \(page)")
       ),
     ] + cardPosts.map { ($0, cardPost($0, of: cardNote)) } + repostedTargets.map { ($0.0, repost(of: $0.1)) }
+      + quotes.map { ($0.name, $0.post) }
   }
 
   static let resolvers = [
@@ -134,13 +136,14 @@ struct HomeResolverLayoutTests {
   /// The resolvers that bring a media picture's size (`HomeMediaLayout`).
   static let mediaResolvers: Set<String> = ["media", "media size learned", "media in mobile data after a tap", "all"]
   /// The (post, resolver) cases that change the row's layout, which the timeline declares: a link card's form or
-  /// picture, a single picture without `dim` (a note's own, or the note a repost draws), and a repost's or a quote
-  /// card's note stored (a kind 1, with a content warning or not). Every other case keeps the row's height to the
-  /// pixel.
+  /// picture, a single picture without `dim` (a note's own, the note a repost draws, or the note a quote card draws), and
+  /// a repost's or a quote card's note stored (a kind 1, with a content warning or not). Every other case keeps the
+  /// row's height to the pixel: a quoted note's author, badge, avatar and emoji among them, and a picture under the
+  /// quoted note's content warning learning its size.
   static let declared: [String: Set<String>] = [
     "a link": linkResolvers, "everything": linkResolvers, "a picture without dim": mediaResolvers,
     "a tall picture without dim": mediaResolvers, "a repost": ["note", "content warning", "all"],
-    "a quote": ["note", "content warning", "all"],
+    "a quote": ["note", "content warning", "all"], "a quote of a picture without dim": mediaResolvers,
     "a repost of a link": linkResolvers, "a repost of a picture without dim": mediaResolvers,
   ]
   /// The resolvers that fill a part of the stored profile's name line.

@@ -33,9 +33,37 @@ extension HomeResolverLayoutTests {
       author, target.createdAt + 20, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]])
   }
 
-  /// What a post needs from the store at its first frame: a repost's stored note.
+  /// Quotes whose stored note (the author's own) has parts that resolvers fill, keyed by the note: a picture without
+  /// `dim` (its size is learned), emoji, a picture under a content warning (its size learned while covered changes
+  /// nothing); and a repost of a quote of the note with emoji. Each with what the store holds at its first frame.
+  static var quotes: [QuoteCase] {
+    let picture = HomeFixtures.event(author, 80, content: "no dim https://media.example.com/1.jpg")
+    let emoji = HomeFixtures.event(author, 81, tags: [["emoji", "blob", blob]], content: "a :blob: and :blob:")
+    let covered = HomeFixtures.event(
+      author, 82, tags: [["content-warning", "spoiler"]], content: "covered https://media.example.com/1.jpg")
+    let quoting = quote(of: emoji, second: 85)
+    return [
+      QuoteCase(name: "a quote of a picture without dim", post: quote(of: picture), context: [picture]),
+      QuoteCase(name: "a quote of text with emoji", post: quote(of: emoji), context: [emoji]),
+      QuoteCase(name: "a quote of a covered picture", post: quote(of: covered), context: [covered]),
+      QuoteCase(name: "a repost of a quote", post: repost(of: quoting), context: [quoting, emoji]),
+    ]
+  }
+
+  /// A quote case: its name, the post, and what the store holds at its first frame.
+  struct QuoteCase {
+    let name: String
+    let post: Event
+    let context: [Event]
+  }
+
+  static func quote(of note: Event, second: Int64? = nil) -> Event {
+    HomeFixtures.event(author, second ?? note.createdAt + 30, tags: [["q", note.id.hex]], content: "quoting")
+  }
+
+  /// What a post needs from the store at its first frame: a repost's stored note, a quote's.
   static func context(of name: String) -> [Event] {
-    repostedTargets.first { $0.0 == name }.map { [$0.1] } ?? []
+    repostedTargets.first { $0.0 == name }.map { [$0.1] } ?? quotes.first { $0.name == name }?.context ?? []
   }
 
   /// Each resolver's results for the posts above (pictures are kept in the cache before they are announced).
