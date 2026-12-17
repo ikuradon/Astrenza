@@ -176,8 +176,9 @@ struct HomeResolvedTests {
     #expect(images == pictures.map { .image($0, .mediaCell) })
   }
 
-  /// A repost card whose note is not stored shows no author, so it asks for no profile: one that arrived would reach
-  /// nothing, and the card would ask for it at every window. A card that shows its note asks for that note's author.
+  /// A repost whose note is not stored shows no author, so it asks for no profile: one that arrived would reach
+  /// nothing, and the repost would ask for it at every window. A repost that draws its note asks for that note's
+  /// author.
   @Test func aRepostCardAsksForItsNotesAuthorOnlyWhenItShowsTheNote() throws {
     var home = HomeMaterializer(authors: [alice.publicKey])
     let target = note(bob, 100, "target")

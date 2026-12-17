@@ -172,14 +172,17 @@ Every change that moves rows goes through the container's batches. The rules (de
   link card (its page's preview, then its picture's size) and a single picture without `imeta dim` (its picture's size
   once loaded, kept for the session, never read from the picture cache) size to what resolves; a picture with `dim`, a
   video and a grid keep the size the event gives at the first measure, media under a content warning stay under its
-  one cover, and the quote card and the repost card keep fixed sizes until they too are sized to content. A Dynamic
-  Type or width change and a user-started expand are declared, compensated changes as before.
+  one cover, and the quote card keeps a fixed size until it too is sized to content. A repost draws a strip of one
+  fixed line (the reposter and the repost's time), then its stored target as a full post, or a fixed placeholder until
+  it is stored (0002 "Reposts"): the target's arrival, its layout changes and its deletion are declared changes of the
+  repost's row. A Dynamic Type or width change and a user-started expand are declared, compensated changes as before.
 - **Resolvers keep the height or declare the change.** A profile, a NIP-05 verdict, a picture, a custom emoji or a
-  quoted or reposted note (every state of `HomeNoteCard`: the note, deleted, a content warning, an unsupported kind,
-  not found, failed, and mobile data mode's load button in the slot the card reserves) changes what a row draws, never
-  its size; a link page and its picture's size change the link card's layout, and the size a single picture without
-  `dim` learns from its picture changes its media box's layout, declared. No fetch is made only to learn a size. No
-  resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
+  quoted note (every state of `HomeNoteCard`: the note, deleted, a content warning, an unsupported kind, not found,
+  failed, and mobile data mode's load button in the slot the card reserves) changes what a row draws, never its size,
+  and so does a change between a repost placeholder's states; a link page and its picture's size change the link
+  card's layout, the size a single picture without `dim` learns from its picture changes its media box's layout, and a
+  reposted note stored or deleted after it showed changes what the repost draws under its strip, declared. No fetch
+  is made only to learn a size. No resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
   layout changes and the timeline declares it) and a path in the home workload's scripted resolvers; one that changes
   height also gets a path in the home replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its

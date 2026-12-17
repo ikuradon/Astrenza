@@ -239,9 +239,9 @@ struct HomeMaterializerTests {
     #expect(shown.text == "target")
   }
 
-  /// Scenario E: a note its author deleted never stays readable inside a repost card, whether the deletion comes
-  /// after the card shows it, before the note is stored, or before a new repost of it. The card keeps its size (a
-  /// content-only resolve). A deletion by anyone else changes nothing.
+  /// Scenario E: a note its author deleted never stays readable inside a repost, whether the deletion comes after the
+  /// repost shows it, before the note is stored, or before a new repost of it: the repost shows its placeholder with
+  /// "Deleted note". A deletion by anyone else changes nothing.
   @Test func aDeletedNoteIsNotReadableInARepostCard() {
     var home = materializer()
     let target = note(stranger, 100, "the stored note")
@@ -275,7 +275,7 @@ struct HomeMaterializerTests {
     #expect(card(cold, shared)?.isDeleted == true)
   }
 
-  /// A repost card of a note with a content warning carries the warning, as the note's own row does.
+  /// A repost of a note with a content warning carries the warning, as the note's own row does.
   @Test func aRepostCardKeepsTheNotesContentWarning() {
     var home = materializer()
     let covered = note(stranger, 100, "covered text", tags: [["content-warning", "spoiler"]])

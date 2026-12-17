@@ -388,17 +388,19 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 | End of a list | **A change near the end of a list keeps the post being read too** (owner decision 2026-12-17). When a declared shrink, a removal (the removed-anchor rule included), a held change released at a momentum's end, a gap load or a re-measure keeps the anchor in place but at an offset past the end the content then allows (less content below the screen's top than the screen shows), the container adds that shortfall as blank space below the last row (`TimelineStackLayout.endSpace`) in the same layout update, so UIKit does not clamp the offset and move every row on screen down. The offset is judged as UIKit will hold it, rounded to the device's pixels, and the space ends on that grid. A list shorter than the screen gets none at its top: the screen reaches below its last row there, but the offset is one its rows allow. The space is not a row: the anchor pick, the reading position, unread counts and the end row ignore it; UIKit's content size includes it, kept in step like every height change. A restore whose saved offset lies past the end of the content (a position saved while end space kept it, the rows below its post gone since) gets the end space it needs before it places the row, so it lands exactly. **The end space never keeps a placement that shows no post** (owner decision 2026-12-18): every change is checked against the heights it measured before it commits, and when keeping its reference in place would leave every post ending at or above the ruler (the picker's tolerance allowed), the last post takes the ruler instead, in the same update, as the removed-anchor rule places a survivor, and the end space fills the screen below it. That is the survivor above removed rows that shrinks in the batch removing them, in a later tick or when a momentum releases its shrink; the removed-anchor rule alone, deciding from the heights before the batch, would keep it at the removed row's top, ending above the ruler, over a screen of end space. A restore is checked the same way before the first frame ("Reading position and unread badge"). **A placement is judged where UIKit shows it** (owner decision 2026-12-19): UIKit holds the content offset on the device's pixel grid (it rounds the offset it is given), and the ruler is the bars' inset below that offset, which need not be on the grid (a view placed a fraction of a point lower). So the check and every other judgement of whether a row shows at an offset (a relaunch restore's post, a saved position's post) take the offset the reference's top, the requested offset and the current inset give once rounded to the grid, against the heights the change measured. A post kept less than half a pixel below the ruler under one inset lands at the ruler's end under another (a change of the bars, a relaunch): it takes the ruler in that update, as a post with no part on screen does. One whole pixel stays exact. Not a larger tolerance: it would reject a placement that shows on the grid it lands on. Every placement that shows a post stays exact. It never moves anything when it goes: it shrinks only to what the current offset still needs, as the user scrolls back up or as content below grows or an older page is appended, and is gone once the rows cover the screen again. It does not shrink while the list decelerates, since each frame of a fling back up would change UIKit's content size and the hold keeps layout changes out of a momentum: what the coast left goes in the first frame after the momentum ends or a touch begins. An offset already past the content's end before the change (a bounce, a jump) gets no end space for that part. `EndSpaceTests` in the container simulation (a single picture and a link picture learned wide at the end, the same shrink released at a fling's end, the anchored post and the posts below it removed, scrolling back up, a coast back up that keeps the space until the momentum ends or a touch, a pull past the end before a shrink, a restore at a relaunch into shorter content, an older page appended, a list shorter than the screen that gets none, at rest and through a coast, and a survivor that shrinks a tick before the tap removing the posts below it, in its tick, a tick after it and at a momentum's end, with its post on screen in the first frame of the change; a post a twelfth of a point on screen under a quarter-point bars' inset when the inset goes, a relaunch with the position saved there and a sweep of saved overlaps of zero, a twelfth and a tenth of a point and one pixel, in both start-up orders) require it, and the `endSpaceTrimWhileDecelerating` mutant, which trims in every frame of a coast, fails the coast; the `endShowsNoPost` mutant, which keeps a change's reference where no post then shows, fails every shrink but the one a tick before the tap; the `endCheckUnaligned` mutant, whose check judges the requested offset, fails the inset change, the `showsUnaligned` mutant, which judges whether a post shows at the requested offset, fails the save after it and the relaunch with older posts, and the `placementUnaligned` mutant, both, fails every relaunch with less than a pixel on screen; the home workload's end shrink exercise (a picture at the list's end learns its size while the reader rests there) and the profile workload's pill taps at the end require it too; the `endShrinkClamped` mutant adds no end space and fails all three. Every judged frame of the container simulation also fails when the offset sits past the end of the content the layout reports (`offsetPastEnd`): a removal's batch leaves it there, and the simulation's UIKit clamps it only at a later layout pass. |
 | Hold | **Everything that moves rows waits during momentum** (owner decision 2026-12-07, extends decision 0001, whose known limit let top inserts and gap loads apply mid-deceleration): while the list decelerates, all height changes, top inserts, gap loads and R11 inserts and removals wait. In the first frame after the list stops or a touch begins they apply, compensated, in one batch, except that an R11 insert or removal whose position is then on screen keeps waiting as R11 says. The same hold applies while the band of a refresh control that ended with it shown closes, the whole band (the control ended at the list's top) or a part of it (a scroll left part of it, or the rows that landed were shorter than it; the control ended away from the top of its full band and is replaced): UIKit removes the band's inset and takes the list over what still shows above the content's top back to that top. Whether a return follows is read from the content's top after the end removed the inset, never from the top with the band, which leaves a partly shown band unheld; a list at or below the content's top ends the control with nothing held. Ended with the list at rest, UIKit animates the offset there itself, setting every frame's offset from where the animation started, so a compensation made meanwhile is undone in the next frame and the post being read moves by the rows applied; ended while the list still bounces after the pull's lift, that bounce carries it there, with no animation of UIKit's own; ended with a finger on the list, the return starts at the lift. From that end until the return ended, the list is no longer above its top and no finger is on it, everything above waits (decided once, at the end), then applies in one batch in the same way. The return's end is what UIKit reports for it: the end of its scroll animation (`scrollViewDidEndScrollingAnimation`), noted when the control ends, or a finger lifts, with the list above its top and neither touched nor decelerating; else the end of the bounce (`scrollViewDidEndDecelerating`). The offset alone does not say the animation ended: it is rounded to the pixel, so it can reach the top before the animation's last frame, which sets it again. So that no end UIKit leaves out (the app sent to the background or the list taken out of its window during the return) holds the list for good, the closing also ends once the list has rested, with no finger, no deceleration and its offset unchanged, for 30 frames (`MomentumLatch.closingSettlePolls`, half a second at 60 frames per second; the return takes about 0.3 s and moves the offset in all but its last frames). A finger on the list during the closing keeps it until the lift, a drag included: a top post, gap load or height change that arrives during that drag applies at the lift (or after the bounce that follows), not at once as in other drags. Whether a touch stops UIKit's return in the same frame cannot be shown by a test, and the wait costs a delay of the user's own drag, never a jump. Not held (accepted by the owner 2026-12-08, see below): an older page appended below the last row, the "N new" count, and a row measured for the first time just before it scrolls into view. |
 | Media | A post's media boxes are sized by the row's layout (plan 4.5 a, "Content-sized rows", `HomeMediaLayout`): a single picture from NIP-92 `dim`, else from its picture once loaded, else the cap box; a video from `dim`, else 16:9; two or more pictures a 16:9 grid, two that `dim` shows both landscape stacked. A loaded picture changes a box only as a single picture's learned size, a declared change, and a cached picture's size never chooses a box: the size is the one the timeline learned when the picture loaded, kept for the session. Media under a content warning stay under its one cover. |
-| Content-sized rows | **Rows size to their content** (owner decision 2026-12-14, plan 4.5 a). What is known when a row is first measured is in that measure. A resolve that changes what a shown row lays out (`HomeRowLayout`, the layout a post's data gives: the link card's form and its picture's aspect, and the media boxes' (`HomeMediaLayout`): a single picture's aspect, a grid's count and form) is a declared height change of the row in the batch that applies it (`heightChanges[row] = nil`): measured and compensated in that update, so the post being read stays within 1 pt, held during momentum like every height change and released in the batch that ends it, together with everything else the post got meanwhile; when a deletion removes the post while its growth is held, that batch measures its row (or removes it, when the removal applies there too), so the held change still ends there. During a drag it applies at once, compensated, like every height change (owner, 2026-12-14); `HomeTimelineSource.growthWaits` is the one place that says when growth waits. Growth waits for the end of a momentum rather than applying during it, compensated, because the measured alternative is not smooth: applied during the deceleration on the iOS 26.5 simulator (the debug-only launch argument `-TimelineGrowthDuringMomentum YES`, which `make gate-local GATE_GROWTH_DURING_MOMENTUM=1` sets, so it can be measured again on a device), 8 of 19 real-data growths were followed within 3 frames by a presented frame with no motion and then a double step, 3 of them by more than 1 pt (up to 4.8 pt), and 5 of 250 synthetic growths the same way; held, none. Every other resolve draws inside the sizes the row has, and a height change no batch declares fails the workloads. The link card and a single picture without `dim` size to what resolves ("Resolvers", "Link previews", "Media boxes"); a picture or video with `dim` and a grid are sized from the event at the first measure; the quote card and the repost card keep their fixed sizes until they are sized to content too. |
+| Content-sized rows | **Rows size to their content** (owner decision 2026-12-14, plan 4.5 a). What is known when a row is first measured is in that measure. A resolve that changes what a shown row lays out (`HomeRowLayout`, the layout a post's data gives: the link card's form and its picture's aspect, the media boxes' (`HomeMediaLayout`): a single picture's aspect, a grid's count and form, and what a repost draws under its strip (`HomeRepostLayout`): its placeholder, or its stored target at the target's own layout) is a declared height change of the row in the batch that applies it (`heightChanges[row] = nil`): measured and compensated in that update, so the post being read stays within 1 pt, held during momentum like every height change and released in the batch that ends it, together with everything else the post got meanwhile; when a deletion removes the post while its growth is held, that batch measures its row (or removes it, when the removal applies there too), so the held change still ends there. During a drag it applies at once, compensated, like every height change (owner, 2026-12-14); `HomeTimelineSource.growthWaits` is the one place that says when growth waits. Growth waits for the end of a momentum rather than applying during it, compensated, because the measured alternative is not smooth: applied during the deceleration on the iOS 26.5 simulator (the debug-only launch argument `-TimelineGrowthDuringMomentum YES`, which `make gate-local GATE_GROWTH_DURING_MOMENTUM=1` sets, so it can be measured again on a device), 8 of 19 real-data growths were followed within 3 frames by a presented frame with no motion and then a double step, 3 of them by more than 1 pt (up to 4.8 pt), and 5 of 250 synthetic growths the same way; held, none. Every other resolve draws inside the sizes the row has, and a height change no batch declares fails the workloads. The link card, a single picture without `dim` and a repost's target size to what resolves ("Resolvers", "Link previews", "Media boxes", "Reposts"); a picture or video with `dim` and a grid are sized from the event at the first measure; the quote card keeps its fixed size until it is sized to content too. |
 
 Also adopted for the timeline: resolves (profiles, quotes, emoji), not only measurement, are prefetched for rows within a few screens of the viewport; paging prefetch stops while rows are buffered and not yet shown, and an older page is released when the window is loaded from the fastest route or after a deadline, so older rows never trickle into the visible range; no animation for inserts, removals or height changes while scrolling; debug builds keep a jump log per batch (anchor id, offset, content height, reason); the "N new" indicator is pure state (count set at arrival, falling as the user reads up). Its look and the other visuals are proposals the owner reviews before M2b-6c (plan D13).
 
 ### Home timeline on real data (M2b-6b part 1)
 
 - **Layout policy on real events (TL-1 a).** A home post's row sizes to its content ("Content-sized rows"); of what
-  resolves after it is shown, only the link card and a single picture without `imeta dim` change their size:
+  resolves after it is shown, only the link card, a single picture without `imeta dim` and a repost's target change
+  their size:
   - fixed in size from the start:
     - the avatar (40 pt) and the name line (22 pt), which a stored profile later changes in text and colour only;
-    - the repost header and the repost card (the stored note's text, or "Deleted note", or its content-warning cover, or a placeholder until the note is stored);
+    - a repost's strip, one line (the reposter's small avatar and name, "reposted" and the repost's time), and its
+      placeholder while it draws no note (see "Reposts");
     - the content-warning cover;
     - the media boxes (`HomeMediaView`), but a single picture without `dim` (below), in the column beside the avatar:
       - a single picture at the aspect of its `dim`, clamped to 0.57:1 through 3:1 and cropped past them (a taller one
@@ -424,7 +426,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - a link card whose page is read, or whose picture's size becomes known ("Content-sized rows");
   - a single picture without `imeta dim` whose picture has loaded: from the cap box to its picture's aspect, clamped
     like a `dim` (a wider picture makes the row lower, a narrower one keeps the cap height in a narrower box), once
-    ("Media boxes").
+    ("Media boxes");
+  - a repost whose target is stored (from its placeholder to the target drawn as a full post), whose drawn target's
+    link card or picture changes its layout as a note's row would, or whose drawn target is deleted (back to the
+    placeholder) ("Reposts").
 
   Each of these goes through the declared height change of a batch, so it waits during momentum and keeps the anchor. A batch that updates a row without declaring a height change marks the row stale, and an idle frame measures it again, compensated.
 - **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the newest and oldest posts ever accepted before that batch. A deletion never moves these bounds while it waits: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows. Once the removal of the newest accepted post has applied (its row is gone, or it never showed), the newest bound falls back to the newest post still accepted or still waiting to be removed, so a later post above it is a top insert again, not a late insert. The oldest bound stays: the closed window still covers the store down to it.
@@ -432,8 +437,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - a post between accepted posts is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
   - a post older than every accepted post is appended while the window is open;
   - the window closes with one fixed-height gap row. It closes at 500 rows, or at once when the first page from the store (100 posts) was cut. This row is not one of the sync's gaps and has no tap action, also since UX-3 (see "Gap load").
-- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the card shows "Deleted note" at the same height, whether the deletion comes before or after the note or the repost. Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
-- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a content-only resolve too. A target read from the store for a repost is context: it shows only in the card and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows the cover in the card, as the note's own row does.
+- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
   | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
@@ -448,7 +453,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - The world loop runs a seeded plan in virtual time:
     - fake relays, sessions, the home sync machine and a recording in-memory store;
     - history on three relays, one reachable only after 2-6 s;
-    - notes, quotes and reposts whose targets come from every author, and older posts that arrive as an older page appended below the last row;
+    - notes, quotes and reposts whose targets come from every author (every other repost a stranger's note that only
+      a lookup stores, see "Resolvers"), and older posts that arrive as an older page appended below the last row;
     - live notes, own deletions, a forged foreign deletion, and kind 0 updates;
     - a live repost of a note that is stored only seconds later, and one of a note its author deletes.
   - The plan has its own derived generator, with fingerprints pinned per seed.
@@ -461,7 +467,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - held top inserts apply in one batch when the momentum ends;
     - after settling, no deleted post is shown, and every post the materializer kept is shown, in order.
   - When the user applies the removal of the anchored row, the next surviving row takes its place ("Removed anchor" in the Timeline table).
-  - Mutants each fail it: deletions applied at once, R11 ignored, bounds that follow deletions, no compensation, a row or a repost card that grows on a resolve, top inserts applied during momentum.
+  - Mutants each fail it: deletions applied at once, R11 ignored, bounds that follow deletions, no compensation, a row that grows on a resolve undeclared (a repost whose target arrives included), top inserts applied during momentum.
 - **Gestures.** The gesture source scan also forbids `.textSelection(`, a nested SwiftUI `ScrollView`, `VideoPlayer` and `UITextView` in the app's sources (each brings recognizers that could hold the list's pan back); the naive negative-control list is the one SwiftUI scroll view.
 - **Part 2.** The Home tab, pull-to-refresh, the ingest measurement and the real-data mode of `gate-local` are in "Home on the account's sync" below.
 
@@ -946,9 +952,9 @@ each a declared height change of the row ("Content-sized rows").
   URLs"), link pages through `LinkPreviewLoader`. The home source sends it the rows' jobs, the list's motion and mobile
   data mode, and applies what comes back in its next tick, with every other change, as one resolve of the posts it
   reaches (one snapshot per frame, plan 4.5 c): content only, except a change of a link card's or a media box's
-  layout, which is a declared height change ("Content-sized rows").
-- **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows, and the notes
-  repost cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
+  layout, or of what a repost draws under its strip, which is a declared height change ("Content-sized rows").
+- **Profiles go to the store.** The jobs ask for the kind 0 of authors with none stored (shown rows, the notes
+  reposts draw and quote cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
   authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
   reads each author from that are open now (two at most), else the account's open read relays. It never opens a session
   (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
@@ -960,18 +966,18 @@ each a declared height change of the row ("Content-sized rows").
   id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted
   note" (a deletion by the note's author only, the same rule as a repost's target, now also for quote cards), its
   content-warning cover, or, for a kind other than 1 that the store holds some other way, an unsupported note with its
-  kind; a repost's body shows kind 1 only.
-  Every state is drawn inside the card's fixed box (the quote card's 112 pt and the repost card's box of "Home timeline
-  on real data"): a state change is a content-only resolve, never a height. `HomeNoteCard` draws each state in an
-  overlay of that frame, clipped to it: the placeholder ("Quoted note", "Reposted note" with the author the repost
-  names), the note's author name on one line and its text on four, "Deleted note", the content-warning cover,
+  kind; a repost draws kind 1 only.
+  Every state of a quote card is drawn inside its fixed box (112 pt): a state change is a content-only resolve, never
+  a height. A repost draws its stored kind 1 as a full post under its strip, and every other state in its placeholder
+  ("Reposts"). `HomeNoteCard` draws each state in an overlay of the quote card's frame, clipped to it: the placeholder
+  ("Quoted note"), the note's author name on one line and its text on four, "Deleted note", the content-warning cover,
   "Unsupported note (kind N)", "Note not found", "Couldn't load note". A trailing slot of a fixed width is reserved in
   every state for mobile data mode's load button (below), so the text keeps its width, and so its line breaks, in
   every state. What the card draws is `HomeNoteCardContent`, read from the card's state only, for a repost too (its
   body carries the note only for a kind 1); `HomeNoteCardTests` checks every state's line and button for both, and the
   drawn card's slot. A note the store holds fills its cards from the store, also after it ended not found or failed
-  (`HomeMaterializer.notesEnded`). A card's note brings only its author's profile job (the card's name line); the card
-  draws no avatar, emoji pictures or media.
+  (`HomeMaterializer.notesEnded`). A quote card's note brings only its author's profile job (the card's name line);
+  the card draws no avatar, emoji pictures or media. A repost's drawn target brings the jobs its own row would.
   - The store reads give each batch its cards' notes as context (`HomeStoreReads.context`): the notes by id, any kind
     (a quote card shows another kind as unsupported), the deletions naming them and their authors' stored profiles,
     since the store never feeds a stored event again. A profile list takes a note a shown card waits for that is below
@@ -1161,14 +1167,15 @@ each a declared height change of the row ("Content-sized rows").
   its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for
   an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
-  mobile data and all together; for a quote and a repost every card state: a long note by an author with a long name,
-  not found, failed, deleted, a content warning, an unsupported kind, and not found or failed with mobile data mode's
-  load button; for a link card a page with a picture and its size, without a picture, naming nothing, and a picture's
+  mobile data and all together; for a quote card and a repost's placeholder every state: a long note by an author with
+  a long name, not found, failed, deleted, a content warning, an unsupported kind, and not found or failed with mobile
+  data mode's load button; for a repost its target stored, deleted after it showed, and its strip at every name length
+  with the repost's time (`HomeRepostLayoutTests`); for a link card a page with a picture and its size, without a picture, naming nothing, and a picture's
   size learned; for media a single picture's size learned, with and without `dim`, a tall picture, five pictures, a
   landscape pair and mobile data mode's load button tapped) measures rows before and after its results, at 320, 375
   and 402 pt and at two Dynamic Type sizes, with tall, wide, tiny and missing pictures, and requires the same height,
-  or, for a link page, a picture's size that changes the card's layout and a single picture's size learned without
-  `dim`, that the timeline declares the change; a box never takes its size from the picture cache
+  or, for a link page, a picture's size that changes the card's layout, a single picture's size learned without
+  `dim` and a repost's target stored or deleted, that the timeline declares the change; a box never takes its size from the picture cache
   (`aMediaBoxNeverTakesItsSizeFromTheCache`). `HomeMediaViewTests` measure the real media view at the same widths and
   sizes, twice each: a single picture's box at its aspect up to the cap, a video's, every grid form in both
   orientations, and the same frame with and without the ALT and tall badges and the "+N" tile, its picture loaded or
@@ -1181,41 +1188,54 @@ each a declared height change of the row ("Content-sized rows").
   not decide the exercises: the run's first picture always fails, its first NIP-05 check always succeeds, and with the
   mode on from the launch the list scrolls to each kind of button not tapped by then (the world's notes draw no emoji,
   so for the text's emoji the workload posts one note that does). Every other quote of the world's history quotes a
-  stranger's note no relay holds (`HomeWorldPlan.lookedUp`): the scripted note lookups store some, end some not found
-  and fail some (the run's first stored, its second not found, its third failed, the rest seeded), and end any other
-  note not stored not found. Its scripted link pages name a picture with or without its size, only a title and a
+  stranger's note no relay holds (`HomeWorldPlan.lookedUp`), and so does every other repost: the scripted note lookups
+  store some, end some not found and fail some (the run's first stored, its second not found, its third failed, the
+  rest seeded), and end any other note not stored not found; a repost's target they store grows its row. Its scripted link pages name a picture with or without its size, only a title and a
   description, or nothing, so link cards grow; its history's single pictures without `dim` load tall, wide, tiny and
   ordinary pictures, so media boxes grow, and its grids and pictures with `dim` do not. A media box grows only when
   its frame's height changes: a picture at most the cap's aspect keeps the cap height and changes only its box's
-  width, declared but no growth. Across its seeds it requires rows that grew, media boxes among them, some above the post being read and some held through a fling and released
-  in the batch that ended it, a link card's and a media box's (the profile workload requires media growth too). Jobs
+  width, declared but no growth. Across its seeds it requires rows that grew, media boxes and reposts among them (a
+  repost's target only a lookup stores included), some above the post being read and some held through a fling and
+  released in the batch that ended it, a link card's, a media box's and a repost's (the profile workload requires media
+  growth too). Jobs
   start only at rest and end within a second, so chance would rarely land a result in a fling: until a link card's
-  growth was held, the run's next page to end waits and ends in the next fling's coast (a slow page), and until a
-  media box's was, so does the next single picture whose size changes a shown box's height. Its frame checks catch a
-  result that changes a height undeclared (the `pictureGrowsRow`, `repostCardGrows`, `quoteCardGrows`,
-  `notFoundCardShrinks`, `linkGrowthUndeclared` and `mediaGrowthUndeclared` mutants), a declared growth applied during
-  momentum (`linkGrowthIgnoresHold`, `mediaGrowthIgnoresHold`), growth the container applies without compensation
-  (`growthUncompensated`, which moves the post being read, run once more with pages that name nothing, so only media
-  boxes grow) and a start while the list moves (`resolvesWhileMoving`); no note lookup starts while the list moves.
-- **The replay answers link pages and picture sizes.** The home replay reaches no network, store or keychain. Its rows
-  show stored profiles and placeholders (a quote card of a note only a lookup stores keeps its placeholder), which is
-  what its trace judges, and one scripted resolver answers its link pages and its media pictures' sizes
-  (`HomeReplayPreviews`), so the gate's real-data mode grows real rows through the declared path. About one history
+  growth was held, the run's next page to end waits and ends in the next fling's coast (a slow page), until a media
+  box's was, so does the next single picture whose size changes a shown box's height, and until a repost's was, so
+  does the next note lookup that would store a shown repost's target. Its frame checks catch a result that changes a
+  height undeclared (the `pictureGrowsRow`, `quoteCardGrows`, `notFoundCardShrinks`, `linkGrowthUndeclared`,
+  `mediaGrowthUndeclared` and `repostGrowthUndeclared` mutants), a declared growth applied during momentum
+  (`linkGrowthIgnoresHold`, `mediaGrowthIgnoresHold`, `repostGrowthIgnoresHold`), growth the container applies without
+  compensation (`growthUncompensated`, which moves the post being read, run once more with pages that name nothing, so
+  only media boxes and reposts grow, and once more with pictures that name no size either, so only reposts grow) and a
+  start while the list moves (`resolvesWhileMoving`); no note lookup starts while the list moves.
+- **The replay answers link pages, picture sizes and reposts' lookups.** The home replay reaches no network, store or
+  keychain. Its rows show stored profiles and placeholders, which is what its trace judges, and one scripted resolver
+  answers its link pages, its media pictures'
+  sizes and its reposts' note lookups (`HomeReplayPreviews`), so the gate's real-data mode grows real rows through the
+  declared path. The notes a lookup answers are the world plan's `lookedUp` notes, carried in the trace (`lookedUp`)
+  and checked by `HomeReplayFeed.open` with the rest before any phase: at most 1,024, each a kind 1 whose id appears
+  nowhere else in the trace and whose signature verifies. A lookup stores each once, as the trace's batches are
+  stored, so a repost draws its target and a quote card its note; a note the trace does not carry is not answered,
+  and its card keeps its placeholder. About one history
   note in four links a page, one in five shows a single picture without `dim`, and some a grid. Each job asked for at
   rest is answered once, after 0.3 to 3 s of virtual time picked by its URL. A page: half name a picture with its size (no
   picture loads), three in eight a title and a description, the rest nothing (the plain card stays, as after a failed
   page). A media picture: its size only, never a picture (the replay has no cache), three in four landscape (a lower
   box), the rest portrait; only a single picture without `dim` takes it. Jobs start only at rest, so such an answer
-  rarely lands in a fling: the first page asked before the fling that grows its card, and the first size that changes
-  a shown box's height, are parked and answered in the fling's coast, so the momentum holds those growths and releases
-  them at its end. Every seed requires that link cards and media boxes grew rows ("link cards grew their rows,
-  declared", "media boxes grew their rows, declared") and that a growth was held through the fling ("a growth (link or
-  media) held during a fling and released at its end"); the workload log gives in each batch the media frame's height
+  rarely lands in a fling: the first page asked before the fling that grows its card, the first size that changes
+  a shown box's height and the first note that draws a shown repost's target are parked and answered in the fling's
+  coast, so the momentum holds those growths and releases them at its end. Every seed requires that link cards, media
+  boxes and reposts grew rows ("link cards grew their rows, declared", "media boxes grew their rows, declared", "repost
+  targets grew their rows, declared") and that a growth was held through the fling ("a growth (link, media or repost)
+  held during a fling and released at its end"); the workload log gives in each batch the media frame's height
   before and after for every declared row whose media layout changed (`mediaFrames`) and names those whose height
   changed (`mediaGrown`: a change of a box's width alone is no growth), and the strict checker fails a replay that
   counts more grown rows than its workload log declares, media frames its batch does not declare, a `mediaGrown` that
   is not exactly the frames whose height changed, held growths, media ones included, its hold evidence and log do not
-  show, and a run in which no media box's growth was held through a fling. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  show, and a run in which no media box's growth was held through a fling. Each batch names the reposts whose drawn
+  target it changed (`repostGrown`), and the checker fails a name its batch does not declare, more repost growths, or
+  media and repost growths together, than the log names or the growths are, held repost growths its hold evidence and
+  log do not show, and a run in which no repost's growth was held through a fling. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data
@@ -1224,6 +1244,49 @@ each a declared height change of the row ("Content-sized rows").
   custom emoji. That would need new trace content (or resolvers) in the replay, which changes what every seed's
   trace judges. Whether the load buttons, overlays like the media box's, hold back the list's pan is checked by
   hand on a device, with smoothness.
+
+### Reposts (Content rows 3)
+
+- **The strip.** A repost (kind 6) is a row with a strip, then what it reposts. The strip is one line of a fixed height
+  from the first frame (20 pt at the default Dynamic Type size, scaled with it): the repost icon in the avatar's
+  column, the reposter's small avatar (16 pt) and name (its custom emoji as fixed glyphs), "reposted", and at its end
+  the time of the repost, the repost event's `created_at`, untrusted like every row's time (owner, 2026-12-17). The
+  reposted note's own time stays on its name line. The strip's time is the name line's view, with its format and
+  update rule; the name truncates before it, so a longer name, a stored profile, a loaded picture or a longer time text
+  changes what the strip draws, never its height. The whole strip is one button that opens the reposter's profile, or
+  in mobile data mode, while the reposter's avatar or name emoji wait, loads them.
+- **The target as a full post.** 6 pt below the strip the stored target, a kind 1 not deleted, is drawn as its own row
+  would draw it (`HomePostBlock`, shared with the note row): its author's avatar, its name line with its own time, its
+  text, media, link card and quote card, under the same rules, and its resolvers' jobs are those its row would ask for
+  (`HomePost.Body.repost`). The target is only the stored event the `e` tag names (the store verified its id and
+  signature), never the event embedded in the repost's content, which carries no checked signature; decoding that
+  event as a candidate to verify is left for later.
+- **The placeholder.** Until the target is stored, and in every state that draws no note, the row draws one
+  placeholder of a fixed height under the strip: a grey avatar, a name line and one status line ("Loading note",
+  "Note not found", "Couldn't load note", "Deleted note", "Unsupported note (kind N)") beside the slot of mobile data
+  mode's load button, reserved in every state. The name line shows the stored note's author, else the short key of the
+  author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted note". A change between
+  these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is not shown.
+- **Height.** What a repost draws under its strip is its layout (`HomeRowLayout.repost`: the placeholder, or the
+  target at its own layout). A target stored after the repost showed, a drawn target's link card or picture that
+  changes its layout, and a drawn target's deletion are declared height changes of the repost's row
+  ("Content-sized rows"): measured and compensated in the batch that applies them, held during momentum, applied at
+  once during a drag; a repost deleted while its growth is held is measured, or removed, in the release batch. A
+  target stored with the repost, or read from the store with it, is in the row's first measure. Two rows that show one
+  target (two reposts, or a repost and the note's own row) are not merged: each is its own row and declares its own
+  change, in one batch.
+- **Tests.** `HomeRepostLayoutTests` measure the real row at 320, 375 and 402 pt and two Dynamic Type sizes: the strip
+  has one height for every reposter name and profile and every repost time (old, recent, the epoch, negative and the
+  extremes of `Int64`), the placeholder one height in every state, and a drawn note is its own row under the strip.
+  `HomeRepostSourceTests` check the declared changes (a target stored later, its link card and picture, its deletion
+  after it showed, two in one batch, held through a momentum and released at its end, at once during a drag, a repost
+  deleted while held, a restored repost). The simulation (`RepostGrowthTests`) reads a repost at the end of a closed
+  home window and of a profile list and deletes its target: a post stays on screen, compensated; and a target taller
+  than the screen arrives on the repost being read, at rest, during a drag and in a coast: its top stays. The home
+  workload and the replay grow reposts' rows (see "Resolvers", "TL-1 proof").
+- **The synthetic rows keep their card.** The spike's synthetic timeline, which the probe and the synthetic mode of
+  `gate-local` use, keeps its fixed repost card; only the home rows on real data, and the profile lists built on them,
+  draw the strip and the target.
 
 ### Content parser (M2b-P)
 
@@ -1348,7 +1411,7 @@ never disagree (owner decision 2026-12-12).
   | Custom emoji | 50 drawn, 20 different | Text (as before). |
   | Comparing listed `imeta` URLs, and looking past a match | 16,384 bytes per parse | The run rule alone, so a listed URL it does not give whole (raw Unicode, `\|`, a trailing `!`, such a host) stays in the row's text beside its box, which its entry still gives. Each URL start compares the listed URLs longest first until one matches, so the budget lasts for fewer pictures the more of them share a long start: of 40 such pictures named like `https://media.example.com/写真1000.jpg`, the 30th and later stay in the text; with a 64-character path segment, the 18th and later. |
   | Longest unbroken run in the row's text | 4,096 bytes | The row's text cuts it with `…` and leaves the rest of the run out. A run is broken by a space, a line break, an East Asian character (CJK, kana, half-width katakana, Hangul, full-width forms) or an emoji, so Japanese text is never cut. A layout would wrap such a run anywhere; the cut keeps the row's text bounded and the same on every device, and 4,096 bytes is far past what 12 lines show. |
-  | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`, in rows, repost cards and the profile header); the one-line name line truncates far earlier. A name whose first character is past the cap leaves nothing and counts as no name, so the short key shows. |
+  | Display name | 256 bytes, on a character boundary | Cut (`HomeProfile`, in rows, repost strips, quote cards and the profile header); the one-line name line truncates far earlier. A name whose first character is past the cap leaves nothing and counts as no name, so the short key shows. |
   | Relay hints the `p` and `q` tags add | 3 per key, event or address, each once (compared by bytes) | Left out; the entity's own hints are bounded by the reference cap. Indexed once per parse, so thousands of repeated tags stay linear. |
 
   Tests show content at and past each cap parsing within it and giving the same parse and the same `HomePost` every
@@ -1532,9 +1595,9 @@ row opens a thread.
     query runs again (once more after the one running): the relays covered already page only their newest page.
     Query ends are handled one after another, so each reads the coverage the one before left. A batch of other
     authors' events (the home sync's) reaches the lists without a store read: only the author's posts and deletions
-    read their context, and a note a shown repost waits for (its author's stored kind 0 names the card; the store
-    never hands a stored kind 0 to the lists again). Such a note below S, as a reposted note often is, fills the card
-    as context, never as a row: the author's own note would show below S.
+    read their context, and a note a shown repost waits for (its author's stored kind 0 names the note the repost
+    draws; the store never hands a stored kind 0 to the lists again). Such a note below S, as a reposted note often
+    is, is drawn under the repost's strip as context, never as a row: the author's own note would show below S.
   - *Known limits.* "Any relay covers" hides what only a lagging relay holds (Home's limit, now on profiles), and a
     relay that holds none of the author's posts covers everything it was asked: its empty, complete answer claims
     down to 0, so no gap row stands for a hole another relay's cut pages left (the end row still offers older posts
@@ -1890,7 +1953,9 @@ The owner shared an outside design note on relay transport and sync. Its points 
 
 ### Not adopted
 
-- Holding a row until its parent, quote or repost target resolves: the fixed placeholder and resolver prefetch reach the same goal (owner decision 2026-12-07, repost placeholder).
+- Holding a row until its parent, quote or repost target resolves: the fixed placeholder and resolver prefetch reach the same goal (owner decision 2026-12-07, repost placeholder); a repost's target that arrives later grows its row as a declared change ("Reposts").
+- Drawing a repost's target from the event embedded in the repost's content: it carries no checked signature, and the stored target is read by id ("Reposts").
+- Merging a repost with another row that shows the same note: each row keeps its own place in the order it was posted ("Reposts").
 - Verifying only a sample of events.
 - Choosing a media box, or a link card's aspect, from the cached image size: a size the timeline learned when the
   picture loaded, kept for the session, does choose them (a cached picture can be evicted, reloaded or decoded for
@@ -1917,6 +1982,7 @@ Each step is one pull request (or a few), with the deterministic CI tier green. 
 | M2b-R | `Resolvers`: kind 0, NIP-05 verification for the badge (redirects refused), avatar and image cache, NIP-30 emoji images, link previews, all inside reserved boxes | unit tests; a layout test per resolver that growth never exceeds the reserved size; `gate-local` 20/20 |
 | Content rows 1 | Rows size to their content ("Content-sized rows"): a resolve that changes a row's layout declares its height change, compensated, held during momentum; the link card sizes to its page's preview and its picture | `OpenGraph` and layout tests; a layout test per link resolver that the change is declared; the workload's growth requirements and the `linkGrowthUndeclared`, `linkGrowthIgnoresHold` and `growthUncompensated` mutants; the replay's link pages; `gate-local` 20/20 |
 | Content rows 2 | Media sized to content ("Content-sized rows", "Media boxes"): a single picture at its `dim` or its loaded picture's aspect up to a cap height, declared; grids by count and orientation with ALT, tall and "+N" badges; the full-screen viewer, an overlay opened by buttons ("Media viewer") | `HomeMediaLayout` and media view tests at three widths and two Dynamic Type sizes; a layout test per media resolver that a learned size is declared and a box never takes its size from the cache; the workloads' media growth requirements and the `mediaGrowthUndeclared`, `mediaGrowthIgnoresHold` and media-only `growthUncompensated` mutants; the replay's picture sizes; a UI test that the viewer leaves the list in place; `gate-local` 20/20 |
+| Content rows 3 | Reposts ("Reposts"): a strip with the reposter and the repost's time, the stored target drawn as a full post, a fixed placeholder until it is stored; its arrival, its layout changes and its deletion declared; the world plan's reposts of notes only a lookup stores; the replay's looked-up notes (`lookedUp`) | `HomeRepostLayoutTests` at three widths and two Dynamic Type sizes; the source's declared-change tests; the simulation's end space and tall-target cases; the workloads' repost growth requirements and the `repostGrowthUndeclared`, `repostGrowthIgnoresHold` and repost-only `growthUncompensated` mutants; a bad trace failing at open; `gate-local` 20/20 |
 | M2b-7 | Profiles, threads (NIP-10), NIP-05 badge, reorderable tabs (UX-6, iOS 26 `TabView` customization first), minimal settings screens for the relay budget and bootstrap relays; in two steps, M2b-7a (tabs in a fixed order, settings) and M2b-7b (profiles, threads, the badge; see "Tabs and settings (M2b-7a)"); reordering comes later as the app's own order editor, with the Mentions, DMs and Search tabs, one order for the whole app (owner's decision) | unit and simulation tests in CI; UI tests locally; `gate-local` 20/20; a decision record if UIKit is needed |
 | M2b-P | The shared content parser (`ContentParser`): parts with ranges, the composer's tags, `HomeText` and the emoji runs on it, the caps (see "Content parser (M2b-P)") | parser and composer tests on Linux and macOS, a differential test where only the listed rows change; `gate-local` 20/20 |
 | M2b-L | Home from the stored discovery snapshot at launch, discovery in the background, swap of a newer result, rebuilt once Home is off screen or at the next pull (see "Launch from the stored discovery snapshot (M2b-L)") | Sync tests on fake I/O; the swap simulation with its mutants; UI tests locally; `gate-local` 20/20 |

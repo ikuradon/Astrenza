@@ -62,7 +62,7 @@ struct HomeNoteCardTests {
     #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == Self.noteID)
   }
 
-  /// The row's repost card is built from the card's state and names the repost's target author until the note is
+  /// A repost's placeholder is built from the card's state and names the repost's target author until the note is
   /// stored; a post without a quote or a repost has no card.
   @Test func theRowsRepostCardComesFromTheCardState() throws {
     let display = ResolverDisplay()

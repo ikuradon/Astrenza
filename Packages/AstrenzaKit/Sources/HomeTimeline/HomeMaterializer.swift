@@ -104,7 +104,7 @@ public struct HomeMaterializer: Sendable {
     self.includesReplies = includesReplies
   }
 
-  /// The post as shown now (its latest profile and repost card); `nil` when it was never accepted or was removed.
+  /// The post as shown now (its latest profile and reposted note); `nil` when it was never accepted or was removed.
   public func post(_ id: EventID) -> HomePost? {
     removed.contains(id) ? nil : posts[id]
   }
