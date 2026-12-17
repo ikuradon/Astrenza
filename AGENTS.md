@@ -120,14 +120,14 @@ times, a failure never; a failed run is fixed and run again in full, never passe
 checker.
 
 With `GATE_DESTINATION_B`, a second simulator (both given by `id=`, and different), the same steps run split over the
-two by step, not by seed: the app is built once for testing, then the probe and the soak run on `DESTINATION` while
-the candidate, the strict checker, the home replay and its strict checker run on `GATE_DESTINATION_B`, at the same
-time and without building; each simulator runs its steps in the usual order, every step runs after a failure, and
-there is one `GATE_DIR` and one summary, which names both simulators and their steps. It takes about 21 minutes
-instead of about 38, with the same seeds, checkers, retries and verdicts. By step, because the probe cannot be split by
-seed (its fault matrix alone is the longest step, about as long as the other simulator's steps) and the candidate and
-home reports then stay whole, with nothing to merge. Memory, not CPU, is the limit: two simulators kept about 17 of
-18 GB in use, with some swapping, so run nothing else heavy during a gate.
+two by step, not by seed: the app is built once for testing, then the probe and the soak run on `DESTINATION` while the
+candidate, the strict checker, the home replay and its strict checker run on `GATE_DESTINATION_B`, at the same time and
+without building; each simulator runs its steps in the usual order, every step runs after a failure, and there is one
+`GATE_DIR` and one summary, which names both simulators and their steps. It takes about 21 minutes instead of about 38,
+with the same seeds, checkers, retries and verdicts. By step, because the probe is the longest step and cannot be split
+by seed (a split by seed would run it on both simulators), and the candidate and home reports then stay whole, with
+nothing to merge. An interrupt (Ctrl-C) stops the steps on both simulators, and no later step starts. Memory, not CPU,
+is the limit: two simulators kept about 17 of 18 GB in use, with some swapping, so run nothing else heavy during a gate.
 
 Live probes against public relays are local only, read-only and small: `make probe-relays`, and
 `PROBE_ACCOUNT=<npub or name@domain> make probe-sync` (the account is never printed or committed).

@@ -1763,19 +1763,20 @@ for an account without a usable stored result.
 - M2b-6b/M2b-6c: a waiting late insert positioned below a gap row that a gap load fills is placed by the real source's sort order (below the last filled row), not retargeted above the fill. Today it is retargeted to the nearest surviving row above, which is right for removals only. Done in M2b-6b for the home source: every tick, a waiting insert is placed below the shown row right above where its order puts it; waiting late inserts also stay placed by order through a gap load on real data, checked in every frame of the real-data workload's gap loads.
 - Gate tooling, before the M2b-6b gate (adopted: owner approval 2026-12-08; done in the gate tooling change): a late UIKit pan begin becomes a capped inconclusive interaction, at most one per `gate-local` run. It qualifies only when touches were delivered, frames were on time, no batch applied and no row moved between touch-down and pan begin, and the content follows once the pan begins. The gate summary counts them and fails the run if more than one occurs. In M2b-6a it is a failure: gate run 1 failed this way on one fling, run 2 passed. Implemented as the judge's `latePanBegin` inconclusive (`LatePanBegin`), repeated like other inconclusive interactions. The conditions show that nothing in the app changed and that frames were on time between touch-down and pan begin; they do not show that UIKit was the cause. As implemented: no store batch at all, content-only resolves included, from the commit before the touch-down through the pan's sample; that commit is the frame right before the first sample, on time; the pan began at most 15 frames (250 ms at 60 Hz) after the finger passed the pan hysteresis, and longer stays a failure; the content follows in at least 3 finger-down samples after the pan's sample; the phase has no other failure and no other inconclusive reason. The strict checker re-derives these from the dumps of every attempt of the candidate run and of every attempt the probe tests' reports state as a late pan begin (a stated one that cannot be re-derived fails the run), and fails a late pan begin that does not qualify; the gate summary prints "Late pan begins (inconclusive, max 1): N" with the seed, step, attempt and pan delay in frames of each.
 - Gate on two simulators: `make gate-local` with `GATE_DESTINATION_B` runs the same steps split over two simulators
-  (both given by `id=`, and different), by step rather than by seed. The app is built once for testing on the first,
-  and a failed build stops the gate before any step; then, at the same time and without building, the first
-  simulator runs the probe and the soak, and the second the candidate, its strict checker, the home replay and its
-  strict checker, as the mode selects them, each in the order of the gate on one simulator. Every step still runs after
-  a failure; the steps are listed, and the gate fails, as on one simulator; one gate folder and one summary, which names
-  both simulators and their steps, and the diagnostics of each simulator in a folder of its own. The seeds, checkers,
-  retries, thresholds and verdicts do not change; measured on two simulators, the steps' durations, results and
-  deviations stayed within the spread of runs on one. By step, because the
-  probe cannot be split by seed (its fault matrix alone is the longest step, about as long as all the steps of the
-  second simulator) and the candidate and home reports then stay whole, so nothing but the step list is merged;
-  splitting the home seeds over both simulators would save about two minutes more at the cost of a merged report. It
-  takes about 21 minutes instead of about 38. Memory, not CPU, is the limit: with two simulators about 17 of 18 GB were
-  in use, with some swapping, while the CPU was under half busy after the start; nothing else heavy runs during a gate.
+  (both given by `id=`, and different), by step rather than by seed. The app is built once for testing on the first, and
+  a failed build stops the gate before any step; then, at the same time and without building, the first simulator runs
+  the probe and the soak, and the second the candidate, its strict checker, the home replay and its strict checker, as
+  the mode selects them, each in the order of the gate on one simulator. Every step still runs after a failure; the
+  steps are listed, and the gate fails, as on one simulator (a step a simulator did not record a result for is listed as
+  failed); an interrupt or a termination stops the steps on both simulators, and no later step starts; one gate folder
+  and one summary, which names both simulators and their steps, and the diagnostics of each simulator in a folder of its
+  own. The seeds, checkers, retries, thresholds and verdicts do not change; measured on two simulators, the steps'
+  durations, results and deviations stayed within the spread of runs on one. By step, because the probe is the longest
+  step and cannot be split by seed (a split by seed would run it on both simulators), and the candidate and home reports
+  then stay whole, so nothing but the step list is merged; splitting the home seeds over both simulators would save
+  about two minutes more at the cost of a merged report. It takes about 21 minutes instead of about 38. Memory, not CPU,
+  is the limit: with two simulators about 17 of 18 GB were in use, with some swapping, while the CPU was under half busy
+  after the start; nothing else heavy runs during a gate.
 
 ### Outside design note (checked 2026-12-08)
 
