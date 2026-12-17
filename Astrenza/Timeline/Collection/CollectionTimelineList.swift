@@ -157,6 +157,9 @@ enum CollectionTimelineMutant: String, Sendable {
   /// The end space is trimmed in every frame of a deceleration, so each of them changes UIKit's content size, instead
   /// of once when the momentum ends or a touch begins.
   case endSpaceTrimWhileDecelerating
+  /// When a batch removes the anchored row and every row below it, the survivor above takes the removed row's top even
+  /// when it then ends above the ruler: no post is left on screen.
+  case survivorAboveScreen
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -164,7 +167,7 @@ enum CollectionTimelineMutant: String, Sendable {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating:
+      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen:
       nil
     }
   }
