@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
 MARK = "Measurement, not a gate"
@@ -192,6 +193,18 @@ def alive(pid):
     return True
 
 
+def clean_up(gate_process, hold_directory):
+    """Kills whatever is left of the gate's process group, reaps the gate and releases every held call."""
+    # Not only ProcessLookupError: once the gate has ended, its group can still hold children that have exited but
+    # are not yet reaped, and macOS answers a signal to such a group with EPERM, not ESRCH. Nothing in the group is
+    # left to stop then, and a cleanup error would fail a test that passed.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(gate_process.pid, signal.SIGKILL)
+    gate_process.wait()
+    with open(os.path.join(hold_directory, "release"), "w"):
+        pass
+
+
 class GateRun:
     def __init__(self, code, stdout, stderr, calls, files, steps, summary, diagnostics, gate):
         self.code, self.stdout, self.stderr, self.calls = code, stdout, stderr, calls
@@ -270,11 +283,7 @@ class GateLocalDestinationTests(unittest.TestCase):
                     survivors = [pid for pids in held.values() for pid in pids
                                  if not wait_until(lambda pid=pid: not alive(pid), cap=10)]
                 finally:
-                    with contextlib.suppress(ProcessLookupError):
-                        os.killpg(gate_process.pid, signal.SIGKILL)
-                    gate_process.wait()
-                    with open(os.path.join(hold_directory, "release"), "w"):
-                        pass
+                    clean_up(gate_process, hold_directory)
                 stdout.seek(0)
                 stderr.seek(0)
                 result = subprocess.CompletedProcess(gate_process.args, returncode, stdout.read(), stderr.read())
@@ -431,6 +440,16 @@ class GateLocalDestinationTests(unittest.TestCase):
                                      ("home-strict", "0"), ("soak", "no result")])
         self.assertIn("| probe | **FAIL** (no result) |", run.summary)
         self.assertIn("| soak | **FAIL** (no result) |", run.summary)
+
+    def test_the_cleanup_of_a_group_it_cannot_signal_raises_nothing_and_still_releases_the_held_calls(self):
+        for error in (ProcessLookupError, PermissionError):
+            with self.subTest(error=error.__name__), tempfile.TemporaryDirectory() as directory:
+                ended = subprocess.Popen(["true"], start_new_session=True)
+                ended.wait()
+                with mock.patch.object(os, "killpg", side_effect=error) as killpg:
+                    clean_up(ended, directory)
+                killpg.assert_called_once_with(ended.pid, signal.SIGKILL)
+                self.assertTrue(os.path.exists(os.path.join(directory, "release")))
 
     def test_two_simulators_must_be_different_simulators_given_by_id(self):
         for destination, destination_b in ((A, A), (A, "platform=iOS Simulator,id=AAA,arch=arm64"),
