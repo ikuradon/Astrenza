@@ -65,6 +65,8 @@ extension HomeWorkloadSimulation {
     var quoteGrowthsAboveAnchor = 0
     var quoteGrowthsHeld = 0
     var quotesLookedUp = 0
+    /// Quote cards a tap revealed: a declared height change of the row, a growth but neither a repost's nor a quote's.
+    var quoteReveals = 0
     /// Of those, the link cards' (a page's preview, then its picture's aspect), read from the card itself.
     var linkGrowths = 0
     var linkGrowthsHeld = 0
@@ -81,7 +83,7 @@ extension HomeWorkloadSimulation {
         + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
         + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
-        + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), "
+        + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), reveals \(quoteReveals), "
         + "links \(linkGrowths) (held \(linkGrowthsHeld)), "
         + "end shrinks \(endShrinks)"
         + (backfillPositions.isEmpty
@@ -115,6 +117,7 @@ extension HomeWorkloadSimulation.Tally {
     quoteGrowthsAboveAnchor += seed.quoteGrowthsAboveAnchor
     quoteGrowthsHeld += seed.quoteGrowthsHeld
     quotesLookedUp += seed.quotesLookedUp
+    quoteReveals += seed.quoteReveals
   }
 }
 
@@ -127,8 +130,15 @@ extension HomeWorkloadSimulation {
     tally.resolved += batch.updatedIDs.count
     let grown = batch.heightChanges.keys.filter(Self.isPostRow)
     let media = mediaKeys.changed(in: batch) { source.post($0) }.grown
-    let reposts = repostKeys.changed(in: batch) { source.post($0) }
-    let quotes = quoteKeys.changed(in: batch) { source.post($0) }
+    // A reveal changes the quote's layout, or the repost's that draws it: counted as a reveal, not a growth.
+    let revealed = revealing.filter { row in
+      guard batch.heightChanges.keys.contains(row), let post = source.post(row) else { return false }
+      return !HomeTimelineSource.layout(of: post).quotes.contains(.covered)
+    }
+    revealing.subtract(revealed)
+    tally.quoteReveals += revealed.count
+    let reposts = repostKeys.changed(in: batch) { source.post($0) }.subtracting(revealed)
+    let quotes = quoteKeys.changed(in: batch) { source.post($0) }.subtracting(revealed)
     tally.growths += grown.count
     tally.mediaGrowths += media.count
     tally.repostGrowths += reposts.count

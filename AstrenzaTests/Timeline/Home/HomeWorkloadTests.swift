@@ -32,6 +32,7 @@ struct HomeWorkloadTests {
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
       #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
       #expect(tally.endShrinks == 1, "seed \(seed): the end shrink exercise did not run")
+      #expect(tally.quoteReveals == 1, "seed \(seed): the reveal exercise revealed \(tally.quoteReveals) quote cards")
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
       #expect(
         tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
@@ -78,7 +79,7 @@ struct HomeWorkloadTests {
   /// Across the seeds, link cards grew their rows: declared, above the reading position (so compensated), and held
   /// during a momentum. Media boxes too (single pictures without `dim` took their loaded pictures' size), reposts
   /// (targets took the placeholder's place) and quote cards (notes took the small card's place), some of them notes
-  /// only a note lookup stores.
+  /// only a note lookup stores; and a tap revealed a quote card's note under a content warning.
   static func expectGrowthsRan(_ totals: HomeWorkloadSimulation.Tally) {
     #expect(
       totals.growths > 0 && totals.growthsAboveAnchor > 0,
@@ -97,6 +98,7 @@ struct HomeWorkloadTests {
       totals.quoteGrowths > 0 && totals.quoteGrowthsAboveAnchor > 0 && totals.quoteGrowthsHeld > 0,
       "quotes \(totals.quoteGrowths), above \(totals.quoteGrowthsAboveAnchor), held \(totals.quoteGrowthsHeld)")
     #expect(totals.quotesLookedUp > 0, "no quote's note a lookup stored grew its row")
+    #expect(totals.quoteReveals > 0, "no tap revealed a quote card's note")
   }
 
   /// The resolvers ran in every seed: profiles stored, verdicts, pictures, note lookups (never started while the list
@@ -190,6 +192,7 @@ struct HomeWorkloadTests {
     MutantCase(home: .repostGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
     MutantCase(home: .quoteGrowthUndeclared, expected: .undeclaredHeightChange),
     MutantCase(home: .quoteGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+    MutantCase(home: .quoteRevealUndeclared, expected: .undeclaredHeightChange),
     // Neither pages nor media pictures name a size: the only growth left is the reposts' targets and the quotes' notes.
     MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .cards),
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
