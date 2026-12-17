@@ -1,3 +1,4 @@
+import DebugTimelineWorld
 import HomeTimeline
 import NostrKit
 import ResolverCore
@@ -63,6 +64,47 @@ extension HomeWorkloadSimulation {
     guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row), let old = keys.shown(shown)
     else { return false }
     return old != keys.shown(post)
+  }
+
+  /// The reveal exercise, once per seed: a covered quote card on screen gets a tap. The world's quoted notes under a
+  /// content warning are stored only by a lookup the scripted resolvers often end not found or failed, and rarely
+  /// while their quote is on screen, so chance would seldom show one: a home author posts a note under a content warning
+  /// and another a quote of it, both newer than every accepted post; the list scrolls to the quote once its card
+  /// covers the note, and taps its reveal at rest. The row is counted as revealed when a batch declares its height
+  /// change and its card draws the note (`count(_:)`).
+  func revealExercise() {
+    revealed = true
+    let now = World.epoch + worldTime / 1000
+    let createdAt = max(now + 1, (source.materializer.order.first?.createdAt ?? now) + 1)
+    let note = HomeWorldPlan.authors[1].sign(
+      createdAt: createdAt, kind: 1, tags: [["content-warning", "spoiler"]],
+      content: "under a warning \(createdAt)\nits second line\nits third line")
+    let quote = HomeWorldPlan.authors[2].sign(
+      createdAt: createdAt + 1, kind: 1, tags: [["q", note.id.hex]], content: "quoting a covered note \(createdAt)")
+    world.publish(note)
+    world.publish(quote)
+    let row = HomeTimelineSource.rowID(quote.id)
+    func covers() -> Bool {
+      guard case .post(let shown)? = source.row(row)?.content else { return false }
+      return HomeTimelineSource.layout(of: shown).quotes.contains(.covered)
+    }
+    sim.begin("reveal-notes", moving: false)
+    for _ in 0..<180 where !covers() { frame() }
+    guard covers() else {
+      sim.record(.workloadMissing, "the quote of a note under a content warning never showed its cover")
+      return
+    }
+    sim.begin("reveal-scroll", moving: true)
+    scroll(row, to: .onScreen)
+    sim.begin("reveal-tap", moving: false)
+    frames(4)
+    guard sim.visibleRows().contains(where: { $0.rowID == row }) else {
+      sim.record(.workloadMissing, "the covered quote scrolled to is not on screen")
+      return
+    }
+    revealing.insert(row)
+    source.perform(.revealQuote(quote.id))
+    frames(10)
   }
 
   /// The jobs the resolvers park for a fling's coast (`WorkloadResolvers.parksGrowth`): a link page until a link card's

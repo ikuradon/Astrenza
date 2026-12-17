@@ -72,6 +72,10 @@ final class HomeWorkloadSimulation {
   var repostKeys = WorkloadLayoutKeys.reposts
   var quoteKeys = WorkloadLayoutKeys.quotes
   var linkKeys = WorkloadLinkKeys()
+  /// The rows whose covered quote card was tapped (`revealExercise()`), until a batch declares the reveal, and whether
+  /// the exercise ran.
+  var revealing: Set<TimelineRowID> = []
+  var revealed = false
   /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
   var scrolledToWaitingBox = false
   /// The run ends with the backfill exercise instead of the gap loads (`HomeWorkloadSimulation+Backfill.swift`).
@@ -171,6 +175,10 @@ final class HomeWorkloadSimulation {
       source.waitingLateCount > 0 || source.newPostsCount > 0
     {
       tapPill()
+      return
+    }
+    if !revealed, worldTime > HomeWorldPlan.duration * 2 / 3 {
+      revealExercise()
       return
     }
     followMobileData()
