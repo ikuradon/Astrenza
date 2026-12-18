@@ -76,11 +76,63 @@ public protocol EventStore {
   /// of a feed. A store may read it in time order (the GRDB store walks its time index, decision 0002, M2b-6b), which
   /// is fast while the feed's authors write most of the newest events it holds.
   func timelineEvents(matching filter: Filter) throws -> [Event]
+  /// One page of a timeline read from a place in the order (keyset paging): the stored events matching the filter
+  /// below the cursor (`older`, newest first) or above it (`newer`, oldest first), the cursor's own event too when
+  /// `inclusive`, at most `limit` (none when it is not positive). With no cursor, from the newest (`older`) or the
+  /// oldest (`newer`) event. The filter's own `limit` is not used. Ties on `created_at` page by id bytes, so a page
+  /// that ends inside one second continues from its last event with none lost or repeated. Events deleted by their
+  /// author are listed: a reader that moves its cursor by what a page returned moves past them.
+  func timelinePage(
+    matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event]
+  /// How many stored events match the filter strictly inside `range`, leaving out those their own author deleted (an
+  /// `e` tag of a stored kind 5 by the same author; a deletion by anyone else keeps them), counted up to `cap` (0 when
+  /// it is not positive). With a marker or an unread range, only the events strictly newer than the marker or inside
+  /// the unread range count. The filter's own `limit` is not used.
+  func timelineCount(
+    matching filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?,
+    unreadRange: UnreadRange?, cap: Int
+  ) throws -> Int
 }
 
 extension EventStore {
   public func timelineEvents(matching filter: Filter) throws -> [Event] {
     try events(matching: filter)
+  }
+
+  /// Over `events(matching:)`, for stores that wrap another one.
+  public func timelinePage(
+    matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event] {
+    guard limit > 0 else { return [] }
+    var candidates = filter
+    candidates.limit = nil
+    if let cursor {
+      switch direction {
+      case .older: candidates.until = min(filter.until ?? .max, cursor.createdAt)
+      case .newer: candidates.since = max(filter.since ?? .min, cursor.createdAt)
+      }
+    }
+    return try events(matching: candidates).timelinePage(
+      matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+  }
+
+  /// Over `events(matching:)`, for stores that wrap another one.
+  public func timelineCount(
+    matching filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?,
+    unreadRange: UnreadRange?, cap: Int
+  ) throws -> Int {
+    guard cap > 0 else { return 0 }
+    var candidates = filter
+    candidates.limit = nil
+    if let upper = range.upper { candidates.until = min(filter.until ?? .max, upper.createdAt) }
+    if let lower = range.lower { candidates.since = max(filter.since ?? .min, lower.createdAt) }
+    let events = try events(matching: candidates)
+    let named = events.map(\.id.hex)
+    let deletions = named.isEmpty ? [] : try self.events(matching: Filter(kinds: [5], tagValues: ["e": named]))
+    let targets = TimelineReads.deletionTargets(deletions)
+    return events.lazy.filter { targets[$0.id]?.contains($0.pubkey) != true }
+      .timelineCount(matching: filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: cap)
   }
 }
 

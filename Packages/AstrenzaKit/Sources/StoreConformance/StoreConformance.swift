@@ -36,7 +36,7 @@ public enum StoreConformance {
     }
   }
 
-  private static func check(_ condition: Bool, _ message: String) throws {
+  static func check(_ condition: Bool, _ message: String) throws {
     if !condition { throw Failure(description: message) }
   }
 
@@ -74,6 +74,10 @@ public enum StoreConformance {
       Case(name: "coverage is kept per account", run: coveragePerAccount),
       Case(name: "a withdrawal cuts every shape that may hold its events", run: withdrawal),
       Case(name: "filter shapes compare tag values by their bytes", run: filterShapeBytes),
+      Case(name: "a timeline page reads both ways from its cursor", run: timelinePages),
+      Case(name: "700 posts in one second page with none lost or repeated", run: tiedSecondPages),
+      Case(name: "a timeline count leaves out only posts their own author deleted", run: countDeletions),
+      Case(name: "a timeline count reads its range, the marker and the unread range, capped", run: countRanges),
     ]
   }
 

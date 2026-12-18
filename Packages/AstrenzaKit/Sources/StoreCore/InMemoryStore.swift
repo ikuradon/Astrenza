@@ -2,8 +2,12 @@ import NostrKit
 import RelayCore
 
 /// The store protocols in memory, for the world loop and tests on every platform (decision 0002, harness rules).
-public struct InMemoryStore: SyncStore, Sendable {
+public struct InMemoryStore: SyncStore, ReadStateStore, Sendable {
   private var byID: [EventID: Event] = [:]
+  /// The posts stored deletion requests name, with their authors (`TimelineReads.deletionTargets`). Kind 5 is never
+  /// replaced or evicted here, so this only grows.
+  private var deletionTargets: [EventID: Set<PublicKey>] = [:]
+  private var readStates: [ReadStateKey: TimelineReadState] = [:]
   private var replaceable: [ReplaceableKey: EventID] = [:]
   private var seen: [EventID: Set<RelayURL>] = [:]
   private var shapes: [CoverageKey: Set<FilterShape>] = [:]
@@ -12,6 +16,12 @@ public struct InMemoryStore: SyncStore, Sendable {
   struct CoverageKey: Hashable, Sendable {
     let account: PublicKey
     let relay: RelayURL
+  }
+
+  /// The timeline name by its bytes, as the GRDB store's key compares it.
+  struct ReadStateKey: Hashable, Sendable {
+    let account: PublicKey
+    let timeline: [UInt8]
   }
 
   public init() {}
@@ -39,6 +49,9 @@ public struct InMemoryStore: SyncStore, Sendable {
         replaceable[key] = event.id
       }
       byID[event.id] = event
+      for (target, authors) in TimelineReads.deletionTargets([event]) {
+        deletionTargets[target, default: []].formUnion(authors)
+      }
       result.inserted.append(event.id)
     }
     return result
@@ -50,6 +63,20 @@ public struct InMemoryStore: SyncStore, Sendable {
   }
 
   public func event(id: EventID) -> Event? { byID[id] }
+
+  public func timelinePage(
+    matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) -> [Event] {
+    byID.values.timelinePage(matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+  }
+
+  public func timelineCount(
+    matching filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?,
+    unreadRange: UnreadRange?, cap: Int
+  ) -> Int {
+    byID.values.lazy.filter { deletionTargets[$0.id]?.contains($0.pubkey) != true }
+      .timelineCount(matching: filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: cap)
+  }
 
   public func relays(seen id: EventID) -> Set<RelayURL> { seen[id] ?? [] }
 
@@ -79,5 +106,15 @@ public struct InMemoryStore: SyncStore, Sendable {
     for (shape, ranges) in coverage[key] ?? [:] where shape.mayShareEvents(with: interval.shape) {
       coverage[key]?[shape] = ClosedRange.cutting(interval.since...interval.until, from: ranges)
     }
+  }
+}
+
+extension InMemoryStore {
+  public mutating func saveReadState(_ state: TimelineReadState, account: PublicKey, timeline: String) {
+    readStates[ReadStateKey(account: account, timeline: Array(timeline.utf8))] = state
+  }
+
+  public func readState(account: PublicKey, timeline: String) -> TimelineReadState {
+    readStates[ReadStateKey(account: account, timeline: Array(timeline.utf8))] ?? TimelineReadState()
   }
 }

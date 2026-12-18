@@ -294,9 +294,32 @@ posts), so a reader scrolling up gets the posts next to the ones read. Its loade
 neighbour, so when the row itself is the R6 anchor the post below it stays in place, the opposite of decision 0002's
 gap load (which keeps the post above a sync gap row, because a sync gap fills from its newer side).
 Live top inserts still land at the top, Jump to newest still goes there, and the unread count shows as "N+"
-(section 3). When the saved post is gone, the read marker's time places the window. The upward read needs a store
-read in ascending order (`EventStore` reads newest first only), on the same time index. If a read is too slow, the fix
+(section 3). When the saved post is gone, the read marker's time places the window. If a read is too slow, the fix
 is an index (a derivation), never a stored projection.
+
+**The store reads of a window.** `EventStore` has two reads for it, and both stores (GRDB and in memory) give the
+same answers (`StoreConformance`, and a seeded comparison of the two):
+
+- `timelinePage(matching:from:direction:inclusive:limit:)` reads one page from a place in the order (keyset paging):
+  below a cursor (`created_at`, id) newest first, or above it oldest first, the cursor's own post included or not.
+  Ties on `created_at` page by the id's bytes, so pages that end inside one second lose and repeat no post (700 posts
+  in one second are checked). The GRDB store reads the time index (`event_by_time`) with a plain bound on
+  `created_at` beside the keyset condition: older `created_at <= ? AND (created_at < ? OR id > ?)`, newer
+  `created_at >= ? AND (created_at > ? OR id < ?)` in the reverse order `created_at ASC, id DESC`. The plain bound
+  makes SQLite seek the index at the cursor (the keyset condition alone makes it scan), and the reverse order is the
+  index's own read backwards, so no page sorts; plan tests pin both. A page lists posts their author deleted, so a
+  cursor moved by what a page returned moves past them.
+- `timelineCount(matching:between:newerThan:unreadRange:cap:)` counts the stored posts strictly between two places,
+  leaving out those their own author deleted (a deletion by anyone else keeps them, as the materializer applies
+  deletions), and, when given, only those newer than the read marker or inside the unread range. The GRDB store counts
+  on the author index (`event_by_author`) as `SELECT COUNT(*) FROM (... LIMIT cap)`, which stops at `cap` counted
+  posts; on the time index a count walks every newer post of other authors. A plan test pins the index, also under
+  the statistics `ANALYZE` would collect.
+
+The read marker and the unread range (the posts between two places that the reader has not been shown) are saved
+together in one write, the range's two ends as two more `read_marker` rows named after the timeline, and removed in the
+same write when the range ends (`ReadStateStore`); no schema change. Mutes are not part of these reads: they are
+predicates applied when the window is built (section 3).
 
 ### 7. Query language later, not now
 

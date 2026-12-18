@@ -48,6 +48,80 @@ extension GRDBStore: EventStore {
     return EventQuery(sql: sql, arguments: arguments)
   }
 
+  /// Seeks the time index (`event_by_time`) at the cursor and walks it from there, whatever the depth (about 0.25 ms
+  /// for a page of 100). Like the timeline read, its cost grows with the events the filter does not match that it
+  /// walks past.
+  public func timelinePage(
+    matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event] {
+    guard limit > 0 else { return [] }
+    let query = try Self.pageQuery(filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+    return try database.read { db in
+      try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
+    }
+  }
+
+  /// Counts on the author index (`event_by_author`, when the filter names its authors), between the plain time bounds
+  /// of the range: on the time index a count walks every newer event of other authors (145 ms under 100,000 of them,
+  /// against about 0.7 ms). `LIMIT` inside `COUNT` stops the walk at `cap` counted events.
+  public func timelineCount(
+    matching filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?,
+    unreadRange: UnreadRange?, cap: Int
+  ) throws -> Int {
+    guard cap > 0 else { return 0 }
+    let query = try Self.countQuery(filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: cap)
+    return try database.read { db in
+      try Int.fetchOne(db, sql: query.sql, arguments: query.arguments) ?? 0
+    }
+  }
+
+  /// The SQL of `timelinePage`: the filter, then the keyset condition beside a plain bound on `created_at` (the keyset
+  /// condition alone scans the time index instead of seeking it), in the index's order (`created_at DESC, id ASC`)
+  /// or, for `newer`, its reverse, so no page sorts.
+  static func pageQuery(
+    _ filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> EventQuery {
+    var condition = try FilterSQL(filter)
+    if let cursor { condition.add(KeysetSQL.beyond(cursor, direction, inclusive: inclusive)) }
+    let order = direction == .older ? "created_at DESC, id ASC" : "created_at ASC, id DESC"
+    return EventQuery(
+      sql:
+        "SELECT raw_json FROM event INDEXED BY event_by_time WHERE \(condition.whereClause) ORDER BY \(order) LIMIT ?",
+      arguments: condition.arguments + [limit])
+  }
+
+  /// The SQL of `timelineCount`. With both a marker and an unread range, the plain bound below their union stays
+  /// outside the `OR`, so the index walk starts at it.
+  static func countQuery(
+    _ filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?, unreadRange: UnreadRange?,
+    cap: Int
+  ) throws -> EventQuery {
+    var condition = try FilterSQL(filter)
+    if let upper = range.upper { condition.add(KeysetSQL.beyond(upper, .older, inclusive: false)) }
+    if let lower = range.lower { condition.add(KeysetSQL.beyond(lower, .newer, inclusive: false)) }
+    switch (marker, unreadRange) {
+    case (nil, nil): break
+    case (let marker?, nil): condition.add(KeysetSQL.beyond(marker, .newer, inclusive: false))
+    case (nil, let unread?): condition.add(KeysetSQL.inside(unread))
+    case (let marker?, let unread?):
+      let newer = KeysetSQL.beyond(marker, .newer, inclusive: false)
+      let inside = KeysetSQL.inside(unread)
+      condition.add(
+        KeysetSQL(
+          condition: "event.created_at >= ? AND ((\(newer.condition)) OR (\(inside.condition)))",
+          arguments: [min(marker.createdAt, unread.lower.createdAt)] + newer.arguments + inside.arguments))
+    }
+    // A post counts as deleted only by its own author's request (NIP-09), as the home materializer applies it.
+    let alive = """
+      NOT EXISTS (SELECT 1 FROM deletion_target JOIN event AS deletion ON deletion.seq = deletion_target.event_seq
+      WHERE deletion_target.target_id = event.id AND deletion.pubkey = event.pubkey)
+      """
+    let source = filter.authors == nil ? "event" : "event INDEXED BY event_by_author"
+    return EventQuery(
+      sql: "SELECT COUNT(*) FROM (SELECT 1 FROM \(source) WHERE \(condition.whereClause) AND \(alive) LIMIT ?)",
+      arguments: condition.arguments + [cap])
+  }
+
   public func event(id: EventID) throws -> Event? {
     try database.read { db in
       try Data.fetchOne(db, sql: "SELECT raw_json FROM event WHERE id = ?", arguments: [id.hex]).map(Self.decode)

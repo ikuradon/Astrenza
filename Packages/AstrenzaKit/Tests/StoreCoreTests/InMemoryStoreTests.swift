@@ -13,6 +13,19 @@ struct InMemoryStoreTests {
     try StoreConformance.run(name, on: &store)
   }
 
+  @Test(arguments: StoreConformance.readStateCaseNames)
+  func readStateConformance(_ name: String) throws {
+    var store = InMemoryStore()
+    try StoreConformance.runReadState(name, on: &store)
+  }
+
+  /// A store that only wraps another one gets the timeline reads from `events(matching:)`, with the same answers.
+  @Test(arguments: StoreConformance.caseNames)
+  func theDefaultTimelineReadsConform(_ name: String) throws {
+    var store = WrappingStore()
+    try StoreConformance.run(name, on: &store)
+  }
+
   @Test func theConformanceSuiteKeepsTheStoreItRan() throws {
     var store = InMemoryStore()
     try StoreConformance.run("insert is idempotent", on: &store)
@@ -143,6 +156,132 @@ private struct FailingStore: SyncStore {
   mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws { throw WriteFailed() }
 }
 
+/// A store that forwards the protocol requirements it must implement and takes the timeline reads' defaults.
+private struct WrappingStore: SyncStore {
+  var base = InMemoryStore()
+
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult {
+    base.insert(events, from: relay)
+  }
+  func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
+  func event(id: EventID) -> Event? { base.event(id: id) }
+  func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {
+    base.recordFilterShape(shape, relay: relay, account: account)
+  }
+  func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> {
+    base.filterShapes(relay: relay, account: account)
+  }
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    base.recordCompleted(interval, account: account)
+  }
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] {
+    base.completedIntervals(relay: relay, shape: shape, account: account)
+  }
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) {
+    base.withdrawCompleted(interval, account: account)
+  }
+}
+
+/// Timeline reads with one broken rule each: the suite must reject every one.
+struct BrokenTimelineStore: SyncStore {
+  enum Mutant: CaseIterable {
+    /// Pages from the second below the cursor's, as a time-only cursor would: the rest of a tied second is lost.
+    case secondCursor
+    /// Orders the posts of one second by the higher id first.
+    case tiesReversed
+    /// Counts a post as deleted by anyone's deletion.
+    case anyonesDeletion
+    /// Counts past the cap.
+    case uncapped
+    /// Counts the posts newer than the marker and ignores the unread range.
+    case rangeIgnored
+  }
+
+  var base = InMemoryStore()
+  let mutant: Mutant
+
+  init(_ mutant: Mutant) { self.mutant = mutant }
+
+  mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) -> InsertResult {
+    base.insert(events, from: relay)
+  }
+  func events(matching filter: Filter) -> [Event] { base.events(matching: filter) }
+  func event(id: EventID) -> Event? { base.event(id: id) }
+  func relays(seen id: EventID) -> Set<RelayURL> { base.relays(seen: id) }
+  mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) {}
+  func filterShapes(relay: RelayURL, account: PublicKey) -> Set<FilterShape> { [] }
+  mutating func recordCompleted(_ interval: CoverageInterval, account: PublicKey) {}
+  func completedIntervals(relay: RelayURL, shape: FilterShape, account: PublicKey) -> [ClosedRange<Int64>] { [] }
+  mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) {}
+
+  func timelinePage(
+    matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) -> [Event] {
+    switch mutant {
+    case .secondCursor:
+      guard let cursor, !inclusive else { break }
+      var moved = filter
+      switch direction {
+      case .older: moved.until = min(filter.until ?? .max, cursor.createdAt - 1)
+      case .newer: moved.since = max(filter.since ?? .min, cursor.createdAt + 1)
+      }
+      return base.timelinePage(matching: moved, from: nil, direction: direction, inclusive: false, limit: limit)
+    case .tiesReversed:
+      let page = base.timelinePage(
+        matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+      return page.sorted { lhs, rhs in
+        lhs.createdAt != rhs.createdAt
+          ? (direction == .older) == (lhs.createdAt > rhs.createdAt) : (direction == .older) == (lhs.id > rhs.id)
+      }
+    default: break
+    }
+    return base.timelinePage(matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+  }
+
+  func timelineCount(
+    matching filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?,
+    unreadRange: UnreadRange?, cap: Int
+  ) -> Int {
+    switch mutant {
+    case .anyonesDeletion:
+      let deleted = Set(
+        base.events(matching: Filter(kinds: [5])).flatMap { $0.tags.compactMap { $0.name == "e" ? $0.value : nil } })
+      let counted = base.events(matching: filter).filter { event in
+        range.contains(TimelineCursor(event)) && !deleted.contains(event.id.hex)
+          && (marker == nil && unreadRange == nil || marker.map { TimelineCursor(event).lists(before: $0) } == true
+            || unreadRange?.range.contains(TimelineCursor(event)) == true)
+      }
+      return min(counted.count, max(cap, 0))
+    case .uncapped:
+      return base.timelineCount(
+        matching: filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: .max)
+    case .rangeIgnored:
+      return base.timelineCount(
+        matching: filter, between: range, newerThan: marker, unreadRange: nil, cap: cap)
+    default:
+      return base.timelineCount(
+        matching: filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: cap)
+    }
+  }
+}
+
+/// A read state that never removes a part: an ended range stays.
+private struct KeepingReadStateStore: ReadStateStore {
+  var base = InMemoryStore()
+
+  mutating func saveReadState(_ state: TimelineReadState, account: PublicKey, timeline: String) {
+    let stored = base.readState(account: account, timeline: timeline)
+    base.saveReadState(
+      TimelineReadState(marker: state.marker ?? stored.marker, unreadRange: state.unreadRange ?? stored.unreadRange),
+      account: account, timeline: timeline)
+  }
+
+  func readState(account: PublicKey, timeline: String) -> TimelineReadState {
+    base.readState(account: account, timeline: timeline)
+  }
+}
+
 struct StoreConformanceMutantTests {
   @Test(arguments: ["insert is idempotent", "completed intervals merge per relay and shape"])
   func theSuiteRejectsABrokenStore(_ name: String) {
@@ -167,5 +306,26 @@ struct StoreConformanceMutantTests {
   @Test func aFailingWriteReachesTheSuite() {
     var store = FailingStore()
     #expect(throws: FailingStore.WriteFailed.self) { try StoreConformance.run("insert is idempotent", on: &store) }
+  }
+
+  @Test(arguments: [
+    (BrokenTimelineStore.Mutant.secondCursor, "700 posts in one second page with none lost or repeated"),
+    (.secondCursor, "a timeline page reads both ways from its cursor"),
+    (.tiesReversed, "700 posts in one second page with none lost or repeated"),
+    (.tiesReversed, "a timeline page reads both ways from its cursor"),
+    (.anyonesDeletion, "a timeline count leaves out only posts their own author deleted"),
+    (.uncapped, "a timeline count reads its range, the marker and the unread range, capped"),
+    (.rangeIgnored, "a timeline count reads its range, the marker and the unread range, capped"),
+  ])
+  func theSuiteRejectsABrokenTimelineRead(_ mutant: BrokenTimelineStore.Mutant, _ name: String) {
+    var store = BrokenTimelineStore(mutant)
+    #expect(throws: StoreConformance.Failure.self) { try StoreConformance.run(name, on: &store) }
+  }
+
+  @Test func theSuiteRejectsAReadStateThatKeepsAnEndedRange() {
+    var store = KeepingReadStateStore()
+    #expect(throws: StoreConformance.Failure.self) {
+      try StoreConformance.runReadState("the unread range is removed when it ends", on: &store)
+    }
   }
 }

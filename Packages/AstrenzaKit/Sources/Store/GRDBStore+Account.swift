@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import NostrKit
 import RelayCore
+import StoreCore
 
 /// How far an account has read a timeline.
 public struct ReadMarker: Hashable, Sendable {
@@ -68,6 +69,58 @@ extension GRDBStore {
   static func eventID(_ hex: String) throws -> EventID {
     guard let id = EventID(hex: hex) else { throw GRDBStoreError.undecodable("event id \(hex)") }
     return id
+  }
+}
+
+// The read state (`ReadStateStore`) in `read_marker` rows: the marker in the timeline's own row, the row
+// `saveReadMarker(_:account:timeline:)` writes and `readMarker(account:timeline:)` reads, and the unread range's two
+// ends in rows named after the timeline with `/unread-upper` and `/unread-lower` (no schema change). One write saves or
+// removes all three, so a crash never leaves half a range.
+extension GRDBStore: ReadStateStore {
+  public func saveReadState(_ state: TimelineReadState, account: PublicKey, timeline: String) throws {
+    try database.write { db in
+      try Self.write(state.marker, account: account, timeline: timeline, in: db)
+      try Self.write(state.unreadRange?.upper, account: account, timeline: timeline + Self.unreadUpper, in: db)
+      try Self.write(state.unreadRange?.lower, account: account, timeline: timeline + Self.unreadLower, in: db)
+    }
+  }
+
+  /// A range whose ends are not both stored, or not in order, reads as none: posts inside it then count as read, which
+  /// loses an unread count but never a post.
+  public func readState(account: PublicKey, timeline: String) throws -> TimelineReadState {
+    try database.read { db in
+      let marker = try Self.cursor(account: account, timeline: timeline, in: db)
+      let upper = try Self.cursor(account: account, timeline: timeline + Self.unreadUpper, in: db)
+      let lower = try Self.cursor(account: account, timeline: timeline + Self.unreadLower, in: db)
+      let range = upper.flatMap { upper in lower.flatMap { UnreadRange(upper: upper, lower: $0) } }
+      return TimelineReadState(marker: marker, unreadRange: range)
+    }
+  }
+
+  static let unreadUpper = "/unread-upper"
+  static let unreadLower = "/unread-lower"
+
+  private static func write(_ cursor: TimelineCursor?, account: PublicKey, timeline: String, in db: Database) throws {
+    if let cursor {
+      try db.execute(
+        sql: "INSERT OR REPLACE INTO read_marker (account, timeline, event_id, created_at) VALUES (?, ?, ?, ?)",
+        arguments: [account.hex, timeline, cursor.id.hex, cursor.createdAt])
+    } else {
+      try db.execute(
+        sql: "DELETE FROM read_marker WHERE account = ? AND timeline = ?", arguments: [account.hex, timeline])
+    }
+  }
+
+  private static func cursor(account: PublicKey, timeline: String, in db: Database) throws -> TimelineCursor? {
+    let row = try Row.fetchOne(
+      db, sql: "SELECT event_id, created_at FROM read_marker WHERE account = ? AND timeline = ?",
+      arguments: [account.hex, timeline])
+    guard let row else { return nil }
+    // Through `DatabaseValue`: a row subscript to a non-optional type traps on a value it cannot convert.
+    guard let createdAt = Int64.fromDatabaseValue(row["created_at"]),
+      let hex = String.fromDatabaseValue(row["event_id"])
+    else { throw GRDBStoreError.undecodable("read marker \(timeline)") }
+    return TimelineCursor(createdAt: createdAt, id: try eventID(hex))
   }
 }
 
