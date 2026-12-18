@@ -22,17 +22,8 @@ extension EndSpaceTests {
     case profile
   }
 
-  /// A short list and its picture's post.
-  struct ShortSetUp {
-    let source: HomeTimelineSource
-    let sim: ContainerSimulation
-    let picture: Event
-  }
-
-  /// Two posts of `shape` (a text post, then a single picture without `dim`) at rest at the top.
-  func shortSetUp(_ shape: ShortList) -> ShortSetUp {
-    let picture = Fix.event(alice, 200, content: Self.picture)
-    let events = [Fix.event(alice, 300), picture]
+  /// A list of `shape` over `events`, at rest at its top.
+  func shortSetUp(_ shape: ShortList, events: [Event]) -> (HomeTimelineSource, ContainerSimulation) {
     let source: HomeTimelineSource
     switch shape {
     case .openHome:
@@ -44,7 +35,7 @@ extension EndSpaceTests {
     }
     let sim = ContainerSimulation(home: source)
     sim.idle(3)
-    return ShortSetUp(source: source, sim: sim, picture: picture)
+    return (source, sim)
   }
 
   /// The list is shorter than the screen (its top is the largest offset its rows allow) and rests at its top.
@@ -68,12 +59,13 @@ extension EndSpaceTests {
     return recorder.heights
   }
 
-  /// A picture below the row being read, in a list shorter than the screen at rest at its top, learns that it is 3:1
-  /// wide: its row gets lower, and UIKit is never given more content than the rows'.
+  /// A picture below the row being read (a post, or a profile's header), in a list shorter than the screen at rest at its
+  /// top, learns that it is 3:1 wide: its row gets lower, and UIKit is never given more content than the rows'.
   @Test(arguments: ShortList.allCases)
   func aShortListAtRestGetsNoEndSpaceFromAChangeBelowTheRowBeingRead(shape: ShortList) throws {
-    let setUp = shortSetUp(shape)
-    let (source, sim, picture) = (setUp.source, setUp.sim, setUp.picture)
+    let picture = Fix.event(alice, 200, content: Self.picture)
+    // A profile's header is about as tall as a post with its picture box: the post above would fill the screen.
+    let (source, sim) = shortSetUp(shape, events: shape == .profile ? [picture] : [Fix.event(alice, 300), picture])
     defer { sim.tearDown() }
     Self.expectShortAtTop(sim)
     let row = HomeTimelineSource.rowID(picture.id)
@@ -109,8 +101,7 @@ extension EndSpaceTests {
   /// size stays the rows' height through the coast. A closed home window takes no older post.
   @Test(arguments: [ShortList.openHome, .profile])
   func aShortListCoastingGetsNoEndSpaceFromAnOlderPostAppended(shape: ShortList) throws {
-    let setUp = shortSetUp(shape)
-    let (source, sim) = (setUp.source, setUp.sim)
+    let (source, sim) = shortSetUp(shape, events: [Fix.event(alice, 300)])
     defer { sim.tearDown() }
     sim.allowsAppendsWhileDecelerating = true
     Self.expectShortAtTop(sim)
