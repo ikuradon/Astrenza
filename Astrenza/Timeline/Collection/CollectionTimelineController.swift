@@ -55,11 +55,14 @@ final class CollectionTimelineController: UIViewController {
   var heldRebuild: RowHeightCache.Key?
   /// Pull-to-refresh started and the source still shows something waiting (`CollectionTimelineController+Refresh`).
   var refreshPending = false
-  /// UIKit is animating the list back to its top after the refresh control ended there, until it reports the
-  /// animation's end (`scrollViewDidEndScrollingAnimation`) or a touch takes the list over. Not read from the offset
-  /// alone: UIKit's return is rounded to pixels and eases out, so it can reach the top a frame before its last frame,
-  /// which sets the offset again and would undo a compensation made in between.
+  /// UIKit may be animating the list back to its top while the refresh control's band closes
+  /// (`noteBandReturn()`), until it reports that the list stopped (`scrollViewDidEndScrollingAnimation`,
+  /// `scrollViewDidEndDecelerating`) or a touch takes the list over. Not read from the offset alone: UIKit's return is
+  /// rounded to pixels and eases out, so it can reach the top a frame before its last frame, which sets the offset
+  /// again and would undo a compensation made in between.
   var bandReturnRunning = false
+  /// A finger was on the list at the last momentum poll (its lift is seen in the next one).
+  var trackedAtLastPoll = false
   /// Whether the user scrolls the list down (towards older posts) now: the pill hides meanwhile. Shared with the
   /// SwiftUI overlay.
   var scrollDirection: TimelineScrollDirection?

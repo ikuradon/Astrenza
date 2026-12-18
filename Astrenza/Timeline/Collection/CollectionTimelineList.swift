@@ -91,7 +91,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld|bandReturnFromOffset|closingIgnoresBounceEnd`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -136,13 +136,21 @@ enum CollectionTimelineMutant: String, Sendable {
   /// Nothing is held while the band of a refresh control ended at the list's top closes: a top insert applied then is
   /// compensated, and UIKit's animation back to the top takes the offset on over it, moving the post being read.
   case bandClosingNotHeld
+  /// The closing band ends as soon as the offset reaches the list's top, without waiting for the end UIKit reports for
+  /// its own return: the offset can reach the top a frame before the return's last frame, which sets it again over a
+  /// compensation made in between.
+  case bandReturnFromOffset
+  /// A control that ends while the list still bounces after the pull's lift waits for the end of a scroll animation
+  /// that UIKit does not run (the bounce carries the list to its top and ends as a deceleration): the hold stays on
+  /// past the bounce's end, until the latch's bound.
+  case closingIgnoresBounceEnd
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld:
+      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd:
       nil
     }
   }

@@ -113,7 +113,7 @@ extension CollectionTimelineController {
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld:
+      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -383,8 +383,11 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     if !decelerate { scrollDidStop() }
   }
 
+  /// The list stopped decelerating: among them the bounce that took it back to its top after the refresh control ended
+  /// there during the bounce, which reports no scroll animation's end (`noteBandReturn()`).
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
     scrollDidStop()
+    if mutant != .closingIgnoresBounceEnd { bandReturnRunning = false }
   }
 
   /// UIKit's own scroll animation ended: among them the return to the list's top after the refresh control ended

@@ -35,13 +35,22 @@ extension CollectionTimelineController: TimelineGrowthHold {
     guard let motion = scrollMotion else { return nil }
     if motion.tracking {
       restoredReferenceEnded("touch")
-      // The touch takes the list over from UIKit's return (it stops a running scroll animation).
+      // The touch takes the list over from UIKit's return (it stops a running scroll animation; no test can time a
+      // touch into the return to show it). A closing band holds until the lift either way, and the lift notes a
+      // return again when the list is above its top.
       bandReturnRunning = false
+    } else if trackedAtLastPoll && momentum.isClosing {
+      // The finger lifted while the band closes: UIKit takes the list back to its top from here.
+      noteBandReturn()
     }
+    trackedAtLastPoll = motion.tracking
     // A late change dropped without a batch ends a pending refresh here (its next tick).
     endRefreshingWhenShown()
+    // The latch's own bound ends a closing band whose list rests, whatever UIKit reported: the app sent to the
+    // background or the list taken out of its window during the return may report no end at all.
     let release = momentum.poll(
-      decelerating: motion.decelerating, tracking: motion.tracking, returning: bandReturnRunning || isAboveContentTop)
+      decelerating: motion.decelerating, tracking: motion.tracking, returning: bandReturnRunning || isAboveContentTop,
+      offset: Double(collectionView?.contentOffset.y ?? 0))
     if let release { log("holdRelease", detail: release.rawValue) }
     // A rebuild held during the hold applies once the list no longer coasts, before the store's batch.
     if let heldRebuild, !momentum.isHolding, !isDecelerating { rebuild(to: heldRebuild) }
