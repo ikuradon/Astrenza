@@ -231,16 +231,19 @@ Every change that moves rows goes through the container's batches. The rules (de
   row, and it shrinks only to what the offset still needs (a scroll back up, content below growing, an older page), so
   its going moves nothing; not while the list decelerates, but when the momentum ends or a touch begins. A restore past
   the end of shorter content gets it too; a list shorter than the screen gets none at its top. It never keeps a
-  placement that shows no post: every change and every restore is checked against the heights it measured, and where
-  every post would end at or above the ruler (a survivor that shrinks with the removal or after it), the last post
-  takes the ruler in the same update.
+  placement that shows no post: every change and every restore is checked against the heights it measured, at the
+  offset UIKit holds (rounded to the pixel grid, with a bars' inset that need not be on it), and where every post would
+  end at or above the ruler (a survivor that shrinks with the removal or after it, a post less than half a pixel on
+  screen after the inset changes), the last post takes the ruler in the same update. One whole pixel stays exact; no
+  larger tolerance, which would reject placements that show on the grid.
 - **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
   stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
   unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
-  post below it (else above) at its current layout offset, or at the ruler where none of it shows there. A relaunch
-  restore whose post would not show at its saved offset puts it at the ruler before the first frame, and the list
-  holds and reports that place.
+  post below it (else above) at its current layout offset, or at the ruler where none of it shows there; a post the
+  list holds (restored, then shrunk above the ruler) is saved at the ruler too, while the list keeps holding it. A
+  relaunch restore whose post would not show at its saved offset (on the pixel grid) puts it at the ruler before the
+  first frame, and the list holds and reports that place.
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
   layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
   what it last read from `collectionViewContentSize` plus the adjustments reported since. Never
