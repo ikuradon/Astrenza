@@ -25,7 +25,7 @@ extension CollectionTimelineController {
   /// that is no post, or one ending above the ruler, at the removed row's top.
   func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
     let reference = compensationReference()
-    if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
+    if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded(.removed) }
     guard let reference else { return nil }
     guard !removed.isEmpty, removed.contains(reference.id), let index = indexByID[reference.id] else {
       return reference

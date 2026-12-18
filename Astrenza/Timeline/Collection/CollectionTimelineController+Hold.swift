@@ -34,7 +34,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
   func pollMomentum() -> GrowthHoldRelease? {
     guard let motion = scrollMotion else { return nil }
     if motion.tracking {
-      restoredReferenceEnded("touch")
+      restoredReferenceEnded(.touch)
       // The touch takes the list over from UIKit's return (it stops a running scroll animation; no test can time a
       // touch into the return to show it). A closing band holds until the lift either way, and the lift notes a
       // return again when the list is above its top.
