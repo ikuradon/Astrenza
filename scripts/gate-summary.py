@@ -2,7 +2,8 @@
 """Prints a markdown summary of a local timeline gate run (`make gate-local`, `scripts/gate-local.sh`) for a
 pull request body: the commit, the simulator (or both simulators and the steps each ran, when the gate split its
 steps over two), every step's result, the result of every seed (probe and cold restore), the largest deviation of
-every phase over all seeds, the strict checker's verdict and the run's late UIKit pan begins.
+every phase over all seeds, the strict checker's verdict, the run's late UIKit pan begins and, per mode, the lift
+delivery of the flings (`spike-report.py`'s `describe_lift_delivery`; print only, no verdict reads it).
 
 The strict verdict is computed here with the strict checker itself (`spike-report.py --strict-candidate`)
 from the candidate gate's reports, so the summary cannot disagree with it. The real-data mode (`--home`, the home
@@ -266,6 +267,7 @@ def home_section(seeds_text, home_directory, rejudge):
         repeated = sum(interactions(seed)[0] for seed in report.get("seeds", []))
         lines += ["", f"Repeated interaction attempts: {repeated}. {describe_attempts(report)} "
                   f"{spike_report.describe_stalls(spike_report.post_change_stalls(report)).capitalize()}."]
+        lines += [""] + lift_delivery(report, rejudge)
     lines += ["", "#### Seeds", ""] + home_seed_rows(report, seeds)
     lines += ["", "#### Max deviation per phase (all seeds)", ""] + phase_rows(report, {})
     return lines, late_pans
@@ -278,6 +280,7 @@ def summary_and_late_pans(implementation, seeds_text, candidate_directory, commi
     `home_directory` may be None when the run left that mode out. `lanes`: when the gate split its steps over two
     simulators, (lane, device, steps) of each, and `device` is unused."""
     seeds = spike_report.seed_list(seeds_text)
+    rejudge = spike_report.remembering(rejudge)
     modes = [name for name, directory in (("synthetic", candidate_directory), ("real data", home_directory))
              if directory]
     lines = ["## Local timeline gate", "",
@@ -354,7 +357,15 @@ def candidate_section(implementation, seeds_text, candidate_directory, rejudge):
         lines += ["", f"Repeated interaction attempts: {repeated} (hitch-window retries: {hitch}). "
                   f"{describe_attempts(probe)} "
                   f"{spike_report.describe_stalls(spike_report.post_change_stalls(probe)).capitalize()}."]
+        lines += [""] + lift_delivery(probe, rejudge)
     return lines, late_pans
+
+
+def lift_delivery(report, rejudge):
+    """The lift delivery of a mode's flings (`spike_report.describe_lift_delivery`), with the verdicts the strict
+    checker got. Print only."""
+    judged = spike_report.check_rejudged(report, rejudge, []) if rejudge is not None else None
+    return spike_report.describe_lift_delivery(report, judged)
 
 
 def main(argv=None):

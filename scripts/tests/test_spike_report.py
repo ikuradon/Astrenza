@@ -1578,5 +1578,102 @@ class RetryRuleTests(unittest.TestCase):
         self.assertTrue(any("attempt 2 of 2 breaks the retry rule" in problem for problem in found), found)
 
 
+def flings_of(report):
+    """Every fling attempt of a report, earlier attempts first."""
+    return [attempt for seed in report["seeds"] for phase in seed["phases"] if phase["kind"] == "fling"
+            for attempt in (phase.get("attempts") or []) + [phase]]
+
+
+def with_lift_delivery(report, values):
+    """`report` with its flings' lift delivery recorded, one (ms after the lift update's model time, decelerating at
+    its first callback) per fling in order, in the gesture and in the judge input as the probe writes both."""
+    for fling, (offset, decelerating) in zip(flings_of(report), values):
+        ended = fling["samples"][fling["liftIndex"]]["timestamp"] + offset / 1000
+        for gesture in (fling["gesture"], fling["judgeInput"]["gesture"]):
+            gesture["panEndedTime"] = ended
+            gesture["listAtLiftUpdate"] = "decelerating" if decelerating else "notYetDecelerating"
+    return report
+
+
+def short_first_step(fling, points=1.5):
+    """The fling's content `points` behind from its first deceleration step on (the fault control's real jump at
+    lift+1), in every row and the top anchor."""
+    for entry in fling["samples"][fling["liftIndex"] + 1:]:
+        for row in entry["rows"]:
+            row["minY"] += points
+        entry["topAnchor"]["minY"] += points
+
+
+class LiftDeliveryTests(unittest.TestCase):
+    """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
+    summarise, with the same verdicts."""
+
+    def judged(self, report):
+        return report_module.check_rejudged(report, report_module.swift_rejudge(rejudge_path()), [])
+
+    def test_a_report_without_the_fields_summarises(self):
+        probe = green()[0]
+        lines = report_module.describe_lift_delivery(probe, self.judged(probe))
+        self.assertEqual(lines[0], "Lift delivery (recorded only, no rule reads it): 2 flings")
+        self.assertIn("- pan ended minus the lift update's model time: not recorded", lines)
+        self.assertIn("- decelerating at the lift update's first callback: not recorded", lines)
+        self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 0 of 2 fitted onsets", lines)
+
+    def test_the_recorded_fields_are_summarised(self):
+        probe = with_lift_delivery(green()[0], [(2.0, True), (6.5, False)])
+        lines = report_module.describe_lift_delivery(probe, self.judged(probe))
+        self.assertIn("- pan ended minus the lift update's model time (2 flings): min 2.0 ms, median 2.0 ms, p99 6.5 "
+                      "ms, max 6.5 ms", lines)
+        self.assertIn("- not yet decelerating at the lift update's first callback: 1 of 2 recorded", lines)
+
+    def test_a_short_first_step_is_listed_with_its_delivery(self):
+        reports = green()
+        short_first_step(reports[0]["seeds"][1]["phases"][7])
+        probe = with_lift_delivery(reports[0], [(2.0, True), (6.5, False)])
+        judged = self.judged(probe)
+        self.assertEqual(judged[(2, 7, None)]["verdict"], "failed")
+        lines = report_module.describe_lift_delivery(probe, judged)
+        self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 1 of 2 fitted onsets", lines)
+        listed = [line for line in lines if line.startswith("  - seed 2 step 7 attempt 1/1: r1 -")]
+        self.assertEqual(len(listed), 1, lines)
+        self.assertTrue(listed[0].endswith("pan ended +6.5 ms, decelerating at the first callback: no"), listed)
+
+    def test_without_a_rejudge_no_residual_is_printed(self):
+        lines = report_module.describe_lift_delivery(green()[0], None)
+        self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 0 of 0 fitted onsets", lines)
+
+    def test_the_fields_change_no_verdict(self):
+        cases = {"green": lambda reports: None,
+                 "short first step": lambda reports: short_first_step(reports[0]["seeds"][1]["phases"][7])}
+        for name, change in cases.items():
+            without = green()
+            change(without)
+            with_fields = copy.deepcopy(without)
+            with_lift_delivery(with_fields[0], [(2.0, True), (9.0, False)])
+            rejudge = report_module.swift_rejudge(rejudge_path())
+            self.assertEqual(rejudge(with_fields[0]), rejudge(without[0]), name)
+            self.assertEqual(problems(with_fields), problems(without), name)
+        self.assertEqual(problems(copy.deepcopy(green())), [])
+
+    def test_strict_output_prints_the_lift_delivery_and_the_same_verdict(self):
+        outputs = []
+        for reports in (green(), [with_lift_delivery(green()[0], [(2.0, True), (6.5, False)])] + green()[1:]):
+            with tempfile.TemporaryDirectory() as directory:
+                paths = []
+                for index, report in enumerate(reports):
+                    paths.append(os.path.join(directory, f"report-{index}.json"))
+                    with open(paths[-1], "w") as handle:
+                        json.dump(report, handle)
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = report_module.main(strict_arguments() + paths)
+                outputs.append((code, output.getvalue()))
+        for code, text in outputs:
+            self.assertEqual(code, 0, text)
+            self.assertIn("  strict: Lift delivery (recorded only, no rule reads it): 2 flings", text)
+            self.assertIn("overall: PASS (strict candidate gate)", text)
+        self.assertIn("  strict: - pan ended minus the lift update's model time (2 flings): min 2.0 ms", outputs[1][1])
+
+
 if __name__ == "__main__":
     unittest.main()

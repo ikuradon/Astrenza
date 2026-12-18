@@ -93,6 +93,11 @@ hysteresis, and the content follows once the pan began (it moves in at least 3 f
 pan's, and the Swift re-judge of the attempt has no failure and reports the same delay). A late pan begin that
 does not qualify fails the run, a qualifying one is counted (`late_pan_events`), and more than one fails the
 run.
+
+Both strict modes also print the lift delivery of every fling, earlier attempts included (`describe_lift_delivery`):
+the pan end minus the lift update's model time (min, median, 99th percentile, max), the flings not yet decelerating at
+the probe's first callback of the lift update, and each onset residual of the first deceleration step below
+`ONSET_RESIDUAL_BAND`. Print only: no verdict, bound or retry reads them.
 """
 import argparse
 import json
@@ -1408,6 +1413,92 @@ def strict_home(seeds, reports, rejudge=None):
     return problems + late_problems, late_pans
 
 
+# Lift delivery (decision 0001, how the probe judges): recorded for every drag and fling, read by no rule yet. A
+# fling's onset residual below this is outside the band normal flings showed.
+ONSET_RESIDUAL_BAND = -0.5
+# `GestureRecord.ListState`: whether the list was decelerating at the probe's first callback of the lift update.
+LIST_STATES = {"decelerating": True, "notYetDecelerating": False}
+
+
+def remembering(rejudge):
+    """`rejudge` judging each report once: the lift delivery reads the verdicts the strict checker got."""
+    if rejudge is None:
+        return None
+    verdicts = {}
+
+    def judge(report):
+        # The report is kept with its verdicts, so its id is not reused while they are.
+        if id(report) not in verdicts:
+            verdicts[id(report)] = (report, rejudge(report))
+        return verdicts[id(report)][1]
+    return judge
+
+
+def percentile(values, fraction):
+    """Nearest-rank percentile of sorted `values`."""
+    return values[max(0, math.ceil(fraction * len(values)) - 1)]
+
+
+def lift_delivery(report, judged):
+    """Every fling attempt of the report (earlier attempts included): its pan end minus the lift update's model time,
+    in ms (`gesture.panEndedTime`; `None` when not recorded or the lift update was not sampled), whether the list was
+    decelerating at the probe's first callback of the lift update (`gesture.listAtLiftUpdate`; `None` when not
+    recorded), and the onset
+    residual of its first deceleration step as the Swift re-judge fitted it (`onsetResidual`), as dicts. Print only:
+    nothing here changes a verdict."""
+    flings = []
+    for seed in report.get("seeds", []):
+        for phase in seed.get("phases", []):
+            if phase.get("kind") != "fling":
+                continue
+            earlier = [item for item in phase.get("attempts") or [] if isinstance(item, dict)]
+            for index, attempt in enumerate(earlier + [phase]):
+                key = (seed.get("seed"), phase.get("stepIndex"), index if index < len(earlier) else None)
+                gesture = attempt.get("gesture") or {}
+                samples = attempt.get("samples") or []
+                lift = attempt.get("liftIndex")
+                offset = None
+                ended = gesture.get("panEndedTime")
+                if (number(ended) and isinstance(lift, int) and 0 <= lift < len(samples)
+                        and samples[lift].get("frame") == gesture.get("liftFrame")
+                        and number(samples[lift].get("timestamp"))):
+                    offset = (ended - samples[lift]["timestamp"]) * 1000
+                residual = ((judged or {}).get(key) or {}).get("onsetResidual")
+                state = gesture.get("listAtLiftUpdate")
+                flings.append({"seed": key[0], "step": key[1], "attempt": index + 1, "attempts": len(earlier) + 1,
+                               "offset": offset, "decelerating": LIST_STATES.get(state) if isinstance(state, str) else None,
+                               "residual": residual if number(residual) else None})
+    return flings
+
+
+def describe_lift_delivery(report, judged):
+    """The lift delivery of a report's flings (`lift_delivery`) as lines: the distribution of the pan end minus the
+    lift update's model time, the flings not yet decelerating at the lift update's first callback, and each fling whose
+    onset residual lies below `ONSET_RESIDUAL_BAND`."""
+    flings = lift_delivery(report, judged)
+    offsets = sorted(fling["offset"] for fling in flings if fling["offset"] is not None)
+    flags = [fling["decelerating"] for fling in flings if isinstance(fling["decelerating"], bool)]
+    lines = [f"Lift delivery (recorded only, no rule reads it): {len(flings)} flings"]
+    if offsets:
+        lines.append(f"- pan ended minus the lift update's model time ({len(offsets)} flings): min "
+                     f"{offsets[0]:.1f} ms, median {percentile(offsets, 0.5):.1f} ms, p99 {percentile(offsets, 0.99):.1f} "
+                     f"ms, max {offsets[-1]:.1f} ms")
+    else:
+        lines.append("- pan ended minus the lift update's model time: not recorded")
+    lines.append(f"- not yet decelerating at the lift update's first callback: {flags.count(False)} of {len(flags)} "
+                 "recorded" if flags else "- decelerating at the lift update's first callback: not recorded")
+    fitted = [fling for fling in flings if fling["residual"] is not None]
+    outside = [fling for fling in fitted if fling["residual"] < ONSET_RESIDUAL_BAND]
+    lines.append(f"- onset residual of the first deceleration step below {ONSET_RESIDUAL_BAND} pt: {len(outside)} of "
+                 f"{len(fitted)} fitted onsets")
+    for fling in outside:
+        offset = f"{fling['offset']:+.1f} ms" if fling["offset"] is not None else "n/a"
+        flag = {True: "yes", False: "no"}.get(fling["decelerating"], "n/a")
+        lines.append(f"  - seed {fling['seed']} step {fling['step']} attempt {fling['attempt']}/{fling['attempts']}: "
+                     f"r1 {fling['residual']:.3f} pt, pan ended {offset}, decelerating at the first callback: {flag}")
+    return lines
+
+
 def post_change_stalls(report):
     """The post-change stall metric of a report: (change samples, followed by a stall, other samples,
     followed by a stall)."""
@@ -1426,6 +1517,13 @@ def describe_stalls(stalls):
 
 def max_deviation(seed):
     return max([p.get("maxDeviation") or 0 for p in seed["phases"]] or [0])
+
+
+def print_lift_delivery(report, rejudge):
+    """The strict output's lift delivery lines, with the verdicts the strict checker already got."""
+    judged = check_rejudged(report, rejudge, []) if rejudge is not None else None
+    for line in describe_lift_delivery(report, judged):
+        print(f"  strict: {line}")
 
 
 def main(argv=None):
@@ -1449,7 +1547,7 @@ def main(argv=None):
         # The real-data gate requires an actual pass: the expectation flag does not apply.
         rejudge = None
         try:
-            rejudge = swift_rejudge(options.rejudge or build_rejudge())
+            rejudge = remembering(swift_rejudge(options.rejudge or build_rejudge()))
         except RejudgeError as error:
             print(f"  strict: no Swift re-judge: {error}")
         problems, late_pans = strict_home(seed_list(options.seeds), reports, rejudge)
@@ -1458,6 +1556,8 @@ def main(argv=None):
         print(f"  strict: late pan begins (inconclusive, max {LATE_PAN_CAP}): {len(late_pans)}")
         for event in late_pans:
             print(f"    {describe_late_pan(event)}")
+        if len(reports) == 1:
+            print_lift_delivery(reports[0], rejudge)
         print(f"  strict summary: {describe_stalls(post_change_stalls(reports[0]))}" if reports else "")
         print(f"overall: {'PASS' if not problems else 'FAIL'} (strict home replay gate)")
         return 0 if not problems else 1
@@ -1465,7 +1565,7 @@ def main(argv=None):
         # The candidate gate requires an actual pass: the expectation flag does not apply.
         rejudge = None
         try:
-            rejudge = swift_rejudge(options.rejudge or build_rejudge())
+            rejudge = remembering(swift_rejudge(options.rejudge or build_rejudge()))
         except RejudgeError as error:
             print(f"  strict: no Swift re-judge: {error}")
         problems, late_pans = strict_candidate_details(options.strict_candidate, seed_list(options.seeds), reports,
@@ -1477,6 +1577,7 @@ def main(argv=None):
             print(f"    {describe_late_pan(event)}")
         probe = next((report for report in reports if report.get("mode") == "scenario"), None)
         if probe is not None:
+            print_lift_delivery(probe, rejudge)
             print(f"  strict summary: {describe_stalls(post_change_stalls(probe))}")
         print(f"overall: {'PASS' if not problems else 'FAIL'} (strict candidate gate)")
         return 0 if not problems else 1

@@ -267,6 +267,31 @@ class GateSummaryTests(unittest.TestCase):
         self.assertIn("- candidate: seed 1 step 6 [drag]", text)
         self.assertIn("- home: seed 1 step 1 [drag]", text)
 
+    def test_each_mode_prints_its_lift_delivery_and_old_reports_summarise(self):
+        candidate = fixtures.green()
+        fixtures.with_lift_delivery(candidate[0], [(2.0, True), (6.5, False)])
+        text, failed = self.render_modes(candidate, home_fixtures.green())
+        self.assertFalse(failed, text)
+        self.assertEqual(text.count("Lift delivery (recorded only, no rule reads it): "), 2, text)
+        self.assertIn("- pan ended minus the lift update's model time (2 flings): min 2.0 ms, median 2.0 ms, p99 6.5 "
+                      "ms, max 6.5 ms", text)
+        self.assertIn("- not yet decelerating at the lift update's first callback: 1 of 2 recorded", text)
+        self.assertIn("- pan ended minus the lift update's model time: not recorded", text)
+        self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
+        self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): PASS", text)
+
+    def test_the_lift_delivery_changes_no_line_but_its_own(self):
+        without, _ = self.render_modes(fixtures.green(), home_fixtures.green())
+        candidate = fixtures.green()
+        fixtures.with_lift_delivery(candidate[0], [(2.0, True), (6.5, False)])
+        home = home_fixtures.green()
+        fixtures.with_lift_delivery(home[0], [(3.0, True), (4.0, True)])
+        with_fields, _ = self.render_modes(candidate, home)
+        changed = [line for line in set(without.splitlines()) ^ set(with_fields.splitlines())]
+        self.assertTrue(changed)
+        self.assertTrue(all(line.startswith(("- pan ended minus", "- not yet decelerating", "- decelerating at"))
+                            for line in changed), changed)
+
     def test_main_needs_a_mode(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             summary_module.main(["--seeds", "1-2", "--rejudge", fixtures.rejudge_path()])
