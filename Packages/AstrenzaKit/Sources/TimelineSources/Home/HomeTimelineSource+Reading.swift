@@ -41,16 +41,29 @@ extension HomeTimelineSource {
   }
 
   /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
-  /// reported, at its reported offset; or, when the reading position is a row that is not saved (a gap row, or a post
-  /// whose deletion waits under R11), the post next to it where the list shows it now, else at the ruler
-  /// (`placedPost(near:)`).
+  /// reported, at its reported offset where it shows there (`shownPost(_:)`); or, when the reading position is a row
+  /// that is not saved (a gap row, or a post whose deletion waits under R11), the post next to it where the list shows it
+  /// now, else at the ruler (`placedPost(near:)`).
   public var savedPosition: HomeSavedPosition? {
     let anchor = readingAnchor
     let current =
       anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
-    return (current ?? readPost).map {
+    return (current ?? readPost.map(shownPost)).map {
       HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker)
     }
+  }
+
+  /// The reported post at its reported offset where the list shows some of it there now, else at the ruler, where a
+  /// relaunch puts a post saved where none of it shows. The list reports the post it holds (a relaunch's restored post,
+  /// until the first touch) at the offset it was restored to, and that post can shrink above the ruler while another
+  /// post shows below it, or a deletion of those waits under R11. Checked when the position is saved, not when it is
+  /// reported: the list keeps holding the post where it is. The `heldOffScreen` mutant keeps the reported offset.
+  func shownPost(_ post: (id: EventID, offset: CGFloat)) -> (id: EventID, offset: CGFloat) {
+    let row = Self.rowID(post.id)
+    guard mutant != .heldOffScreen, let rowPlacement, rowPlacement.rulerOffset(of: row) != nil,
+      !rowPlacement.shows(row, atRulerOffset: post.offset)
+    else { return post }
+    return (post.id, 0)
   }
 
   /// The post a row shows, if it is saved as a reading position: shown and still stored (not a gap row, nor a post

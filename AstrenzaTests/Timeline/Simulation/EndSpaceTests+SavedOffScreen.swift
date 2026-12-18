@@ -41,10 +41,11 @@ extension EndSpaceTests {
 
   /// A relaunch over `events` that restores `saved`.
   func relaunch(
-    _ saved: HomeSavedPosition, events: [Event], listFirst: Bool, mutant: CollectionTimelineMutant? = nil
+    _ saved: HomeSavedPosition, events: [Event], listFirst: Bool, mutant: CollectionTimelineMutant? = nil,
+    homeMutant: HomeTimelineMutant? = nil
   ) throws -> (source: HomeTimelineSource, sim: ContainerSimulation) {
     let post = try #require(events.first { $0.id == saved.post })
-    let source = HomeTimelineSource(authors: [alice, bob])
+    let source = HomeTimelineSource(authors: [alice, bob], mutant: homeMutant)
     source.start(events, cut: false)
     source.restore(HomeRestore(saved: saved, order: HomeOrder(createdAt: post.createdAt, id: post.id)))
     return (source, ContainerSimulation(home: source, mutant: mutant, listFirst: listFirst))
