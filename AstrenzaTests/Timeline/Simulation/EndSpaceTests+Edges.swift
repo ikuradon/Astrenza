@@ -163,10 +163,11 @@ extension EndSpaceTests {
   }
 
   /// The reader pulls the list 40 pt past its end, and a picture below the post being read learns it is wide: the end
-  /// space covers the offset that keeps the post being read without the pull, so UIKit takes the pull back at the
-  /// shrink's layout update, as the bounce would when the finger lifts: the offset ends at the content's end and the post
-  /// lower by the pull. End space for the pull would hold the list past the end the content allows. Not judged by the
-  /// anchor chain, which expects the pull to stay.
+  /// space covers the offset that keeps the post being read without the pull, so the content ends where it ended: UIKit
+  /// takes the pull back at the shrink's layout update when the content's size changes there at all (by a rounding error
+  /// too), else the bounce does when the finger lifts. Either way the offset ends exactly at the content's end and the
+  /// post lower by the pull. End space for the pull would hold the list past the end the content allows. Not judged by
+  /// the anchor chain, which expects the pull to stay.
   @Test func aPullPastTheEndBeforeAShrinkGetsNoEndSpaceForThePull() throws {
     let last = Fix.event(bob, 100, content: Self.picture)
     let source = start(last: [last])
@@ -189,10 +190,16 @@ extension EndSpaceTests {
     let size = try Self.size(3_000, 1_000)
     sim.step { source.receive(resolved: [.pictureSize(Self.picture, size), .image(Self.picture, .media)]) }
     #expect(try #require(Self.height(row, in: sim)) < before - 100, "the box did not shrink")
-    #expect(controller.layout.endSpace > 0, "\(sim.state())")
-    #expect(abs(pastEnd()) <= 1.0 / 256, "\(pastEnd()) pt past the end")
+    let space = controller.layout.endSpace
+    #expect(space > 0, "\(sim.state())")
+    #expect(abs(pastEnd() - pull) <= ContainerSimulation.geometryNoise || abs(pastEnd()) <= 1e-9, "\(sim.state())")
+    sim.momentum.isTracking = false
+    sim.step(scroll: -max(0, pastEnd()))
+    #expect(abs(pastEnd()) <= ContainerSimulation.geometryNoise, "\(pastEnd()) pt past the end after the bounce")
+    #expect(controller.layout.endSpace == space, "the bounce changed the end space: \(sim.state())")
     let moved = (sim.offset(of: anchor.id) ?? .nan) - anchor.offset
-    #expect(abs(moved - pull) <= 1.0 / 256 + ContainerSimulation.geometryNoise, "the post moved \(moved) pt")
+    #expect(abs(moved - pull) <= ContainerSimulation.geometryNoise, "the post moved \(moved) pt")
+    Self.expectEndOnThePixelGrid(in: sim)
   }
 
   /// The post being read and the posts below it are deleted at the end, shown by the pill's tap: the batch removing

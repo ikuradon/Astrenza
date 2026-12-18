@@ -118,11 +118,17 @@ final class RowHeightCache {
   #endif
 
   /// Rounds up to whole device pixels. A value within float noise of a pixel boundary is that pixel: an
-  /// aligned height plus whole points (`assume`) must stay exact, not gain a pixel from the noise.
-  private func aligned(_ value: CGFloat) -> CGFloat {
+  /// aligned height plus whole points (`assume`) must stay exact, not gain a pixel from the noise. The end space below
+  /// the last row is aligned the same way (`CollectionTimelineController.endSpace(reaching:)`).
+  func aligned(_ value: CGFloat) -> CGFloat {
     let pixels = value * scale
     let nearest = pixels.rounded()
     return (abs(pixels - nearest) < Self.pixelNoise ? nearest : pixels.rounded(.up)) / scale
+  }
+
+  /// The device pixel boundary nearest `value`, as UIKit rounds a content offset.
+  func nearestPixel(_ value: CGFloat) -> CGFloat {
+    (value * scale).rounded() / scale
   }
 
   /// Float noise of a pixel count, far below anything a layout produces.

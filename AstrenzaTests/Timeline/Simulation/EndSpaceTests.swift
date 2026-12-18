@@ -76,11 +76,30 @@ struct EndSpaceTests {
         sim.collectionView.contentOffset.y <= controller.maximumOffsetY(contentHeight: controller.layout.contentHeight),
         sourceLocation: sourceLocation)
       #expect(sim.collectionView.contentSize.height == controller.layout.contentHeight, sourceLocation: sourceLocation)
+      expectEndOnThePixelGrid(in: sim, sourceLocation: sourceLocation)
     } else {
       #expect(
         sim.violations.contains { $0.kind == .anchorMoved }, "\(sim.violations.map(\.description))",
         sourceLocation: sourceLocation)
     }
+  }
+
+  /// The content ends on the device's pixel grid, as every row does, and an offset on the grid that needs end space is
+  /// the content's end: where UIKit returns a list that rests past it, so nothing moves when it does.
+  static func expectEndOnThePixelGrid(in sim: ContainerSimulation, sourceLocation: SourceLocation = #_sourceLocation) {
+    let controller = sim.controller
+    let scale = sim.window.screen.scale
+    let pixels = controller.layout.contentHeight * scale
+    #expect(
+      abs(pixels - pixels.rounded()) <= ContainerSimulation.geometryNoise * scale,
+      "the content ends \(pixels - pixels.rounded()) px off the pixel grid: \(sim.state())",
+      sourceLocation: sourceLocation)
+    let offset = sim.collectionView.contentOffset.y
+    guard controller.layout.endSpace > 0, abs(offset * scale - (offset * scale).rounded()) <= 1e-6 else { return }
+    let end = controller.maximumOffsetY(contentHeight: controller.layout.contentHeight)
+    #expect(
+      abs(offset - end) <= ContainerSimulation.geometryNoise, "the offset rests \(end - offset) pt inside the end",
+      sourceLocation: sourceLocation)
   }
 
   /// A single picture without `dim` at the end of the list, on screen below the post being read, learns that it is 3:1
@@ -218,6 +237,7 @@ struct EndSpaceTests {
       #expect(
         sim.collectionView.contentOffset.y <= controller.maximumOffsetY(contentHeight: controller.layout.contentHeight))
       #expect(sim.collectionView.contentSize.height == controller.layout.contentHeight)
+      Self.expectEndOnThePixelGrid(in: sim)
       space = now
     }
     sim.momentum.isTracking = false

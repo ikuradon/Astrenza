@@ -38,8 +38,9 @@ extension CollectionTimelineController {
       return
     }
     let target = layout.top(of: index) - reservation.reference.offset - barInsets.top - reservation.overscroll
-    guard target > maximumOffsetY(contentHeight: layout.contentHeight) else { return }
-    let space = Self.endSpace(covering: shortfall(at: target))
+    // No early return when `target` lies inside the content's end: the offset as UIKit will hold it can lie a rounding
+    // error past that end, and the space must reach it (`endSpace(reaching:)`).
+    let space = endSpace(reaching: target)
     guard space > layout.endSpace else { return }
     log("endSpace", delta: space - layout.endSpace)
     layout.setEndSpace(space)
@@ -55,8 +56,7 @@ extension CollectionTimelineController {
       return
     }
     let y = collectionView.contentOffset.y
-    let needed =
-      y > maximumOffsetY(contentHeight: layout.top(of: layout.count)) ? Self.endSpace(covering: shortfall(at: y)) : 0
+    let needed = y > maximumOffsetY(contentHeight: layout.top(of: layout.count)) ? endSpace(reaching: y) : 0
     guard needed < layout.endSpace else { return }
     log("endSpace", delta: needed - layout.endSpace)
     layout.setEndSpace(needed)
@@ -69,9 +69,27 @@ extension CollectionTimelineController {
     return y + collectionView.bounds.height - collectionView.adjustedContentInset.bottom - layout.top(of: layout.count)
   }
 
-  /// `shortfall` rounded up to the next 1/256 pt, always above it: the offset that needs it then lies inside the
-  /// content by a fraction of a point, never a rounding error past its end, which UIKit would clamp (a scroll).
-  private static func endSpace(covering shortfall: CGFloat) -> CGFloat {
-    shortfall > 0 ? ((shortfall * 256).rounded(.down) + 1) / 256 : 0
+  /// The end space that lets the offset reach `y`: the shortfall there, rounded up to whole device pixels as a row's
+  /// height is (`RowHeightCache.aligned`), so the content ends on the pixel grid and an offset on the grid that needs
+  /// the space is the content's end. Not a margin above the shortfall: UIKit holds every offset on the pixel grid (it
+  /// rounds what it is given), so an end off the grid leaves the offset a fraction inside it, where a list resting past
+  /// its end never returns exactly. The end reaches the offset as UIKit holds it too, since the rows' sum carries float
+  /// noise that can leave it a rounding error short of that offset; the space grows by that error, not by a pixel.
+  private func endSpace(reaching y: CGFloat) -> CGFloat {
+    let shortfall = shortfall(at: y)
+    guard shortfall > 0 else { return 0 }
+    guard let heightCache else { return shortfall }
+    var space = heightCache.aligned(shortfall)
+    let rows = layout.top(of: layout.count)
+    let held = max(y, heightCache.nearestPixel(y))
+    let short = held - maximumOffsetY(contentHeight: rows + space)
+    if short > 0 { space += short }
+    // The sum `rows + space` rounds too: a few of its ulps more at most (the space's own are far finer).
+    var ulps = 0
+    while maximumOffsetY(contentHeight: rows + space) < held && ulps < 8 {
+      space += (rows + space).ulp
+      ulps += 1
+    }
+    return space
   }
 }
