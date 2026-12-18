@@ -1,3 +1,4 @@
+import TimelineSpikeKit
 import UIKit
 
 /// The end of a list (decision 0002, "End of a list"). A change that keeps the post being read in place can leave less
@@ -31,19 +32,43 @@ extension CollectionTimelineController {
   }
 
   /// After a change's heights and rows are in the layout and before UIKit learns of them: when the offset that keeps
-  /// the reservation's reference in place, as UIKit will hold it, is past the end the rows allow, the end space grows to
-  /// cover it (`endSpace(reaching:)`).
+  /// the reservation's reference in place (checked against those rows, `referenceShowingAPost`), as UIKit will hold
+  /// it, is past the end the rows allow, the end space grows to cover it (`endSpace(reaching:)`).
   /// `report`: tell UIKit now (no height commit and no batch update follows that would).
   func reserveEndSpace(_ reservation: EndReservation?, report: Bool) {
-    guard mutant != .endShrinkClamped, let reservation, let index = indexByID[reservation.reference.id] else {
-      return
-    }
-    let target = layout.top(of: index) - reservation.reference.offset - barInsets.top - reservation.overscroll
+    guard mutant != .endShrinkClamped, let reservation else { return }
+    let reference = referenceShowingAPost(reservation.reference)
+    guard let index = indexByID[reference.id] else { return }
+    let target = layout.top(of: index) - reference.offset - barInsets.top - reservation.overscroll
     let space = endSpace(reaching: target)
     guard space > layout.endSpace else { return }
     log("endSpace", delta: space - layout.endSpace)
     layout.setEndSpace(space)
     if report { layout.commitContentSize() }
+  }
+
+  /// The reference a change keeps, checked against the rows as they stand after it: when keeping `reference` in place
+  /// would leave every post ending at or above the ruler, the end space would hold a screen with no post on it. Then the
+  /// last post takes the ruler instead, as the removed-anchor rule places a survivor, and the rows below it follow.
+  /// That happens when a post kept at the end shrinks: the survivor above removed rows, whose picture learns its size in
+  /// the batch that removes them, or in a later one. Not decided from the rows before the change, as the removed-anchor
+  /// rule is: a height the change measures can take the survivor off screen. Every other placement stays exact. "At or
+  /// above" allows the picker's tolerance. The `endShowsNoPost` mutant and the removed-anchor mutants keep `reference`:
+  /// those model the container without one case of that rule, which this check would put right.
+  func referenceShowingAPost(_ reference: Reference) -> Reference {
+    guard !keepsAPlacementShowingNoPost, let index = indexByID[reference.id], index < layout.count,
+      let last = (0..<min(ids.count, layout.count)).last(where: isPost)
+    else { return reference }
+    let bottom = layout.top(of: last + 1) - layout.top(of: index) + reference.offset
+    guard bottom <= CGFloat(ProbeViewport.visibilityTolerance) else { return reference }
+    return Reference(id: ids[last], offset: 0)
+  }
+
+  private var keepsAPlacementShowingNoPost: Bool {
+    switch mutant {
+    case .endShowsNoPost, .survivorAboveScreen, .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen: true
+    default: false
+    }
   }
 
   /// Shrinks the end space to what the current offset still needs, never below it (nothing moves). Not while the list

@@ -6,7 +6,7 @@ import UIKit
 /// Anchor bookkeeping, batch apply and measuring ahead of scrolling (restore: `CollectionTimelineController+Restore`).
 extension CollectionTimelineController {
   /// A row and its top's offset from the ruler (the top of the visible content), in points.
-  struct Reference {
+  struct Reference: Equatable {
     var id: TimelineRowID
     var offset: CGFloat
   }
@@ -69,7 +69,8 @@ extension CollectionTimelineController {
   /// Performs `change` (heights, rows) and moves the content so `reference` (default:
   /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed. Near the end of the
   /// list the change gets the end space that offset needs before UIKit learns of it (`reserveEndSpace`), and the end
-  /// space shrinks to what the offset still needs after it (`trimEndSpace`).
+  /// space shrinks to what the offset still needs after it (`trimEndSpace`); where that offset would show no post, the
+  /// last post takes the ruler instead (`referenceShowingAPost`).
   /// `mutable`: the probe sensitivity mutants apply to this compensation (store batches and Dynamic
   /// Type changes, not setup work such as restore). `measuresGrowth`: the change measures a row whose height change a
   /// batch declared (only the `growthUncompensated` mutant reads it).
@@ -82,10 +83,11 @@ extension CollectionTimelineController {
     runningEndReservation = reservation
     change()
     runningEndReservation = nil
+    let kept = reference.map(keptShowingAPost)
     reserveEndSpace(reservation, report: !layout.hasPendingHeightChanges)
     var delta: CGFloat = 0
-    if let reference, let index = indexByID[reference.id], let collectionView {
-      let target = layout.top(of: index) - reference.offset - barInsets.top
+    if let kept, let index = indexByID[kept.id], let collectionView {
+      let target = layout.top(of: index) - kept.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
     }
     var mutant = mutable ? mutant?.compensationMutant : nil
@@ -101,6 +103,17 @@ extension CollectionTimelineController {
       compensate(by: delta, mutant: mutant)
     }
     trimEndSpace()
+  }
+
+  /// `reference` checked against the rows after a change (`referenceShowingAPost`). A restored reference that moves
+  /// stays the restored reference where it now is, so the list holds, and reports as the reading position, the
+  /// placement it shows.
+  private func keptShowingAPost(_ reference: Reference) -> Reference {
+    let kept = referenceShowingAPost(reference)
+    guard kept != reference else { return kept }
+    log("showsAPost", delta: kept.offset - reference.offset, rows: [kept.id])
+    if restoredReference == reference { restoredReference = kept }
+    return kept
   }
 
   /// Shifts `contentOffset` by `delta` (the mutants deliberately get this wrong).
@@ -122,7 +135,7 @@ extension CollectionTimelineController {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen:
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }

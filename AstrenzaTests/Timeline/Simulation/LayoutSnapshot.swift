@@ -55,6 +55,11 @@ struct LayoutSnapshot {
     topAnchor(rulerY: ruler, bottomY: bounds.maxY - insets.bottom)?.frame.rowID
   }
 
+  /// The last row that `matches`.
+  func lastRow(where matches: (TimelineRowID) -> Bool) -> TimelineRowID? {
+    ids.last(where: matches)
+  }
+
   /// The nearest row below `id` (`below`), else above it, that is not in `skipped`.
   func nearestRow(to id: TimelineRowID, below: Bool, skipping skipped: Set<TimelineRowID>) -> TimelineRowID? {
     rows(from: id, below: below, skipping: skipped).first

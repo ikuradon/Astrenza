@@ -95,5 +95,5 @@ extension CollectionTimelineController {
   }
 
   /// Row `index` is a post someone reads, not a row the list adds around the posts.
-  private func isPost(_ index: Int) -> Bool { source.row(ids[index])?.content.isPost == true }
+  func isPost(_ index: Int) -> Bool { source.row(ids[index])?.content.isPost == true }
 }

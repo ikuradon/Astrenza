@@ -45,14 +45,15 @@ extension EndSpaceTests {
   /// The same over the list `make` builds from the posts; `fits` gets the last row's height. `placed`: places the list
   /// once it fits, and whether the placement is the one the test needs; else the next count is tried, then with posts
   /// above, up to five newer posts at the top (they move the content coordinates, and so their float noise).
+  /// `lastAbove`: the post right above the tall one, instead of a 72 pt text post.
   func endSetUp(
-    postsAbove: Bool, mutant: CollectionTimelineMutant?,
+    postsAbove: Bool, lastAbove: Event? = nil, mutant: CollectionTimelineMutant?,
     fits: (_ anchorOffset: CGFloat, _ lastHeight: CGFloat) -> Bool,
     placed: (ClosingSetUp) -> Bool = { _ in true },
     make: ([Event]) -> HomeTimelineSource
   ) throws -> ClosingSetUp {
     let tall = Fix.event(alice, 390, content: Self.tallText)
-    let above = postsAbove ? middle + [Fix.event(alice, 400)] : []
+    let above = postsAbove ? middle + [lastAbove ?? Fix.event(alice, 400)] : []
     var tried: [String] = []
     for extra in 0..<(postsAbove ? 6 : 1) {
       let top = (0..<extra).map { Fix.event(alice, 3_200 - 10 * Int64($0)) }
