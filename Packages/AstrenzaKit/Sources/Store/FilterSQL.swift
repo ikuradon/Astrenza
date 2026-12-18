@@ -1,5 +1,6 @@
 import GRDB
 import NostrKit
+import StoreCore
 
 /// Errors of the GRDB store beyond the database's own.
 public enum GRDBStoreError: Error, Hashable, Sendable {
@@ -43,6 +44,12 @@ struct FilterSQL {
 
   var whereClause: String { conditions.isEmpty ? "1" : conditions.joined(separator: " AND ") }
 
+  /// Adds a condition of a timeline read after the filter's own.
+  mutating func add(_ keyset: KeysetSQL) {
+    conditions.append("(\(keyset.condition))")
+    arguments += keyset.arguments
+  }
+
   private mutating func add(_ condition: String, _ argument: some DatabaseValueConvertible) {
     conditions.append(condition)
     arguments += [argument]
@@ -58,5 +65,37 @@ struct FilterSQL {
     guard name.utf8.count == 1, let byte = name.utf8.first else { return false }
     return (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte)
       || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
+  }
+}
+
+/// A condition on a place in the timeline order (`TimelineCursor`): `created_at` descending, then the id ascending. The
+/// `id` column holds lowercase hex, so SQLite's binary comparison orders it as the raw bytes. Each condition carries a
+/// plain bound on `created_at` beside the keyset one, which lets SQLite seek an index on `created_at`; the keyset
+/// condition alone (an `OR` over two columns) makes it scan.
+struct KeysetSQL {
+  let condition: String
+  let arguments: StatementArguments
+
+  /// The events below the cursor (`older`) or above it (`newer`), and the cursor's own event when `inclusive`.
+  static func beyond(_ cursor: TimelineCursor, _ direction: TimelineDirection, inclusive: Bool) -> KeysetSQL {
+    let arguments: StatementArguments = [cursor.createdAt, cursor.createdAt, cursor.id.hex]
+    switch direction {
+    case .older:
+      let id = inclusive ? ">=" : ">"
+      return KeysetSQL(
+        condition: "event.created_at <= ? AND (event.created_at < ? OR event.id \(id) ?)", arguments: arguments)
+    case .newer:
+      let id = inclusive ? "<=" : "<"
+      return KeysetSQL(
+        condition: "event.created_at >= ? AND (event.created_at > ? OR event.id \(id) ?)", arguments: arguments)
+    }
+  }
+
+  /// The events strictly inside the unread range.
+  static func inside(_ range: UnreadRange) -> KeysetSQL {
+    let below = beyond(range.upper, .older, inclusive: false)
+    let above = beyond(range.lower, .newer, inclusive: false)
+    return KeysetSQL(
+      condition: "\(below.condition) AND \(above.condition)", arguments: below.arguments + above.arguments)
   }
 }

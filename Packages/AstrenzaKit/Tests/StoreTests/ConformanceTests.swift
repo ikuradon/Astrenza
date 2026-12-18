@@ -10,4 +10,10 @@ struct GRDBStoreConformanceTests {
     var store = try GRDBStore()
     try StoreConformance.run(name, on: &store)
   }
+
+  @Test(arguments: StoreConformance.readStateCaseNames)
+  func readStateConformance(_ name: String) throws {
+    var store = try GRDBStore()
+    try StoreConformance.runReadState(name, on: &store)
+  }
 }
