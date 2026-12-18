@@ -107,7 +107,8 @@ public struct HomeRepostedNote: Hashable, Sendable {
   /// The note's text; empty once its author deleted it, and for a kind the card does not draw.
   public let text: String
   public var profile: HomeProfile?
-  /// Its author deleted the note (NIP-09): the card keeps its size and shows that, never the text.
+  /// Its author deleted the note (NIP-09): the card shows that, never the text. A quote card that drew the note shrinks
+  /// to its small card, a declared change of the row's layout.
   public let isDeleted: Bool
   /// NIP-36: the card shows the cover (its reason, which may be empty) instead of the text, as the note's own row
   /// does.
