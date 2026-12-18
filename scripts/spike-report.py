@@ -1439,34 +1439,43 @@ def percentile(values, fraction):
     return values[max(0, math.ceil(fraction * len(values)) - 1)]
 
 
+def median(values):
+    """The median of sorted `values`: the middle value, or the mean of the two middle values for an even count."""
+    middle = len(values) // 2
+    return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+
+
 def lift_delivery(report, judged):
     """Every fling attempt of the report (earlier attempts included): its pan end minus the lift update's model time,
     in ms (`gesture.panEndedTime`; `None` when not recorded or the lift update was not sampled), whether the list was
     decelerating at the probe's first callback of the lift update (`gesture.listAtLiftUpdate`; `None` when not
     recorded), and the onset
     residual of its first deceleration step as the Swift re-judge fitted it (`onsetResidual`), as dicts. Print only:
-    nothing here changes a verdict."""
+    nothing here changes a verdict, so an entry that is not an object is skipped (the strict checks report it)."""
+    objects = lambda values: [value for value in values if isinstance(value, dict)] if isinstance(values, list) else []
     flings = []
-    for seed in report.get("seeds", []):
-        for phase in seed.get("phases", []):
+    for seed in objects(report.get("seeds")):
+        for phase in objects(seed.get("phases")):
             if phase.get("kind") != "fling":
                 continue
-            earlier = [item for item in phase.get("attempts") or [] if isinstance(item, dict)]
+            earlier = objects(phase.get("attempts"))
             for index, attempt in enumerate(earlier + [phase]):
                 key = (seed.get("seed"), phase.get("stepIndex"), index if index < len(earlier) else None)
-                gesture = attempt.get("gesture") or {}
-                samples = attempt.get("samples") or []
+                gesture = attempt.get("gesture") if isinstance(attempt.get("gesture"), dict) else {}
+                samples = attempt.get("samples") if isinstance(attempt.get("samples"), list) else []
                 lift = attempt.get("liftIndex")
+                sample = samples[lift] if isinstance(lift, int) and 0 <= lift < len(samples) else None
                 offset = None
                 ended = gesture.get("panEndedTime")
-                if (number(ended) and isinstance(lift, int) and 0 <= lift < len(samples)
-                        and samples[lift].get("frame") == gesture.get("liftFrame")
-                        and number(samples[lift].get("timestamp"))):
-                    offset = (ended - samples[lift]["timestamp"]) * 1000
-                residual = ((judged or {}).get(key) or {}).get("onsetResidual")
+                if (number(ended) and isinstance(sample, dict) and sample.get("frame") == gesture.get("liftFrame")
+                        and number(sample.get("timestamp"))):
+                    offset = (ended - sample["timestamp"]) * 1000
+                verdict = (judged or {}).get(key)
+                residual = verdict.get("onsetResidual") if isinstance(verdict, dict) else None
                 state = gesture.get("listAtLiftUpdate")
+                decelerating = LIST_STATES.get(state) if isinstance(state, str) else None
                 flings.append({"seed": key[0], "step": key[1], "attempt": index + 1, "attempts": len(earlier) + 1,
-                               "offset": offset, "decelerating": LIST_STATES.get(state) if isinstance(state, str) else None,
+                               "offset": offset, "decelerating": decelerating,
                                "residual": residual if number(residual) else None})
     return flings
 
@@ -1481,7 +1490,7 @@ def describe_lift_delivery(report, judged):
     lines = [f"Lift delivery (recorded only, no rule reads it): {len(flings)} flings"]
     if offsets:
         lines.append(f"- pan ended minus the lift update's model time ({len(offsets)} flings): min "
-                     f"{offsets[0]:.1f} ms, median {percentile(offsets, 0.5):.1f} ms, p99 {percentile(offsets, 0.99):.1f} "
+                     f"{offsets[0]:.1f} ms, median {median(offsets):.1f} ms, p99 {percentile(offsets, 0.99):.1f} "
                      f"ms, max {offsets[-1]:.1f} ms")
     else:
         lines.append("- pan ended minus the lift update's model time: not recorded")
@@ -1495,7 +1504,8 @@ def describe_lift_delivery(report, judged):
         offset = f"{fling['offset']:+.1f} ms" if fling["offset"] is not None else "n/a"
         flag = {True: "yes", False: "no"}.get(fling["decelerating"], "n/a")
         lines.append(f"  - seed {fling['seed']} step {fling['step']} attempt {fling['attempt']}/{fling['attempts']}: "
-                     f"r1 {fling['residual']:.3f} pt, pan ended {offset}, decelerating at the first callback: {flag}")
+                     f"onset residual {fling['residual']:.3f} pt, pan ended {offset}, decelerating at the first "
+                     f"callback: {flag}")
     return lines
 
 

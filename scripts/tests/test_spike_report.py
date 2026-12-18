@@ -1611,6 +1611,17 @@ class LiftDeliveryTests(unittest.TestCase):
     def judged(self, report):
         return report_module.check_rejudged(report, report_module.swift_rejudge(rejudge_path()), [])
 
+    def with_earlier_attempt(self, reports, short=False):
+        """`reports` with an inconclusive earlier attempt of seed 1's fling (the fixture's fling), its first
+        deceleration step short when `short`: three flings in all, the earlier attempt first."""
+        attempt = late_attempt("fling")
+        attempt["stepIndex"] = 7
+        attempt["inconclusive"] = []
+        if short:
+            short_first_step(attempt)
+        reports[0]["seeds"][0]["phases"][7]["attempts"] = [attempt]
+        return reports
+
     def test_a_report_without_the_fields_summarises(self):
         probe = green()[0]
         lines = report_module.describe_lift_delivery(probe, self.judged(probe))
@@ -1619,12 +1630,45 @@ class LiftDeliveryTests(unittest.TestCase):
         self.assertIn("- decelerating at the lift update's first callback: not recorded", lines)
         self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 0 of 2 fitted onsets", lines)
 
-    def test_the_recorded_fields_are_summarised(self):
-        probe = with_lift_delivery(green()[0], [(2.0, True), (6.5, False)])
+    def test_an_even_count_has_the_mean_of_the_two_middle_values_as_its_median(self):
+        probe = with_lift_delivery(green()[0], [(2.0, True), (6.0, False)])
         lines = report_module.describe_lift_delivery(probe, self.judged(probe))
-        self.assertIn("- pan ended minus the lift update's model time (2 flings): min 2.0 ms, median 2.0 ms, p99 6.5 "
+        self.assertIn("- pan ended minus the lift update's model time (2 flings): min 2.0 ms, median 4.0 ms, p99 6.0 "
+                      "ms, max 6.0 ms", lines)
+
+    def test_an_odd_count_has_the_middle_value_as_its_median(self):
+        reports = self.with_earlier_attempt(green())
+        probe = with_lift_delivery(reports[0], [(6.5, True), (2.0, True), (3.0, True)])
+        lines = report_module.describe_lift_delivery(probe, None)
+        self.assertIn("- pan ended minus the lift update's model time (3 flings): min 2.0 ms, median 3.0 ms, p99 6.5 "
                       "ms, max 6.5 ms", lines)
-        self.assertIn("- not yet decelerating at the lift update's first callback: 1 of 2 recorded", lines)
+        four = [9.0, 1.0, 5.0, 2.0]
+        self.assertEqual(report_module.median(sorted(four)), 3.5)
+        self.assertEqual(report_module.median([1.0, 2.0, 7.0]), 2.0)
+        self.assertEqual(report_module.percentile(sorted(four), 0.99), 9.0)
+
+    def test_the_count_is_of_the_flings_not_yet_decelerating(self):
+        for flags, expected in (([True, True, False], "1 of 3"), ([False, True, False], "2 of 3")):
+            reports = self.with_earlier_attempt(green())
+            probe = with_lift_delivery(reports[0], [(3.0, flag) for flag in flags])
+            lines = report_module.describe_lift_delivery(probe, None)
+            self.assertIn(f"- not yet decelerating at the lift update's first callback: {expected} recorded", lines)
+
+    def test_an_earlier_attempt_with_a_short_first_step_is_listed(self):
+        reports = self.with_earlier_attempt(green(), short=True)
+        probe = with_lift_delivery(reports[0], [(7.5, False), (2.0, True), (3.0, True)])
+        judged = self.judged(probe)
+        self.assertEqual(judged[(1, 7, 0)]["verdict"], "failed")
+        self.assertEqual(judged[(1, 7, None)]["verdict"], "passed")
+        lines = report_module.describe_lift_delivery(probe, judged)
+        self.assertEqual(lines[0], "Lift delivery (recorded only, no rule reads it): 3 flings")
+        self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 1 of 3 fitted onsets", lines)
+        listed = [line for line in lines if line.startswith("  - ")]
+        self.assertEqual(len(listed), 1, lines)
+        residual = judged[(1, 7, 0)]["onsetResidual"]
+        self.assertLess(residual, -0.5)
+        self.assertEqual(listed[0], f"  - seed 1 step 7 attempt 1/2: onset residual {residual:.3f} pt, pan ended "
+                                    "+7.5 ms, decelerating at the first callback: no")
 
     def test_a_short_first_step_is_listed_with_its_delivery(self):
         reports = green()
@@ -1634,13 +1678,50 @@ class LiftDeliveryTests(unittest.TestCase):
         self.assertEqual(judged[(2, 7, None)]["verdict"], "failed")
         lines = report_module.describe_lift_delivery(probe, judged)
         self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 1 of 2 fitted onsets", lines)
-        listed = [line for line in lines if line.startswith("  - seed 2 step 7 attempt 1/1: r1 -")]
+        listed = [line for line in lines if line.startswith("  - seed 2 step 7 attempt 1/1: onset residual -")]
         self.assertEqual(len(listed), 1, lines)
         self.assertTrue(listed[0].endswith("pan ended +6.5 ms, decelerating at the first callback: no"), listed)
+        self.assertFalse(any("r1" in line for line in lines), lines)
 
     def test_without_a_rejudge_no_residual_is_printed(self):
         lines = report_module.describe_lift_delivery(green()[0], None)
         self.assertIn("- onset residual of the first deceleration step below -0.5 pt: 0 of 0 fitted onsets", lines)
+
+    def test_entries_that_are_not_objects_are_skipped(self):
+        probe = with_lift_delivery(green()[0], [(2.0, True), (6.0, False)])
+        first = probe["seeds"][0]["phases"][7]
+        first["gesture"] = "not an object"
+        second = probe["seeds"][1]["phases"][7]
+        second["samples"][second["liftIndex"]] = 5
+        second["attempts"] = [7]
+        probe["seeds"].append(3)
+        probe["seeds"][0]["phases"].append("not a phase")
+        judged = {(1, 7, None): "not a verdict", (2, 7, None): {"onsetResidual": "x"}}
+        lines = report_module.describe_lift_delivery(probe, judged)
+        self.assertEqual(lines[0], "Lift delivery (recorded only, no rule reads it): 2 flings")
+        self.assertIn("- pan ended minus the lift update's model time: not recorded", lines)
+        self.assertIn("- not yet decelerating at the lift update's first callback: 1 of 1 recorded", lines)
+        for value in ("x", 4, None, [], {"samples": 3, "liftIndex": 0, "gesture": {}}):
+            report = with_lift_delivery(green()[0], [(2.0, True), (6.0, False)])
+            report["seeds"][0]["phases"][7]["samples"] = value
+            report_module.describe_lift_delivery(report, None)
+
+    def test_a_malformed_fling_keeps_its_verdict_lines_and_exit_code(self):
+        reports = green()
+        reports[0]["seeds"][0]["phases"][7]["gesture"] = "not an object"
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, report in enumerate(reports):
+                paths.append(os.path.join(directory, f"report-{index}.json"))
+                with open(paths[-1], "w") as handle:
+                    json.dump(report, handle)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = report_module.main(strict_arguments() + paths)
+        text = output.getvalue()
+        self.assertEqual(code, 1, text)
+        self.assertIn("  strict: Lift delivery (recorded only, no rule reads it): 2 flings", text)
+        self.assertTrue(text.rstrip().endswith("overall: FAIL (strict candidate gate)"), text)
 
     def test_the_fields_change_no_verdict(self):
         cases = {"green": lambda reports: None,
@@ -1657,7 +1738,7 @@ class LiftDeliveryTests(unittest.TestCase):
 
     def test_strict_output_prints_the_lift_delivery_and_the_same_verdict(self):
         outputs = []
-        for reports in (green(), [with_lift_delivery(green()[0], [(2.0, True), (6.5, False)])] + green()[1:]):
+        for reports in (green(), [with_lift_delivery(green()[0], [(2.0, True), (6.0, False)])] + green()[1:]):
             with tempfile.TemporaryDirectory() as directory:
                 paths = []
                 for index, report in enumerate(reports):
@@ -1672,8 +1753,8 @@ class LiftDeliveryTests(unittest.TestCase):
             self.assertEqual(code, 0, text)
             self.assertIn("  strict: Lift delivery (recorded only, no rule reads it): 2 flings", text)
             self.assertIn("overall: PASS (strict candidate gate)", text)
-        self.assertIn("  strict: - pan ended minus the lift update's model time (2 flings): min 2.0 ms", outputs[1][1])
-
+        self.assertIn("  strict: - pan ended minus the lift update's model time (2 flings): min 2.0 ms, median 4.0 ms",
+                      outputs[1][1])
 
 if __name__ == "__main__":
     unittest.main()
