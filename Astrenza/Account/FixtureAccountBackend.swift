@@ -15,15 +15,15 @@ import TimelineSources
   /// home timeline (`FixtureTimeline`). Launched with `-AstrenzaAccountFixture entry` (no account yet),
   /// `-AstrenzaAccountFixture entry-pending` (no account yet, and discovery stays on the account's lists, so the entry's
   /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
-  /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network) or
-  /// `-AstrenzaAccountFixture account-split-refresh` (one confirmed, and a refresh stores its posts in two batches,
-  /// newer first, as two relays answering apart do) or `-AstrenzaAccountFixture account-late-refresh` (one confirmed,
-  /// and a refresh ends with nothing stored, its posts coming from the live stream about 100 ms later). A launch runs
-  /// discovery first in these modes; in
-  /// `account-snapshot` it starts from a stored discovery result whose background discovery never ends, in
-  /// `account-no-snapshot` it has none and its discovery never ends (the loading card stays), and in `account-swap` the
-  /// background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with one more follow, whose
-  /// stored posts are newer than every other (`FixtureTimeline.swapped`).
+  /// `account-offline` (one confirmed, its sync paused with no network) or `account-split-refresh` (one confirmed, and
+  /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
+  /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
+  /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
+  /// bounce). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery
+  /// result whose background discovery never ends, in `account-no-snapshot` it has none and its discovery never ends
+  /// (the loading card stays), and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after
+  /// the home sync started with one more follow, whose stored posts are newer than every other
+  /// (`FixtureTimeline.swapped`).
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -39,7 +39,7 @@ import TimelineSources
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
-    private let lateRefresh: Bool
+    private let lateRefresh: Duration?
     private let launch: FixtureLaunch
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
@@ -49,7 +49,7 @@ import TimelineSources
 
     init(
       confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false,
-      lateRefresh: Bool = false, launch: FixtureLaunch = .discover, positionFile: URL? = nil
+      lateRefresh: Duration? = nil, launch: FixtureLaunch = .discover, positionFile: URL? = nil
     ) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
@@ -69,8 +69,8 @@ import TimelineSources
       return FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
-        lateRefresh: mode == "account-late-refresh", launch: FixtureLaunch(mode: mode),
-        positionFile: positionFile(arguments))
+        lateRefresh: FixtureTimeline.lateRefreshLengths[mode],
+        launch: FixtureLaunch(mode: mode), positionFile: positionFile(arguments))
     }
 
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
@@ -147,7 +147,7 @@ import TimelineSources
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
-  /// batch). With `lateRefresh` it marks its end first, with nothing stored, and stores its posts
+  /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts
   /// `FixtureTimeline.lateRefreshDelay` later, as the live stream brings a post just after a refresh found nothing.
   actor FixtureSync: AccountSync {
     private let account: PublicKey
@@ -155,7 +155,7 @@ import TimelineSources
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
-    private let lateRefresh: Bool
+    private let lateRefresh: Duration?
     private let launchMode: FixtureLaunch
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
@@ -168,7 +168,7 @@ import TimelineSources
 
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
-      splitRefresh: Bool = false, lateRefresh: Bool = false, launch: FixtureLaunch = .discover
+      splitRefresh: Bool = false, lateRefresh: Duration? = nil, launch: FixtureLaunch = .discover
     ) {
       self.account = account
       self.store = store
@@ -229,10 +229,10 @@ import TimelineSources
     }
 
     func refresh() async -> Int {
-      try? await Task.sleep(for: .seconds(FixtureTimeline.refreshSeconds))
+      try? await Task.sleep(for: lateRefresh ?? FixtureTimeline.refreshLength)
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
-      if lateRefresh {
+      if lateRefresh != nil {
         let number = mark()
         Task {
           try? await Task.sleep(for: FixtureTimeline.lateRefreshDelay)

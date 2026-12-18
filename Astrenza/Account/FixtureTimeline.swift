@@ -80,10 +80,18 @@
     static let swapSeconds = 15.0
 
     /// How long a refresh takes before it stores its posts.
-    static let refreshSeconds = 5.0
+    static let refreshLength = Duration.seconds(5)
 
-    /// How long after its end the `account-late-refresh` fixture's refresh stores its posts: inside the time UIKit
-    /// takes to close the refresh control's band at the list's top (about 0.3 s).
+    /// How long the refresh of a fixture whose refresh ends with nothing stored takes, by fixture: five seconds, or
+    /// about 0.3 s for `account-bounce-refresh`, which then ends while the list still bounces back after the pull's
+    /// lift (from the lift to about 0.65 s after it), as a fast relay's newest page does.
+    static let lateRefreshLengths: [String: Duration] = [
+      "account-late-refresh": refreshLength, "account-bounce-refresh": .milliseconds(300),
+    ]
+
+    /// How long after its end the `account-late-refresh` and `account-bounce-refresh` fixtures' refresh stores its
+    /// posts: inside the time UIKit takes to close the refresh control's band at the list's top (about 0.3 s), and
+    /// inside the bounce after the pull's lift for the second.
     static let lateRefreshDelay = Duration.milliseconds(100)
 
     /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more

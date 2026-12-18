@@ -167,29 +167,61 @@ final class HomeTimelineUITests: XCTestCase {
 
   /// A refresh that brings nothing ends at the list's top, and UIKit closes the control's band, taking the list back to
   /// its top; the fixture's two posts come from the live stream about 100 ms after that end, while the band closes.
-  /// They wait until the list rests at its top, then land above the post that was at the top, compensated: it rests
-  /// where it rested before the pull, within 1 pt, and stays there, and the pill counts both posts (applied while the
-  /// band closed, they were compensated and then UIKit's return took the list on to its top, pushing the post down by
-  /// them, with no pill).
+  /// They wait until the list rests at its top, then land above the post that was at the top, compensated
+  /// (`pullAndCheckThatLatePostsLand`; applied while the band closed, they were compensated and then UIKit's return
+  /// took the list on to its top, pushing the post down by them, with no pill).
   @MainActor
   func testPostsArrivingWhileTheBandClosesLandAboveThePostBeingRead() throws {
-    let app = launch("account-late-refresh")
+    try pullAndCheckThatLatePostsLand(fixture: "account-late-refresh")
+  }
+
+  /// The same with a refresh of about 0.3 s: it ends while the list still bounces back after the pull's lift, and the
+  /// bounce, not an animation of UIKit's own, takes the list back to its top. The posts, about 100 ms later, wait for
+  /// the bounce's end and then land (waiting for an animation's end that never comes, they would stay held, and the
+  /// badge's tap would show nothing).
+  @MainActor
+  func testPostsArrivingDuringTheBounceLandAboveThePostBeingRead() throws {
+    try pullAndCheckThatLatePostsLand(fixture: "account-bounce-refresh")
+  }
+
+  /// Pulls at the top with a fixture whose refresh ends with nothing stored and whose two posts come about 100 ms
+  /// later. The post that was at the top rests where it rested before the pull, within 1 pt, and stays there; the pill
+  /// counts both posts; its tap moves nothing, and the badge's tap then jumps to the newest post, which rests where the
+  /// top row rested: the posts are in the list, not only counted (a post still held keeps the jump waiting too).
+  @MainActor
+  func pullAndCheckThatLatePostsLand(fixture: String) throws {
+    let app = launch(fixture)
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    let restingTop = topRowY(list)
     let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
+    let newPost = element(app, containing: "Synthetic note 1003")
     list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
       forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
       withVelocity: .fast, thenHoldForDuration: 0)
     let pill = app.descendants(matching: .any)["timeline.pendingIndicator"]
     XCTAssertTrue(pill.waitForExistence(timeout: 10), "no pill: the new posts landed on screen")
-    attach(app, "home-late-refreshed")
+    attach(app, "\(fixture)-refreshed")
     XCTAssertTrue(pill.label.contains("2 new"), pill.label)
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
     XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
     sleep(1)
     XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved after the posts landed")
+    pill.tap()
+    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "the pill's tap moved \(read.prefix)")
+    let badge = app.descendants(matching: .any)["timeline.unreadBadge"]
+    XCTAssertTrue(badge.waitForExistence(timeout: 2), "no unread badge after the pill's tap")
+    XCTAssertEqual(badge.label, "2 unread")
+    badge.tap()
+    XCTAssertTrue(newPost.waitForExistence(timeout: 5), "the badge's tap did not show the newest post")
+    let settled = Date().addingTimeInterval(5)
+    while Date() < settled && abs(topRowY(list) - restingTop) > 1 { usleep(100_000) }
+    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the newest post does not rest where the top row did")
+    XCTAssertGreaterThan(
+      shown.exists ? shown.frame.minY : .infinity, read.minY + 1, "\(read.prefix) is not below the new posts")
+    attach(app, "\(fixture)-jumped")
   }
 
   /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
