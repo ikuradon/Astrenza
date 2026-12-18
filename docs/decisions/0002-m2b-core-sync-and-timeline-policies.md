@@ -457,12 +457,23 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   (`SyncState.resuming`: a resume range is running, or a queued resume can start because the path is available and
   the app is in the foreground). Before it returns, it hands the timeline an empty batch after every batch the resume
   stored (the pool reports a page's end only after it stored the page's events), and Home reads up to it. The control
-  spins until then, and until what waited when the user pulled is shown. A post the refresh brings that waits under R11
-  (an older post landing on screen, as two relays answering apart bring it) does not keep the control spinning: it
-  stays waiting, counted in the pill. A control that ends with the list away from its top (a top insert's
-  compensation scrolled it there) is replaced by a new one: UIKit keeps an ended control's spinner turning out of view
-  until it shows again. A refresh without a network path, or before the home sync started, returns once its input is
-  handled. A restart with new settings starts another home sync, and Home builds the timeline
+  spins until then, until what waited when the user pulled is shown, and until the posts the refresh brought have
+  applied (none is queued for the next tick or held by a momentum; `TimelineSource.hasUnappliedChanges`). So they land
+  while the control is open: above the post the pull left one band below the ruler (the control's inset is outside the
+  ruler), compensated in the same update, and the post being read does not move. The control then ends with the list
+  away from its top, which moves nothing: the post stays where the pull left it, a band below its place before the
+  pull, and the band shows the end of the older new post. Ended at the list's top while its posts still waited for the
+  next tick, the control would move the post: UIKit sets the offset back to where it was at the end once the batch has
+  compensated it, then animates it to the content's top, so the new posts push the post down. Seen and unread keep
+  their rules: R6 reads the post the band shows only when the band shows more than half of it, and the pill counts
+  every other new post. A refresh that brings nothing ends at the list's top, and the band closes as UIKit closes it.
+  A post the refresh brings that waits under R11 (an older post landing on screen, as two relays answering apart bring
+  it) does not keep the control spinning: it stays waiting, counted in the pill. A control that ends with the list
+  away from its top (a top insert's compensation scrolled it there) is replaced by a new one: UIKit keeps an ended
+  control's spinner turning out of view until it shows again. Every list has the same control (home, and a profile's
+  lists, whose pull only shows what waits and fetches nothing). A refresh without a network path, or before the home
+  sync started, returns once its input is handled. A restart with new settings starts another home sync, and Home
+  builds the timeline
   again for it from the first page, once the shown timeline saved its reading position (the new one restores it). The
   shown timeline stays until the new one replaces it ("Launch from the stored discovery snapshot (M2b-L)"); a build
   cancelled before it shows its timeline shows nothing of its own. Until then a pull refreshes the sync the shown timeline lists, also when the

@@ -105,8 +105,20 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "tabs-after")
   }
 
+  /// UIKit's refresh control's band: what it adds to the content inset while it refreshes. The control is not in the
+  /// accessibility tree, so the test cannot read it.
+  static let refreshBand: CGFloat = 60
+
+  /// A pull at the top (decision 0002, "Pull to refresh"): the control spins while the fixture's refresh runs (five
+  /// seconds), and the refresh's two posts, each taller than twice the control's band, land above the post that was
+  /// at the top while the control is still open, compensated. The control then ends away from the list's top and
+  /// moves nothing: the posts stay where the pull left them, one band below their resting place, and the pill counts
+  /// both new posts (the band shows the end of the older one, less than half of it). XCUITest reads nothing while the
+  /// control spins (it waits for the app to be idle first), so the place during the spin is the resting place plus
+  /// the band; that nothing moves after the pull returned is read again a second later. The pill's tap shows the
+  /// newest post at the top, where the top row rested before the pull.
   @MainActor
-  func testHomeShowsTheTimelineAndARefreshBringsNewPosts() {
+  func testHomeShowsTheTimelineAndARefreshBringsNewPosts() throws {
     let app = launch("account")
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
@@ -114,24 +126,41 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertFalse(app.descendants(matching: .any)["home.problem"].exists)
     attach(app, "home-timeline")
     let restingTop = topRowY(list)
+    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
     let newPost = element(app, containing: "Synthetic note 1003")
+    let olderNewPost = element(app, containing: "Synthetic note 1002")
     let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
     start.press(
       forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
       withVelocity: .fast, thenHoldForDuration: 0)
     // The gesture returns once the app is idle: the spinning control keeps it busy until the fixture's refresh (five
-    // seconds) returned and stored its posts, so they are there when it returns. A control that stops before the
-    // refresh ends lets it return first, without them (checked with a refresh action that does not wait).
+    // seconds) returned and its posts landed, so they are there when it returns: the end of the older one in the band,
+    // the newer one above the screen. A control that stops before the refresh ends lets it return first, without them
+    // (checked with a refresh action that does not wait).
     attach(app, "home-refreshed")
-    XCTAssertTrue(newPost.exists, "the pull returned before the refresh ended: the control stopped while it ran")
+    XCTAssertTrue(olderNewPost.exists, "the pull returned before the refresh ended: the control stopped while it ran")
+    XCTAssertFalse(newPost.exists, "the newest post is on screen: the list went back to its top")
+    let shown = element(app, containing: read.prefix)
+    XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
+    let pulled = shown.frame.minY
+    XCTAssertEqual(pulled, read.minY + Self.refreshBand, accuracy: 2, "\(read.prefix) is not where the pull left it")
     let pill = app.descendants(matching: .any)["timeline.pendingIndicator"]
-    if pill.waitForExistence(timeout: 2) {
-      XCTAssertTrue(pill.label.contains("2 new"), pill.label)
-      pill.tap()
-    }
+    XCTAssertTrue(pill.waitForExistence(timeout: 2), "no pill after the refresh")
+    XCTAssertTrue(pill.label.contains("2 new"), pill.label)
+    sleep(1)
+    XCTAssertEqual(shown.frame.minY, pulled, accuracy: 1, "\(read.prefix) moved after the refresh ended")
+    pill.tap()
+    XCTAssertEqual(shown.frame.minY, pulled, accuracy: 1, "the pill's tap moved \(read.prefix)")
+    // Acknowledged, both new posts are still unread; the badge's tap jumps to the newest. A control still refreshing
+    // would hold it a band below the top row's resting place.
+    let badge = app.descendants(matching: .any)["timeline.unreadBadge"]
+    XCTAssertTrue(badge.waitForExistence(timeout: 2), "no unread badge after the pill's tap")
+    XCTAssertEqual(badge.label, "2 unread")
+    badge.tap()
     let settled = Date().addingTimeInterval(5)
-    while Date() < settled && topRowY(list) > restingTop + 1 { usleep(100_000) }
-    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the control kept spinning after the refresh ended")
+    while Date() < settled && abs(topRowY(list) - restingTop) > 1 { usleep(100_000) }
+    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the newest post does not rest where the top row did")
+    XCTAssertTrue(newPost.exists, "the badge's tap did not show the newest post")
     app.buttons["home.diagnostics"].tap()
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
     attach(app, "home-diagnostics")

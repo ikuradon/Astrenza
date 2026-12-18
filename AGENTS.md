@@ -191,6 +191,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
   that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
   applies at once above the anchor, compensated, even at the very top.
+- **A pull to refresh ends after what it brought has applied** (`hasUnappliedChanges`, 0002 "Home"). Its posts land
+  while the control is open, above the post the pull left one band below the ruler, compensated; the control then
+  ends away from the list's top and moves nothing. Ended at the top with posts still to apply, UIKit takes the offset
+  back to the top over the batch's compensation and the post being read moves down.
 - **Hold during momentum.** While the list decelerates, height changes (a resolve's declared growth included, with
   everything its post gets meanwhile), top inserts, gap loads and R11 changes wait, then apply, compensated, in one
   batch when it stops or a touch begins (an R11 change still on screen keeps waiting). During a drag a declared growth

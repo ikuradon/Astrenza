@@ -82,11 +82,12 @@
     /// How long a refresh takes before it stores its posts.
     static let refreshSeconds = 5.0
 
-    /// The posts the `round`th refresh stores: newer than every stored one.
+    /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more
+    /// than twice the refresh control's band (so the band, showing the end of one, never shows more than half of it).
     static func refreshed(_ round: Int) -> [Event] {
       (0..<2).map { offset in
         let number = 1_000 + round * 2 + offset
-        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 8 + offset * 10)
+        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 40 + offset * 10)
       }
     }
 

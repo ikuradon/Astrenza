@@ -61,7 +61,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
   public private(set) var isRefreshing = false
   /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control
-  /// spins until it returns and what waited at the pull is shown.
+  /// spins until it returns, what waited at the pull is shown and what it stored has applied.
   @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
   @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? {
     didSet { changes.holdChanged() }
@@ -250,6 +250,7 @@ public final class HomeTimelineSource: TimelineSource {
   }
   public func showWaitingChanges() { changes.showWaitingChanges() }
   public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
+  public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
 
   /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
   public func refresh() {

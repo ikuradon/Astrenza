@@ -113,7 +113,7 @@ extension CollectionTimelineController {
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize:
+      .staleContentSize, .refreshEndsBeforeRows:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }

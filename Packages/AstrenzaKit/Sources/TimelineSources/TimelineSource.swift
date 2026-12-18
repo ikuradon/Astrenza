@@ -114,9 +114,14 @@ public protocol TimelineSource: AnyObject {
   /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
   func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
-  /// control keeps spinning until it ended and what waited when the user pulled is shown. A change that arrives
-  /// meanwhile and waits under rule R11 does not keep it spinning; it stays counted in the pill.
+  /// control keeps spinning until it ended, what waited when the user pulled is shown and what it brought has applied
+  /// (`hasUnappliedChanges`). A change that arrives meanwhile and waits under rule R11 does not keep it spinning; it
+  /// stays counted in the pill.
   var isRefreshing: Bool { get }
+  /// Changes the source received and has not applied yet: queued for its next tick, or top inserts and gap loads a
+  /// momentum holds. Late changes waiting under rule R11 do not count. The refresh control ends only once this is
+  /// false, so what a refresh brought lands while the control is open, compensated, and ending it moves no row.
+  var hasUnappliedChanges: Bool { get }
 }
 
 /// Where the list lays out a row now, for a source that saves the reading position at a moment of its own (the home

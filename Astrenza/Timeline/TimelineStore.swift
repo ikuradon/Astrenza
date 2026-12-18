@@ -138,6 +138,9 @@ final class TimelineStore: TimelineSource {
     queuedMutations.append((mutation, request))
   }
 
+  /// A mutation waits for the next tick.
+  var hasQueuedMutations: Bool { !queuedMutations.isEmpty }
+
   /// Queues a scroll of `delta` points (positive = content moves up), delivered with the next batch.
   /// Returns the request id.
   ///
