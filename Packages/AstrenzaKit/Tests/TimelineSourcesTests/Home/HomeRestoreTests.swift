@@ -251,6 +251,7 @@ extension HomeRestoreTests {
     let relaunch = FallbackRelaunch(.deleted)
     relaunch.place()
     let source = relaunch.source
+    #expect(source.savedPosition == relaunch.saved, "the fallback was saved before the tap")
     source.jumpToNewest()
     #expect(source.heldPosition == nil)
     source.tick(now: 2)
