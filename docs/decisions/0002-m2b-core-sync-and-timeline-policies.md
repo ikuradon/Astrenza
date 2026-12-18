@@ -1258,8 +1258,8 @@ each a declared height change of the row ("Content-sized rows").
   when it shows at rest waiting for its note, its note is parked only when that card asked for it before the fling,
   and a reveal needs a covered quote card on screen at rest, all up to what the screen shows, so a requirement on them
   would depend on timing and text layout (on five seeds, two grew no quote card). The deterministic home workload
-  requires them across its seeds instead (its slow lookup waits for a fling until a quote growth was held, and its
-  reveal exercise posts a quote of a covered note and taps it, in every seed). A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  requires them across its seeds instead: quote cards that grew, above the post being read and held through a fling,
+  and a reveal in every seed, from its exercise that posts a quote of a covered note and taps it. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data
