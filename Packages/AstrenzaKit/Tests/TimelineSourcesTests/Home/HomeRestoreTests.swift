@@ -198,7 +198,8 @@ extension HomeRestoreTests {
     let second = FallbackRelaunch(gone, restoring: saved)
     #expect(second.source.pendingRestore == TimelineAnchor(rowID: second.fallback, offset: 0))
     second.place()
-    let third = FallbackRelaunch(gone, restoring: try #require(second.source.savedPosition))
+    let savedAgain = try #require(second.source.savedPosition)
+    let third = FallbackRelaunch(gone, restoring: savedAgain)
     third.place()
     #expect(third.source.savedPosition == first.saved, "a relaunch saved the fallback")
   }
