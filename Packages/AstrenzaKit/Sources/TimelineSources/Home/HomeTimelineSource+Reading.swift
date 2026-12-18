@@ -8,24 +8,49 @@ import TimelineRows
 extension HomeTimelineSource {
   /// Restores a saved reading position once the first page's rows apply (call after `start(_:context:cut:)`), holding
   /// the restored post until the user first touches or scrolls the list (`HomeRestore.anchor(in:offByOne:)` picks the
-  /// post); the posts above the saved read marker are unread.
+  /// post); the posts above the saved read marker are unread. When the saved post is not shown, the post taking its
+  /// place is a fallback: until the user acts, the saved position stays the one restored (`heldPosition`), so a relaunch
+  /// before then tries the saved post again.
   public func restore(_ restore: HomeRestore) {
     if let marker = restore.marker { unread.setMarker(marker) }
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
     restoreRequest = restore
+    heldPosition = materializer.post(restore.saved.post) == nil ? restore.saved : nil
+  }
+
+  /// A rebuilt timeline takes over the saved position the fallback of the one it replaces stands in for (call after
+  /// `restore(_:)`): the user has not acted on the rebuilt list either.
+  public func takeHeldPosition(from shown: HomeTimelineSource) {
+    if let held = shown.heldPosition { heldPosition = held }
+  }
+
+  /// What a rebuild of this list restores while a fallback holds (`nil` when none holds: the rebuild restores the
+  /// position this list saves): the row the list keeps in place now (the reading position it reported) at its offset,
+  /// or for a row that is no post (a gap row) the post `placedPost(near:)` picks, at its offset now; with the read
+  /// marker as it is. The saved position names the post a fallback stands in for, and restoring that would move the
+  /// list under a reader who has not acted.
+  public var heldRebuildRestore: HomeRestore? {
+    guard heldPosition != nil, let anchor = readingAnchor else { return nil }
+    let shown = savablePost(anchor.rowID).map { (id: $0, offset: anchor.offset) } ?? placedPost(near: anchor.rowID)
+    guard let shown else { return nil }
+    return HomeRestore(
+      saved: HomeSavedPosition(post: shown.id, offset: Double(shown.offset), marker: unread.marker),
+      order: materializer.post(shown.id)?.order)
   }
 
   /// A relaunch restore whose post a deletion removed before its row showed (it never will, and the list reports no
   /// reading position while the restore waits): once the first page applied (`restore(_:)` follows `start`, so every
   /// tick after it), it moves to the nearest older post that has a row, at the ruler (`HomeRestore`'s fallback, among
   /// the posts shown: one still waiting as a late insert has no row; at the saved offset for a rebuild), else the oldest
-  /// post shown; it is dropped only
-  /// when no post has a row.
+  /// post shown; it is dropped only when no post has a row. Either way the saved post was not shown: what the list shows
+  /// is a fallback (`heldPosition`).
   func retargetGoneRestore() {
     guard let anchor = pendingRestore, pendingRestoreHolds, index(of: anchor.rowID) == nil,
       let id = EventID(hex: anchor.rowID.rawValue), materializer.post(id) == nil
     else { return }
+    // Whatever takes the restored post's place, or none, the saved post was not shown.
+    if heldPosition == nil, let restore = restoreRequest { heldPosition = restore.saved }
     let shown = rows.compactMap { row in
       savablePost(row.id) != nil ? order(row.id).map { (id: row.id, order: $0) } : nil
     }
@@ -43,8 +68,10 @@ extension HomeTimelineSource {
   /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
   /// reported, at its reported offset where it shows there (`shownPost(_:)`); or, when the reading position is a row
   /// that is not saved (a gap row, or a post whose deletion waits under R11), the post next to it where the list shows it
-  /// now, else at the ruler (`placedPost(near:)`).
+  /// now, else at the ruler (`placedPost(near:)`). While a fallback holds, the saved position it stands in for, as it
+  /// was restored.
   public var savedPosition: HomeSavedPosition? {
+    if let heldPosition, mutant != .fallbackSaved { return heldPosition }
     let anchor = readingAnchor
     let current =
       anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
@@ -92,8 +119,42 @@ extension HomeTimelineSource {
   /// The unread badge's tap: acknowledges "N new", ends a deceleration, and asks the next tick for the jump (after the
   /// top posts the momentum held are shown).
   public func jumpToNewest() {
+    releaseHeldPosition()
     acknowledgeNewPosts()
     jumpRequested = true
     growthHold?.stopMomentum()
+  }
+
+  /// The reading position the list reported: its post is the one to save (for a row that is not saved, the post next
+  /// to it), and the read marker moves up to it; while a fallback holds, neither.
+  func read(_ anchor: TimelineAnchor) {
+    let holds = heldPosition != nil
+    // A shown post whose deletion waits under R11 is read too, but not saved (a relaunch would not show it).
+    if !holds || mutant == .fallbackSaved {
+      if let post = savablePost(anchor.rowID) {
+        readPost = (post, anchor.offset)
+      } else if mutant != .gapAnchorStale, let placed = placedPost(near: anchor.rowID) {
+        readPost = placed
+      }
+    }
+    guard let order = order(anchor.rowID), mutant != .unreadIgnoresReading, !holds || mutant == .fallbackMarksRead
+    else { return }
+    unread.read(order)
+    recount()
+  }
+
+  /// The list's restored row stopped holding (`reason`), or the user acted on the list: a touch or a user's scroll ends
+  /// a fallback's hold. A removal of the fallback's row (the row below takes its place), an offset change the user did
+  /// not make (an inset change) and a scripted scroll keep it: the user still has not read anything.
+  public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {
+    if reason.isUsers || mutant == .heldClearedByAnyEnd { releaseHeldPosition() }
+  }
+
+  /// The user acted (a touch, a scroll, the badge's tap, a gap row's tap): a fallback no longer stands in for the saved
+  /// position, and the reading position the list reported is read now.
+  func releaseHeldPosition() {
+    guard heldPosition != nil else { return }
+    heldPosition = nil
+    if let readingAnchor { read(readingAnchor) }
   }
 }

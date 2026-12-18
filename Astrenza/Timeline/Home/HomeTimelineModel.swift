@@ -67,11 +67,13 @@ final class HomeTimelineModel {
   #if DEBUG
     /// The simulation's mutants: a rebuild that replaces a shown timeline drops the reading position's restore; a
     /// follows swap rebuilds while Home is on screen; the rebuilt list shows before its first page applied; a rebuild
-    /// replaces a list whose pull spins.
+    /// replaces a list whose pull spins; a rebuild while a fallback restore holds does not carry the saved position it
+    /// stands in for, so the rebuilt list saves the fallback.
     @ObservationIgnored var dropsRestoreOnRebuild = false
     @ObservationIgnored var rebuildsFollowsAtOnce = false
     @ObservationIgnored var showsBeforeFirstPage = false
     @ObservationIgnored var rebuildsDuringPull = false
+    @ObservationIgnored var rebuildSavesFallback = false
   #endif
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
@@ -197,23 +199,26 @@ final class HomeTimelineModel {
   /// Fills the run's source with its first page and the reading position restored, ready to replace the timeline
   /// `shown` in one update. With a timeline shown, it is built while that list is at rest (no finger, no momentum, no
   /// pull spinning: replacing a moving list would stop it where it is), from the position saved just before, and built
-  /// again when the list moved meanwhile, so the restored post lands where it was read (TL-1 b). The first page applies
-  /// here, so the list never shows empty or unrestored. A `rebuild` checks again, after its reads, that it may still
-  /// replace the list, and never replaces it with a page that could not be read.
+  /// again when the list moved meanwhile, so the restored post lands where it was read (TL-1 b). While a fallback restore
+  /// holds on the shown list, the saved position names the post the fallback stands in for: the rebuild reads and
+  /// restores what the list shows instead (`heldRebuildRestore`), so nothing moves. The first page applies here, so the
+  /// list never shows empty or unrestored. A `rebuild` checks again, after its reads, that it may still replace the
+  /// list, and never replaces it with a page that could not be read.
   private func build(
     _ run: HomeShownRun, replacing shown: HomeTimelineSource?, inputs: HomeTimelineInputs, rebuild: Bool
   ) async -> Built {
     while true {
       guard await waitForRest(shown) else { return .cancelled }
       let position = shown?.savedPosition
+      let placed = shown?.heldRebuildRestore
       // The new run reads the position this one saves.
       await savePositionNow()
-      let read = await firstPage(run.feed)
+      let read = await firstPage(run.feed, placing: placed)
       guard !Task.isCancelled else { return .cancelled }
       // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
       let first = await Self.firstState(inputs.sync)
       guard !Task.isCancelled else { return .cancelled }
-      guard atRest(shown), shown?.savedPosition == position else { continue }
+      guard atRest(shown), shown?.savedPosition == position, shown?.heldRebuildRestore == placed else { continue }
       if rebuild {
         guard mayReplaceShown, read != nil else { return .kept }
       }
@@ -222,32 +227,6 @@ final class HomeTimelineModel {
         replacing: shown, resolvers: inputs.resolvers)
       return .ready(first)
     }
-  }
-
-  /// Applies the first page, the sync's first state and the restore to the run's source, and connects its resolvers.
-  private func fill(
-    _ run: HomeShownRun, with read: (page: HomeStorePage, saved: HomeRestore?), first: SyncState,
-    replacing shown: HomeTimelineSource?, resolvers: Resolvers?
-  ) {
-    let source = run.source
-    Self.show(first, on: source)
-    if let shown { source.takeGapLoads(from: shown) }
-    run.resolved = Self.connect(resolvers, to: source)
-    source.start(read.page.events, context: read.page.context, cut: read.page.cut)
-    if var restore = read.saved {
-      // A rebuild keeps the reading position's offset also when the post being read left (its author unfollowed):
-      // the next post below takes its place, as for a removed anchor.
-      restore.keepsOffset = shown != nil
-      #if DEBUG
-        if !(dropsRestoreOnRebuild && shown != nil) { source.restore(restore) }
-      #else
-        source.restore(restore)
-      #endif
-    }
-    #if DEBUG
-      if showsBeforeFirstPage { return }
-    #endif
-    source.tick(now: now())
   }
 
   /// Waits frame by frame until the list is at rest. False when the run was cancelled meanwhile.
@@ -327,10 +306,11 @@ final class HomeTimelineModel {
     }
   }
 
-  /// The first page with the saved reading position to restore; `nil` when it cannot be read.
-  private func firstPage(_ feed: HomeFeed) async -> (HomeStorePage, HomeRestore?)? {
+  /// The first page with the saved reading position to restore (`placing`: a rebuild's restore of what the list shows
+  /// while a fallback holds); `nil` when it cannot be read.
+  private func firstPage(_ feed: HomeFeed, placing: HomeRestore?) async -> (HomeStorePage, HomeRestore?)? {
     do {
-      return try await feed.restoringFirstPage()
+      return try await feed.restoringFirstPage(placing: placing)
     } catch {
       problem = Self.readProblem
       return nil

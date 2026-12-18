@@ -32,8 +32,9 @@ extension HomeTimelineSource {
   }
 
   /// The user tapped gap row `id`: its range loads unless a load of it runs. A bounded list's end row loads the next
-  /// older page.
+  /// older page. The tap is the user's action: a fallback restore holds no more.
   public func loadGap(_ id: TimelineRowID) {
+    releaseHeldPosition()
     if updates == .bounded, id == Self.gapRowID { return loadOlder() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
       let gap = visibleGaps()[lower], let gapLoadRequested

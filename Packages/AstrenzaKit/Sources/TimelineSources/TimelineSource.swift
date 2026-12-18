@@ -90,6 +90,9 @@ public protocol TimelineSource: AnyObject {
   /// The pending restore is a relaunch restore: the restored row stays put until the user acts.
   var pendingRestoreHolds: Bool { get }
   func didRestore()
+  /// The list's restored row stopped holding, or the user acted on a list whose restored row stopped holding earlier:
+  /// told for every touch and every offset change the list did not make itself, with why.
+  func restoredReferenceEnded(_ reason: RestoredReferenceEnd)
   /// Current reading position, reported by the list.
   var readingAnchor: TimelineAnchor? { get set }
   /// Set by the list: where it lays out a row now (`TimelineRowPlacement`). Weak in a source that keeps it; the
@@ -136,6 +139,27 @@ public protocol TimelineSource: AnyObject {
   var hasUnappliedChanges: Bool { get }
 }
 
+/// Why the list's restored row stopped holding (`TimelineSource.restoredReferenceEnded(_:)`). Only `touch` and
+/// `userScroll` are the user's: the others move the list, or take the restored row away, without the user doing
+/// anything.
+public enum RestoredReferenceEnd: String, Sendable, CaseIterable {
+  /// A finger is on the list.
+  case touch
+  /// The offset changed while the list tracks a finger or decelerates, or the user tapped the status bar to scroll to
+  /// the top.
+  case userScroll
+  /// A batch removed the restored row: the row below it takes its place (the removed-anchor rule).
+  case removed
+  /// The offset changed with no finger, no momentum and no scroll-to-top tap: an inset change (the bars, the
+  /// keyboard), or UIKit clamping the offset into shorter content.
+  case offsetChanged
+  /// A scripted scroll request moved the content (the probe's harness).
+  case scripted
+
+  /// The user acted on the list.
+  public var isUsers: Bool { self == .touch || self == .userScroll }
+}
+
 /// Where the list lays out a row now, for a source that saves the reading position at a moment of its own (the home
 /// timeline, when the reading position is a row it does not save: UX-2).
 @MainActor
@@ -154,6 +178,7 @@ extension TimelineSource {
     set {}  // swiftlint:disable:this unused_setter_value
   }
   public var unreadCount: Int { 0 }
+  public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
   public func loadGap(_ id: TimelineRowID) {}
   public func perform(_ action: TimelineRowAction) {}
