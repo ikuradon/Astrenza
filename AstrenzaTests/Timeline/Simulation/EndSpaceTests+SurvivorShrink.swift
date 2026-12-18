@@ -35,8 +35,8 @@ extension EndSpaceTests {
   }
 
   /// An open home window: thirty posts, Bob's single picture without `dim`, the tall post read at the end with its top as
-  /// far above the ruler as R6 still reads it (more than half of it on screen), and the short posts below it. The tall
-  /// post and the posts below it are deleted and wait on screen.
+  /// far above the ruler as R6 still reads it (more than half of it on screen) and the end allows, and the short posts
+  /// below it. The tall post and the posts below it are deleted and wait on screen.
   func shrinkingSurvivorSetUp(mutant: CollectionTimelineMutant?) throws -> ShrinkingSurvivor {
     let picture = Fix.event(bob, 400, content: Self.survivorPicture)
     let survivor = HomeTimelineSource.rowID(picture.id)
@@ -49,8 +49,10 @@ extension EndSpaceTests {
           return false
         }
         let scale = sim.window.screen.scale
-        offset = ((-tall / 2 + 2) * scale).rounded(.up) / scale
-        guard anchor.offset <= offset else { return false }
+        // As deep as R6 still reads the tall post, or the list's end where that is higher, leaving room for the
+        // survivor's shrink of about 170 pt to take it off screen.
+        offset = max(((-tall / 2 + 2) * scale).rounded(.up) / scale, anchor.offset)
+        guard offset < -200 else { return false }
         Self.place(setUp, at: offset)
         return true
       }, make: { openSource($0) })
