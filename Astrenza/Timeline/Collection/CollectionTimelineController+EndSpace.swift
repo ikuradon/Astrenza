@@ -51,18 +51,33 @@ extension CollectionTimelineController {
   /// would leave every post ending at or above the ruler, the end space would hold a screen with no post on it. Then the
   /// last post takes the ruler instead, as the removed-anchor rule places a survivor, and the rows below it follow.
   /// That happens when a post kept at the end shrinks: the survivor above removed rows, whose picture learns its size in
-  /// the batch that removes them, or in a later one. Not decided from the rows before the change, as the removed-anchor
-  /// rule is: a height the change measures can take the survivor off screen. Every other placement stays exact. "At or
-  /// above" allows the picker's tolerance. The `endShowsNoPost` and `restoreOffScreen` mutants and the removed-anchor
-  /// mutants keep `reference`: the last model the container without one case of that rule, which this check would put
-  /// right.
+  /// the batch that removes them, or in a later one, and when a post kept less than a pixel below the ruler lands at it
+  /// on the pixel grid (`placedOffset(ofRow:at:)`): a change of the bars' inset, a relaunch with another inset. Not
+  /// decided from the rows before the change, as the removed-anchor rule is: a height the change measures can take the
+  /// survivor off screen. Every other placement stays exact. "At or above" allows the picker's tolerance. The
+  /// `endShowsNoPost` and `restoreOffScreen` mutants and the removed-anchor mutants keep `reference`: the last model the
+  /// container without one case of that rule, which this check would put right. The `endCheckUnaligned` and
+  /// `placementUnaligned` mutants judge the requested offset.
   func referenceShowingAPost(_ reference: Reference) -> Reference {
     guard !keepsAPlacementShowingNoPost, let index = indexByID[reference.id], index < layout.count,
       let last = (0..<min(ids.count, layout.count)).last(where: isPost)
     else { return reference }
-    let bottom = layout.top(of: last + 1) - layout.top(of: index) + reference.offset
+    let unaligned = mutant == .endCheckUnaligned || mutant == .placementUnaligned
+    let offset = unaligned ? reference.offset : placedOffset(ofRow: index, at: reference.offset)
+    let bottom = layout.top(of: last + 1) - layout.top(of: index) + offset
     guard bottom <= CGFloat(ProbeViewport.visibilityTolerance) else { return reference }
     return Reference(id: ids[last], offset: 0)
+  }
+
+  /// Where row `index` shows, as its top's offset from the ruler, when the list keeps it `offset` from the ruler: UIKit
+  /// holds the content offset on the device's pixel grid (it rounds the offset it is given, as `endSpace(reaching:)`
+  /// expects), while the ruler is the bars' inset below it, which need not be on that grid. So the row lands up to half a
+  /// pixel from `offset`, and a post kept less than half a pixel below the ruler's end can land at it: visibility is
+  /// judged here. Not by a larger tolerance: it would reject a placement that shows on the grid it lands on.
+  func placedOffset(ofRow index: Int, at offset: CGFloat) -> CGFloat {
+    guard let heightCache else { return offset }
+    let top = layout.top(of: index)
+    return top - heightCache.nearestPixel(top - offset - barInsets.top) - barInsets.top
   }
 
   private var keepsAPlacementShowingNoPost: Bool {

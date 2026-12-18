@@ -22,7 +22,8 @@ extension CollectionTimelineController {
   /// of the content (a position saved while end space was in use, the rows below it gone since) gets the end space it
   /// needs first, as a change does (`reserveEndSpace`); UIKit would clamp it into the content at its next layout change.
   /// A placement that would show no post is corrected before the first frame shows it, as a change is: a relaunch
-  /// restore whose post would show none of itself at the saved offset (a position saved off screen) puts it at the ruler,
+  /// restore whose post would show none of itself at the saved offset, as UIKit places it on the pixel grid (a position
+  /// saved off screen, or less than a pixel on screen with another bar inset), puts it at the ruler,
   /// and a restore that would leave every post above the ruler puts the last post there (`referenceShowingAPost`). The
   /// list holds and reports the placement it lands. The `restoreOffScreen` mutant places the saved offset as it is.
   func applyPendingRestore() {
@@ -55,11 +56,15 @@ extension CollectionTimelineController {
     source.readingAnchor = TimelineAnchor(rowID: placed.id, offset: placed.offset)
   }
 
-  /// Row `index`, its top `offset` from the ruler, shows more than the picker's tolerance of itself in the visible area.
+  /// Row `index`, kept with its top `offset` from the ruler, shows more than the picker's tolerance of itself in the
+  /// visible area, where UIKit places it on the pixel grid (`placedOffset(ofRow:at:)`). The `showsUnaligned` and
+  /// `placementUnaligned` mutants judge the requested offset.
   func shows(row index: Int, atRulerOffset offset: CGFloat) -> Bool {
     guard let collectionView, index < layout.count else { return false }
     let visible = collectionView.bounds.height - barInsets.top - barInsets.bottom
-    return min(offset + layout.heights[index], visible) - max(offset, 0) > CGFloat(ProbeViewport.visibilityTolerance)
+    let unaligned = mutant == .showsUnaligned || mutant == .placementUnaligned
+    let placed = unaligned ? offset : placedOffset(ofRow: index, at: offset)
+    return min(placed + layout.heights[index], visible) - max(placed, 0) > CGFloat(ProbeViewport.visibilityTolerance)
   }
 
   /// Reports the compensation reference as the reading position: the restored row at its saved offset while

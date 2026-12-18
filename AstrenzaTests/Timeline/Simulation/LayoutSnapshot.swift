@@ -13,10 +13,13 @@ struct LayoutSnapshot {
   private let indexByID: [TimelineRowID: Int]
   private let tops: [CGFloat]
   private let heights: [CGFloat]
+  /// The device's pixels per point: UIKit holds the content offset on this grid.
+  private let scale: CGFloat
 
   init(controller: CollectionTimelineController) {
     bounds = controller.collectionView?.bounds ?? .zero
     insets = controller.barInsets
+    scale = controller.view.window?.screen.scale ?? controller.traitCollection.displayScale
     ids = controller.ids
     indexByID = controller.indexByID
     heights = controller.layout.heights
@@ -55,12 +58,22 @@ struct LayoutSnapshot {
     topAnchor(rulerY: ruler, bottomY: bounds.maxY - insets.bottom)?.frame.rowID
   }
 
-  /// Row `id`, its top `offset` from the ruler, would show more than the picker's tolerance of itself in the visible
-  /// area.
+  /// Row `id`, kept with its top `offset` from the ruler, would show more than the picker's tolerance of itself in the
+  /// visible area, where UIKit places it (`placedOffset(of:at:)`).
   func shows(_ id: TimelineRowID, at offset: Double) -> Bool {
     guard let frame = frame(of: id) else { return false }
     let visible = Double(bounds.height - insets.top - insets.bottom)
-    return min(offset + Double(frame.height), visible) - max(offset, 0) > ProbeViewport.visibilityTolerance
+    let placed = placedOffset(of: id, at: offset)
+    return min(placed + Double(frame.height), visible) - max(placed, 0) > ProbeViewport.visibilityTolerance
+  }
+
+  /// Where row `id` shows, as its top's offset from the ruler, when the container keeps it `offset` from the ruler: the
+  /// content offset that does so, rounded to the nearest device pixel as UIKit holds it, plus the bars' inset, which
+  /// need not be on that grid.
+  func placedOffset(of id: TimelineRowID, at offset: Double) -> Double {
+    guard let frame = frame(of: id) else { return offset }
+    let contentOffset = frame.minY - CGFloat(offset) - insets.top
+    return Double(frame.minY - (contentOffset * scale).rounded() / scale - insets.top)
   }
 
   /// The last row that `matches`.

@@ -179,6 +179,16 @@ enum CollectionTimelineMutant: String, Sendable {
   /// A relaunch restore places its post at the saved offset even where none of it shows (a position saved off screen),
   /// and no restore or change checks that its placement shows a post (`endShowsNoPost` too).
   case restoreOffScreen
+  /// The check that a change's or a restore's placement shows a post judges the requested offset, not the one UIKit
+  /// holds on the pixel grid: a post kept less than half a pixel below the ruler's end lands at it, above a screen of end
+  /// space (a change of the bars' inset).
+  case endCheckUnaligned
+  /// Whether a row shows at an offset (a relaunch restore's post at its saved offset, a post a save stores) is judged at
+  /// the requested offset, not where UIKit places it on the pixel grid: a post less than half a pixel on screen is
+  /// restored or saved where it shows none of itself.
+  case showsUnaligned
+  /// Both checks judge the requested offset (`endCheckUnaligned` and `showsUnaligned`).
+  case placementUnaligned
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -187,7 +197,8 @@ enum CollectionTimelineMutant: String, Sendable {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen:
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
+      .endCheckUnaligned, .showsUnaligned, .placementUnaligned:
       nil
     }
   }
