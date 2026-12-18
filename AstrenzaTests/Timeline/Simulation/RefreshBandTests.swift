@@ -14,6 +14,28 @@ import UIKit
 @MainActor
 @Suite(.serialized)
 struct RefreshBandTests {
+  /// A top insert queued when the refresh ends lands while the control is open (`TimelineStore.hasUnappliedChanges`):
+  /// its compensation takes the list away from its top, and the control then ends there, replaced. Ended first, at the
+  /// list's top, it would leave the control in place and the band to close.
+  @Test func aTopInsertQueuedWhenTheRefreshEndsLandsBeforeTheControlEnds() throws {
+    let (sim, control) = try Self.pulledAtTop()
+    defer { sim.tearDown() }
+    let store = sim.store
+    let first = store.rows[0].id
+    let spinning = try #require(sim.offset(of: first))
+    sim.begin("refresh ends with a top insert queued", moving: false)
+    store.enqueue(.insertAtTop(count: 3), request: 1)
+    store.isRefreshing = false
+    sim.step()
+    sim.idle(5)
+    #expect(!control.isRefreshing, "the control kept spinning")
+    #expect(sim.collectionView.refreshControl !== control, "the control ended at the list's top")
+    #expect(store.rows[3].id == first && store.newPostsCount == 3)
+    let offset = try #require(sim.offset(of: first))
+    #expect(abs(offset - spinning) <= ContainerSimulation.threshold, "\(sim.state())")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
   /// A refresh that brought nothing ends at the list's top. A top insert, a gap load and a row's growth that arrive
   /// while the band closes wait until its return ended, then apply in one batch, compensated: the first row
   /// rests at the ruler with the inserted rows above it. The `bandClosingNotHeld` mutant applies them while the band

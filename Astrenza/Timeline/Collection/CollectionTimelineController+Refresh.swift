@@ -44,7 +44,9 @@ extension CollectionTimelineController {
     guard let collectionView, let control = collectionView.refreshControl else { return }
     // Ended with the list away from its top (a top insert's compensation scrolled it there), UIKit's control keeps
     // its spinner turning out of view until it shows again: a new control, not refreshing, has no animation and adds
-    // no inset.
+    // no inset. Rows that landed together shorter than the band would leave the list inside it, above the content's
+    // top once the inset is gone, with neither case's handling fitting; not handled, because no row that lands at the
+    // top is that short (the shortest post row is taller than the band).
     let awayFromTop = collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1
     control.endRefreshing()
     if awayFromTop {

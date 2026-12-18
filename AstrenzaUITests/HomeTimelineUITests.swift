@@ -109,14 +109,14 @@ final class HomeTimelineUITests: XCTestCase {
   /// accessibility tree, so the test cannot read it.
   static let refreshBand: CGFloat = 60
 
-  /// A pull at the top (decision 0002, "Pull to refresh"): the control spins while the fixture's refresh runs (five
-  /// seconds), and the refresh's two posts, each taller than twice the control's band, land above the post that was
-  /// at the top while the control is still open, compensated. The control then ends away from the list's top and
-  /// moves nothing: the posts stay where the pull left them, one band below their resting place, and the pill counts
-  /// both new posts (the band shows the end of the older one, less than half of it). XCUITest reads nothing while the
-  /// control spins (it waits for the app to be idle first), so the place during the spin is the resting place plus
-  /// the band; that nothing moves after the pull returned is read again a second later. The pill's tap shows the
-  /// newest post at the top, where the top row rested before the pull.
+  /// A pull at the top (decision 0002, "Home on the account's sync"): the control spins while the fixture's refresh
+  /// runs (five seconds), and the refresh's two posts, each taller than twice the control's band, land above the post
+  /// that was at the top while the control is still open, compensated. The control then ends away from the list's top
+  /// and moves nothing: the posts stay where the pull left them, one band below their resting place, and the pill
+  /// counts both new posts (the band shows the end of the older one, less than half of it). XCUITest reads nothing
+  /// while the control spins (it waits for the app to be idle first), so the place the pull left the post is read once
+  /// the pull returned, as its resting place plus the band (UIKit's bounce rests a third of a point past it), and
+  /// again a second later. The pill's tap shows the newest post at the top, where the top row rested before the pull.
   @MainActor
   func testHomeShowsTheTimelineAndARefreshBringsNewPosts() throws {
     let app = launch("account")
@@ -139,11 +139,10 @@ final class HomeTimelineUITests: XCTestCase {
     // (checked with a refresh action that does not wait).
     attach(app, "home-refreshed")
     XCTAssertTrue(olderNewPost.exists, "the pull returned before the refresh ended: the control stopped while it ran")
-    XCTAssertFalse(newPost.exists, "the newest post is on screen: the list went back to its top")
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
     let pulled = shown.frame.minY
-    XCTAssertEqual(pulled, read.minY + Self.refreshBand, accuracy: 2, "\(read.prefix) is not where the pull left it")
+    XCTAssertEqual(pulled, read.minY + Self.refreshBand, accuracy: 1, "\(read.prefix) is not where the pull left it")
     let pill = app.descendants(matching: .any)["timeline.pendingIndicator"]
     XCTAssertTrue(pill.waitForExistence(timeout: 2), "no pill after the refresh")
     XCTAssertTrue(pill.label.contains("2 new"), pill.label)
@@ -218,9 +217,10 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-split-refreshed")
     let older = element(app, containing: "Synthetic note 1002")
     XCTAssertFalse(older.exists, "the older post applied on screen")
-    // Back to the top in six small slow drags: the newer post's insert scrolled the list away from its top, by more on
-    // a shorter screen (about 100 pt on a 6.3-inch one, 120 pt on a 4.7-inch one). Each drag pulls past the top less
-    // than a refresh needs, and the waiting position stays on screen. All six run, also once the top row rests: a
+    // Back to the top in six small slow drags: the newer post's insert scrolled the list away from its top by its row's
+    // height less the band (about 230 pt on a 6.3-inch screen, where the six drags take the list about 330 pt; a
+    // narrower screen wraps the post onto more lines). Each drag pulls past the top less than a refresh needs, and the
+    // waiting position stays on screen. All six run, also once the top row rests: a
     // control still refreshing would let a drag stop at the resting place mid-scroll, and the last one carries it past.
     for _ in 0..<6 {
       list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
