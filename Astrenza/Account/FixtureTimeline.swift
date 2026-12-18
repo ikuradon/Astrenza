@@ -82,6 +82,10 @@
     /// How long a refresh takes before it stores its posts.
     static let refreshSeconds = 5.0
 
+    /// How long after its end the `account-late-refresh` fixture's refresh stores its posts: inside the time UIKit
+    /// takes to close the refresh control's band at the list's top (about 0.3 s).
+    static let lateRefreshDelay = Duration.milliseconds(100)
+
     /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more
     /// than twice the refresh control's band (so the band, showing the end of one, never shows more than half of it).
     static func refreshed(_ round: Int) -> [Event] {

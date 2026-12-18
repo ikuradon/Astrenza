@@ -8,6 +8,9 @@ import UIKit
 /// While it refreshes, UIKit adds the control's height to the content inset; the ruler does not include that inset
 /// (`rulerY` reads `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like
 /// any batch: the post being read does not move, and the band the control opened above it shows the new posts' end.
+/// A control that ends at the list's top (nothing landed, the refresh failed, or what it brought waits under R11)
+/// closes its band as UIKit animates the list back to its top; until that return ended, the hold keeps every top
+/// insert, gap load and height change (`MomentumLatch.beginClosing()`), which then applies, compensated, in one batch.
 ///
 /// Also the pill's scroll direction: it hides while the user scrolls the list down (towards older posts).
 extension CollectionTimelineController {
@@ -44,7 +47,17 @@ extension CollectionTimelineController {
     // no inset.
     let awayFromTop = collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1
     control.endRefreshing()
-    if awayFromTop { installRefreshControl() }
+    if awayFromTop {
+      installRefreshControl()
+    } else if mutant != .bandClosingNotHeld {
+      // Ended at the top, UIKit removes the band's inset at once and animates the offset back to the content's top,
+      // setting each frame's offset from where it started: a batch compensated meanwhile would be undone by the next
+      // frame, and the post being read would move by its rows. The hold keeps every change until that return ended
+      // (`bandReturnRunning`). Not ended without the animation instead: the band would vanish in one frame, a jump.
+      momentum.beginClosing()
+      bandReturnRunning = isAboveContentTop && !(scrollMotion?.tracking ?? false)
+      log("holdClosing")
+    }
   }
 
   // MARK: Scroll direction

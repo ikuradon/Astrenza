@@ -6,14 +6,16 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// A pull to refresh at the top of the home list (TL-1 b, decision 0002 "Pull to refresh"): the posts the refresh
-/// brings land above the post the pull left one band below the ruler, compensated, while the control is still open;
-/// the control then ends away from the list's top and moves nothing, and the pill counts the new posts. Both orders of
-/// the two main-actor jobs after the refresh's fetch returned run explicitly: the tick that applies the rows first, or
-/// the refresh's end first (its rows still queued for the next tick). A control ended at the list's top makes UIKit,
-/// in the app, set the offset back to where it was at the end once the batch compensated it, then animate it to the
-/// content's top, so the new posts push the post down. The simulation runs no UIKit animation: what it checks is that
-/// the control ends only away from the top, where ending it moves nothing; the UI test checks the post on screen.
+/// A pull to refresh at the top of the home list (TL-1 b, decision 0002 "Home on the account's sync"): the posts the
+/// refresh brings land above the post the pull left one band below the ruler, compensated, while the control is still
+/// open; the control then ends away from the list's top and moves nothing, and the pill counts the new posts. Both
+/// orders of the two main-actor jobs after the refresh's fetch returned run explicitly: the tick that applies the rows
+/// first, or the refresh's end first (its rows still queued for the next tick). A control ended at the list's top makes
+/// UIKit, in the app, animate the offset back to the content's top, setting each frame's offset from where it started,
+/// over any compensation made meanwhile, so rows applied then push the post down. The simulation runs no UIKit
+/// animation of its own: the control's end away from the top is checked directly, and the band's closing after an end
+/// at the top is scripted as UIKit runs it (`ContainerSimulation.closeRefreshBand`), so a post applied while it closes
+/// moves the post being read there too. The UI tests check the post on screen.
 @MainActor
 @Suite(.serialized)
 struct HomeRefreshTests {
@@ -59,6 +61,16 @@ struct HomeRefreshTests {
 
   static let author = Fix.key(1)
 
+  /// What a refresh that ends at the list's top brought.
+  enum BandRefresh: String, CustomTestStringConvertible, Sendable {
+    /// Nothing (also a refresh that failed).
+    case empty
+    /// Only a post that lands between shown posts on screen, which waits under R11.
+    case lateOnly
+
+    var testDescription: String { rawValue }
+  }
+
   /// Long enough that a post's row is more than twice the control's band, so the band never shows more than half of
   /// it and R6 never reads it there.
   static let longText = (1...90).map { "word\($0)" }.joined(separator: " ")
@@ -95,16 +107,20 @@ struct HomeRefreshTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
-  /// The control ending first, as before the rows applied (the `refreshEndsBeforeRows` mutant), moves the post the pull
-  /// left: the end, at the list's top, takes the list back to its top.
-  @Test func endingTheControlBeforeTheRowsMovesThePost() async throws {
+  /// The `refreshEndsBeforeRows` mutant ends the control as soon as the refresh's fetch returned, its rows still
+  /// queued: the control ends at the list's top, where UIKit, in the app, takes the list back to its top. The case
+  /// checks that end, which the cases above rule out; it does not run UIKit's return.
+  @Test func theRefreshEndsBeforeRowsMutantEndsTheControlAtTheListsTop() async throws {
     let pulled = try await Self.pull(mutant: .refreshEndsBeforeRows)
     defer { pulled.sim.tearDown() }
-    try await Self.land(Self.newPosts(long: true), pulled, order: .refreshEndFirst)
     let sim = pulled.sim
-    let offset = try #require(sim.offset(of: pulled.top))
-    let moved = abs(offset - pulled.spinning) > ContainerSimulation.threshold
-    #expect(moved || sim.collectionView.refreshControl === pulled.control, "the mutant kept the post: \(sim.state())")
+    sim.begin("refresh lands, the control ending first", moving: false)
+    pulled.source.receive(Self.newPosts(long: true))
+    try await Self.endFetch(pulled)
+    sim.step()
+    #expect(!pulled.control.isRefreshing, "the mutant kept the control spinning")
+    #expect(sim.collectionView.refreshControl === pulled.control, "the mutant's control ended away from the top")
+    #expect(sim.collectionView.contentOffset.y < -sim.collectionView.adjustedContentInset.top, "\(sim.state())")
   }
 
   /// A new post short enough that the band shows more than half of it is read there (R6 and the unread rule,
@@ -127,6 +143,7 @@ struct HomeRefreshTests {
   }
 
   /// A refresh that brings nothing (or fails) ends in the tick after its fetch returned, with nothing moved until then.
+  /// It ends at the list's top, so UIKit closes the band (the case below).
   @Test func aRefreshThatBringsNothingEnds() async throws {
     let pulled = try await Self.pull()
     defer { pulled.sim.tearDown() }
@@ -138,6 +155,60 @@ struct HomeRefreshTests {
     sim.step()
     #expect(!pulled.control.isRefreshing, "the control kept spinning")
     #expect(pulled.source.newPostsCount == 0)
+  }
+
+  /// A refresh that brings nothing, or only a post that waits under R11, ends at the list's top, and UIKit closes the
+  /// band. A top post from the live stream that arrives while it closes (about 100 ms after the end) waits until the
+  /// list rests at its top, then lands above the post being read, compensated: the post rests where it rested before
+  /// the pull, and the pill counts the new post; a post that waits under R11 keeps waiting. Under the
+  /// `bandClosingNotHeld` mutant the post applies while the band closes, and UIKit's animation takes the list on to
+  /// its top over the compensation.
+  @Test(arguments: [
+    (BandRefresh.empty, nil), (.lateOnly, nil), (.empty, CollectionTimelineMutant.bandClosingNotHeld),
+  ])
+  func aTopPostArrivingWhileTheBandClosesLandsOnceTheListRestsAtItsTop(
+    refresh: BandRefresh, mutant: CollectionTimelineMutant?
+  ) async throws {
+    let pulled = try await Self.pull(mutant: mutant)
+    defer { pulled.sim.tearDown() }
+    let sim = pulled.sim
+    sim.begin("refresh ends at the top", moving: false)
+    if refresh == .lateOnly {
+      // Between the old top and the post below it, on screen: it waits (R11).
+      pulled.source.receive([Fix.event(Self.author, 2_950, content: "late")])
+    }
+    try await Self.endFetch(pulled)
+    sim.step()
+    sim.step()
+    try #require(!pulled.control.isRefreshing, "the control kept spinning")
+    try #require(sim.collectionView.refreshControl === pulled.control, "the control ended away from the list's top")
+    #expect(pulled.source.waitingLateCount == (refresh == .lateOnly ? 1 : 0), "\(sim.state())")
+    let fresh = Fix.event(Self.author, 3_200, content: "newest " + Self.longText)
+    let row = HomeTimelineSource.rowID(fresh.id)
+    var landedAboveTop = false
+    sim.begin("band closes", moving: true)
+    sim.closeRefreshBand { frame in
+      if frame == 6 { pulled.source.receive([fresh]) }
+      if frame > 1, pulled.source.index(of: row) != nil { landedAboveTop = true }
+    }
+    sim.idle(5)
+    let offset = try #require(sim.offset(of: pulled.top))
+    let rested = abs(offset - (pulled.spinning - pulled.band)) <= ContainerSimulation.threshold
+    if mutant == nil {
+      #expect(!landedAboveTop, "the post landed while the band closed")
+      #expect(pulled.source.index(of: row) != nil, "the post did not land once the list rested at its top")
+      #expect(rested, "the post being read moved: \(sim.state())")
+      #expect((sim.offset(of: row) ?? 0) < 0, "the new post is below the ruler")
+      #expect(pulled.source.readingAnchor?.rowID == pulled.top)
+      #expect(pulled.source.newPostsCount == 1, "the pill counts \(pulled.source.newPostsCount)")
+      #expect(pulled.source.waitingLateCount == (refresh == .lateOnly ? 1 : 0), "\(sim.state())")
+      #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+    } else {
+      #expect(landedAboveTop, "the mutant held the post")
+      #expect(!rested, "the mutant kept the post being read: \(sim.state())")
+      #expect(sim.violations.contains { $0.kind == .anchorMoved }, "\(sim.violations.map(\.description))")
+      #expect(sim.violations.contains { $0.kind == .changedWhileBandCloses })
+    }
   }
 
   /// The user drags the list down while the control spins and lets it coast: the refresh's posts arrive and its fetch

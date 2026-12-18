@@ -17,7 +17,9 @@ import TimelineSources
   /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
   /// `-AstrenzaAccountFixture account-offline` (one confirmed, its sync paused with no network) or
   /// `-AstrenzaAccountFixture account-split-refresh` (one confirmed, and a refresh stores its posts in two batches,
-  /// newer first, as two relays answering apart do). A launch runs discovery first in these modes; in
+  /// newer first, as two relays answering apart do) or `-AstrenzaAccountFixture account-late-refresh` (one confirmed,
+  /// and a refresh ends with nothing stored, its posts coming from the live stream about 100 ms later). A launch runs
+  /// discovery first in these modes; in
   /// `account-snapshot` it starts from a stored discovery result whose background discovery never ends, in
   /// `account-no-snapshot` it has none and its discovery never ends (the loading card stays), and in `account-swap` the
   /// background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with one more follow, whose
@@ -37,6 +39,7 @@ import TimelineSources
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
+    private let lateRefresh: Bool
     private let launch: FixtureLaunch
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
@@ -46,12 +49,13 @@ import TimelineSources
 
     init(
       confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false,
-      launch: FixtureLaunch = .discover, positionFile: URL? = nil
+      lateRefresh: Bool = false, launch: FixtureLaunch = .discover, positionFile: URL? = nil
     ) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
       self.splitRefresh = splitRefresh
+      self.lateRefresh = lateRefresh
       self.launch = launch
       self.positionFile = positionFile
     }
@@ -65,7 +69,8 @@ import TimelineSources
       return FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
-        launch: FixtureLaunch(mode: mode), positionFile: positionFile(arguments))
+        lateRefresh: mode == "account-late-refresh", launch: FixtureLaunch(mode: mode),
+        positionFile: positionFile(arguments))
     }
 
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
@@ -93,7 +98,7 @@ import TimelineSources
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
       FixtureSync(
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
-        splitRefresh: splitRefresh, launch: launch)
+        splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
@@ -142,13 +147,15 @@ import TimelineSources
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
-  /// batch).
+  /// batch). With `lateRefresh` it marks its end first, with nothing stored, and stores its posts
+  /// `FixtureTimeline.lateRefreshDelay` later, as the live stream brings a post just after a refresh found nothing.
   actor FixtureSync: AccountSync {
     private let account: PublicKey
     private let store: FixtureEventStore
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
+    private let lateRefresh: Bool
     private let launchMode: FixtureLaunch
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
@@ -161,13 +168,14 @@ import TimelineSources
 
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
-      splitRefresh: Bool = false, launch: FixtureLaunch = .discover
+      splitRefresh: Bool = false, lateRefresh: Bool = false, launch: FixtureLaunch = .discover
     ) {
       self.account = account
       self.store = store
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
       self.splitRefresh = splitRefresh
+      self.lateRefresh = lateRefresh
       launchMode = launch
     }
 
@@ -224,6 +232,14 @@ import TimelineSources
       try? await Task.sleep(for: .seconds(FixtureTimeline.refreshSeconds))
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
+      if lateRefresh {
+        let number = mark()
+        Task {
+          try? await Task.sleep(for: FixtureTimeline.lateRefreshDelay)
+          self.stored(posts)
+        }
+        return number
+      }
       if splitRefresh {
         for (index, post) in posts.sorted(by: { $0.createdAt > $1.createdAt }).enumerated() {
           if index > 0 { try? await Task.sleep(for: .seconds(1)) }

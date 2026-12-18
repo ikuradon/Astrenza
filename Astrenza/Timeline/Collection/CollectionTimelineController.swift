@@ -42,7 +42,8 @@ final class CollectionTimelineController: UIViewController {
   var aheadTarget: CollectionFrameTarget?
   var lastAheadOffset: CGFloat = .nan
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
-  /// The momentum hold's latch (`CollectionTimelineController+Hold`).
+  /// The momentum hold's latch, which also holds while the refresh control's band closes
+  /// (`CollectionTimelineController+Hold`, `+Refresh`).
   var momentum: MomentumLatch
   /// The growth-during-momentum measurement (`-TimelineGrowthDuringMomentum`): no row's growth is held.
   var growsDuringMomentum = CollectionTimelineGrowthMeasurement.fromLaunchArguments()
@@ -54,6 +55,11 @@ final class CollectionTimelineController: UIViewController {
   var heldRebuild: RowHeightCache.Key?
   /// Pull-to-refresh started and the source still shows something waiting (`CollectionTimelineController+Refresh`).
   var refreshPending = false
+  /// UIKit is animating the list back to its top after the refresh control ended there, until it reports the
+  /// animation's end (`scrollViewDidEndScrollingAnimation`) or a touch takes the list over. Not read from the offset
+  /// alone: UIKit's return is rounded to pixels and eases out, so it can reach the top a frame before its last frame,
+  /// which sets the offset again and would undo a compensation made in between.
+  var bandReturnRunning = false
   /// Whether the user scrolls the list down (towards older posts) now: the pill hides meanwhile. Shared with the
   /// SwiftUI overlay.
   var scrollDirection: TimelineScrollDirection?
@@ -192,11 +198,11 @@ final class CollectionTimelineController: UIViewController {
       to: RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: heldRebuild?.width ?? heightCache.key.width))
   }
 
-  /// Applies a new Dynamic Type size or width now, or, during a momentum, when the momentum ends (no row
-  /// changes height while the list decelerates; `pollMomentum()` applies it in the release tick).
+  /// Applies a new Dynamic Type size or width now, or, during a momentum or while the refresh control's band closes,
+  /// when that hold ends (no row changes height meanwhile; `pollMomentum()` applies it in the release tick).
   func rebuild(to key: RowHeightCache.Key) {
     guard let collectionView, let heightCache else { return }
-    if momentum.isActive || isDecelerating {
+    if momentum.isHolding || isDecelerating {
       heldRebuild = key == heightCache.key ? nil : key
       if heldRebuild != nil { log("holdRebuild", detail: "\(key)") }
       return

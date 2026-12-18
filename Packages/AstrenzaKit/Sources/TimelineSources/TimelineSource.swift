@@ -118,9 +118,11 @@ public protocol TimelineSource: AnyObject {
   /// (`hasUnappliedChanges`). A change that arrives meanwhile and waits under rule R11 does not keep it spinning; it
   /// stays counted in the pill.
   var isRefreshing: Bool { get }
-  /// Changes the source received and has not applied yet: queued for its next tick, or top inserts and gap loads a
-  /// momentum holds. Late changes waiting under rule R11 do not count. The refresh control ends only once this is
-  /// false, so what a refresh brought lands while the control is open, compensated, and ending it moves no row.
+  /// Changes the source received and has not applied yet: queued for its next tick, or top inserts and gap loads the
+  /// list holds. Late changes waiting under rule R11 do not count. The refresh control ends only once this is false,
+  /// so what a refresh brought lands while the control is open, compensated. Ended away from the list's top, the
+  /// control moves no row; ended at the top (nothing landed above the post being read), UIKit closes its band, and
+  /// the list holds what arrives meanwhile until that return ended (`TimelineGrowthHold.holdsStructure()`).
   var hasUnappliedChanges: Bool { get }
 }
 

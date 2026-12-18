@@ -166,6 +166,33 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-diagnostics")
   }
 
+  /// A refresh that brings nothing ends at the list's top, and UIKit closes the control's band, taking the list back to
+  /// its top; the fixture's two posts come from the live stream about 100 ms after that end, while the band closes.
+  /// They wait until the list rests at its top, then land above the post that was at the top, compensated: it rests
+  /// where it rested before the pull, within 1 pt, and stays there, and the pill counts both posts (applied while the
+  /// band closed, they were compensated and then UIKit's return took the list on to its top, pushing the post down by
+  /// them, with no pill).
+  @MainActor
+  func testPostsArrivingWhileTheBandClosesLandAboveThePostBeingRead() throws {
+    let app = launch("account-late-refresh")
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
+    list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
+      forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
+      withVelocity: .fast, thenHoldForDuration: 0)
+    let pill = app.descendants(matching: .any)["timeline.pendingIndicator"]
+    XCTAssertTrue(pill.waitForExistence(timeout: 10), "no pill: the new posts landed on screen")
+    attach(app, "home-late-refreshed")
+    XCTAssertTrue(pill.label.contains("2 new"), pill.label)
+    let shown = element(app, containing: read.prefix)
+    XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
+    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
+    sleep(1)
+    XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved after the posts landed")
+  }
+
   /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
   /// and the old top, on screen, and waits (R11). The control still ends once the refresh's batches reached the list,
   /// out of view (the newer post's insert scrolled the list away from the top), with nothing left turning: the pull

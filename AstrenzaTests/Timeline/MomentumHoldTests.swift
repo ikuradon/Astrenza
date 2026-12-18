@@ -110,6 +110,62 @@ struct MomentumLatchTests {
     }
   }
 
+  /// The refresh control's band closing at the list's top holds every change, decided once at the end of the control:
+  /// still above the top, or a finger on the list, keeps it; back at the top with no finger on it ends it, and
+  /// everything is released once.
+  @Test func aClosingBandHoldsUntilTheListRestsAtItsTop() {
+    var latch = MomentumLatch()
+    latch.beginClosing()
+    #expect(latch.holdsStructure)
+    do {
+      let value = latch.holds(TimelineRowID("a")) { false }
+      #expect(value, "a row's growth during the closing band")
+    }
+    do {
+      let value = latch.poll(decelerating: false, tracking: false, returning: true)
+      #expect(value == nil && latch.isClosing, "released above the top")
+    }
+    do {
+      let value = latch.poll(decelerating: false, tracking: true, returning: false)
+      #expect(value == nil && latch.isClosing, "released with a finger on the list")
+    }
+    do {
+      let value = latch.poll(decelerating: false, tracking: false, returning: false)
+      #expect(value == .stopped)
+    }
+    #expect(!latch.isHolding && !latch.holdsStructure && latch.heldRows.isEmpty)
+    do {
+      let value = latch.poll(decelerating: false, tracking: false, returning: false)
+      #expect(value == nil, "released twice")
+    }
+  }
+
+  /// A momentum and a closing band hold together: whichever ends first releases nothing, the other's end releases
+  /// everything (a touch that lets the list bounce back during the closing, or a momentum the end interrupts).
+  @Test func aMomentumAndAClosingBandReleaseOnlyWhenBothEnded() {
+    var bounce = MomentumLatch()
+    bounce.beginClosing()
+    _ = bounce.poll(decelerating: false, tracking: true, returning: true)
+    do {
+      let value = bounce.poll(decelerating: true, tracking: false, returning: true)
+      #expect(value == nil && bounce.isActive && bounce.isClosing)
+    }
+    do {
+      let value = bounce.poll(decelerating: false, tracking: false, returning: false)
+      #expect(value == .stopped && !bounce.isHolding)
+    }
+    var coasting = MomentumLatch()
+    _ = coasting.poll(decelerating: true, tracking: false)
+    coasting.beginClosing()
+    do {
+      let value = coasting.poll(decelerating: false, tracking: false, returning: true)
+      #expect(value == nil && coasting.holdsStructure, "the momentum's end released while the band closed")
+    }
+    do {
+      let value = coasting.poll(decelerating: false, tracking: false, returning: false)
+      #expect(value == .stopped && !coasting.isHolding)
+    }
+  }
 }
 
 @MainActor

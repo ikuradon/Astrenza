@@ -91,7 +91,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -133,13 +133,16 @@ enum CollectionTimelineMutant: String, Sendable {
   /// tick: ended at the list's top, the rows land with the list returning to its top, and the post
   /// being read moves down by them.
   case refreshEndsBeforeRows
+  /// Nothing is held while the band of a refresh control ended at the list's top closes: a top insert applied then is
+  /// compensated, and UIKit's animation back to the top takes the offset on over it, moving the post being read.
+  case bandClosingNotHeld
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize, .refreshEndsBeforeRows:
+      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld:
       nil
     }
   }
