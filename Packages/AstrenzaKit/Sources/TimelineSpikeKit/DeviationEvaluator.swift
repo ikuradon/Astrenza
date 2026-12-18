@@ -61,6 +61,7 @@ import Foundation
       result.postChangeSamples = context.postChangeSamples
       result.batchHandoffs = context.batchHandoffs
       result.illegalHandoffs = context.illegalHandoffs
+      result.onsetResidual = context.onsetResidual
       return result
     }
 
@@ -284,6 +285,7 @@ import Foundation
     var batchHandoffs: [Int] = []
     var illegalHandoffs: [Int] = []
     var decayPerMillisecond: Double?
+    var onsetResidual: Double?
 
     /// The chain's handoffs and how each was judged.
     mutating func keep(_ chain: AnchorChain) {

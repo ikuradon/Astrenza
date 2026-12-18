@@ -37,6 +37,8 @@ final class AnchorProbe {
   private var updateLink: UIUpdateLink?
   private let orderCheck = UpdateOrderCheck()
   private let gestureRecorder = PanGestureRecorder()
+  /// The list whose pan the recorder observes (its deceleration state goes into the gesture record).
+  private(set) weak var observedList: UIScrollView?
 
   /// Display-link frames since attach.
   private(set) var frameIndex = 0
@@ -116,7 +118,7 @@ final class AnchorProbe {
       self.phase?.gesture?.panBeganFingerY = Double(y)
       self.phase?.gesture?.panBeganFrame = self.updateIndex + 1
     }
-    gestureRecorder.onEnded = { [weak self] velocity in self?.phase?.gesture?.liftVelocity = Double(velocity) }
+    gestureRecorder.onEnded = { [weak self] velocity, time in self?.panEnded(velocity: velocity, time: time) }
 
     orderCheck.install(on: window)
     let link = UIUpdateLink(view: window)
@@ -157,6 +159,7 @@ final class AnchorProbe {
     backstopObserver = nil
     orderCheck.remove()
     gestureRecorder.detach()
+    observedList = nil
     window?.removeGestureRecognizer(finger)
     window = nil
   }
@@ -205,6 +208,7 @@ final class AnchorProbe {
   /// Observe the list's own pan gesture recognizer during drags and flings (independent gesture record).
   func observeGestures(of scrollView: UIScrollView?) {
     gestureRecorder.attach(to: scrollView?.panGestureRecognizer, window: window)
+    observedList = scrollView
   }
 
   // MARK: Phases
@@ -259,6 +263,7 @@ final class AnchorProbe {
   // MARK: Display link and UI updates
 
   private func frameFired(_ link: CADisplayLink) {
+    noteFirstCallback()
     frameIndex += 1
     if !updateSinceDisplayLink {
       orderCheck.noteDisplayFrameWithoutUpdate()
@@ -286,6 +291,7 @@ final class AnchorProbe {
   private func postCommit(modelTime: Double) {
     updateIndex += 1
     updateTimestamp = modelTime
+    noteLiftUpdate()
     updateSinceDisplayLink = true
     orderCheck.postCommit(scrolling: phase?.spec.kind.allowsRepick ?? false)
     commitCount += 1

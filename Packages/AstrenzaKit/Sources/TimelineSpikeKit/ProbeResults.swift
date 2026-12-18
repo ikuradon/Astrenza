@@ -172,6 +172,10 @@ import Foundation
     public var illegalHandoffs: [Int] = []
     /// Fling: the decay factor per millisecond the phase was judged with (calibrated from the phase).
     public var decayPerMillisecond: Double?
+    /// Fling: the first deceleration sample's position against the fitted onset trajectory, in the fling's direction
+    /// (negative: the first step fell short); `nil` when no onset was fitted or that sample is not in the fit.
+    /// Recorded only; no rule reads it.
+    public var onsetResidual: Double?
 
     public var verdict: ProbeVerdict {
       if !failures.isEmpty { return .failed }

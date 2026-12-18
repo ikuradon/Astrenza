@@ -207,6 +207,18 @@ import Foundation
     public var liftFingerY: Double?
     /// Pan velocity at the lift, points per second (window y).
     public var liftVelocity: Double?
+    /// When UIKit handled the end of the list's pan gesture recognizer: `CACurrentMediaTime()` as its action ran,
+    /// the time base of `ProbeSample.timestamp`. Recorded only; no rule reads it.
+    public var panEndedTime: Double?
+    /// The list at the probe's first callback of the lift update (its display-link callback, before that update's
+    /// commit). Recorded only; no rule reads it.
+    public var listAtLiftUpdate: ListState?
+
+    /// Whether the list was decelerating (`UIScrollView.isDecelerating`).
+    public enum ListState: String, Hashable, Sendable, Codable {
+      case decelerating
+      case notYetDecelerating
+    }
 
     public init() {}
   }
