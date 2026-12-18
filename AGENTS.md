@@ -230,12 +230,17 @@ Every change that moves rows goes through the container's batches. The rules (de
   row in the same update; without it UIKit clamps the offset and every row on screen moves down. The end space is no
   row, and it shrinks only to what the offset still needs (a scroll back up, content below growing, an older page), so
   its going moves nothing; not while the list decelerates, but when the momentum ends or a touch begins. A restore past
-  the end of shorter content gets it too.
+  the end of shorter content gets it too; a list shorter than the screen gets none at its top. It never keeps a
+  placement that shows no post: every change and every restore is checked against the heights it measured, and where
+  every post would end at or above the ruler (a survivor that shrinks with the removal or after it), the last post
+  takes the ruler in the same update.
 - **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
   stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
   unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
-  post below it (else above) at its current layout offset.
+  post below it (else above) at its current layout offset, or at the ruler where none of it shows there. A relaunch
+  restore whose post would not show at its saved offset puts it at the ruler before the first frame, and the list
+  holds and reports that place.
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
   layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
   what it last read from `collectionViewContentSize` plus the adjustments reported since. Never
