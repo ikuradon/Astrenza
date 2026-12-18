@@ -164,4 +164,93 @@ extension EndSpaceTests {
     #expect(abs((sim.offset(of: row) ?? .nan) + 20) <= ContainerSimulation.geometryNoise, "\(sim.state())")
     #expect(sim.controller.currentReference()?.id == row, "\(sim.state())")
   }
+
+  /// A reading position restored onto a quote whose note is not stored yet, with more than half of the row above the
+  /// ruler (R6 alone would keep the row below it): the note arrives, a covered one is revealed, its picture learns it is
+  /// wide, and its author deletes it, each a declared change of the restored row. Until the reader's first touch the
+  /// restored row is the one kept: it stays at its saved offset through all of them. With `sharedNote`, a row above
+  /// quotes the same note, so the same batches change it too.
+  @Test(arguments: [false, true], [false, true])
+  func aRestoredQuoteStaysAtItsSavedOffsetAsItsNoteArrivesAndGoes(covered: Bool, sharedNote: Bool) throws {
+    let quoted = Fix.event(
+      carol, 50, tags: covered ? [["content-warning", "spoiler"]] : [], content: Self.tallText)
+    let quote = quoting(quoted, at: 2_905)
+    let above = Fix.event(bob, 2_915, tags: [["q", quoted.id.hex]], content: "quoting it too")
+    let events = middle + [quote] + (sharedNote ? [above] : [])
+    let row = HomeTimelineSource.rowID(quote.id)
+    let source = HomeTimelineSource(authors: [alice, bob])
+    source.start(events, cut: false)
+    let saved = try savedOffset(of: row, events: events)
+    let position = HomeSavedPosition(post: quote.id, offset: Double(saved))
+    source.restore(HomeRestore(saved: position, order: HomeOrder(createdAt: quote.createdAt, id: quote.id)))
+    let sim = ContainerSimulation(home: source, listFirst: true)
+    defer { sim.tearDown() }
+    sim.begin("restored", pinning: row)
+    expectRestored(row, at: saved, in: sim, source: source, quote: .small)
+    let aboveRow = HomeTimelineSource.rowID(above.id)
+    let aboveBefore = Self.height(aboveRow, in: sim)
+    sim.begin("note arrives", moving: false)
+    sim.step { source.receive([quoted]) }
+    sim.idle(3)
+    expectRestored(row, at: saved, in: sim, source: source, quote: covered ? .covered : nil)
+    if sharedNote {
+      #expect(Self.height(aboveRow, in: sim) != aboveBefore, "the other quote did not change: \(sim.state())")
+    }
+    if covered {
+      sim.begin("reveal", moving: false)
+      sim.step { source.perform(.revealQuote(quote.id)) }
+      sim.idle(3)
+      expectRestored(row, at: saved, in: sim, source: source, quote: nil)
+    }
+    sim.begin("picture size", moving: false)
+    let size = try Self.size(3_000, 1_000)
+    sim.step { source.receive(resolved: [.pictureSize(Self.tallPicture, size), .image(Self.tallPicture, .media)]) }
+    sim.idle(3)
+    expectRestored(row, at: saved, in: sim, source: source, quote: nil)
+    sim.begin("note deleted", moving: false)
+    sim.step { source.receive([Fix.deletion(carol, 3_100, of: [quoted.id])]) }
+    sim.idle(3)
+    expectRestored(row, at: saved, in: sim, source: source, quote: .small)
+  }
+
+  /// The offset to save for `row`: its top 70 % of its height above the ruler, in whole points, measured in a list of
+  /// `events` with the quoted note not stored.
+  private func savedOffset(of row: TimelineRowID, events: [Event]) throws -> CGFloat {
+    let source = HomeTimelineSource(authors: [alice, bob])
+    source.start(events, cut: false)
+    source.tick(now: 1)
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    sim.beginSetup("to the quote")
+    for _ in 0..<8 {
+      guard let offset = sim.offset(of: row), abs(offset) > 1e-9 else { break }
+      sim.step(scroll: min(offset, 400))
+    }
+    sim.idle(3)
+    let height = try #require(Self.height(row, in: sim))
+    return -(height * 0.7).rounded()
+  }
+
+  /// The restored row is the one the container keeps, at its saved offset, more than half of it above the ruler, with
+  /// no violation; its quote card draws `quote` (`nil`: the note).
+  private func expectRestored(
+    _ row: TimelineRowID, at saved: CGFloat, in sim: ContainerSimulation, source: HomeTimelineSource,
+    quote: HomeQuoteLayout?,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))", sourceLocation: sourceLocation)
+    #expect(sim.controller.restoredReference?.id == row, "\(sim.state())", sourceLocation: sourceLocation)
+    let offset = sim.offset(of: row) ?? .nan
+    #expect(abs(offset - saved) <= ContainerSimulation.geometryNoise, "\(sim.state())", sourceLocation: sourceLocation)
+    guard case .post(let shown)? = source.row(row)?.content else {
+      Issue.record("the quote's row is gone", sourceLocation: sourceLocation)
+      return
+    }
+    switch (quote, HomeTimelineSource.layout(of: shown).quote) {
+    case (nil, .note): break
+    case (let quote?, let layout): #expect(layout == quote, sourceLocation: sourceLocation)
+    case (nil, let layout):
+      Issue.record("the card does not draw the note: \(String(describing: layout))", sourceLocation: sourceLocation)
+    }
+  }
 }
