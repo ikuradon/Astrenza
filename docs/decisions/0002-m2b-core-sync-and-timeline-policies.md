@@ -667,8 +667,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   A relaunch restore whose post would show none of itself at the saved offset, as UIKit places it on the pixel grid (a
   position saved where none of it showed, or less than a pixel of it under another bars' inset), puts it at the ruler, and a restore that would leave every post above the ruler puts the last post there
   ("End of a list"), before the first presented frame; the list holds that place as the restored reference and
-  reports it as the reading position, so a save before the first touch saves it. Every saved offset at which its post
-  shows lands exactly. `EndSpaceTests` restore an offset saved where none of the post showed, with no post below it and
+  reports it as the reading position, so a save before the first touch saves it, unless the post placed is a fallback
+  (below: a rebuild's fallback at its saved offset is put at the ruler the same way, and saved before the user acts it
+  is not). Every saved offset at which its post shows lands exactly. `EndSpaceTests` restore an offset saved where none of the post showed, with no post below it and
   with older posts below it, in both start-up orders; the `restoreOffScreen` mutant places it as saved. They also
   restore a post that then shrinks above the ruler before the first touch: the list holds and reports it at the ruler.
 - **Restore past the old content end.** A relaunch restore is placed in the first layout pass of the restored list,
@@ -706,7 +707,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   (`TimelineSource.restoredReferenceEnded(_:)`). A restore of the saved post itself holds nothing of this. A rebuild
   while a fallback holds restores what the list shows, not the saved position, which names a post the list does not
   show: the row the list keeps in place (the reading position it reported) at its offset, or for a gap row the post
-  below it (else above) at its offset in the layout then; it reads the first page around that post, keeps the read
+  below it (else above) at its offset in the layout then, at the ruler where none of it shows there (as "What is
+  saved" places it; `HomeRestoreTests`, where the `substituteOffScreen` mutant keeps that offset); it reads the first page around that post, keeps the read
   marker, and the rebuilt list takes over the original position as its own until the user acts.
   `HomeRestoreTests` (package and app) and `HomeDeferredRebuildTests` require it for a deleted saved post, an author no
   longer followed, a post the store no longer holds and one past the first page's read, through two relaunches without
