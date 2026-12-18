@@ -96,8 +96,8 @@ struct ActivePhase {
   /// The pinned anchor was observed outside the viewport; the next sample hands it over.
   var handoffPending = false
   var gesture: GestureRecord?
-  /// Drag and fling: the UI update of the probe's latest display-link callback, and whether the list was
-  /// decelerating then (`GestureRecord.listAtLiftUpdate`).
+  /// Drag and fling: the latest UI update the probe had a display-link callback in, and whether the list was
+  /// decelerating at its first callback in that update (`GestureRecord.listAtLiftUpdate`).
   var firstCallback: (update: Int, decelerating: Bool)?
   var diagnostics = ProbePhaseDiagnostics()
   /// Drag and fling: the first sample in which the content followed the finger after the pan began (the

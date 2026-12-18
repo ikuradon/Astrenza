@@ -13,9 +13,12 @@ extension AnchorProbe {
   }
 
   /// The probe's first callback of the UI update in progress (`updateIndex + 1`, the display link's): whether the
-  /// list is decelerating, read before anything else the probe does in the update.
+  /// list is decelerating, read before anything else the probe does in the update. A second display-link callback
+  /// before that update's commit keeps the first reading.
   func noteFirstCallback() {
-    guard phase?.gesture != nil, let list = observedList else { return }
+    guard phase?.gesture != nil, let list = observedList, phase?.firstCallback?.update != updateIndex + 1 else {
+      return
+    }
     phase?.firstCallback = (updateIndex + 1, list.isDecelerating)
   }
 
