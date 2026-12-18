@@ -11,7 +11,8 @@ import UIKit
 /// restored row, else R6's pick); a batch keeps R6's pick, or, when it fills that gap row, the nearest row above it the
 /// batch keeps, or, when it removes that row, the next row below it the batch keeps (else above) at the removed row's
 /// top, unless no post is left below it or the rows left there would all end at or above the ruler
-/// (`survivorOfRemoval`); a restore puts its row at its saved offset. Every change is then checked against the layout it left (`keepAPostOnScreen`): where
+/// (`survivorOfRemoval`); a restore puts its row at its saved offset, or a relaunch restore whose row would show none
+/// of itself there at the ruler. Every change is then checked against the layout it left (`keepAPostOnScreen`): where
 /// every post would end at or above the ruler, the last post takes it. The user's scroll and a batch's scroll requests move the kept row by the commanded distance. The restore's hold (`RestoreHold`) is followed from the requests and the user's actions
 /// across phases, and a landing, by whichever path the container lands it, puts its row at its requested offset. From
 /// change to change the expected offset passes to the next kept row through the distance between the two rows in the
@@ -107,13 +108,17 @@ final class AnchorChain {
     kept?.offset -= Double(points)
   }
 
-  /// A restore landed (`landed`: its row is at its requested offset now, where that placement shows a post) or the
-  /// hold ended (`nil`): the container's reference changed, so the next measurement starts a new change.
+  /// A restore landed (`landed`: its row is at its requested offset now, or at the ruler for a relaunch restore whose
+  /// row would show none of itself there, and the placement shows a post) or the hold ended (`nil`): the container's
+  /// reference changed, so the next measurement starts a new change.
   func restoreChanged(landed: TimelineAnchor?) {
     lastLayout = nil
     guard let landed else { return }
-    kept = Kept(id: landed.rowID, offset: Double(landed.offset))
-    keepAPostOnScreen(in: LayoutSnapshot(controller: controller))
+    let layout = LayoutSnapshot(controller: controller)
+    let offset = Double(landed.offset)
+    let shows = hold.row != landed.rowID || layout.shows(landed.rowID, at: offset)
+    kept = Kept(id: landed.rowID, offset: shows ? offset : 0)
+    keepAPostOnScreen(in: layout)
   }
 
   /// The container is about to measure a row with the height cache's `key`: the first measurement of a pass in a

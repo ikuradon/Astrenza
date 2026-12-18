@@ -135,7 +135,7 @@ extension CollectionTimelineController {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost:
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }

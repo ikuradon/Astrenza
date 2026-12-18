@@ -42,7 +42,8 @@ extension HomeTimelineSource {
 
   /// The position to save, with the read marker (`nil` before the list reported a reading position): the post the list
   /// reported, at its reported offset; or, when the reading position is a row that is not saved (a gap row, or a post
-  /// whose deletion waits under R11), the post next to it at its offset in the list's layout now (`placedPost(near:)`).
+  /// whose deletion waits under R11), the post next to it where the list shows it now, else at the ruler
+  /// (`placedPost(near:)`).
   public var savedPosition: HomeSavedPosition? {
     let anchor = readingAnchor
     let current =
@@ -61,14 +62,18 @@ extension HomeTimelineSource {
 
   /// The post saved for the row `id`, which is not saved itself: the nearest savable post below it, else (the row
   /// closes the loaded window) the nearest above it; at its offset in the list's layout now, never one reported
-  /// earlier. `nil` without a list or a savable post.
+  /// earlier, where it shows there. Where none of it shows (the post above a post being read whose deletion waits, with
+  /// that post's top at or above the ruler), at the ruler: the place the removal gives it when it applies, and a place
+  /// that shows it after a relaunch, where the saved offset would show no post. `nil` without a list or a savable post.
+  /// The `substituteOffScreen` mutant keeps the offset where none of the post shows.
   func placedPost(near id: TimelineRowID) -> (id: EventID, offset: CGFloat)? {
     guard let rowPlacement, let index = index(of: id) else { return nil }
     let ids = rowIDs
     let below = ids[(index + 1)...].lazy.compactMap { row in self.savablePost(row).map { (row, $0) } }.first
     let above = ids[..<index].reversed().lazy.compactMap { row in self.savablePost(row).map { (row, $0) } }.first
     guard let (row, post) = below ?? above, let offset = rowPlacement.rulerOffset(of: row) else { return nil }
-    return (post, offset)
+    let shows = mutant == .substituteOffScreen || rowPlacement.shows(row, atRulerOffset: offset)
+    return (post, shows ? offset : 0)
   }
 
   /// The unread badge's tap: acknowledges "N new", ends a deceleration, and asks the next tick for the jump (after the

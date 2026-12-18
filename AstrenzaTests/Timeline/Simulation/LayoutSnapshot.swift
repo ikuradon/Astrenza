@@ -55,6 +55,14 @@ struct LayoutSnapshot {
     topAnchor(rulerY: ruler, bottomY: bounds.maxY - insets.bottom)?.frame.rowID
   }
 
+  /// Row `id`, its top `offset` from the ruler, would show more than the picker's tolerance of itself in the visible
+  /// area.
+  func shows(_ id: TimelineRowID, at offset: Double) -> Bool {
+    guard let frame = frame(of: id) else { return false }
+    let visible = Double(bounds.height - insets.top - insets.bottom)
+    return min(offset + Double(frame.height), visible) - max(offset, 0) > ProbeViewport.visibilityTolerance
+  }
+
   /// The last row that `matches`.
   func lastRow(where matches: (TimelineRowID) -> Bool) -> TimelineRowID? {
     ids.last(where: matches)

@@ -28,6 +28,8 @@ extension EndSpaceTests {
     let sim: ContainerSimulation
     /// The tall post being read and the posts below it, to delete.
     let removed: [Event]
+    /// Every post the list was made of.
+    let events: [Event]
 
     /// The tall post's row.
     var tall: TimelineRowID { HomeTimelineSource.rowID(removed[0].id) }
@@ -59,7 +61,8 @@ extension EndSpaceTests {
       let top = (0..<extra).map { Fix.event(alice, 3_200 - 10 * Int64($0)) }
       for count in 1...14 {
         let below = (0..<count).map { Fix.event(alice, 380 - 10 * Int64($0)) }
-        let source = make(top + above + [tall] + below)
+        let events = top + above + [tall] + below
+        let source = make(events)
         let sim = ContainerSimulation(home: source, mutant: mutant)
         Self.toEnd(sim)
         let anchor = sim.controller.currentReference()
@@ -67,7 +70,7 @@ extension EndSpaceTests {
         tried.append(
           "\(extra)/\(count): \(anchor?.id == HomeTimelineSource.rowID(tall.id)) at \(anchor?.offset ?? .nan)")
         if let anchor, anchor.id == HomeTimelineSource.rowID(tall.id), fits(anchor.offset, last) {
-          let setUp = ClosingSetUp(source: source, sim: sim, removed: [tall] + below)
+          let setUp = ClosingSetUp(source: source, sim: sim, removed: [tall] + below, events: events)
           if placed(setUp) { return setUp }
           tried[tried.count - 1] += " not placed"
         }

@@ -143,6 +143,9 @@ public protocol TimelineRowPlacement: AnyObject {
   /// The row's top minus the ruler in the list's layout now (`TimelineAnchor.offset`), or `nil` for a row the list does
   /// not show.
   func rulerOffset(of id: TimelineRowID) -> CGFloat?
+  /// Whether the row, with its top `offset` from the ruler, shows more of itself in the visible area than the anchor
+  /// picker's tolerance (`false` for a row the list does not show).
+  func shows(_ id: TimelineRowID, atRulerOffset offset: CGFloat) -> Bool
 }
 
 extension TimelineSource {

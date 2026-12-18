@@ -23,6 +23,9 @@ public enum HomeTimelineMutant: String, Sendable {
   case restoreOffByOne
   /// A reading position on a gap row saves the post an earlier report saved, at the offset it had then.
   case gapAnchorStale
+  /// A reading position on a post whose deletion waits saves the post next to it at its offset now even where none of
+  /// it shows there (the post above, ending above the ruler): a relaunch restores a screen with no post on it.
+  case substituteOffScreen
   /// A gap load puts the posts it brings right below the gap row instead of where their order puts them.
   case fillBelowGap
   /// A loaded picture grows its row by 40 pt, announced as content-only (a box sized from the picture: the layout

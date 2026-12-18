@@ -53,8 +53,9 @@ extension CollectionTimelineController {
   /// That happens when a post kept at the end shrinks: the survivor above removed rows, whose picture learns its size in
   /// the batch that removes them, or in a later one. Not decided from the rows before the change, as the removed-anchor
   /// rule is: a height the change measures can take the survivor off screen. Every other placement stays exact. "At or
-  /// above" allows the picker's tolerance. The `endShowsNoPost` mutant and the removed-anchor mutants keep `reference`:
-  /// those model the container without one case of that rule, which this check would put right.
+  /// above" allows the picker's tolerance. The `endShowsNoPost` and `restoreOffScreen` mutants and the removed-anchor
+  /// mutants keep `reference`: the last model the container without one case of that rule, which this check would put
+  /// right.
   func referenceShowingAPost(_ reference: Reference) -> Reference {
     guard !keepsAPlacementShowingNoPost, let index = indexByID[reference.id], index < layout.count,
       let last = (0..<min(ids.count, layout.count)).last(where: isPost)
@@ -66,7 +67,9 @@ extension CollectionTimelineController {
 
   private var keepsAPlacementShowingNoPost: Bool {
     switch mutant {
-    case .endShowsNoPost, .survivorAboveScreen, .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen: true
+    case .endShowsNoPost, .restoreOffScreen, .survivorAboveScreen, .closingRowAboveScreen, .closingRowInBand,
+      .postBelowAboveScreen:
+      true
     default: false
     }
   }

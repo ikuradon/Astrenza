@@ -176,6 +176,9 @@ enum CollectionTimelineMutant: String, Sendable {
   /// shrinks at the end of the list, in the batch that removes the rows below it or later, is left off screen above a
   /// screen of end space.
   case endShowsNoPost
+  /// A relaunch restore places its post at the saved offset even where none of it shows (a position saved off screen),
+  /// and no restore or change checks that its placement shows a post (`endShowsNoPost` too).
+  case restoreOffScreen
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -184,7 +187,7 @@ enum CollectionTimelineMutant: String, Sendable {
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
-      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost:
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen:
       nil
     }
   }

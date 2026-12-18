@@ -301,8 +301,10 @@ extension EndSpaceTests {
   }
 
   /// A home window over `events` that is not closed: it ends with its oldest post. `gap`: a gap the sync reports.
-  func openSource(_ events: [Event], gap: ClosedRange<Int64>? = nil) -> HomeTimelineSource {
-    let source = HomeTimelineSource(authors: [alice, bob])
+  func openSource(
+    _ events: [Event], gap: ClosedRange<Int64>? = nil, mutant: HomeTimelineMutant? = nil
+  ) -> HomeTimelineSource {
+    let source = HomeTimelineSource(authors: [alice, bob], mutant: mutant)
     if let gap { source.showGaps([gap]) }
     source.start(events, cut: false)
     source.tick(now: 1)
