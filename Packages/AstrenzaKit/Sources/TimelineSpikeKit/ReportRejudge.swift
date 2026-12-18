@@ -32,6 +32,8 @@ import Foundation
       public var handoffs: [Int] = []
       public var batchHandoffs: [Int] = []
       public var illegalHandoffs: [Int] = []
+      /// Fling: the fitted onset's residual at the first deceleration sample (`ProbePhaseResult.onsetResidual`).
+      public var onsetResidual: Double?
     }
 
     /// The kinds judged again.
@@ -81,6 +83,7 @@ import Foundation
       verdict.handoffs = result.handoffs
       verdict.batchHandoffs = result.batchHandoffs
       verdict.illegalHandoffs = result.illegalHandoffs
+      verdict.onsetResidual = result.onsetResidual
       return verdict
     }
   }

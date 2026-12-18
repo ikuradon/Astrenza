@@ -128,12 +128,23 @@ import Foundation
         return nil
       }
       let velocity = numerator / denominator
+      context.onsetResidual = firstStepResidual(
+        chain: chain, window: window, origin: origin, fitted: { y + velocity * shape($0) }, velocity: velocity)
       for index in window {
         guard let position = chain.positions[index] else { continue }
         context.record(
           abs(position - (y + velocity * shape(index))), threshold: threshold, anchor: "top", sample: index)
       }
       return .onset(FlingOnset(index: origin, y: y, velocity: velocity))
+    }
+
+    /// The first deceleration sample's position against the fitted onset, in the fling's direction (negative: the
+    /// first step fell short); `nil` unless that sample, the one after the origin, is in the fit. Recorded only.
+    private func firstStepResidual(
+      chain: AnchorChain, window: [Int], origin: Int, fitted: (Int) -> Double, velocity: Double
+    ) -> Double? {
+      guard let first = window.first, first == origin + 1, let position = chain.positions[first] else { return nil }
+      return (position - fitted(first)) * (velocity < 0 ? -1 : 1)
     }
 
     /// With the origin at the lift sample the finger moved into it, and the list still follows it there.

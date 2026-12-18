@@ -197,7 +197,7 @@ class GateSummaryTests(unittest.TestCase):
         self.assertIn("probe.log: fault drop: setup error in seeds [1] (x); launching again", text)
         self.assertNotIn("gap setup", text)
 
-    def render_modes(self, candidate, home):
+    def render_modes(self, candidate, home, rejudge=None):
         """The summary of a run with the synthetic candidate's reports and the home replay's report (either None)."""
         with tempfile.TemporaryDirectory() as root:
             candidate_directory = home_directory = None
@@ -212,7 +212,7 @@ class GateSummaryTests(unittest.TestCase):
                     json.dump(home[0], handle)
             return summary_module.summary_and_late_pans(
                 fixtures.IMPL, "1-2", candidate_directory, "abc123", "iPhone, iOS 27.3 simulator",
-                [("home", 0), ("home-strict", 0)], [], rejudge=fixtures.report_module.swift_rejudge(
+                [("home", 0), ("home-strict", 0)], [], rejudge=rejudge or fixtures.report_module.swift_rejudge(
                     fixtures.rejudge_path()), home_directory=home_directory)
 
     def test_real_data_mode_alone(self):
@@ -266,6 +266,46 @@ class GateSummaryTests(unittest.TestCase):
         self.assertTrue(failed, text)
         self.assertIn("- candidate: seed 1 step 6 [drag]", text)
         self.assertIn("- home: seed 1 step 1 [drag]", text)
+
+    def test_each_mode_prints_its_lift_delivery_and_old_reports_summarise(self):
+        candidate = fixtures.green()
+        fixtures.with_lift_delivery(candidate[0], [(2.0, True), (6.0, False)])
+        text, failed = self.render_modes(candidate, home_fixtures.green())
+        self.assertFalse(failed, text)
+        self.assertEqual(text.count("Lift delivery (recorded only, no rule reads it): "), 2, text)
+        self.assertIn("- pan ended minus the lift update's model time (2 flings): min 2.0 ms, median 4.0 ms, p99 6.0 "
+                      "ms, max 6.0 ms", text)
+        self.assertIn("- not yet decelerating at the lift update's first callback: 1 of 2 recorded", text)
+        self.assertIn("- pan ended minus the lift update's model time: not recorded", text)
+        self.assertIn("--strict-candidate collection --seeds 1-2`): PASS", text)
+        self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): PASS", text)
+
+    def test_the_lift_delivery_changes_no_line_but_its_own(self):
+        without, _ = self.render_modes(fixtures.green(), home_fixtures.green())
+        candidate = fixtures.green()
+        fixtures.with_lift_delivery(candidate[0], [(2.0, True), (6.0, False)])
+        home = home_fixtures.green()
+        fixtures.with_lift_delivery(home[0], [(3.0, True), (4.0, True)])
+        with_fields, _ = self.render_modes(candidate, home)
+        changed = [line for line in set(without.splitlines()) ^ set(with_fields.splitlines())]
+        self.assertTrue(changed)
+        self.assertTrue(all(line.startswith(("- pan ended minus", "- not yet decelerating", "- decelerating at"))
+                            for line in changed), changed)
+
+    def test_a_malformed_fling_keeps_the_summary_and_its_verdict(self):
+        candidate = fixtures.green()
+        candidate[0]["seeds"][0]["phases"][7]["gesture"] = "not an object"
+        home = home_fixtures.green()
+        fling = home[0]["seeds"][1]["phases"][home_fixtures.FLING]
+        fling["samples"][fling["liftIndex"]] = 5
+        # The summary's own module's re-judge: its error class is the one the strict checker catches.
+        rejudge = summary_module.spike_report.swift_rejudge(fixtures.rejudge_path())
+        text, failed = self.render_modes(candidate, home, rejudge)
+        self.assertFalse(failed, text)
+        self.assertEqual(text.count("Lift delivery (recorded only, no rule reads it): 2 flings"), 2, text)
+        self.assertIn("--strict-candidate collection --seeds 1-2`): **FAIL**", text)
+        self.assertIn("(`spike-report.py --strict-home --seeds 1-2`): **FAIL**", text)
+        self.assertTrue(text.rstrip().endswith("None."), text)
 
     def test_main_needs_a_mode(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
