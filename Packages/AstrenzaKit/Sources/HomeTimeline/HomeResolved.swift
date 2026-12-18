@@ -129,10 +129,10 @@ extension HomePost {
   /// the avatar, the name's and the text's emoji, the media pictures (a single one without `imeta dim` also when ready,
   /// while its box knows no size for it), the link's preview and its picture (also when ready, while the card knows no
   /// size for it), the quote card's note or the jobs of the note it draws (none of the body's under a content warning).
-  /// A repost's: its
-  /// strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of the post it draws,
-  /// or while it draws none its target's lookup or the stored note's author. `ready` says whether a picture is in the
-  /// image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as written).
+  /// A repost's: its strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of
+  /// the post it draws, or while it draws none its target's lookup or the stored note's author. `ready` says whether a
+  /// picture is in the image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as
+  /// written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil

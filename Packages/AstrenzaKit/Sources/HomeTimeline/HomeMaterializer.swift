@@ -247,8 +247,8 @@ public struct HomeMaterializer: Sendable {
   }
 
   /// A stored note that cards show, deleted by its author: every card of it shows that instead of the text (a quote
-  /// card keeps its height; a repost that drew the note as a post draws its placeholder, a change of the row's layout).
-  /// A deletion by anyone else changes nothing.
+  /// card that drew the note shrinks to its small card, and a repost that drew it as a post draws its placeholder, each
+  /// a declared change of the row's layout). A deletion by anyone else changes nothing.
   private mutating func deleteTarget(_ id: EventID, by author: PublicKey, _ resolved: inout Set<EventID>) {
     guard let note = targets[id], note.author == author, !note.isDeleted else { return }
     let deleted = HomeRepostedNote.deleted(by: author, profile: note.profile, kind: note.kind)
