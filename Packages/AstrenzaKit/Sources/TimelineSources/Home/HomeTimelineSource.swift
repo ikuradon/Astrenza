@@ -24,21 +24,11 @@ public final class HomeTimelineSource: TimelineSource {
   public internal(set) var rows: [TimelineRowModel] = []
   @ObservationIgnored public let changes = TimelineChangeOwner<HomeHeldWork, HomeLateChange>()
   /// Current reading position, reported by the list; its post is saved per account (`savedPosition`, UX-2) and moves
-  /// the read marker up.
+  /// the read marker up, except while a fallback restore holds (`heldPosition`).
   public var readingAnchor: TimelineAnchor? {
     didSet {
-      // A shown post whose deletion waits under R11 is read too, but not saved (a relaunch would not show it).
       guard let readingAnchor else { return }
-      if let post = savablePost(readingAnchor.rowID) {
-        readPost = (post, readingAnchor.offset)
-      } else if mutant != .gapAnchorStale, let placed = placedPost(near: readingAnchor.rowID) {
-        readPost = placed
-      }
-      guard let order = order(readingAnchor.rowID) else { return }
-      if mutant != .unreadIgnoresReading {
-        unread.read(order)
-        recount()
-      }
+      read(readingAnchor)
     }
   }
   /// The count behind the unread badge and "N new" (`HomeUnread`).
@@ -51,7 +41,7 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var jumpRequested = false
   /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
   /// (a gap row) the post `placedPost(near:)` picked then.
-  @ObservationIgnored private(set) var readPost: (id: EventID, offset: CGFloat)?
+  @ObservationIgnored var readPost: (id: EventID, offset: CGFloat)?
   /// Where the list lays out a row now: the offset of the post saved for a reading position that is not saved itself.
   @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
@@ -59,6 +49,10 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
   /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
   @ObservationIgnored var restoreRequest: HomeRestore?
+  /// The saved position a fallback restore stands in for (the saved post was not shown, so another post took its
+  /// place): saved again instead of the fallback, and the reading position moves neither the saved post nor the read
+  /// marker, until the user acts (`releaseHeldPosition()`).
+  @ObservationIgnored public internal(set) var heldPosition: HomeSavedPosition?
   /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
   public private(set) var isRefreshing = false
   /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control

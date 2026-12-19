@@ -636,7 +636,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 ### Reading position and unread badge (M2b-6c, UX-2)
 
 - **What is saved.** Per account, the post the list last reported as the reading position (rule R6's anchor, or the
-  restored post while it holds) and its offset from the ruler, in the store's `timeline_anchor` row of the home
+  restored post while it holds; while a fallback holds, the position it stands in for, see "Fallback") and its offset
+  from the ruler, in the store's `timeline_anchor` row of the home
   timeline, and the read marker (below) in its `read_marker` row. Both tables are in schema v1, so no migration was
   needed. A gap row is never saved as the position; a shown post whose deletion still waits is not saved either.
   When the reading position is such a row, the nearest post below it is saved, at its offset in the list's layout at
@@ -666,8 +667,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   A relaunch restore whose post would show none of itself at the saved offset, as UIKit places it on the pixel grid (a
   position saved where none of it showed, or less than a pixel of it under another bars' inset), puts it at the ruler, and a restore that would leave every post above the ruler puts the last post there
   ("End of a list"), before the first presented frame; the list holds that place as the restored reference and
-  reports it as the reading position, so a save before the first touch saves it. Every saved offset at which its post
-  shows lands exactly. `EndSpaceTests` restore an offset saved where none of the post showed, with no post below it and
+  reports it as the reading position, so a save before the first touch saves it, unless the post placed is a fallback
+  (below: a rebuild's fallback at its saved offset is put at the ruler the same way, and saved before the user acts it
+  is not). Every saved offset at which its post shows lands exactly. `EndSpaceTests` restore an offset saved where none of the post showed, with no post below it and
   with older posts below it, in both start-up orders; the `restoreOffScreen` mutant places it as saved. They also
   restore a post that then shrinks above the ruler before the first touch: the list holds and reports it at the ruler.
 - **Restore past the old content end.** A relaunch restore is placed in the first layout pass of the restored list,
@@ -689,6 +691,30 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   late insert has none), else the oldest post shown, and drops it only when no post has a row, so the restore never
   waits for a row that will not come and the reading position is reported from then on. A position that cannot be read or saved
   is no position.
+  The post that takes the saved post's place is a fallback (owner decision 2026-12-18): it is placed like any restore
+  (within 1 pt, before the first presented frame, held until the first touch or scroll, with the end space its offset
+  needs), but until the user acts it is never saved and never read. The position saved stays the one restored (its
+  post, offset and read marker), and the reading position the list reports moves neither the post to save nor the
+  read marker, so the unread count stays the saved marker's; a relaunch before the user acts tries the saved post
+  again. The user acts with a touch on the list, a scroll while the list tracks a finger or decelerates, a tap on the
+  status bar (the list scrolls to its top: the delegate's `scrollViewShouldScrollToTop(_:)` tells it from an inset
+  change, which moves the list with no finger and no momentum and calls no delegate method before), the unread badge's
+  tap and a gap row's tap; from then on the reading position is saved and read as always, the one the list reports at
+  that moment first. Not the user's: an inset change or UIKit clamping the offset, a scripted scroll, a layout or a
+  rebuild, and a batch that removes the fallback's row (a stored deletion shown by the pill's tap: the removed-anchor
+  rule moves the reading position to the row that takes its place, and the original stays the position saved). The
+  container's restored reference still ends at each of them, as before; the source hears every end and why
+  (`TimelineSource.restoredReferenceEnded(_:)`). A restore of the saved post itself holds nothing of this. A rebuild
+  while a fallback holds restores what the list shows, not the saved position, which names a post the list does not
+  show: the row the list keeps in place (the reading position it reported) at its offset, or for a gap row the post
+  below it (else above) at its offset in the layout then, at the ruler where none of it shows there (as "What is
+  saved" places it; `HomeRestoreTests`, where the `substituteOffScreen` mutant keeps that offset); it reads the first page around that post, keeps the read
+  marker, and the rebuilt list takes over the original position as its own until the user acts.
+  `HomeRestoreTests` (package and app) and `HomeDeferredRebuildTests` require it for a deleted saved post, an author no
+  longer followed, a post the store no longer holds and one past the first page's read, through two relaunches without
+  a touch, each way the user acts and each way that is not the user's; the mutants `fallbackSaved` (the fallback is
+  saved), `fallbackMarksRead` (it moves the marker), `heldClearedByAnyEnd` (every end of the restored reference ends
+  the hold) and `rebuildSavesFallback` (a rebuild drops the original) fail them.
 - **Unread badge and "N new" from one count.** The read marker is the newest post that has been the reading position
   (the newest post of the first page on a first launch, the saved marker on a relaunch). Every post newer than the
   marker, shown or held by a momentum, is unread; the badge shows their number ("↑ N", top right). The top posts that
@@ -1829,7 +1855,9 @@ for an account without a usable stored result.
   update. A gap row's load running at the rebuild goes on in the new list: it shows loading there and ends there when
   the fill ended and what it stored arrived. The post being read is restored where it was; when it left (its author
   was unfollowed), the next post below takes its place at its saved offset, the removed-anchor rule (a relaunch puts
-  that post's top at the ruler). The container's anchoring and hold rules are unchanged: the post being read keeps its
+  that post's top at the ruler), as a fallback that is not saved before the user acts. While a fallback holds on the
+  shown list, the rebuild places what the list shows and carries the original position ("Reading position and unread
+  badge", Fallback). The container's anchoring and hold rules are unchanged: the post being read keeps its
   place within 1 pt, and the late resolves and top inserts after the swap go through the container's batches as
   always. A rebuild is a new list, like a relaunch: posts of a new follow show above and below the post being read
   with it, and posts of an author no longer followed leave. The frame-stepped simulation swaps two lists of the real

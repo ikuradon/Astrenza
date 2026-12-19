@@ -59,11 +59,14 @@ extension CollectionTimelineController {
     return currentReference()
   }
 
-  /// The restored reference ends at the first touch or scroll of the list (`reason` is logged).
-  func restoredReferenceEnded(_ reason: String) {
+  /// The restored reference ends at the first touch or scroll of the list, or when a batch removes its row (`reason` is
+  /// logged). The source hears every such end, also once the reference ended: a fallback restore it holds ends only at
+  /// the user's touch or scroll, which can come after an inset change or a removal ended the reference.
+  func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {
+    source.restoredReferenceEnded(reason)
     guard restoredReference != nil else { return }
     restoredReference = nil
-    log("restoreReferenceEnd", detail: reason)
+    log("restoreReferenceEnd", detail: reason.rawValue)
   }
 
   /// Performs `change` (heights, rows) and moves the content so `reference` (default:
@@ -227,7 +230,7 @@ extension CollectionTimelineController {
   /// update, the content moves by exactly the requested deltas (unrounded, not animated).
   private func applyScrollRequests(_ batch: TimelineApplyBatch) {
     guard !batch.scrollRequests.isEmpty else { return }
-    restoredReferenceEnded("scrollRequest")
+    restoredReferenceEnded(.scripted)
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
     for request in batch.scrollRequests { source.didApplyScroll(request.id) }
   }
@@ -317,11 +320,22 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     defer { lastScrollOffsetY = scrollView.contentOffset.y }
     guard !isAdjusting else { return }
     log("scroll")
-    restoredReferenceEnded("scroll")
+    // An offset change with no finger and no momentum is no user's scroll (an inset change, a clamp); a scroll-to-top
+    // tap ended the reference at the tap (`scrollViewShouldScrollToTop`).
+    let motion = scrollMotion
+    restoredReferenceEnded(motion.map { $0.tracking || $0.decelerating } == true ? .userScroll : .offsetChanged)
     trimEndSpace()
     ensureMeasured()
     reportReadingAnchor()
     trackScrollDirection(scrollView)
+  }
+
+  /// The user tapped the status bar: the list scrolls to its top, animated, with no finger and no momentum, so the
+  /// offset changes that follow look like an inset change's. The tap itself is the user's scroll; ended here, no flag
+  /// is left for a later offset change to misread when the list is already at its top.
+  func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+    restoredReferenceEnded(.userScroll)
+    return true
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

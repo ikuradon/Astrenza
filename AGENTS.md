@@ -250,6 +250,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   list holds (restored, then shrunk above the ruler) is saved at the ruler too, while the list keeps holding it. A
   relaunch restore whose post would not show at its saved offset (on the pixel grid) puts it at the ruler before the
   first frame, and the list holds and reports that place.
+  A fallback (the saved post is not shown, so another post takes its place) is placed and reported like any restore
+  but neither saved nor read until the user acts (a touch, a scroll while tracking or decelerating, a scroll-to-top
+  tap, the badge's tap, a gap row's tap); an inset change, a scripted scroll, a rebuild and the removal of its row
+  keep the original saved (0002, "Reading position").
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
   layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
   what it last read from `collectionViewContentSize` plus the adjustments reported since. Never
