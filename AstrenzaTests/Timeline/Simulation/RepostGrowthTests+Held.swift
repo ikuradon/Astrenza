@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import Testing
+import TimelineSpikeKit
 import UIKit
 
 @testable import Astrenza
