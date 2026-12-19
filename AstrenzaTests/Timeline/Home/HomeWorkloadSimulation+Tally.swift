@@ -55,8 +55,9 @@ extension HomeWorkloadSimulation {
     var repostGrowthsHeld = 0
     /// Of the reposts' growths, those whose target a note lookup stored.
     var repostsLookedUp = 0
-    /// The held growths that were neither a media box's nor a repost's: a link card's.
-    var linkGrowthsHeld: Int { growthsHeld - mediaGrowthsHeld - repostGrowthsHeld }
+    /// Of those, the link cards' (a page's preview, then its picture's aspect), read from the card itself.
+    var linkGrowths = 0
+    var linkGrowthsHeld = 0
     /// Shrinks at the end of the list that left less content below the screen's top than the screen shows
     /// (`endShrinkExercise()`).
     var endShrinks = 0
@@ -70,6 +71,7 @@ extension HomeWorkloadSimulation {
         + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
         + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
+        + "links \(linkGrowths) (held \(linkGrowthsHeld)), "
         + "end shrinks \(endShrinks)"
         + (backfillPositions.isEmpty
           ? ""
@@ -96,5 +98,7 @@ extension HomeWorkloadSimulation.Tally {
     repostGrowthsAboveAnchor += seed.repostGrowthsAboveAnchor
     repostGrowthsHeld += seed.repostGrowthsHeld
     repostsLookedUp += seed.repostsLookedUp
+    linkGrowths += seed.linkGrowths
+    linkGrowthsHeld += seed.linkGrowthsHeld
   }
 }

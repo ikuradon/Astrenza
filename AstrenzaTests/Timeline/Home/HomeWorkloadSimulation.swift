@@ -64,10 +64,11 @@ final class HomeWorkloadSimulation {
   /// The resolvers (`HomeWorkloadSimulation+Resolvers.swift`), and whether the list moved at the end of the last frame.
   let resolvers: WorkloadResolvers
   private var movedLastFrame = false
-  /// The media layouts the rows showed: which declared changes were a media box's.
+  /// The media layouts, repost layouts and link cards the rows showed: which declared changes were a media box's, a
+  /// repost's target arriving, changing or going, and a link card's.
   private var mediaKeys = WorkloadMediaKeys()
-  /// The repost layouts the rows showed: which declared changes were a repost's target arriving, changing or going.
   private var repostKeys = WorkloadRepostKeys()
+  private var linkKeys = WorkloadLinkKeys()
   /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
   var scrolledToWaitingBox = false
   /// The run ends with the backfill exercise instead of the gap loads (`HomeWorkloadSimulation+Backfill.swift`).
@@ -272,9 +273,7 @@ final class HomeWorkloadSimulation {
       coastFrames += 1
     }
     let held = source.changes.held.flatMap(\.work.ids)
-    let heldGrowth = source.changes.held.compactMap(\.work.growth)
-    let growth = HeldGrowth(
-      all: heldGrowth, media: heldGrowth.filter(changesMedia), reposts: heldGrowth.filter(changesRepost))
+    let growth = heldGrowth()
     tally.momentums += 1
     if touchAt != nil {
       sim.momentum.isTracking = true
@@ -334,6 +333,7 @@ extension HomeWorkloadSimulation {
     tally.growths += grown.count
     tally.mediaGrowths += media.count
     tally.repostGrowths += reposts.count
+    tally.linkGrowths += linkKeys.changed(in: batch) { source.post($0) }.count
     tally.repostsLookedUp +=
       reposts.filter { source.post($0)?.repostedPost.map(resolvers.storesOnlyByLookup) == true }
       .count

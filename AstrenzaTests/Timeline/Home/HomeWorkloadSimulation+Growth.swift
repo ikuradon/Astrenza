@@ -17,11 +17,30 @@ extension HomeWorkloadSimulation {
     return old.key != new.key && old.height != new.height
   }
 
-  /// The growths a momentum held, read before its release: all of them, the media boxes' and the reposts'.
+  /// The growths a momentum held, read before its release: all of them, the media boxes', the reposts' and the link
+  /// cards'. A held item none of them names is a change undone before the release (a held repost's target deleted
+  /// again), measured but no growth.
   struct HeldGrowth {
     let all: [EventID]
     let media: [EventID]
     let reposts: [EventID]
+    let links: [EventID]
+  }
+
+  /// The growths the momentum holds now, read before its release.
+  func heldGrowth() -> HeldGrowth {
+    let ids = source.changes.held.compactMap(\.work.growth)
+    return HeldGrowth(
+      all: ids, media: ids.filter(changesMedia), reposts: ids.filter(changesRepost), links: ids.filter(changesLink))
+  }
+
+  /// Whether post `id`'s held growth is its link card's: the card its row shows differs from its post's now.
+  func changesLink(_ id: EventID) -> Bool {
+    let row = HomeTimelineSource.rowID(id)
+    guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row),
+      let old = WorkloadLinkKeys.shown(shown)
+    else { return false }
+    return old != WorkloadLinkKeys.shown(post)
   }
 
   /// Whether post `id`'s held growth is a repost's: what its row draws below the strip differs from its post's now.
@@ -75,6 +94,7 @@ extension HomeWorkloadSimulation {
     tally.growthsHeld += growth.all.count
     tally.mediaGrowthsHeld += growth.media.count
     tally.repostGrowthsHeld += growth.reposts.count
+    tally.linkGrowthsHeld += growth.links.count
     let expected = Set(held.filter { source.post(HomeTimelineSource.rowID($0)) != nil }.map(HomeTimelineSource.rowID))
     let inserted = Set(sim.frameBatches.flatMap(\.insertedIDs))
     let grown = Set(growth.all.map(HomeTimelineSource.rowID).filter { source.index(of: $0) != nil })
