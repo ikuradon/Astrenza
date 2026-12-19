@@ -62,8 +62,10 @@ scrolling, and per seed a batch logged at the drag's step with a sample, and the
 inserts, late inserts, removals and resolves applied on screen, link cards, media boxes and reposts' targets that
 grew their rows (each a declared height change in the workload log, a media box's named in its batch's `mediaGrown`
 when its logged `mediaFrames` heights differ, never when the box changed only its width, a repost's named in its
-batch's `repostGrown`; a quote card's growth, named in its `quoteGrown`, is checked when there is one but not
-required), a growth (link, media, repost or quote) and a top insert held during the fling and released at its end,
+batch's `repostGrown`, a link card's in its `linkGrown`; a quote card's growth, named in its `quoteGrown`, is checked
+when there is one but not required; each kind counted exactly as its log names it, never inferred from what the
+others leave over, none named in a batch logged before the trace replays, and no row named both a repost growth and
+a media, link or quote growth), a growth (link, media, repost or quote) and a top insert held during the fling and released at its end,
 every gap load of the trace delivered on a tap with posts applied, and the relaunch's first page shown. Each seed's counts must agree with its workload log (rows
 inserted and removed by the logged batches, gap rows apart; the first page's and the relaunch's rows are counted on
 their own, never as top inserts; the posts of gap loads are those the gap steps list; a held media, repost or quote
@@ -181,6 +183,8 @@ KNOWN_MODES = {"scenario", "restore", "soak"}
 HOME_MODE = "home-replay"
 HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad", "gapLoad", "gapLoad",
                "relaunchRestore"]
+# The lists a logged batch of the home replay names its growths and reveals in, each read from its own layout.
+GROWTH_LISTS = ("mediaGrown", "repostGrown", "linkGrown", "quoteGrown", "quoteRevealed")
 # The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
 HOME_REQUIREMENTS = [
     "the whole trace replayed", "top inserts applied", "late inserts applied", "removals applied", "resolves applied",
@@ -1342,17 +1346,18 @@ def check_home_links(seed, home, applied, label, problems):
 
 
 def check_growth_classes(applied, label, problems):
-    """A repost row has no media boxes and no link card of its own (its target's are in its repost layout), so no logged
-    batch names a row both a repost growth and a media or link growth: the totals alone accept one growth counted twice
-    when another growth makes them fit. A post's link card and its media box can change in one batch, so a row may be
-    both of those. The replay classifies no batch logged before its trace replays (the first page)."""
+    """A repost row has no media boxes, no link card and no quote card of its own (its target's are in its repost
+    layout), so no logged batch names a row both a repost growth and a media, link or quote growth: the totals alone
+    accept one growth counted twice when another growth makes them fit. A post's link card, its media box and its quote
+    card are three parts of one post that can change in one batch, so a row may be more than one of those. The replay
+    classifies no batch logged before its trace replays (the first page)."""
     for entry in applied:
         reposts = entry.get("repostGrown")
-        if entry.get("step") is None and any(key in entry for key in ("mediaGrown", "repostGrown", "linkGrown")):
+        if entry.get("step") is None and any(key in entry for key in GROWTH_LISTS):
             problems.append(f"{label} batch {entry.get('batch')} logged before the trace replays names growths")
         if not isinstance(reposts, list):
             continue
-        for key, kind in (("mediaGrown", "media"), ("linkGrown", "link")):
+        for key, kind in (("mediaGrown", "media"), ("linkGrown", "link"), ("quoteGrown", "quote")):
             rows = entry.get(key)
             if not isinstance(rows, list):
                 continue

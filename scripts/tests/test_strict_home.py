@@ -717,7 +717,7 @@ class StrictHomeTests(unittest.TestCase):
 
     def test_a_seed_without_a_quote_growth_passes(self):
         # Whether a quote card shown at rest waits for its note is up to the trace and the text layout, so no seed is
-        # required to grow one (the home workload requires it); the row's growth stays a declared one (a link card's).
+        # required to grow one (the home workload requires it); the row's change stays declared, a growth of no kind.
         reports = copy.deepcopy(green())
         del self.quote_batch(reports)["quoteGrown"]
         self.seed(reports)["home"].update(quoteGrowths=0)
@@ -773,6 +773,56 @@ class StrictHomeTests(unittest.TestCase):
 
     def quote_batch_of(self, reports, index):
         return next(entry for entry in self.seed(reports, index)["appliedMutations"] if "quoteGrown" in entry)
+
+    def test_a_row_both_quote_and_repost_growth_fails(self):
+        # Seed 1's repost r0003 named a quote growth too, in the batch that drew its target, the counts fitting: a
+        # repost row has no quote card of its own (its target's is in its repost layout), so one growth counted twice.
+        reports = copy.deepcopy(green())
+        self.quote_batch(reports)["quoteGrown"].append("r0003")
+        self.seed(reports)["home"].update(quoteGrowths=2)
+        self.assertEqual(problems(reports), ["seed 1 batch 2 names ['r0003'] both a quote and a repost growth"])
+
+    def test_a_held_growth_named_quote_and_repost_fails_for_the_overlap(self):
+        # The repost seed's held repost growth e00004 also named a quote growth in its release batch, with a spare held
+        # item that makes the held totals fit: only the overlap is wrong.
+        reports = copy.deepcopy(green())
+        index = SEEDS.index(REPOST_HELD)
+        self.spare_held_growth(reports, index)
+        self.fling_batch(reports, index)["quoteGrown"] = ["e00004"]
+        self.seed(reports, index)["home"].update(quoteGrowths=2, quoteGrowthsHeld=1)
+        self.assertEqual(problems(reports), ["seed 2 batch 1 names ['e00004'] both a quote and a repost growth"])
+
+    def test_a_quote_growth_left_unnamed_is_no_link_growth(self):
+        # Each seed without its link card's evidence and its quote's quoteGrown, the quote's row still declared: the
+        # leftover declared change is no link card's, so each seed has no link growth.
+        for index in range(len(SEEDS)):
+            with self.subTest(seed=SEEDS[index]):
+                reports = copy.deepcopy(green())
+                seed = self.without_link(reports, index)
+                del self.quote_batch_of(reports, index)["quoteGrown"]
+                seed["home"].update(quoteGrowths=0)
+                self.assertEqual(problems(reports), [f"seed {SEEDS[index]} applied no linkGrowths"])
+
+    def test_a_quote_growth_named_a_link_growth_too_passes_only_with_its_counts(self):
+        # A post's link card and its quote card changed in one batch: a growth of each kind, allowed when both counts
+        # name it; counting it only once leaves the other count short of its log.
+        reports = copy.deepcopy(green())
+        self.quote_batch(reports)["linkGrown"] = ["q0005"]
+        self.seed(reports)["home"].update(linkGrowths=2)
+        self.assertEqual(problems(reports), [])
+        self.seed(reports)["home"].update(linkGrowths=1)
+        self.assertEqual(problems(reports), ["seed 1 counts 1 link growths, its workload log names 2 of 5 growths"])
+
+    def test_quote_growths_and_reveals_named_before_the_trace_replays_fail(self):
+        for key, count in (("quoteGrown", "quoteGrowths"), ("quoteRevealed", "quoteReveals")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(green())
+                seed = self.seed(reports)
+                entry = next(entry for entry in seed["appliedMutations"] if entry.get("step") is None)
+                entry["heightChanges"] = {"p0001": None}
+                entry[key] = ["p0001"]
+                seed["home"].update({count: seed["home"][count] + 1, "growths": seed["home"]["growths"] + 1})
+                self.assertEqual(problems(reports), ["seed 1 batch 90 logged before the trace replays names growths"])
 
     def test_reveals_the_log_does_not_name_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(quoteReveals=2),
