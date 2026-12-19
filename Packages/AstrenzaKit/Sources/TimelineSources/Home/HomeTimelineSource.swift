@@ -332,7 +332,7 @@ public final class HomeTimelineSource: TimelineSource {
     insertTop(work.top, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
     for (change, _) in late { applyLate(change, &builder) }
-    for id in work.releasedGrowth { measureWithdrawn(id, &builder) }
+    for id in work.releasedGrowth { measureReleased(id, &builder) }
     applyGapRows(work, &builder)
     append(work.appended, gap: work.appendsGap, &builder)
     insertFirstGapRows(work, &builder)

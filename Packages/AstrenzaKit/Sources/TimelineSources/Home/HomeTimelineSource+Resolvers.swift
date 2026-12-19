@@ -131,22 +131,35 @@ extension HomeTimelineSource {
     }
   }
 
-  /// A released growth whose post a deletion removed meanwhile: its row, still shown while the removal waits (R11), keeps
-  /// what it showed and is measured in the release batch like every released growth, which finds its height unchanged.
-  /// A row this batch removes has nothing to measure.
-  func measureWithdrawn(_ id: EventID, _ builder: inout HomeBatchBuilder) {
+  /// Every released growth's row is measured in the release batch, whatever its post got while it was held: a later
+  /// resolve can bring the layout back to the one the row shows (a repost's target that arrived, then was deleted),
+  /// and a deletion can remove the post (its row, still shown while the removal waits under R11, keeps what it showed),
+  /// so the layouts alone do not say the row is unchanged; a net-zero change is measured too. A row this batch removes
+  /// has nothing to measure, and a change a growth mutant left undeclared stays so.
+  func measureReleased(_ id: EventID, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
-    guard materializer.post(id) == nil, modelsByID[rowID] != nil, !builder.removed.contains(rowID) else { return }
+    guard modelsByID[rowID] != nil, !builder.removed.contains(rowID), !builder.undeclared.contains(rowID) else {
+      return
+    }
     builder.updated.insert(rowID)
     builder.heightChanges.updateValue(nil, forKey: rowID)
   }
 
-  /// Moves this tick's resolves that change their row's height while growth waits to the held list, each post once:
-  /// its row keeps what it shows until the release, which applies everything the post got since in one batch.
+  /// Moves this tick's resolves that change their row's height while growth waits to the held list, each post once,
+  /// and keeps every later resolve of a held post with it, whether or not it changes the layout the row shows: its row
+  /// keeps what it shows until the release, which applies the post as it then is in one batch. Asking only whether
+  /// the layout changes would let through a resolve that brings it back to the shown one (a held target deleted
+  /// before the release), which changes what the row draws during the momentum.
   func holdGrowth(_ work: inout HomeTickWork, now: Double) {
-    for id in work.resolved.sorted() where changesHeight(id) && growthWaits(id) {
+    for id in work.resolved.sorted() {
+      let held = changes.held.contains { $0.work.growth == id }
+      if held, mutant != .heldGrowthShowsLaterResolve {
+        work.resolved.remove(id)
+        continue
+      }
+      guard changesHeight(id), growthWaits(id) else { continue }
       work.resolved.remove(id)
-      if !changes.held.contains(where: { $0.work.growth == id }) { changes.hold(.growth(of: id), time: now) }
+      if !held { changes.hold(.growth(of: id), time: now) }
     }
   }
 

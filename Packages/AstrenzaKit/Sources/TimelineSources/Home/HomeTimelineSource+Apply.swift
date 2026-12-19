@@ -46,7 +46,9 @@ extension HomeTimelineSource {
       cardMutant(shown, post, model)
       let before = Self.layout(of: shown)
       let after = Self.layout(of: post)
-      if before != after, !undeclaredByMutant(before, after) {
+      if undeclaredByMutant(before, after) {
+        builder.undeclared.insert(rowID)
+      } else if before != after {
         builder.heightChanges.updateValue(nil, forKey: rowID)
       }
     }
@@ -196,4 +198,6 @@ struct HomeBatchBuilder {
   /// A profile's bio opened or closed, or a resolve changed a row's layout (`HomeRowLayout`): measured in this batch
   /// (`nil`).
   var heightChanges: [TimelineRowID: Double?] = [:]
+  /// Rows whose change of layout a growth mutant left undeclared.
+  var undeclared: Set<TimelineRowID> = []
 }
