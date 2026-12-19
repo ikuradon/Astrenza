@@ -1341,7 +1341,10 @@ each a declared height change of the row ("Content-sized rows").
   showed and a reveal are declared height changes of the quote's row ("Content-sized rows"): measured and compensated
   in the batch that applies them, held during momentum (a reveal whose tick comes after a momentum began waits for its
   end like any growth), applied at once during a drag; a quote deleted while its growth is held is measured, or
-  removed, in the release batch. A note stored with the quote, or read from the store with it, is in the row's first
+  removed, in the release batch. A quoted note deleted while its arrival is held leaves the small card in place until
+  the momentum ends, and the release batch draws the deleted note's line and measures the row, though the small card's
+  height did not change (the `heldGrowthShowsLaterResolve` mutant lets the deletion through during the momentum), as
+  for a repost's target. A note stored with the quote, or read from the store with it, is in the row's first
   measure. A repost's target that quotes draws the same card, and its changes are the repost row's. The note's author
   profile, its avatar, its emoji and a loaded picture change what the card draws, never its size. Mute evaluation of
   the quoted note comes with the mute engine (plan 4.5 a: "muted quote" at the card's size).
@@ -1349,7 +1352,8 @@ each a declared height change of the row ("Content-sized rows").
   row and in a repost's target, the jobs, the handle) and `HomeQuoteSourceTests` (the note stored later, not found and
   failed, the picture's size, the deletion, held through a momentum and released at its end, at once during a drag, the
   reveal and a reveal whose tick follows a momentum's start, a quote in a reposted note, a quote deleted while held, a
-  restored quote, the nested quote never looked up). `HomeQuoteCardLayoutTests` measure the real card at 320, 375 and
+  restored quote, the nested quote never looked up) and `HomeQuoteHoldTests` (a held note deleted before the release,
+  in the momentum and on the release tick). `HomeQuoteCardLayoutTests` measure the real card at 320, 375 and
   402 pt and two Dynamic Type sizes: the small card one height in every state, the cover and the author line one
   height, the text growing to six lines and no further, the media and the nested line adding their fixed parts, and
   the note's arrival and deletion changing the height. The simulation (`QuoteGrowthTests`) reads a quote at the end of
