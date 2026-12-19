@@ -21,12 +21,13 @@ struct CollectionTimelineList: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
   @Environment(\.timelineOpenAuthor) private var openAuthor
+  @Environment(\.timelineOpenMedia) private var openMedia
   @State private var scrollDirection = TimelineScrollDirection()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      scrollDirection: scrollDirection
+      openMedia: openMedia, scrollDirection: scrollDirection
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
@@ -54,6 +55,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let dynamicTypeSize: DynamicTypeSize
   let activation: TimelineRowActivation
   let openAuthor: TimelineOpenAuthor
+  let openMedia: TimelineOpenMedia
   let scrollDirection: TimelineScrollDirection
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
@@ -62,12 +64,14 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
     controller.openAuthor = openAuthor
+    controller.openMedia = openMedia
     return controller
   }
 
   func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {
     controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
     controller.openAuthor = openAuthor
+    controller.openMedia = openMedia
   }
 }
 
@@ -90,8 +94,7 @@ struct CollectionRowContent: View {
   }
 }
 
-/// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld|bandReturnFromOffset|closingIgnoresBounceEnd|partialBandNotHeld`.
+/// Probe sensitivity mutants, selected with `-TimelineCollectionMutant <case name>` (`late`, `partial`, ...).
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -148,6 +151,44 @@ enum CollectionTimelineMutant: String, Sendable {
   /// a control that ends with the list scrolled partway into its band arms no hold, and what arrives while UIKit takes
   /// the list over the rest of the band back to the content's top applies meanwhile, undone by the return's next frame.
   case partialBandNotHeld
+  /// A change near the end of the list gets no end space: UIKit clamps the offset into the shorter content, and the
+  /// post being read moves down by what the content lacks.
+  case endShrinkClamped
+  /// The end space is trimmed in every frame of a deceleration, so each of them changes UIKit's content size, instead
+  /// of once when the momentum ends or a touch begins.
+  case endSpaceTrimWhileDecelerating
+  /// When a batch removes the anchored row and every row below it, the survivor above takes the removed row's top even
+  /// when it then ends above the ruler: no post is left on screen.
+  case survivorAboveScreen
+  /// When a batch removes the anchored row and every post below it, the rows left below (a closing gap row, a
+  /// profile's end row) stay at the removed row's top: at or above the ruler no row is left on screen, and a little
+  /// below it only those rows are.
+  case closingRowAboveScreen
+  /// When a batch removes the anchored row, whose top is at or above the ruler, and every post below it, the rows left
+  /// below take the removed row's top whenever they reach below the ruler there, and with no row left below a gap row
+  /// above takes it: a sliver of a row that is no post stays on screen, and the post above it is off screen.
+  case closingRowInBand
+  /// When a batch removes the anchored row, posts are left below it and none of them reaches below the ruler at its
+  /// top while the rows below them do, the first row left stays at the removed row's top: only rows that are no post
+  /// stay on screen.
+  case postBelowAboveScreen
+  /// A change keeps its reference in place even where every post then ends at or above the ruler: a survivor that
+  /// shrinks at the end of the list, in the batch that removes the rows below it or later, is left off screen above a
+  /// screen of end space.
+  case endShowsNoPost
+  /// A relaunch restore places its post at the saved offset even where none of it shows (a position saved off screen),
+  /// and no restore or change checks that its placement shows a post (`endShowsNoPost` too).
+  case restoreOffScreen
+  /// The check that a change's or a restore's placement shows a post judges the requested offset, not the one UIKit
+  /// holds on the pixel grid: a post kept less than half a pixel below the ruler's end lands at it, above a screen of end
+  /// space (a change of the bars' inset).
+  case endCheckUnaligned
+  /// Whether a row shows at an offset (a relaunch restore's post at its saved offset, a post a save stores) is judged at
+  /// the requested offset, not where UIKit places it on the pixel grid: a post less than half a pixel on screen is
+  /// restored or saved where it shows none of itself.
+  case showsUnaligned
+  /// Both checks judge the requested offset (`endCheckUnaligned` and `showsUnaligned`).
+  case placementUnaligned
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -155,7 +196,9 @@ enum CollectionTimelineMutant: String, Sendable {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld:
+      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
+      .endCheckUnaligned, .showsUnaligned, .placementUnaligned:
       nil
     }
   }

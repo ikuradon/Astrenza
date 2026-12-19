@@ -17,6 +17,8 @@ final class CollectionTimelineController: UIViewController {
   private(set) var activation: TimelineRowActivation
   /// How the screen around the list opens an author's profile, read at the tap.
   var openAuthor = TimelineOpenAuthor.none
+  /// How the app shows a post's pictures full screen, read at the tap.
+  var openMedia = TimelineOpenMedia.none
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
@@ -72,6 +74,9 @@ final class CollectionTimelineController: UIViewController {
   private(set) var barInsets = UIEdgeInsets.zero
   /// Content offset at the last `scrollViewDidScroll`, compensations included.
   var lastScrollOffsetY: CGFloat = 0
+  /// The end space the change running in `preservingAnchor` may need (`CollectionTimelineController+EndSpace`): a
+  /// batch's structure update reserves it before UIKit reads the content size.
+  var runningEndReservation: EndReservation?
 
   init(
     source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -242,7 +247,8 @@ final class CollectionTimelineController: UIViewController {
         gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id) },
         actions: TimelineRowActions(
           perform: { [weak self] action in self?.source.perform(action) },
-          openAuthor: { [weak self] author in self?.openAuthor.handler(author) })
+          openAuthor: { [weak self] author in self?.openAuthor.handler(author) },
+          openMedia: { [weak self] item in self?.openMedia.handler(item) })
       )
       // The cell is exactly the measured height; keep the row at its top in any case.
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

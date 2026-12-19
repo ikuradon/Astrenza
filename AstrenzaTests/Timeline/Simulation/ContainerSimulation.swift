@@ -86,6 +86,9 @@ final class ContainerSimulation {
   var allowsAppendsWhileDecelerating = false
   /// Checks `undeclaredHeightChange` in every frame.
   var checksUndeclaredHeightChanges = false
+  /// Scrolls the list's delegate saw that the container did not make: the user's (a step's `scroll`), and any UIKit
+  /// made itself, such as clamping the offset into a shorter content.
+  private(set) var scrollsNotByTheContainer = 0
 
   init(
     timeline: SyntheticTimeline, mutant: CollectionTimelineMutant? = nil, restoring anchor: TimelineAnchor? = nil,
@@ -161,6 +164,7 @@ final class ContainerSimulation {
     delegateRelay.target = controller
     delegateRelay.willScroll = { [weak self] in
       guard let self, !controller.isAdjusting else { return }
+      scrollsNotByTheContainer += 1
       hold.end()
     }
     collectionView.delegate = delegateRelay
@@ -265,6 +269,7 @@ final class ContainerSimulation {
     let heights = coasting || checksUndeclaredHeightChanges ? measuredHeights() : [:]
     frameBatches.removeAll()
     hold.resolve()
+    let pastEndByScroll = collectionView.contentOffset.y + scroll - contentEnd
     if checking { chain.beginFrame() }
     before()
     if scroll != 0 {
@@ -281,7 +286,10 @@ final class ContainerSimulation {
     window.layoutIfNeeded()
     activateVisibleRows()
     judgedRow = checking ? chain.judge() : nil
-    if checking { checkCellsAtLayoutFrames() }
+    if checking {
+      checkCellsAtLayoutFrames()
+      checkOffsetWithinContent(pastEndByScroll: pastEndByScroll)
+    }
     if coasting {
       checkHeldHeights(heights)
       checkNoStructureChange()
@@ -308,6 +316,18 @@ final class ContainerSimulation {
 
   /// Floating point noise of content coordinates far down the list.
   static let geometryNoise: CGFloat = 1e-6
+
+  /// The largest offset inside the content the layout reports.
+  private var contentEnd: CGFloat { controller.maximumOffsetY(contentHeight: controller.layout.contentHeight) }
+
+  /// The frame's changes left the offset no further past the content's end than the user's motion took it, to half a
+  /// point (an offset a test placed past the end, like a bounce, gets no end space for that part).
+  private func checkOffsetWithinContent(pastEndByScroll: CGFloat) {
+    let past = collectionView.contentOffset.y - contentEnd
+    if past > max(0, pastEndByScroll) + 0.5 {
+      record(.offsetPastEnd, "\(Self.format(past)) pt past the content's end")
+    }
+  }
 
   /// Keeps the largest deviation the check measured in the phase.
   func noteDeviation(_ deviation: Double) {

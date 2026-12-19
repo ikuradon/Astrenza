@@ -7,8 +7,9 @@ let crypto: [Target.Dependency] = [
   .product(name: "Crypto", package: "swift-crypto"),
 ]
 
-// Pure targets: Foundation and the two crypto packages only, no Apple-only framework. They build and test on macOS
-// and in the Linux CI job (decision 0002, R2), where an Apple-only import fails the build.
+// Pure targets: Foundation, Dispatch, Synchronization, Observation and the two crypto packages only, no Apple-only
+// framework. They build and test on macOS and in the Linux CI job (decision 0002, R2), where an Apple-only import fails
+// the build.
 var products: [Product] = [
   .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
   // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).

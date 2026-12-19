@@ -49,7 +49,9 @@ extension HomeTimelineSource {
     }
     if case .post(let shown) = model.content {
       cardMutant(shown, post, model)
-      if Self.layout(of: shown) != Self.layout(of: post), mutant != .linkGrowthUndeclared {
+      let before = Self.layout(of: shown)
+      let after = Self.layout(of: post)
+      if before != after, !undeclaredByMutant(before, after) {
         builder.heightChanges.updateValue(nil, forKey: rowID)
       }
     }
@@ -57,6 +59,15 @@ extension HomeTimelineSource {
     if mutant == .resolveGrowsRow { model.update { $0.extraHeight += host.nameLineHeight } }
     if mutant == .pictureGrowsRow, resolverState.pictureResolved.contains(id) { model.update { $0.extraHeight += 40 } }
     builder.updated.insert(rowID)
+  }
+
+  /// The growth mutants that leave a change of layout undeclared: one of the link card's, or one of the media box's.
+  private func undeclaredByMutant(_ before: HomeRowLayout, _ after: HomeRowLayout) -> Bool {
+    switch mutant {
+    case .linkGrowthUndeclared: before.link != after.link
+    case .mediaGrowthUndeclared: before.media != after.media
+    default: false
+    }
   }
 
   /// The card mutants: a quote's card that gets its note grows, a card that ends not found shrinks.

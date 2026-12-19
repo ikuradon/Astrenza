@@ -6,8 +6,9 @@ import TimelineRows
 
 @testable import TimelineSources
 
-/// Decision 0002, "Content-sized rows": a resolve that changes its row's layout declares the height change in the batch
-/// that applies it, and waits during a momentum, with everything its post gets meanwhile, for the release batch.
+/// Decision 0002, "Content-sized rows": a resolve that changes its row's layout (a link card's here, a media box's in
+/// `HomeTimelineSourceMediaGrowthTests`) declares the height change in the batch that applies it, and waits during a
+/// momentum, with everything its post gets meanwhile, for the release batch.
 @MainActor @Suite(.hangCap)
 struct HomeTimelineSourceGrowthTests {
   typealias Fix = HomeFixtures

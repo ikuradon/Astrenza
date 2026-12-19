@@ -54,53 +54,12 @@ final class ProfileWorkloadSimulation {
   /// The posts of the pages the end row's taps brought.
   var pagePosts: Set<TimelineRowID> = []
   private var movedLastFrame = false
+  /// The media layouts the rows showed: which declared changes were a media box's.
+  private var mediaKeys = WorkloadMediaKeys()
   /// The feed stops for the settling frames, so what waits at the end is what the run left.
   private var feeding = true
   var coverageState = ProfileWorkloadCoverage()
   var tally = Tally()
-
-  struct Tally: CustomStringConvertible {
-    var frames = 0
-    var late = 0
-    var removed = 0
-    var resolved = 0
-    var headerResolves = 0
-    var pages = 0
-    var appended = 0
-    var failedPages = 0
-    var bioOpens = 0
-    var bioCloses = 0
-    /// "more" or "less" asked while the list decelerated.
-    var bioDuringMomentum = 0
-    /// Bio changes that applied while the header was not the anchor (the header grew or shrank above it).
-    var bioAboveAnchor = 0
-    var momentums = 0
-    var pillTaps = 0
-    /// Pill taps skipped at the container's limit (`removalsClampTheOffset()`).
-    var pillSkips = 0
-    var waitingFrames = 0
-    var endTaps = 0
-    var mobileDataFrames = 0
-    var headerLoadTaps = 0
-    var emptyOpens = 0
-    var holes = 0
-    var holesDuringMomentum = 0
-    var gapRows = 0
-    var gapTaps = 0
-    var gapPosts = 0
-    var gapFailures = 0
-    /// Post rows whose height change a batch declared (a link card that grew).
-    var growths = 0
-
-    var description: String {
-      "frames \(frames) late \(late) removed \(removed) resolved \(resolved) header resolves \(headerResolves) "
-        + "pages \(pages) (posts \(appended), failed \(failedPages)) bio opens \(bioOpens) closes \(bioCloses) "
-        + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
-        + "pill taps \(pillTaps) (skipped \(pillSkips)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
-        + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) holes \(holes) (during a momentum "
-        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures)) growths \(growths)"
-    }
-  }
 
   init(seed: UInt64, mutant: CollectionTimelineMutant? = nil, profileMutant: HomeTimelineMutant? = nil) {
     self.seed = seed
@@ -170,11 +129,7 @@ final class ProfileWorkloadSimulation {
     feeding = false
     sim.begin("settle", moving: false)
     frames(60)
-    // Not where the waiting removals leave the content too short for the offset (`tapPill()`): from the top.
-    if removalsClampTheOffset() {
-      toTop()
-      sim.begin("settle", moving: false)
-    }
+    if removalsShortenTheContent() { tally.pillTapsAtTheEnd += 1 }
     frame(userAction: true) { source.showWaitingChanges() }
     frames(10)
     checkRows()
@@ -396,5 +351,6 @@ extension ProfileWorkloadSimulation {
     if batch.updatedIDs.contains(ProfileListState.headerRowID) { tally.headerResolves += 1 }
     tally.gapRows += batch.insertedIDs.filter { HomeGap.lowerBound(of: $0) != nil }.count
     tally.growths += batch.heightChanges.keys.filter { source.post($0) != nil }.count
+    tally.mediaGrowths += mediaKeys.changed(in: batch) { source.post($0) }.grown.count
   }
 }

@@ -52,6 +52,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
       decelerating: motion.decelerating, tracking: motion.tracking, returning: bandReturnRunning || isAboveContentTop,
       offset: Double(collectionView?.contentOffset.y ?? 0))
     if let release { log("holdRelease", detail: release.rawValue) }
+    // The end space a coast left (`trimEndSpace()` waits while the list coasts), before the store's batch.
+    trimEndSpace()
     // A rebuild held during the hold applies once the list no longer coasts, before the store's batch.
     if let heldRebuild, !momentum.isHolding, !isDecelerating { rebuild(to: heldRebuild) }
     return release

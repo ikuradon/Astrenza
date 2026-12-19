@@ -3,7 +3,8 @@ import NostrKit
 import ResolverCore
 
 /// What the resolvers brought for a home row (decision 0002, "Resolvers"). The link card sizes to its preview and its
-/// picture (`HomeRowLayout`); every other part draws in a box reserved from the row's first frame.
+/// picture, and a single media picture without `imeta dim` to its picture (`HomeRowLayout`); every other part draws in
+/// a box reserved from the row's first frame.
 public struct HomeResolved: Hashable, Sendable {
   /// The badge verdict for the author's current NIP-05 address; `nil` until it is known.
   public var nip05: NIP05Verdict?
@@ -12,6 +13,9 @@ public struct HomeResolved: Hashable, Sendable {
   public var linkPreview: LinkPreview?
   /// The size of the preview's picture as it loaded, for a page that did not state it (`LinkPreview.imageSize`).
   public var linkPictureSize: PictureSize?
+  /// The size of a single media picture as it loaded, for an event whose `imeta dim` does not state it (the box sizes
+  /// to it: `HomeMediaLayout`).
+  public var mediaSize: PictureSize?
   /// Counts the pictures of the row that became ready in the image cache, so the row draws again; the row reads the
   /// pictures from the cache, which may evict them (then they load again and count again).
   public var picturesReady = 0
@@ -121,10 +125,11 @@ extension HomePost {
   }
 
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile (and a
-  /// repost card's note or its author's), the badge, the avatar, the name's and the text's emoji, the media pictures,
-  /// the link's preview and its picture (also when ready, while the card knows no size for it), the quote card's note
-  /// or its author (none of the body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a URL may be asked for
-  /// at all (HTTPS, a public host as written).
+  /// repost card's note or its author's), the badge, the avatar, the name's and the text's emoji, the media pictures (a
+  /// single one without `imeta dim` also when ready, while its box knows no size for it), the link's preview and its
+  /// picture (also when ready, while the card knows no size for it), the quote card's note or its author (none of the
+  /// body's under a content warning). `ready` says whether a picture is in the image cache's memory; `loadable` whether a
+  /// URL may be asked for at all (HTTPS, a public host as written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
@@ -132,7 +137,7 @@ extension HomePost {
     var jobs = profileJobs(wanted)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
     guard contentWarning == nil else { return jobs }
-    jobs += bodyJobs(wanted)
+    jobs += bodyJobs(wanted, loadable: loadable)
     if let link, !resolved.linkRead {
       if loadable(link) { jobs.append(.preview(link)) }
     } else if let preview = resolved.linkPreview, let image = preview.image, loadable(image),
@@ -165,7 +170,7 @@ extension HomePost {
   }
 
   /// A repost card's note or its author's profile; the text's emoji and the media pictures (no video, four at most).
-  private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
+  private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
     switch body {
     case .repost(_, _, let note):
       if card != nil { return cardJobs }
@@ -173,8 +178,15 @@ extension HomePost {
       guard let note, note.profile == nil else { return [] }
       return [.profile(note.author)]
     case .media(let media):
+      let use = HomeMedia.use(count: media.count)
+      let learning = learningMediaURL
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
-        + media.prefix(4).filter { !$0.isVideo }.compactMap { wanted($0.url, HomeMedia.use(count: media.count)) }
+        + media.prefix(HomeMediaLayout.shownTiles).filter { !$0.isVideo }.compactMap { item in
+          // Also when the picture is ready but its box knows no size for it: its job announces the size again (a list
+          // that started after another loaded the picture would otherwise keep the cap box).
+          item.url == learning && resolved.mediaSize == nil && loadable(item.url)
+            ? .image(item.url, use) : wanted(item.url, use)
+        }
     case .text:
       return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
     }
@@ -204,8 +216,8 @@ extension HomePost {
 extension HomeMaterializer {
   /// Applies what resolvers brought (decision 0002, "Resolvers"): a badge verdict to the author's posts while the
   /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it,
-  /// a link preview picture's size to the posts whose page did not state it, a lookup's end to the cards that wait for
-  /// its notes (`notesEnded`).
+  /// a picture's size to the posts whose link page or event did not state it (`pictureSized`), a lookup's end to the
+  /// cards that wait for its notes (`notesEnded`).
   /// Returns the posts whose content changed, in timeline order; a read page and a picture's size may change a row's
   /// layout (`HomeRowLayout`), which the timeline declares. Verdicts, pages and picture sizes are kept for posts
   /// accepted later.
@@ -252,16 +264,20 @@ extension HomeMaterializer {
     return changed
   }
 
-  /// A link preview's picture loaded at `size`: the posts showing it whose page did not state its size. A page that
-  /// stated it keeps it: the card is already at that aspect.
+  /// A picture loaded at `size`: the posts showing it as a link preview's picture whose page did not state its size,
+  /// and those showing it as their single media picture whose event did not (`learningMediaURL`). A stated size keeps
+  /// its box: the card or the box is already at that aspect.
   private mutating func pictureSized(_ url: String, _ size: PictureSize) -> [EventID] {
     pictureSizes[url] = size
     var changed: [EventID] = []
-    for (id, post) in posts
-    where post.resolved.linkPreview?.image == url && post.resolved.linkPreview?.imageSize == nil
-      && post.resolved.linkPictureSize != size
-    {
-      posts[id]?.resolved.linkPictureSize = size
+    for (id, post) in posts {
+      var resolved = post.resolved
+      if post.resolved.linkPreview?.image == url && post.resolved.linkPreview?.imageSize == nil {
+        resolved.linkPictureSize = size
+      }
+      if post.learningMediaURL == url { resolved.mediaSize = size }
+      guard resolved != post.resolved else { continue }
+      posts[id]?.resolved = resolved
       changed.append(id)
     }
     return changed
@@ -280,6 +296,7 @@ extension HomeMaterializer {
       post.resolved.linkPreview = read
       post.resolved.linkPictureSize = read?.image.flatMap { pictureSizes[$0] }
     }
+    if let url = post.learningMediaURL { post.resolved.mediaSize = pictureSizes[url] }
     return post
   }
 }

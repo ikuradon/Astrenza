@@ -3,10 +3,10 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// Anchor bookkeeping, batch apply, measuring ahead of scrolling, and restore.
+/// Anchor bookkeeping, batch apply and measuring ahead of scrolling (restore: `CollectionTimelineController+Restore`).
 extension CollectionTimelineController {
   /// A row and its top's offset from the ruler (the top of the visible content), in points.
-  struct Reference {
+  struct Reference: Equatable {
     var id: TimelineRowID
     var offset: CGFloat
   }
@@ -67,7 +67,10 @@ extension CollectionTimelineController {
   }
 
   /// Performs `change` (heights, rows) and moves the content so `reference` (default:
-  /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed.
+  /// `compensationReference()`) keeps its offset from the ruler. Runs before the frame is committed. Near the end of the
+  /// list the change gets the end space that offset needs before UIKit learns of it (`reserveEndSpace`), and the end
+  /// space shrinks to what the offset still needs after it (`trimEndSpace`); where that offset would show no post, the
+  /// last post takes the ruler instead (`referenceShowingAPost`).
   /// `mutable`: the probe sensitivity mutants apply to this compensation (store batches and Dynamic
   /// Type changes, not setup work such as restore). `measuresGrowth`: the change measures a row whose height change a
   /// batch declared (only the `growthUncompensated` mutant reads it).
@@ -76,10 +79,15 @@ extension CollectionTimelineController {
     _ change: () -> Void
   ) {
     let reference = explicit ?? compensationReference()
+    let reservation = endReservation(for: reference)
+    runningEndReservation = reservation
     change()
+    runningEndReservation = nil
+    let kept = reference.map(keptShowingAPost)
+    reserveEndSpace(reservation, report: !layout.hasPendingHeightChanges)
     var delta: CGFloat = 0
-    if let reference, let index = indexByID[reference.id], let collectionView {
-      let target = layout.top(of: index) - reference.offset - barInsets.top
+    if let kept, let index = indexByID[kept.id], let collectionView {
+      let target = layout.top(of: index) - kept.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
     }
     var mutant = mutable ? mutant?.compensationMutant : nil
@@ -94,6 +102,18 @@ extension CollectionTimelineController {
       layout.commitHeightChanges(offsetAdjustment: 0)
       compensate(by: delta, mutant: mutant)
     }
+    trimEndSpace()
+  }
+
+  /// `reference` checked against the rows after a change (`referenceShowingAPost`). A restored reference that moves
+  /// stays the restored reference where it now is, so the list holds, and reports as the reading position, the
+  /// placement it shows.
+  private func keptShowingAPost(_ reference: Reference) -> Reference {
+    let kept = referenceShowingAPost(reference)
+    guard kept != reference else { return kept }
+    log("showsAPost", delta: kept.offset - reference.offset, rows: [kept.id])
+    if restoredReference == reference { restoredReference = kept }
+    return kept
   }
 
   /// Shifts `contentOffset` by `delta` (the mutants deliberately get this wrong).
@@ -114,7 +134,9 @@ extension CollectionTimelineController {
       }
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
-      .partialBandNotHeld:
+      .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
+      .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
+      .endCheckUnaligned, .showsUnaligned, .placementUnaligned:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -155,6 +177,7 @@ extension CollectionTimelineController {
       }
     }
     applyScrollRequests(batch)
+    trimEndSpace()
     // Rows this batch inserted near the screen are measured now, against the post the batch held: after a gap
     // load (or any insert or removal) a fresh R6 pick can be one of the new, still estimated rows, and
     // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
@@ -218,36 +241,13 @@ extension CollectionTimelineController {
         ids = batch.rowIDs
         rebuildIndex()
         updateLayoutHeights()
+        // UIKit reads the content size when the batch ends, and clamps the offset into it then.
+        reserveEndSpace(runningEndReservation, report: false)
         let inserted = batch.insertedIDs.compactMap { indexByID[$0] }.map { IndexPath(item: $0, section: 0) }
         collectionView.deleteItems(at: deleted)
         collectionView.insertItems(at: inserted)
       }
     }
-  }
-
-  /// The compensation reference, or when this batch removes it (owner decision, decision 0002 "Removed anchor") the
-  /// next surviving row below it, anchored at the removed row's top, so the reader keeps reading at the same place;
-  /// with no surviving row below, the nearest surviving row above takes that place. A removed restored row ends the
-  /// restored reference. The `survivorStays` mutant keeps the survivor where it was (the rule before).
-  private func referenceSurviving(_ removed: [TimelineRowID]) -> Reference? {
-    let reference = compensationReference()
-    if let restored = restoredReference, removed.contains(restored.id) { restoredReferenceEnded("removed") }
-    guard let reference else { return nil }
-    guard !removed.isEmpty, removed.contains(reference.id), let index = indexByID[reference.id] else {
-      return reference
-    }
-    let removedSet = Set(removed)
-    var below = index
-    while below < ids.count && removedSet.contains(ids[below]) { below += 1 }
-    if below < ids.count {
-      let offset = mutant == .survivorStays ? layout.top(of: below) - rulerY : reference.offset
-      return Reference(id: ids[below], offset: offset)
-    }
-    guard mutant != .survivorStays else { return nil }
-    var above = index - 1
-    while above >= 0 && removedSet.contains(ids[above]) { above -= 1 }
-    guard above >= 0 else { return nil }
-    return Reference(id: ids[above], offset: reference.offset)
   }
 
   /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the
@@ -310,63 +310,6 @@ extension CollectionTimelineController {
       if let row = source.row(ids[nearby]) { heightCache.measure(row) }
     }
   }
-
-  // MARK: Restore and reading position
-
-  /// Re-arms itself on every change of `source.pendingRestore`.
-  func observeRestoreRequests() {
-    withObservationTracking {
-      _ = source.pendingRestore
-    } onChange: { [weak self] in
-      Task { @MainActor in
-        self?.observeRestoreRequests()
-        self?.applyPendingRestore()
-      }
-    }
-  }
-
-  /// Places the requested row at the requested offset (measured first, so it lands exactly), measures
-  /// the rows around it, and reports the restore done. Runs before the collection view lays out.
-  func applyPendingRestore() {
-    guard let anchor = source.pendingRestore, let collectionView, let heightCache,
-      collectionView.bounds.height > 0, let index = indexByID[anchor.rowID], let row = source.row(anchor.rowID)
-    else { return }
-    let height = heightCache.measure(row)
-    layout.updateHeights([index: height])
-    layout.commitHeightChanges(offsetAdjustment: 0)
-    // A relaunch restore: from here on the restored row is the compensation reference (measuring around it
-    // included). A jump (setup, or a future "jump to post") holds nothing: rule R6 picks the reference.
-    restoredReference = source.pendingRestoreHolds ? Reference(id: anchor.rowID, offset: anchor.offset) : nil
-    let place = {
-      self.setOffsetY(self.layout.top(of: index) - anchor.offset - self.barInsets.top)
-    }
-    place()
-    ensureMeasured()
-    place()
-    source.didRestore()
-    source.readingAnchor = anchor
-  }
-
-  /// Reports the compensation reference as the reading position: the restored row at its saved offset while
-  /// it holds (so a relaunch before the user acts restores the same saved position, TL-1 b), else the top
-  /// anchor. Nothing while a relaunch restore is still pending.
-  func reportReadingAnchor() {
-    // While a relaunch restore waits for its row, the list shows a position nobody read (its top, before the restore
-    // lands): reporting it would read every post above the saved one (UX-2).
-    guard !(source.pendingRestore != nil && source.pendingRestoreHolds),
-      let reference = compensationReference()
-    else { return }
-    let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
-    if source.readingAnchor != anchor { source.readingAnchor = anchor }
-  }
-
-}
-
-extension CollectionTimelineController: TimelineRowPlacement {
-  func rulerOffset(of id: TimelineRowID) -> CGFloat? {
-    guard let index = indexByID[id], index < layout.count else { return nil }
-    return layout.top(of: index) - rulerY
-  }
 }
 
 extension CollectionTimelineController: UICollectionViewDelegate {
@@ -375,6 +318,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     guard !isAdjusting else { return }
     log("scroll")
     restoredReferenceEnded("scroll")
+    trimEndSpace()
     ensureMeasured()
     reportReadingAnchor()
     trackScrollDirection(scrollView)

@@ -24,11 +24,14 @@
     var waitedOnScreen = 0
     /// Top inserts held during a fling's deceleration and released at its end.
     var heldReleased = 0
-    /// Link pages answered (`HomeReplayPreviews`), rows whose height change a batch declared (a link card that grew),
-    /// and growths a fling held until its end (the parked page's, received in the coast).
+    /// Link pages and picture sizes answered (`HomeReplayPreviews`), rows whose height change a batch declared (a link
+    /// card or a media box that grew), and growths a fling held until its end (the parked answers, received in the
+    /// coast); then those of them that were a media box's (`SpikeAppliedMutation.mediaGrown`).
     var previewsAnswered = 0
     var growths = 0
     var growthsHeld = 0
+    var mediaGrowths = 0
+    var mediaGrowthsHeld = 0
     var problems: [String] = []
     var requirements: [SpikeRequirement] = []
   }

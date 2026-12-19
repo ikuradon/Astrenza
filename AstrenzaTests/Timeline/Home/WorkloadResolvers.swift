@@ -91,11 +91,18 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// The run's first picture job failed, and its first NIP-05 check brought a verdict (`finish`).
   private var forcedFailure = false
   private var forcedVerdict = false
-  /// The slow page, the hold's exercise for content growth: while `parksPages`, the first link page job that ends is
-  /// parked instead, its result not given, until `releaseParkedPage` lets it end in a momentum (jobs start only at rest
-  /// and end within a third of a second, so a page would otherwise rarely land in a fling).
-  var parksPages = false
-  private var parked: Running?
+  /// The slow jobs, the hold's exercise for content growth: while `parksGrowth`, the first job of each kind that ends
+  /// whose result changes a row's layout (`growsRow`: a link page, a single picture without `imeta dim`) is parked
+  /// instead, its result not given, until `releaseParked` lets it end in a momentum (jobs start only at rest and end
+  /// within a third of a second, so a growth would otherwise rarely land in a fling). One slot per kind: a page parked
+  /// first must not keep every picture loading before a media box's growth can be held.
+  var parksGrowth = false
+  var growsRow: (ResolveJob) -> Bool = { if case .preview = $0 { true } else { false } }
+  private var parked: [Running] = []
+  /// Every page read names nothing (no link card grows: the growth left is the media's).
+  var pagesNameNothing = false
+  /// Pictures that always load (an exercise's precondition); the seeded failure is still drawn, so the rest stays.
+  var alwaysLoads: Set<String> = []
   /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
   private let lookedUp: [EventID: Event]
   private var lookedUpAsked = 0
@@ -156,8 +163,8 @@ final class WorkloadResolvers: HomeResolverFeed {
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
-      case .start(.preview) where parksPages && parked == nil && ended.parks:
-        parked = ended
+      case .start(let job) where parksGrowth && ended.parks && !parks(sameKindAs: job) && growsRow(job):
+        parked.append(ended)
       case .start(let job):
         let tapLoad = ended.mobileData && tappedJobs.contains(job)
         if let result = finish(job, tapLoad: tapLoad) {
@@ -278,6 +285,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     default:
       break
     }
+    if case .image(let url, _) = job, alwaysLoads.contains(url) { fails = false }
     guard !fails else { return nil }
     switch job {
     case .profile, .note:
@@ -286,24 +294,12 @@ final class WorkloadResolvers: HomeResolverFeed {
       tally.verdicts += 1
       return .nip05(author, address, random.int64(in: 0...3) == 0 ? .notVerified : .verified)
     case .image(let url, let use):
-      images.keep(Self.pictures[Int(Self.hash(url) % UInt64(Self.pictures.count))], for: url, use)
+      images.keep(Self.picture(for: url), for: url, use)
       tally.pictures += 1
       return .image(url, use)
     case .preview(let url):
       tally.previews += 1
-      let hash = Self.hash(url)
-      let label = hash % 1000
-      // The description and the stated size follow the URL, not the generator: the run's other draws stay as they were.
-      var preview: LinkPreview?
-      if random.int64(in: 0...4) != 0 {
-        let title = String(repeating: "A long synthetic page title \(label) ", count: Int(random.int64(in: 1...8)))
-        let image = random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png"
-        let description = String(repeating: "A synthetic description \(label) ", count: Int(1 + hash / 1000 % 6))
-        preview = LinkPreview(
-          title: title, description: hash % 3 == 0 ? nil : description, image: image,
-          imageSize: hash % 2 == 0 ? PictureSize(width: 1200, height: Int(400 + hash / 50 % 800)) : nil)
-      }
-      return .preview(url, preview)
+      return .preview(url, page(url))
     }
   }
 
@@ -314,10 +310,14 @@ final class WorkloadResolvers: HomeResolverFeed {
 
   static let wave = "https://emoji.example.com/wave.png"
 
-  /// Tall, wide, tiny and ordinary pictures: none may change a box's size.
+  /// Tall, wide, tiny and ordinary pictures: none may change a box's size but through its row's layout (a single
+  /// picture without `imeta dim` takes its picture's aspect, a declared change).
   static let pictures: [DecodedImage] = [(10, 3000), (3000, 10), (1, 1), (800, 600), (64, 64)].map {
     HomeResolverLayoutTests.picture(width: $0.0, height: $0.1)
   }
+
+  /// The picture a URL loads as, the same in every run.
+  static func picture(for url: String) -> DecodedImage { pictures[Int(hash(url) % UInt64(pictures.count))] }
 
   private static func signer(of author: PublicKey) -> TestSigner? {
     HomeWorld.signer(of: author) ?? (HomeWorldPlan.stranger.publicKey == author ? HomeWorldPlan.stranger : nil)
@@ -334,13 +334,21 @@ final class WorkloadResolvers: HomeResolverFeed {
 }
 
 extension WorkloadResolvers {
-  /// Lets the parked page end at the next answer: whether its row is then held is the hold's to decide.
-  func releaseParkedPage() {
-    guard let page = parked else { return }
-    parked = nil
-    running.append(
-      Running(
-        at: now, command: page.command, mayDownload: page.mayDownload, mobileData: page.mobileData, parks: false))
+  /// Lets the parked jobs end at the next answer: whether their rows are then held is the hold's to decide.
+  func releaseParked() {
+    for job in parked {
+      running.append(
+        Running(at: now, command: job.command, mayDownload: job.mayDownload, mobileData: job.mobileData, parks: false))
+    }
+    parked = []
+  }
+
+  /// Whether a job of `job`'s kind (a page, or a picture) is parked.
+  fileprivate func parks(sameKindAs job: ResolveJob) -> Bool {
+    parked.contains { running in
+      guard case .start(let other) = running.command else { return false }
+      return other.kind == job.kind
+    }
   }
 
   /// Whether a `kind` load button was tapped in this run.
@@ -349,10 +357,24 @@ extension WorkloadResolvers {
   /// A tap on a `kind` load button (its jobs reach `send` as taps).
   func count(_ kind: LoadButton) { tally.buttonTaps[kind, default: 0] += 1 }
 
-  /// A link preview's picture brings its size, as the app's resolvers announce it from the thumbnail.
+  /// The page at `url`: nothing when the run's pages name nothing, else four in five a page with a title.
+  fileprivate func page(_ url: String) -> LinkPreview? {
+    guard !pagesNameNothing, random.int64(in: 0...4) != 0 else { return nil }
+    let hash = Self.hash(url)
+    let label = hash % 1000
+    // The description and the stated size follow the URL, not the generator: the run's other draws stay as they were.
+    let title = String(repeating: "A long synthetic page title \(label) ", count: Int(random.int64(in: 1...8)))
+    let image = random.int64(in: 0...1) == 0 ? nil : "https://example.com/og/\(label).png"
+    let description = String(repeating: "A synthetic description \(label) ", count: Int(1 + hash / 1000 % 6))
+    return LinkPreview(
+      title: title, description: hash % 3 == 0 ? nil : description, image: image,
+      imageSize: hash % 2 == 0 ? PictureSize(width: 1200, height: Int(400 + hash / 50 % 800)) : nil)
+  }
+
+  /// A link preview's or a media picture brings its size, as the app's resolvers announce it from the decoded picture's source.
   fileprivate func pictureSize(of result: ResolveResult) -> [ResolveResult] {
-    guard case .image(let url, .preview) = result, let picture = images.image(url, .preview),
-      let size = PictureSize(width: picture.pixelWidth, height: picture.pixelHeight)
+    guard case .image(let url, let use) = result, use != .avatar, use != .emoji, let picture = images.image(url, use),
+      let size = PictureSize(scaling: picture.sourceWidth, picture.sourceHeight)
     else { return [] }
     return [.pictureSize(url, size)]
   }

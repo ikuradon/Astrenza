@@ -36,7 +36,13 @@ enum TimelineLayoutPolicy {
   /// expanded in the timeline (the full note opens in its thread, M2b-7).
   static let postLineLimit = 12
 
-  /// Default aspect (width / height) for media without `imeta dim` (owner decision, plan 4.5 a).
+  /// A home post's media (decision 0002, "Content-sized rows"; the aspects are `HomeMediaLayout`'s): the gap between a
+  /// grid's tiles, and a grid's frame, 16:9 at the column's width.
+  static let mediaTileGap: CGFloat = 2
+  static let mediaGridAspect: CGFloat = 16.0 / 9.0
+
+  /// The synthetic rows' media (`MediaBox`). Default aspect (width / height) for media without `imeta dim` (owner
+  /// decision, plan 4.5 a).
   static let defaultVideoAspect: CGFloat = 16.0 / 9.0
   static let defaultImageAspect: CGFloat = 4.0 / 3.0
   /// Very tall or very wide `dim` values are clamped to this aspect range (cropped to fit).

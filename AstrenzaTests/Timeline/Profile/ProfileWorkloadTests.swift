@@ -33,20 +33,24 @@ struct ProfileWorkloadTests {
       totals.bioCloses += tally.bioCloses
       totals.waitingFrames += tally.waitingFrames
       totals.pillTaps += tally.pillTaps
+      totals.pillTapsAtTheEnd += tally.pillTapsAtTheEnd
       totals.headerLoadTaps += tally.headerLoadTaps
       totals.holesDuringMomentum += tally.holesDuringMomentum
       totals.gapPosts += tally.gapPosts
       totals.gapFailures += tally.gapFailures
       totals.growths += tally.growths
+      totals.mediaGrowths += tally.mediaGrowths
     }
     // Across the seeds the rules were exercised, not only passed.
     #expect(totals.bioAboveAnchor > 0, "the bio never changed while the header was not the anchor")
     #expect(totals.bioCloses > 0, "the bio was never closed")
     #expect(totals.waitingFrames > 0 && totals.pillTaps > 0, "no newer post waited on screen")
+    #expect(totals.pillTapsAtTheEnd > 0, "no pill tap removed rows the content needed below the screen's top")
     #expect(totals.headerLoadTaps > 0, "the header avatar's load button was never tapped")
     #expect(totals.holesDuringMomentum > 0, "no hole appeared during a momentum")
     #expect(totals.gapPosts > 0 && totals.gapFailures > 0, "no gap load brought posts, or none failed")
-    #expect(totals.growths > 0, "no link card grew its row, declared")
+    #expect(totals.growths > 0, "no link card or media box changed its row, declared")
+    #expect(totals.mediaGrowths > 0, "no picture without dim sized its box, declared")
   }
 
   /// Each mutant breaks one rule; the workload must catch it on some seed.
@@ -64,6 +68,8 @@ struct ProfileWorkloadTests {
     HomeWorkloadTests.MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     HomeWorkloadTests.MutantCase(container: .uncompensated, expected: .anchorMoved),
     HomeWorkloadTests.MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
+    // A removal's batch leaves the offset past the end; the simulation's UIKit clamps it only at a later layout pass.
+    HomeWorkloadTests.MutantCase(container: .endShrinkClamped, expected: .offsetPastEnd),
   ])
   func aMutantFailsTheProfileWorkload(_ mutantCase: HomeWorkloadTests.MutantCase) {
     var caught: [SimulationViolation.Kind] = []

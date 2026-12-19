@@ -3,9 +3,9 @@ import HomeTimeline
 import Observation
 import TimelineRows
 
-/// What a timeline row shows. The container never reads it: it measures and draws `TimelineRowView`, which renders
-/// each kind. A source maps its own data to it: the spike's synthetic generator (`TimelineStore`), and the home
-/// timeline's materializer on real data (`HomeTimelineSource`).
+/// What a timeline row shows. The container reads only whether it is a post (`isPost`): it measures and draws
+/// `TimelineRowView`, which renders each kind. A source maps its own data to it: the spike's synthetic generator
+/// (`TimelineStore`), and the home timeline's materializer on real data (`HomeTimelineSource`).
 public enum TimelineRowContent: Sendable {
   /// A range not loaded yet, loaded on demand (a fixed-height row).
   case gap
@@ -19,6 +19,16 @@ public enum TimelineRowContent: Sendable {
   case profileHeader(ProfileHeaderRow)
   /// The last row of a profile list, which loads older posts when tapped; a fixed height whatever its state.
   case profileEnd(ProfileEnd)
+}
+
+extension TimelineRowContent {
+  /// A post someone reads, not a row the list adds around the posts (a gap row, a profile's header or end row).
+  public var isPost: Bool {
+    switch self {
+    case .synthetic, .post: true
+    case .gap, .homeGap, .profileHeader, .profileEnd: false
+    }
+  }
 }
 
 /// One row of a timeline: its id, what it shows, and its resolve state. Rows are reference types so a resolve
@@ -133,6 +143,9 @@ public protocol TimelineRowPlacement: AnyObject {
   /// The row's top minus the ruler in the list's layout now (`TimelineAnchor.offset`), or `nil` for a row the list does
   /// not show.
   func rulerOffset(of id: TimelineRowID) -> CGFloat?
+  /// Whether the row, with its top `offset` from the ruler, shows more of itself in the visible area than the anchor
+  /// picker's tolerance (`false` for a row the list does not show).
+  func shows(_ id: TimelineRowID, atRulerOffset offset: CGFloat) -> Bool
 }
 
 extension TimelineSource {

@@ -10,8 +10,11 @@ import UIKit
 /// change meets the way the container picks it: a measurement keeps the reference (the row a structural batch held, the
 /// restored row, else R6's pick); a batch keeps R6's pick, or, when it fills that gap row, the nearest row above it the
 /// batch keeps, or, when it removes that row, the next row below it the batch keeps (else above) at the removed row's
-/// top; a restore puts its row at its saved offset. The user's scroll and a batch's scroll requests move the kept row by
-/// the commanded distance. The restore's hold (`RestoreHold`) is followed from the requests and the user's actions
+/// top, unless no post is left below it or the rows left there would all end at or above the ruler
+/// (`survivorOfRemoval`); a restore puts its row at its saved offset, or a relaunch restore whose row would show none
+/// of itself there at the ruler. Every change, and a change of the bars' inset, is then checked against the layout it
+/// left (`keepAPostOnScreen`): where every post would end at or above the ruler with the kept row where UIKit places it on
+/// the pixel grid, the last post takes it. The user's scroll and a batch's scroll requests move the kept row by the commanded distance. The restore's hold (`RestoreHold`) is followed from the requests and the user's actions
 /// across phases, and a landing, by whichever path the container lands it, puts its row at its requested offset. From
 /// change to change the expected offset passes to the next kept row through the distance between the two rows in the
 /// layout that change meets, so whatever moved a row in between stays in the difference.
@@ -60,6 +63,11 @@ final class AnchorChain {
   private var endsHoldAfterItsMeasurements = false
   /// Whether the frame already recorded that no row could be kept.
   private var lostInFrame = false
+  /// A change (a batch or a measurement) met the layout in this frame.
+  private var changedInFrame = false
+  /// The bars' inset when the frame began: a change of it moves the ruler, and the container keeps its reference from
+  /// the new ruler.
+  private var insetsInFrame: UIEdgeInsets?
   /// Batches that removed the row they would have kept, so that a surviving row took its place.
   private(set) var anchorRemovals = 0
   /// Batches that filled the gap row they would have kept, so that the row above it was kept.
@@ -88,9 +96,11 @@ final class AnchorChain {
   func beginFrame() {
     hold.resolve()
     lostInFrame = false
+    changedInFrame = false
     keptInFrame = kept.map { [$0.id] } ?? []
     let layout = LayoutSnapshot(controller: controller)
     lastLayout = layout
+    insetsInFrame = layout.insets
     if kept == nil {
       kept = layout.anchor.flatMap { id in layout.offset(of: id).map { Kept(id: id, offset: $0) } }
     }
@@ -103,11 +113,17 @@ final class AnchorChain {
     kept?.offset -= Double(points)
   }
 
-  /// A restore landed (`landed`: its row is at its requested offset now) or the hold ended (`nil`): the container's
+  /// A restore landed (`landed`: its row is at its requested offset now, or at the ruler for a relaunch restore whose
+  /// row would show none of itself there, and the placement shows a post) or the hold ended (`nil`): the container's
   /// reference changed, so the next measurement starts a new change.
   func restoreChanged(landed: TimelineAnchor?) {
     lastLayout = nil
-    if let landed { kept = Kept(id: landed.rowID, offset: Double(landed.offset)) }
+    guard let landed else { return }
+    let layout = LayoutSnapshot(controller: controller)
+    let offset = Double(landed.offset)
+    let shows = hold.row != landed.rowID || layout.shows(landed.rowID, at: offset)
+    kept = Kept(id: landed.rowID, offset: shows ? offset : 0)
+    keepAPostOnScreen(in: layout)
   }
 
   /// The container is about to measure a row with the height cache's `key`: the first measurement of a pass in a
@@ -124,6 +140,7 @@ final class AnchorChain {
     guard !layout.isSameLayout(as: lastLayout) || key != lastKey else { return }
     lastLayout = layout
     lastKey = key
+    changedInFrame = true
     keep(heldByBatch ?? reference(in: layout), in: layout)
   }
 
@@ -132,6 +149,7 @@ final class AnchorChain {
   /// hold once the batch picked its reference; a scroll request ends it after the batch's measurements.
   func batchWillApply(_ applied: TimelineApplyBatch) {
     hold.resolve()
+    changedInFrame = true
     let layout = LayoutSnapshot(controller: controller)
     let removed = Set(applied.removedIDs)
     let filled = Set(applied.filledGaps)
@@ -143,12 +161,9 @@ final class AnchorChain {
       keep(above, in: layout)
     } else if let base, removed.contains(base) {
       keep(base, in: layout)
-      let survivor =
-        layout.nearestRow(to: base, below: true, skipping: removed)
-        ?? layout.nearestRow(to: base, below: false, skipping: removed)
-      if let survivor, let offset = kept?.offset {
+      if let offset = kept?.offset, let survivor = survivorOfRemoval(base, at: offset, removed: removed, in: layout) {
         anchorRemovals += 1
-        kept = Kept(id: survivor, offset: offset)
+        kept = survivor
       } else {
         lose("no row survives the removal of \(base.rawValue)")
       }
@@ -164,7 +179,52 @@ final class AnchorChain {
     heldByBatch = structural && applied.scrollRequests.isEmpty ? kept?.id : nil
   }
 
-  /// The batch applied.
+  /// Decision 0002, "Removed anchor": the row that takes the place of `base`, removed at `offset` from the ruler, and
+  /// where. "At or above the ruler" allows the picker's tolerance.
+  /// - No post left below, and the nearest post above would end at or above the ruler where the rows stand after the
+  ///   removal (the rows between it and the removed row above the rows left below, or with none left the nearest of
+  ///   them at the removed row's top): that post at the ruler. With no post above, the first row left below at the
+  ///   ruler when the removed row's top is at or above it.
+  /// - Else the next row left below, at the removed row's top; when every row left below would end at or above the
+  ///   ruler there, the nearest post above at the ruler, else the first row below at the ruler; when the rows left
+  ///   would reach below the ruler but none of the posts left would, the post left nearest the ruler at the ruler.
+  /// - With no row left below, the nearest row above at the removed row's top, or at the ruler when it would end at or
+  ///   above the ruler there.
+  private func survivorOfRemoval(
+    _ base: TimelineRowID, at offset: Double, removed: Set<TimelineRowID>, in layout: LayoutSnapshot
+  ) -> Kept? {
+    let tolerance = ProbeViewport.visibilityTolerance
+    let height = { (id: TimelineRowID) in Double(layout.frame(of: id)?.height ?? 0) }
+    let below = layout.rows(from: base, below: true, skipping: removed)
+    let above = layout.rows(from: base, below: false, skipping: removed)
+    let post = above.first(where: isPost)
+    if !below.contains(where: isPost) {
+      if let post {
+        let between = Array(above.prefix { $0 != post }.reversed())
+        let staying = below.isEmpty ? between.dropLast() : between[...]
+        let end = offset - staying.map(height).reduce(0, +)
+        if !below.isEmpty || !between.isEmpty, end <= tolerance { return Kept(id: post, offset: 0) }
+      } else if let first = below.first, offset <= tolerance {
+        return Kept(id: first, offset: 0)
+      }
+    }
+    if let first = below.first {
+      if offset + below.map(height).reduce(0, +) <= tolerance { return Kept(id: post ?? first, offset: 0) }
+      var end = offset
+      var nearest: TimelineRowID?
+      for row in below {
+        end += height(row)
+        guard isPost(row) else { continue }
+        guard end <= tolerance else { return Kept(id: first, offset: offset) }
+        nearest = row
+      }
+      return nearest.map { Kept(id: $0, offset: 0) } ?? Kept(id: first, offset: offset)
+    }
+    guard let row = above.first else { return nil }
+    return Kept(id: row, offset: offset + height(row) <= tolerance ? 0 : offset)
+  }
+
+  /// The batch applied: its placement is checked against the heights it measured.
   func batchDidApply() {
     if endsHoldAfterItsMeasurements {
       endsHoldAfterItsMeasurements = false
@@ -173,11 +233,34 @@ final class AnchorChain {
     hold.resolve()
     heldByBatch = nil
     batchLayout = nil
+    keepAPostOnScreen(in: LayoutSnapshot(controller: controller))
   }
+
+  /// Decision 0002, "End of a list": no change leaves a placement with no post on screen. When every post would end at
+  /// or above the ruler (the picker's tolerance allowed) with the kept row where UIKit places it (its expected offset on
+  /// the pixel grid), the last post must be at the ruler; a restore the container holds moves with it. Judged in the
+  /// layout the change left, so a height the change measured counts: a survivor that shrinks in the batch removing the
+  /// rows below it, or later; and with the bars' inset it left, so a post less than half a pixel on screen counts as off
+  /// it.
+  private func keepAPostOnScreen(in layout: LayoutSnapshot) {
+    guard let current = kept, let from = layout.frame(of: current.id), let last = layout.lastRow(where: isPost),
+      let frame = layout.frame(of: last)
+    else { return }
+    let placed = layout.placedOffset(of: current.id, at: current.offset)
+    guard placed + Double(frame.maxY - from.minY) <= ProbeViewport.visibilityTolerance else { return }
+    if hold.row == current.id { hold.moved(to: last) }
+    kept = Kept(id: last, offset: 0)
+  }
+
+  private func isPost(_ id: TimelineRowID) -> Bool { controller.source.row(id)?.content.isPost == true }
 
   /// At the end of the frame: the last kept row against where it must be. Returns the row judged.
   func judge() -> TimelineRowID? {
     hold.resolve()
+    // A measurement has no end the check sees, nor has a change of the bars' inset: their placement is checked at the
+    // end of the frame.
+    let layout = LayoutSnapshot(controller: controller)
+    if changedInFrame || layout.insets != insetsInFrame { keepAPostOnScreen(in: layout) }
     // Judged here as well as at its landing: a request that never lands tells the source nothing, and its row is due at
     // its offset in the frame it is in the list (the container lands it in that frame's layout pass).
     if let request = sim.source.pendingRestore, controller.indexByID[request.rowID] != nil {

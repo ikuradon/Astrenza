@@ -5,7 +5,9 @@ An app gesture recognizer, a failure requirement or a SwiftUI gesture on the tim
 back and look exactly like a late UIKit pan begin. `AstrenzaTests/TimelineGestureTests` checks the recognizers
 the list and its cells actually have; this keeps any new gesture API in the app's code from coming in silently.
 The probe's passive finger observer and its pan recorder (a target on UIKit's pan, no recognizer of its own)
-are the only users, in `Astrenza/Timeline/Probe`.
+are the only users, in `Astrenza/Timeline/Probe`. The timeline logic the app uses from the package
+(`TimelineSources`) is scanned too: it imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would
+still build there.
 """
 import os
 import re
@@ -14,6 +16,7 @@ import unittest
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 APP = os.path.join(ROOT, "Astrenza")
+SOURCES = os.path.join(ROOT, "Packages", "AstrenzaKit", "Sources", "TimelineSources")
 PROBE = os.path.join("Astrenza", "Timeline", "Probe") + os.sep
 
 # UIKit gesture recognizers, failure requirements, interactions, and SwiftUI gestures; and views that bring
@@ -32,11 +35,12 @@ LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
 
 
 def swift_sources():
-    for directory, _, names in os.walk(APP):
-        for name in sorted(names):
-            if name.endswith(".swift"):
-                path = os.path.join(directory, name)
-                yield os.path.relpath(path, ROOT), path
+    for top in (APP, SOURCES):
+        for directory, _, names in sorted(os.walk(top)):
+            for name in sorted(names):
+                if name.endswith(".swift"):
+                    path = os.path.join(directory, name)
+                    yield os.path.relpath(path, ROOT), path
 
 
 def findings(sources):
@@ -69,6 +73,13 @@ class GestureSourceTests(unittest.TestCase):
         row = os.path.join("Astrenza", "Timeline", "Row")
         for name in ("TimelineRowView.swift", "HomePostRowContent.swift"):
             self.assertIn(os.path.join(row, name), scanned)
+
+    def test_the_scan_covers_the_timeline_sources(self):
+        """The package target with the app's timeline logic is scanned like the app's own sources."""
+        scanned = {relative for relative, _ in swift_sources()}
+        sources = os.path.join("Packages", "AstrenzaKit", "Sources", "TimelineSources")
+        self.assertIn(os.path.join(sources, "Home", "HomeTimelineSource.swift"), scanned)
+        self.assertIn(os.path.join(sources, "TimelineSource.swift"), scanned)
 
     def test_the_scan_catches_each_kind(self):
         samples = [

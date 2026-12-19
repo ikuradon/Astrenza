@@ -2,12 +2,13 @@ import HTTPFetch
 import SwiftUI
 import TimelineSpikeKit
 
-/// Media boxes sized before anything loads: one box from `imeta dim` or a fixed aspect, or a fixed grid (also the home
-/// timeline's media boxes). A loaded picture is cropped into its cell: it never sizes the box.
+/// The synthetic rows' media boxes, sized before anything loads: one box from `imeta dim` or a fixed aspect, or a fixed
+/// grid (the home rows size theirs to content, `HomeMediaView`). A loaded picture is cropped into its cell: it never
+/// sizes the box.
 struct MediaBox: View {
   let media: MediaAttachment
   let resolved: Bool
-  /// The loaded pictures, by cell (the home timeline's); a cell without one draws the placeholder.
+  /// The loaded pictures, by cell; a cell without one draws the placeholder.
   var pictures: [DecodedImage?] = []
 
   var body: some View {

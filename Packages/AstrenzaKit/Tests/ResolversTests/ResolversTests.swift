@@ -275,7 +275,7 @@ struct ResolversShellTests {
   static func environment(
     nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
     previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
-    directory: URL? = nil,
+    directory: URL? = nil, pixelSizes: [ImageUse: Int] = [.avatar: 20],
     lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] },
     lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult = {
       ids, _, _ in NoteLookupResult(failed: Set(ids))
@@ -284,7 +284,7 @@ struct ResolversShellTests {
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: lookUp, lookUpNotes: lookUpNotes, nip05: nip05,
-      images: ImageCache(pixelSizes: [.avatar: 20], directory: directory) { downloads.download($0, $1) },
+      images: ImageCache(pixelSizes: pixelSizes, directory: directory) { downloads.download($0, $1) },
       previews: previews, memory: memory, now: now)
   }
 
@@ -334,6 +334,31 @@ struct ResolversShellTests {
       ])
     // A preview read without a tap leaves its picture to the window.
     #expect(Resolvers.picturesOfTappedPreviews([.preview(page, preview)], allowed: []).isEmpty)
+  }
+
+  /// A post's media picture brings its size before itself, in a single box and in a grid's cell, as a link preview's
+  /// does: the box of a single picture without `imeta dim` sizes to it. An avatar or an emoji brings none.
+  @Test func aMediaPictureBringsItsSizeAndAnAvatarNone() async throws {
+    let media = "https://media.example.com/a.jpg"
+    let cell = "https://media.example.com/b.jpg"
+    let emoji = "https://media.example.com/e.png"
+    let downloads = FakeDownloads([
+      media: try png(width: 60, height: 30), cell: try png(width: 20, height: 40),
+      Self.avatar: try png(width: 40, height: 40),
+      emoji: try png(width: 40, height: 40),
+    ])
+    let resolvers = Resolvers(environment: Self.environment(nip05: TableNIP05([:]), downloads: downloads))
+    let stream = await resolvers.results()
+    await resolvers.send(.window(visible: [.image(media, .media)], ahead: []))
+    let wide = try #require(PictureSize(width: 60, height: 30))
+    #expect(await Self.collect(stream, count: 2) == [.pictureSize(media, wide), .image(media, .media)])
+    await resolvers.send(.window(visible: [.image(cell, .mediaCell)], ahead: []))
+    let tall = try #require(PictureSize(width: 20, height: 40))
+    #expect(await Self.collect(stream, count: 2) == [.pictureSize(cell, tall), .image(cell, .mediaCell)])
+    await resolvers.send(.window(visible: [.image(Self.avatar, .avatar)], ahead: []))
+    #expect(await Self.collect(stream, count: 1) == [.image(Self.avatar, .avatar)])
+    await resolvers.send(.window(visible: [.image(emoji, .emoji)], ahead: []))
+    #expect(await Self.collect(stream, count: 1) == [.image(emoji, .emoji)])
   }
 
   @Test func aKnownVerdictIsNotAskedAgainWhileItHolds() async throws {

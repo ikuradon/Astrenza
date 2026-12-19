@@ -25,8 +25,30 @@ final class TimelineStackLayout: UICollectionViewLayout {
   /// The content height UIKit holds: what it last read from `collectionViewContentSize`, plus every size adjustment
   /// reported since.
   private var heldHeight: CGFloat?
+  /// Blank space below the last row (decision 0002, "End of a list"): the part of the content a change near the end
+  /// took away that the offset still needs, so UIKit does not clamp the offset and move the post being read. Not a row:
+  /// no item, index or frame covers it; only the content height includes it. The controller sets it.
+  private(set) var endSpace: CGFloat = 0
 
   var count: Int { heights.count }
+
+  /// The rows' height and the end space below them: the content height UIKit is given.
+  var contentHeight: CGFloat { tops[heights.count] + endSpace }
+
+  /// Sets the end space. UIKit learns of it with the next commit (`commitHeightChanges`, `commitContentSize`) or, in a
+  /// batch update, when it reads the content size after the batch.
+  func setEndSpace(_ space: CGFloat) {
+    endSpace = max(0, space)
+  }
+
+  /// Reports the content height alone (an end space change with no height change), against the height UIKit holds.
+  func commitContentSize() {
+    guard collectionView != nil, let held = heldHeight, held != contentHeight else { return }
+    let context = UICollectionViewLayoutInvalidationContext()
+    context.contentSizeAdjustment = CGSize(width: 0, height: contentHeight - held)
+    heldHeight = contentHeight
+    invalidateLayout(with: context)
+  }
 
   func setHeights(_ heights: [CGFloat]) {
     self.heights = heights
@@ -104,7 +126,7 @@ final class TimelineStackLayout: UICollectionViewLayout {
     // offset into a size far below the rows' height and moves the post being read.
     let held =
       reportsAgainstHeldHeight ? heldHeight ?? collectionView.contentSize.height : collectionView.contentSize.height
-    let height = reportsLayoutContentSize ? tops[heights.count] - held : pendingSizeAdjustment
+    let height = reportsLayoutContentSize ? contentHeight - held : pendingSizeAdjustment
     heldHeight = heldHeight.map { $0 + height }
     context.contentSizeAdjustment = CGSize(width: 0, height: height)
     pendingSizeAdjustment = 0
@@ -158,8 +180,8 @@ final class TimelineStackLayout: UICollectionViewLayout {
   }
 
   override var collectionViewContentSize: CGSize {
-    heldHeight = tops[heights.count]
-    return CGSize(width: width, height: tops[heights.count])
+    heldHeight = contentHeight
+    return CGSize(width: width, height: contentHeight)
   }
 
   override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {

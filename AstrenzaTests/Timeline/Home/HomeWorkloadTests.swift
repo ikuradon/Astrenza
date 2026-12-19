@@ -7,11 +7,13 @@ import Testing
 /// materializer, with top inserts, late inserts, deletions and profile resolves while the list is read, dragged and
 /// flung. The anchored post stays within 1 pt, nothing moves rows during a momentum except an append below the last
 /// row, R11 holds for late inserts and removals, held top inserts apply in one batch at the momentum's end, no resolve
-/// changes a row's height without declaring it (decision 0002, "Content-sized rows": a link card that resolves grows
-/// its row, declared, compensated, held during a momentum and applied in the release batch; a stored profile and every
-/// other result of the resolvers, pictures, NIP-05 verdicts, quoted and reposted notes looked up by id and their ends,
-/// mobile data mode's load buttons, keep it), and no resolver job starts while the list moves. Gap rows load at every
-/// position (UX-3), and a relaunch restores the reading position (UX-2).
+/// changes a row's height without declaring it (decision 0002, "Content-sized rows": a link card that resolves, and a
+/// single picture without `imeta dim` that loads, change their row, declared, compensated, held during a momentum and
+/// applied in the release batch; a stored profile and every other result of the resolvers, other pictures, NIP-05
+/// verdicts, quoted and reposted notes looked up by id and their ends, mobile data mode's load buttons, keep it), and
+/// no resolver job starts while the list moves. Gap rows load at every
+/// position (UX-3), a picture whose box gets lower at the list's end keeps the post being read with end space
+/// (decision 0002, "End of a list"), and a relaunch restores the reading position (UX-2).
 @MainActor
 @Suite(.serialized)
 struct HomeWorkloadTests {
@@ -29,6 +31,7 @@ struct HomeWorkloadTests {
       let tally = workload.tally
       #expect(tally.top > 0 && tally.late > 0 && tally.removed > 0 && tally.resolved > 0, "seed \(seed): \(tally)")
       #expect(tally.newestRemovalExercises == 1, "seed \(seed): the newest removal exercise did not run")
+      #expect(tally.endShrinks == 1, "seed \(seed): the end shrink exercise did not run")
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
       #expect(
         tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
@@ -58,6 +61,11 @@ struct HomeWorkloadTests {
     #expect(
       totals.growths > 0 && totals.growthsAboveAnchor > 0 && totals.growthsHeld > 0,
       "growths \(totals.growths), above the anchor \(totals.growthsAboveAnchor), held \(totals.growthsHeld)")
+    // Media boxes too: single pictures without `dim` took their loaded pictures' size, declared, above the reading
+    // position, and held during a momentum.
+    #expect(
+      totals.mediaGrowths > 0 && totals.mediaGrowthsAboveAnchor > 0 && totals.mediaGrowthsHeld > 0,
+      "media growths \(totals.mediaGrowths), above \(totals.mediaGrowthsAboveAnchor), held \(totals.mediaGrowthsHeld)")
     // Decision 0002, "Resolvers", by-id reads: lookups stored notes that cards on shown rows waited for, and ended
     // others not found and failed, each a content-only resolve.
     #expect(
@@ -160,9 +168,14 @@ struct HomeWorkloadTests {
     MutantCase(home: .linkGrowthUndeclared, expected: .undeclaredHeightChange),
     MutantCase(home: .linkGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
     MutantCase(container: .growthUncompensated, expected: .anchorMoved),
+    MutantCase(home: .mediaGrowthUndeclared, expected: .undeclaredHeightChange),
+    MutantCase(home: .mediaGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+    // Link pages name nothing, so the only growth left to leave uncompensated is the media boxes'.
+    MutantCase(container: .growthUncompensated, expected: .anchorMoved, mediaOnly: true),
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
+    MutantCase(container: .endShrinkClamped, expected: .anchorMoved),
     MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
     MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
     MutantCase(home: .fillBelowGap, expected: .gapMisplaced),
@@ -171,7 +184,8 @@ struct HomeWorkloadTests {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)
     var caught: [SimulationViolation.Kind] = []
     for seed in Self.seeds {
-      let workload = try HomeWorkloadSimulation(seed: seed, mutant: mutant, homeMutant: homeMutant)
+      let workload = try HomeWorkloadSimulation(
+        seed: seed, mutant: mutant, homeMutant: homeMutant, pagesNameNothing: mutantCase.mediaOnly)
       defer { workload.tearDown() }
       try workload.run(until: [expected])
       caught = workload.violations.map(\.kind)
@@ -185,9 +199,12 @@ struct HomeWorkloadTests {
     var container: CollectionTimelineMutant?
     var home: HomeTimelineMutant?
     let expected: SimulationViolation.Kind
+    /// Every link page names nothing: no link card grows, so only the media boxes do.
+    var mediaOnly = false
 
     var testDescription: String {
-      "\(container.map { "\($0)" } ?? home.map { "\($0)" } ?? "none") -> \(expected.rawValue)"
+      "\(container.map { "\($0)" } ?? home.map { "\($0)" } ?? "none")\(mediaOnly ? " (media only)" : "") "
+        + "-> \(expected.rawValue)"
     }
   }
 }

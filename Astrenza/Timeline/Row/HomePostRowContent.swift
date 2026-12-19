@@ -9,8 +9,9 @@ import TimelineSpikeKit
 /// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"). What has a fixed size
 /// from the first frame: the avatar and the name line with its NIP-05 badge slot (a stored profile, a verdict or a
 /// loaded picture later changes what they draw, never their size), the repost header and card, the content-warning
-/// cover, the media boxes (from `imeta dim`, else a fixed aspect; a loaded picture is cropped into its box) and the
-/// quote card. The link card sizes to its page's preview (`HomeLinkCard`), a declared height change of the row. The
+/// cover and the quote card. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a
+/// fixed aspect (`HomeMediaView`; a loaded picture is cropped into its box), and the link card to its page's preview
+/// (`HomeLinkCard`): a change of either is a declared height change of the row. The
 /// text is measured once, at first layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are
 /// glyphs of one fixed size, loaded or not.
 ///
@@ -182,7 +183,7 @@ private struct HomePostBody: View {
       .fixedSize(horizontal: false, vertical: true)
     }
     if case .media(let media) = post.body {
-      HomeMediaBox(media: media)
+      HomeMediaView(post: post, media: media)
     }
     if let link = post.link {
       HomeLinkCard(url: link, post: post)
@@ -190,41 +191,6 @@ private struct HomePostBody: View {
     if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
       HomeNoteCard(content: card)
     }
-  }
-}
-
-/// The media box of a post: the fixed box (`MediaBox`), its loaded pictures cropped into its cells, and in mobile data
-/// mode, while a picture is not loaded, a button over it that loads them (R7). A picture on disk shows without the tap,
-/// once its cache read ends: until then the button shows, an overlay, so the box keeps its size.
-private struct HomeMediaBox: View {
-  let media: [HomeMedia]
-  @Environment(\.timelineRowActions) private var actions
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let cells = Array(media.prefix(4))
-    let use = HomeMedia.use(count: media.count)
-    let pictures = cells.map { $0.isVideo ? nil : display.image($0.url, use) }
-    let waiting = HomeMedia.waitingForTap(
-      media, ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
-    MediaBox(media: Self.box(media), resolved: false, pictures: pictures)
-      .overlay {
-        if display.mobileData, !waiting.isEmpty {
-          Button {
-            for job in waiting { actions.perform(.load(job)) }
-          } label: {
-            Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
-          }
-          .buttonStyle(.bordered)
-        }
-      }
-  }
-
-  /// One box for one item, a fixed grid for several (at most four cells).
-  static func box(_ media: [HomeMedia]) -> TimelineSpikeKit.MediaAttachment {
-    guard media.count == 1, let item = media.first else { return .gallery(count: min(media.count, 4)) }
-    let dim = item.width.flatMap { width in item.height.map { MediaDimension(width: width, height: $0) } }
-    return .single(kind: item.isVideo ? .video : .image, dim: dim)
   }
 }
 

@@ -45,6 +45,11 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// A batch inserted or removed rows or changed a row's height while the band of a refresh control ended at the
     /// list's top closed, before the list rested at its top (`ContainerSimulation.closeRefreshBand`).
     case changedWhileBandCloses
+    /// A judged frame ended with the offset past the end of the content the layout reports (decision 0002, "End of a
+    /// list"). UIKit clamps it at a layout pass of its own, which the simulation does not always reach (a removal's
+    /// batch alone leaves it), and every row on screen then moves down: the end space must cover it in the change's
+    /// update.
+    case offsetPastEnd
   }
 
   let frame: Int

@@ -55,7 +55,8 @@ import NostrKit
       return (posts.map { $0.compactMap { $0 } }, lookedUp)
     }
 
-    /// One history note: mostly one to eight lines, some with media, a link or a content warning.
+    /// One history note: mostly one to eight lines, some with media (a single picture with `imeta dim` or without, a
+    /// grid of two to five pictures with or without, a video), a link or a content warning.
     private static func post(
       _ author: TestSigner, createdAt: Int64, roll: Int64, at position: (author: Int, step: Int),
       _ random: inout SeededRandom
@@ -64,12 +65,21 @@ import NostrKit
       var content = text(lines: Int(random.int64(in: 1...8)), label: "\(index)-\(step)", &random)
       var tags: [Tag] = []
       switch roll {
-      case 10..<25:
-        let url = "https://media.example.com/\(index)-\(step).jpg"
-        content += "\n" + url
+      case 10..<25, 70..<85:
+        // Every picture note draws its size, so the stream, and every later note, is the same whatever its form.
         let width = random.int64(in: 400...2_000)
         let height = random.int64(in: 400...2_000)
-        tags.append(["imeta", "url \(url)", "dim \(width)x\(height)", "m image/jpeg"])
+        // A picture without `dim` learns its size when it loads (decision 0002, "Content-sized rows"), and the home
+        // replay sizes the ones it shows from the pictures it answers: about one note in five is one, so every seed
+        // shows some at rest. A grid's size is known from the event.
+        let grid = (21..<25).contains(roll)
+        let count = grid ? 2 + Int((width + height) % 4) : 1
+        let dim = roll < 14 || (grid && width % 2 == 0)
+        for item in 0..<count {
+          let url = "https://media.example.com/\(index)-\(step)\(item == 0 ? "" : "-\(item)").jpg"
+          content += "\n" + url
+          tags.append(Tag(["imeta", "url \(url)"] + (dim ? ["dim \(width)x\(height)"] : []) + ["m image/jpeg"]))
+        }
       case 25..<32:
         content += "\nhttps://media.example.com/\(index)-\(step).mp4"
       case 32..<40, 50..<70:

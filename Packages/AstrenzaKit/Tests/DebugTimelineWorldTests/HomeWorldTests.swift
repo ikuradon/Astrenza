@@ -63,8 +63,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0xD676_7D0E_4306_606A, 0xD1CB_2F19_1265_A3A8, 0xC6D5_5BAA_AB5C_A79F, 0xB222_4AF0_F6EA_2AE1, 0x0E95_9630_7CE4_02A4,
-    0x620B_188A_CDA0_5082,
+    0x7751_131D_F5EB_F1D7, 0x3DC1_8414_9268_71BB, 0x73F6_AB98_6088_6524, 0x2807_16AE_FDF4_C0A6, 0xFFE6_9FCB_83AA_AC4E,
+    0xCF06_39A1_3455_D34B,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {
@@ -87,6 +87,12 @@ struct HomeWorldTests {
     let posts = plan.history.values.flatMap { $0 }
     #expect(posts.filter { $0.kind == 6 }.count >= 2, "seed \(seed): fewer than two reposts")
     #expect(posts.contains { $0.tags.contains { $0.name == "q" } }, "seed \(seed): no quote")
+    // Media of every form: a single picture without `dim` (its box learns its size), and grids.
+    let pictures = posts.map { post in post.tags.filter { $0.name == "imeta" } }
+    #expect(
+      pictures.contains { $0.count == 1 && !$0[0].fields.contains { $0.hasPrefix("dim ") } },
+      "seed \(seed): no single picture without dim")
+    #expect(pictures.contains { $0.count > 1 }, "seed \(seed): no grid")
     // The stranger's quoted notes are held by no relay and no earlier session: only a lookup stores them.
     #expect(!plan.lookedUp.isEmpty, "seed \(seed): no quote of a note only a lookup stores")
     let held = Set((posts + plan.preloaded).map(\.id))

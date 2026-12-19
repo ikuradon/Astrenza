@@ -118,21 +118,16 @@ extension ProfileWorkloadSimulation {
     }
   }
 
-  /// The pill's tap: every waiting late change applies now (a user action). Not when its removals leave less content
-  /// below the screen's top than the screen shows (the anchored post and the posts below it removed, near the end
-  /// row): UIKit then clamps the offset into the shorter content and the rows left move down. That limit is the
-  /// container's at the end of any list (Home's end row included), not a rule of the profile list.
+  /// The pill's tap: every waiting late change applies now (a user action). Where its removals leave less content below
+  /// the screen's top than the screen shows (the anchored post and the posts below it removed, near the end row), the
+  /// container keeps the offset with end space, so the rows left stay where they are like anywhere else.
   func tapPill() {
     sim.begin("pill", moving: false)
     guard source.waitingLateCount > 0 else {
       frames(10)
       return
     }
-    guard !removalsClampTheOffset() else {
-      tally.pillSkips += 1
-      frames(10)
-      return
-    }
+    if removalsShortenTheContent() { tally.pillTapsAtTheEnd += 1 }
     tally.pillTaps += 1
     frame(userAction: true) { source.showWaitingChanges() }
     frames(10)
@@ -155,9 +150,9 @@ extension ProfileWorkloadSimulation {
     frames(10)
   }
 
-  /// The waiting removals leave the content too short for the offset (the inserts waiting with them ignored, which
-  /// can only lengthen it).
-  func removalsClampTheOffset() -> Bool {
+  /// The waiting removals leave the rows too short for the offset, so the container needs end space to keep it (the
+  /// inserts waiting with them ignored, which can only lengthen it).
+  func removalsShortenTheContent() -> Bool {
     let removed = Set(
       source.changes.waitingLate.compactMap { waiting -> TimelineRowID? in
         guard case .remove(let id) = waiting.change else { return nil }
@@ -169,7 +164,8 @@ extension ProfileWorkloadSimulation {
     guard rows.count == heights.count else { return false }
     let removedHeight = zip(rows, heights).filter { removed.contains($0.0) }.reduce(0) { $0 + $1.1 }
     let view = sim.collectionView
-    let bottom = view.contentSize.height - removedHeight + view.adjustedContentInset.bottom - view.bounds.height
+    let rowsHeight = sim.controller.layout.top(of: sim.controller.layout.count)
+    let bottom = rowsHeight - removedHeight + view.adjustedContentInset.bottom - view.bounds.height
     return view.contentOffset.y > bottom
   }
 

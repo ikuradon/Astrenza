@@ -19,6 +19,7 @@ struct ResolveSettleTests {
   @Test func theResolversSettleWhenTheWindowsPicturesExceedTheMemory() throws {
     let picture = try #require(ImageCache.decode(try png(width: 400, height: 300), .media, side: 400))
     let cost = picture.pixelWidth * picture.pixelHeight * 4
+    let size = try #require(PictureSize(width: picture.pixelWidth, height: picture.pixelHeight))
     let cache = ImageCache(pixelSizes: [.media: 400], directory: nil, memoryCapacity: 4 * cost + 1) { _, _ in nil }
     let events = Self.pictures.enumerated().map { index, url in
       Self.author.sign(createdAt: 200 - Int64(index), kind: 1, content: url)
@@ -49,7 +50,9 @@ struct ResolveSettleTests {
       guard case .image(let url, let use) = job else { continue }
       cache.keep(picture, for: url, use)
       loads.append(url)
-      let results = [ResolveResult.image(url, use)]
+      // As the resolvers announce a media picture: its size, then the picture (a single picture without `dim` is asked
+      // for again until its box knows its size).
+      let results = [ResolveResult.pictureSize(url, size), .image(url, use)]
       window.received(results)
       _ = home.apply(results)
       running += started(scheduler.handle(.finished(job, succeeded: true), now: now))

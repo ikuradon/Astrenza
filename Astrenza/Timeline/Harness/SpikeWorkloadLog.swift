@@ -35,4 +35,10 @@ struct SpikeAppliedMutation: Codable, Sendable {
   /// The list coasted when the batch applied (the growth hold's scroll state, `TimelineGrowthHold.isDecelerating`):
   /// the strict checker fails a height change applied then that no release applies.
   var decelerating = false
+  /// Home replay: the rows of `heightChanges` whose media box changed its layout (a single picture that learned its
+  /// size), with the media frame's height in a column 100 pt wide before and after; `nil` when none.
+  var mediaFrames: [String: [Double]]?
+  /// Those of `mediaFrames` whose frame changed its height: the media boxes that grew their rows, the others having
+  /// changed only a box's width; `nil` when none.
+  var mediaGrown: [String]?
 }

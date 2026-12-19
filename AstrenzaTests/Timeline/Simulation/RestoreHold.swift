@@ -68,6 +68,12 @@ final class RestoreHold {
     changed?(nil)
   }
 
+  /// The container's own rule put another row at the ruler in place of the held one (decision 0002, "End of a list": no
+  /// placement without a post on screen): that row is held now.
+  func moved(to id: TimelineRowID) {
+    if row != nil { row = id }
+  }
+
   /// A batch that removes the held row ends the hold (after the batch took its reference).
   func end(removing removed: [TimelineRowID]) {
     resolve()

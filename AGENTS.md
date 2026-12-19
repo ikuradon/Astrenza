@@ -17,7 +17,7 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory) | Foundation, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory) | Foundation, Dispatch, Synchronization, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
 | Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
@@ -168,15 +168,18 @@ Every change that moves rows goes through the container's batches. The rules (de
   (`HomeRowLayout`) and is declared in the batch that applies it (`heightChanges[row] = nil`), measured and compensated
   in that update, and held during a momentum like every height change. Every other resolve draws inside the sizes the
   row has: text never rewraps (inline mentions and custom emoji are fixed-size images, because equal-width text still
-  broke lines differently), and a picture loading never resizes a box except as a declared layout change. Today only
-  the link card sizes to what resolves (its page's preview, then its picture's size); the media boxes, the quote card
-  and the repost card keep fixed sizes until they too are sized to content. A Dynamic Type or width change and a
-  user-started expand are declared, compensated changes as before.
+  broke lines differently), and a picture loading never resizes a box except as a declared layout change. Today the
+  link card (its page's preview, then its picture's size) and a single picture without `imeta dim` (its picture's size
+  once loaded, kept for the session, never read from the picture cache) size to what resolves; a picture with `dim`, a
+  video and a grid keep the size the event gives at the first measure, media under a content warning stay under its
+  one cover, and the quote card and the repost card keep fixed sizes until they too are sized to content. A Dynamic
+  Type or width change and a user-started expand are declared, compensated changes as before.
 - **Resolvers keep the height or declare the change.** A profile, a NIP-05 verdict, a picture, a custom emoji or a
   quoted or reposted note (every state of `HomeNoteCard`: the note, deleted, a content warning, an unsupported kind,
   not found, failed, and mobile data mode's load button in the slot the card reserves) changes what a row draws, never
-  its size; a link page and its picture's size change the link card's layout, declared. No resolver job starts while
-  the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
+  its size; a link page and its picture's size change the link card's layout, and the size a single picture without
+  `dim` learns from its picture changes its media box's layout, declared. No fetch is made only to learn a size. No
+  resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
   layout changes and the timeline declares it) and a path in the home workload's scripted resolvers; one that changes
   height also gets a path in the home replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
@@ -212,13 +215,35 @@ Every change that moves rows goes through the container's batches. The rules (de
   Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one place that says when growth waits). Not held: an older page appended below the last row, and a row's first measurement just before it
   scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
   momentum (and per closing band): deciding per frame releases held growth mid-fling, which stutters.
-- **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top; with none below,
-  the nearest one above. Keeping the survivor at its own position can push it off screen.
+- **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
+  post is left below and the nearest post above would end at or above the ruler where the rows then stand (with no
+  row between them: the removed top is at or above the ruler), or every row left below would end at or above the ruler
+  there (a closed window's gap row, a profile's end row): then the nearest post above takes the ruler and those rows
+  follow it, or with no post above the first of them does. When posts are left below but none would reach below the
+  ruler there while the rows below them would, the post left nearest the ruler takes it. With none below, the nearest row above takes the removed
+  row's top, or the ruler when it would end above the ruler there; when that row is a gap row and the removed top is
+  at or above the ruler, the nearest post above takes the ruler. "At or above" allows the picker's tolerance (float
+  noise). A row stays on screen, a post where one is left; keeping the survivor at its own position can push it off
+  screen.
+- **The end of a list keeps the post too.** When a change leaves less content below the screen's top than the screen
+  shows (a row shrinking or rows removed near the end), the container adds the shortfall as end space below the last
+  row in the same update; without it UIKit clamps the offset and every row on screen moves down. The end space is no
+  row, and it shrinks only to what the offset still needs (a scroll back up, content below growing, an older page), so
+  its going moves nothing; not while the list decelerates, but when the momentum ends or a touch begins. A restore past
+  the end of shorter content gets it too; a list shorter than the screen gets none at its top. It never keeps a
+  placement that shows no post: every change and every restore is checked against the heights it measured, at the
+  offset UIKit holds (rounded to the pixel grid, with a bars' inset that need not be on it), and where every post would
+  end at or above the ruler (a survivor that shrinks with the removal or after it, a post less than half a pixel on
+  screen after the inset changes), the last post takes the ruler in the same update. One whole pixel stays exact; no
+  larger tolerance, which would reject placements that show on the grid.
 - **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
   stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
   unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
-  post below it (else above) at its current layout offset.
+  post below it (else above) at its current layout offset, or at the ruler where none of it shows there; a post the
+  list holds (restored, then shrunk above the ruler) is saved at the ruler too, while the list keeps holding it. A
+  relaunch restore whose post would not show at its saved offset (on the pixel grid) puts it at the ruler before the
+  first frame, and the list holds and reports that place.
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
   layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
   what it last read from `collectionViewContentSize` plus the adjustments reported since. Never
@@ -233,7 +258,9 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
   other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan begin. `scripts/tests/test_gesture_sources.py` fails on them.
+  UIKit pan begin. `scripts/tests/test_gesture_sources.py` fails on them (the app and `TimelineSources`). A media box
+  opens the full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the
+  list stays mounted and opening or closing it sends nothing to the source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 
