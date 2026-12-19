@@ -828,6 +828,32 @@ class StrictHomeTests(unittest.TestCase):
         self.fails_with(lambda r: self.seed(r)["home"].update(quoteReveals=2),
                         "counts 2 reveals, its workload log names 1")
 
+    def test_fewer_reveals_than_the_log_names_fail(self):
+        # The replay counts exactly the reveals it logs: a count short of the log is a disagreement too.
+        reports = copy.deepcopy(green())
+        self.seed(reports)["home"].update(quoteReveals=0)
+        self.assertEqual(problems(reports), ["seed 1 counts 0 reveals, its workload log names 1"])
+
+    def test_a_reveal_named_as_the_seeds_only_link_growth_fails(self):
+        # Seed 1's drag batch no longer names its link card growth (its row's change stays declared), and the batch
+        # that revealed q0006 names that row a link growth instead: every count fits, but a reveal is a declared
+        # change named as no other growth, so it cannot stand in for the seed's link evidence.
+        reports = copy.deepcopy(green())
+        seed = self.seed(reports)
+        del next(entry for entry in seed["appliedMutations"] if entry.get("step") == DRAG and "linkGrown" in entry)[
+            "linkGrown"]
+        self.quote_batch(reports)["linkGrown"] = ["q0006"]
+        self.assertEqual(problems(reports), ["seed 1 batch 2 names reveals ['q0006'] that are not its declared rows, "
+                                             "or that it names as growths"])
+
+    def test_a_reveal_named_in_any_growth_list_of_its_batch_fails(self):
+        for key in ("mediaGrown", "repostGrown", "linkGrown", "quoteGrown"):
+            with self.subTest(key=key):
+                def named(reports, key=key):
+                    batch = self.quote_batch(reports)
+                    batch[key] = sorted(batch.get(key, []) + ["q0006"])
+                self.fails_with(named, "names reveals ['q0006']")
+
     def test_a_reveal_its_batch_does_not_declare_or_names_a_growth_fails(self):
         for value in (["q0099"], [], "q0006", ["q0006", "q0006"], ["gap-100"], [3], ["q0005"]):
             with self.subTest(value=value):

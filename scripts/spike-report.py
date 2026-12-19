@@ -1369,21 +1369,22 @@ def check_growth_classes(applied, label, problems):
 
 def check_home_reveals(home, applied, label, problems):
     """The seed's quote cards a tap revealed: every logged batch's `quoteRevealed` names, once each, posts whose height
-    change it declared and that it names as no other growth; the reveals counted are at most those logged. Returns the
-    reveals counted (0 when the log disagrees)."""
+    change it declared and that it names in none of its growth lists (a reveal is a declared change of no growth class,
+    so it never stands in for a class's evidence); the reveals counted are exactly those logged. Returns the reveals
+    counted (0 when the log disagrees)."""
     logged = 0
     for entry in applied:
         if "quoteRevealed" not in entry:
             continue
         rows = logged_rows(entry, "quoteRevealed")
-        grown = {row for key in ("mediaGrown", "repostGrown", "quoteGrown")
+        grown = {row for key in GROWTH_LISTS if key != "quoteRevealed"
                  if isinstance(entry.get(key), list) for row in entry[key]}
         if rows is None or grown.intersection(rows):
             problems.append(f"{label} batch {entry.get('batch')} names reveals {entry['quoteRevealed']!r} that are not "
                             f"its declared rows, or that it names as growths")
             return 0
         logged += len(rows)
-    if home["quoteReveals"] > logged:
+    if home["quoteReveals"] != logged:
         problems.append(f"{label} counts {home['quoteReveals']} reveals, its workload log names {logged}")
         return 0
     return home["quoteReveals"]
