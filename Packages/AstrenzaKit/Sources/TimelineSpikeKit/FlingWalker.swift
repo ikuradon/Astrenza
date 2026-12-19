@@ -38,11 +38,15 @@ import Foundation
     var awaitingSeed = false
     /// The model was seeded after a touch gap and its velocity is not valid yet (`startAfterFirstStep`).
     var seededWithoutVelocity = false
+    /// What UIKit's release left the first deceleration step short by, signed like the velocity
+    /// (`FlingOnset.release`): added to that step where it is the second step's per-frame reference.
+    var release = 0.0
 
     mutating func start(_ start: FlingStart, samples: [ProbeSample]) {
       switch start {
       case .onset(let onset):
         self.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
+        release = onset.release
       case .afterFirstStep:
         startAfterFirstStep()
       }
@@ -244,7 +248,9 @@ import Foundation
     }
 
     /// Regular frame: per-frame decay. The first frame after the origin, and the first sample after a hitch
-    /// or mutation window (or after a re-seed): position on the trajectory.
+    /// or mutation window (or after a re-seed): position on the trajectory. The first step is the second
+    /// step's reference with what the release left it short by (`FlingOnset.release`, zero unless the whole
+    /// list shows a release).
     private mutating func judgeOnTime(
       _ context: inout PhaseContext, _ point: FlingPoint, state: FlingState, lastY: Double, interval: Double
     ) {
@@ -263,7 +269,9 @@ import Foundation
           // spans the window, so the next sample is judged on the trajectory too.
           judgeTrajectory(&context, point, state: state)
         }
-        self.state = onTimeState(point, interval: interval, perFrame: onset || state.index == point.index - 1)
+        var next = onTimeState(point, interval: interval, perFrame: onset || state.index == point.index - 1)
+        if onset { next.displacement += release }
+        self.state = next
         return
       }
       let predictedY = lastY + state.displacement * pow(decay, interval)

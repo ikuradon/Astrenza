@@ -7,11 +7,21 @@ import Foundation
   /// millisecond (calibrated per phase).
   ///
   /// - Before the lift the content is finger-locked (`DeviationEvaluator.judgeFingerLocked`).
+  /// - Rows against each other: over the whole phase, outside mutation windows, the gap between any two rows seen
+  ///   once in consecutive samples must not change by more than the threshold over their run of such samples, across
+  ///   every handoff (`DeviationEvaluator.judgeRelativeMotion`). This needs no model of the motion.
+  /// - The list: every rule below judges the list's motion, the step most of those rows share
+  ///   (`DeviationEvaluator.listMotion`), continuous across handoffs like the chain; in a mutation window it is the
+  ///   pinned post's step. A row moving against the others is left to the rule above.
   /// - Onset: the deceleration starts at the last finger-locked sample, chosen from the finger record
   ///   (`FlingOnset.origin`). Its initial velocity is fitted with that start fixed, from the on-time samples
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
-  ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the
-  ///   lift or the onset makes the phase inconclusive (`MutationWindows`).
+  ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the lift or
+  ///   the onset makes the phase inconclusive (`MutationWindows`).
+  /// - Release: UIKit may apply its release a few milliseconds into the first deceleration frame, leaving the
+  ///   first step short while the steps after it decay as usual. What the whole list shows it short by, within
+  ///   bounds, is added to it as the second step's per-frame reference (`DeviationEvaluator.releaseShortfall`);
+  ///   otherwise the second step is judged against the first like any regular frame.
   /// - Touch gap: a touch skipped two or three frames before the lift (`FlingOnset.hasTouchGap`, from the
   ///   finger record and the touching flags only) makes the phase inconclusive, never a pass: the scroll
   ///   view's release velocity then does not come from the motion the probe saw (measured: the first
@@ -66,6 +76,17 @@ import Foundation
     /// Onset fit: on-time samples within this many seconds after the lift, at least this many.
     static let onsetSpan = 0.2
     static let minimumOnsetSamples = 4
+
+    /// Release credit (`DeviationEvaluator.releaseShortfall`): the first step's shortfall must show against
+    /// each of this many steps after it, agree among them within `releaseAgreement` points (one pixel on a 3x
+    /// screen), be at least `releaseMinimum` points, and be at most what `releaseDelay` seconds at the fitted
+    /// speed cover. The recorded release was 2.1 ms late (fitted with a free start) and its first step 1.0 to
+    /// 1.2 pt short at 0.44 pt/ms, 2.6 ms of travel, its shortfalls 0.23 pt apart; flings without one show at
+    /// most 0.2 pt from pixel rounding.
+    static let releaseSteps = 3
+    static let releaseAgreement = 1.0 / 3
+    static let releaseMinimum = 0.5
+    static let releaseDelay = 0.003
 
     /// Distance travelled after `elapsedMs` per unit initial velocity (points per ms) under the decay.
     static func decayShape(elapsedMs: Double, decay: Double) -> Double {
@@ -127,8 +148,10 @@ import Foundation
   extension DeviationEvaluator {
     func evaluateFling(_ context: inout PhaseContext) {
       let samples = context.phase.samples
-      let chain = buildChain(&context)
-      context.keep(chain)
+      let pinned = buildChain(&context, judgesIncoming: false)
+      context.keep(pinned)
+      judgeRelativeMotion(&context)
+      let chain = listMotion(of: pinned, context: context)
       guard context.phase.gesture?.panBegan == true, let lift = context.phase.liftIndex, lift < samples.count, lift > 0
       else {
         // Not delivered to the list, or the lift was never seen inside the phase: judged as a drag only
@@ -163,7 +186,7 @@ import Foundation
       }
       context.decayPerMillisecond = decay
       let frameMs = FlingJudge.medianInterval(timestamps: samples[lift...].map(\.timestamp)) * 1_000
-      guard let start = resolveOnset(&context, chain: chain, lift: lift, excused: excused, decay: decay)
+      guard let start = resolveOnset(&context, chain: chain, lift: lift, classes: classes, decay: decay)
       else { return }
       var walker = FlingWalker(
         evaluator: self, decay: decay, excused: excused, earlierExcused: classes.calibrationExcluded,

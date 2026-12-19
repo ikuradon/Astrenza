@@ -102,8 +102,10 @@ import Foundation
   }
 
   extension DeviationEvaluator {
-    /// Builds the chain of a scroll phase and reports handoff and presence failures on the way.
-    func buildChain(_ context: inout PhaseContext) -> AnchorChain {
+    /// Builds the chain of a scroll phase and reports handoff and presence failures on the way. Without
+    /// `judgesIncoming` the incoming row of a handoff outside a mutation window is not judged against the chain's
+    /// step: a fling judges it against every row seen in both samples instead (`judgeRelativeMotion`).
+    func buildChain(_ context: inout PhaseContext, judgesIncoming: Bool = true) -> AnchorChain {
       let windows = context.windows
       let samples = context.phase.samples
       var chain = AnchorChain(
@@ -135,7 +137,8 @@ import Foundation
           : motion(of: old.rowID, from: previous, to: sample, bridges: !windows[index])
         if measured == nil { context.fail(.handoffWithoutBridge, anchor: "top", sample: index) }
         guard let step = measured,
-          atBatch || checkIncoming(&context, old: old.rowID, new: current.rowID, step: step.motion, index: index)
+          atBatch || current.rowID == old.rowID
+            || checkIncoming(&context, new: current.rowID, step: step.motion, index: index, judged: judgesIncoming)
         else {
           // Not measured: a new segment starts at the new anchor (the phase is inconclusive).
           position = current.minY
@@ -247,13 +250,12 @@ import Foundation
       return best.map { ($0.motion, .bridge($0.id)) }
     }
 
-    /// The incoming row of a handoff at `index` (see `AnchorChain`). Returns `false` when the handoff cannot
-    /// be judged (reported as inconclusive here).
+    /// The incoming row of a handoff at `index` (see `AnchorChain`); outside a mutation window recorded only when
+    /// `judged`. Returns `false` when the handoff cannot be judged (reported as inconclusive here).
     private func checkIncoming(
-      _ context: inout PhaseContext, old: TimelineRowID, new: TimelineRowID, step: Double, index: Int
+      _ context: inout PhaseContext, new: TimelineRowID, step: Double, index: Int, judged: Bool
     ) -> Bool {
       let windows = context.windows
-      guard old != new else { return true }
       let samples = context.phase.samples
       let previous = samples[index - 1]
       let sample = samples[index]
@@ -274,7 +276,7 @@ import Foundation
         }
         return true
       }
-      context.record(disagreement, threshold: threshold, anchor: "incoming", sample: index)
+      if judged { context.record(disagreement, threshold: threshold, anchor: "incoming", sample: index) }
       return true
     }
 

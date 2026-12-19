@@ -101,13 +101,13 @@ HARNESS_KEYS = [
 # nor one it names as kept in Release.
 PROBE_JUDGE_TYPES = [
     "AnchorChain", "AnchorHandoff", "AnchorObservation", "AtTopPolicy", "DecayCalibration", "DeviationEvaluator",
-    "FingerLock", "FlingJudge", "FlingOnset", "FlingPoint", "FlingSampleClasses", "FlingStart", "FlingState",
-    "FlingWalker", "GestureRecord", "GrowthInjection", "GrowthPlacement", "InteractionAttempts", "LatePanBegin",
-    "MutationOverlap", "MutationWindows", "PhaseContext", "ProbeEvaluationReport", "ProbeFailure", "ProbeFailureReason",
-    "ProbeJudgeInput", "ProbePhaseKind", "ProbePhaseRecord", "ProbePhaseResult", "ProbeSample", "ProbeVerdict",
-    "RejudgedPhase", "RejudgedReport", "RejudgedSeed", "RelativeRowTarget", "ReportRejudge", "RowObservation",
-    "RowOrder", "ScenarioAction", "ScenarioKind", "ScenarioStep", "SpikeDynamicTypeSize", "SpikeScenario",
-    "StepBuilder", "TopInsert",
+    "FingerLock", "FlingGapRun", "FlingJudge", "FlingOnset", "FlingPoint", "FlingRowPair", "FlingSampleClasses",
+    "FlingStart", "FlingState", "FlingWalker", "GestureRecord", "GrowthInjection", "GrowthPlacement",
+    "InteractionAttempts", "LatePanBegin", "MutationOverlap", "MutationWindows", "PhaseContext",
+    "ProbeEvaluationReport", "ProbeFailure", "ProbeFailureReason", "ProbeJudgeInput", "ProbePhaseKind",
+    "ProbePhaseRecord", "ProbePhaseResult", "ProbeSample", "ProbeVerdict", "RejudgedPhase", "RejudgedReport",
+    "RejudgedSeed", "RelativeRowTarget", "ReportRejudge", "RowObservation", "RowOrder", "ScenarioAction",
+    "ScenarioKind", "ScenarioStep", "SpikeDynamicTypeSize", "SpikeScenario", "StepBuilder", "TopInsert",
 ]
 # Not searched: the product's own late change types (`TimelineLateChange`, `HomeLateChange`, `LateChangeLog`) put
 # `LateChange` where an identifier starts, as a word their mangled names repeat (`0B10LateChangeO`), so the spike
