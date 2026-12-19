@@ -3,15 +3,16 @@ import Testing
 
 @testable import TimelineSpikeKit
 
-/// The fling's release (`DeviationEvaluator.resolveOnset`, `FlingWalker`) on the local gate's seed 15 fling
-/// (`Tests/Fixtures/RecordedTraces`): UIKit applied its release a few milliseconds into the first deceleration
-/// frame, so the first step fell short of the fit while every row moved with the post. The walk goes on from
-/// the speed fitted from UIKit's first frames, never from that step; a jump of the post, alone or with the whole
-/// list, still fails.
+/// The fling's release credit (`DeviationEvaluator.releaseShortfall`, `FlingWalker`) and the post within the list
+/// (`judgeWithinList`) on two recorded flings of the local gate (`Tests/Fixtures/RecordedTraces`): seed 15, whose
+/// release UIKit applied a few milliseconds into the first deceleration frame (the first step fell short while
+/// every row moved with the post), and seed 11, a clean onset. A jump of the post, alone or with some rows, fails
+/// against the rows around it; a shift of the whole list fails frame to frame unless it has a release's shape.
 struct FlingReleaseTests {
-  static let name = "fling passed: release a few milliseconds into the first deceleration frame"
+  static let release = "fling passed: release a few milliseconds into the first deceleration frame"
+  static let clean = "fling passed: clean onset"
 
-  static func recorded() throws -> ProbePhaseRecord {
+  static func recorded(_ name: String = release) throws -> ProbePhaseRecord {
     let trace = try #require(try RecordedTraces.load().first { $0.name == name })
     return trace.record
   }
@@ -22,22 +23,36 @@ struct FlingReleaseTests {
     evaluator.evaluate(seed: 15, phase: record)
   }
 
-  /// `record` with the row pinned at sample `start` alone moved by `points` from there on (its marker in the
-  /// rows, and in the top anchor while it is pinned), or every row with it when `wholeList`, through sample `end`
-  /// (the last when `nil`).
-  static func shifted(
-    _ record: ProbePhaseRecord, by points: Double, from start: Int, through end: Int? = nil, wholeList: Bool = false
-  ) -> ProbePhaseRecord {
+  /// The rows a shift moves: the post (the row pinned at the lift), the post and the row after it, or every row.
+  enum Rows {
+    case post
+    case postAndNext
+    case wholeList
+  }
+
+  /// `record` with `rows` moved by `plan[index]` points in each sample `index` the plan names (their markers in
+  /// the rows, and in the top anchor while it names one of them).
+  static func shifted(_ record: ProbePhaseRecord, _ rows: Rows, plan: [Int: Double]) throws -> ProbePhaseRecord {
+    let lift = try #require(record.liftIndex)
+    let post = try #require(record.samples[lift].topAnchor?.rowID)
+    let order = try #require(record.samples[lift].order(of: post))
+    let next = record.samples[lift].rows.first { $0.order == order + 1 }?.rowID
+    let moves = { (row: TimelineRowID) in
+      switch rows {
+      case .post: row == post
+      case .postAndNext: row == post || row == next
+      case .wholeList: true
+      }
+    }
     var samples = record.samples
-    let post = samples[start].topAnchor?.rowID
-    for index in start...(end ?? samples.count - 1) {
+    for (index, points) in plan {
       var sample = samples[index]
       sample.rows = sample.rows.map { row in
-        guard wholeList || row.rowID == post else { return row }
+        guard moves(row.rowID) else { return row }
         return RowObservation(
           rowID: row.rowID, minY: row.minY + points, height: row.height, order: row.order, visible: row.visible)
       }
-      if let anchor = sample.topAnchor, let minY = anchor.minY, wholeList || anchor.rowID == post {
+      if let anchor = sample.topAnchor, let minY = anchor.minY, moves(anchor.rowID) {
         sample.topAnchor = AnchorObservation(
           rowID: anchor.rowID, minY: minY + points, height: anchor.height, hiddenByClipping: anchor.hiddenByClipping)
       }
@@ -54,6 +69,29 @@ struct FlingReleaseTests {
     return copy
   }
 
+  /// `points` in every sample from `start` (through `end`, else the last).
+  static func plan(_ points: Double, from start: Int, through end: Int? = nil, count: Int) -> [Int: Double] {
+    Dictionary(uniqueKeysWithValues: (start...(end ?? count - 1)).map { ($0, points) })
+  }
+
+  static func shifted(
+    _ record: ProbePhaseRecord, by points: Double, from start: Int, through end: Int? = nil, wholeList: Bool = false
+  ) throws -> ProbePhaseRecord {
+    try shifted(
+      record, wholeList ? .wholeList : .post, plan: plan(points, from: start, through: end, count: record.samples.count)
+    )
+  }
+
+  /// Whether `result` fails at `sample` by `points` (to 1e-6).
+  static func fails(_ result: ProbePhaseResult, at sample: Int, by points: Double) -> Bool {
+    result.failures.contains { failure in
+      guard failure.sampleIndex == sample, case .deviationExceeded(let deviation) = failure.reason else { return false }
+      return abs(deviation - points) < 1e-6
+    }
+  }
+
+  // MARK: - The recorded release
+
   @Test func aReleaseIntoTheFirstFramePasses() throws {
     let record = try Self.recorded()
     let lift = try #require(record.liftIndex)
@@ -64,6 +102,18 @@ struct FlingReleaseTests {
     #expect(try #require(result.onsetResidual) < -0.8)
   }
 
+  /// Without the credit the second step is judged frame to frame against the short first step and reads the
+  /// shortfall as a jump.
+  @Test func withoutTheReleaseCreditTheSecondStepFails() throws {
+    let record = try Self.recorded()
+    let lift = try #require(record.liftIndex)
+    var uncredited = DeviationEvaluator()
+    uncredited.creditsRelease = false
+    let result = Self.evaluate(record, evaluator: uncredited)
+    #expect(result.verdict == .failed)
+    #expect(result.failures.allSatisfy { $0.sampleIndex == lift + 2 }, "\(result.failures)")
+  }
+
   /// The post alone jumps by 1.2 pt at the onset, the rows around it do not: whichever step it starts in and
   /// whichever way it goes, the phase fails.
   @Test func aJumpOfThePostAloneAtTheOnsetFails() throws {
@@ -71,19 +121,19 @@ struct FlingReleaseTests {
     let origin = try #require(record.liftIndex)
     for start in (origin + 1)...(origin + 3) {
       for points in [1.2, -1.2] {
-        let result = Self.evaluate(Self.shifted(record, by: points, from: start))
+        let result = Self.evaluate(try Self.shifted(record, by: points, from: start))
         #expect(result.verdict == .failed, "\(points) pt from sample \(start)")
       }
     }
   }
 
-  /// A jump of the post alone against the fling, in the first step, by about what UIKit's release left short:
-  /// the post then follows a clean decay from the origin, and only the rows around it show that it moved. The
-  /// rows check is what fails it.
+  /// A jump of the post alone with the fling, in the first step, by about what UIKit's release left short: the
+  /// post then follows a clean decay from the origin and gets no credit (the rows did not move with it), and only
+  /// the rows around it show that it moved. The check of the post within the list is what fails it.
   @Test func aJumpThatCancelsTheShortFirstStepFailsOnTheRows() throws {
     let record = try Self.recorded()
     let origin = try #require(record.liftIndex)
-    let jump = Self.shifted(record, by: -1.2, from: origin + 1)
+    let jump = try Self.shifted(record, by: -1.2, from: origin + 1)
     #expect(Self.evaluate(jump).verdict == .failed)
     var withoutRows = DeviationEvaluator()
     withoutRows.judgesOnsetAgainstRows = false
@@ -92,16 +142,93 @@ struct FlingReleaseTests {
   }
 
   /// The fault matrix's shifts of the whole list at the first deceleration step (permanent 1.5 pt against the
-  /// fling, one commit of 2 pt either way) still fail: the start is not fitted, so the release cannot absorb
-  /// them.
+  /// fling, one commit of 2 pt either way) still fail: the first falls short beyond what 3 ms of release explain,
+  /// the second is caught up in the next step.
   @Test func theFaultMatrixShiftsOfTheWholeListAtTheFirstStepFail() throws {
     let record = try Self.recorded()
     let first = try #require(record.liftIndex) + 1
-    let permanent = Self.evaluate(Self.shifted(record, by: 1.5, from: first, wholeList: true))
+    let permanent = Self.evaluate(try Self.shifted(record, by: 1.5, from: first, wholeList: true))
     #expect(permanent.verdict == .failed)
     for points in [2.0, -2.0] {
-      let transient = Self.evaluate(Self.shifted(record, by: points, from: first, through: first, wholeList: true))
+      let transient = Self.evaluate(try Self.shifted(record, by: points, from: first, through: first, wholeList: true))
       #expect(transient.verdict == .failed, "one commit of \(points) pt")
     }
+  }
+
+  /// The credit is at most what 3 ms of release cover at the fitted speed (1.31 pt here). With 1/3 pt more against
+  /// the fling in the first step the shortfall is beyond it: the second step gets no credit and fails frame to
+  /// frame against the short first step (besides the fit, which that step also leaves). With 1/3 pt less it is
+  /// credited and passes.
+  @Test func theCreditIsBoundedByTheReleaseDelay() throws {
+    let record = try Self.recorded()
+    let first = try #require(record.liftIndex) + 1
+    let longer = Self.evaluate(try Self.shifted(record, by: 1.0 / 3, from: first, wholeList: true))
+    #expect(longer.verdict == .failed)
+    #expect(Self.fails(longer, at: first + 1, by: 1.5256938627112504), "\(longer.failures)")
+    let shorter = Self.evaluate(try Self.shifted(record, by: -1.0 / 3, from: first, wholeList: true))
+    #expect(shorter.verdict == .passed, "\(shorter.failures) \(shorter.inconclusive)")
+  }
+
+  // MARK: - A clean onset
+
+  /// The post moves 1/3 pt one way in the lift sample and 1.2 pt the other way from the second step on, so its
+  /// offset from the rows changes by 1.2 pt from the lift to the second step while it never drifts more than
+  /// 0.87 pt from where it started: the offset is judged by its signed changes, not by its distance from the
+  /// start.
+  @Test func aSmallMoveOfThePostDoesNotHideALargerOneBack() throws {
+    let record = try Self.recorded(Self.clean)
+    let lift = try #require(record.liftIndex)
+    #expect(FlingOnset.origin(samples: record.samples, lift: lift) == lift)
+    var plan = Self.plan(1.2, from: lift + 2, count: record.samples.count)
+    plan[lift] = 1.0 / 3
+    let jump = try Self.shifted(record, .post, plan: plan)
+    let result = Self.evaluate(jump)
+    #expect(result.verdict == .failed)
+    #expect(Self.fails(result, at: lift + 2, by: 1.2), "\(result.failures)")
+    var withoutRows = DeviationEvaluator()
+    withoutRows.judgesOnsetAgainstRows = false
+    #expect(!Self.fails(Self.evaluate(jump, evaluator: withoutRows), at: lift + 2, by: 1.2))
+  }
+
+  /// The post and the row after it jump together, the other rows on screen do not: those rows show the jump,
+  /// whichever step it starts in.
+  @Test func theRowsBesideThePostShowAJumpItsNeighbourMadeToo() throws {
+    let record = try Self.recorded(Self.clean)
+    let lift = try #require(record.liftIndex)
+    for (start, points) in [(lift + 2, 4.0 / 3), (lift + 1, 1.2)] {
+      let jump = try Self.shifted(
+        record, .postAndNext, plan: Self.plan(points, from: start, count: record.samples.count))
+      let result = Self.evaluate(jump)
+      #expect(result.verdict == .failed, "\(points) pt from sample \(start)")
+      #expect(Self.fails(result, at: start, by: points), "\(result.failures)")
+    }
+  }
+
+  /// A shift of the whole list after the lift has no release's shape and fails frame to frame: from the second
+  /// step on (the first step's own displacement is the second step's reference), or for one commit in the first.
+  @Test func aShiftOfTheWholeListAfterTheLiftFailsFrameToFrame() throws {
+    let record = try Self.recorded(Self.clean)
+    let lift = try #require(record.liftIndex)
+    let count = record.samples.count
+    let later = Self.evaluate(
+      try Self.shifted(record, .wholeList, plan: Self.plan(4.0 / 3, from: lift + 2, count: count)))
+    #expect(later.verdict == .failed)
+    #expect(later.failures.contains { $0.sampleIndex == lift + 2 }, "\(later.failures)")
+    for points in [-2.0 / 3, -1.0] {
+      let once = Self.evaluate(try Self.shifted(record, .wholeList, plan: [lift + 1: points]))
+      #expect(once.verdict == .failed, "one commit of \(points) pt")
+    }
+  }
+
+  /// The whole list falls 2/3 pt short in the first step and catches up in the second: the steps after the first
+  /// do not agree on a shortfall, so there is no release to credit and the second step fails frame to frame.
+  @Test func aFirstStepCaughtUpInTheNextGetsNoCredit() throws {
+    let record = try Self.recorded(Self.clean)
+    let lift = try #require(record.liftIndex)
+    var plan = Self.plan(-1.0 / 3, from: lift + 3, count: record.samples.count)
+    plan[lift + 1] = 2.0 / 3
+    let result = Self.evaluate(try Self.shifted(record, .wholeList, plan: plan))
+    #expect(result.verdict == .failed)
+    #expect(result.failures.contains { $0.sampleIndex == lift + 2 }, "\(result.failures)")
   }
 }

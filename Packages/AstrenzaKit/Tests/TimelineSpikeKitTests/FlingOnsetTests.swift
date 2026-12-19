@@ -63,8 +63,8 @@ struct FlingOnsetTests {
     return built
   }
 
-  /// Judged per frame against the short first step, the whole second step read as 1.2 pt too long; the walk
-  /// goes on from the speed fitted from UIKit's first frames instead.
+  /// Judged per frame against the short first step, the whole second step reads as about 1 pt too long; the
+  /// first step is credited with what the steps after it show it short by (`releaseShortfall`).
   @Test func aReleaseIntoTheFirstDecelerationFramePasses() {
     let result = evaluate(releasedIntoTheFirstFrame(delayMs: 2.2))
     #expect(result.passed, "\(result.failures) \(result.inconclusive)")

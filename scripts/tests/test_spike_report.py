@@ -1607,64 +1607,124 @@ def short_first_step(fling, points=1.5):
 RECORDED_TRACES = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, "Packages", "AstrenzaKit", "Tests",
                                "Fixtures", "RecordedTraces")
 RELEASE_TRACE = "fling passed: release a few milliseconds into the first deceleration frame"
+CLEAN_TRACE = "fling passed: clean onset"
 
 
-def recorded_release():
-    """The local gate's seed 15 fling (the package's recorded traces) as a probe report: UIKit applied the release a
-    few milliseconds into the first deceleration frame, so its first step fell short of the fit."""
-    with open(os.path.join(RECORDED_TRACES, "gate-release-in-first-frame.json")) as handle:
+def recorded_trace(name=RELEASE_TRACE, file="gate-release-in-first-frame.json"):
+    """A fling of the local gate (the package's recorded traces) as a probe report: by default seed 15, whose release
+    UIKit applied a few milliseconds into the first deceleration frame, so its first step fell short."""
+    with open(os.path.join(RECORDED_TRACES, file)) as handle:
         traces = json.load(handle)["traces"]
-    trace = next(trace for trace in traces if trace["name"] == RELEASE_TRACE)
+    trace = next(trace for trace in traces if trace["name"] == name)
     return {"seeds": [{"seed": trace["seed"], "phases": [copy.deepcopy(trace["phase"])]}]}
 
 
-def shift_onset(report, points, start_offset, whole_list=False):
-    """The row pinned `start_offset` samples after the lift moved alone by `points` from there on (its marker in the
-    rows, and in the top anchor while it is pinned), or every row with it when `whole_list`."""
+def recorded_release():
+    return recorded_trace()
+
+
+def recorded_clean_onset():
+    """The local gate's seed 11 fling: a clean onset."""
+    return recorded_trace(CLEAN_TRACE, "gate-clean-onset.json")
+
+
+def shift_rows(report, plan, rows="post"):
+    """`rows` ("post": the row pinned at the lift; "post+next": it and the row after it; "whole": every row) moved by
+    `plan[offset]` points in the sample `offset` samples after the lift, for each offset the plan names (their markers
+    in the rows, and in the top anchor while it names one of them)."""
     fling = report["seeds"][0]["phases"][0]
-    samples = fling["samples"][fling["liftIndex"] + start_offset:]
-    post = samples[0]["topAnchor"]["rowID"]
-    for entry in samples:
+    lift = fling["liftIndex"]
+    post = fling["samples"][lift]["topAnchor"]["rowID"]
+    order = next(row["order"] for row in fling["samples"][lift]["rows"] if row["rowID"] == post)
+    after = [row["rowID"] for row in fling["samples"][lift]["rows"] if row["order"] == order + 1]
+    moved = {"post": [post], "post+next": [post] + after}.get(rows)
+    for offset, points in plan.items():
+        entry = fling["samples"][lift + offset]
         for row in entry["rows"]:
-            if whole_list or row["rowID"] == post:
+            if moved is None or row["rowID"] in moved:
                 row["minY"] += points
-        if whole_list or entry["topAnchor"]["rowID"] == post:
+        if moved is None or entry["topAnchor"]["rowID"] in moved:
             entry["topAnchor"]["minY"] += points
     return report
 
 
+def shift_onset(report, points, start_offset, whole_list=False):
+    """The row pinned at the lift moved alone by `points` from `start_offset` samples after the lift on, or every row
+    with it when `whole_list`."""
+    fling = report["seeds"][0]["phases"][0]
+    count = len(fling["samples"]) - fling["liftIndex"]
+    return shift_rows(report, {offset: points for offset in range(start_offset, count)}, "whole" if whole_list else "post")
+
+
+def from_offset(report, points, start_offset):
+    fling = report["seeds"][0]["phases"][0]
+    return {offset: points for offset in range(start_offset, len(fling["samples"]) - fling["liftIndex"])}
+
+
 class FlingReleaseTests(unittest.TestCase):
-    """The strict checker's re-judge of the recorded release (`FlingReleaseTests` in the Swift package): the fling
-    passes, and a jump of the post alone at the onset, or the fault matrix's shift of the whole list, still fails."""
+    """The strict checker's re-judge of two recorded flings (`FlingReleaseTests` in the Swift package): the release a
+    few milliseconds into the first frame passes; a jump of the post, alone or with some rows, and a shift of the whole
+    list without a release's shape fail."""
 
     def verdict(self, report):
         problems = []
         judged = report_module.check_rejudged(report, report_module.swift_rejudge(rejudge_path()), problems)
-        return judged[(15, 7, None)], problems
+        seed = report["seeds"][0]
+        return judged[(seed["seed"], seed["phases"][0]["stepIndex"], None)], problems
 
-    def test_the_recorded_release_passes(self):
+    def assert_fails(self, report, label, sample_offset=None):
+        verdict, found = self.verdict(report)
+        self.assertEqual(verdict["verdict"], "failed", (label, verdict))
+        self.assertTrue(any("judged again from its samples: failed" in item for item in found), found)
+        if sample_offset is not None:
+            sample = report["seeds"][0]["phases"][0]["liftIndex"] + sample_offset
+            self.assertTrue(any(f"sample {sample} " in item for item in verdict["failures"]), (label, verdict))
+
+    def test_the_recorded_flings_pass(self):
         verdict, found = self.verdict(recorded_release())
         self.assertEqual(verdict["verdict"], "passed", verdict)
         self.assertEqual(found, [])
         self.assertLess(verdict["onsetResidual"], -0.8)
+        verdict, found = self.verdict(recorded_clean_onset())
+        self.assertEqual(verdict["verdict"], "passed", verdict)
+        self.assertEqual(found, [])
 
     def test_a_jump_of_the_post_alone_at_the_onset_fails(self):
         for start in (1, 2, 3):
             for points in (1.2, -1.2):
-                verdict, found = self.verdict(shift_onset(recorded_release(), points, start))
-                self.assertEqual(verdict["verdict"], "failed", (start, points, verdict))
-                self.assertTrue(any("judged again from its samples: failed" in item for item in found), found)
+                self.assert_fails(shift_onset(recorded_release(), points, start), (start, points))
 
     def test_the_fault_matrix_shifts_of_the_whole_list_at_the_first_step_fail(self):
         """Permanent 1.5 pt against the fling, and one commit of 2 pt either way."""
-        verdict, _ = self.verdict(shift_onset(recorded_release(), 1.5, 1, whole_list=True))
-        self.assertEqual(verdict["verdict"], "failed", verdict)
+        self.assert_fails(shift_onset(recorded_release(), 1.5, 1, whole_list=True), "permanent 1.5")
         for points in (2.0, -2.0):
-            report = recorded_release()
-            shift_onset(report, points, 1, whole_list=True)
-            shift_onset(report, -points, 2, whole_list=True)
-            verdict, _ = self.verdict(report)
-            self.assertEqual(verdict["verdict"], "failed", (points, verdict))
+            self.assert_fails(shift_rows(recorded_release(), {1: points}, "whole"), ("one commit", points))
+
+    def test_a_small_move_of_the_post_does_not_hide_a_larger_one_back(self):
+        """1/3 pt one way in the lift sample, 1.2 pt the other way from the second step on: the post's offset from the
+        rows changes by 1.2 pt."""
+        report = recorded_clean_onset()
+        plan = from_offset(report, 1.2, 2)
+        plan[0] = 1 / 3
+        self.assert_fails(shift_rows(report, plan, "post"), "post", sample_offset=2)
+
+    def test_the_rows_beside_the_post_show_a_jump_its_neighbour_made_too(self):
+        for start, points in ((2, 4 / 3), (1, 1.2)):
+            report = recorded_clean_onset()
+            self.assert_fails(shift_rows(report, from_offset(report, points, start), "post+next"), (start, points),
+                              sample_offset=start)
+
+    def test_a_shift_of_the_whole_list_after_the_lift_fails_frame_to_frame(self):
+        report = recorded_clean_onset()
+        self.assert_fails(shift_rows(report, from_offset(report, 4 / 3, 2), "whole"), "from lift+2", sample_offset=2)
+        for points in (-2 / 3, -1.0):
+            self.assert_fails(shift_rows(recorded_clean_onset(), {1: points}, "whole"), ("one commit", points))
+
+    def test_a_first_step_caught_up_in_the_next_gets_no_credit(self):
+        report = recorded_clean_onset()
+        plan = from_offset(report, -1 / 3, 3)
+        plan[1] = 2 / 3
+        self.assert_fails(shift_rows(report, plan, "whole"), "caught up", sample_offset=2)
 
 
 class LiftDeliveryTests(unittest.TestCase):

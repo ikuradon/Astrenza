@@ -23,16 +23,18 @@ struct RecordedTraceTests {
   }
 
   /// The verdicts the judge gives these traces (the same as the run reported: seed 7 fling attempt 1, seed 18
-  /// fling attempt 2, seed 3 fling attempt 4, seed 7 cold restore; the local gate's seed 15 fling is the
-  /// exception, below).
+  /// fling attempt 2, seed 3 fling attempt 4, seed 7 cold restore, the local gate's seed 11 fling; its seed 15
+  /// fling is the exception, below).
   static let expectations: [String: Expectation] = [
     "fling passed": Expectation(verdict: "passed", maxDeviation: 0.9238968535845515, failures: [], inconclusive: []),
-    // UIKit applied the release about 2 ms into the first deceleration frame: the first step fell 0.9 pt short
-    // of the fit and every row moved with the post. Judged per frame against that short step, the second
-    // step read as 1.2 pt too long and the run reported a failure at sample 42; the walk now goes on from the
-    // speed fitted from UIKit's first frames (`FlingReleaseTests`).
+    // UIKit applied the release about 2 ms into the first deceleration frame: every row moved with the post and
+    // the first step fell about 1 pt short of the steps after it, which the second step's reference is credited
+    // with (`FlingReleaseTests`).
     "fling passed: release a few milliseconds into the first deceleration frame": Expectation(
       verdict: "passed", maxDeviation: 0.8984173192646949, failures: [], inconclusive: []),
+    // The base of the onset jumps of `FlingReleaseTests`.
+    "fling passed: clean onset": Expectation(
+      verdict: "passed", maxDeviation: 0.5858635065432622, failures: [], inconclusive: []),
     // An on-time stall three samples after growth of an off-screen row above the anchor was applied,
     // compensated, mid-deceleration (the mechanism the all-rows momentum hold removes). A touch was skipped
     // three frames before the lift (sample 32): the start of the deceleration is not judged, the stall is.
