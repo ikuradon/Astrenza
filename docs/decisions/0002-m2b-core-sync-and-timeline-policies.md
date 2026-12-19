@@ -1235,7 +1235,11 @@ each a declared height change of the row ("Content-sized rows").
   show, and a run in which no media box's growth was held through a fling. Each batch names the reposts whose drawn
   target it changed (`repostGrown`), and the checker fails a name its batch does not declare, more repost growths, or
   media and repost growths together, than the log names or the growths are, held repost growths its hold evidence and
-  log do not show, and a run in which no repost's growth was held through a fling. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  log do not show, and a run in which no repost's growth was held through a fling. A growth is one of the three kinds,
+  never two (a repost row has no media boxes of its own: its target's are in its repost layout), so the checker fails a
+  batch that names one row in both `mediaGrown` and `repostGrown`, which the totals alone accept when another growth
+  makes them fit, and a seed whose growths do not exceed its media and repost growths (no link card grew, whatever the
+  replay's requirement says). A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data

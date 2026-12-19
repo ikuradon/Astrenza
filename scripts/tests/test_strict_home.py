@@ -134,14 +134,16 @@ def home_seed(seed):
 
 
 def hold_repost_growth(applied, home):
-    """The fling's held growth is a repost's whose target arrived (the release batch names it in `repostGrown`), and
-    the drag's link card growth is a media box's instead."""
+    """The fling's held growth is a repost's whose target arrived (the release batch names it in `repostGrown`), the
+    drag's link card growth is a media box's instead, and a later batch of the drag grows a link card."""
     fling = next(entry for entry in applied if entry["step"] == FLING and "mediaGrown" in entry)
     del fling["mediaGrown"], fling["mediaFrames"]
     fling["repostGrown"] = ["e00004"]
     drag = next(entry for entry in applied if entry["step"] == DRAG and "e00003" in entry["heightChanges"])
     drag.update(mediaFrames={"e00003": list(CAP_TO_WIDE)}, mediaGrown=["e00003"])
-    home.update(mediaGrowthsHeld=0, repostGrowths=2, repostGrowthsHeld=1)
+    applied.append({"batch": 4, "frame": 41, "step": DRAG, "sample": 11, "inserted": [], "removed": [],
+                    "heightChanges": {"e00005": 24}, "scroll": 0, "requests": []})
+    home.update(growths=4, mediaGrowthsHeld=0, repostGrowths=2, repostGrowthsHeld=1)
 
 
 def green():
@@ -512,6 +514,77 @@ class StrictHomeTests(unittest.TestCase):
             batch.update(mediaFrames={"e00004": list(CAP_TO_WIDE)}, mediaGrown=["e00004"])
             self.seed(reports, index)["home"].update(mediaGrowths=2, mediaGrowthsHeld=1, growths=4)
         self.fails_with(both, "counts 1 held repost growths, its hold evidence and workload log show 1")
+
+    def test_no_link_growth_left_fails(self):
+        # The repost seed's link card growth gone: its growths equal its media and repost growths, though the replay's
+        # requirement says a link card grew.
+        def no_link(reports):
+            seed = self.seed(reports, SEEDS.index(REPOST_HELD))
+            seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry.get("batch") != 4]
+            seed["home"].update(growths=3)
+        self.fails_with(no_link, "seed 2 counts 3 growths, no more than its 1 media and 2 repost growths: no link "
+                                 "card grew")
+
+    def test_more_growths_than_media_and_repost_growths_pass(self):
+        seed = self.seed(green(), SEEDS.index(REPOST_HELD))["home"]
+        self.assertGreater(seed["growths"], seed["mediaGrowths"] + seed["repostGrowths"])
+
+    def spare_held_growth(self, reports):
+        """Seed 1's fling holds a second layout item, e00005, released and declared in the same batch as e00004."""
+        seed = self.seed(reports)
+        hold = seed["phases"][FLING]["hold"]
+        hold["items"].append({"item": 3, "row": "e00005", "kind": "layout", "points": None, "request": 402})
+        hold.update(held=hold["held"] + 1, released=hold["released"] + 1)
+        release = hold["releases"][0]
+        release["items"].append(3)
+        release["rows"].append("e00005")
+        release["requests"].append(402)
+        release["batch"]["rows"] = sorted(release["batch"]["rows"] + ["e00005"])
+        release["batch"]["requests"].append(402)
+        sample = next(entry for entry in seed["phases"][FLING]["samples"] if entry["frame"] == release["sample"])
+        sample["changedRows"].append({"rawValue": "e00005"})
+        sample["appliedRequests"].append(402)
+        seed["requestedMutations"].append({"step": FLING, "offset": 0.4, "kind": "holdExercise", "rowID": "e00005",
+                                           "points": 40, "request": 402})
+        batch = self.fling_batch(reports)
+        batch["heightChanges"]["e00005"] = None
+        batch["requests"].append(402)
+        seed["home"].update(growths=seed["home"]["growths"] + 1, growthsHeld=seed["home"]["growthsHeld"] + 1)
+
+    def test_a_spare_held_growth_passes(self):
+        reports = copy.deepcopy(green())
+        self.spare_held_growth(reports)
+        self.assertEqual(problems(reports), [])
+
+    def test_one_held_growth_counted_as_media_and_repost_fails(self):
+        # Seed 1's first repost marker moved onto its held media growth's row, in the same release batch: one held
+        # growth counted twice. Rejected for the overlap, with one held item and with a spare one that makes the held
+        # totals fit.
+        for spare in (False, True):
+            with self.subTest(spare=spare):
+                reports = copy.deepcopy(green())
+                if spare:
+                    self.spare_held_growth(reports)
+                seed = self.seed(reports)
+                del self.repost_batch(reports)["repostGrown"]
+                batch = self.fling_batch(reports)
+                batch["repostGrown"] = list(batch["mediaGrown"])
+                seed["home"].update(repostGrowthsHeld=1)
+                found = problems(reports)
+                self.assertIn("seed 1 batch 1 names ['e00004'] both a media and a repost growth", found)
+                if spare:
+                    self.assertEqual(len(found), 1, found)
+
+    def test_one_unheld_growth_counted_as_media_and_repost_fails(self):
+        # The repost seed's first repost marker moved onto its drag's media growth, the held repost and its release
+        # kept, its link card growth kept: every count and list fits, the overlap alone is wrong.
+        reports = copy.deepcopy(green())
+        index = SEEDS.index(REPOST_HELD)
+        seed = self.seed(reports, index)
+        del next(entry for entry in seed["appliedMutations"] if entry.get("batch") == 2)["repostGrown"]
+        drag = next(entry for entry in seed["appliedMutations"] if entry.get("step") == DRAG and "mediaGrown" in entry)
+        drag["repostGrown"] = list(drag["mediaGrown"])
+        self.assertEqual(problems(reports), ["seed 2 batch 3 names ['e00003'] both a media and a repost growth"])
 
     def grown_while_coasting(self, reports, decelerating):
         """An extra growth during the fling's coast (lift at sample 23, stopped release at 168): at sample 61 a batch

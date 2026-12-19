@@ -1186,6 +1186,7 @@ def check_home_workload(seed, label, problems):
         problems.append(f"{label} counts {home['growthsHeld']} held growths, its hold evidence shows {held}")
     media_held = check_home_media(seed, home, applied, label, problems)
     repost_held = check_home_reposts(seed, home, applied, label, problems)
+    check_growth_classes(home, applied, label, problems)
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \
@@ -1275,6 +1276,24 @@ def check_home_reposts(seed, home, applied, label, problems):
                         f"workload log show {held}")
         return 0
     return held
+
+
+def check_growth_classes(home, applied, label, problems):
+    """A growth is a link card's, a media box's or a repost's, never two: a repost row has no media boxes of its own (its
+    target's are in its repost layout), so no logged batch names a row in both `mediaGrown` and `repostGrown`, and the
+    aggregate bounds alone accept one growth counted twice when a spare growth makes the totals fit. The replay's
+    "link cards grew their rows" requirement is that the growths exceed the media and repost growths; equal totals
+    leave no link card's growth."""
+    for entry in applied:
+        media, reposts = entry.get("mediaGrown"), entry.get("repostGrown")
+        if not isinstance(media, list) or not isinstance(reposts, list):
+            continue
+        both = sorted({row for row in media if isinstance(row, str)} & {row for row in reposts if isinstance(row, str)})
+        if both:
+            problems.append(f"{label} batch {entry.get('batch')} names {both} both a media and a repost growth")
+    if home["growths"] <= home["mediaGrowths"] + home["repostGrowths"]:
+        problems.append(f"{label} counts {home['growths']} growths, no more than its {home['mediaGrowths']} media and "
+                        f"{home['repostGrowths']} repost growths: no link card grew")
 
 
 def held_growths(seed, grown):
