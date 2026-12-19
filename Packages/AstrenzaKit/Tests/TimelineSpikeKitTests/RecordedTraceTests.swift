@@ -4,12 +4,14 @@ import Testing
 @testable import TimelineSpikeKit
 
 /// The judges on real dumped traces: fling and restore phases recorded by the candidate gate on a CI
-/// simulator (`Tests/Fixtures/RecordedTraces`), each with the verdict the judge gives it. A change of the judge
-/// that changes one of these verdicts must be deliberate (update the expectation with the reason).
+/// simulator and by the local gate (`Tests/Fixtures/RecordedTraces`), each with the verdict the judge gives it.
+/// A change of the judge that changes one of these verdicts must be deliberate (update the expectation with the
+/// reason).
 ///
-/// Fling records are rebuilt the way `ReportRejudgeTests` rebuilds them: the dumps do not carry the commit
-/// before the touch-down, so the first-sample inconclusive that causes (`mutationOverlaps(.firstSample)`)
-/// is left out of the verdict.
+/// Fling records without a judge input are rebuilt the way `ReportRejudgeTests` rebuilds them: the dumps do not
+/// carry the commit before the touch-down, so the first-sample inconclusive that causes
+/// (`mutationOverlaps(.firstSample)`) is left out of the verdict. A record with its judge input is judged as
+/// the strict checker judges it.
 struct RecordedTraceTests {
   struct Expectation: Sendable {
     let verdict: String
@@ -21,9 +23,16 @@ struct RecordedTraceTests {
   }
 
   /// The verdicts the judge gives these traces (the same as the run reported: seed 7 fling attempt 1, seed 18
-  /// fling attempt 2, seed 3 fling attempt 4, seed 7 cold restore).
+  /// fling attempt 2, seed 3 fling attempt 4, seed 7 cold restore; the local gate's seed 15 fling is the
+  /// exception, below).
   static let expectations: [String: Expectation] = [
     "fling passed": Expectation(verdict: "passed", maxDeviation: 0.9238968535845515, failures: [], inconclusive: []),
+    // UIKit applied the release about 2 ms into the first deceleration frame: the first step fell 0.9 pt short
+    // of the fit and every row moved with the post. Judged per frame against that short step, the second
+    // step read as 1.2 pt too long and the run reported a failure at sample 42; the walk now goes on from the
+    // speed fitted from UIKit's first frames (`FlingReleaseTests`).
+    "fling passed: release a few milliseconds into the first deceleration frame": Expectation(
+      verdict: "passed", maxDeviation: 0.8984173192646949, failures: [], inconclusive: []),
     // An on-time stall three samples after growth of an off-screen row above the anchor was applied,
     // compensated, mid-deceleration (the mechanism the all-rows momentum hold removes). A touch was skipped
     // three frames before the lift (sample 32): the start of the deceleration is not judged, the stall is.
@@ -110,6 +119,12 @@ enum RecordedTraces {
     let phase = entry.phase
     let viewport = ProbeViewport(minY: entry.viewport[1], maxY: entry.viewport[2])
     let dumped = phase.samples ?? []
+    if let input = phase.judgeInput {
+      // Recorded under rule R6 with its judge input: rebuilt as the strict checker rebuilds it (`ReportRejudge`).
+      return Trace(
+        name: entry.name, seed: entry.seed,
+        record: input.record(stepIndex: phase.stepIndex, kind: phase.kind, samples: dumped))
+    }
     let samples = phase.kind.allowsRepick ? repinned(dumped, viewport: viewport) : dumped
     var record = ProbePhaseRecord(
       stepIndex: phase.stepIndex, kind: phase.kind, checksSecondaryAnchor: false,

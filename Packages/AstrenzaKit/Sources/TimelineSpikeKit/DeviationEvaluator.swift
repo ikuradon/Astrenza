@@ -14,6 +14,9 @@ import Foundation
     /// the earlier rule finds is kept (`keepEarlierRuleFailures`). Off only in tests, to show what the rule
     /// catches.
     var judgesPostChangeWindows = true
+    /// Fling: the post is judged against the rows around it over the onset (`resolveOnset`). Off only in tests,
+    /// to show what the check catches.
+    var judgesOnsetAgainstRows = true
 
     public init() {}
 

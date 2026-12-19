@@ -1604,6 +1604,69 @@ def short_first_step(fling, points=1.5):
         entry["topAnchor"]["minY"] += points
 
 
+RECORDED_TRACES = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, "Packages", "AstrenzaKit", "Tests",
+                               "Fixtures", "RecordedTraces")
+RELEASE_TRACE = "fling passed: release a few milliseconds into the first deceleration frame"
+
+
+def recorded_release():
+    """The local gate's seed 15 fling (the package's recorded traces) as a probe report: UIKit applied the release a
+    few milliseconds into the first deceleration frame, so its first step fell short of the fit."""
+    with open(os.path.join(RECORDED_TRACES, "gate-release-in-first-frame.json")) as handle:
+        traces = json.load(handle)["traces"]
+    trace = next(trace for trace in traces if trace["name"] == RELEASE_TRACE)
+    return {"seeds": [{"seed": trace["seed"], "phases": [copy.deepcopy(trace["phase"])]}]}
+
+
+def shift_onset(report, points, start_offset, whole_list=False):
+    """The row pinned `start_offset` samples after the lift moved alone by `points` from there on (its marker in the
+    rows, and in the top anchor while it is pinned), or every row with it when `whole_list`."""
+    fling = report["seeds"][0]["phases"][0]
+    samples = fling["samples"][fling["liftIndex"] + start_offset:]
+    post = samples[0]["topAnchor"]["rowID"]
+    for entry in samples:
+        for row in entry["rows"]:
+            if whole_list or row["rowID"] == post:
+                row["minY"] += points
+        if whole_list or entry["topAnchor"]["rowID"] == post:
+            entry["topAnchor"]["minY"] += points
+    return report
+
+
+class FlingReleaseTests(unittest.TestCase):
+    """The strict checker's re-judge of the recorded release (`FlingReleaseTests` in the Swift package): the fling
+    passes, and a jump of the post alone at the onset, or the fault matrix's shift of the whole list, still fails."""
+
+    def verdict(self, report):
+        problems = []
+        judged = report_module.check_rejudged(report, report_module.swift_rejudge(rejudge_path()), problems)
+        return judged[(15, 7, None)], problems
+
+    def test_the_recorded_release_passes(self):
+        verdict, found = self.verdict(recorded_release())
+        self.assertEqual(verdict["verdict"], "passed", verdict)
+        self.assertEqual(found, [])
+        self.assertLess(verdict["onsetResidual"], -0.8)
+
+    def test_a_jump_of_the_post_alone_at_the_onset_fails(self):
+        for start in (1, 2, 3):
+            for points in (1.2, -1.2):
+                verdict, found = self.verdict(shift_onset(recorded_release(), points, start))
+                self.assertEqual(verdict["verdict"], "failed", (start, points, verdict))
+                self.assertTrue(any("judged again from its samples: failed" in item for item in found), found)
+
+    def test_the_fault_matrix_shifts_of_the_whole_list_at_the_first_step_fail(self):
+        """Permanent 1.5 pt against the fling, and one commit of 2 pt either way."""
+        verdict, _ = self.verdict(shift_onset(recorded_release(), 1.5, 1, whole_list=True))
+        self.assertEqual(verdict["verdict"], "failed", verdict)
+        for points in (2.0, -2.0):
+            report = recorded_release()
+            shift_onset(report, points, 1, whole_list=True)
+            shift_onset(report, -points, 2, whole_list=True)
+            verdict, _ = self.verdict(report)
+            self.assertEqual(verdict["verdict"], "failed", (points, verdict))
+
+
 class LiftDeliveryTests(unittest.TestCase):
     """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
     summarise, with the same verdicts."""

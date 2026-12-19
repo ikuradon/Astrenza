@@ -70,7 +70,13 @@ import Foundation
     /// initial velocity fitted with the start fixed at that sample's time, from the on-time samples of the
     /// first `FlingJudge.onsetSpan` seconds. Every on-time sample of that span must lie on the fitted
     /// trajectory, and with the origin lift sample it must be finger-locked too. With the start and its
-    /// position fixed, a jump at the onset cannot be absorbed by the velocity (see `FlingJudge`).
+    /// position fixed, a jump at the onset cannot be absorbed by the velocity (see `FlingJudge`). The fitted
+    /// velocity, UIKit's own first deceleration frames, is the release speed the walk goes on from; the first
+    /// step's displacement is not (`FlingWalker`). The start is not fitted, although UIKit may apply the release
+    /// a few milliseconds into the first frame and leave a first step short of the fit: a fitted start would
+    /// absorb a shift of the whole list in that frame (the fault matrix's 1.5 pt shift at the first step), which
+    /// the samples cannot tell from a late release, so a short first step is judged on the fit like any sample.
+    /// The post within the list is judged over the span too (`judgeAgainstRows`).
     ///
     /// The onset seeds the model, so it must be free of mutations: when a mutation window
     /// (`MutationWindows`) overlaps the lift sample or the samples from the origin through the onset span,
@@ -135,7 +141,47 @@ import Foundation
         context.record(
           abs(position - (y + velocity * shape(index))), threshold: threshold, anchor: "top", sample: index)
       }
+      judgeAgainstRows(&context, chain: chain, from: origin, through: span.last ?? origin)
       return .onset(FlingOnset(index: origin, y: y, velocity: velocity))
+    }
+
+    /// The post against the rows around it from the origin through the onset span: no mutation window lies
+    /// there (else the phase is already inconclusive), so the list moves as one, and the post's travel since the
+    /// origin must match its neighbour's within the threshold at every sample, on time or not. The fit judges
+    /// the list's motion; this judges the post within the list, whatever UIKit's release did: a jump of the
+    /// post alone that happens to cancel a short first step would otherwise look like a clean decay. A frame
+    /// without a neighbour seen once in both samples leaves the onset unresolved (inconclusive).
+    private func judgeAgainstRows(
+      _ context: inout PhaseContext, chain: AnchorChain, from origin: Int, through end: Int
+    ) {
+      guard judgesOnsetAgainstRows, end > origin else { return }
+      let samples = context.phase.samples
+      var drift = 0.0
+      for index in (origin + 1)...end {
+        // A missing position or a broken chain is already a failure or inconclusive.
+        guard let now = chain.positions[index], let before = chain.positions[index - 1], !chain.startsSegment(index)
+        else { return }
+        guard let neighbour = Self.neighbourStep(from: samples[index - 1], to: samples[index]) else {
+          context.fail(.unresolvedOnset, anchor: "top", sample: index)
+          return
+        }
+        drift += (now - before) - neighbour
+        context.record(abs(drift), threshold: threshold, anchor: "top", sample: index)
+      }
+    }
+
+    /// The step from `previous` to `sample` of the row nearest the top anchor that is seen once in both and is
+    /// neither sample's top anchor (the first in `sample`'s order on a tie).
+    static func neighbourStep(from previous: ProbeSample, to sample: ProbeSample) -> Double? {
+      let anchors = [previous.topAnchor?.rowID, sample.topAnchor?.rowID]
+      let anchorY = sample.topAnchor?.minY ?? previous.topAnchor?.minY ?? 0
+      var best: (distance: Double, step: Double)?
+      for row in sample.rows where !anchors.contains(row.rowID) {
+        guard let after = sample.uniqueRow(row.rowID), let before = previous.uniqueRow(row.rowID) else { continue }
+        let distance = abs(after.minY - anchorY)
+        if best.map({ distance < $0.distance }) ?? true { best = (distance, after.minY - before.minY) }
+      }
+      return best?.step
     }
 
     /// The first deceleration sample's position against the fitted onset, in the fling's direction (negative: the

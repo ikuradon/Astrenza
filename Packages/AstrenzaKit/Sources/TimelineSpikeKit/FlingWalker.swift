@@ -243,8 +243,11 @@ import Foundation
         displacement: state.displacement * pow(decay, elapsed), validVelocity: false, perFrame: false)
     }
 
-    /// Regular frame: per-frame decay. The first frame after the origin, and the first sample after a hitch
-    /// or mutation window (or after a re-seed): position on the trajectory.
+    /// Regular frame: per-frame decay. The first two frames after the origin, and the first sample after a
+    /// hitch or mutation window (or after a re-seed): position on the trajectory. The first deceleration step
+    /// spans the release, which UIKit may apply partway into that frame, so its displacement is no per-frame
+    /// reference: the sample after it is judged on the onset trajectory, whose speed was fitted from UIKit's
+    /// first frames (`resolveOnset`), and the per-frame rule starts from the second step.
     private mutating func judgeOnTime(
       _ context: inout PhaseContext, _ point: FlingPoint, state: FlingState, lastY: Double, interval: Double
     ) {
@@ -259,11 +262,12 @@ import Foundation
           // alone moves it by more than the threshold within a few frames at fling speeds). Not judged; the
           // model re-seeds here.
         } else {
-          // The exit of a hitch or mutation window: against the trajectory at every speed. Its displacement
-          // spans the window, so the next sample is judged on the trajectory too.
+          // The sample after the first deceleration step, or the exit of a hitch or mutation window: against
+          // the trajectory at every speed. An exit's displacement spans the window, so the next sample is judged
+          // on the trajectory too.
           judgeTrajectory(&context, point, state: state)
         }
-        self.state = onTimeState(point, interval: interval, perFrame: onset || state.index == point.index - 1)
+        self.state = onTimeState(point, interval: interval, perFrame: !onset && state.index == point.index - 1)
         return
       }
       let predictedY = lastY + state.displacement * pow(decay, interval)

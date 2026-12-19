@@ -10,8 +10,14 @@ import Foundation
   /// - Onset: the deceleration starts at the last finger-locked sample, chosen from the finger record
   ///   (`FlingOnset.origin`). Its initial velocity is fitted with that start fixed, from the on-time samples
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
-  ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the
-  ///   lift or the onset makes the phase inconclusive (`MutationWindows`).
+  ///   trajectory, so a jump at the onset cannot be absorbed into the model. Over the same samples the post's
+  ///   travel since the origin must match the nearest other row's within the threshold, so a jump of the post
+  ///   within the list fails whatever the fit absorbed. A mutation window over the lift or the onset makes the
+  ///   phase inconclusive (`MutationWindows`).
+  /// - Release: the fitted velocity, from UIKit's first deceleration frames, is the speed the walk goes on
+  ///   from. The first deceleration step spans the release, which UIKit may apply a few milliseconds into the
+  ///   frame, so it is judged on the fitted trajectory and is no per-frame reference: the sample after it is
+  ///   judged on the trajectory too, and the per-frame rule starts from the second step.
   /// - Touch gap: a touch skipped two or three frames before the lift (`FlingOnset.hasTouchGap`, from the
   ///   finger record and the touching flags only) makes the phase inconclusive, never a pass: the scroll
   ///   view's release velocity then does not come from the motion the probe saw (measured: the first
