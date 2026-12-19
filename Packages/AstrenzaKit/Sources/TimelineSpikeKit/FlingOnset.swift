@@ -189,12 +189,14 @@ import Foundation
     /// short, every row with the post, and the steps after it decay as usual. Judged per frame against the
     /// short step, the second step would read the shortfall as a jump, so the shortfall is added to the first
     /// step where it is the second step's reference (`FlingWalker`): the per-frame comparison of the sample two after
-    /// the origin, and no other. Every other sample, that one's position on the fitted onset included, is judged as
-    /// without the credit. Credited only when the release explains the samples:
-    /// - the origin and the four samples after it are steady (on time, the interval into the origin included; no
-    ///   stall, no window) and lie in the onset span, and every row seen once in two consecutive of them, the post
-    ///   being read and the outgoing and incoming posts of a handoff included, moved exactly as the chain: the post
-    ///   cannot move against the list there, so its movement and the list's share the one threshold of the chain;
+    /// the origin, and no other, once: a step after a broken chain, judged like a first step again, gets none. Every
+    /// other sample, that one's position on the fitted onset included, is judged as without the credit. Credited only
+    /// when the release explains the samples:
+    /// - the four samples after the origin are steady (on time, no stall, no window, no post-change sample), the
+    ///   interval into the origin is on time (the origin itself is not checked otherwise), all five lie in the onset
+    ///   span, and every row seen once in two consecutive of them, the post being read and the outgoing and incoming
+    ///   posts of a handoff included, moved exactly as the chain: the post cannot move against the list there, so its
+    ///   movement and the list's share the one threshold of the chain;
     /// - the first step falls short of each of the next three steps decayed back to it, and those shortfalls
     ///   agree within `FlingJudge.releaseAgreement` (the steps after the first follow one decay, to a pixel): a
     ///   first step that is caught up in the second, or a jump of the list in a later step, gets none;

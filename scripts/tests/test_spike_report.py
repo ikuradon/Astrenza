@@ -2018,6 +2018,66 @@ class FlingPostMovementTests(FlingRejudgeCase):
         self.assert_fails(report, "late into the origin", sample_offset=2)
 
 
+def handover(report, list_points):
+    """From the first handoff after the lift on, every row moved by `list_points` and the incoming post as much
+    again."""
+    index, _, incoming = handoff_rows(report)
+    return shift_each(report, lambda sample, row: 0.0 if sample < index else (2 if row == incoming else 1) * list_points)
+
+
+def broken_chain(report, points):
+    """The post handed over at the first handoff after the lift missing from that sample (its rows and store orders),
+    so the chain breaks there, and every row moved by `points` in the sample after it."""
+    index, outgoing, _ = handoff_rows(report)
+    entry = report["seeds"][0]["phases"][0]["samples"][index]
+    entry["rows"] = [row for row in entry["rows"] if row["rowID"] != outgoing]
+    entry["anchorOrders"] = [row for row in entry["anchorOrders"] if row["rowID"] != outgoing]
+    return shift_each(report, lambda sample, row: points if sample == index + 1 else 0.0), index
+
+
+class FlingHandoffAndRebaseTests(FlingRejudgeCase):
+    """The strict checker's re-judge of the incoming post's step at a handoff (`FlingIncomingStepTests` in the Swift
+    package) and of the release credit used once (`FlingReleaseOnceTests`)."""
+
+    def test_an_incoming_post_that_moves_with_and_against_the_list_fails(self):
+        """At the handoff the whole list moves 2/3 or 0.9 pt and the incoming post as much again: after the recorded
+        release, and at the second deceleration step."""
+        for make in (recorded_release, recorded_handoff):
+            for points in (2 / 3, 0.9):
+                report = make()
+                index = handoff_rows(report)[0]
+                lift = report["seeds"][0]["phases"][0]["liftIndex"]
+                verdict, found = self.verdict(handover(report, points))
+                self.assertEqual(verdict["verdict"], "failed", (make.__name__, points, verdict))
+                self.assertTrue(any(f"incoming anchor sample {index} " in item for item in verdict["failures"]),
+                                (make.__name__, points, verdict))
+                self.assertTrue(any("judged again from its samples: failed" in item for item in found), found)
+
+    def test_a_jump_after_a_broken_chain_fails_and_its_control_does_not(self):
+        """0.9 pt for one sample after a break: the step after it fails as without the credit; without the jump
+        nothing fails there."""
+        report, index = broken_chain(recorded_release(), 0.9)
+        verdict, _ = self.verdict(report)
+        self.assertEqual(verdict["verdict"], "failed", verdict)
+        self.assertTrue(any(f"sample {index + 2} " in item for item in verdict["failures"]), verdict)
+        control, index = broken_chain(recorded_release(), 0.0)
+        verdict, _ = self.verdict(control)
+        self.assertEqual(verdict["verdict"], "inconclusive", verdict)
+        self.assertFalse(any(f"sample {index + 2} " in item for item in verdict["failures"]), verdict)
+
+    def test_a_retry_after_a_jump_after_a_broken_chain_is_rejected(self):
+        """The broken trace with its jump as an earlier attempt, and a passing final attempt: the earlier attempt
+        failed, and a failure is never repeated."""
+        earlier, _ = broken_chain(recorded_release(), 0.9)
+        report = shift_onset(recorded_release(), -1.2, 1, whole_list=True)
+        fling = report["seeds"][0]["phases"][0]
+        final, _ = self.verdict(copy.deepcopy(report))
+        self.assertEqual(final["verdict"], "passed", final)
+        fling["attempts"] = [earlier["seeds"][0]["phases"][0]]
+        _, found = self.verdict(report)
+        self.assertTrue(any("attempt 1 judged again from its samples: failed" in item for item in found), found)
+
+
 class LiftDeliveryTests(unittest.TestCase):
     """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
     summarise, with the same verdicts."""

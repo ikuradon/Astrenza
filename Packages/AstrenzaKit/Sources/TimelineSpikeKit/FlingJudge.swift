@@ -35,6 +35,10 @@ import Foundation
   ///   mutation window or handoff delays are not judged either; none of these counts as excused. Every other
   ///   sample is judged by the rules below, so a failure there fails the phase.
   /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
+  /// - Handoffs on time: the chain measures the step on the post it hands over; the incoming post, seen once in the
+  ///   sample before, is judged too, where its own step puts it against the chain's reference for that sample (the
+  ///   per-frame prediction, or the trajectory where the chain is judged on it), within the threshold
+  ///   (`incomingSteps`). An extra failure condition.
   /// - Mutation windows (`MutationWindows`) on regular frames: each affected sample, and the first sample
   ///   after the window, is judged by its position against the trajectory of the last clean on-time state
   ///   (which needs a valid motion estimate, else inconclusive); affected positions never update the model
@@ -190,7 +194,7 @@ import Foundation
       var walker = FlingWalker(
         evaluator: self, decay: decay, excused: excused, earlierExcused: classes.calibrationExcluded,
         postChange: classes.postChange, cleanOnTime: classes.cleanOnTime, windows: windows, frameMs: frameMs)
-      walker.start(start, samples: samples)
+      walker.start(start, samples: samples, incoming: incomingSteps(chain: chain, samples: samples))
       for index in (start.origin + 1)..<samples.count {
         walker.step(&context, index: index, chain: chain)
       }
@@ -200,6 +204,22 @@ import Foundation
       if let stall = context.unexcusedStalls.first(where: Set(context.excusedSamples).contains) {
         context.fail(.postChangeStallExcused, anchor: "top", sample: stall)
       }
+    }
+
+    /// The incoming post's own step at each ordinary handoff the chain measured (not at a batch, not where the chain
+    /// broke), where the post was seen once in the sample before: the chain takes the step from the post it hands
+    /// over, so a move of the incoming post against it would reach neither the chain's per-frame check nor its fit.
+    /// None when `judgesIncomingSteps` is off.
+    func incomingSteps(chain: AnchorChain, samples: [ProbeSample]) -> [Int: Double] {
+      var steps: [Int: Double] = [:]
+      guard judgesIncomingSteps else { return steps }
+      for index in chain.handoffs where !chain.batchHandoffs.contains(index) && !chain.startsSegment(index) {
+        guard let anchor = samples[index].topAnchor, let after = anchor.minY,
+          let before = samples[index - 1].uniqueRow(anchor.rowID)
+        else { continue }
+        steps[index] = after - before.minY
+      }
+      return steps
     }
 
   }
