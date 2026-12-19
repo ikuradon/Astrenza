@@ -8,9 +8,10 @@ import UIKit
 /// While it refreshes, UIKit adds the control's height to the content inset; the ruler does not include that inset
 /// (`rulerY` reads `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like
 /// any batch: the post being read does not move, and the band the control opened above it shows the new posts' end.
-/// A control that ends at the list's top (nothing landed, the refresh failed, or what it brought waits under R11)
-/// closes its band as UIKit takes the list back to its top; until that return ended, the hold keeps every top insert,
-/// gap load and height change (`MomentumLatch.beginClosing()`), which then applies, compensated, in one batch.
+/// A control that ends with its band shown, whole (nothing landed, the refresh failed, or what it brought waits under
+/// R11) or in part (a scroll left part of it, or what landed was shorter than it), closes that band as UIKit takes the
+/// list back to the content's top; until that return ended, the hold keeps every top insert, gap load and height
+/// change (`MomentumLatch.beginClosing()`), which then applies, compensated, in one batch.
 ///
 /// Also the pill's scroll direction: it hides while the user scrolls the list down (towards older posts).
 extension CollectionTimelineController {
@@ -42,26 +43,26 @@ extension CollectionTimelineController {
     guard refreshPending, !showing, !landing, !source.isRefreshing else { return }
     refreshPending = false
     guard let collectionView, let control = collectionView.refreshControl else { return }
-    // Ended with the list away from its top (a top insert's compensation scrolled it there), UIKit's control keeps
-    // its spinner turning out of view until it shows again: a new control, not refreshing, has no animation and adds
-    // no inset. Rows that landed together shorter than the band would leave the list inside it, above the content's
-    // top once the inset is gone, with neither case's handling fitting; not handled, because no row that lands at the
-    // top is that short (the shortest post row is taller than the band).
+    // Ended with the list away from the top of its fully open band (a top insert's compensation or a scroll took it
+    // there), UIKit's control keeps its spinner turning out of view until it shows again: a new control, not
+    // refreshing, has no animation and adds no inset.
     let awayFromTop = collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1
     control.endRefreshing()
-    if awayFromTop {
-      installRefreshControl()
-    } else if mutant != .bandClosingNotHeld {
-      // Ended at the top, UIKit removes the band's inset at once and takes the list back to the content's top: by its
-      // own animation, which sets each frame's offset from where it started, so a batch compensated meanwhile would
-      // be undone by the next frame and the post being read would move by its rows; or, when the list still bounces
-      // after the pull's lift, by that bounce. The hold keeps every change until that return ended. Not ended without
-      // the animation instead: the band would vanish in one frame, a jump.
-      momentum.beginClosing()
-      bandReturnRunning = false
-      noteBandReturn()
-      log("holdClosing")
-    }
+    // The end removed the band's inset at once. Whatever the list still shows above the content's top now, the whole
+    // band or the part a scroll or rows shorter than the band left (replaced control or not), UIKit takes back to the
+    // content's top: by its own animation, which sets each frame's offset from where it started, so a batch
+    // compensated meanwhile would be undone by the next frame and the post being read would move by its rows; or,
+    // when the list still bounces after the pull's lift, by that bounce. The hold keeps every change until that return
+    // ended. Not decided from the top with the band (where the control is replaced): a band partly shown there
+    // returns too. Not ended without the animation instead: the band would vanish in one frame, a jump. A list at or
+    // below the content's top has no return to wait for.
+    let returns = mutant == .partialBandNotHeld ? !awayFromTop : isAboveContentTop
+    if awayFromTop { installRefreshControl() }
+    guard returns, mutant != .bandClosingNotHeld else { return }
+    momentum.beginClosing()
+    bandReturnRunning = false
+    noteBandReturn()
+    log("holdClosing")
   }
 
   /// Notes whether UIKit runs its own return to the list's top now (`bandReturnRunning`), at the control's end and at

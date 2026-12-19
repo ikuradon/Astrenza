@@ -91,7 +91,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld|bandReturnFromOffset|closingIgnoresBounceEnd`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld|bandReturnFromOffset|closingIgnoresBounceEnd|partialBandNotHeld`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -144,13 +144,18 @@ enum CollectionTimelineMutant: String, Sendable {
   /// that UIKit does not run (the bounce carries the list to its top and ends as a deceleration): the hold stays on
   /// past the bounce's end, until the latch's bound.
   case closingIgnoresBounceEnd
+  /// The closing hold is decided from the top that includes the refreshing control's band, before the control ends:
+  /// a control that ends with the list scrolled partway into its band arms no hold, and what arrives while UIKit takes
+  /// the list over the rest of the band back to the content's top applies meanwhile, undone by the return's next frame.
+  case partialBandNotHeld
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd:
+      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
+      .partialBandNotHeld:
       nil
     }
   }
