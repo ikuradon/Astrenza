@@ -3,13 +3,12 @@ import Testing
 
 @testable import TimelineSpikeKit
 
-/// The rows of a fling against each other (`DeviationEvaluator.judgeRelativeMotion`) on the recorded flings of
+/// The rows of a fling against each other (`DeviationEvaluator.judgeRowGaps`) on the recorded flings of
 /// `FlingReleaseTests`: every two rows seen once in consecutive samples (on screen or in the cells just off it) keep
-/// their gap within 1 pt over their run, across every handoff of the pin, and the deceleration model judges only what
-/// the list did together
-/// (`DeviationEvaluator.listMotion`). A pair is the same two rows throughout: a move one frame before a handoff
-/// counts with the move at it, and two posts that each moved less than the threshold never add up.
-struct FlingRelativeMotionTests {
+/// their measured gap within 1 pt over their run, across every handoff of the pin. A pair is the same two rows
+/// throughout: a move one frame before a handoff counts with the move at it, and two posts that each moved less than
+/// the threshold never add up. The check only adds failures to the chain's judgement.
+struct FlingRowGapTests {
   typealias Trace = FlingReleaseTests
 
   /// The first handoff after the lift and the rows around it: the outgoing post, pinned in the sample before it, and
@@ -40,7 +39,8 @@ struct FlingRelativeMotionTests {
 
   /// The incoming post moves 2/3 pt against the list one frame before the handoff and another 2/3 pt at it, or one
   /// frame after it: 4/3 pt against the rows beside it, which fails where the second move lands. Without the check
-  /// of the rows against each other the list's motion is clean, and the phase passes.
+  /// of the rows against each other the phase passes: each step of the incoming post is within 2/3 pt of the
+  /// chain's.
   @Test func anIncomingPostThatMovesFromTheFrameBeforeTheHandoffFails() throws {
     let record = try Trace.recorded()
     let handoff = try Handoff(record)
@@ -54,7 +54,7 @@ struct FlingRelativeMotionTests {
       #expect(result.verdict == .failed)
       #expect(Self.failsOnTheRows(result, at: second, by: 4.0 / 3), "\(second): \(result.failures)")
       var withoutRows = DeviationEvaluator()
-      withoutRows.judgesRelativeMotion = false
+      withoutRows.judgesRowGaps = false
       let unchecked = Trace.evaluate(jump, evaluator: withoutRows)
       #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
     }
@@ -75,7 +75,7 @@ struct FlingRelativeMotionTests {
   }
 
   /// From the handoff on, every row but the outgoing post, which stays just off screen, moves 1/3 pt further each
-  /// frame up to 4/3 pt: the list on screen moves as one, by 1/3 pt a frame, which the model passes, while the gap to
+  /// frame up to 4/3 pt: the list on screen moves as one, by 1/3 pt a frame, which the chain passes, while the gap to
   /// the post it handed over changes by 4/3 pt.
   @Test func theListDriftingAwayFromThePostJustOffScreenFails() throws {
     let record = try Trace.recorded()
@@ -125,8 +125,8 @@ struct FlingRelativeMotionTests {
   }
 
   /// The whole list moves 4/3 pt against the fling from the first deceleration step on: no row moves against another,
-  /// and the model fails the list's motion frame to frame (it has no release's shape).
-  @Test func aShiftOfTheWholeListAgainstTheFlingFailsOnTheModel() throws {
+  /// and the chain fails frame to frame (it has no release's shape).
+  @Test func aShiftOfTheWholeListAgainstTheFlingFailsOnTheChain() throws {
     let record = try Trace.recorded(Trace.clean)
     let lift = try #require(record.liftIndex)
     let start = try #require(record.samples[lift].topAnchor?.minY)

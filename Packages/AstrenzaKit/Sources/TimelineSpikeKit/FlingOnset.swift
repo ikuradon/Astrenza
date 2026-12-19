@@ -34,6 +34,26 @@ import Foundation
       }
     }
 
+    /// The release credit for the first step's `shortfalls` against the steps after it (points, in the fling's
+    /// direction) at `speed` (points per ms): the least of them when they agree within `FlingJudge.releaseAgreement`
+    /// and it lies between `FlingJudge.releaseMinimum` and what `FlingJudge.releaseDelay` covers at that speed, else
+    /// zero (`DeviationEvaluator.releaseShortfall`).
+    static func credit(shortfalls: [Double], speed: Double) -> Double {
+      guard let low = shortfalls.min(), let high = shortfalls.max(),
+        high - low <= FlingJudge.releaseAgreement + FlingJudge.geometryNoise, low >= FlingJudge.releaseMinimum,
+        low <= speed * FlingJudge.releaseDelay * 1_000
+      else { return 0 }
+      return low
+    }
+
+    /// Whether the interval into `index` is late: longer than `FlingJudge.lateFactor` x the median interval from
+    /// `index` on, the median `FlingSampleClasses.late` compares the samples after it with.
+    static func isLate(samples: [ProbeSample], into index: Int) -> Bool {
+      guard index >= 1 else { return true }
+      let median = FlingJudge.medianInterval(timestamps: samples[index...].map(\.timestamp))
+      return samples[index].timestamp - samples[index - 1].timestamp > FlingJudge.lateFactor * median
+    }
+
     /// The deceleration's origin, from the independent finger record only (never from the anchor):
     /// - the finger moved into the lift sample (the touch-ended event carried a move): the list followed
     ///   that move and starts decelerating after it, so the origin is the lift sample, which must still be
@@ -77,8 +97,7 @@ import Foundation
     /// not fitted, although UIKit may apply the release a few milliseconds into the first frame: a fitted start
     /// would absorb a shift of the whole list in that frame (the fault matrix's 1.5 pt shift at the first
     /// step). What such a release left the first step short by is credited to it only where the second step
-    /// is judged per frame against it, and only within bounds (`releaseShortfall`). `chain` follows the list
-    /// (`listMotion`); a row moving against the others is judged apart (`judgeRelativeMotion`).
+    /// is judged per frame against it, and only within bounds (`releaseShortfall`).
     ///
     /// The onset seeds the model, so it must be free of mutations: when a mutation window
     /// (`MutationWindows`) overlaps the lift sample or the samples from the origin through the onset span,
@@ -169,11 +188,13 @@ import Foundation
     /// UIKit may apply the release a few milliseconds into the first deceleration frame: that step then falls
     /// short, every row with the post, and the steps after it decay as usual. Judged per frame against the
     /// short step, the second step would read the shortfall as a jump, so the shortfall is added to the first
-    /// step where it is the second step's reference (`FlingWalker`). Credited only when the release explains
-    /// the samples:
-    /// - the origin and the four samples after it are steady (on time, no stall, no window), and every row seen
-    ///   once in two consecutive of them, the post being read and the outgoing and incoming posts of a handoff
-    ///   included, moved exactly as the list: a jump of the post alone or with some rows gets no credit;
+    /// step where it is the second step's reference (`FlingWalker`): the per-frame comparison of the sample two after
+    /// the origin, and no other. Every other sample, that one's position on the fitted onset included, is judged as
+    /// without the credit. Credited only when the release explains the samples:
+    /// - the origin and the four samples after it are steady (on time, the interval into the origin included; no
+    ///   stall, no window) and lie in the onset span, and every row seen once in two consecutive of them, the post
+    ///   being read and the outgoing and incoming posts of a handoff included, moved exactly as the chain: the post
+    ///   cannot move against the list there, so its movement and the list's share the one threshold of the chain;
     /// - the first step falls short of each of the next three steps decayed back to it, and those shortfalls
     ///   agree within `FlingJudge.releaseAgreement` (the steps after the first follow one decay, to a pixel): a
     ///   first step that is caught up in the second, or a jump of the list in a later step, gets none;
@@ -192,7 +213,9 @@ import Foundation
           && !classes.excused[index] && !windows[index]
       }
       let range = origin...(origin + FlingJudge.releaseSteps + 1)
-      guard velocity != 0, range.upperBound < samples.count, chain.positions[origin] != nil,
+      guard velocity != 0, origin >= 1, range.upperBound < samples.count, chain.positions[origin] != nil,
+        samples[range.upperBound].timestamp - samples[origin].timestamp <= FlingJudge.onsetSpan,
+        !FlingOnset.isLate(samples: samples, into: origin),
         range.dropFirst().allSatisfy({ chain.positions[$0] != nil && !chain.startsSegment($0) && steady($0) })
       else { return 0 }
       let track = range.map { chain.positions[$0] ?? 0 }
@@ -208,11 +231,7 @@ import Foundation
         let elapsed = (samples[origin + step].timestamp - first) * 1_000
         return (track[step] - track[step - 1]) * direction * pow(decay, -elapsed) - firstStep
       }
-      guard let low = shortfalls.min(), let high = shortfalls.max(),
-        high - low <= FlingJudge.releaseAgreement + FlingJudge.geometryNoise, low >= FlingJudge.releaseMinimum,
-        low <= abs(velocity) * FlingJudge.releaseDelay * 1_000
-      else { return 0 }
-      return low * direction
+      return FlingOnset.credit(shortfalls: shortfalls, speed: abs(velocity)) * direction
     }
 
     /// The first deceleration sample's position against the fitted onset, in the fling's direction (negative: the

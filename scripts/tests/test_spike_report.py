@@ -1823,9 +1823,9 @@ class FlingReleaseTests(FlingRejudgeCase):
                           sample_offset=index - report["seeds"][0]["phases"][0]["liftIndex"])
 
 
-class FlingRelativeMotionTests(FlingRejudgeCase):
-    """The strict checker's re-judge of the rows against each other (`FlingRelativeMotionTests` in the Swift package):
-    every two rows seen once in consecutive samples (on screen or just off it) keep their gap within 1 pt over their
+class FlingRowGapTests(FlingRejudgeCase):
+    """The strict checker's re-judge of the rows against each other (`FlingRowGapTests` in the Swift package): every
+    two rows seen once in consecutive samples (on screen or just off it) keep their measured gap within 1 pt over their
     run, across every handoff; a pair is the same two rows throughout."""
 
     def test_an_incoming_post_that_moves_from_the_frame_before_the_handoff_fails(self):
@@ -1898,6 +1898,124 @@ class FlingRelativeMotionTests(FlingRejudgeCase):
                 return 0.0
             return 1 / 3 if sample == lift else (4 / 3 if sample >= lift + 2 else 0.0)
         self.assert_fails(shift_each(report, offset), "pinned at the lift", sample_offset=2, on_rows=True)
+
+
+def tag_batch(report, sample):
+    """`sample` presents a batch that tags its last row (a remeasure at an unchanged height): a mutation window over it
+    and the three samples after it."""
+    entry = report["seeds"][0]["phases"][0]["samples"][sample]
+    last = max(entry["rows"], key=lambda row: row["order"])
+    entry.update(batchApplied=True, changedRows=[last["rowID"]], changedOrders=[last["order"]])
+    return report
+
+
+def show_twice(report, sample, row, min_y, visible):
+    """A second marker of `row` in `sample`: a copy of its row at `min_y`, visible or not."""
+    entry = report["seeds"][0]["phases"][0]["samples"][sample]
+    original = next(item for item in entry["rows"] if item["rowID"] == row)
+    entry["rows"].append(dict(copy.deepcopy(original), minY=min_y, visible=visible))
+    return report
+
+
+class FlingPostMovementTests(FlingRejudgeCase):
+    """The strict checker's re-judge of movements of the post that the chain fails wherever the rows around it hide
+    them (`FlingPostMovementTests` in the Swift package), of rows shown twice, of the credit's timing, and of a gap that
+    changes by exactly the threshold."""
+
+    def test_a_post_that_moves_through_a_window_and_its_exit_fails(self):
+        """0.8 pt in the first sample of a batch's window and another 0.8 pt in the first sample after it."""
+        window = 95
+        report = tag_batch(recorded_release(), window)
+        self.assertEqual(self.verdict(copy.deepcopy(report))[0]["verdict"], "passed")
+        post = report["seeds"][0]["phases"][0]["samples"][window]["topAnchor"]["rowID"]
+
+        def offset(sample, row):
+            return (-0.8 if sample >= window else 0.0) + (-0.8 if sample >= window + 4 else 0.0) if row == post else 0.0
+        lift = report["seeds"][0]["phases"][0]["liftIndex"]
+        self.assert_fails(shift_each(report, offset), "window exit", sample_offset=window + 4 - lift)
+
+    def test_a_post_that_moves_through_a_batch_under_the_finger_fails(self):
+        """2/3 pt in one sample and another 2/3 pt in the next, which presents a batch, while the finger holds the
+        list."""
+        batch = 31
+        report = tag_batch(recorded_release(), batch)
+        self.assertEqual(self.verdict(copy.deepcopy(report))[0]["verdict"], "passed")
+        post = report["seeds"][0]["phases"][0]["samples"][batch]["topAnchor"]["rowID"]
+
+        def offset(sample, row):
+            return (2 / 3 if sample >= batch - 1 else 0.0) + (2 / 3 if sample >= batch else 0.0) if row == post else 0.0
+        lift = report["seeds"][0]["phases"][0]["liftIndex"]
+        self.assert_fails(shift_each(report, offset), "finger", sample_offset=batch - lift)
+
+    def test_the_post_and_the_list_share_one_threshold(self):
+        """The whole list 0.9 pt in one frame and the post another 0.9 pt with it, on a clean onset and in the onset
+        span after a credited release."""
+        for report, offset in ((recorded_clean_onset(), 6), (recorded_release(), 5)):
+            fling = report["seeds"][0]["phases"][0]
+            start = fling["liftIndex"] + offset
+            post = fling["samples"][start]["topAnchor"]["rowID"]
+            shifted = shift_each(report, lambda sample, row: 0.0 if sample < start else 1.8 if row == post else 0.9)
+            self.assert_fails(shifted, offset, sample_offset=offset)
+
+    def test_a_row_shown_twice_is_inconclusive(self):
+        """One sample before a handoff the incoming post, on screen, jumps 4 pt (or not) and a second marker of it
+        shows just below the screen."""
+        for jump in (-4.0, 0.0):
+            report = recorded_release()
+            index, _, incoming = handoff_rows(report)
+            self.assertEqual(seen_in(report, index - 1, incoming), (True, True))
+            shift_each(report, lambda sample, row: jump if sample == index - 1 and row == incoming else 0.0)
+            show_twice(report, index - 1, incoming, 842.0, False)
+            verdict, found = self.verdict(report)
+            self.assertEqual(verdict["verdict"], "inconclusive", (jump, verdict))
+            self.assertTrue(any("rowObservedTwice" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("judged again from its samples: inconclusive" in item for item in found), found)
+
+    def test_a_post_shown_twice_that_jumps_fails(self):
+        """The post jumps 4 pt in one sample, and a second marker shows it there too."""
+        sample = 70
+        report = recorded_release()
+        fling = report["seeds"][0]["phases"][0]
+        post = fling["samples"][sample]["topAnchor"]["rowID"]
+        shift_each(report, lambda index, row: -4.0 if index == sample and row == post else 0.0)
+        moved = next(item for item in fling["samples"][sample]["rows"] if item["rowID"] == post)
+        show_twice(report, sample, post, moved["minY"], moved["visible"])
+        self.assert_fails(report, "post twice", sample_offset=sample - fling["liftIndex"])
+
+    def test_a_gap_that_changes_by_exactly_the_threshold_passes(self):
+        """After the handoff the post, or the row after it, moves 1/3 pt in one sample and 1 pt in all from the next:
+        exactly 1 pt passes, 4/3 pt fails."""
+        start = 55
+        for which in ("post", "next"):
+            for total, passes in ((1.0, True), (4 / 3, False)):
+                report = recorded_handoff()
+                index, _, incoming = handoff_rows(report)
+                rows = report["seeds"][0]["phases"][0]["samples"][start]["rows"]
+                order = next(row["order"] for row in rows if row["rowID"] == incoming)
+                row_id = incoming if which == "post" else next(row["rowID"] for row in rows if row["order"] == order + 1)
+
+                def offset(sample, row, row_id=row_id, total=total):
+                    if row != row_id or sample < start:
+                        return 0.0
+                    return 1 / 3 if sample == start else total
+                shifted = shift_each(report, offset)
+                if passes:
+                    verdict, found = self.verdict(shifted)
+                    self.assertEqual(verdict["verdict"], "passed", (which, verdict))
+                    self.assertEqual(found, [])
+                else:
+                    lift = report["seeds"][0]["phases"][0]["liftIndex"]
+                    self.assert_fails(shifted, which, sample_offset=start + 1 - lift, on_rows=True)
+
+    def test_the_credit_needs_the_interval_into_the_origin_on_time(self):
+        """The three samples before the origin 4, 8 and 12 ms earlier: the interval into it is late, the recorded
+        release gets no credit, and its second step fails."""
+        report = recorded_release()
+        fling = report["seeds"][0]["phases"][0]
+        origin = fling["liftIndex"]
+        for offset, milliseconds in ((3, 4), (2, 8), (1, 12)):
+            fling["samples"][origin - offset]["timestamp"] -= milliseconds / 1000
+        self.assert_fails(report, "late into the origin", sample_offset=2)
 
 
 class LiftDeliveryTests(unittest.TestCase):

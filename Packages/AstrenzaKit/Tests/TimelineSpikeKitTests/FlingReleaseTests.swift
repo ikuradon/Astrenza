@@ -4,12 +4,12 @@ import Testing
 @testable import TimelineSpikeKit
 
 /// The fling's release credit (`DeviationEvaluator.releaseShortfall`, `FlingWalker`) and the rows against each other
-/// (`DeviationEvaluator.judgeRelativeMotion`) on three recorded flings of the local gate
+/// (`DeviationEvaluator.judgeRowGaps`) on three recorded flings of the local gate
 /// (`Tests/Fixtures/RecordedTraces`): seed 15, whose release UIKit applied a few milliseconds into the first
 /// deceleration frame (the first step fell short while every row moved with the post), seed 11, a clean onset, and
 /// seed 10, whose pin is handed over in the second deceleration step. A jump of the post, alone or with some rows,
-/// fails against the rows around it, the incoming post of a handoff included; a shift of the whole list fails frame
-/// to frame unless it has a release's shape.
+/// fails on the chain or against the rows around it, the incoming post of a handoff included; a shift of the whole
+/// list fails frame to frame unless it has a release's shape.
 struct FlingReleaseTests {
   static let release = "fling passed: release a few milliseconds into the first deceleration frame"
   static let clean = "fling passed: clean onset"
@@ -55,30 +55,22 @@ struct FlingReleaseTests {
   static func shifted(
     _ record: ProbePhaseRecord, by offset: (Int, TimelineRowID) -> Double
   ) -> ProbePhaseRecord {
-    var samples = record.samples
-    for index in samples.indices {
-      var sample = samples[index]
-      sample.rows = sample.rows.map { row in
-        RowObservation(
-          rowID: row.rowID, minY: row.minY + offset(index, row.rowID), height: row.height, order: row.order,
-          visible: row.visible)
+    edited(record) { samples in
+      for index in samples.indices {
+        var sample = samples[index]
+        sample.rows = sample.rows.map { row in
+          RowObservation(
+            rowID: row.rowID, minY: row.minY + offset(index, row.rowID), height: row.height, order: row.order,
+            visible: row.visible)
+        }
+        if let anchor = sample.topAnchor, let minY = anchor.minY {
+          sample.topAnchor = AnchorObservation(
+            rowID: anchor.rowID, minY: minY + offset(index, anchor.rowID), height: anchor.height,
+            hiddenByClipping: anchor.hiddenByClipping)
+        }
+        samples[index] = sample
       }
-      if let anchor = sample.topAnchor, let minY = anchor.minY {
-        sample.topAnchor = AnchorObservation(
-          rowID: anchor.rowID, minY: minY + offset(index, anchor.rowID), height: anchor.height,
-          hiddenByClipping: anchor.hiddenByClipping)
-      }
-      samples[index] = sample
     }
-    var copy = ProbePhaseRecord(
-      stepIndex: record.stepIndex, kind: record.kind, checksSecondaryAnchor: record.checksSecondaryAnchor,
-      viewport: record.viewport, expectedFrames: record.expectedFrames, coveredFrames: record.coveredFrames,
-      samples: samples, savedAnchorMinY: record.savedAnchorMinY, decayPerMillisecond: record.decayPerMillisecond,
-      framesWithoutSample: record.framesWithoutSample, gesture: record.gesture, liftIndex: record.liftIndex,
-      commitsSinceChangeBeforeStart: record.commitsSinceChangeBeforeStart, preTouchSample: record.preTouchSample)
-    copy.savedAnchorOffset = record.savedAnchorOffset
-    copy.lastBatchFrameBeforeStart = record.lastBatchFrameBeforeStart
-    return copy
   }
 
   /// The first handoff after the lift: its sample and the incoming post.
@@ -166,8 +158,8 @@ struct FlingReleaseTests {
 
   /// A jump of the post alone with the fling, in the first step, by about what UIKit's release left short: the
   /// post then follows a clean decay from the origin, and the rows around it show that it moved 1.2 pt against them.
-  /// Without that check the phase still fails: the list's own first step is short, and it gets no credit because
-  /// not every row moved as the list.
+  /// The chain follows the post, so without the row gaps the phase passes: the check adds this failure. The release
+  /// credit is not given (not every row moved as the chain).
   @Test func aJumpThatCancelsTheShortFirstStepFailsOnTheRows() throws {
     let record = try Self.recorded()
     let origin = try #require(record.liftIndex)
@@ -178,10 +170,9 @@ struct FlingReleaseTests {
       result.failures.contains { $0.anchor == "rows" } && Self.fails(result, at: origin + 1, by: 1.2),
       "\(result.failures)")
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesRelativeMotion = false
+    withoutRows.judgesRowGaps = false
     let unchecked = Self.evaluate(jump, evaluator: withoutRows)
-    #expect(unchecked.verdict == .failed, "no credit")
-    #expect(unchecked.failures.allSatisfy { $0.anchor == "top" }, "\(unchecked.failures)")
+    #expect(unchecked.verdict == .passed, "\(unchecked.failures)")
   }
 
   /// The fault matrix's shifts of the whole list at the first deceleration step (permanent 1.5 pt against the
@@ -229,7 +220,7 @@ struct FlingReleaseTests {
     #expect(result.verdict == .failed)
     #expect(Self.fails(result, at: lift + 2, by: 1.2), "\(result.failures)")
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesRelativeMotion = false
+    withoutRows.judgesRowGaps = false
     #expect(!Self.fails(Self.evaluate(jump, evaluator: withoutRows), at: lift + 2, by: 1.2))
   }
 
@@ -304,8 +295,8 @@ struct FlingReleaseTests {
   /// At the handoff the incoming post moves 2/3 pt one way and every other row on screen 2/3 pt the other, while
   /// the outgoing post keeps its place: each is within 2/3 pt of the outgoing post, on which the chain measures the
   /// step, but the post the user reads moved 4/3 pt against the rows around it in one frame. With a release's shape
-  /// before it too. Without the check of the rows against each other the list (most rows) moved 2/3 pt in one frame,
-  /// which the model passes.
+  /// before it too. Without the check of the rows against each other the phase passes: the incoming post's step is
+  /// within 2/3 pt of the chain's.
   @Test func aJumpOfTheIncomingPostAgainstTheRowsAroundItFails() throws {
     let record = try Self.recorded(Self.handoff)
     let handoff = try Self.firstHandoff(record)
@@ -316,7 +307,7 @@ struct FlingReleaseTests {
       #expect(Self.fails(result, at: handoff.index, by: 4.0 / 3), "\(uniform): \(result.failures)")
     }
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesRelativeMotion = false
+    withoutRows.judgesRowGaps = false
     let alone = try Self.handoffJump(record, at: handoff.index, incoming: 2.0 / 3, others: -2.0 / 3)
     let unchecked = Self.evaluate(alone, evaluator: withoutRows)
     #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
@@ -332,8 +323,25 @@ struct FlingReleaseTests {
     #expect(result.verdict == .failed)
     #expect(Self.fails(result, at: handoff.index, by: 4.0 / 3), "\(result.failures)")
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesRelativeMotion = false
+    withoutRows.judgesRowGaps = false
     let unchecked = Self.evaluate(jump, evaluator: withoutRows)
     #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
+  }
+}
+
+extension FlingReleaseTests {
+  /// `record` with its samples changed by `edit`.
+  static func edited(_ record: ProbePhaseRecord, _ edit: (inout [ProbeSample]) -> Void) -> ProbePhaseRecord {
+    var samples = record.samples
+    edit(&samples)
+    var copy = ProbePhaseRecord(
+      stepIndex: record.stepIndex, kind: record.kind, checksSecondaryAnchor: record.checksSecondaryAnchor,
+      viewport: record.viewport, expectedFrames: record.expectedFrames, coveredFrames: record.coveredFrames,
+      samples: samples, savedAnchorMinY: record.savedAnchorMinY, decayPerMillisecond: record.decayPerMillisecond,
+      framesWithoutSample: record.framesWithoutSample, gesture: record.gesture, liftIndex: record.liftIndex,
+      commitsSinceChangeBeforeStart: record.commitsSinceChangeBeforeStart, preTouchSample: record.preTouchSample)
+    copy.savedAnchorOffset = record.savedAnchorOffset
+    copy.lastBatchFrameBeforeStart = record.lastBatchFrameBeforeStart
+    return copy
   }
 }
