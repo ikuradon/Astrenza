@@ -23,14 +23,16 @@ extension EndSpaceTests {
   }
 
   /// A list of `shape` over `events`, the target given as stored context when `context` holds it.
-  func repostSource(_ shape: ClosingList, events: [Event], context: [Event]) -> HomeTimelineSource {
+  func repostSource(
+    _ shape: ClosingList, events: [Event], context: [Event], mutant: HomeTimelineMutant? = nil
+  ) -> HomeTimelineSource {
     let source: HomeTimelineSource
     switch shape {
     case .closedHome:
-      source = HomeTimelineSource(authors: [alice, bob])
+      source = HomeTimelineSource(authors: [alice, bob], mutant: mutant)
       source.start(events, context: context, cut: true)
     case .profile:
-      source = HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies)
+      source = HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies, mutant: mutant)
       source.start(events, context: context, cut: false)
     }
     source.tick(now: 1)
