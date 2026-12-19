@@ -240,10 +240,10 @@ struct HomeRefreshTests {
 
   // MARK: Steps
 
-  /// Thirty posts, the list at its top; pulled down past the control's threshold and let go, its fetch running until
-  /// the gate opens, settled with the control spinning.
-  static func pull(mutant: CollectionTimelineMutant? = nil) async throws -> Pulled {
-    let page = (1...30).map { Fix.event(author, Int64($0) * 100) }
+  /// `page` (thirty posts unless given, by `author`), the list at its top; pulled down past the control's threshold and
+  /// let go, its fetch running until the gate opens, settled with the control spinning.
+  static func pull(mutant: CollectionTimelineMutant? = nil, page: [Event]? = nil) async throws -> Pulled {
+    let page = page ?? (1...30).map { Fix.event(author, Int64($0) * 100) }
     let source = HomeTimelineSource(authors: [author])
     source.start(page, cut: false)
     let gate = Gate()
