@@ -7,11 +7,20 @@ import Foundation
   /// millisecond (calibrated per phase).
   ///
   /// - Before the lift the content is finger-locked (`DeviationEvaluator.judgeFingerLocked`).
+  /// - Rows against each other, an extra failure condition that never passes a phase: over the whole phase, outside
+  ///   mutation windows, the measured gap between any two rows seen once in consecutive samples must not range over
+  ///   more than the threshold across their run of such samples, across every handoff (`judgeRowGaps`). A sample
+  ///   that shows a row more than once is inconclusive (`checkRowsSeenOnce`).
   /// - Onset: the deceleration starts at the last finger-locked sample, chosen from the finger record
   ///   (`FlingOnset.origin`). Its initial velocity is fitted with that start fixed, from the on-time samples
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
-  ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the
-  ///   lift or the onset makes the phase inconclusive (`MutationWindows`).
+  ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the lift or
+  ///   the onset makes the phase inconclusive (`MutationWindows`).
+  /// - Release: UIKit may apply its release a few milliseconds into the first deceleration frame, leaving the
+  ///   first step short while the steps after it decay as usual. What every row shows it short by, within bounds,
+  ///   is added to it as the second step's per-frame reference (`DeviationEvaluator.releaseShortfall`). That one
+  ///   comparison, of the sample two after the origin, is the only one the credit changes, and it lies in the onset
+  ///   span; otherwise the second step is judged against the first like any regular frame.
   /// - Touch gap: a touch skipped two or three frames before the lift (`FlingOnset.hasTouchGap`, from the
   ///   finger record and the touching flags only) makes the phase inconclusive, never a pass: the scroll
   ///   view's release velocity then does not come from the motion the probe saw (measured: the first
@@ -26,6 +35,10 @@ import Foundation
   ///   mutation window or handoff delays are not judged either; none of these counts as excused. Every other
   ///   sample is judged by the rules below, so a failure there fails the phase.
   /// - Regular frames: `d_t` must match `d_{t-1} * k^dt` within the threshold.
+  /// - Handoffs on time: the chain measures the step on the post it hands over; the incoming post, seen once in the
+  ///   sample before, is judged too, where its own step puts it against the chain's reference for that sample (the
+  ///   per-frame prediction, or the trajectory where the chain is judged on it), within the threshold
+  ///   (`incomingSteps`). An extra failure condition.
   /// - Mutation windows (`MutationWindows`) on regular frames: each affected sample, and the first sample
   ///   after the window, is judged by its position against the trajectory of the last clean on-time state
   ///   (which needs a valid motion estimate, else inconclusive); affected positions never update the model
@@ -66,6 +79,17 @@ import Foundation
     /// Onset fit: on-time samples within this many seconds after the lift, at least this many.
     static let onsetSpan = 0.2
     static let minimumOnsetSamples = 4
+
+    /// Release credit (`DeviationEvaluator.releaseShortfall`): the first step's shortfall must show against
+    /// each of this many steps after it, agree among them within `releaseAgreement` points (one pixel on a 3x
+    /// screen), be at least `releaseMinimum` points, and be at most what `releaseDelay` seconds at the fitted
+    /// speed cover. The recorded release was 2.1 ms late (fitted with a free start) and its first step 1.0 to
+    /// 1.2 pt short at 0.44 pt/ms, 2.6 ms of travel, its shortfalls 0.23 pt apart; flings without one show at
+    /// most 0.2 pt from pixel rounding.
+    static let releaseSteps = 3
+    static let releaseAgreement = 1.0 / 3
+    static let releaseMinimum = 0.5
+    static let releaseDelay = 0.003
 
     /// Distance travelled after `elapsedMs` per unit initial velocity (points per ms) under the decay.
     static func decayShape(elapsedMs: Double, decay: Double) -> Double {
@@ -129,6 +153,8 @@ import Foundation
       let samples = context.phase.samples
       let chain = buildChain(&context)
       context.keep(chain)
+      checkRowsSeenOnce(&context)
+      judgeRowGaps(&context)
       guard context.phase.gesture?.panBegan == true, let lift = context.phase.liftIndex, lift < samples.count, lift > 0
       else {
         // Not delivered to the list, or the lift was never seen inside the phase: judged as a drag only
@@ -163,12 +189,12 @@ import Foundation
       }
       context.decayPerMillisecond = decay
       let frameMs = FlingJudge.medianInterval(timestamps: samples[lift...].map(\.timestamp)) * 1_000
-      guard let start = resolveOnset(&context, chain: chain, lift: lift, excused: excused, decay: decay)
+      guard let start = resolveOnset(&context, chain: chain, lift: lift, classes: classes, decay: decay)
       else { return }
       var walker = FlingWalker(
         evaluator: self, decay: decay, excused: excused, earlierExcused: classes.calibrationExcluded,
         postChange: classes.postChange, cleanOnTime: classes.cleanOnTime, windows: windows, frameMs: frameMs)
-      walker.start(start, samples: samples)
+      walker.start(start, samples: samples, incoming: incomingSteps(chain: chain, samples: samples))
       for index in (start.origin + 1)..<samples.count {
         walker.step(&context, index: index, chain: chain)
       }
@@ -178,6 +204,22 @@ import Foundation
       if let stall = context.unexcusedStalls.first(where: Set(context.excusedSamples).contains) {
         context.fail(.postChangeStallExcused, anchor: "top", sample: stall)
       }
+    }
+
+    /// The incoming post's own step at each ordinary handoff the chain measured (not at a batch, not where the chain
+    /// broke), where the post was seen once in the sample before: the chain takes the step from the post it hands
+    /// over, so a move of the incoming post against it would reach neither the chain's per-frame check nor its fit.
+    /// None when `judgesIncomingSteps` is off.
+    func incomingSteps(chain: AnchorChain, samples: [ProbeSample]) -> [Int: Double] {
+      var steps: [Int: Double] = [:]
+      guard judgesIncomingSteps else { return steps }
+      for index in chain.handoffs where !chain.batchHandoffs.contains(index) && !chain.startsSegment(index) {
+        guard let anchor = samples[index].topAnchor, let after = anchor.minY,
+          let before = samples[index - 1].uniqueRow(anchor.rowID)
+        else { continue }
+        steps[index] = after - before.minY
+      }
+      return steps
     }
 
   }

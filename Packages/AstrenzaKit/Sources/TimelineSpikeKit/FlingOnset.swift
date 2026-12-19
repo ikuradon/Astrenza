@@ -7,6 +7,9 @@ import Foundation
     let index: Int
     let y: Double
     let velocity: Double
+    /// What UIKit's release left the first deceleration step short by, signed like `velocity`; zero unless
+    /// the list shows a release (`DeviationEvaluator.releaseShortfall`).
+    var release = 0.0
 
     /// Touch gap: a touch was skipped shortly before the lift, that is the finger stood still for a frame
     /// (moved less than `FlingJudge.stallMotion`) at sample `lift - 2` or `lift - 3` while touching from the
@@ -29,6 +32,26 @@ import Foundation
         else { return false }
         return abs(finger - previous) < FlingJudge.stallMotion - FlingJudge.reversalTolerance
       }
+    }
+
+    /// The release credit for the first step's `shortfalls` against the steps after it (points, in the fling's
+    /// direction) at `speed` (points per ms): the least of them when they agree within `FlingJudge.releaseAgreement`
+    /// and it lies between `FlingJudge.releaseMinimum` and what `FlingJudge.releaseDelay` covers at that speed, else
+    /// zero (`DeviationEvaluator.releaseShortfall`).
+    static func credit(shortfalls: [Double], speed: Double) -> Double {
+      guard let low = shortfalls.min(), let high = shortfalls.max(),
+        high - low <= FlingJudge.releaseAgreement + FlingJudge.geometryNoise, low >= FlingJudge.releaseMinimum,
+        low <= speed * FlingJudge.releaseDelay * 1_000
+      else { return 0 }
+      return low
+    }
+
+    /// Whether the interval into `index` is late: longer than `FlingJudge.lateFactor` x the median interval from
+    /// `index` on, the median `FlingSampleClasses.late` compares the samples after it with.
+    static func isLate(samples: [ProbeSample], into index: Int) -> Bool {
+      guard index >= 1 else { return true }
+      let median = FlingJudge.medianInterval(timestamps: samples[index...].map(\.timestamp))
+      return samples[index].timestamp - samples[index - 1].timestamp > FlingJudge.lateFactor * median
     }
 
     /// The deceleration's origin, from the independent finger record only (never from the anchor):
@@ -70,7 +93,11 @@ import Foundation
     /// initial velocity fitted with the start fixed at that sample's time, from the on-time samples of the
     /// first `FlingJudge.onsetSpan` seconds. Every on-time sample of that span must lie on the fitted
     /// trajectory, and with the origin lift sample it must be finger-locked too. With the start and its
-    /// position fixed, a jump at the onset cannot be absorbed by the velocity (see `FlingJudge`).
+    /// position fixed, a jump at the onset cannot be absorbed by the velocity (see `FlingJudge`). The start is
+    /// not fitted, although UIKit may apply the release a few milliseconds into the first frame: a fitted start
+    /// would absorb a shift of the whole list in that frame (the fault matrix's 1.5 pt shift at the first
+    /// step). What such a release left the first step short by is credited to it only where the second step
+    /// is judged per frame against it, and only within bounds (`releaseShortfall`).
     ///
     /// The onset seeds the model, so it must be free of mutations: when a mutation window
     /// (`MutationWindows`) overlaps the lift sample or the samples from the origin through the onset span,
@@ -85,8 +112,9 @@ import Foundation
     /// finger-locked when the finger moved into it, and the rest of the deceleration is judged frame to
     /// frame from a model seeded after the first step (`FlingStart.afterFirstStep`).
     func resolveOnset(
-      _ context: inout PhaseContext, chain: AnchorChain, lift: Int, excused: [Bool], decay: Double
+      _ context: inout PhaseContext, chain: AnchorChain, lift: Int, classes: FlingSampleClasses, decay: Double
     ) -> FlingStart? {
+      let excused = classes.excused
       let samples = context.phase.samples
       let origin = FlingOnset.origin(samples: samples, lift: lift)
       guard let y = chain.positions[origin], chain.positions[lift] != nil, !chain.startsSegment(lift),
@@ -118,24 +146,94 @@ import Foundation
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
         return nil
       }
-      let shape = { (index: Int) in
-        FlingJudge.decayShape(elapsedMs: (samples[index].timestamp - start) * 1_000, decay: decay)
-      }
-      let numerator = window.reduce(0.0) { $0 + shape($1) * ((chain.positions[$1] ?? y) - y) }
-      let denominator = window.reduce(0.0) { $0 + shape($1) * shape($1) }
-      guard denominator > 0 else {
+      guard let velocity = fitVelocity(&context, chain: chain, from: (origin, y), window: window, decay: decay) else {
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
         return nil
       }
+      var onset = FlingOnset(index: origin, y: y, velocity: velocity)
+      if creditsRelease {
+        onset.release = releaseShortfall(context, chain: chain, classes: classes, onset: onset, decay: decay)
+      }
+      return .onset(onset)
+    }
+
+    /// The onset velocity fitted with the start fixed at `start` from the samples of `window`, each judged against
+    /// the fitted trajectory; `nil` when the window gives no fit.
+    private func fitVelocity(
+      _ context: inout PhaseContext, chain: AnchorChain, from start: (index: Int, y: Double), window: [Int],
+      decay: Double
+    ) -> Double? {
+      let samples = context.phase.samples
+      let shape = { (index: Int) in
+        FlingJudge.decayShape(
+          elapsedMs: (samples[index].timestamp - samples[start.index].timestamp) * 1_000, decay: decay)
+      }
+      let y = start.y
+      let numerator = window.reduce(0.0) { $0 + shape($1) * ((chain.positions[$1] ?? y) - y) }
+      let denominator = window.reduce(0.0) { $0 + shape($1) * shape($1) }
+      guard denominator > 0 else { return nil }
       let velocity = numerator / denominator
       context.onsetResidual = firstStepResidual(
-        chain: chain, window: window, origin: origin, fitted: { y + velocity * shape($0) }, velocity: velocity)
+        chain: chain, window: window, origin: start.index, fitted: { y + velocity * shape($0) }, velocity: velocity)
       for index in window {
         guard let position = chain.positions[index] else { continue }
         context.record(
           abs(position - (y + velocity * shape(index))), threshold: threshold, anchor: "top", sample: index)
       }
-      return .onset(FlingOnset(index: origin, y: y, velocity: velocity))
+      return velocity
+    }
+
+    /// What UIKit's release left the first deceleration step short by, signed like `velocity`, or zero.
+    ///
+    /// UIKit may apply the release a few milliseconds into the first deceleration frame: that step then falls
+    /// short, every row with the post, and the steps after it decay as usual. Judged per frame against the
+    /// short step, the second step would read the shortfall as a jump, so the shortfall is added to the first
+    /// step where it is the second step's reference (`FlingWalker`): the per-frame comparison of the sample two after
+    /// the origin, and no other, once: a step after a broken chain, judged like a first step again, gets none. Every
+    /// other sample, that one's position on the fitted onset included, is judged as without the credit. Credited only
+    /// when the release explains the samples:
+    /// - the four samples after the origin are steady (on time, no stall, no window, no post-change sample), the
+    ///   interval into the origin is on time (the origin itself is not checked otherwise), all five lie in the onset
+    ///   span, and every row seen once in two consecutive of them, the post being read and the outgoing and incoming
+    ///   posts of a handoff included, moved exactly as the chain: the post cannot move against the list there, so its
+    ///   movement and the list's share the one threshold of the chain;
+    /// - the first step falls short of each of the next three steps decayed back to it, and those shortfalls
+    ///   agree within `FlingJudge.releaseAgreement` (the steps after the first follow one decay, to a pixel): a
+    ///   first step that is caught up in the second, or a jump of the list in a later step, gets none;
+    /// - the least of them, the credit, is at least `FlingJudge.releaseMinimum` (pixel rounding of the steps
+    ///   alone shows up to 0.2 pt in the recorded flings) and at most what `FlingJudge.releaseDelay` covers at
+    ///   the fitted speed: a longer one is no release a few milliseconds late.
+    /// The samples cannot tell such a release from a shift of the whole list against the fling in the first step
+    /// by the same amount (decision 0001, known limits).
+    func releaseShortfall(
+      _ context: PhaseContext, chain: AnchorChain, classes: FlingSampleClasses, onset: FlingOnset, decay: Double
+    ) -> Double {
+      let samples = context.phase.samples
+      let (origin, velocity, windows) = (onset.index, onset.velocity, context.windows)
+      let steady = { (index: Int) in
+        !classes.late[index] && !classes.stalled.contains(index) && !classes.postChange[index]
+          && !classes.excused[index] && !windows[index]
+      }
+      let range = origin...(origin + FlingJudge.releaseSteps + 1)
+      guard velocity != 0, origin >= 1, range.upperBound < samples.count, chain.positions[origin] != nil,
+        samples[range.upperBound].timestamp - samples[origin].timestamp <= FlingJudge.onsetSpan,
+        !FlingOnset.isLate(samples: samples, into: origin),
+        range.dropFirst().allSatisfy({ chain.positions[$0] != nil && !chain.startsSegment($0) && steady($0) })
+      else { return 0 }
+      let track = range.map { chain.positions[$0] ?? 0 }
+      for index in range.dropFirst() {
+        let step = track[index - origin] - track[index - origin - 1]
+        let rows = Self.rowSteps(from: samples[index - 1], to: samples[index])
+        if rows.contains(where: { abs($0.step - step) > FlingJudge.geometryNoise }) { return 0 }
+      }
+      let direction = velocity < 0 ? -1.0 : 1.0
+      let first = samples[origin + 1].timestamp
+      let firstStep = (track[1] - track[0]) * direction
+      let shortfalls = (2...(FlingJudge.releaseSteps + 1)).map { step in
+        let elapsed = (samples[origin + step].timestamp - first) * 1_000
+        return (track[step] - track[step - 1]) * direction * pow(decay, -elapsed) - firstStep
+      }
+      return FlingOnset.credit(shortfalls: shortfalls, speed: abs(velocity)) * direction
     }
 
     /// The first deceleration sample's position against the fitted onset, in the fling's direction (negative: the

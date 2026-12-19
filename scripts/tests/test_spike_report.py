@@ -1604,6 +1604,480 @@ def short_first_step(fling, points=1.5):
         entry["topAnchor"]["minY"] += points
 
 
+RECORDED_TRACES = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, "Packages", "AstrenzaKit", "Tests",
+                               "Fixtures", "RecordedTraces")
+RELEASE_TRACE = "fling passed: release a few milliseconds into the first deceleration frame"
+CLEAN_TRACE = "fling passed: clean onset"
+HANDOFF_TRACE = "fling passed: onset handoff"
+
+
+def recorded_trace(name=RELEASE_TRACE, file="gate-release-in-first-frame.json"):
+    """A fling of the local gate (the package's recorded traces) as a probe report: by default seed 15, whose release
+    UIKit applied a few milliseconds into the first deceleration frame, so its first step fell short."""
+    with open(os.path.join(RECORDED_TRACES, file)) as handle:
+        traces = json.load(handle)["traces"]
+    trace = next(trace for trace in traces if trace["name"] == name)
+    return {"seeds": [{"seed": trace["seed"], "phases": [copy.deepcopy(trace["phase"])]}]}
+
+
+def recorded_release():
+    return recorded_trace()
+
+
+def recorded_clean_onset():
+    """The local gate's seed 11 fling: a clean onset."""
+    return recorded_trace(CLEAN_TRACE, "gate-clean-onset.json")
+
+
+def recorded_handoff():
+    """The local gate's seed 10 fling: its pin is handed over in the second deceleration step."""
+    return recorded_trace(HANDOFF_TRACE, "gate-onset-handoff.json")
+
+
+def first_handoff(report):
+    """The first sample after the lift whose top anchor is another row."""
+    samples = report["seeds"][0]["phases"][0]["samples"]
+    lift = report["seeds"][0]["phases"][0]["liftIndex"]
+    return next(index for index in range(lift + 1, len(samples))
+                if samples[index]["topAnchor"]["rowID"] != samples[index - 1]["topAnchor"]["rowID"])
+
+
+def shift_each(report, offset):
+    """Every row moved by `offset(sample, row id)` points (its marker in the rows, and in the top anchor while it
+    names the row)."""
+    for index, entry in enumerate(report["seeds"][0]["phases"][0]["samples"]):
+        for row in entry["rows"]:
+            row["minY"] += offset(index, row["rowID"])
+        entry["topAnchor"]["minY"] += offset(index, entry["topAnchor"]["rowID"])
+    return report
+
+
+def handoff_rows(report):
+    """The first handoff after the lift: its sample, the outgoing post (pinned in the sample before it) and the
+    incoming post (pinned at it)."""
+    samples = report["seeds"][0]["phases"][0]["samples"]
+    index = first_handoff(report)
+    return index, samples[index - 1]["topAnchor"]["rowID"], samples[index]["topAnchor"]["rowID"]
+
+
+def seen_in(report, sample, row):
+    """Whether `row` is seen once in `sample`, and whether it is visible there."""
+    rows = [entry for entry in report["seeds"][0]["phases"][0]["samples"][sample]["rows"] if entry["rowID"] == row]
+    return len(rows) == 1, len(rows) == 1 and rows[0]["visible"]
+
+
+def handoff_jump(report, index, incoming, others, uniform=0.0):
+    """From the handoff at `index` on, the incoming post moved by `incoming` points and every other row but the
+    outgoing post by `others`; with `uniform`, every row also by that much from the first deceleration sample on."""
+    fling = report["seeds"][0]["phases"][0]
+    lift = fling["liftIndex"]
+    outgoing = fling["samples"][index - 1]["topAnchor"]["rowID"]
+    post = fling["samples"][index]["topAnchor"]["rowID"]
+
+    def offset(sample, row):
+        release = uniform if sample > lift else 0.0
+        if sample < index or row == outgoing:
+            return release
+        return release + (incoming if row == post else others)
+    return shift_each(report, offset)
+
+
+def shift_rows(report, plan, rows="post"):
+    """`rows` ("post": the row pinned at the lift; "post+next": it and the row after it; "whole": every row) moved by
+    `plan[offset]` points in the sample `offset` samples after the lift, for each offset the plan names (their markers
+    in the rows, and in the top anchor while it names one of them)."""
+    fling = report["seeds"][0]["phases"][0]
+    lift = fling["liftIndex"]
+    post = fling["samples"][lift]["topAnchor"]["rowID"]
+    order = next(row["order"] for row in fling["samples"][lift]["rows"] if row["rowID"] == post)
+    after = [row["rowID"] for row in fling["samples"][lift]["rows"] if row["order"] == order + 1]
+    moved = {"post": [post], "post+next": [post] + after}.get(rows)
+    for offset, points in plan.items():
+        entry = fling["samples"][lift + offset]
+        for row in entry["rows"]:
+            if moved is None or row["rowID"] in moved:
+                row["minY"] += points
+        if moved is None or entry["topAnchor"]["rowID"] in moved:
+            entry["topAnchor"]["minY"] += points
+    return report
+
+
+def shift_onset(report, points, start_offset, whole_list=False):
+    """The row pinned at the lift moved alone by `points` from `start_offset` samples after the lift on, or every row
+    with it when `whole_list`."""
+    fling = report["seeds"][0]["phases"][0]
+    count = len(fling["samples"]) - fling["liftIndex"]
+    return shift_rows(report, {offset: points for offset in range(start_offset, count)}, "whole" if whole_list else "post")
+
+
+def from_offset(report, points, start_offset):
+    fling = report["seeds"][0]["phases"][0]
+    return {offset: points for offset in range(start_offset, len(fling["samples"]) - fling["liftIndex"])}
+
+
+class FlingRejudgeCase(unittest.TestCase):
+    """Re-judges one recorded fling through the strict checker."""
+
+    def verdict(self, report):
+        problems = []
+        judged = report_module.check_rejudged(report, report_module.swift_rejudge(rejudge_path()), problems)
+        seed = report["seeds"][0]
+        return judged[(seed["seed"], seed["phases"][0]["stepIndex"], None)], problems
+
+    def assert_fails(self, report, label, sample_offset=None, on_rows=False):
+        verdict, found = self.verdict(report)
+        self.assertEqual(verdict["verdict"], "failed", (label, verdict))
+        self.assertTrue(any("judged again from its samples: failed" in item for item in found), found)
+        if sample_offset is not None:
+            sample = report["seeds"][0]["phases"][0]["liftIndex"] + sample_offset
+            where = f"rows anchor sample {sample} " if on_rows else f"sample {sample} "
+            self.assertTrue(any(where in item for item in verdict["failures"]), (label, verdict))
+
+
+class FlingReleaseTests(FlingRejudgeCase):
+    """The strict checker's re-judge of three recorded flings (`FlingReleaseTests` in the Swift package): the release a
+    few milliseconds into the first frame passes; a jump of the post, alone or with some rows, the incoming post of a
+    handoff included, and a shift of the whole list without a release's shape fail."""
+
+    def test_the_recorded_flings_pass(self):
+        verdict, found = self.verdict(recorded_release())
+        self.assertEqual(verdict["verdict"], "passed", verdict)
+        self.assertEqual(found, [])
+        self.assertLess(verdict["onsetResidual"], -0.8)
+        verdict, found = self.verdict(recorded_clean_onset())
+        self.assertEqual(verdict["verdict"], "passed", verdict)
+        self.assertEqual(found, [])
+
+    def test_a_jump_of_the_post_alone_at_the_onset_fails(self):
+        for start in (1, 2, 3):
+            for points in (1.2, -1.2):
+                self.assert_fails(shift_onset(recorded_release(), points, start), (start, points))
+
+    def test_the_fault_matrix_shifts_of_the_whole_list_at_the_first_step_fail(self):
+        """Permanent 1.5 pt against the fling, and one commit of 2 pt either way."""
+        self.assert_fails(shift_onset(recorded_release(), 1.5, 1, whole_list=True), "permanent 1.5")
+        for points in (2.0, -2.0):
+            self.assert_fails(shift_rows(recorded_release(), {1: points}, "whole"), ("one commit", points))
+
+    def test_a_small_move_of_the_post_does_not_hide_a_larger_one_back(self):
+        """1/3 pt one way in the lift sample, 1.2 pt the other way from the second step on: the post's offset from the
+        rows changes by 1.2 pt."""
+        report = recorded_clean_onset()
+        plan = from_offset(report, 1.2, 2)
+        plan[0] = 1 / 3
+        self.assert_fails(shift_rows(report, plan, "post"), "post", sample_offset=2)
+
+    def test_the_rows_beside_the_post_show_a_jump_its_neighbour_made_too(self):
+        for start, points in ((2, 4 / 3), (1, 1.2)):
+            report = recorded_clean_onset()
+            self.assert_fails(shift_rows(report, from_offset(report, points, start), "post+next"), (start, points),
+                              sample_offset=start)
+
+    def test_a_shift_of_the_whole_list_after_the_lift_fails_frame_to_frame(self):
+        report = recorded_clean_onset()
+        self.assert_fails(shift_rows(report, from_offset(report, 4 / 3, 2), "whole"), "from lift+2", sample_offset=2)
+        for points in (-2 / 3, -1.0):
+            self.assert_fails(shift_rows(recorded_clean_onset(), {1: points}, "whole"), ("one commit", points))
+
+    def test_a_first_step_caught_up_in_the_next_gets_no_credit(self):
+        report = recorded_clean_onset()
+        plan = from_offset(report, -1 / 3, 3)
+        plan[1] = 2 / 3
+        self.assert_fails(shift_rows(report, plan, "whole"), "caught up", sample_offset=2)
+
+    def test_the_release_credit_needs_the_incoming_post_to_move_with_the_list(self):
+        """The pin is handed over in the second step: the whole list 1 pt short in the first step passes as a release;
+        with the incoming post 2/3 pt further from the handoff on there is no credit, and with another 2/3 pt three
+        samples later its offset from the rows has changed by 4/3 pt."""
+        report = recorded_handoff()
+        lift, index = report["seeds"][0]["phases"][0]["liftIndex"], first_handoff(report)
+        self.assertEqual(index, lift + 2)
+        verdict, found = self.verdict(handoff_jump(recorded_handoff(), index, 0.0, 0.0, uniform=1.0))
+        self.assertEqual(verdict["verdict"], "passed", verdict)
+        self.assertEqual(found, [])
+        self.assert_fails(handoff_jump(recorded_handoff(), index, 2 / 3, 0.0, uniform=1.0), "incoming",
+                          sample_offset=2)
+        incoming = report["seeds"][0]["phases"][0]["samples"][index]["topAnchor"]["rowID"]
+
+        def twice(sample, row):
+            if sample <= lift:
+                return 0.0
+            if row != incoming or sample < index:
+                return 1.0
+            return 1.0 + (4 / 3 if sample >= index + 3 else 2 / 3)
+        self.assert_fails(shift_each(report, twice), "twice", sample_offset=5)
+
+    def test_a_jump_of_the_incoming_post_against_the_rows_around_it_fails(self):
+        """At the handoff the incoming post moves 2/3 pt one way and the other rows 2/3 pt the other, the outgoing post
+        keeps its place: 4/3 pt within the list in one frame, with or without a release's shape before it."""
+        for uniform in (0.0, 1.0):
+            report = recorded_handoff()
+            self.assert_fails(handoff_jump(report, first_handoff(report), 2 / 3, -2 / 3, uniform=uniform), uniform,
+                              sample_offset=2)
+
+    def test_a_jump_at_a_later_handoff_fails(self):
+        """The same jump at a handoff after the onset span of the recorded release, whose first steps are credited."""
+        report = recorded_release()
+        index = first_handoff(report)
+        self.assert_fails(handoff_jump(report, index, 2 / 3, -2 / 3), "later",
+                          sample_offset=index - report["seeds"][0]["phases"][0]["liftIndex"])
+
+
+class FlingRowGapTests(FlingRejudgeCase):
+    """The strict checker's re-judge of the rows against each other (`FlingRowGapTests` in the Swift package): every
+    two rows seen once in consecutive samples (on screen or just off it) keep their measured gap within 1 pt over their
+    run, across every handoff; a pair is the same two rows throughout."""
+
+    def test_an_incoming_post_that_moves_from_the_frame_before_the_handoff_fails(self):
+        """2/3 pt one frame before the handoff and another 2/3 pt at it, or one frame after it: 4/3 pt against the
+        rows beside it, while the outgoing post is already off screen."""
+        for delay in (0, 1):
+            report = recorded_release()
+            index, outgoing, incoming = handoff_rows(report)
+            self.assertEqual(seen_in(report, index - 1, outgoing), (True, False))
+            second = index + delay
+
+            def offset(sample, row):
+                if row != incoming:
+                    return 0.0
+                return (2 / 3 if sample >= index - 1 else 0.0) + (2 / 3 if sample >= second else 0.0)
+            lift = report["seeds"][0]["phases"][0]["liftIndex"]
+            self.assert_fails(shift_each(report, offset), delay, sample_offset=second - lift, on_rows=True)
+
+    def test_a_split_of_the_list_one_frame_before_the_handoff_fails(self):
+        """One frame before the handoff the incoming post moves 2/3 pt one way and every other row but the outgoing
+        post 2/3 pt the other."""
+        report = recorded_release()
+        index, outgoing, incoming = handoff_rows(report)
+
+        def offset(sample, row):
+            if sample < index - 1 or row == outgoing:
+                return 0.0
+            return 2 / 3 if row == incoming else -2 / 3
+        lift = report["seeds"][0]["phases"][0]["liftIndex"]
+        self.assert_fails(shift_each(report, offset), "split", sample_offset=index - 1 - lift, on_rows=True)
+
+    def test_the_list_drifting_away_from_the_post_just_off_screen_fails(self):
+        """From the handoff on every row but the outgoing post moves 1/3 pt further each frame up to 4/3 pt: 1/3 pt a
+        frame for the list on screen, 4/3 pt against the post it handed over."""
+        report = recorded_release()
+        index, outgoing, _ = handoff_rows(report)
+        for sample in range(index - 1, index + 4):
+            self.assertTrue(seen_in(report, sample, outgoing)[0])
+
+        def offset(sample, row):
+            return 0.0 if sample < index or row == outgoing else min(sample - index + 1, 4) / 3
+        lift = report["seeds"][0]["phases"][0]["liftIndex"]
+        self.assert_fails(shift_each(report, offset), "drift", sample_offset=index + 3 - lift, on_rows=True)
+
+    def test_two_posts_that_each_move_less_than_the_threshold_pass(self):
+        """The outgoing post moves 2/3 pt in the frame before the handoff and the incoming post 2/3 pt at it: no row
+        moves more than 2/3 pt against another."""
+        report = recorded_handoff()
+        index, outgoing, incoming = handoff_rows(report)
+        self.assertEqual(seen_in(report, index - 1, outgoing), (True, False))
+
+        def offset(sample, row):
+            moved = (row == outgoing and sample >= index - 1) or (row == incoming and sample >= index)
+            return 2 / 3 if moved else 0.0
+        verdict, found = self.verdict(shift_each(report, offset))
+        self.assertEqual(verdict["verdict"], "passed", verdict)
+        self.assertEqual(found, [])
+        self.assertLess(verdict["maxDeviation"], 1)
+
+    def test_a_post_brought_by_a_handoff_before_the_lift_is_judged_against_the_rows(self):
+        """The post pinned at the lift moves 1/3 pt in the lift sample and 4/3 pt from the second step on."""
+        report = recorded_release()
+        fling = report["seeds"][0]["phases"][0]
+        lift = fling["liftIndex"]
+        post = fling["samples"][lift]["topAnchor"]["rowID"]
+        self.assertNotEqual(fling["samples"][0]["topAnchor"]["rowID"], post)
+
+        def offset(sample, row):
+            if row != post:
+                return 0.0
+            return 1 / 3 if sample == lift else (4 / 3 if sample >= lift + 2 else 0.0)
+        self.assert_fails(shift_each(report, offset), "pinned at the lift", sample_offset=2, on_rows=True)
+
+
+def tag_batch(report, sample):
+    """`sample` presents a batch that tags its last row (a remeasure at an unchanged height): a mutation window over it
+    and the three samples after it."""
+    entry = report["seeds"][0]["phases"][0]["samples"][sample]
+    last = max(entry["rows"], key=lambda row: row["order"])
+    entry.update(batchApplied=True, changedRows=[last["rowID"]], changedOrders=[last["order"]])
+    return report
+
+
+def show_twice(report, sample, row, min_y, visible):
+    """A second marker of `row` in `sample`: a copy of its row at `min_y`, visible or not."""
+    entry = report["seeds"][0]["phases"][0]["samples"][sample]
+    original = next(item for item in entry["rows"] if item["rowID"] == row)
+    entry["rows"].append(dict(copy.deepcopy(original), minY=min_y, visible=visible))
+    return report
+
+
+class FlingPostMovementTests(FlingRejudgeCase):
+    """The strict checker's re-judge of movements of the post that the chain fails wherever the rows around it hide
+    them (`FlingPostMovementTests` in the Swift package), of rows shown twice, of the credit's timing, and of a gap that
+    changes by exactly the threshold."""
+
+    def test_a_post_that_moves_through_a_window_and_its_exit_fails(self):
+        """0.8 pt in the first sample of a batch's window and another 0.8 pt in the first sample after it."""
+        window = 95
+        report = tag_batch(recorded_release(), window)
+        self.assertEqual(self.verdict(copy.deepcopy(report))[0]["verdict"], "passed")
+        post = report["seeds"][0]["phases"][0]["samples"][window]["topAnchor"]["rowID"]
+
+        def offset(sample, row):
+            return (-0.8 if sample >= window else 0.0) + (-0.8 if sample >= window + 4 else 0.0) if row == post else 0.0
+        lift = report["seeds"][0]["phases"][0]["liftIndex"]
+        self.assert_fails(shift_each(report, offset), "window exit", sample_offset=window + 4 - lift)
+
+    def test_a_post_that_moves_through_a_batch_under_the_finger_fails(self):
+        """2/3 pt in one sample and another 2/3 pt in the next, which presents a batch, while the finger holds the
+        list."""
+        batch = 31
+        report = tag_batch(recorded_release(), batch)
+        self.assertEqual(self.verdict(copy.deepcopy(report))[0]["verdict"], "passed")
+        post = report["seeds"][0]["phases"][0]["samples"][batch]["topAnchor"]["rowID"]
+
+        def offset(sample, row):
+            return (2 / 3 if sample >= batch - 1 else 0.0) + (2 / 3 if sample >= batch else 0.0) if row == post else 0.0
+        lift = report["seeds"][0]["phases"][0]["liftIndex"]
+        self.assert_fails(shift_each(report, offset), "finger", sample_offset=batch - lift)
+
+    def test_the_post_and_the_list_share_one_threshold(self):
+        """The whole list 0.9 pt in one frame and the post another 0.9 pt with it, on a clean onset and in the onset
+        span after a credited release."""
+        for report, offset in ((recorded_clean_onset(), 6), (recorded_release(), 5)):
+            fling = report["seeds"][0]["phases"][0]
+            start = fling["liftIndex"] + offset
+            post = fling["samples"][start]["topAnchor"]["rowID"]
+            shifted = shift_each(report, lambda sample, row: 0.0 if sample < start else 1.8 if row == post else 0.9)
+            self.assert_fails(shifted, offset, sample_offset=offset)
+
+    def test_a_row_shown_twice_is_inconclusive(self):
+        """One sample before a handoff the incoming post, on screen, jumps 4 pt (or not) and a second marker of it
+        shows just below the screen."""
+        for jump in (-4.0, 0.0):
+            report = recorded_release()
+            index, _, incoming = handoff_rows(report)
+            self.assertEqual(seen_in(report, index - 1, incoming), (True, True))
+            shift_each(report, lambda sample, row: jump if sample == index - 1 and row == incoming else 0.0)
+            show_twice(report, index - 1, incoming, 842.0, False)
+            verdict, found = self.verdict(report)
+            self.assertEqual(verdict["verdict"], "inconclusive", (jump, verdict))
+            self.assertTrue(any("rowObservedTwice" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("judged again from its samples: inconclusive" in item for item in found), found)
+
+    def test_a_post_shown_twice_that_jumps_fails(self):
+        """The post jumps 4 pt in one sample, and a second marker shows it there too."""
+        sample = 70
+        report = recorded_release()
+        fling = report["seeds"][0]["phases"][0]
+        post = fling["samples"][sample]["topAnchor"]["rowID"]
+        shift_each(report, lambda index, row: -4.0 if index == sample and row == post else 0.0)
+        moved = next(item for item in fling["samples"][sample]["rows"] if item["rowID"] == post)
+        show_twice(report, sample, post, moved["minY"], moved["visible"])
+        self.assert_fails(report, "post twice", sample_offset=sample - fling["liftIndex"])
+
+    def test_a_gap_that_changes_by_exactly_the_threshold_passes(self):
+        """After the handoff the post, or the row after it, moves 1/3 pt in one sample and 1 pt in all from the next:
+        exactly 1 pt passes, 4/3 pt fails."""
+        start = 55
+        for which in ("post", "next"):
+            for total, passes in ((1.0, True), (4 / 3, False)):
+                report = recorded_handoff()
+                index, _, incoming = handoff_rows(report)
+                rows = report["seeds"][0]["phases"][0]["samples"][start]["rows"]
+                order = next(row["order"] for row in rows if row["rowID"] == incoming)
+                row_id = incoming if which == "post" else next(row["rowID"] for row in rows if row["order"] == order + 1)
+
+                def offset(sample, row, row_id=row_id, total=total):
+                    if row != row_id or sample < start:
+                        return 0.0
+                    return 1 / 3 if sample == start else total
+                shifted = shift_each(report, offset)
+                if passes:
+                    verdict, found = self.verdict(shifted)
+                    self.assertEqual(verdict["verdict"], "passed", (which, verdict))
+                    self.assertEqual(found, [])
+                else:
+                    lift = report["seeds"][0]["phases"][0]["liftIndex"]
+                    self.assert_fails(shifted, which, sample_offset=start + 1 - lift, on_rows=True)
+
+    def test_the_credit_needs_the_interval_into_the_origin_on_time(self):
+        """The three samples before the origin 4, 8 and 12 ms earlier: the interval into it is late, the recorded
+        release gets no credit, and its second step fails."""
+        report = recorded_release()
+        fling = report["seeds"][0]["phases"][0]
+        origin = fling["liftIndex"]
+        for offset, milliseconds in ((3, 4), (2, 8), (1, 12)):
+            fling["samples"][origin - offset]["timestamp"] -= milliseconds / 1000
+        self.assert_fails(report, "late into the origin", sample_offset=2)
+
+
+def handover(report, list_points):
+    """From the first handoff after the lift on, every row moved by `list_points` and the incoming post as much
+    again."""
+    index, _, incoming = handoff_rows(report)
+    return shift_each(report, lambda sample, row: 0.0 if sample < index else (2 if row == incoming else 1) * list_points)
+
+
+def broken_chain(report, points):
+    """The post handed over at the first handoff after the lift missing from that sample (its rows and store orders),
+    so the chain breaks there, and every row moved by `points` in the sample after it."""
+    index, outgoing, _ = handoff_rows(report)
+    entry = report["seeds"][0]["phases"][0]["samples"][index]
+    entry["rows"] = [row for row in entry["rows"] if row["rowID"] != outgoing]
+    entry["anchorOrders"] = [row for row in entry["anchorOrders"] if row["rowID"] != outgoing]
+    return shift_each(report, lambda sample, row: points if sample == index + 1 else 0.0), index
+
+
+class FlingHandoffAndRebaseTests(FlingRejudgeCase):
+    """The strict checker's re-judge of the incoming post's step at a handoff (`FlingIncomingStepTests` in the Swift
+    package) and of the release credit used once (`FlingReleaseOnceTests`)."""
+
+    def test_an_incoming_post_that_moves_with_and_against_the_list_fails(self):
+        """At the handoff the whole list moves 2/3 or 0.9 pt and the incoming post as much again: after the recorded
+        release, and at the second deceleration step."""
+        for make in (recorded_release, recorded_handoff):
+            for points in (2 / 3, 0.9):
+                report = make()
+                index = handoff_rows(report)[0]
+                lift = report["seeds"][0]["phases"][0]["liftIndex"]
+                verdict, found = self.verdict(handover(report, points))
+                self.assertEqual(verdict["verdict"], "failed", (make.__name__, points, verdict))
+                self.assertTrue(any(f"incoming anchor sample {index} " in item for item in verdict["failures"]),
+                                (make.__name__, points, verdict))
+                self.assertTrue(any("judged again from its samples: failed" in item for item in found), found)
+
+    def test_a_jump_after_a_broken_chain_fails_and_its_control_does_not(self):
+        """0.9 pt for one sample after a break: the step after it fails as without the credit; without the jump
+        nothing fails there."""
+        report, index = broken_chain(recorded_release(), 0.9)
+        verdict, _ = self.verdict(report)
+        self.assertEqual(verdict["verdict"], "failed", verdict)
+        self.assertTrue(any(f"sample {index + 2} " in item for item in verdict["failures"]), verdict)
+        control, index = broken_chain(recorded_release(), 0.0)
+        verdict, _ = self.verdict(control)
+        self.assertEqual(verdict["verdict"], "inconclusive", verdict)
+        self.assertFalse(any(f"sample {index + 2} " in item for item in verdict["failures"]), verdict)
+
+    def test_a_retry_after_a_jump_after_a_broken_chain_is_rejected(self):
+        """The broken trace with its jump as an earlier attempt, and a passing final attempt: the earlier attempt
+        failed, and a failure is never repeated."""
+        earlier, _ = broken_chain(recorded_release(), 0.9)
+        report = shift_onset(recorded_release(), -1.2, 1, whole_list=True)
+        fling = report["seeds"][0]["phases"][0]
+        final, _ = self.verdict(copy.deepcopy(report))
+        self.assertEqual(final["verdict"], "passed", final)
+        fling["attempts"] = [earlier["seeds"][0]["phases"][0]]
+        _, found = self.verdict(report)
+        self.assertTrue(any("attempt 1 judged again from its samples: failed" in item for item in found), found)
+
+
 class LiftDeliveryTests(unittest.TestCase):
     """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
     summarise, with the same verdicts."""

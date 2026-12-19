@@ -38,11 +38,21 @@ import Foundation
     var awaitingSeed = false
     /// The model was seeded after a touch gap and its velocity is not valid yet (`startAfterFirstStep`).
     var seededWithoutVelocity = false
+    /// What UIKit's release left the first deceleration step short by, signed like the velocity
+    /// (`FlingOnset.release`), and the sample of that step, the one after the origin: added to that step where it is
+    /// the second step's per-frame reference, once. A later step judged like an onset (after a broken chain re-bases
+    /// the model) never gets it.
+    var release: (sample: Int, points: Double)?
+    /// At an ordinary handoff on time, the incoming post's own step (`incomingSteps`): the chain measures the step on
+    /// the post it hands over, so the incoming post is judged too, against the same reference as the chain.
+    var incomingSteps: [Int: Double] = [:]
 
-    mutating func start(_ start: FlingStart, samples: [ProbeSample]) {
+    mutating func start(_ start: FlingStart, samples: [ProbeSample], incoming: [Int: Double] = [:]) {
+      incomingSteps = incoming
       switch start {
       case .onset(let onset):
         self.start(lift: onset.index, y: onset.y, time: samples[onset.index].timestamp, velocity: onset.velocity)
+        release = onset.release == 0 ? nil : (onset.index + 1, onset.release)
       case .afterFirstStep:
         startAfterFirstStep()
       }
@@ -244,16 +254,19 @@ import Foundation
     }
 
     /// Regular frame: per-frame decay. The first frame after the origin, and the first sample after a hitch
-    /// or mutation window (or after a re-seed): position on the trajectory.
+    /// or mutation window (or after a re-seed): position on the trajectory. The first step is the second
+    /// step's reference with what the release left it short by (`FlingOnset.release`, none unless the whole
+    /// list shows a release), at the step after the origin only and once; a re-based onset gets none. At a
+    /// handoff the incoming post is judged against the same reference as the chain (`judgeIncoming`).
     private mutating func judgeOnTime(
       _ context: inout PhaseContext, _ point: FlingPoint, state: FlingState, lastY: Double, interval: Double
     ) {
       let onset = state.index == point.index - 1 && history.isEmpty
       guard state.index == point.index - 1 && !onset && state.perFrame else {
         if onset {
-          context.record(
-            abs(point.y - state.trajectory(at: point.time, decay: decay)), threshold: evaluator.threshold,
-            anchor: "top", sample: point.index)
+          let reference = state.trajectory(at: point.time, decay: decay)
+          context.record(abs(point.y - reference), threshold: evaluator.threshold, anchor: "top", sample: point.index)
+          judgeIncoming(&context, point, lastY: lastY, reference: reference)
         } else if seededWithoutVelocity && !state.validVelocity {
           // Seeded after a touch gap from one pixel-aligned step: its trajectory is no reference (rounding
           // alone moves it by more than the threshold within a few frames at fling speeds). Not judged; the
@@ -262,8 +275,12 @@ import Foundation
           // The exit of a hitch or mutation window: against the trajectory at every speed. Its displacement
           // spans the window, so the next sample is judged on the trajectory too.
           judgeTrajectory(&context, point, state: state)
+          judgeIncoming(&context, point, lastY: lastY, reference: state.trajectory(at: point.time, decay: decay))
         }
-        self.state = onTimeState(point, interval: interval, perFrame: onset || state.index == point.index - 1)
+        var next = onTimeState(point, interval: interval, perFrame: onset || state.index == point.index - 1)
+        if onset, let release, release.sample == point.index { next.displacement += release.points }
+        if onset { release = nil }
+        self.state = next
         return
       }
       let predictedY = lastY + state.displacement * pow(decay, interval)
@@ -274,6 +291,7 @@ import Foundation
         context.fail(.momentumKilled, anchor: "top", sample: point.index)
       }
       context.record(abs(point.y - predictedY), threshold: evaluator.threshold, anchor: "top", sample: point.index)
+      judgeIncoming(&context, point, lastY: lastY, reference: predictedY)
       self.state = onTimeState(point, interval: interval, perFrame: true)
     }
 
@@ -328,6 +346,18 @@ import Foundation
       if direction != 0 && point.displacement * (direction > 0 ? 1 : -1) < -FlingJudge.reversalTolerance {
         context.fail(.motionReversed, anchor: "top", sample: point.index)
       }
+    }
+  }
+
+  extension FlingWalker {
+    /// At a handoff on time, the incoming post where its own step puts it: against `reference`, the chain's own
+    /// prediction for this sample, within the threshold. An extra failure condition: the chain is judged as before.
+    fileprivate func judgeIncoming(
+      _ context: inout PhaseContext, _ point: FlingPoint, lastY: Double, reference: Double
+    ) {
+      guard let step = incomingSteps[point.index] else { return }
+      context.record(
+        abs(lastY + step - reference), threshold: evaluator.threshold, anchor: "incoming", sample: point.index)
     }
   }
 #endif

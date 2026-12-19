@@ -14,6 +14,15 @@ import Foundation
     /// the earlier rule finds is kept (`keepEarlierRuleFailures`). Off only in tests, to show what the rule
     /// catches.
     var judgesPostChangeWindows = true
+    /// Fling: no row moves against another (`judgeRowGaps`), an extra failure condition. Off only in tests, to show
+    /// what the check catches.
+    var judgesRowGaps = true
+    /// Fling: at a handoff on time the incoming post's own step is judged against the chain's reference
+    /// (`incomingSteps`), an extra failure condition. Off only in tests, to show what the check catches.
+    var judgesIncomingSteps = true
+    /// Fling: what UIKit's release left the first step short by is credited to it as the second step's
+    /// reference (`releaseShortfall`). Off only in tests, to show what the credit passes.
+    var creditsRelease = true
 
     public init() {}
 
@@ -150,6 +159,7 @@ import Foundation
     private func evaluateDrag(_ context: inout PhaseContext) {
       let chain = buildChain(&context)
       context.keep(chain)
+      checkRowsSeenOnce(&context)
       checkInteractionWindows(&context, chain: chain)
       judgeFingerLocked(&context, chain: chain, range: context.phase.samples.indices)
     }

@@ -66,12 +66,16 @@ import Foundation
     /// batch and no row movement before it, and the content following from then on (`LatePanBegin`).
     /// Otherwise that is `contentDidNotFollowFinger`. Capped at one per gate run by the strict checker.
     case latePanBegin(delayFrames: Int)
+    /// Drag or fling: a sample showed a row more than once, so that row's position there cannot be attributed
+    /// (`DeviationEvaluator.checkRowsSeenOnce`).
+    case rowObservedTwice
 
     /// The phase could not be judged; it never passes and may be repeated.
     public var isInconclusive: Bool {
       switch self {
       case .handoffWithoutBridge, .unevaluableHitchWindow, .mutationOverlaps, .ambiguousStop, .unattributedHeightChange,
-        .unresolvedOnset, .touchGapBeforeLift, .gestureNotDelivered, .restoreRulerUnknown, .latePanBegin:
+        .unresolvedOnset, .touchGapBeforeLift, .gestureNotDelivered, .restoreRulerUnknown, .latePanBegin,
+        .rowObservedTwice:
         true
       default: false
       }

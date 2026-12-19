@@ -51,6 +51,44 @@ struct FlingOnsetTests {
     }
   }
 
+  /// Measured (local gate, the recorded trace of `FlingReleaseTests`): UIKit applied the release about 2 ms into
+  /// the first deceleration frame, so the first step fell short of the fit and the steps after it were whole.
+  private func releasedIntoTheFirstFrame(delayMs: Double) -> TestGesture.Built {
+    var built = TestGesture(step: -7.5).build()
+    for index in (built.lift + 1)..<built.frames.count {
+      let elapsed = (built.frames[index].time - built.liftTime) * 1_000 - delayMs
+      built.frames[index].top = TestList.aligned(
+        built.liftTop + built.velocity * FlingJudge.decayShape(elapsedMs: elapsed, decay: built.decay))
+    }
+    return built
+  }
+
+  /// Judged per frame against the short first step, the whole second step reads as about 1 pt too long; the
+  /// first step is credited with what the steps after it show it short by (`releaseShortfall`).
+  @Test func aReleaseIntoTheFirstDecelerationFramePasses() {
+    let result = evaluate(releasedIntoTheFirstFrame(delayMs: 2.2))
+    #expect(result.passed, "\(result.failures) \(result.inconclusive)")
+  }
+
+  /// The release does not hide a shift of the whole list in the first steps: permanent 1.5 pt (in the first
+  /// step against the fling, the fault matrix's; in the second either way) or one commit of 2 pt either way.
+  /// (With the fling in the first step, 1.5 pt leaves about what the late release left short: the known limit
+  /// of decision 0001.)
+  @Test func faultsAfterAReleaseIntoTheFirstFrameFail() {
+    for offset in [1, 2] {
+      for points in offset == 1 ? [1.5] : [1.5, -1.5] {
+        var permanent = releasedIntoTheFirstFrame(delayMs: 2.2)
+        for index in (permanent.lift + offset)..<permanent.frames.count { permanent.frames[index].shift = points }
+        #expect(evaluate(permanent).verdict == .failed, "permanent \(points) pt from lift+\(offset)")
+      }
+      for points in [2.0, -2.0] {
+        var transient = releasedIntoTheFirstFrame(delayMs: 2.2)
+        transient.frames[transient.lift + offset].shift = points
+        #expect(evaluate(transient).verdict == .failed, "one commit of \(points) pt at lift+\(offset)")
+      }
+    }
+  }
+
   /// Measured (CI): a touch was not delivered two frames before the lift (finger and content stood still
   /// for a frame, then caught up in the next), and the first deceleration step came out 2 pt short.
   /// Measured (home replay): with the touch skipped three frames before the lift it came out 1.1 pt short.
