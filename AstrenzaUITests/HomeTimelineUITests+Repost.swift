@@ -1,8 +1,8 @@
 import XCTest
 
 extension HomeTimelineUITests {
-  /// Decision 0002, "Reposts": the fixture's repost, the newest row, draws the note it reposts as a full post below the
-  /// reposter's strip.
+  /// Decision 0002, "Reposts": the fixture's repost, below the newest note and its picture note, draws the note it
+  /// reposts as a full post below the reposter's strip.
   @MainActor
   func testARepostDrawsItsNoteBelowTheStrip() {
     let app = launch("account")
