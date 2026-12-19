@@ -119,12 +119,12 @@ def home_seed(seed):
                     "repostGrown": ["r0003"]})
     # A batch applied while the drag was sampled: a link card that grows its row.
     applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
-                    "heightChanges": {"e00003": 20}, "scroll": 0, "requests": []})
+                    "heightChanges": {"e00003": 20}, "scroll": 0, "requests": [], "linkGrown": ["e00003"]})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
             "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 3,
             "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1, "repostGrowths": 1, "repostGrowthsHeld": 0,
-            "problems": [],
+            "linkGrowths": 1, "linkGrowthsHeld": 0, "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     if seed == REPOST_HELD:
         hold_repost_growth(applied, home)
@@ -141,8 +141,9 @@ def hold_repost_growth(applied, home):
     fling["repostGrown"] = ["e00004"]
     drag = next(entry for entry in applied if entry["step"] == DRAG and "e00003" in entry["heightChanges"])
     drag.update(mediaFrames={"e00003": list(CAP_TO_WIDE)}, mediaGrown=["e00003"])
+    del drag["linkGrown"]
     applied.append({"batch": 4, "frame": 41, "step": DRAG, "sample": 11, "inserted": [], "removed": [],
-                    "heightChanges": {"e00005": 24}, "scroll": 0, "requests": []})
+                    "heightChanges": {"e00005": 24}, "scroll": 0, "requests": [], "linkGrown": ["e00005"]})
     home.update(growths=4, mediaGrowthsHeld=0, repostGrowths=2, repostGrowthsHeld=1)
 
 
@@ -431,17 +432,34 @@ class StrictHomeTests(unittest.TestCase):
                         "names media growths None, its media frames changed the height of ['e00004']")
 
     def width_only(self, reports):
-        """The drag's batch that declares e00003 changes only its media box's width: logged, not named a growth."""
+        """The drag's batch that declares e00003 changes only its media box's width, in place of its link card's growth:
+        logged, not named a growth of any kind. A later batch of the drag grows e00006's link card, the seed's link
+        evidence."""
         seed = self.seed(reports)
         drag = next(entry for entry in seed["appliedMutations"]
                     if entry.get("step") == DRAG and "e00003" in entry["heightChanges"])
         drag["mediaFrames"] = {"e00003": list(CAP_TO_NARROW)}
+        del drag["linkGrown"]
+        seed["appliedMutations"].append({"batch": 5, "frame": 42, "step": DRAG, "sample": 12, "inserted": [],
+                                         "removed": [], "heightChanges": {"e00006": 24}, "scroll": 0, "requests": [],
+                                         "linkGrown": ["e00006"]})
+        seed["home"].update(growths=seed["home"]["growths"] + 1)
         return drag
 
     def test_a_width_only_change_logged_and_not_named_passes(self):
         reports = copy.deepcopy(green())
         self.width_only(reports)
         self.assertEqual(problems(reports), [])
+
+    def test_a_width_only_change_as_the_only_link_candidate_fails(self):
+        # The width-only change without the later link card growth: three declared changes, one media and one repost
+        # growth, and a third declared change that is no link card's. The seed has no link growth.
+        reports = copy.deepcopy(green())
+        self.width_only(reports)
+        seed = self.seed(reports)
+        seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry.get("batch") != 5]
+        seed["home"].update(growths=3, linkGrowths=0)
+        self.assertEqual(problems(reports), ["seed 1 applied no linkGrowths"])
 
     def test_a_width_only_change_named_a_growth_fails(self):
         def named(reports):
@@ -452,7 +470,7 @@ class StrictHomeTests(unittest.TestCase):
         def counted(reports):
             self.width_only(reports)
             self.seed(reports)["home"].update(mediaGrowths=2)
-        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 3 growths")
+        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 4 growths")
 
     def test_a_held_width_only_change_is_no_held_media_growth(self):
         def narrow(reports):
@@ -515,23 +533,127 @@ class StrictHomeTests(unittest.TestCase):
             self.seed(reports, index)["home"].update(mediaGrowths=2, mediaGrowthsHeld=1, growths=4)
         self.fails_with(both, "counts 1 held repost growths, its hold evidence and workload log show 1")
 
+    def without_link(self, reports, index):
+        """Seed `index` without its only link card growth (its batch stays, logged in its step, declaring nothing), every
+        count still its log's."""
+        seed = self.seed(reports, index)
+        link = next(entry for entry in seed["appliedMutations"] if "linkGrown" in entry)
+        seed["home"].update(growths=seed["home"]["growths"] - len(link["heightChanges"]), linkGrowths=0)
+        del link["linkGrown"]
+        link["heightChanges"] = {}
+        return seed
+
     def test_no_link_growth_left_fails(self):
-        # The repost seed's link card growth gone: its growths equal its media and repost growths, though the replay's
-        # requirement says a link card grew.
-        def no_link(reports):
-            seed = self.seed(reports, SEEDS.index(REPOST_HELD))
-            seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry.get("batch") != 4]
-            seed["home"].update(growths=3)
-        self.fails_with(no_link, "seed 2 counts 3 growths, no more than its 1 media and 2 repost growths: no link "
-                                 "card grew")
+        # Each seed without its link card growth, everything else in agreement: the seed has no link growth.
+        for index in range(len(SEEDS)):
+            with self.subTest(seed=SEEDS[index]):
+                reports = copy.deepcopy(green())
+                self.without_link(reports, index)
+                self.assertEqual(problems(reports), [f"seed {SEEDS[index]} applied no linkGrowths"])
 
-    def test_more_growths_than_media_and_repost_growths_pass(self):
-        seed = self.seed(green(), SEEDS.index(REPOST_HELD))["home"]
-        self.assertGreater(seed["growths"], seed["mediaGrowths"] + seed["repostGrowths"])
+    def test_a_net_zero_release_as_the_only_other_declaration_fails(self):
+        # The repost seed without its link card growth, its fling holding a second layout item, e00005, that the release
+        # measures with its layout unchanged (a held change undone before the release): four declared changes, three
+        # of them growths, and the fourth no link card's.
+        reports = copy.deepcopy(green())
+        index = SEEDS.index(REPOST_HELD)
+        self.without_link(reports, index)
+        self.spare_held_growth(reports, index)
+        self.assertEqual(problems(reports), ["seed 2 applied no linkGrowths"])
 
-    def spare_held_growth(self, reports):
-        """Seed 1's fling holds a second layout item, e00005, released and declared in the same batch as e00004."""
+    def test_an_understated_class_count_fails(self):
+        # The repost seed without its link card's batch but still counting its link growth, and counting one repost
+        # growth of the two its log names: every declared change is named, and the counts leave one over for a link.
+        reports = copy.deepcopy(green())
+        seed = self.seed(reports, SEEDS.index(REPOST_HELD))
+        seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry.get("batch") != 4]
+        seed["home"].update(growths=3, repostGrowths=1)
+        found = problems(reports)
+        self.assertIn("seed 2 counts 1 link growths, its workload log names 0 of 3 growths", found)
+        self.assertIn("seed 2 counts 1 repost growths, its workload log names 2, with 1 media growths of 3 growths",
+                      found)
+        self.assertEqual(len(found), 2, found)
+
+    def test_every_declared_change_reclassified_as_a_repost_fails(self):
+        # Seed 1's every declared row outside mediaGrown named a repost growth in its own batch (its link card's
+        # growth too): with the counts as reported, they disagree with the log; with the counts the log gives, the
+        # seed has no link growth.
+        for counts in ("reported", "logged"):
+            with self.subTest(counts=counts):
+                reports = copy.deepcopy(green())
+                seed = self.seed(reports)
+                for entry in seed["appliedMutations"]:
+                    media = set(entry.get("mediaGrown") or [])
+                    rows = sorted(row for row in entry.get("heightChanges") or {} if row not in media)
+                    entry.pop("linkGrown", None)
+                    entry.pop("repostGrown", None)
+                    if rows:
+                        entry["repostGrown"] = rows
+                if counts == "logged":
+                    seed["home"].update(repostGrowths=2, linkGrowths=0)
+                    self.assertEqual(problems(reports), ["seed 1 applied no linkGrowths"])
+                else:
+                    found = problems(reports)
+                    self.assertIn("seed 1 counts 1 link growths, its workload log names 0 of 3 growths", found)
+                    self.assertIn("seed 1 counts 1 repost growths, its workload log names 2, with 1 media growths of "
+                                  "3 growths", found)
+
+    def test_a_link_growth_its_batch_does_not_declare_fails(self):
+        for value in (["e00099"], [], "e00003", ["e00003", "e00003"], ["gap-100"], [3]):
+            with self.subTest(value=value):
+                def broken(reports, value=value):
+                    batch = next(entry for entry in self.seed(reports)["appliedMutations"] if "linkGrown" in entry)
+                    batch["linkGrown"] = value
+                    batch["heightChanges"]["gap-100"] = 20
+                self.fails_with(broken, "names link growths")
+
+    def test_link_growths_the_log_does_not_name_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(linkGrowths=2),
+                        "seed 1 counts 2 link growths, its workload log names 1 of 3 growths")
+
+    def test_held_link_growths_the_evidence_does_not_show_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(linkGrowthsHeld=1),
+                        "seed 1 counts 1 held link growths, its hold evidence and workload log show 0")
+
+    def test_a_held_link_growth_counts_as_held(self):
+        # Seed 1's fling holds a link card's growth (its release names it in `linkGrown`), and a media box grows in its
+        # drag instead.
+        reports = copy.deepcopy(green())
+        self.link_held(reports, 0)
         seed = self.seed(reports)
+        drag = next(entry for entry in seed["appliedMutations"] if entry.get("step") == DRAG and "mediaGrown" in entry)
+        del drag["linkGrown"]
+        self.fling_batch(reports)["linkGrown"] = ["e00004"]
+        seed["home"].update(linkGrowthsHeld=1)
+        self.assertNotIn("counts", " ".join(problems(reports)))
+
+    def test_growths_named_before_the_trace_replays_fail(self):
+        def first_page(reports):
+            entry = next(entry for entry in self.seed(reports)["appliedMutations"] if entry.get("step") is None)
+            entry["heightChanges"] = {"p0001": None}
+            entry["linkGrown"] = ["p0001"]
+        self.fails_with(first_page, "seed 1 batch 90 logged before the trace replays names growths")
+
+    def test_a_link_and_a_media_growth_of_one_row_pass(self):
+        # A post's link card and its media box changed in one batch: a growth of each kind, allowed.
+        reports = copy.deepcopy(green())
+        seed = self.seed(reports)
+        drag = next(entry for entry in seed["appliedMutations"] if "linkGrown" in entry)
+        drag.update(mediaFrames={"e00003": list(CAP_TO_WIDE)}, mediaGrown=["e00003"])
+        seed["home"].update(mediaGrowths=2)
+        self.assertEqual(problems(reports), [])
+
+    def test_a_row_both_link_and_repost_growth_fails(self):
+        def both(reports):
+            batch = self.repost_batch(reports)
+            batch["linkGrown"] = list(batch["repostGrown"])
+            self.seed(reports)["home"].update(linkGrowths=2)
+        self.fails_with(both, "seed 1 batch 2 names ['r0003'] both a link and a repost growth")
+
+    def spare_held_growth(self, reports, index=0):
+        """Seed `index`'s fling holds a second layout item, e00005, released and declared in the same batch as e00004:
+        measured, its layout unchanged, so no growth of any kind."""
+        seed = self.seed(reports, index)
         hold = seed["phases"][FLING]["hold"]
         hold["items"].append({"item": 3, "row": "e00005", "kind": "layout", "points": None, "request": 402})
         hold.update(held=hold["held"] + 1, released=hold["released"] + 1)
@@ -546,7 +668,7 @@ class StrictHomeTests(unittest.TestCase):
         sample["appliedRequests"].append(402)
         seed["requestedMutations"].append({"step": FLING, "offset": 0.4, "kind": "holdExercise", "rowID": "e00005",
                                            "points": 40, "request": 402})
-        batch = self.fling_batch(reports)
+        batch = self.fling_batch(reports, index)
         batch["heightChanges"]["e00005"] = None
         batch["requests"].append(402)
         seed["home"].update(growths=seed["home"]["growths"] + 1, growthsHeld=seed["home"]["growthsHeld"] + 1)

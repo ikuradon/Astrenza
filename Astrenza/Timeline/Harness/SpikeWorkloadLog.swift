@@ -44,4 +44,7 @@ struct SpikeAppliedMutation: Codable, Sendable {
   /// Home replay: the rows of `heightChanges` whose repost drew something else below its strip (its target arrived in
   /// place of the placeholder, went back to it, or changed its own layout); `nil` when none.
   var repostGrown: [String]?
+  /// Home replay: the rows of `heightChanges` whose link card changed its layout (its page's preview, its picture's
+  /// aspect); `nil` when none.
+  var linkGrown: [String]?
 }

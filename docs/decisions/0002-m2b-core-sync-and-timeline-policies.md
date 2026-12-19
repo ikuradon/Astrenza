@@ -1233,13 +1233,18 @@ each a declared height change of the row ("Content-sized rows").
   counts more grown rows than its workload log declares, media frames its batch does not declare, a `mediaGrown` that
   is not exactly the frames whose height changed, held growths, media ones included, its hold evidence and log do not
   show, and a run in which no media box's growth was held through a fling. Each batch names the reposts whose drawn
-  target it changed (`repostGrown`), and the checker fails a name its batch does not declare, more repost growths, or
-  media and repost growths together, than the log names or the growths are, held repost growths its hold evidence and
-  log do not show, and a run in which no repost's growth was held through a fling. A growth is one of the three kinds,
-  never two (a repost row has no media boxes of its own: its target's are in its repost layout), so the checker fails a
-  batch that names one row in both `mediaGrown` and `repostGrown`, which the totals alone accept when another growth
-  makes them fit, and a seed whose growths do not exceed its media and repost growths (no link card grew, whatever the
-  replay's requirement says). A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
+  target it changed (`repostGrown`) and the posts whose link card changed its layout (`linkGrown`: the card's form or
+  its picture's aspect, read from the card the row showed and the one it shows now). A growth of each kind is proven
+  by its own list, never by what the declared changes leave over once the others are counted: a release measures a
+  row whose layout came back (a held repost's target deleted before the release) and a box can change only its width,
+  both declared and neither a growth. The replay names growths only in the batches its trace applied, never in a
+  first page's, and counts exactly those; the checker fails a name its batch does not declare, a seed whose media,
+  repost or link growths differ from what its log names, more media and repost growths together than growths, held
+  repost or link growths its hold evidence and log do not show, a seed with no link growth in its log, a batch logged
+  before the trace replays that names a growth, and a run in which no repost's growth was held through a fling. A
+  repost row has no media boxes and no link card of its own (its target's are in its repost layout), so the checker
+  fails a batch that names one row both a repost growth and a media or link growth, which the totals alone accept
+  when another growth makes them fit; a post's link card and its media box may both change in one batch. A growth held through the fling is a `layout` item of the hold evidence: its height is not known up front, so it
   announces no points, and `check_hold.py` requires the release's batch to measure its row, or to remove it (the post
   was deleted while its growth was held).
   `gate-local` has no mobile data

@@ -1131,7 +1131,7 @@ def check_home_workload(seed, label, problems):
     counts = ("traceBatches", "replayedBatches", "duration", "virtualMilliseconds", "firstPage", "topInserted",
               "lateInserted", "appended", "removed", "resolved", "gapLoads", "filled", "restoredPage", "waitedOnScreen",
               "heldReleased", "growths", "growthsHeld", "mediaGrowths", "mediaGrowthsHeld", "repostGrowths",
-              "repostGrowthsHeld")
+              "repostGrowthsHeld", "linkGrowths", "linkGrowthsHeld")
     if not isinstance(home, dict) or not all(count_of(home.get(key)) for key in counts):
         problems.append(f"{label} reports no home workload")
         return 0, 0, 0
@@ -1150,7 +1150,7 @@ def check_home_workload(seed, label, problems):
     if home["firstPage"] == 0:
         problems.append(f"{label} showed no first page")
     for key in ("topInserted", "lateInserted", "removed", "resolved", "heldReleased", "filled", "restoredPage",
-                "growths", "growthsHeld", "mediaGrowths", "repostGrowths"):
+                "growths", "growthsHeld", "mediaGrowths", "repostGrowths", "linkGrowths"):
         if home[key] == 0:
             problems.append(f"{label} applied no {key}")
     if home["gapLoads"] != len(HOME_GAP_STEPS):
@@ -1186,7 +1186,8 @@ def check_home_workload(seed, label, problems):
         problems.append(f"{label} counts {home['growthsHeld']} held growths, its hold evidence shows {held}")
     media_held = check_home_media(seed, home, applied, label, problems)
     repost_held = check_home_reposts(seed, home, applied, label, problems)
-    check_growth_classes(home, applied, label, problems)
+    check_home_links(seed, home, applied, label, problems)
+    check_growth_classes(applied, label, problems)
     inserted = sum(1 for entry in applied for row in entry.get("inserted") or [] if not home_gap_row(row))
     removed = sum(1 for entry in applied for row in entry.get("removed") or [] if not home_gap_row(row))
     if inserted != home["firstPage"] + home["topInserted"] + home["lateInserted"] + home["appended"] \
@@ -1216,8 +1217,8 @@ def media_frames(entry):
 def check_home_media(seed, home, applied, label, problems):
     """The seed's media growths: every logged batch's `mediaFrames` are declared height changes with the frame's
     heights, and its `mediaGrown` names exactly those whose frame changed its height (a media key change that keeps the
-    height changed only a box's width: declared, but no growth); the media growths counted are at most those logged
-    (the first page's are not counted) and at most the growths, and the held ones are exactly the layout items of the
+    height changed only a box's width: declared, but no growth); the media growths counted are exactly those logged
+    (the replay classifies no first page's batch) and at most the growths, and the held ones are exactly the layout items of the
     hold evidence whose release batch names their row in `mediaGrown`. Returns the media growths held (0 when the log
     disagrees)."""
     grown = {}
@@ -1237,7 +1238,7 @@ def check_home_media(seed, home, applied, label, problems):
             return 0
         grown[entry.get("batch")] = set(rows)
     logged = sum(len(rows) for rows in grown.values())
-    if home["mediaGrowths"] > logged or home["mediaGrowths"] > home["growths"]:
+    if home["mediaGrowths"] != logged or home["mediaGrowths"] > home["growths"]:
         problems.append(f"{label} counts {home['mediaGrowths']} media growths, its workload log names {logged} "
                         f"of {home['growths']} growths")
     held = held_growths(seed, grown)
@@ -1248,26 +1249,34 @@ def check_home_media(seed, home, applied, label, problems):
     return held
 
 
-def check_home_reposts(seed, home, applied, label, problems):
-    """The seed's repost growths: every logged batch's `repostGrown` names, once each, posts whose height change it
-    declared; the repost growths counted are at most those logged (the first page's are not counted), and with the
-    media growths at most the growths; the held ones are exactly the layout items of the hold evidence whose release
-    batch names their row in `repostGrown`. Returns the repost growths held (0 when the log disagrees)."""
-    logged = 0
+def named_growths(applied, key, kind, label, problems):
+    """The logged batches' `key` lists (`repostGrown`, `linkGrown`): each names, once each, posts whose height change
+    its batch declared. Returns a logged batch's sequence to the rows it names, or None when a list is malformed."""
     grown = {}
     for entry in applied:
-        if "repostGrown" not in entry:
+        if key not in entry:
             continue
-        rows = entry["repostGrown"]
+        rows = entry[key]
         declared = entry.get("heightChanges") if isinstance(entry.get("heightChanges"), dict) else {}
         if not isinstance(rows, list) or not rows or len(set(map(repr, rows))) != len(rows) \
                 or not all(isinstance(row, str) and row in declared and not home_gap_row(row) for row in rows):
-            problems.append(f"{label} batch {entry.get('batch')} names repost growths {rows!r} that are not its "
+            problems.append(f"{label} batch {entry.get('batch')} names {kind} growths {rows!r} that are not its "
                             f"declared rows")
-            return 0
-        logged += len(rows)
+            return None
         grown[entry.get("batch")] = set(rows)
-    if home["repostGrowths"] > logged or home["mediaGrowths"] + home["repostGrowths"] > home["growths"]:
+    return grown
+
+
+def check_home_reposts(seed, home, applied, label, problems):
+    """The seed's repost growths: every logged batch's `repostGrown` names, once each, posts whose height change it
+    declared; the repost growths counted are exactly those logged (the replay classifies no first page's batch), and
+    with the media growths at most the growths; the held ones are exactly the layout items of the hold evidence whose
+    release batch names their row in `repostGrown`. Returns the repost growths held (0 when the log disagrees)."""
+    grown = named_growths(applied, "repostGrown", "repost", label, problems)
+    if grown is None:
+        return 0
+    logged = sum(len(rows) for rows in grown.values())
+    if home["repostGrowths"] != logged or home["mediaGrowths"] + home["repostGrowths"] > home["growths"]:
         problems.append(f"{label} counts {home['repostGrowths']} repost growths, its workload log names {logged}, "
                         f"with {home['mediaGrowths']} media growths of {home['growths']} growths")
     held = held_growths(seed, grown)
@@ -1278,22 +1287,45 @@ def check_home_reposts(seed, home, applied, label, problems):
     return held
 
 
-def check_growth_classes(home, applied, label, problems):
-    """A growth is a link card's, a media box's or a repost's, never two: a repost row has no media boxes of its own (its
-    target's are in its repost layout), so no logged batch names a row in both `mediaGrown` and `repostGrown`, and the
-    aggregate bounds alone accept one growth counted twice when a spare growth makes the totals fit. The replay's
-    "link cards grew their rows" requirement is that the growths exceed the media and repost growths; equal totals
-    leave no link card's growth."""
+def check_home_links(seed, home, applied, label, problems):
+    """The seed's link card growths, each proven by its own evidence: every logged batch's `linkGrown` names, once each,
+    posts whose height change it declared and whose link card the replay saw change its layout. The link growths
+    counted are exactly those logged, never inferred from the growths the other kinds leave over: a release that
+    measures a row whose layout came back, or a box that changed only its width, declares a change that is no growth
+    of any kind. The held ones are exactly the layout items of the hold evidence whose release batch names their row in
+    `linkGrown`."""
+    grown = named_growths(applied, "linkGrown", "link", label, problems)
+    if grown is None:
+        return
+    logged = sum(len(rows) for rows in grown.values())
+    if home["linkGrowths"] != logged or home["linkGrowths"] > home["growths"]:
+        problems.append(f"{label} counts {home['linkGrowths']} link growths, its workload log names {logged} of "
+                        f"{home['growths']} growths")
+    held = held_growths(seed, grown)
+    if home["linkGrowthsHeld"] != held or held + home["repostGrowthsHeld"] > home["growthsHeld"]:
+        problems.append(f"{label} counts {home['linkGrowthsHeld']} held link growths, its hold evidence and workload "
+                        f"log show {held}")
+
+
+def check_growth_classes(applied, label, problems):
+    """A repost row has no media boxes and no link card of its own (its target's are in its repost layout), so no logged
+    batch names a row both a repost growth and a media or link growth: the totals alone accept one growth counted twice
+    when another growth makes them fit. A post's link card and its media box can change in one batch, so a row may be
+    both of those. The replay classifies no batch logged before its trace replays (the first page)."""
     for entry in applied:
-        media, reposts = entry.get("mediaGrown"), entry.get("repostGrown")
-        if not isinstance(media, list) or not isinstance(reposts, list):
+        reposts = entry.get("repostGrown")
+        if entry.get("step") is None and any(key in entry for key in ("mediaGrown", "repostGrown", "linkGrown")):
+            problems.append(f"{label} batch {entry.get('batch')} logged before the trace replays names growths")
+        if not isinstance(reposts, list):
             continue
-        both = sorted({row for row in media if isinstance(row, str)} & {row for row in reposts if isinstance(row, str)})
-        if both:
-            problems.append(f"{label} batch {entry.get('batch')} names {both} both a media and a repost growth")
-    if home["growths"] <= home["mediaGrowths"] + home["repostGrowths"]:
-        problems.append(f"{label} counts {home['growths']} growths, no more than its {home['mediaGrowths']} media and "
-                        f"{home['repostGrowths']} repost growths: no link card grew")
+        for key, kind in (("mediaGrown", "media"), ("linkGrown", "link")):
+            rows = entry.get(key)
+            if not isinstance(rows, list):
+                continue
+            both = sorted({row for row in rows if isinstance(row, str)}
+                          & {row for row in reposts if isinstance(row, str)})
+            if both:
+                problems.append(f"{label} batch {entry.get('batch')} names {both} both a {kind} and a repost growth")
 
 
 def held_growths(seed, grown):

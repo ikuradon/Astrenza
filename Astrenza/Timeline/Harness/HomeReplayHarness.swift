@@ -53,14 +53,8 @@ import TimelineSources
     @ObservationIgnored var workload = HomeReplaySeedWorkload()
     /// The seed's link pages and picture sizes, answered in virtual time.
     @ObservationIgnored var previews = HomeReplayPreviews()
-    /// The media layout each row showed after the last batch that inserted or updated it with its frame's height in a
-    /// column 100 pt wide, and per logged batch (by its sequence) the rows whose media box it grew.
-    @ObservationIgnored var mediaLayouts: [TimelineRowID: (key: HomeMediaLayout, height: CGFloat)] = [:]
-    @ObservationIgnored var mediaGrownBySequence: [Int: Set<String>] = [:]
-    /// What each repost's row drew below its strip after the last batch that inserted or updated it, and per logged
-    /// batch (by its sequence) the reposts whose drawn target it changed.
-    @ObservationIgnored var repostLayouts: [TimelineRowID: HomeRepostLayout] = [:]
-    @ObservationIgnored var repostGrownBySequence: [Int: Set<String>] = [:]
+    /// What each row showed of the kinds of growth, and per logged batch the rows each kind grew.
+    @ObservationIgnored var grown = HomeReplayGrowthLog()
     /// A replay is reading its batches (the feed is asynchronous; one at a time).
     @ObservationIgnored var feeding = false
     /// The virtual time of the trace's next batch, or `nil` when every batch was replayed.
@@ -122,10 +116,7 @@ import TimelineSources
       batchSequence = 0
       workload = HomeReplaySeedWorkload()
       previews = HomeReplayPreviews()
-      mediaLayouts = [:]
-      mediaGrownBySequence = [:]
-      repostLayouts = [:]
-      repostGrownBySequence = [:]
+      grown = HomeReplayGrowthLog()
       fillPosts = []
       defer {
         feedRate = { 0 }
@@ -362,7 +353,7 @@ import TimelineSources
         SpikeRequirement(name: "resolves applied", met: workload.resolved > 0),
         SpikeRequirement(
           name: "link cards grew their rows, declared",
-          met: workload.growths > workload.mediaGrowths + workload.repostGrowths),
+          met: workload.linkGrowths > 0),
         SpikeRequirement(name: "media boxes grew their rows, declared", met: workload.mediaGrowths > 0),
         SpikeRequirement(name: "repost targets grew their rows, declared", met: workload.repostGrowths > 0),
         SpikeRequirement(
