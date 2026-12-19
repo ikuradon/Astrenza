@@ -1251,7 +1251,8 @@ each a declared height change of the row ("Content-sized rows").
   logged before the trace replays that names a growth or a reveal, and a run in which no repost's growth was held
   through a fling. Each batch names the quote cards whose own card's drawn note it changed (`quoteGrown`, read from
   the card the row showed and the one it shows now, like a link card's) and those a tap revealed (`quoteRevealed`,
-  a declared change of no growth class), and the checker fails the same faults for quote growths and reveals (a
+  a declared change of no growth class: the replay names a revealed row in none of its batch's growth lists, even when
+  a link page, a picture's size or a note resolved for it on the reveal's tick), and the checker fails the same faults for quote growths and reveals (a
   seed's reveals that differ from its log, more or fewer), held quote growths included, and a reveal its batch also
   names in a growth list, link included: a reveal never stands in for a class's evidence. A repost row has no media boxes, no link card and no quote card of its own (its target's are in its
   repost layout, so its target's quote card's change is a repost growth), so the checker fails a batch that names one
