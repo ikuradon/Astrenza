@@ -14,9 +14,9 @@ import Foundation
     /// the earlier rule finds is kept (`keepEarlierRuleFailures`). Off only in tests, to show what the rule
     /// catches.
     var judgesPostChangeWindows = true
-    /// Fling: the post is judged against every row around it from the onset to the end of the phase, across
-    /// handoffs (`resolveOnset`). Off only in tests, to show what the check catches.
-    var judgesOnsetAgainstRows = true
+    /// Fling: no row moves against another (`judgeRelativeMotion`). Off only in tests, to show what the check
+    /// catches.
+    var judgesRelativeMotion = true
     /// Fling: what UIKit's release left the first step short by is credited to it as the second step's
     /// reference (`releaseShortfall`). Off only in tests, to show what the credit passes.
     var creditsRelease = true

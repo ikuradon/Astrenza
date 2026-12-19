@@ -3,12 +3,13 @@ import Testing
 
 @testable import TimelineSpikeKit
 
-/// The fling's release credit (`DeviationEvaluator.releaseShortfall`, `FlingWalker`) and the post within the list
-/// (`judgeWithinList`) on three recorded flings of the local gate (`Tests/Fixtures/RecordedTraces`): seed 15, whose
-/// release UIKit applied a few milliseconds into the first deceleration frame (the first step fell short while
-/// every row moved with the post), seed 11, a clean onset, and seed 10, whose pin is handed over in the second
-/// deceleration step. A jump of the post, alone or with some rows, fails against the rows around it, the incoming
-/// post of a handoff included; a shift of the whole list fails frame to frame unless it has a release's shape.
+/// The fling's release credit (`DeviationEvaluator.releaseShortfall`, `FlingWalker`) and the rows against each other
+/// (`DeviationEvaluator.judgeRelativeMotion`) on three recorded flings of the local gate
+/// (`Tests/Fixtures/RecordedTraces`): seed 15, whose release UIKit applied a few milliseconds into the first
+/// deceleration frame (the first step fell short while every row moved with the post), seed 11, a clean onset, and
+/// seed 10, whose pin is handed over in the second deceleration step. A jump of the post, alone or with some rows,
+/// fails against the rows around it, the incoming post of a handoff included; a shift of the whole list fails frame
+/// to frame unless it has a release's shape.
 struct FlingReleaseTests {
   static let release = "fling passed: release a few milliseconds into the first deceleration frame"
   static let clean = "fling passed: clean onset"
@@ -164,17 +165,23 @@ struct FlingReleaseTests {
   }
 
   /// A jump of the post alone with the fling, in the first step, by about what UIKit's release left short: the
-  /// post then follows a clean decay from the origin and gets no credit (the rows did not move with it), and only
-  /// the rows around it show that it moved. The check of the post within the list is what fails it.
+  /// post then follows a clean decay from the origin, and the rows around it show that it moved 1.2 pt against them.
+  /// Without that check the phase still fails: the list's own first step is short, and it gets no credit because
+  /// not every row moved as the list.
   @Test func aJumpThatCancelsTheShortFirstStepFailsOnTheRows() throws {
     let record = try Self.recorded()
     let origin = try #require(record.liftIndex)
     let jump = try Self.shifted(record, by: -1.2, from: origin + 1)
-    #expect(Self.evaluate(jump).verdict == .failed)
+    let result = Self.evaluate(jump)
+    #expect(result.verdict == .failed)
+    #expect(
+      result.failures.contains { $0.anchor == "rows" } && Self.fails(result, at: origin + 1, by: 1.2),
+      "\(result.failures)")
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesOnsetAgainstRows = false
+    withoutRows.judgesRelativeMotion = false
     let unchecked = Self.evaluate(jump, evaluator: withoutRows)
-    #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
+    #expect(unchecked.verdict == .failed, "no credit")
+    #expect(unchecked.failures.allSatisfy { $0.anchor == "top" }, "\(unchecked.failures)")
   }
 
   /// The fault matrix's shifts of the whole list at the first deceleration step (permanent 1.5 pt against the
@@ -222,7 +229,7 @@ struct FlingReleaseTests {
     #expect(result.verdict == .failed)
     #expect(Self.fails(result, at: lift + 2, by: 1.2), "\(result.failures)")
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesOnsetAgainstRows = false
+    withoutRows.judgesRelativeMotion = false
     #expect(!Self.fails(Self.evaluate(jump, evaluator: withoutRows), at: lift + 2, by: 1.2))
   }
 
@@ -297,7 +304,8 @@ struct FlingReleaseTests {
   /// At the handoff the incoming post moves 2/3 pt one way and every other row on screen 2/3 pt the other, while
   /// the outgoing post keeps its place: each is within 2/3 pt of the outgoing post, on which the chain measures the
   /// step, but the post the user reads moved 4/3 pt against the rows around it in one frame. With a release's shape
-  /// before it too.
+  /// before it too. Without the check of the rows against each other the list (most rows) moved 2/3 pt in one frame,
+  /// which the model passes.
   @Test func aJumpOfTheIncomingPostAgainstTheRowsAroundItFails() throws {
     let record = try Self.recorded(Self.handoff)
     let handoff = try Self.firstHandoff(record)
@@ -308,14 +316,14 @@ struct FlingReleaseTests {
       #expect(Self.fails(result, at: handoff.index, by: 4.0 / 3), "\(uniform): \(result.failures)")
     }
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesOnsetAgainstRows = false
+    withoutRows.judgesRelativeMotion = false
     let alone = try Self.handoffJump(record, at: handoff.index, incoming: 2.0 / 3, others: -2.0 / 3)
     let unchecked = Self.evaluate(alone, evaluator: withoutRows)
     #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
   }
 
   /// The same jump at a handoff after the onset span, in the recorded release: its first four steps are rigid and
-  /// credited, and the post within the list is judged to the end of the phase.
+  /// credited, and the rows are judged against each other to the end of the phase.
   @Test func aJumpAtALaterHandoffFails() throws {
     let record = try Self.recorded()
     let handoff = try Self.firstHandoff(record)
@@ -324,7 +332,7 @@ struct FlingReleaseTests {
     #expect(result.verdict == .failed)
     #expect(Self.fails(result, at: handoff.index, by: 4.0 / 3), "\(result.failures)")
     var withoutRows = DeviationEvaluator()
-    withoutRows.judgesOnsetAgainstRows = false
+    withoutRows.judgesRelativeMotion = false
     let unchecked = Self.evaluate(jump, evaluator: withoutRows)
     #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
   }

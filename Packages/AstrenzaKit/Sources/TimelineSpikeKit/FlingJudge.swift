@@ -7,13 +7,17 @@ import Foundation
   /// millisecond (calibrated per phase).
   ///
   /// - Before the lift the content is finger-locked (`DeviationEvaluator.judgeFingerLocked`).
+  /// - Rows against each other: over the whole phase, outside mutation windows, the gap between any two rows seen
+  ///   once in consecutive samples must not change by more than the threshold over their run of such samples, across
+  ///   every handoff (`DeviationEvaluator.judgeRelativeMotion`). This needs no model of the motion.
+  /// - The list: every rule below judges the list's motion, the step most of those rows share
+  ///   (`DeviationEvaluator.listMotion`), continuous across handoffs like the chain; in a mutation window it is the
+  ///   pinned post's step. A row moving against the others is left to the rule above.
   /// - Onset: the deceleration starts at the last finger-locked sample, chosen from the finger record
   ///   (`FlingOnset.origin`). Its initial velocity is fitted with that start fixed, from the on-time samples
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
-  ///   trajectory, so a jump at the onset cannot be absorbed into the model. From there to the end of the
-  ///   phase, outside mutation windows, the post's offset from every other row must not change by more than the
-  ///   threshold, across handoffs too, so a jump of the post within the list fails whatever the fit absorbed. A
-  ///   mutation window over the lift or the onset makes the phase inconclusive (`MutationWindows`).
+  ///   trajectory, so a jump at the onset cannot be absorbed into the model. A mutation window over the lift or
+  ///   the onset makes the phase inconclusive (`MutationWindows`).
   /// - Release: UIKit may apply its release a few milliseconds into the first deceleration frame, leaving the
   ///   first step short while the steps after it decay as usual. What the whole list shows it short by, within
   ///   bounds, is added to it as the second step's per-frame reference (`DeviationEvaluator.releaseShortfall`);
@@ -144,8 +148,10 @@ import Foundation
   extension DeviationEvaluator {
     func evaluateFling(_ context: inout PhaseContext) {
       let samples = context.phase.samples
-      let chain = buildChain(&context)
-      context.keep(chain)
+      let pinned = buildChain(&context, judgesIncoming: false)
+      context.keep(pinned)
+      judgeRelativeMotion(&context)
+      let chain = listMotion(of: pinned, context: context)
       guard context.phase.gesture?.panBegan == true, let lift = context.phase.liftIndex, lift < samples.count, lift > 0
       else {
         // Not delivered to the list, or the lift was never seen inside the phase: judged as a drag only
