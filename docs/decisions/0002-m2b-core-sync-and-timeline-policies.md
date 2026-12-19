@@ -1246,14 +1246,16 @@ each a declared height change of the row ("Content-sized rows").
   row whose layout came back (a held repost's target deleted before the release) and a box can change only its width,
   both declared and neither a growth. The replay names growths only in the batches its trace applied, never in a
   first page's, and counts exactly those; the checker fails a name its batch does not declare, a seed whose media,
-  repost or link growths differ from what its log names, more media and repost growths together than growths, held
-  repost or link growths its hold evidence and log do not show, a seed with no link growth in its log, a batch logged
-  before the trace replays that names a growth, and a run in which no repost's growth was held through a fling. A
-  repost row has no media boxes and no link card of its own (its target's are in its repost layout), so the checker
-  fails a batch that names one row both a repost growth and a media or link growth, which the totals alone accept
-  when another growth makes them fit; a post's link card and its media box may both change in one batch. Each batch
-  names the quote cards whose drawn note it changed (`quoteGrown`) and those a tap revealed (`quoteRevealed`, never
-  also a growth), and the checker fails the same faults for quote growths and reveals, held quote growths included. Quote growths,
+  repost, link or quote growths differ from what its log names, more media and repost growths together than growths,
+  held repost or link growths its hold evidence and log do not show, a seed with no link growth in its log, a batch
+  logged before the trace replays that names a growth or a reveal, and a run in which no repost's growth was held
+  through a fling. Each batch names the quote cards whose own card's drawn note it changed (`quoteGrown`, read from
+  the card the row showed and the one it shows now, like a link card's) and those a tap revealed (`quoteRevealed`,
+  never also a growth), and the checker fails the same faults for quote growths and reveals, held quote growths
+  included. A repost row has no media boxes, no link card and no quote card of its own (its target's are in its
+  repost layout, so its target's quote card's change is a repost growth), so the checker fails a batch that names one
+  row both a repost growth and a media, link or quote growth, which the totals alone accept when another growth makes
+  them fit; a post's link card, its media box and its quote card may change in one batch, each a growth of its kind. Quote growths,
   held ones and reveals are checked in each seed, but no seed or run is required to have one: a quote card grows only
   when it shows at rest waiting for its note, its note is parked only when that card asked for it before the fling,
   and a reveal needs a covered quote card on screen at rest, all up to what the screen shows, so a requirement on them
