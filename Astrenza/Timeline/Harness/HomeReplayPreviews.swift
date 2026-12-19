@@ -1,7 +1,7 @@
 import TimelineSources
 
-// Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode's growing link cards
-// and media boxes.
+// Debug builds on the simulator only (decision 0002, "Content-sized rows"): the real-data mode's growing link cards,
+// media boxes and reposts.
 #if DEBUG
   import Foundation
   import HomeTimeline
@@ -15,22 +15,40 @@ import TimelineSources
   /// load), three in eight a title and a description (a compact card), the rest nothing (the plain card stays, as after
   /// a failed page). A media picture's job (`.media`, `.mediaCell`): its size only, never a picture (the replay has no
   /// cache), so a single picture without `imeta dim` takes its box at that aspect (the source keeps no other media's
-  /// size). Jobs reach it only at rest, through the source's resolver window.
+  /// size). A note's job (`.note`) of a note only a lookup stores (`HomeReplayFeed.lookedUpIDs`): the note, which the
+  /// harness stores and hands to the source as the app's lookup does, so a repost shown with its placeholder draws its
+  /// target; a quote's card draws it at its fixed size. Other notes are not answered. Jobs reach it only at rest,
+  /// through the source's resolver window.
   ///
   /// Jobs start only at rest, so an answer due after 0.3-3 s rarely lands in a fling. The first page asked before the
-  /// fling that grows its card, and the first picture size that changes a shown box's height, are parked instead, and
-  /// the fling's coast receives them (`coast()`), so every seed that asked one holds a growth until the momentum ends,
-  /// a link card's and a media box's when it asked both. After the fling (`stopParking(at:)`) nothing is parked, and an
-  /// answer parked but not received is due like the others.
+  /// fling that grows its card, the first picture size that changes a shown box's height and the first note a repost
+  /// shown with its placeholder waits for are parked instead, and the fling's coast receives them (`coast()`), so every
+  /// seed that asked one holds a growth until the momentum ends. After the fling (`stopParking(at:)`) nothing is
+  /// parked, and an answer parked but not received is due like the others.
   @MainActor
   final class HomeReplayPreviews: HomeResolverFeed {
+    /// What is due: results for the source, and notes for the harness to store.
+    struct Answers {
+      var results: [ResolveResult] = []
+      var notes: [EventID] = []
+
+      var isEmpty: Bool { results.isEmpty && notes.isEmpty }
+    }
+
     /// Answers not given yet, with the virtual time each is due, in the order they were asked.
     private var waiting: [(answer: ResolveResult, due: Int64)] = []
+    private var waitingNotes: [(id: EventID, due: Int64)] = []
     private var asked: Set<ResolveJob> = []
-    /// The answers that wait for the fling's coast (a page's and a picture size's at most), and whether a job is still
-    /// parked.
+    /// The answers that wait for the fling's coast (a page's, a picture size's and a note's at most), and whether a
+    /// job is still parked.
     private var parked: [ResolveResult] = []
+    private var parkedNote: EventID?
     private var parks = true
+    /// The notes only a lookup stores (set by the harness from the trace).
+    var lookedUp: Set<EventID> = []
+    /// Whether storing note `id` changes the height of a row the list shows: a repost that waits for it with its
+    /// placeholder. Set by the harness for the list it shows.
+    var growsRepost: @MainActor (EventID) -> Bool = { _ in false }
     /// Whether a picture size for `url` changes the height of a box the list shows: a single picture without `dim`
     /// (`HomePost.learningMediaURL`) not under a content warning. Set by the harness for the list it shows.
     var growsBox: @MainActor (String) -> Bool = { _ in false }
@@ -42,6 +60,15 @@ import TimelineSources
     func send(_ input: ResolveScheduler.Input) {
       guard case .window(let visible, let ahead) = input else { return }
       for job in visible + ahead {
+        if case .note(let id) = job {
+          guard lookedUp.contains(id), asked.insert(job).inserted else { continue }
+          if parks, parkedNote == nil, growsRepost(id) {
+            parkedNote = id
+          } else {
+            waitingNotes.append((id, now + 300 + Int64(Self.hash(id.hex) % 2_700)))
+          }
+          continue
+        }
         guard let answer = Self.answer(job), asked.insert(job).inserted else { continue }
         if parks, grows(answer), !parked.contains(where: { $0.isPage == answer.isPage }) {
           parked.append(answer)
@@ -52,19 +79,21 @@ import TimelineSources
     }
 
     /// In the fling's coast: the parked answers, once.
-    func coast() -> [ResolveResult] {
-      guard !parked.isEmpty else { return [] }
-      defer { parked = [] }
+    func coast() -> Answers {
+      guard !parked.isEmpty || parkedNote != nil else { return Answers() }
+      defer { (parked, parkedNote) = ([], nil) }
       parks = false
-      answered += parked.count
-      return parked
+      let answers = Answers(results: parked, notes: parkedNote.map { [$0] } ?? [])
+      answered += answers.results.count + answers.notes.count
+      return answers
     }
 
     /// The fling is over: nothing more is parked, and an answer still parked is due from `time` like any other.
     func stopParking(at time: Int64) {
       parks = false
       waiting += parked.map { (answer: $0, due: time + 300) }
-      parked = []
+      waitingNotes += parkedNote.map { [(id: $0, due: time + 300)] } ?? []
+      (parked, parkedNote) = ([], nil)
     }
 
     func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
@@ -72,13 +101,15 @@ import TimelineSources
     }
 
     /// The answers due by `time`, in the order they were asked.
-    func due(by time: Int64) -> [ResolveResult] {
+    func due(by time: Int64) -> Answers {
       now = max(now, time)
-      let due = waiting.filter { $0.due <= time }
-      guard !due.isEmpty else { return [] }
+      let due = Answers(
+        results: waiting.filter { $0.due <= time }.map(\.answer),
+        notes: waitingNotes.filter { $0.due <= time }.map(\.id))
       waiting.removeAll { $0.due <= time }
-      answered += due.count
-      return due.map(\.answer)
+      waitingNotes.removeAll { $0.due <= time }
+      answered += due.results.count + due.notes.count
+      return due
     }
 
     /// Whether `answer` grows a row: a page that names something, or a size that changes a shown box's height (a box

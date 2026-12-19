@@ -17,9 +17,9 @@ import UIKit
 /// is checked like the synthetic workload (the anchored post within 1 pt, no height or structure change while the list
 /// decelerates except an append below the last row, R11 for late inserts and removals), and also for height changes no
 /// batch announced. Each momentum's held top inserts and held growths must apply in one batch when it ends; until a
-/// link card's growth and a media box's were held, a slow job (`WorkloadResolvers.parksGrowth`: a page, a single
-/// picture without `imeta dim` whose picture changes its box) ends in a fling's coast, so its row grows while the list
-/// decelerates. The unread count and "N new" are checked in every frame (UX-2), and two exercises close the
+/// link card's growth, a media box's and a repost's were held, a slow job (`WorkloadResolvers.parksGrowth`: a page, a
+/// single picture without `imeta dim` whose picture changes its box, a lookup of a repost's target) ends in a fling's
+/// coast, so its row grows while the list decelerates. The unread count and "N new" are checked in every frame (UX-2), and two exercises close the
 /// run: the unread badge's tap mid-fling (jump to newest), and a relaunch that restores the saved reading position in a
 /// new source and container from the same store, the restored post pinned through a top insert and resolves until the
 /// reader's first touch.
@@ -64,8 +64,11 @@ final class HomeWorkloadSimulation {
   /// The resolvers (`HomeWorkloadSimulation+Resolvers.swift`), and whether the list moved at the end of the last frame.
   let resolvers: WorkloadResolvers
   private var movedLastFrame = false
-  /// The media layouts the rows showed: which declared changes were a media box's.
+  /// The media layouts, repost layouts and link cards the rows showed: which declared changes were a media box's, a
+  /// repost's target arriving, changing or going, and a link card's.
   private var mediaKeys = WorkloadMediaKeys()
+  private var repostKeys = WorkloadRepostKeys()
+  private var linkKeys = WorkloadLinkKeys()
   /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
   var scrolledToWaitingBox = false
   /// The run ends with the backfill exercise instead of the gap loads (`HomeWorkloadSimulation+Backfill.swift`).
@@ -76,7 +79,8 @@ final class HomeWorkloadSimulation {
 
   init(
     seed: UInt64, mutant: CollectionTimelineMutant? = nil, homeMutant: HomeTimelineMutant? = nil,
-    warmUpFrames: Int = 30, removesAnchorAtPill: Bool = false, backfills: Bool = false, pagesNameNothing: Bool = false
+    warmUpFrames: Int = 30, removesAnchorAtPill: Bool = false, backfills: Bool = false, pagesNameNothing: Bool = false,
+    picturesNameNoSize: Bool = false
   ) throws {
     self.seed = seed
     self.backfills = backfills
@@ -91,6 +95,7 @@ final class HomeWorkloadSimulation {
     resolvers = WorkloadResolvers(seed: seed, lookedUp: plan.lookedUp)
     resolvers.parksGrowth = true
     resolvers.pagesNameNothing = pagesNameNothing
+    resolvers.picturesNameNoSize = picturesNameNoSize
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)", mutant: homeMutant)
     let first = try HomeStoreReads.firstPage(world.store, authors: HomeWorld.follows)
@@ -268,8 +273,7 @@ final class HomeWorkloadSimulation {
       coastFrames += 1
     }
     let held = source.changes.held.flatMap(\.work.ids)
-    let heldGrowth = source.changes.held.compactMap(\.work.growth)
-    let heldMedia = heldGrowth.filter(changesMedia)
+    let growth = heldGrowth()
     tally.momentums += 1
     if touchAt != nil {
       sim.momentum.isTracking = true
@@ -278,11 +282,11 @@ final class HomeWorkloadSimulation {
     }
     frame()
     checkRelease(
-      held: held, growth: heldGrowth, media: heldMedia, releasesBefore: releasesBefore,
+      held: held, growth: growth, releasesBefore: releasesBefore,
       reason: touchAt == nil ? .stopped : .touch)
-    // Until a link card's and a media box's growth were held, the next such job waits for the next fling (this one's
-    // row may have been off the band).
-    resolvers.parksGrowth = tally.growthsHeld == tally.mediaGrowthsHeld || tally.mediaGrowthsHeld == 0
+    // Until a link card's, a media box's and a repost's growth were held, the next such job waits for the next fling
+    // (this one's row may have been off the band).
+    resolvers.parksGrowth = tally.linkGrowthsHeld == 0 || tally.mediaGrowthsHeld == 0 || tally.repostGrowthsHeld == 0
     sim.momentum.isDecelerating = false
     sim.momentum.isTracking = false
     frames(4)
@@ -325,12 +329,19 @@ extension HomeWorkloadSimulation {
     tally.resolved += batch.updatedIDs.count
     let grown = batch.heightChanges.keys.filter(Self.isPostRow)
     let media = mediaKeys.changed(in: batch) { source.post($0) }.grown
+    let reposts = repostKeys.changed(in: batch) { source.post($0) }
     tally.growths += grown.count
     tally.mediaGrowths += media.count
+    tally.repostGrowths += reposts.count
+    tally.linkGrowths += linkKeys.changed(in: batch) { source.post($0) }.count
+    tally.repostsLookedUp +=
+      reposts.filter { source.post($0)?.repostedPost.map(resolvers.storesOnlyByLookup) == true }
+      .count
     if let anchor = source.readingAnchor?.rowID, let anchorIndex = batch.rowIDs.firstIndex(of: anchor) {
       let above = grown.filter { batch.rowIDs.firstIndex(of: $0).map { $0 < anchorIndex } == true }
       tally.growthsAboveAnchor += above.count
       tally.mediaGrowthsAboveAnchor += above.filter(media.contains).count
+      tally.repostGrowthsAboveAnchor += above.filter(reposts.contains).count
     }
     // Appended: below every row the batch kept (not the gap row); the first batch fills an empty list.
     let inserted = Set(batch.insertedIDs)
@@ -360,6 +371,7 @@ extension HomeWorkloadSimulation {
     sim.checkAsAWorkload()
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     resolvers.growsRow = { [weak self] job in self?.parks(job) ?? false }
+    resolvers.lookupGrowsRow = { [weak self] ids in self?.parksLookup(ids) ?? false }
     home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
     home.gapsOnScreenChanged = { [weak self] ranges in self?.world.gapsOnScreen(ranges) }
     shownGaps = []

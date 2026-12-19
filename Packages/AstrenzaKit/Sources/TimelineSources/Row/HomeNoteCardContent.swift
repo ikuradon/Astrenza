@@ -1,10 +1,11 @@
 import HomeTimeline
 import NostrKit
 
-/// What the card of a quoted or reposted note draws (decision 0002, "Resolvers"), read from the card's state only: its
-/// author and text, or the line that shows instead of the text (a deletion, a content warning, an unsupported kind,
-/// loading, not found, couldn't load), and whether mobile data mode's load button shows. `HomeNoteCard` draws it in its
-/// fixed frame; the button's slot is reserved there in every state, whatever this says.
+/// What the card of a quoted note draws, or a repost's placeholder (decision 0002, "Resolvers" and "Reposts"), read from
+/// the card's state only: its author and text, or the line that shows instead of the text (a deletion, a content
+/// warning, an unsupported kind, loading, not found, couldn't load), and whether mobile data mode's load button shows.
+/// `HomeNoteCard` and `HomeRepostPlaceholder` draw it in their fixed frames; the button's slot is reserved there in
+/// every state, whatever this says.
 public struct HomeNoteCardContent: Equatable {
   public struct Status: Equatable {
     public internal(set) var text: String
@@ -22,10 +23,11 @@ public struct HomeNoteCardContent: Equatable {
   /// shows.
   public internal(set) var load: EventID?
 
-  /// A repost's card: its target's state, never the repost's body (which carries the note only for a kind 1).
+  /// A repost's placeholder: its target's state, never the repost's body (which carries the note as a post only for a
+  /// stored kind 1 not deleted, drawn instead of the placeholder).
   public static func repost(_ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: targetAuthor, placeholder: "Reposted note", mobileData: mobileData)
+      card: post.card, namedAuthor: targetAuthor, placeholder: "Loading note", mobileData: mobileData)
   }
 
   /// A quote's card.

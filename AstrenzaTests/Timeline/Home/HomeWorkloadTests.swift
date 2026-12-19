@@ -57,15 +57,7 @@ struct HomeWorkloadTests {
     #expect(totals.waitingFrames > 0, "no late change waited on screen")
     #expect(totals.jumpHeld > 0, "no badge tap came with a held top insert")
     #expect(resolverTotals.previews > 0, "no link preview resolved")
-    // Link cards grew their rows: declared, above the reading position (so compensated), and held during a momentum.
-    #expect(
-      totals.growths > 0 && totals.growthsAboveAnchor > 0 && totals.growthsHeld > 0,
-      "growths \(totals.growths), above the anchor \(totals.growthsAboveAnchor), held \(totals.growthsHeld)")
-    // Media boxes too: single pictures without `dim` took their loaded pictures' size, declared, above the reading
-    // position, and held during a momentum.
-    #expect(
-      totals.mediaGrowths > 0 && totals.mediaGrowthsAboveAnchor > 0 && totals.mediaGrowthsHeld > 0,
-      "media growths \(totals.mediaGrowths), above \(totals.mediaGrowthsAboveAnchor), held \(totals.mediaGrowthsHeld)")
+    Self.expectGrowthsRan(totals)
     // Decision 0002, "Resolvers", by-id reads: lookups stored notes that cards on shown rows waited for, and ended
     // others not found and failed, each a content-only resolve.
     #expect(
@@ -81,6 +73,25 @@ struct HomeWorkloadTests {
     #expect(
       Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
       "gap loads at \(totals.gapPositions)")
+  }
+
+  /// Across the seeds, link cards grew their rows: declared, above the reading position (so compensated), and held
+  /// during a momentum. Media boxes too (single pictures without `dim` took their loaded pictures' size), and reposts
+  /// (targets took the placeholder's place), some of them targets only a note lookup stores.
+  static func expectGrowthsRan(_ totals: HomeWorkloadSimulation.Tally) {
+    #expect(
+      totals.growths > 0 && totals.growthsAboveAnchor > 0,
+      "growths \(totals.growths), above the anchor \(totals.growthsAboveAnchor), held \(totals.growthsHeld)")
+    #expect(
+      totals.linkGrowths > 0 && totals.linkGrowthsHeld > 0,
+      "link cards \(totals.linkGrowths), held \(totals.linkGrowthsHeld)")
+    #expect(
+      totals.mediaGrowths > 0 && totals.mediaGrowthsAboveAnchor > 0 && totals.mediaGrowthsHeld > 0,
+      "media growths \(totals.mediaGrowths), above \(totals.mediaGrowthsAboveAnchor), held \(totals.mediaGrowthsHeld)")
+    #expect(
+      totals.repostGrowths > 0 && totals.repostGrowthsAboveAnchor > 0 && totals.repostGrowthsHeld > 0,
+      "reposts \(totals.repostGrowths), above \(totals.repostGrowthsAboveAnchor), held \(totals.repostGrowthsHeld)")
+    #expect(totals.repostsLookedUp > 0, "no repost's target a lookup stored grew its row")
   }
 
   /// The resolvers ran in every seed: profiles stored, verdicts, pictures, note lookups (never started while the list
@@ -161,7 +172,6 @@ struct HomeWorkloadTests {
     MutantCase(home: .boundsFollowDeletions, expected: .lateChangeOnScreen),
     MutantCase(container: .uncompensated, expected: .anchorMoved),
     MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
-    MutantCase(home: .repostCardGrows, expected: .undeclaredHeightChange),
     MutantCase(home: .quoteCardGrows, expected: .undeclaredHeightChange),
     MutantCase(home: .notFoundCardShrinks, expected: .undeclaredHeightChange),
     MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
@@ -170,8 +180,12 @@ struct HomeWorkloadTests {
     MutantCase(container: .growthUncompensated, expected: .anchorMoved),
     MutantCase(home: .mediaGrowthUndeclared, expected: .undeclaredHeightChange),
     MutantCase(home: .mediaGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
-    // Link pages name nothing, so the only growth left to leave uncompensated is the media boxes'.
-    MutantCase(container: .growthUncompensated, expected: .anchorMoved, mediaOnly: true),
+    // Link pages name nothing, so the only growth left to leave uncompensated is the media boxes' and the reposts'.
+    MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .media),
+    MutantCase(home: .repostGrowthUndeclared, expected: .undeclaredHeightChange),
+    MutantCase(home: .repostGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+    // Neither pages nor media pictures name a size: the only growth left is the reposts' targets.
+    MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .reposts),
     MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
     MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
     MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
@@ -185,7 +199,8 @@ struct HomeWorkloadTests {
     var caught: [SimulationViolation.Kind] = []
     for seed in Self.seeds {
       let workload = try HomeWorkloadSimulation(
-        seed: seed, mutant: mutant, homeMutant: homeMutant, pagesNameNothing: mutantCase.mediaOnly)
+        seed: seed, mutant: mutant, homeMutant: homeMutant, pagesNameNothing: mutantCase.only != nil,
+        picturesNameNoSize: mutantCase.only == .reposts)
       defer { workload.tearDown() }
       try workload.run(until: [expected])
       caught = workload.violations.map(\.kind)
@@ -199,12 +214,18 @@ struct HomeWorkloadTests {
     var container: CollectionTimelineMutant?
     var home: HomeTimelineMutant?
     let expected: SimulationViolation.Kind
-    /// Every link page names nothing: no link card grows, so only the media boxes do.
-    var mediaOnly = false
+    /// The only growth the run has: every link page names nothing, so no link card grows; for the reposts, no media
+    /// picture names a size either.
+    var only: OnlyGrowth?
 
     var testDescription: String {
-      "\(container.map { "\($0)" } ?? home.map { "\($0)" } ?? "none")\(mediaOnly ? " (media only)" : "") "
+      "\(container.map { "\($0)" } ?? home.map { "\($0)" } ?? "none")\(only.map { " (\($0.rawValue) only)" } ?? "") "
         + "-> \(expected.rawValue)"
     }
+  }
+
+  enum OnlyGrowth: String, Sendable {
+    case media
+    case reposts
   }
 }

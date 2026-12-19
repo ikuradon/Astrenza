@@ -14,8 +14,9 @@ import TimelineRows
 ///   out of what applies;
 /// - an older post below the last row is appended at once (not held, decision 0002 "Hold"), and so is the gap row
 ///   that closes the window;
-/// - a profile, or a stored note a quote or repost card shows, is a content-only resolve: it changes no height (UX-2
-///   counts: `HomeUnread`).
+/// - a profile, or a stored note a quote card shows, is a content-only resolve: it changes no height (UX-2 counts:
+///   `HomeUnread`); a link card's or a media box's layout change, and a repost's target stored or deleted after it
+///   showed, is a declared height change (decision 0002, "Content-sized rows").
 @MainActor @Observable
 public final class HomeTimelineSource: TimelineSource {
   /// The container's diagnostics name (never an account key).
@@ -331,7 +332,7 @@ public final class HomeTimelineSource: TimelineSource {
     insertTop(work.top, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
     for (change, _) in late { applyLate(change, &builder) }
-    for id in work.releasedGrowth { measureWithdrawn(id, &builder) }
+    for id in work.releasedGrowth { measureReleased(id, &builder) }
     applyGapRows(work, &builder)
     append(work.appended, gap: work.appendsGap, &builder)
     insertFirstGapRows(work, &builder)

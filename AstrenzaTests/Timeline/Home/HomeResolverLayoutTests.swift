@@ -119,7 +119,7 @@ struct HomeResolverLayoutTests {
           author, 107, tags: emoji + [["imeta", "url \(media[2])", "dim 300x2000"]],
           content: "\(emojiText) \(media[2]) \(page)")
       ),
-    ] + cardPosts.map { ($0, cardPost($0, of: cardNote)) }
+    ] + cardPosts.map { ($0, cardPost($0, of: cardNote)) } + repostedTargets.map { ($0.0, repost(of: $0.1)) }
   }
 
   static let resolvers = [
@@ -134,10 +134,12 @@ struct HomeResolverLayoutTests {
   /// The resolvers that bring a media picture's size (`HomeMediaLayout`).
   static let mediaResolvers: Set<String> = ["media", "media size learned", "media in mobile data after a tap", "all"]
   /// The (post, resolver) cases that change the row's layout, which the timeline declares: a link card's form or
-  /// picture, and a single picture without `dim`. Every other case keeps the row's height to the pixel.
+  /// picture, a single picture without `dim` (a note's own, or the note a repost draws), and a repost's note stored (a
+  /// kind 1, with a content warning or not). Every other case keeps the row's height to the pixel.
   static let declared: [String: Set<String>] = [
     "a link": linkResolvers, "everything": linkResolvers, "a picture without dim": mediaResolvers,
-    "a tall picture without dim": mediaResolvers,
+    "a tall picture without dim": mediaResolvers, "a repost": ["note", "content warning", "all"],
+    "a repost of a link": linkResolvers, "a repost of a picture without dim": mediaResolvers,
   ]
   /// The resolvers that fill a part of the stored profile's name line.
   static let profileResolvers: Set<String> = ["nip05", "avatar"]
@@ -220,7 +222,7 @@ struct HomeResolverLayoutTests {
         let target = Self.cardTarget(resolver)
         let event = hasCard ? Self.cardPost(name, of: target) : post
         var home = HomeMaterializer(authors: [Self.author])
-        _ = home.start([event], cut: false)
+        _ = home.start([event], context: Self.context(of: name), cut: false)
         display.images = nil
         display.mobileData = false
         // The badge and the avatar fill the name line of a stored profile: it is there before they resolve.

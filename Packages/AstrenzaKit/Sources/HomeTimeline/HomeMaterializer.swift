@@ -23,7 +23,8 @@ public struct HomeUpdate: Hashable, Sendable {
   public var appendsGap = false
   /// Accepted posts a deletion (kind 5) removed: shown ones, and ones still waiting to be shown.
   public var removed: [EventID] = []
-  /// Accepted posts whose content changed without a change of height (an author's profile, a repost's stored target).
+  /// Accepted posts whose content changed (an author's profile, a card's note); a change of a row's layout among them
+  /// (a repost's stored target, `HomeRowLayout`) is a declared height change.
   public var resolved: [EventID] = []
 
   public init() {}
@@ -51,6 +52,8 @@ public struct HomeUpdate: Hashable, Sendable {
 /// - A profile (kind 0) newer than the one known resolves every post of its author and every card of a note by them.
 ///   A card's note (a quote's, a repost's target), once stored, resolves the post; until then the card shows the
 ///   lookup's end (`notesEnded(notFound:failed:)`). A card shows a deletion only by the stored note's author.
+/// - A repost draws its stored kind 1 target as a full post (`HomePost.Body.repost`), whose own profile, resolver
+///   results and quote card are kept like a post's; every rule that reaches a post reaches it too.
 public struct HomeMaterializer: Sendable {
   public let authors: Set<PublicKey>
   /// Rows of the window before it closes with a gap row.
@@ -84,10 +87,12 @@ public struct HomeMaterializer: Sendable {
   private var deletions: [EventID: Set<PublicKey>] = [:]
   private var removed: Set<EventID> = []
   private var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
-  /// Accepted posts by the note their card waits for (a quote, a repost's target).
+  /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target).
   private var waitingCards: [EventID: Set<EventID>] = [:]
   /// Stored notes that cards show, by id.
   private var targets: [EventID: HomeRepostedNote] = [:]
+  /// The stored kind 1 notes among `targets` that their authors did not delete, as posts: what a repost draws.
+  private var targetPosts: [EventID: HomePost] = [:]
   /// How the last lookup of a note no card shows ended, for posts accepted later (memory only, like the verdicts).
   private var cardEnds: [EventID: HomeCardNote.State] = [:]
 
@@ -99,7 +104,7 @@ public struct HomeMaterializer: Sendable {
     self.includesReplies = includesReplies
   }
 
-  /// The post as shown now (its latest profile and repost card); `nil` when it was never accepted or was removed.
+  /// The post as shown now (its latest profile and reposted note); `nil` when it was never accepted or was removed.
   public func post(_ id: EventID) -> HomePost? {
     removed.contains(id) ? nil : posts[id]
   }
@@ -142,13 +147,13 @@ public struct HomeMaterializer: Sendable {
     let all = context.isEmpty ? events : context + events
     for event in all where event.kind == 5 { applyDeletion(event, &update, &resolved) }
     for event in all where event.kind == 0 { applyProfile(event, &resolved) }
-    for event in all where waitingCards[event.id] != nil { applyNote(event, &resolved) }
+    let batch = Dictionary(all.lazy.filter { $0.kind != 0 && $0.kind != 5 }.map { ($0.id, $0) }) { first, _ in first }
+    for event in all where waitingCards[event.id] != nil { applyNote(event, batch: batch, &resolved) }
     let bounds = classificationBounds()
     let sorted = events.sorted {
       HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
     }
     let candidates = sorted.filter { ($0.kind == 1 || $0.kind == 6) && authors.contains($0.pubkey) }
-    let batch = candidates.isEmpty ? [:] : Dictionary(all.map { ($0.id, $0) }) { first, _ in first }
     for event in candidates {
       accept(event, bounds: bounds, batch: batch, &update)
     }
@@ -205,7 +210,7 @@ public struct HomeMaterializer: Sendable {
       kind = \.appended
     }
     post.profile = profiles[post.author]?.profile
-    post = withCard(withKnownResults(post), batch: batch)
+    post = withCard(withKnownResults(post), row: post.id, batch: batch)
     posts[post.id] = post
     order.insert(key, at: insertionIndex(key))
     if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
@@ -213,14 +218,15 @@ public struct HomeMaterializer: Sendable {
     update[keyPath: kind].append(post.id)
   }
 
-  /// A new post's card: its stored note (or one of the same ingest), else the last lookup's end, waiting for the note.
-  private mutating func withCard(_ post: HomePost, batch: [EventID: Event]) -> HomePost {
+  /// A new post's card: its stored note (or one of the same ingest), else the last lookup's end, waiting for the note
+  /// under `row` (the post's id, or for a repost's target the repost's).
+  private mutating func withCard(_ post: HomePost, row: EventID, batch: [EventID: Event]) -> HomePost {
     guard let card = post.card else { return post }
     if targets[card.id] == nil, let note = batch[card.id] { storeNote(note) }
-    if let note = targets[card.id] { return filled(post, with: note) }
+    if let note = targets[card.id] { return filled(post, with: note, batch: batch) }
     var post = post
     post.card?.state = cardEnds[card.id] ?? .loading
-    waitingCards[card.id, default: []].insert(post.id)
+    waitingCards[card.id, default: []].insert(row)
     return post
   }
 
@@ -255,14 +261,17 @@ public struct HomeMaterializer: Sendable {
     }
   }
 
-  /// A stored note that cards show, deleted by its author: every card of it shows that instead of the text (a
-  /// content-only resolve: the card keeps its height). A deletion by anyone else changes nothing.
+  /// A stored note that cards show, deleted by its author: every card of it shows that instead of the text (a quote
+  /// card keeps its height; a repost that drew the note as a post draws its placeholder, a change of the row's layout).
+  /// A deletion by anyone else changes nothing.
   private mutating func deleteTarget(_ id: EventID, by author: PublicKey, _ resolved: inout Set<EventID>) {
     guard let note = targets[id], note.author == author, !note.isDeleted else { return }
     let deleted = HomeRepostedNote.deleted(by: author, profile: note.profile, kind: note.kind)
     targets[id] = deleted
-    for (postID, post) in posts where !removed.contains(postID) && post.card?.id == id && post.card?.note != nil {
-      posts[postID] = filled(post, with: deleted)
+    targetPosts[id] = nil
+    for (postID, post) in posts where !removed.contains(postID) {
+      guard let updated = refilled(post, showing: id, with: deleted, batch: [:]) else { continue }
+      posts[postID] = updated
       resolved.insert(postID)
     }
   }
@@ -275,55 +284,86 @@ public struct HomeMaterializer: Sendable {
     guard let metadata = ProfileMetadata(event: event) else { return }
     let profile = HomeProfile(metadata, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
     profiles[event.pubkey] = (key, profile)
-    for (id, post) in posts where !removed.contains(id) {
-      if post.author == event.pubkey {
-        var updated = post
-        updated.profile = profile
-        posts[id] = withKnownResults(updated)
-        resolved.insert(id)
+    for id in posts.keys where !removed.contains(id) {
+      guard var post = posts[id] else { continue }
+      let changed = post.updatingShown { post in
+        if post.author == event.pubkey {
+          post.profile = profile
+          post = withKnownResults(post)
+        }
+        if var note = post.card?.note, note.author == event.pubkey {
+          note.profile = profile
+          post.card?.state = .note(note)
+        }
       }
-      if let note = post.card?.note, note.author == event.pubkey, let current = posts[id] {
-        posts[id] = filled(current, with: note)
-        resolved.insert(id)
-      }
+      guard changed else { continue }
+      posts[id] = post
+      resolved.insert(id)
     }
     for (id, note) in targets where note.author == event.pubkey { targets[id]?.profile = profile }
   }
 
   /// A stored note that accepted posts' cards wait for: they show it.
-  private mutating func applyNote(_ event: Event, _ resolved: inout Set<EventID>) {
+  private mutating func applyNote(_ event: Event, batch: [EventID: Event], _ resolved: inout Set<EventID>) {
     storeNote(event)
     guard let note = targets[event.id], let waiting = waitingCards.removeValue(forKey: event.id) else { return }
     for id in waiting.sorted() {
-      guard let post = posts[id] else { continue }
-      posts[id] = filled(post, with: note)
+      guard let post = posts[id], let updated = refilled(post, showing: event.id, with: note, batch: batch) else {
+        continue
+      }
+      posts[id] = updated
       resolved.insert(id)
     }
   }
 
+  /// `post` with every card of note `id` it shows (its own, or its repost target's quote card) showing `note`; `nil`
+  /// when it shows no card of that note.
+  private mutating func refilled(
+    _ post: HomePost, showing id: EventID, with note: HomeRepostedNote, batch: [EventID: Event]
+  ) -> HomePost? {
+    if post.card?.id == id { return filled(post, with: note, batch: batch) }
+    guard case .repost(let target, let targetAuthor, var shown?) = post.body, shown.card?.id == id else { return nil }
+    shown = filled(shown, with: note, batch: batch)
+    var post = post
+    post.body = .repost(target: target, targetAuthor: targetAuthor, post: shown)
+    return post
+  }
+
   /// Keeps a stored note for the cards that show it, deleted when its author's deletion is known. Any kind: one the
-  /// card does not draw shows as unsupported.
+  /// card does not draw shows as unsupported. A kind 1 not deleted is kept as a post too, for the reposts that draw it.
   private mutating func storeNote(_ event: Event) {
     guard targets[event.id] == nil else { return }
     cardEnds[event.id] = nil
-    targets[event.id] =
-      deletions[event.id]?.contains(event.pubkey) == true
-      ? .deleted(by: event.pubkey, kind: event.kind)
-      : HomeRepostedNote(
-        author: event.pubkey, text: event.kind == 1 ? HomeText(event: event).text : "",
-        contentWarning: event.contentWarning.map { $0.reason ?? "" }, kind: event.kind)
+    guard deletions[event.id]?.contains(event.pubkey) != true else {
+      targets[event.id] = .deleted(by: event.pubkey, kind: event.kind)
+      return
+    }
+    let post = event.kind == 1 ? HomePost(event: event) : nil
+    targetPosts[event.id] = post
+    targets[event.id] = HomeRepostedNote(
+      author: event.pubkey, text: post?.text ?? "", contentWarning: event.contentWarning.map { $0.reason ?? "" },
+      kind: event.kind)
   }
 
-  /// The post with its card showing `note` and its author's known profile; a repost's body carries it too when the
-  /// card draws it (a kind 1).
-  private func filled(_ post: HomePost, with note: HomeRepostedNote) -> HomePost {
+  /// The post with its card showing `note` and its author's known profile. A repost draws the note as a post when it
+  /// is a kind 1 not deleted (`shownTarget`), else its placeholder.
+  private mutating func filled(_ post: HomePost, with note: HomeRepostedNote, batch: [EventID: Event]) -> HomePost {
     var post = post
     let shown = withProfile(note)
     post.card?.state = .note(shown)
-    if case .repost(let target, let targetAuthor, _) = post.body, shown.isSupported {
-      post.body = .repost(target: target, targetAuthor: targetAuthor, note: shown)
+    if case .repost(let target, let targetAuthor, _) = post.body, let card = post.card {
+      let drawn = shown.isSupported && !shown.isDeleted ? shownTarget(card.id, of: post.id, batch) : nil
+      post.body = .repost(target: target, targetAuthor: targetAuthor, post: drawn)
     }
     return post
+  }
+
+  /// The stored target `id` as repost `repost` draws it: with its author's known profile, the resolver results known
+  /// for it, and its quote card (which waits under the repost while its note is not stored).
+  private mutating func shownTarget(_ id: EventID, of repost: EventID, _ batch: [EventID: Event]) -> HomePost? {
+    guard var post = targetPosts[id] else { return nil }
+    post.profile = profiles[post.author]?.profile
+    return withCard(withKnownResults(post), row: repost, batch: batch)
   }
 
   private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {
@@ -344,9 +384,11 @@ public struct HomeMaterializer: Sendable {
     for (ids, state) in ends {
       for id in ids where targets[id] == nil {
         cardEnds[id] = state
-        for postID in waitingCards[id] ?? [] where posts[postID]?.card?.state != state {
-          posts[postID]?.card?.state = state
-          changed.insert(postID)
+        for postID in waitingCards[id] ?? [] {
+          let updated = posts[postID]?.updatingShown { post in
+            if post.card?.id == id { post.card?.state = state }
+          }
+          if updated == true { changed.insert(postID) }
         }
       }
     }

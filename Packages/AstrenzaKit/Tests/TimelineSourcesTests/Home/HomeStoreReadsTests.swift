@@ -103,6 +103,32 @@ struct HomeStoreReadsTests {
     #expect(shown.profile?.name == "Carol")
   }
 
+  /// A repost draws its target as a full post, quote card included: a page and a later batch read the note the
+  /// target quotes, its deletions and its author's profile, one level down; a quote's quote is not read.
+  @Test func aRepostsTargetBringsTheNoteItQuotes() throws {
+    let dave = TestSigner(label: "reads-dave")
+    let quoted = note(dave, 20)
+    let target = note(carol, 50, tags: [["q", quoted.id.hex]])
+    let shared = repost(alice, 300, of: target)
+    let quoting = note(bob, 290, tags: [["q", target.id.hex]])
+    let deleted = deletion(dave, 30, of: quoted.id)
+    let store = store([shared, quoting, target, quoted, deleted, profile(dave, 5, "Dave")])
+    let first = try HomeStoreReads.firstPage(store, authors: [alice.publicKey, bob.publicKey])
+    #expect(first.context.contains(quoted) && first.context.contains(deleted))
+    var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
+    _ = home.start(first.events, context: first.context, cut: first.cut)
+    let card = try #require(home.post(shared.id)?.repostedPost?.card?.note)
+    #expect(card.isDeleted && card.profile?.name == "Dave")
+    // A batch reads it too.
+    var later = HomeMaterializer(authors: [alice.publicKey])
+    _ = later.start([], cut: false)
+    _ = try ingest([shared], into: &later, from: store)
+    #expect(later.post(shared.id)?.repostedPost?.card?.note?.isDeleted == true)
+    // Only a repost's target brings its quote: a quote card draws no quote of its own.
+    let context = try HomeStoreReads.context(for: [quoting], in: store) { _ in false }
+    #expect(!context.contains(quoted))
+  }
+
   /// A batch reads no profile the materializer already knows.
   @Test func aKnownAuthorsProfileIsNotReadAgain() throws {
     let store = store([profile(bob, 10, "Bob")])

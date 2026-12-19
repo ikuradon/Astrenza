@@ -42,16 +42,13 @@ extension HomeTimelineSource {
   func resolve(_ id: EventID, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
     guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }
-    if mutant == .repostCardGrows, case .post(let shown) = model.content, case .repost(_, _, nil) = shown.body,
-      case .repost(_, _, .some) = post.body
-    {
-      model.update { $0.extraHeight += 40 }
-    }
     if case .post(let shown) = model.content {
       cardMutant(shown, post, model)
       let before = Self.layout(of: shown)
       let after = Self.layout(of: post)
-      if before != after, !undeclaredByMutant(before, after) {
+      if undeclaredByMutant(before, after) {
+        builder.undeclared.insert(rowID)
+      } else if before != after {
         builder.heightChanges.updateValue(nil, forKey: rowID)
       }
     }
@@ -61,11 +58,13 @@ extension HomeTimelineSource {
     builder.updated.insert(rowID)
   }
 
-  /// The growth mutants that leave a change of layout undeclared: one of the link card's, or one of the media box's.
+  /// The growth mutants that leave a change of layout undeclared: one of the link card's, the media box's or a
+  /// repost's.
   private func undeclaredByMutant(_ before: HomeRowLayout, _ after: HomeRowLayout) -> Bool {
     switch mutant {
     case .linkGrowthUndeclared: before.link != after.link
     case .mediaGrowthUndeclared: before.media != after.media
+    case .repostGrowthUndeclared: before.repost != after.repost
     default: false
     }
   }
@@ -199,4 +198,6 @@ struct HomeBatchBuilder {
   /// A profile's bio opened or closed, or a resolve changed a row's layout (`HomeRowLayout`): measured in this batch
   /// (`nil`).
   var heightChanges: [TimelineRowID: Double?] = [:]
+  /// Rows whose change of layout a growth mutant left undeclared.
+  var undeclared: Set<TimelineRowID> = []
 }

@@ -14,8 +14,8 @@ For this record the owner adds: every caller that draws rows keeps line breaks i
 arrives. Rows size to their content (owner decision 2026-12-14, decision 0002 "Content-sized rows"): a resolve that
 changes a row's height is a declared, anchor-compensated height change, never applied during momentum, with the post
 being read within 1 pt; a height change no batch declares fails. The link card and a single picture without `imeta
-dim` size to their content; grids and media with `dim` are sized from the event, and the quote card and the repost
-card keep fixed sizes until they are sized to content too.
+dim` size to their content, and a repost to its stored target; grids and media with `dim` are sized from the event,
+and the quote card keeps a fixed size until it is sized to content too.
 
 ## Context
 

@@ -39,8 +39,9 @@ extension HomeWorkloadSimulation {
     var backfillPositions: [String] = []
     var backfillLoaded = 0
     var backfillHeld = 0
-    /// Rows whose height change a batch declared (a link card or a media box that resolved: decision 0002,
-    /// "Content-sized rows"), those above the reading position when it applied, and those a momentum held until its end.
+    /// Rows whose height change a batch declared (a link card, a media box or a repost's target that resolved: decision
+    /// 0002, "Content-sized rows"), those above the reading position when it applied, and those a momentum held until
+    /// its end.
     var growths = 0
     var growthsAboveAnchor = 0
     var growthsHeld = 0
@@ -48,6 +49,15 @@ extension HomeWorkloadSimulation {
     var mediaGrowths = 0
     var mediaGrowthsAboveAnchor = 0
     var mediaGrowthsHeld = 0
+    /// Of those, the reposts' (a target that arrived, changed its layout or went).
+    var repostGrowths = 0
+    var repostGrowthsAboveAnchor = 0
+    var repostGrowthsHeld = 0
+    /// Of the reposts' growths, those whose target a note lookup stored.
+    var repostsLookedUp = 0
+    /// Of those, the link cards' (a page's preview, then its picture's aspect), read from the card itself.
+    var linkGrowths = 0
+    var linkGrowthsHeld = 0
     /// Shrinks at the end of the list that left less content below the screen's top than the screen shows
     /// (`endShrinkExercise()`).
     var endShrinks = 0
@@ -59,7 +69,10 @@ extension HomeWorkloadSimulation {
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
         + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
         + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
-        + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)), end shrinks \(endShrinks)"
+        + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
+        + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
+        + "links \(linkGrowths) (held \(linkGrowthsHeld)), "
+        + "end shrinks \(endShrinks)"
         + (backfillPositions.isEmpty
           ? ""
           : ", backfill at \(backfillPositions.joined(separator: "/")) (loaded \(backfillLoaded), held \(backfillHeld))")
@@ -81,5 +94,11 @@ extension HomeWorkloadSimulation.Tally {
     mediaGrowths += seed.mediaGrowths
     mediaGrowthsAboveAnchor += seed.mediaGrowthsAboveAnchor
     mediaGrowthsHeld += seed.mediaGrowthsHeld
+    repostGrowths += seed.repostGrowths
+    repostGrowthsAboveAnchor += seed.repostGrowthsAboveAnchor
+    repostGrowthsHeld += seed.repostGrowthsHeld
+    repostsLookedUp += seed.repostsLookedUp
+    linkGrowths += seed.linkGrowths
+    linkGrowthsHeld += seed.linkGrowthsHeld
   }
 }

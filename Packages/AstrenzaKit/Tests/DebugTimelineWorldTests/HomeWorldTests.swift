@@ -63,8 +63,8 @@ struct HomeWorldTests {
 
   /// Recorded when the plan was written. A change here changes every seed's workload: record it on purpose.
   static let recorded: [UInt64] = [
-    0x7751_131D_F5EB_F1D7, 0x3DC1_8414_9268_71BB, 0x73F6_AB98_6088_6524, 0x2807_16AE_FDF4_C0A6, 0xFFE6_9FCB_83AA_AC4E,
-    0xCF06_39A1_3455_D34B,
+    0x21C7_DF5B_4C54_85B0, 0x5C5A_20BB_A87D_FD06, 0x91B7_1EBC_DBDA_C69B, 0x1F27_9B67_484C_ACBA, 0x3981_E2CE_99B9_FB3A,
+    0xA5C1_0A72_B4BD_70EE,
   ]
 
   @Test func thePlanOfEachSeedIsPinned() {
@@ -93,13 +93,18 @@ struct HomeWorldTests {
       pictures.contains { $0.count == 1 && !$0[0].fields.contains { $0.hasPrefix("dim ") } },
       "seed \(seed): no single picture without dim")
     #expect(pictures.contains { $0.count > 1 }, "seed \(seed): no grid")
-    // The stranger's quoted notes are held by no relay and no earlier session: only a lookup stores them.
-    #expect(!plan.lookedUp.isEmpty, "seed \(seed): no quote of a note only a lookup stores")
+    // The stranger's quoted and reposted notes are held by no relay and no earlier session: only a lookup stores them.
     let held = Set((posts + plan.preloaded).map(\.id))
     #expect(plan.lookedUp.allSatisfy { !held.contains($0.id) && (try? home.store.event(id: $0.id)) == nil })
-    for note in plan.lookedUp {
-      #expect(posts.contains { $0.tags.contains { $0.name == "q" && $0.value == note.id.hex } })
+    func quoted(_ note: Event) -> Bool {
+      posts.contains { $0.kind == 1 && $0.tags.contains { $0.name == "q" && $0.value == note.id.hex } }
     }
+    func reposted(_ note: Event) -> Bool {
+      posts.contains { $0.kind == 6 && $0.tags.contains { $0.name == "e" && $0.value == note.id.hex } }
+    }
+    #expect(plan.lookedUp.contains(where: quoted), "seed \(seed): no quote of a note only a lookup stores")
+    #expect(plan.lookedUp.contains(where: reposted), "seed \(seed): no repost of a note only a lookup stores")
+    #expect(plan.lookedUp.allSatisfy { quoted($0) || reposted($0) })
     // The stranger's note is stored only after its repost was accepted, and resolves it.
     let late = plan.timeline.compactMap { timed -> Event? in
       if case .storeTarget(let event) = timed.action { return event }

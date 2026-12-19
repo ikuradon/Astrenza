@@ -12,6 +12,32 @@ import Testing
 /// Each resolver's results, the link card's second growth and the media box's learned size (decision 0002,
 /// "Content-sized rows").
 extension HomeResolverLayoutTests {
+  /// Reposts whose stored note (the author's own) has parts that resolvers fill: the note's are the same as its own
+  /// row's, keyed by the note.
+  static var repostedTargets: [(String, Event)] {
+    [
+      ("a repost of a link", HomeFixtures.event(author, 90, content: "read \(page)")),
+      (
+        "a repost of a picture without dim",
+        HomeFixtures.event(author, 91, content: "no dim https://media.example.com/1.jpg")
+      ),
+      (
+        "a repost of text with emoji",
+        HomeFixtures.event(author, 92, tags: [["emoji", "blob", blob]], content: "a :blob:")
+      ),
+    ]
+  }
+
+  static func repost(of target: Event) -> Event {
+    HomeFixtures.event(
+      author, target.createdAt + 20, kind: 6, tags: [["e", target.id.hex], ["p", target.pubkey.hex]])
+  }
+
+  /// What a post needs from the store at its first frame: a repost's stored note.
+  static func context(of name: String) -> [Event] {
+    repostedTargets.first { $0.0 == name }.map { [$0.1] } ?? []
+  }
+
   /// Each resolver's results for the posts above (pictures are kept in the cache before they are announced).
   static func results(_ resolver: String) -> [ResolveResult] {
     // As the app's resolvers bring them: each picture's size, then the picture.

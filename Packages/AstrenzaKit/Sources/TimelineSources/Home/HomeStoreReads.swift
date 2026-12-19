@@ -57,9 +57,10 @@ enum HomeStoreReads {
   /// What showing the notes and reposts among `events` (the first page, or a batch the sync stored) needs from the
   /// store, fed to the materializer as context, apart from the posts. `hasProfile`: the materializer already knows the
   /// author's profile (a newer one comes in a batch of its own). It reads the stored notes their cards show (a quote's,
-  /// a repost's target; any kind, since a quote card shows another kind as unsupported), the stored deletions naming
-  /// any of those posts or notes (kind 5 is kept forever, also for a note stored or evicted long ago), and the stored
-  /// profiles of their authors and the cards' notes' authors not known yet.
+  /// a repost's target; any kind, since a quote card shows another kind as unsupported), and one level down the notes
+  /// the quote cards of the reposts' targets show (a repost draws its target as a full post, quote card included), the
+  /// stored deletions naming any of those posts or notes (kind 5 is kept forever, also for a note stored or evicted long
+  /// ago), and the stored profiles of their authors and the cards' notes' authors not known yet.
   static func context(
     for events: [Event], in store: any EventStore, hasProfile: (PublicKey) -> Bool
   ) throws -> [Event] {
@@ -67,11 +68,17 @@ enum HomeStoreReads {
     guard !posts.isEmpty else { return [] }
     let cardIDs = Set(posts.lazy.compactMap { HomePost(event: $0)?.card?.id })
     let targets = cardIDs.isEmpty ? [] : try store.events(matching: Filter(ids: cardIDs.sorted()))
-    let named = Set(posts.map(\.id)).union(cardIDs).map(\.hex).sorted()
+    let repostTargets = Set(posts.lazy.filter { $0.kind == 6 }.compactMap { HomePost(event: $0)?.repostTarget })
+    let quotedIDs = Set(
+      targets.lazy.filter { $0.kind == 1 && repostTargets.contains($0.id) }.compactMap { HomePost(event: $0)?.card?.id }
+    ).subtracting(cardIDs)
+    let quoted = quotedIDs.isEmpty ? [] : try store.events(matching: Filter(ids: quotedIDs.sorted()))
+    let named = Set(posts.map(\.id)).union(cardIDs).union(quotedIDs).map(\.hex).sorted()
     let deletions = try store.events(matching: Filter(kinds: [5], tagValues: ["e": named]))
-    let authors = Set(posts.map(\.pubkey) + targets.map(\.pubkey)).filter { !hasProfile($0) }.sorted()
+    let authors = Set(posts.map(\.pubkey) + targets.map(\.pubkey) + quoted.map(\.pubkey)).filter { !hasProfile($0) }
+      .sorted()
     let profiles = authors.isEmpty ? [] : try store.events(matching: Filter(authors: authors, kinds: [0]))
-    return deletions + profiles + targets
+    return deletions + profiles + quoted + targets
   }
 }
 

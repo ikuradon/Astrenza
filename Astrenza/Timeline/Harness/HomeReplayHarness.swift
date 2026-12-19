@@ -53,10 +53,8 @@ import TimelineSources
     @ObservationIgnored var workload = HomeReplaySeedWorkload()
     /// The seed's link pages and picture sizes, answered in virtual time.
     @ObservationIgnored var previews = HomeReplayPreviews()
-    /// The media layout each row showed after the last batch that inserted or updated it with its frame's height in a
-    /// column 100 pt wide, and per logged batch (by its sequence) the rows whose media box it grew.
-    @ObservationIgnored var mediaLayouts: [TimelineRowID: (key: HomeMediaLayout, height: CGFloat)] = [:]
-    @ObservationIgnored var mediaGrownBySequence: [Int: Set<String>] = [:]
+    /// What each row showed of the kinds of growth, and per logged batch the rows each kind grew.
+    @ObservationIgnored var grown = HomeReplayGrowthLog()
     /// A replay is reading its batches (the feed is asynchronous; one at a time).
     @ObservationIgnored var feeding = false
     /// The virtual time of the trace's next batch, or `nil` when every batch was replayed.
@@ -118,8 +116,7 @@ import TimelineSources
       batchSequence = 0
       workload = HomeReplaySeedWorkload()
       previews = HomeReplayPreviews()
-      mediaLayouts = [:]
-      mediaGrownBySequence = [:]
+      grown = HomeReplayGrowthLog()
       fillPosts = []
       defer {
         feedRate = { 0 }
@@ -156,6 +153,7 @@ import TimelineSources
       case .problem(let problem): return problem
       }
       self.feed = feed
+      previews.lookedUp = feed.lookedUpIDs
       virtualTime = 0
       nextBatchAt = await feed.nextBatchTime
       workload.traceBatches = feed.batchCount
@@ -180,6 +178,7 @@ import TimelineSources
       _ = source.addApplyObserver { [weak self] batch in self?.batchApplied(batch) }
       source.resolverFeed = previews
       previews.growsBox = Self.growsBox(in: source)
+      previews.growsRepost = Self.growsRepost(in: source)
       deliverGapLoads(to: source)
       probe.rowOrder = { [weak source] id in source?.index(of: id) }
       self.source = source
@@ -255,10 +254,21 @@ import TimelineSources
       if let gaps = feed.gapFrames.last(where: { $0.at > virtualTime && $0.at <= target })?.gaps {
         source.showGaps(gaps)
       }
-      var pages = previews.due(by: target)
-      // A fling's feed runs only in its coast: the parked page arrives there, and the momentum holds its growth.
-      if holdRecorder != nil { pages += previews.coast() }
-      if !pages.isEmpty { source.receive(resolved: pages) }
+      var answers = previews.due(by: target)
+      // A fling's feed runs only in its coast: the parked answers arrive there, and the momentum holds their growth.
+      if holdRecorder != nil {
+        let coast = previews.coast()
+        answers.results += coast.results
+        answers.notes += coast.notes
+      }
+      if !answers.results.isEmpty { source.receive(resolved: answers.results) }
+      if !answers.notes.isEmpty {
+        do {
+          if let batch = try await feed.lookUp(answers.notes) { source.receive(batch.events, context: batch.context) }
+        } catch {
+          workload.problems.append("a lookup's notes could not be stored at \(virtualTime) ms: \(error)")
+        }
+      }
       workload.previewsAnswered = previews.answered
       virtualTime = max(virtualTime, target)
       workload.replayedBatches = await feed.replayed
@@ -341,10 +351,14 @@ import TimelineSources
         SpikeRequirement(name: "late inserts applied", met: workload.lateInserted > 0),
         SpikeRequirement(name: "removals applied", met: workload.removed > 0),
         SpikeRequirement(name: "resolves applied", met: workload.resolved > 0),
-        SpikeRequirement(name: "link cards grew their rows, declared", met: workload.growths > workload.mediaGrowths),
-        SpikeRequirement(name: "media boxes grew their rows, declared", met: workload.mediaGrowths > 0),
         SpikeRequirement(
-          name: "a growth (link or media) held during a fling and released at its end", met: workload.growthsHeld > 0),
+          name: "link cards grew their rows, declared",
+          met: workload.linkGrowths > 0),
+        SpikeRequirement(name: "media boxes grew their rows, declared", met: workload.mediaGrowths > 0),
+        SpikeRequirement(name: "repost targets grew their rows, declared", met: workload.repostGrowths > 0),
+        SpikeRequirement(
+          name: "a growth (link, media or repost) held during a fling and released at its end",
+          met: workload.growthsHeld > 0),
         SpikeRequirement(
           name: "top inserts held during a fling and released at its end", met: workload.heldReleased > 0),
         SpikeRequirement(
