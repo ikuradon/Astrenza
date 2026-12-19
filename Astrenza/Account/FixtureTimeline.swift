@@ -82,16 +82,37 @@
     /// How long a refresh takes before it stores its posts.
     static let refreshLength = Duration.seconds(5)
 
-    /// How long the refresh of a fixture whose refresh ends with nothing stored takes, by fixture: five seconds, or
-    /// about 0.3 s for `account-bounce-refresh`, which then ends while the list still bounces back after the pull's
-    /// lift (from the lift to about 0.65 s after it), as a fast relay's newest page does.
-    static let lateRefreshLengths: [String: Duration] = [
-      "account-late-refresh": refreshLength, "account-bounce-refresh": .milliseconds(300),
+    /// A refresh that ends with nothing stored, its posts coming from the live stream `lateRefreshDelay` after its end.
+    struct LateRefresh {
+      /// How long it takes.
+      var length: Duration
+      /// What it stores `earlyRefreshDelay` after its first run started, before it waits.
+      var early: [Event] = []
+    }
+
+    /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-bounce-refresh`,
+    /// which then ends while the list still bounces back after the pull's lift (from the lift to about 0.65 s after
+    /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first.
+    static let lateRefreshes: [String: LateRefresh] = [
+      "account-late-refresh": LateRefresh(length: refreshLength),
+      "account-bounce-refresh": LateRefresh(length: .milliseconds(300)),
+      "account-early-refresh": LateRefresh(length: refreshLength, early: earlyRefreshed),
     ]
 
-    /// How long after its end the `account-late-refresh` and `account-bounce-refresh` fixtures' refresh stores its
-    /// posts: inside the time UIKit takes to close the refresh control's band at the list's top (about 0.3 s), and
-    /// inside the bounce after the pull's lift for the second.
+    /// How long after its start the `account-early-refresh` fixture's refresh stores `earlyRefreshed`: while the pull's
+    /// finger still holds the list (a UI test holds it 1.5 s).
+    static let earlyRefreshDelay = Duration.milliseconds(450)
+
+    /// The two posts the `account-early-refresh` fixture's refresh stores first: newer than every stored post, older
+    /// than every refreshed one. Their lengths are what leaves the list, on the default simulator, resting after the
+    /// lift with part of the refresh control's band shown (with two posts of 35 words it rests clear of the band).
+    static let earlyRefreshed = [
+      note(504, author: 2, at: start + 65_000, words: 35), note(505, author: 2, at: start + 65_060, words: 30),
+    ]
+
+    /// How long after its end a late refresh (`lateRefreshes`) stores its posts: inside the time UIKit takes to close
+    /// the refresh control's band at the list's top (about 0.3 s), and inside the bounce after the pull's lift for
+    /// `account-bounce-refresh`.
     static let lateRefreshDelay = Duration.milliseconds(100)
 
     /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more

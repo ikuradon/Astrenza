@@ -3,7 +3,6 @@ import TimelineSources
 #if DEBUG
   import Foundation
   import NostrKit
-  import Synchronization
   import RelayCore
   import RelayPool
   import Store
@@ -19,11 +18,11 @@ import TimelineSources
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
   /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
-  /// bounce). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery
-  /// result whose background discovery never ends, in `account-no-snapshot` it has none and its discovery never ends
-  /// (the loading card stays), and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after
-  /// the home sync started with one more follow, whose stored posts are newer than every other
-  /// (`FixtureTimeline.swapped`).
+  /// bounce) or `account-early-refresh` (as `account-late-refresh`, and two posts stored 0.45 s in). A launch runs
+  /// discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
+  /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
+  /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
+  /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`).
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -39,7 +38,7 @@ import TimelineSources
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
-    private let lateRefresh: Duration?
+    private let lateRefresh: FixtureTimeline.LateRefresh?
     private let launch: FixtureLaunch
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
@@ -49,7 +48,7 @@ import TimelineSources
 
     init(
       confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false,
-      lateRefresh: Duration? = nil, launch: FixtureLaunch = .discover, positionFile: URL? = nil
+      lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover, positionFile: URL? = nil
     ) {
       currentAccount = confirmed ? FixtureData.account : nil
       self.holdsDiscovery = holdsDiscovery
@@ -69,7 +68,7 @@ import TimelineSources
       return FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
-        lateRefresh: FixtureTimeline.lateRefreshLengths[mode],
+        lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), positionFile: positionFile(arguments))
     }
 
@@ -148,14 +147,15 @@ import TimelineSources
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
   /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts
-  /// `FixtureTimeline.lateRefreshDelay` later, as the live stream brings a post just after a refresh found nothing.
+  /// `FixtureTimeline.lateRefreshDelay` later, as the live stream brings a post just after a refresh found nothing (its
+  /// first run storing its early posts before it waits).
   actor FixtureSync: AccountSync {
     private let account: PublicKey
     private let store: FixtureEventStore
     private let holdsDiscovery: Bool
     private let offline: Bool
     private let splitRefresh: Bool
-    private let lateRefresh: Duration?
+    private let lateRefresh: FixtureTimeline.LateRefresh?
     private let launchMode: FixtureLaunch
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
@@ -168,7 +168,7 @@ import TimelineSources
 
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
-      splitRefresh: Bool = false, lateRefresh: Duration? = nil, launch: FixtureLaunch = .discover
+      splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover
     ) {
       self.account = account
       self.store = store
@@ -229,7 +229,11 @@ import TimelineSources
     }
 
     func refresh() async -> Int {
-      try? await Task.sleep(for: lateRefresh ?? FixtureTimeline.refreshLength)
+      if let lateRefresh, !lateRefresh.early.isEmpty, refreshes == 0 {
+        try? await Task.sleep(for: FixtureTimeline.earlyRefreshDelay)
+        stored(lateRefresh.early)
+      }
+      try? await Task.sleep(for: lateRefresh?.length ?? FixtureTimeline.refreshLength)
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
       if lateRefresh != nil {
@@ -376,25 +380,5 @@ import TimelineSources
       }
       state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
     }
-  }
-
-  /// A store in memory over synthetic events (`EventStore`), shared by the fixture's sync and the Home timeline.
-  final class FixtureEventStore: EventStore, Sendable {
-    private let stored: Mutex<[Event]>
-
-    init(_ events: [Event]) { stored = Mutex(events) }
-
-    func add(_ events: [Event]) { stored.withLock { $0 += events } }
-
-    func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
-
-    func events(matching filter: Filter) throws -> [Event] {
-      let matching = stored.withLock { $0.filter(filter.matches) }.sorted(by: Event.listedBefore)
-      return filter.limit.map { Array(matching.prefix($0)) } ?? matching
-    }
-
-    func event(id: EventID) throws -> Event? { stored.withLock { $0.first { $0.id == id } } }
-
-    func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
   }
 #endif
