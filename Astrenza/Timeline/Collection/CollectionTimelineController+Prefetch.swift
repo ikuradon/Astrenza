@@ -29,10 +29,11 @@ extension CollectionTimelineController {
   /// the display link; the container simulation calls it once per simulated frame instead.
   func measureAhead() {
     guard let collectionView, let motion = scrollMotion else { return }
-    // Only while the list rests: during a drag, a fling or a scripted scroll every frame counts.
+    // Only while the list rests: during a drag, a fling, a scripted scroll or a closing refresh band every frame
+    // counts.
     let offset = collectionView.contentOffset.y
     defer { lastAheadOffset = offset }
-    guard !motion.tracking, !motion.decelerating, offset == lastAheadOffset else { return }
+    guard !motion.tracking, !motion.decelerating, !momentum.isHolding, offset == lastAheadOffset else { return }
     guard let heightCache, collectionView.bounds.height > 0, layout.count == ids.count,
       let index = nextRowToMeasure(in: collectionView, heightCache), let row = source.row(ids[index])
     else { return }

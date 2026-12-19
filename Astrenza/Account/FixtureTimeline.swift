@@ -80,13 +80,47 @@
     static let swapSeconds = 15.0
 
     /// How long a refresh takes before it stores its posts.
-    static let refreshSeconds = 5.0
+    static let refreshLength = Duration.seconds(5)
 
-    /// The posts the `round`th refresh stores: newer than every stored one.
+    /// A refresh that ends with nothing stored, its posts coming from the live stream `lateRefreshDelay` after its end.
+    struct LateRefresh {
+      /// How long it takes.
+      var length: Duration
+      /// What it stores `earlyRefreshDelay` after its first run started, before it waits.
+      var early: [Event] = []
+    }
+
+    /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-bounce-refresh`,
+    /// which then ends while the list still bounces back after the pull's lift (from the lift to about 0.65 s after
+    /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first.
+    static let lateRefreshes: [String: LateRefresh] = [
+      "account-late-refresh": LateRefresh(length: refreshLength),
+      "account-bounce-refresh": LateRefresh(length: .milliseconds(300)),
+      "account-early-refresh": LateRefresh(length: refreshLength, early: earlyRefreshed),
+    ]
+
+    /// How long after its start the `account-early-refresh` fixture's refresh stores `earlyRefreshed`: while the pull's
+    /// finger still holds the list (a UI test holds it 1.5 s).
+    static let earlyRefreshDelay = Duration.milliseconds(450)
+
+    /// The two posts the `account-early-refresh` fixture's refresh stores first: newer than every stored post, older
+    /// than every refreshed one. Their lengths are what leaves the list, on the default simulator, resting after the
+    /// lift with part of the refresh control's band shown (with two posts of 35 words it rests clear of the band).
+    static let earlyRefreshed = [
+      note(504, author: 2, at: start + 65_000, words: 35), note(505, author: 2, at: start + 65_060, words: 30),
+    ]
+
+    /// How long after its end a late refresh (`lateRefreshes`) stores its posts: inside the time UIKit takes to close
+    /// the refresh control's band at the list's top (about 0.3 s), and inside the bounce after the pull's lift for
+    /// `account-bounce-refresh`.
+    static let lateRefreshDelay = Duration.milliseconds(100)
+
+    /// The posts the `round`th refresh stores: newer than every stored one, and each long enough that its row is more
+    /// than twice the refresh control's band (so the band, showing the end of one, never shows more than half of it).
     static func refreshed(_ round: Int) -> [Event] {
       (0..<2).map { offset in
         let number = 1_000 + round * 2 + offset
-        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 8 + offset * 10)
+        return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 40 + offset * 10)
       }
     }
 

@@ -42,6 +42,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// The automatic backfill started loading a gap row the list showed on screen (decision 0002, "Backfill after an
     /// absence": rows on screen are left to the user; the home workload).
     case gapBackfilledOnScreen
+    /// A batch inserted or removed rows or changed a row's height while the band of a refresh control ended at the
+    /// list's top closed, before the list rested at its top (`ContainerSimulation.closeRefreshBand`).
+    case changedWhileBandCloses
   }
 
   let frame: Int

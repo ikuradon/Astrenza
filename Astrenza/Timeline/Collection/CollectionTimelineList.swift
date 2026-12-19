@@ -91,7 +91,7 @@ struct CollectionRowContent: View {
 }
 
 /// Probe sensitivity mutants, selected with
-/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize`.
+/// `-TimelineCollectionMutant late|partial|uncompensated|perFrameHold|nearInvalidation|insertsNotHeld|wrongPick|r11Ignored|survivorStays|gapRowHeld|growthUncompensated|staleContentSize|refreshEndsBeforeRows|bandClosingNotHeld|bandReturnFromOffset|closingIgnoresBounceEnd|partialBandNotHeld`.
 /// Without the argument the implementation is unchanged.
 enum CollectionTimelineMutant: String, Sendable {
   /// Applies every compensation one run-loop turn late (a one-frame transient).
@@ -129,13 +129,33 @@ enum CollectionTimelineMutant: String, Sendable {
   /// The layout reports a height change against `collectionView.contentSize` again (the defect before): right after a
   /// structural batch that still reads the old height, so the change is counted twice and UIKit clamps the offset.
   case staleContentSize
+  /// The refresh control ends as soon as the source's refresh ended, while the rows it brought still wait for the next
+  /// tick: ended at the list's top, the rows land with the list returning to its top, and the post
+  /// being read moves down by them.
+  case refreshEndsBeforeRows
+  /// Nothing is held while the band of a refresh control ended at the list's top closes: a top insert applied then is
+  /// compensated, and UIKit's animation back to the top takes the offset on over it, moving the post being read.
+  case bandClosingNotHeld
+  /// The closing band ends as soon as the offset reaches the list's top, without waiting for the end UIKit reports for
+  /// its own return: the offset can reach the top a frame before the return's last frame, which sets it again over a
+  /// compensation made in between.
+  case bandReturnFromOffset
+  /// A control that ends while the list still bounces after the pull's lift waits for the end of a scroll animation
+  /// that UIKit does not run (the bounce carries the list to its top and ends as a deceleration): the hold stays on
+  /// past the bounce's end, until the latch's bound.
+  case closingIgnoresBounceEnd
+  /// The closing hold is decided from the top that includes the refreshing control's band, before the control ends:
+  /// a control that ends with the list scrolled partway into its band arms no hold, and what arrives while UIKit takes
+  /// the list over the rest of the band back to the content's top applies meanwhile, undone by the return's next frame.
+  case partialBandNotHeld
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
     switch self {
     case .late, .partial, .uncompensated, .growthUncompensated: self
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize:
+      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
+      .partialBandNotHeld:
       nil
     }
   }

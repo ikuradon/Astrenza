@@ -1,17 +1,17 @@
 import TimelineRows
 
-/// The list's momentum hold (plan 4.5 c, decision 0002 "Hold"): while the list decelerates after a fling, no
-/// row changes height and no row is inserted or removed. Implemented by the list; the store asks it once per
-/// tick (`pollMomentum()`) and then for every change that would resize a row (`holds(_:)`) or insert or
-/// remove rows (`holdsStructure()`).
+/// The list's momentum hold (plan 4.5 c, decision 0002 "Hold"): while the list decelerates after a fling, and while
+/// the refresh control's band closes at the list's top, no row changes height and no row is inserted or removed.
+/// Implemented by the list; the store asks it once per tick (`pollMomentum()`) and then for every change that would
+/// resize a row (`holds(_:)`) or insert or remove rows (`holdsStructure()`).
 @MainActor
 public protocol TimelineGrowthHold: AnyObject {
-  /// Called once at the start of every store tick, before any `holds(_:)`. Returns why the momentum
-  /// ended in this tick (everything held is then released in this tick), or `nil`.
+  /// Called once at the start of every store tick, before any `holds(_:)`. Returns why the hold (a momentum
+  /// or a closing refresh band) ended in this tick (everything held is then released in this tick), or `nil`.
   func pollMomentum() -> GrowthHoldRelease?
-  /// Whether a change resizing `id` must wait now. A row held once stays held until the momentum ends.
+  /// Whether a change resizing `id` must wait now. A row held once stays held until the hold ends.
   func holds(_ id: TimelineRowID) -> Bool
-  /// Whether a top insert or a gap load must wait now (until the momentum ends).
+  /// Whether a top insert or a gap load must wait now (until the hold ends).
   func holdsStructure() -> Bool
   /// Probe sensitivity mutant only: the store re-asks `holds(_:)` for held growth every tick and applies
   /// what is no longer held (per-frame release).
@@ -77,7 +77,7 @@ public struct GrowthHoldScrollState: Sendable, Equatable, Codable {
 
 /// Why held growth was released.
 public enum GrowthHoldRelease: String, Codable, Sendable {
-  /// The list stopped decelerating.
+  /// The list stopped decelerating, or the return to the list's top after the refresh control ended there is over.
   case stopped
   /// A touch began (the list is tracking).
   case touch

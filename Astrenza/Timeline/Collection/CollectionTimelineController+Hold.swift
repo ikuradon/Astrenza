@@ -33,13 +33,27 @@ extension CollectionTimelineController: TimelineGrowthHold {
 
   func pollMomentum() -> GrowthHoldRelease? {
     guard let motion = scrollMotion else { return nil }
-    if motion.tracking { restoredReferenceEnded("touch") }
+    if motion.tracking {
+      restoredReferenceEnded("touch")
+      // The touch takes the list over from UIKit's return (it stops a running scroll animation; no test can time a
+      // touch into the return to show it). A closing band holds until the lift either way, and the lift notes a
+      // return again when the list is above its top.
+      bandReturnRunning = false
+    } else if trackedAtLastPoll && momentum.isClosing {
+      // The finger lifted while the band closes: UIKit takes the list back to its top from here.
+      noteBandReturn()
+    }
+    trackedAtLastPoll = motion.tracking
     // A late change dropped without a batch ends a pending refresh here (its next tick).
     endRefreshingWhenShown()
-    let release = momentum.poll(decelerating: motion.decelerating, tracking: motion.tracking)
+    // The latch's own bound ends a closing band whose list rests, whatever UIKit reported: the app sent to the
+    // background or the list taken out of its window during the return may report no end at all.
+    let release = momentum.poll(
+      decelerating: motion.decelerating, tracking: motion.tracking, returning: bandReturnRunning || isAboveContentTop,
+      offset: Double(collectionView?.contentOffset.y ?? 0))
     if let release { log("holdRelease", detail: release.rawValue) }
-    // A rebuild held during the momentum applies once the list no longer coasts, before the store's batch.
-    if let heldRebuild, !momentum.isActive, !isDecelerating { rebuild(to: heldRebuild) }
+    // A rebuild held during the hold applies once the list no longer coasts, before the store's batch.
+    if let heldRebuild, !momentum.isHolding, !isDecelerating { rebuild(to: heldRebuild) }
     return release
   }
 
@@ -59,6 +73,13 @@ extension CollectionTimelineController: TimelineGrowthHold {
   }
 
   var releasesPerFrame: Bool { momentum.perFrame }
+
+  /// The list shows space above its first row that no inset of a refreshing control accounts for: a refresh band that
+  /// UIKit is closing, or a pull past the top.
+  var isAboveContentTop: Bool {
+    guard let collectionView else { return false }
+    return collectionView.contentOffset.y < -collectionView.adjustedContentInset.top - 0.001
+  }
 
   func stopMomentum() {
     guard let collectionView else { return }

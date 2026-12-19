@@ -22,6 +22,8 @@ extension TimelineStore {
 
   var showsWaitingRequested: Bool { changes.showsWaitingRequested }
 
+  var hasUnappliedChanges: Bool { hasQueuedMutations || changes.holdsStructure }
+
   /// Pull-to-refresh: shows what waits (the synthetic source fetches nothing; `isRefreshing` stays false unless a test
   /// stands in for a running fetch).
   func refresh() {
