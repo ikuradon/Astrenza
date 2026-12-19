@@ -1,11 +1,11 @@
 import HomeTimeline
 import NostrKit
 
-/// What the card of a quoted note draws, or a repost's placeholder (decision 0002, "Resolvers" and "Reposts"), read from
-/// the card's state only: its author and text, or the line that shows instead of the text (a deletion, a content
-/// warning, an unsupported kind, loading, not found, couldn't load), and whether mobile data mode's load button shows.
-/// `HomeNoteCard` and `HomeRepostPlaceholder` draw it in their fixed frames; the button's slot is reserved there in
-/// every state, whatever this says.
+/// What a quote's small card or a repost's placeholder draws (decision 0002, "Resolvers", "Reposts" and "Quote cards"),
+/// read from the card's state only: its author and text, or the line that shows instead of the text (a deletion, a
+/// content warning, an unsupported kind, loading, not found, couldn't load), and whether mobile data mode's load button
+/// shows. `HomeQuoteSmallCard` and `HomeRepostPlaceholder` draw it in their fixed frames; the button's slot is reserved
+/// there in every state, whatever this says.
 public struct HomeNoteCardContent: Equatable {
   public struct Status: Equatable {
     public internal(set) var text: String

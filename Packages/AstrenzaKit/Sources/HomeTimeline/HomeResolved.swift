@@ -3,8 +3,8 @@ import NostrKit
 import ResolverCore
 
 /// What the resolvers brought for a home row (decision 0002, "Resolvers"). The link card sizes to its preview and its
-/// picture, and a single media picture without `imeta dim` to its picture (`HomeRowLayout`); every other part draws in
-/// a box reserved from the row's first frame.
+/// picture, a single media picture without `imeta dim` to its picture, and a quote card's to it as well
+/// (`HomeRowLayout`); every other part draws in a box reserved from the row's first frame.
 public struct HomeResolved: Hashable, Sendable {
   /// The badge verdict for the author's current NIP-05 address; `nil` until it is known.
   public var nip05: NIP05Verdict?
@@ -128,17 +128,18 @@ extension HomePost {
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile, the badge,
   /// the avatar, the name's and the text's emoji, the media pictures (a single one without `imeta dim` also when ready,
   /// while its box knows no size for it), the link's preview and its picture (also when ready, while the card knows no
-  /// size for it), the quote card's note or its author (none of the body's under a content warning). A repost's: its
-  /// strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of the post it draws,
-  /// or while it draws none its target's lookup or the stored note's author. `ready` says whether a picture is in the
-  /// image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as written).
+  /// size for it), the quote card's note or the jobs of the note it draws (none of the body's under a content warning).
+  /// A repost's: its strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of
+  /// the post it draws, or while it draws none its target's lookup or the stored note's author. `ready` says whether a
+  /// picture is in the image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as
+  /// written).
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
     }
     if case .repost(_, _, let shown) = body {
       let jobs = profileJobs(wanted, badge: false)
-      guard let shown else { return jobs + cardJobs }
+      guard let shown else { return jobs + cardJobs(wanted, loadable: loadable) }
       return jobs + shown.resolveJobs(ready: ready, loadable: loadable).filter { !jobs.contains($0) }
     }
     var jobs = profileJobs(wanted, badge: true)
@@ -154,16 +155,25 @@ extension HomePost {
       // list that started after another loaded the picture would otherwise keep the default aspect).
       jobs.append(.image(image, .preview))
     }
-    return jobs + cardJobs
+    let card = cardJobs(wanted, loadable: loadable)
+    return jobs + card.filter { !jobs.contains($0) }
   }
 
   /// The card's: its note's lookup by id while the card shows none (loading, not found, failed: the scheduler holds a
-  /// lookup that ended without it for its wait), else the profile of the note's author (the card's title). A card
-  /// without its note shows no author's name: a profile that arrived would have no note to reach, and the author a
-  /// repost's tag names is untrusted.
-  private var cardJobs: [ResolveJob] {
+  /// lookup that ended without it for its wait). Then a quote card's, while it draws its note: the jobs of the note's
+  /// author line (the profile, else the avatar and the name's emoji; no badge) and, unless its content warning covers
+  /// it, of its text's emoji and media pictures. A repost's placeholder: the profile of the stored note's author (its
+  /// title). A card without its note shows no author's name: a profile that arrived would have no note to reach, and
+  /// the author a repost's tag names is untrusted. A quote's small card shows none either.
+  private func cardJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
     guard let card else { return [] }
     guard let note = card.note else { return [.note(card.id)] }
+    if let quoted = card.post {
+      let author = quoted.profileJobs(wanted, badge: false)
+      guard !quoted.isCovered(revealed: card.revealed) else { return author }
+      return author + quoted.bodyJobs(wanted, loadable: loadable).filter { !author.contains($0) }
+    }
+    guard case .repost = body else { return [] }
     return note.profile == nil ? [.profile(note.author)] : []
   }
 

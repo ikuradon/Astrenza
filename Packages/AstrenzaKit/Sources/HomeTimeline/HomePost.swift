@@ -26,6 +26,9 @@ public struct HomeProfile: Hashable, Sendable {
   /// The avatar URL as written.
   public let picture: String?
   public let banner: String?
+  /// The kind 0's `name` when it shows a `display_name` too (a quote card's author line draws it as `@handle` beside the
+  /// name), cut like the name; `nil` when it has none, or the same as the name shown. Its custom emoji are not drawn.
+  public let handle: String?
   /// The NIP-05 address, when it parses (`NIP05Address`); the badge shows once it is verified for this author.
   public let nip05: NIP05Address?
   /// The kind 0's custom emoji (NIP-30) that the name draws, by shortcode (`HomeEmojiText.drawn`): an event can tag
@@ -33,10 +36,13 @@ public struct HomeProfile: Hashable, Sendable {
   public let emoji: [String: String]
 
   public init(
-    name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:]
+    name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:],
+    handle: String? = nil
   ) {
     // A name whose first character is past the cap leaves nothing: the short key shows, never a blank name.
-    self.name = name.map { NoteContent.displayName($0) }.flatMap { $0.isEmpty ? nil : $0 }
+    self.name = Self.cut(name)
+    let handle = Self.cut(handle)
+    self.handle = handle == self.name ? nil : handle
     self.picture = picture
     self.banner = banner
     self.nip05 = nip05
@@ -46,7 +52,13 @@ public struct HomeProfile: Hashable, Sendable {
   public init(_ metadata: ProfileMetadata, emoji: [String: String] = [:]) {
     self.init(
       name: metadata.shownName, picture: metadata.picture, banner: metadata.banner,
-      nip05: metadata.nip05.flatMap(NIP05Address.init), emoji: emoji)
+      nip05: metadata.nip05.flatMap(NIP05Address.init), emoji: emoji,
+      handle: metadata.displayName == nil ? nil : metadata.name)
+  }
+
+  /// A name as a line shows it: cut to the display name's cap, `nil` when nothing is left.
+  private static func cut(_ name: String?) -> String? {
+    name.map { NoteContent.displayName($0) }.flatMap { $0.isEmpty ? nil : $0 }
   }
 }
 
@@ -88,14 +100,15 @@ public struct HomeMedia: Hashable, Sendable {
   }
 }
 
-/// The note a quote card shows in its fixed card, or a repost's placeholder its state: the stored note, never the event
+/// The stored note a card shows, or whose state a quote's small card or a repost's placeholder shows: never the event
 /// embedded in a repost's content (it carries no checked signature).
 public struct HomeRepostedNote: Hashable, Sendable {
   public let author: PublicKey
   /// The note's text; empty once its author deleted it, and for a kind the card does not draw.
   public let text: String
   public var profile: HomeProfile?
-  /// Its author deleted the note (NIP-09): the card keeps its size and shows that, never the text.
+  /// Its author deleted the note (NIP-09): the card shows that, never the text. A quote card that drew the note shrinks
+  /// to its small card, a declared change of the row's layout.
   public let isDeleted: Bool
   /// NIP-36: the card shows the cover (its reason, which may be empty) instead of the text, as the note's own row
   /// does.
@@ -128,10 +141,11 @@ public struct HomeRepostedNote: Hashable, Sendable {
 }
 
 /// The card of a quoted note (a kind 1's quote) or a reposted note (a kind 6's target): the note it shows, or why it
-/// shows none (decision 0002, "Resolvers", by-id reads). Every state of a quote card draws inside the card's fixed
-/// height, so a change of state is a content-only resolve. A repost draws its stored kind 1 as a full post
-/// (`HomePost.Body.repost`), and every other state in one placeholder of a fixed height: the note's arrival, and its
-/// deletion after it showed, change the row's layout (`HomeRowLayout.repost`).
+/// shows none (decision 0002, "Resolvers", by-id reads, and "Quote cards"). A quote card sizes to its note (`post`):
+/// one small card of a fixed height in every state without one, the note's content warning with its reveal, or the
+/// note; a change between them changes the row's layout (`HomeRowLayout.quote`). A repost draws its stored kind 1 as a
+/// full post (`HomePost.Body.repost`), and every other state in one placeholder of a fixed height: the note's arrival,
+/// and its deletion after it showed, change the row's layout (`HomeRowLayout.repost`).
 public struct HomeCardNote: Hashable, Sendable {
   public enum State: Hashable, Sendable {
     /// The note is not stored: a placeholder, asked for or not yet.
@@ -150,11 +164,34 @@ public struct HomeCardNote: Hashable, Sendable {
   /// Where it may be found: what this post says about it.
   public let hints: NoteHints
   public var state: State
+  /// The user revealed the content warning of the quoted note in this row of this list (a tap, one way).
+  public var revealed = false
+  private var quoted: QuotedPost?
 
   public init(id: EventID, hints: NoteHints = NoteHints(), state: State = .loading) {
     self.id = id
     self.hints = hints
     self.state = state
+  }
+
+  /// A quote card's stored note as a post, with its author's profile and its resolver results, when it is a kind 1 its
+  /// author did not delete; `nil` in every other state and for a repost's card (its body draws the note). The post has no
+  /// card of its own (`HomePost.quote` still names its quote): a quote card draws its note's quote as one line, never
+  /// looked up.
+  public var post: HomePost? {
+    get { quoted?.post }
+    set { quoted = newValue.map(QuotedPost.post) }
+  }
+
+  /// `HomeCardNote` sits inside `HomePost`, so the post it holds is boxed.
+  private indirect enum QuotedPost: Hashable, Sendable {
+    case post(HomePost)
+
+    var post: HomePost {
+      switch self {
+      case .post(let post): post
+      }
+    }
   }
 
   /// The stored note, when the card shows one.
@@ -189,7 +226,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var body: Body
   /// The first link that is not media: a fixed-height preview card (not fetched yet).
   public let link: String?
-  /// A quoted note (`q` tag, or the first `nostr:note`/`nevent` in the text): a fixed-height card.
+  /// A quoted note (`q` tag, or the first `nostr:note`/`nevent` in the text): a card sized to the note.
   public let quote: EventID?
   /// The author's stored profile; `nil` until one is stored (the name line shows the short key, same height).
   public var profile: HomeProfile?
@@ -199,7 +236,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   /// What the resolvers brought for the row (decision 0002, "Resolvers"): content only, never a height.
   public var resolved = HomeResolved()
   /// The card of the quoted note (a note) or the reposted note (a repost), with its hints and state; `nil` when the
-  /// post has none. A repost's `body` carries the note as a full post once it is a stored kind 1 not deleted.
+  /// post has none. A repost's `body` carries the note as a full post once it is a stored kind 1 not deleted, a quote's
+  /// card its `post`.
   public var card: HomeCardNote?
 
   public var order: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
@@ -262,16 +300,27 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     return nil
   }
 
-  /// Applies `change` to this post and to the post its repost draws (each rule of a resolve reaches both, keyed by
-  /// what each shows); whether either changed.
+  /// The quoted note a quote card draws (`HomeCardNote.post`); `nil` for a repost and while the card has none.
+  public var quotedPost: HomePost? { card?.post }
+
+  /// Applies `change` to this post, to the post its repost draws and to the notes their quote cards draw (each rule of
+  /// a resolve reaches all of them, keyed by what each shows); whether any changed.
   mutating func updatingShown(_ change: (inout HomePost) -> Void) -> Bool {
     let before = self
+    applyingShown(change)
+    return self != before
+  }
+
+  private mutating func applyingShown(_ change: (inout HomePost) -> Void) {
     change(&self)
+    if var quoted = card?.post {
+      change(&quoted)
+      card?.post = quoted
+    }
     if case .repost(let target, let targetAuthor, var post?) = body {
-      change(&post)
+      post.applyingShown(change)
       body = .repost(target: target, targetAuthor: targetAuthor, post: post)
     }
-    return self != before
   }
 }
 

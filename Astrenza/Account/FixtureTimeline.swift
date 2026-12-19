@@ -24,8 +24,8 @@
     }
   }
 
-  /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles and a repost, with ids and
-  /// signatures that are plain numbers (never verified, never a real event).
+  /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles, a repost and a quote, with ids
+  /// and signatures that are plain numbers (never verified, never a real event).
   enum FixtureTimeline {
     static let start: Int64 = 1_700_000_000
 
@@ -45,7 +45,7 @@
       let repost = event(
         author: 9, at: start + 38 * 600 + 150, kind: 6,
         tags: [["e", reposted.id.hex], ["p", reposted.pubkey.hex]], content: "")
-      return profiles + notes + [repost, reposted, picture] + account(replyingTo: notes[3])
+      return profiles + notes + [repost, reposted, picture, quote] + account(replyingTo: notes[3])
     }()
 
     /// The note the fixture's repost draws under its strip: by an author nobody here follows (no row of its own), its
@@ -60,6 +60,11 @@
       author: 3, at: start + 38 * 600 + 300, kind: 1,
       tags: [["imeta", "url https://media.example.com/fixture.jpg", "dim 1600x900", "alt A synthetic picture"]],
       content: "Synthetic picture https://media.example.com/fixture.jpg")
+
+    /// A note quoting the note the fixture's repost draws: its quote card draws that note, stored, from the first frame.
+    static let quote = event(
+      author: 4, at: start + 36 * 600 + 300, kind: 1, tags: [["q", reposted.id.hex]],
+      content: "A synthetic quote of a fixture note.")
 
     /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more
     /// than a profile page, every tenth one a reply ("With replies" only).

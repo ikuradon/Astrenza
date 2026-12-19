@@ -342,6 +342,7 @@ import TimelineSources
       workload.mediaGrowthsHeld += heldGrowths(recorder.evidence, grown: grown.mediaBySequence)
       workload.repostGrowthsHeld += heldGrowths(recorder.evidence, grown: grown.repostBySequence)
       workload.linkGrowthsHeld += heldGrowths(recorder.evidence, grown: grown.linkBySequence)
+      workload.quoteGrowthsHeld += heldGrowths(recorder.evidence, grown: grown.quoteBySequence)
       return phase
     }
 

@@ -84,7 +84,12 @@ extension HomeMedia {
 extension HomePost {
   /// The media's layout: none without media, under a content warning's cover (it draws only the cover) or in a repost.
   public var mediaLayout: HomeMediaLayout? {
-    guard contentWarning == nil, case .media(let media) = body, let first = media.first else { return nil }
+    contentWarning == nil ? drawnMediaLayout : nil
+  }
+
+  /// The media's layout once drawn: also under a content warning, which a quote card's reveal uncovers.
+  public var drawnMediaLayout: HomeMediaLayout? {
+    guard case .media(let media) = body, let first = media.first else { return nil }
     guard media.count == 1 else {
       return .grid(count: min(media.count, HomeMediaLayout.shownTiles), stacked: HomeMediaLayout.stacked(media))
     }

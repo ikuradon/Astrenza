@@ -18,24 +18,25 @@ struct HomePostRowContent: View {
       VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
         HomeRepostStrip(post: post)
         if let target {
-          HomePostBlock(post: target)
+          HomePostBlock(post: target, row: post.id)
         } else {
           HomeRepostPlaceholder(
             content: .repost(post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData))
         }
       }
     } else {
-      HomePostBlock(post: post)
+      HomePostBlock(post: post, row: post.id)
     }
   }
 }
 
 /// A note's block (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"), a note's row or the note a
 /// repost draws. What has a fixed size from the first frame: the avatar and the name line with its NIP-05 badge slot (a
-/// stored profile, a verdict or a loaded picture later changes what they draw, never their size), the content-warning
-/// cover and the quote card. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a fixed
-/// aspect (`HomeMediaView`; a loaded picture is cropped into its box), and the link card to its page's preview
-/// (`HomeLinkCard`): a change of either is a declared height change of the row. The text is measured once, at first
+/// stored profile, a verdict or a loaded picture later changes what they draw, never their size) and the
+/// content-warning cover. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a fixed
+/// aspect (`HomeMediaView`; a loaded picture is cropped into its box), the link card to its page's preview
+/// (`HomeLinkCard`) and the quote card to its note (`HomeQuoteCard`): a change of any is a declared height change of
+/// the row. The text is measured once, at first
 /// layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are glyphs of one fixed size, loaded or
 /// not.
 ///
@@ -43,6 +44,8 @@ struct HomePostRowContent: View {
 /// "Profiles").
 struct HomePostBlock: View {
   let post: HomePost
+  /// The row the block is in: the post's own, or the repost that draws it.
+  let row: EventID
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
@@ -67,7 +70,7 @@ struct HomePostBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
-        HomePostBody(post: post)
+        HomePostBody(post: post, row: row)
       }
     }
   }
@@ -175,6 +178,7 @@ private struct HomeNameLine: View {
 
 private struct HomePostBody: View {
   let post: HomePost
+  let row: EventID
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -220,8 +224,8 @@ private struct HomePostBody: View {
     if let link = post.link {
       HomeLinkCard(url: link, post: post)
     }
-    if let card = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
-      HomeNoteCard(content: card)
+    if post.quote != nil {
+      HomeQuoteCard(post: post, row: row)
     }
   }
 }
@@ -317,53 +321,5 @@ private struct HomeLinkPicture: View {
           .buttonStyle(.bordered)
         }
       }
-  }
-}
-
-/// The fixed-height card of a quoted or reposted note (decision 0002, "Resolvers"): it draws `HomeNoteCardContent`.
-/// Every state draws in an overlay of the same frame, clipped to it, so a change of state never changes the row's
-/// height. A trailing slot of a fixed width is reserved in every state: in mobile data mode a card left not found or
-/// failed shows its load button there (R7: the lookup asked only the open sessions), and the text keeps the same width,
-/// and so the same line breaks, in every state.
-struct HomeNoteCard: View {
-  let content: HomeNoteCardContent
-  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.quoteCardHeight
-  @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
-  @Environment(\.timelineRowActions) private var actions
-
-  var body: some View {
-    RoundedRectangle(cornerRadius: 8)
-      .stroke(Color.gray.opacity(0.3))
-      .frame(height: height)
-      .overlay(alignment: .topLeading) {
-        HStack(alignment: .top, spacing: 0) {
-          VStack(alignment: .leading, spacing: 4) {
-            if let title = content.title {
-              Text(verbatim: title).font(.footnote.weight(.semibold)).lineLimit(1)
-            }
-            if let text = content.text {
-              Text(verbatim: text).font(.footnote).lineLimit(4)
-            } else {
-              Label(content.status.text, systemImage: content.status.symbol)
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          ZStack(alignment: .top) {
-            if content.load != nil {
-              Button {
-                HomeNoteCardContent.tapLoad(content, actions: actions)
-              } label: {
-                Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
-              }
-              .buttonStyle(.borderless)
-              .accessibilityIdentifier("row.card.load")
-            }
-          }
-          .frame(width: slotWidth)
-        }
-        .padding(10)
-      }
-      .clipped()
   }
 }

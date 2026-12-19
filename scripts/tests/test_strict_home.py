@@ -113,18 +113,20 @@ def home_seed(seed):
     # The first page, shown before the trace replays (no step, no sample; numbered apart from the fixture's batches).
     applied.insert(0, {"batch": 90, "frame": 1, "step": None, "sample": None, "inserted": ["p0001", "p0002"],
                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": []})
-    # A batch of the first phase: a top insert and a late insert, a removal, and a repost whose target arrived.
+    # A batch of the first phase: a top insert and a late insert, a removal, a repost whose target arrived, a quote
+    # whose note arrived, and a quote card a tap revealed.
     applied.append({"batch": 2, "frame": 3, "step": 0, "sample": 3, "inserted": ["t0001", "l0001"],
-                    "removed": ["e00009"], "heightChanges": {"r0003": 30}, "scroll": 0, "requests": [],
-                    "repostGrown": ["r0003"]})
+                    "removed": ["e00009"], "heightChanges": {"r0003": 30, "q0005": 40, "q0006": 24}, "scroll": 0,
+                    "requests": [], "repostGrown": ["r0003"], "quoteGrown": ["q0005"], "quoteRevealed": ["q0006"]})
     # A batch applied while the drag was sampled: a link card that grows its row.
     applied.append({"batch": 3, "frame": 40, "step": DRAG, "sample": 10, "inserted": [], "removed": [],
                     "heightChanges": {"e00003": 20}, "scroll": 0, "requests": [], "linkGrown": ["e00003"]})
     home = {"traceBatches": 27, "replayedBatches": 27, "duration": 63000, "virtualMilliseconds": 63000,
             "firstPage": 2, "topInserted": 3, "lateInserted": 1, "appended": 0, "removed": 1, "resolved": 5,
-            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 3,
+            "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 5,
             "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1, "repostGrowths": 1, "repostGrowthsHeld": 0,
-            "linkGrowths": 1, "linkGrowthsHeld": 0, "problems": [],
+            "linkGrowths": 1, "linkGrowthsHeld": 0, "quoteGrowths": 1, "quoteGrowthsHeld": 0, "quoteReveals": 1,
+            "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     if seed == REPOST_HELD:
         hold_repost_growth(applied, home)
@@ -144,7 +146,7 @@ def hold_repost_growth(applied, home):
     del drag["linkGrown"]
     applied.append({"batch": 4, "frame": 41, "step": DRAG, "sample": 11, "inserted": [], "removed": [],
                     "heightChanges": {"e00005": 24}, "scroll": 0, "requests": [], "linkGrown": ["e00005"]})
-    home.update(growths=4, mediaGrowthsHeld=0, repostGrowths=2, repostGrowthsHeld=1)
+    home.update(growths=home["growths"] + 1, mediaGrowthsHeld=0, repostGrowths=2, repostGrowthsHeld=1)
 
 
 def green():
@@ -338,8 +340,8 @@ class StrictHomeTests(unittest.TestCase):
 
     def test_growths_the_log_does_not_declare_fail(self):
         def more(reports):
-            self.seed(reports)["home"]["growths"] = 4
-        self.fails_with(more, "counts 4 growths, its workload log declares 3")
+            self.seed(reports)["home"]["growths"] = 6
+        self.fails_with(more, "counts 6 growths, its workload log declares 5")
 
     def test_no_held_growth_fails(self):
         def none(reports):
@@ -368,7 +370,7 @@ class StrictHomeTests(unittest.TestCase):
 
     def test_repost_growths_the_log_does_not_name_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(repostGrowths=2),
-                        "counts 2 repost growths, its workload log names 1, with 1 media growths of 3 growths")
+                        "counts 2 repost growths, its workload log names 1, with 1 media growths of 5 growths")
 
     def test_more_media_and_repost_growths_than_growths_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(growths=1),
@@ -391,7 +393,7 @@ class StrictHomeTests(unittest.TestCase):
     def test_media_growths_the_log_does_not_name_fail(self):
         def more(reports):
             self.seed(reports)["home"].update(mediaGrowths=2)
-        self.fails_with(more, "counts 2 media growths, its workload log names 1 of 3 growths")
+        self.fails_with(more, "counts 2 media growths, its workload log names 1 of 5 growths")
 
     def test_more_media_growths_than_growths_fail(self):
         def more(reports):
@@ -452,13 +454,13 @@ class StrictHomeTests(unittest.TestCase):
         self.assertEqual(problems(reports), [])
 
     def test_a_width_only_change_as_the_only_link_candidate_fails(self):
-        # The width-only change without the later link card growth: three declared changes, one media and one repost
-        # growth, and a third declared change that is no link card's. The seed has no link growth.
+        # The width-only change without the later link card growth: five declared changes, a media, a repost and a
+        # quote growth, a reveal, and a fifth declared change that is no link card's. The seed has no link growth.
         reports = copy.deepcopy(green())
         self.width_only(reports)
         seed = self.seed(reports)
         seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry.get("batch") != 5]
-        seed["home"].update(growths=3, linkGrowths=0)
+        seed["home"].update(growths=5, linkGrowths=0)
         self.assertEqual(problems(reports), ["seed 1 applied no linkGrowths"])
 
     def test_a_width_only_change_named_a_growth_fails(self):
@@ -470,7 +472,7 @@ class StrictHomeTests(unittest.TestCase):
         def counted(reports):
             self.width_only(reports)
             self.seed(reports)["home"].update(mediaGrowths=2)
-        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 4 growths")
+        self.fails_with(counted, "counts 2 media growths, its workload log names 1 of 6 growths")
 
     def test_a_held_width_only_change_is_no_held_media_growth(self):
         def narrow(reports):
@@ -567,24 +569,25 @@ class StrictHomeTests(unittest.TestCase):
         reports = copy.deepcopy(green())
         seed = self.seed(reports, SEEDS.index(REPOST_HELD))
         seed["appliedMutations"] = [entry for entry in seed["appliedMutations"] if entry.get("batch") != 4]
-        seed["home"].update(growths=3, repostGrowths=1)
+        seed["home"].update(growths=5, repostGrowths=1)
         found = problems(reports)
-        self.assertIn("seed 2 counts 1 link growths, its workload log names 0 of 3 growths", found)
-        self.assertIn("seed 2 counts 1 repost growths, its workload log names 2, with 1 media growths of 3 growths",
+        self.assertIn("seed 2 counts 1 link growths, its workload log names 0 of 5 growths", found)
+        self.assertIn("seed 2 counts 1 repost growths, its workload log names 2, with 1 media growths of 5 growths",
                       found)
         self.assertEqual(len(found), 2, found)
 
     def test_every_declared_change_reclassified_as_a_repost_fails(self):
-        # Seed 1's every declared row outside mediaGrown named a repost growth in its own batch (its link card's
-        # growth too): with the counts as reported, they disagree with the log; with the counts the log gives, the
-        # seed has no link growth.
+        # Seed 1's every declared row outside mediaGrown, quoteGrown and quoteRevealed named a repost growth in its own
+        # batch (its link card's growth too): with the counts as reported, they disagree with the log; with the counts
+        # the log gives, the seed has no link growth.
         for counts in ("reported", "logged"):
             with self.subTest(counts=counts):
                 reports = copy.deepcopy(green())
                 seed = self.seed(reports)
                 for entry in seed["appliedMutations"]:
-                    media = set(entry.get("mediaGrown") or [])
-                    rows = sorted(row for row in entry.get("heightChanges") or {} if row not in media)
+                    named = {row for key in ("mediaGrown", "quoteGrown", "quoteRevealed")
+                             for row in entry.get(key) or []}
+                    rows = sorted(row for row in entry.get("heightChanges") or {} if row not in named)
                     entry.pop("linkGrown", None)
                     entry.pop("repostGrown", None)
                     if rows:
@@ -594,9 +597,9 @@ class StrictHomeTests(unittest.TestCase):
                     self.assertEqual(problems(reports), ["seed 1 applied no linkGrowths"])
                 else:
                     found = problems(reports)
-                    self.assertIn("seed 1 counts 1 link growths, its workload log names 0 of 3 growths", found)
+                    self.assertIn("seed 1 counts 1 link growths, its workload log names 0 of 5 growths", found)
                     self.assertIn("seed 1 counts 1 repost growths, its workload log names 2, with 1 media growths of "
-                                  "3 growths", found)
+                                  "5 growths", found)
 
     def test_a_link_growth_its_batch_does_not_declare_fails(self):
         for value in (["e00099"], [], "e00003", ["e00003", "e00003"], ["gap-100"], [3]):
@@ -609,7 +612,7 @@ class StrictHomeTests(unittest.TestCase):
 
     def test_link_growths_the_log_does_not_name_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(linkGrowths=2),
-                        "seed 1 counts 2 link growths, its workload log names 1 of 3 growths")
+                        "seed 1 counts 2 link growths, its workload log names 1 of 5 growths")
 
     def test_held_link_growths_the_evidence_does_not_show_fail(self):
         self.fails_with(lambda r: self.seed(r)["home"].update(linkGrowthsHeld=1),
@@ -707,6 +710,158 @@ class StrictHomeTests(unittest.TestCase):
         drag = next(entry for entry in seed["appliedMutations"] if entry.get("step") == DRAG and "mediaGrown" in entry)
         drag["repostGrown"] = list(drag["mediaGrown"])
         self.assertEqual(problems(reports), ["seed 2 batch 3 names ['e00003'] both a media and a repost growth"])
+
+    def quote_batch(self, reports):
+        """The logged batch whose quote's note arrived and whose quote card a tap revealed."""
+        return next(entry for entry in self.seed(reports)["appliedMutations"] if "quoteGrown" in entry)
+
+    def test_a_seed_without_a_quote_growth_passes(self):
+        # Whether a quote card shown at rest waits for its note is up to the trace and the text layout, so no seed is
+        # required to grow one (the home workload requires it); the row's change stays declared, a growth of no kind.
+        reports = copy.deepcopy(green())
+        del self.quote_batch(reports)["quoteGrown"]
+        self.seed(reports)["home"].update(quoteGrowths=0)
+        self.assertEqual(problems(reports), [])
+
+    def test_quote_growths_the_log_does_not_name_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(quoteGrowths=2),
+                        "counts 2 quote growths, its workload log names 1, with 1 media growths, 1 repost growths, "
+                        "1 reveals of 5 growths")
+
+    def test_more_card_growths_and_reveals_than_growths_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(growths=3),
+                        "counts 1 quote growths, its workload log names 1, with 1 media growths, 1 repost growths, "
+                        "1 reveals of 3 growths")
+
+    def test_a_quote_growth_its_batch_does_not_declare_fails(self):
+        for value in (["q0099"], [], "q0005", ["q0005", "q0005"], ["gap-100"], [3]):
+            with self.subTest(value=value):
+                def broken(reports, value=value):
+                    batch = self.quote_batch(reports)
+                    batch["quoteGrown"] = value
+                    batch["heightChanges"]["gap-100"] = 20
+                self.fails_with(broken, "names quote growths")
+
+    def test_held_quote_growths_the_evidence_does_not_show_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(quoteGrowthsHeld=1),
+                        "counts 1 held quote growths, its hold evidence and workload log show 0")
+
+    def test_a_fling_holding_a_quote_growth_counts_it(self):
+        # The first seed's fling holds a quote card's growth in place of the media box's (its media box grows in the
+        # drag): the held quote growth agrees with the evidence, and the run fails only for the media box's.
+        reports = copy.deepcopy(green())
+        self.link_held(reports, 0)
+        self.fling_batch(reports, 0)["quoteGrown"] = ["e00004"]
+        self.seed(reports)["home"].update(quoteGrowths=2, quoteGrowthsHeld=1)
+        self.assertEqual(problems(reports), ["no media box's growth was held during a fling in the run"])
+
+    def test_a_held_growth_named_both_repost_and_quote_fails(self):
+        def both(reports):
+            index = SEEDS.index(REPOST_HELD)
+            self.fling_batch(reports, index)["quoteGrown"] = ["e00004"]
+            self.seed(reports, index)["home"].update(quoteGrowths=2, quoteGrowthsHeld=1, growths=6)
+        self.fails_with(both, "counts 1 held quote growths, its hold evidence and workload log show 1")
+
+    def test_a_run_without_a_reveal_passes(self):
+        # Whether a covered quote card is on screen at rest is up to the trace and the text layout, so no run is
+        # required to reveal one (the home workload requires it); the revealed row stays a declared growth.
+        reports = copy.deepcopy(green())
+        for index in range(len(SEEDS)):
+            del self.quote_batch_of(reports, index)["quoteRevealed"]
+            self.seed(reports, index)["home"].update(quoteReveals=0)
+        self.assertEqual(problems(reports), [])
+
+    def quote_batch_of(self, reports, index):
+        return next(entry for entry in self.seed(reports, index)["appliedMutations"] if "quoteGrown" in entry)
+
+    def test_a_row_both_quote_and_repost_growth_fails(self):
+        # Seed 1's repost r0003 named a quote growth too, in the batch that drew its target, the counts fitting: a
+        # repost row has no quote card of its own (its target's is in its repost layout), so one growth counted twice.
+        reports = copy.deepcopy(green())
+        self.quote_batch(reports)["quoteGrown"].append("r0003")
+        self.seed(reports)["home"].update(quoteGrowths=2)
+        self.assertEqual(problems(reports), ["seed 1 batch 2 names ['r0003'] both a quote and a repost growth"])
+
+    def test_a_held_growth_named_quote_and_repost_fails_for_the_overlap(self):
+        # The repost seed's held repost growth e00004 also named a quote growth in its release batch, with a spare held
+        # item that makes the held totals fit: only the overlap is wrong.
+        reports = copy.deepcopy(green())
+        index = SEEDS.index(REPOST_HELD)
+        self.spare_held_growth(reports, index)
+        self.fling_batch(reports, index)["quoteGrown"] = ["e00004"]
+        self.seed(reports, index)["home"].update(quoteGrowths=2, quoteGrowthsHeld=1)
+        self.assertEqual(problems(reports), ["seed 2 batch 1 names ['e00004'] both a quote and a repost growth"])
+
+    def test_a_quote_growth_left_unnamed_is_no_link_growth(self):
+        # Each seed without its link card's evidence and its quote's quoteGrown, the quote's row still declared: the
+        # leftover declared change is no link card's, so each seed has no link growth.
+        for index in range(len(SEEDS)):
+            with self.subTest(seed=SEEDS[index]):
+                reports = copy.deepcopy(green())
+                seed = self.without_link(reports, index)
+                del self.quote_batch_of(reports, index)["quoteGrown"]
+                seed["home"].update(quoteGrowths=0)
+                self.assertEqual(problems(reports), [f"seed {SEEDS[index]} applied no linkGrowths"])
+
+    def test_a_quote_growth_named_a_link_growth_too_passes_only_with_its_counts(self):
+        # A post's link card and its quote card changed in one batch: a growth of each kind, allowed when both counts
+        # name it; counting it only once leaves the other count short of its log.
+        reports = copy.deepcopy(green())
+        self.quote_batch(reports)["linkGrown"] = ["q0005"]
+        self.seed(reports)["home"].update(linkGrowths=2)
+        self.assertEqual(problems(reports), [])
+        self.seed(reports)["home"].update(linkGrowths=1)
+        self.assertEqual(problems(reports), ["seed 1 counts 1 link growths, its workload log names 2 of 5 growths"])
+
+    def test_quote_growths_and_reveals_named_before_the_trace_replays_fail(self):
+        for key, count in (("quoteGrown", "quoteGrowths"), ("quoteRevealed", "quoteReveals")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(green())
+                seed = self.seed(reports)
+                entry = next(entry for entry in seed["appliedMutations"] if entry.get("step") is None)
+                entry["heightChanges"] = {"p0001": None}
+                entry[key] = ["p0001"]
+                seed["home"].update({count: seed["home"][count] + 1, "growths": seed["home"]["growths"] + 1})
+                self.assertEqual(problems(reports), ["seed 1 batch 90 logged before the trace replays names growths"])
+
+    def test_reveals_the_log_does_not_name_fail(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(quoteReveals=2),
+                        "counts 2 reveals, its workload log names 1")
+
+    def test_fewer_reveals_than_the_log_names_fail(self):
+        # The replay counts exactly the reveals it logs: a count short of the log is a disagreement too.
+        reports = copy.deepcopy(green())
+        self.seed(reports)["home"].update(quoteReveals=0)
+        self.assertEqual(problems(reports), ["seed 1 counts 0 reveals, its workload log names 1"])
+
+    def test_a_reveal_named_as_the_seeds_only_link_growth_fails(self):
+        # Seed 1's drag batch no longer names its link card growth (its row's change stays declared), and the batch
+        # that revealed q0006 names that row a link growth instead: every count fits, but a reveal is a declared
+        # change named as no other growth, so it cannot stand in for the seed's link evidence.
+        reports = copy.deepcopy(green())
+        seed = self.seed(reports)
+        del next(entry for entry in seed["appliedMutations"] if entry.get("step") == DRAG and "linkGrown" in entry)[
+            "linkGrown"]
+        self.quote_batch(reports)["linkGrown"] = ["q0006"]
+        self.assertEqual(problems(reports), ["seed 1 batch 2 names reveals ['q0006'] that are not its declared rows, "
+                                             "or that it names as growths"])
+
+    def test_a_reveal_named_in_any_growth_list_of_its_batch_fails(self):
+        for key in ("mediaGrown", "repostGrown", "linkGrown", "quoteGrown"):
+            with self.subTest(key=key):
+                def named(reports, key=key):
+                    batch = self.quote_batch(reports)
+                    batch[key] = sorted(batch.get(key, []) + ["q0006"])
+                self.fails_with(named, "names reveals ['q0006']")
+
+    def test_a_reveal_its_batch_does_not_declare_or_names_a_growth_fails(self):
+        for value in (["q0099"], [], "q0006", ["q0006", "q0006"], ["gap-100"], [3], ["q0005"]):
+            with self.subTest(value=value):
+                def broken(reports, value=value):
+                    batch = self.quote_batch(reports)
+                    batch["quoteRevealed"] = value
+                    batch["heightChanges"]["gap-100"] = 20
+                self.fails_with(broken, "names reveals")
 
     def grown_while_coasting(self, reports, decelerating):
         """An extra growth during the fling's coast (lift at sample 23, stopped release at 168): at sample 61 a batch

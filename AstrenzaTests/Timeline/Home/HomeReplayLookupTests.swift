@@ -102,7 +102,7 @@ struct HomeReplayLookupTests {
     let notes = (0..<3).map { HomeFixtures.event(HomeFixtures.key(9), 10 + Int64($0)).id }
     let previews = HomeReplayPreviews()
     previews.lookedUp = Set(notes.prefix(2))
-    previews.growsRepost = { _ in true }
+    previews.growsCard = { _ in .repost }
     previews.send(.window(visible: notes.map { .note($0) }, ahead: []))
     #expect(previews.due(by: 3_000).notes == [notes[1]])
     let coast = previews.coast()
@@ -114,10 +114,22 @@ struct HomeReplayLookupTests {
 
     let later = HomeReplayPreviews()
     later.lookedUp = Set(notes)
-    later.growsRepost = { _ in true }
+    later.growsCard = { _ in .repost }
     later.stopParking(at: 0)
     later.send(.window(visible: [.note(notes[2])], ahead: []))
     #expect(later.coast().isEmpty)
     #expect(later.due(by: 3_000).notes == [notes[2]])
+  }
+
+  /// A repost's note and a quote card's are parked apart: the coast receives the first each kind waits for, so one
+  /// fling can hold both growths.
+  @Test func theFirstNoteOfEachKindOfCardIsParked() {
+    let notes = (0..<4).map { HomeFixtures.event(HomeFixtures.key(9), 20 + Int64($0)).id }
+    let previews = HomeReplayPreviews()
+    previews.lookedUp = Set(notes)
+    previews.growsCard = { $0 == notes[0] || $0 == notes[2] ? .quote : .repost }
+    previews.send(.window(visible: notes.map { .note($0) }, ahead: []))
+    #expect(previews.coast().notes == [notes[1], notes[0]])
+    #expect(previews.due(by: 3_000).notes == [notes[2], notes[3]])
   }
 }

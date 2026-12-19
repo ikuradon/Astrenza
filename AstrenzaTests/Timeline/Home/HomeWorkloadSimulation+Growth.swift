@@ -1,3 +1,4 @@
+import DebugTimelineWorld
 import HomeTimeline
 import NostrKit
 import ResolverCore
@@ -17,21 +18,26 @@ extension HomeWorkloadSimulation {
     return old.key != new.key && old.height != new.height
   }
 
-  /// The growths a momentum held, read before its release: all of them, the media boxes', the reposts' and the link
-  /// cards'. A held item none of them names is a change undone before the release (a held repost's target deleted
-  /// again), measured but no growth.
+  /// The growths a momentum held, read before its release: all of them, and of those the media boxes', the reposts' and
+  /// the quote cards' (each counted once, in that order), and the link cards'. A held item none of them names is a
+  /// change undone before the release (a held repost's target deleted again), measured but no growth.
   struct HeldGrowth {
     let all: [EventID]
     let media: [EventID]
     let reposts: [EventID]
+    let quotes: [EventID]
     let links: [EventID]
   }
 
   /// The growths the momentum holds now, read before its release.
   func heldGrowth() -> HeldGrowth {
     let ids = source.changes.held.compactMap(\.work.growth)
+    let media = ids.filter(changesMedia)
+    let reposts = ids.filter(changesRepost)
     return HeldGrowth(
-      all: ids, media: ids.filter(changesMedia), reposts: ids.filter(changesRepost), links: ids.filter(changesLink))
+      all: ids, media: media, reposts: reposts,
+      quotes: ids.filter { changesQuote($0) && !media.contains($0) && !reposts.contains($0) },
+      links: ids.filter(changesLink))
   }
 
   /// Whether post `id`'s held growth is its link card's: the card its row shows differs from its post's now.
@@ -45,11 +51,60 @@ extension HomeWorkloadSimulation {
 
   /// Whether post `id`'s held growth is a repost's: what its row draws below the strip differs from its post's now.
   func changesRepost(_ id: EventID) -> Bool {
+    changes(id, WorkloadLayoutKeys.reposts)
+  }
+
+  /// Whether post `id`'s held growth is its quote card's: what the card draws differs from its post's now.
+  func changesQuote(_ id: EventID) -> Bool {
+    changes(id, WorkloadLayoutKeys.quotes)
+  }
+
+  private func changes<Key>(_ id: EventID, _ keys: WorkloadLayoutKeys<Key>) -> Bool {
     let row = HomeTimelineSource.rowID(id)
-    guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row),
-      let old = WorkloadRepostKeys.shown(shown)
+    guard case .post(let shown)? = source.row(row)?.content, let post = source.post(row), let old = keys.shown(shown)
     else { return false }
-    return old != WorkloadRepostKeys.shown(post)
+    return old != keys.shown(post)
+  }
+
+  /// The reveal exercise, once per seed: a covered quote card on screen gets a tap. The world's quoted notes under a
+  /// content warning are stored only by a lookup the scripted resolvers often end not found or failed, and rarely
+  /// while their quote is on screen, so chance would seldom show one: a home author posts a note under a content warning
+  /// and another a quote of it, both newer than every accepted post; the list scrolls to the quote once its card
+  /// covers the note, and taps its reveal at rest. The row is counted as revealed when a batch declares its height
+  /// change and its card draws the note (`count(_:)`).
+  func revealExercise() {
+    revealed = true
+    let now = World.epoch + worldTime / 1000
+    let createdAt = max(now + 1, (source.materializer.order.first?.createdAt ?? now) + 1)
+    let note = HomeWorldPlan.authors[1].sign(
+      createdAt: createdAt, kind: 1, tags: [["content-warning", "spoiler"]],
+      content: "under a warning \(createdAt)\nits second line\nits third line")
+    let quote = HomeWorldPlan.authors[2].sign(
+      createdAt: createdAt + 1, kind: 1, tags: [["q", note.id.hex]], content: "quoting a covered note \(createdAt)")
+    world.publish(note)
+    world.publish(quote)
+    let row = HomeTimelineSource.rowID(quote.id)
+    func covers() -> Bool {
+      guard case .post(let shown)? = source.row(row)?.content else { return false }
+      return HomeTimelineSource.layout(of: shown).quotes.contains(.covered)
+    }
+    sim.begin("reveal-notes", moving: false)
+    for _ in 0..<180 where !covers() { frame() }
+    guard covers() else {
+      sim.record(.workloadMissing, "the quote of a note under a content warning never showed its cover")
+      return
+    }
+    sim.begin("reveal-scroll", moving: true)
+    scroll(row, to: .onScreen)
+    sim.begin("reveal-tap", moving: false)
+    frames(4)
+    guard sim.visibleRows().contains(where: { $0.rowID == row }) else {
+      sim.record(.workloadMissing, "the covered quote scrolled to is not on screen")
+      return
+    }
+    revealing.insert(row)
+    source.perform(.revealQuote(quote.id))
+    frames(10)
   }
 
   /// The jobs the resolvers park for a fling's coast (`WorkloadResolvers.parksGrowth`): a link page until a link card's
@@ -73,14 +128,17 @@ extension HomeWorkloadSimulation {
     }
   }
 
-  /// The note lookups the resolvers park for a fling's coast, until a repost's growth was held: one that may store the
-  /// target of a repost shown with its placeholder.
+  /// The note lookups the resolvers park for a fling's coast, until a repost's growth and a quote card's were held: one
+  /// that may store the target of a repost shown with its placeholder, or the note of a quote shown with its small card.
   func parksLookup(_ ids: [EventID]) -> Bool {
-    guard tally.repostGrowthsHeld == 0 else { return false }
     let wanted = Set(ids)
     return source.rowIDs.contains { row in
-      guard case .repost(let target?, _, nil)? = source.post(row)?.body else { return false }
-      return wanted.contains(target)
+      guard let post = source.post(row) else { return false }
+      if tally.repostGrowthsHeld == 0, case .repost(let target?, _, nil) = post.body, wanted.contains(target) {
+        return true
+      }
+      guard tally.quoteGrowthsHeld == 0, let card = post.card, post.quote == card.id else { return false }
+      return post.quotedPost == nil && card.note == nil && wanted.contains(card.id)
     }
   }
 
@@ -95,6 +153,7 @@ extension HomeWorkloadSimulation {
     tally.mediaGrowthsHeld += growth.media.count
     tally.repostGrowthsHeld += growth.reposts.count
     tally.linkGrowthsHeld += growth.links.count
+    tally.quoteGrowthsHeld += growth.quotes.count
     let expected = Set(held.filter { source.post(HomeTimelineSource.rowID($0)) != nil }.map(HomeTimelineSource.rowID))
     let inserted = Set(sim.frameBatches.flatMap(\.insertedIDs))
     let grown = Set(growth.all.map(HomeTimelineSource.rowID).filter { source.index(of: $0) != nil })
