@@ -4,6 +4,7 @@ import TimelineSources
 #if DEBUG
   import CoreGraphics
   import HomeTimeline
+  import TimelineSpikeKit
 
   /// What the home replay knows of each kind of growth: the layout each row showed after the last batch that inserted
   /// or updated it, and per logged batch (by its sequence) the rows whose layout of that kind it changed. Each kind is
