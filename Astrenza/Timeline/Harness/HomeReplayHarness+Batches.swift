@@ -16,20 +16,14 @@ import TimelineSources
       if batch.changesLayout { probe.noteLayoutChange(rows: batch.layoutChangedRows) }
       probe.noteBatchApplied(requests: batch.requestIDs)
       if probe.isPhaseActive { phaseBatches += 1 }
-      // Every batch keeps the rows' layouts; only those the trace applied (not a first page's) are classified, so the
-      // workload log names exactly the growths the seed counts.
-      let measured = mediaGrown(in: batch)
-      let (media, frames) = showingFirstPage ? ([], [:]) : measured
-      let revealed = quoteRevealed(in: batch)
-      let reposts = repostGrown(in: batch).filter { !showingFirstPage && !revealed.contains($0) }
-      let quotes = quoteGrown(in: batch).filter { !showingFirstPage && !revealed.contains($0) }
-      let links = linkGrown(in: batch).filter { _ in !showingFirstPage }
+      let growths = batchGrowths(in: batch)
+      let (media, reposts, links, quotes) = (growths.media, growths.reposts, growths.links, growths.quotes)
       count(batch)
       workload.mediaGrowths += media.count
       workload.repostGrowths += reposts.count
       workload.linkGrowths += links.count
       workload.quoteGrowths += quotes.count
-      workload.quoteReveals += revealed.count
+      workload.quoteReveals += growths.revealed.count
       guard batch.changesLayout || !batch.requestIDs.isEmpty else { return }
       batchSequence += 1
       let decelerating = source?.growthHold?.isDecelerating == true
@@ -40,7 +34,7 @@ import TimelineSources
         heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
         scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
         decelerating: decelerating)
-      if !frames.isEmpty { entry.mediaFrames = frames }
+      if !growths.mediaFrames.isEmpty { entry.mediaFrames = growths.mediaFrames }
       if !media.isEmpty {
         entry.mediaGrown = media
         grown.mediaBySequence[batchSequence] = Set(media)
@@ -57,12 +51,23 @@ import TimelineSources
         entry.quoteGrown = quotes
         grown.quoteBySequence[batchSequence] = Set(quotes)
       }
-      if !revealed.isEmpty { entry.quoteRevealed = revealed }
+      if !growths.revealed.isEmpty { entry.quoteRevealed = growths.revealed }
       currentWorkload?.applied.append(entry)
       updateSeed { $0.appliedMutations.append(entry) }
       if let recorder = holdRecorder, !recorder.isClosed {
         recorder.note(batch, sequence: batchSequence, decelerating: decelerating)
       }
+    }
+
+    /// The growths `batch` names by kind, each read from its own layout. Every batch keeps the rows' layouts; only
+    /// those the trace applied (not a first page's) are classified, so the workload log names exactly the growths the
+    /// seed counts.
+    private func batchGrowths(in batch: TimelineApplyBatch) -> HomeReplayBatchGrowths {
+      let measured = mediaGrown(in: batch)
+      let read = HomeReplayBatchGrowths(
+        media: measured.grown, mediaFrames: measured.frames, reposts: repostGrown(in: batch),
+        links: linkGrown(in: batch), quotes: quoteGrown(in: batch))
+      return HomeReplayBatchGrowths(classifying: read, revealed: quoteRevealed(in: batch), firstPage: showingFirstPage)
     }
 
     /// The rows whose height change `batch` declared and whose media layout it changed (a single picture that learned

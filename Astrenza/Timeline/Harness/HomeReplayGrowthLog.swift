@@ -24,4 +24,41 @@ import TimelineSources
     var quoteLayouts: [TimelineRowID: HomeQuoteLayout] = [:]
     var quoteBySequence: [Int: Set<String>] = [:]
   }
+
+  /// The growths one applied batch names, by kind, as the workload log gives them: none for a first page's batch, and
+  /// none of any kind for a row a tap revealed, even when a link page, a picture's size or a note resolved for it on
+  /// the reveal's tick. A reveal is a declared change of no growth class, so it never stands in for a class's evidence.
+  struct HomeReplayBatchGrowths: Equatable {
+    var media: [String] = []
+    /// The media frames' heights before and after of the rows whose media layout changed, `media`'s included.
+    var mediaFrames: [String: [Double]] = [:]
+    var reposts: [String] = []
+    var links: [String] = []
+    var quotes: [String] = []
+    var revealed: [String] = []
+
+    /// Each kind's rows as its own layout read them (`grown`, `grown.mediaFrames` included), classified for a batch
+    /// of the first page (`firstPage`) or of the trace that revealed `revealed`.
+    init(classifying grown: Self, revealed: [String], firstPage: Bool) {
+      let classified = { (row: String) in !firstPage && !revealed.contains(row) }
+      media = grown.media.filter(classified)
+      mediaFrames = grown.mediaFrames.filter { classified($0.key) }
+      reposts = grown.reposts.filter(classified)
+      links = grown.links.filter(classified)
+      quotes = grown.quotes.filter(classified)
+      self.revealed = revealed
+    }
+
+    init(
+      media: [String] = [], mediaFrames: [String: [Double]] = [:], reposts: [String] = [], links: [String] = [],
+      quotes: [String] = [], revealed: [String] = []
+    ) {
+      self.media = media
+      self.mediaFrames = mediaFrames
+      self.reposts = reposts
+      self.links = links
+      self.quotes = quotes
+      self.revealed = revealed
+    }
+  }
 #endif
