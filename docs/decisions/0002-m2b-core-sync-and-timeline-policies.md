@@ -709,12 +709,20 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   show: the row the list keeps in place (the reading position it reported) at its offset, or for a gap row the post
   below it (else above) at its offset in the layout then, at the ruler where none of it shows there (as "What is
   saved" places it; `HomeRestoreTests`, where the `substituteOffScreen` mutant keeps that offset); it reads the first page around that post, keeps the read
-  marker, and the rebuilt list takes over the original position as its own until the user acts.
+  marker, and the rebuilt list takes over the original position as its own until the user acts. A list built while
+  Home was hidden has placed nothing and reported no reading position, so a rebuild of it (a second follows swap, a
+  restart) places the post and offset that list would place (its pending restore, moved when its post went), the post
+  the user was last shown, never the saved position. A rebuilt or restarted list takes over the original position and
+  the read marker also when its first page could not be read and it restored nothing: its first reported post is then
+  neither saved nor read either.
   `HomeRestoreTests` (package and app) and `HomeDeferredRebuildTests` require it for a deleted saved post, an author no
   longer followed, a post the store no longer holds and one past the first page's read, through two relaunches without
   a touch, each way the user acts and each way that is not the user's; the mutants `fallbackSaved` (the fallback is
   saved), `fallbackMarksRead` (it moves the marker), `heldClearedByAnyEnd` (every end of the restored reference ends
-  the hold) and `rebuildSavesFallback` (a rebuild drops the original) fail them.
+  the hold), `rebuildSavesFallback` (a rebuild drops the original), `heldRebuildIgnoresPending` (a rebuild of a list
+  that placed nothing restores the saved position) and `heldMarkerDropped` (the new list takes the original but not
+  the marker) fail them; `HomeDeferredRebuildTests` also rebuilds twice with the list in between never shown, and
+  restarts with a first page that cannot be read.
 - **Unread badge and "N new" from one count.** The read marker is the newest post that has been the reading position
   (the newest post of the first page on a first launch, the saved marker on a relaunch). Every post newer than the
   marker, shown or held by a momentum, is unread; the badge shows their number ("↑ N", top right). The top posts that

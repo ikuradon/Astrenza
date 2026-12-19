@@ -22,16 +22,20 @@ extension HomeTimelineModel {
       // A rebuild keeps the reading position's offset also when the post being read left (its author unfollowed):
       // the next post below takes its place, as for a removed anchor.
       restore.keepsOffset = shown != nil
-      // A rebuild while a fallback holds: the rebuilt list saves the position the fallback stands in for, as the shown
-      // one does, until the user acts.
       #if DEBUG
         if !(dropsRestoreOnRebuild && shown != nil) { source.restore(restore) }
-        if let shown, !rebuildSavesFallback { source.takeHeldPosition(from: shown) }
       #else
         source.restore(restore)
-        if let shown { source.takeHeldPosition(from: shown) }
       #endif
     }
+    // A rebuild or restart while a fallback holds: the new list saves the position the fallback stands in for, as the
+    // shown one does, and keeps its read marker, until the user acts; also when its first page restored nothing (a
+    // restart whose read failed), whose first reported post would otherwise be saved and read.
+    #if DEBUG
+      if let shown, !rebuildSavesFallback { source.takeHeldPosition(from: shown) }
+    #else
+      if let shown { source.takeHeldPosition(from: shown) }
+    #endif
     #if DEBUG
       if showsBeforeFirstPage { return }
     #endif

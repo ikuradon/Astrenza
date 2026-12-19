@@ -19,19 +19,33 @@ extension HomeTimelineSource {
     heldPosition = materializer.post(restore.saved.post) == nil ? restore.saved : nil
   }
 
-  /// A rebuilt timeline takes over the saved position the fallback of the one it replaces stands in for (call after
-  /// `restore(_:)`): the user has not acted on the rebuilt list either.
+  /// A rebuilt or restarted timeline takes over the saved position the fallback of the one it replaces stands in for,
+  /// with its read marker as it is (call after `start(_:context:cut:)` and any `restore(_:)`): the user has not acted
+  /// on the new list either. Also when the new list restored nothing (its first page could not be read): its first
+  /// reported post must neither be saved nor move the marker before the user acts.
   public func takeHeldPosition(from shown: HomeTimelineSource) {
-    if let held = shown.heldPosition { heldPosition = held }
+    guard let held = shown.heldPosition else { return }
+    heldPosition = held
+    if let marker = shown.unread.marker, mutant != .heldMarkerDropped {
+      unread.setMarker(marker)
+      recount()
+    }
   }
 
   /// What a rebuild of this list restores while a fallback holds (`nil` when none holds: the rebuild restores the
   /// position this list saves): the row the list keeps in place now (the reading position it reported) at its offset,
-  /// or for a row that is no post (a gap row) the post `placedPost(near:)` picks, at its offset now; with the read
-  /// marker as it is. The saved position names the post a fallback stands in for, and restoring that would move the
-  /// list under a reader who has not acted.
+  /// or for a row that is no post (a gap row) the post `placedPost(near:)` picks, at its offset now; before the list
+  /// placed its restore (a list built while Home was hidden, never shown), the post and offset it will place
+  /// (`pendingRestore`, retargeted when its post went); with the read marker as it is. The saved position names the
+  /// post a fallback stands in for, and restoring that would move the list under a reader who has not acted.
   public var heldRebuildRestore: HomeRestore? {
-    guard heldPosition != nil, let anchor = readingAnchor else { return nil }
+    guard heldPosition != nil else { return nil }
+    if let pending = pendingRestore, pendingRestoreHolds, mutant != .heldRebuildIgnoresPending {
+      guard let id = EventID(hex: pending.rowID.rawValue), let post = materializer.post(id) else { return nil }
+      return HomeRestore(
+        saved: HomeSavedPosition(post: id, offset: Double(pending.offset), marker: unread.marker), order: post.order)
+    }
+    guard let anchor = readingAnchor else { return nil }
     let shown = savablePost(anchor.rowID).map { (id: $0, offset: anchor.offset) } ?? placedPost(near: anchor.rowID)
     guard let shown else { return nil }
     return HomeRestore(

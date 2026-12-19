@@ -46,6 +46,58 @@ extension HomeRestoreTests {
   }
 }
 
+extension HomeRestoreTests {
+  /// A list built while Home was hidden has not placed its fallback yet, so it reported no reading position: a rebuild
+  /// of it places the post and offset it will place (its pending restore), with the marker as it is, never the saved
+  /// position the fallback stands in for. The `heldRebuildIgnoresPending` mutant restores the saved position instead.
+  @Test(arguments: [nil, HomeTimelineMutant.heldRebuildIgnoresPending])
+  func aRebuildBeforeTheFallbackWasPlacedPlacesWhatTheListWillPlace(mutant: HomeTimelineMutant?) throws {
+    let relaunch = FallbackRelaunch(.deleted, mutant: mutant)
+    let hidden = relaunch.source
+    let pending = try #require(hidden.pendingRestore)
+    try #require(pending == TimelineAnchor(rowID: relaunch.fallback, offset: 0) && hidden.readingAnchor == nil)
+    let restore = hidden.heldRebuildRestore
+    guard mutant == nil else {
+      #expect(restore == nil, "the mutant placed the pending restore: the check proves nothing")
+      return
+    }
+    let placed = try #require(restore, "the rebuild restores the saved position the fallback stands in for")
+    #expect(HomeTimelineSource.rowID(placed.saved.post) == relaunch.fallback)
+    #expect(placed.saved.offset == 0)
+    #expect(placed.saved.marker == relaunch.restore.marker)
+    #expect(placed.order == hidden.post(relaunch.fallback)?.order)
+  }
+
+  /// A restart whose first page could not be read fills a new list with nothing restored: it still takes the saved
+  /// position the fallback of the shown list stands in for, and its read marker, so a newer post it then shows and
+  /// reports is neither saved nor read, and it counts as unread. The `heldMarkerDropped` mutant takes the saved
+  /// position only: the new post is read.
+  @Test(arguments: [nil, HomeTimelineMutant.heldMarkerDropped])
+  func aRestartThatReadNoPageKeepsTheHoldAndTheMarker(mutant: HomeTimelineMutant?) throws {
+    let relaunch = FallbackRelaunch(.deleted)
+    relaunch.place()
+    let shown = relaunch.source
+    let restarted = HomeTimelineSource(authors: [FallbackRelaunch.alice, FallbackRelaunch.bob], mutant: mutant)
+    restarted.start([], cut: false)
+    restarted.takeHeldPosition(from: shown)
+    restarted.tick(now: 1)
+    let newer = HomeFixtures.event(FallbackRelaunch.alice, 2_000)
+    restarted.receive([newer])
+    restarted.tick(now: 2)
+    let row = HomeTimelineSource.rowID(newer.id)
+    try #require(restarted.index(of: row) != nil, "the newer post does not show")
+    restarted.readingAnchor = TimelineAnchor(rowID: row, offset: 0)
+    #expect(restarted.savedPosition == relaunch.saved, "the restarted list saved the newer post")
+    guard mutant == nil else {
+      #expect(
+        restarted.unread.marker != relaunch.restore.marker, "the mutant kept the marker: the check proves nothing")
+      return
+    }
+    #expect(restarted.unread.marker == relaunch.restore.marker, "the restarted list moved the read marker")
+    #expect(restarted.unreadCount == 1, "the newer post was read")
+  }
+}
+
 /// A list that lays out the rows it is given at fixed offsets from the ruler, on a 600 pt screen.
 @MainActor
 final class FixedPlacement: TimelineRowPlacement {
