@@ -80,9 +80,11 @@ struct HomeWorkloadTests {
   /// (targets took the placeholder's place), some of them targets only a note lookup stores.
   static func expectGrowthsRan(_ totals: HomeWorkloadSimulation.Tally) {
     #expect(
-      totals.growths > 0 && totals.growthsAboveAnchor > 0 && totals.linkGrowths > 0 && totals.linkGrowthsHeld > 0,
-      "growths \(totals.growths), above the anchor \(totals.growthsAboveAnchor), held \(totals.growthsHeld), "
-        + "link cards \(totals.linkGrowths), held \(totals.linkGrowthsHeld)")
+      totals.growths > 0 && totals.growthsAboveAnchor > 0,
+      "growths \(totals.growths), above the anchor \(totals.growthsAboveAnchor), held \(totals.growthsHeld)")
+    #expect(
+      totals.linkGrowths > 0 && totals.linkGrowthsHeld > 0,
+      "link cards \(totals.linkGrowths), held \(totals.linkGrowthsHeld)")
     #expect(
       totals.mediaGrowths > 0 && totals.mediaGrowthsAboveAnchor > 0 && totals.mediaGrowthsHeld > 0,
       "media growths \(totals.mediaGrowths), above \(totals.mediaGrowthsAboveAnchor), held \(totals.mediaGrowthsHeld)")
