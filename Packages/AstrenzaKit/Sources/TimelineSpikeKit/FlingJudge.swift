@@ -10,10 +10,10 @@ import Foundation
   /// - Onset: the deceleration starts at the last finger-locked sample, chosen from the finger record
   ///   (`FlingOnset.origin`). Its initial velocity is fitted with that start fixed, from the on-time samples
   ///   of the first `onsetSpan` seconds, and every one of those samples is judged against the fitted
-  ///   trajectory, so a jump at the onset cannot be absorbed into the model. Over the same samples the post's
-  ///   offset from every other row must not change by more than the threshold, so a jump of the post within
-  ///   the list fails whatever the fit absorbed. A mutation window over the lift or the onset makes the
-  ///   phase inconclusive (`MutationWindows`).
+  ///   trajectory, so a jump at the onset cannot be absorbed into the model. From there to the end of the
+  ///   phase, outside mutation windows, the post's offset from every other row must not change by more than the
+  ///   threshold, across handoffs too, so a jump of the post within the list fails whatever the fit absorbed. A
+  ///   mutation window over the lift or the onset makes the phase inconclusive (`MutationWindows`).
   /// - Release: UIKit may apply its release a few milliseconds into the first deceleration frame, leaving the
   ///   first step short while the steps after it decay as usual. What the whole list shows it short by, within
   ///   bounds, is added to it as the second step's per-frame reference (`DeviationEvaluator.releaseShortfall`);

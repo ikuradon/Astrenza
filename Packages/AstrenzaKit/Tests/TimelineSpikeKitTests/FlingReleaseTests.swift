@@ -4,13 +4,15 @@ import Testing
 @testable import TimelineSpikeKit
 
 /// The fling's release credit (`DeviationEvaluator.releaseShortfall`, `FlingWalker`) and the post within the list
-/// (`judgeWithinList`) on two recorded flings of the local gate (`Tests/Fixtures/RecordedTraces`): seed 15, whose
+/// (`judgeWithinList`) on three recorded flings of the local gate (`Tests/Fixtures/RecordedTraces`): seed 15, whose
 /// release UIKit applied a few milliseconds into the first deceleration frame (the first step fell short while
-/// every row moved with the post), and seed 11, a clean onset. A jump of the post, alone or with some rows, fails
-/// against the rows around it; a shift of the whole list fails frame to frame unless it has a release's shape.
+/// every row moved with the post), seed 11, a clean onset, and seed 10, whose pin is handed over in the second
+/// deceleration step. A jump of the post, alone or with some rows, fails against the rows around it, the incoming
+/// post of a handoff included; a shift of the whole list fails frame to frame unless it has a release's shape.
 struct FlingReleaseTests {
   static let release = "fling passed: release a few milliseconds into the first deceleration frame"
   static let clean = "fling passed: clean onset"
+  static let handoff = "fling passed: onset handoff"
 
   static func recorded(_ name: String = release) throws -> ProbePhaseRecord {
     let trace = try #require(try RecordedTraces.load().first { $0.name == name })
@@ -44,17 +46,26 @@ struct FlingReleaseTests {
       case .wholeList: true
       }
     }
+    return shifted(record) { index, row in moves(row) ? plan[index] ?? 0 : 0 }
+  }
+
+  /// `record` with each row moved by `offset(sample, row)` points (its marker in the rows, and in the top anchor
+  /// while it names the row).
+  static func shifted(
+    _ record: ProbePhaseRecord, by offset: (Int, TimelineRowID) -> Double
+  ) -> ProbePhaseRecord {
     var samples = record.samples
-    for (index, points) in plan {
+    for index in samples.indices {
       var sample = samples[index]
       sample.rows = sample.rows.map { row in
-        guard moves(row.rowID) else { return row }
-        return RowObservation(
-          rowID: row.rowID, minY: row.minY + points, height: row.height, order: row.order, visible: row.visible)
+        RowObservation(
+          rowID: row.rowID, minY: row.minY + offset(index, row.rowID), height: row.height, order: row.order,
+          visible: row.visible)
       }
-      if let anchor = sample.topAnchor, let minY = anchor.minY, moves(anchor.rowID) {
+      if let anchor = sample.topAnchor, let minY = anchor.minY {
         sample.topAnchor = AnchorObservation(
-          rowID: anchor.rowID, minY: minY + points, height: anchor.height, hiddenByClipping: anchor.hiddenByClipping)
+          rowID: anchor.rowID, minY: minY + offset(index, anchor.rowID), height: anchor.height,
+          hiddenByClipping: anchor.hiddenByClipping)
       }
       samples[index] = sample
     }
@@ -67,6 +78,31 @@ struct FlingReleaseTests {
     copy.savedAnchorOffset = record.savedAnchorOffset
     copy.lastBatchFrameBeforeStart = record.lastBatchFrameBeforeStart
     return copy
+  }
+
+  /// The first handoff after the lift: its sample and the incoming post.
+  static func firstHandoff(_ record: ProbePhaseRecord) throws -> (index: Int, incoming: TimelineRowID) {
+    let lift = try #require(record.liftIndex)
+    let samples = record.samples
+    let index = try #require(
+      samples.indices.first { $0 > lift && samples[$0].topAnchor?.rowID != samples[$0 - 1].topAnchor?.rowID })
+    return (index, try #require(samples[index].topAnchor?.rowID))
+  }
+
+  /// From the handoff at `index` on, the incoming post moves by `incoming` points and every other row but the
+  /// outgoing post by `others`; with `uniform`, every row also moves by that much from the first deceleration
+  /// sample on (a release's shape on its own).
+  static func handoffJump(
+    _ record: ProbePhaseRecord, at index: Int, incoming: Double, others: Double, uniform: Double = 0
+  ) throws -> ProbePhaseRecord {
+    let lift = try #require(record.liftIndex)
+    let outgoing = try #require(record.samples[index - 1].topAnchor?.rowID)
+    let post = try #require(record.samples[index].topAnchor?.rowID)
+    return shifted(record) { sample, row in
+      let release = sample > lift ? uniform : 0
+      guard sample >= index, row != outgoing else { return release }
+      return release + (row == post ? incoming : others)
+    }
   }
 
   /// `points` in every sample from `start` (through `end`, else the last).
@@ -230,5 +266,66 @@ struct FlingReleaseTests {
     let result = Self.evaluate(try Self.shifted(record, .wholeList, plan: plan))
     #expect(result.verdict == .failed)
     #expect(result.failures.contains { $0.sampleIndex == lift + 2 }, "\(result.failures)")
+  }
+
+  // MARK: - Handoffs
+
+  /// The pin is handed over in the second deceleration step. The whole list falling 1 pt short in the first step is
+  /// a release's shape here and passes; with the incoming post 2/3 pt further from the handoff on, not every row
+  /// moved with the post, so there is no credit and the second step fails frame to frame, as without the credit.
+  /// With another 2/3 pt three samples later, its offset from the rows around it has changed by 4/3 pt.
+  @Test func theReleaseCreditNeedsTheIncomingPostToMoveWithTheList() throws {
+    let record = try Self.recorded(Self.handoff)
+    let lift = try #require(record.liftIndex)
+    let handoff = try Self.firstHandoff(record)
+    #expect(handoff.index == lift + 2)
+    let release = Self.evaluate(try Self.handoffJump(record, at: handoff.index, incoming: 0, others: 0, uniform: 1))
+    #expect(release.verdict == .passed, "\(release.failures) \(release.inconclusive)")
+    let moved = Self.evaluate(
+      try Self.handoffJump(record, at: handoff.index, incoming: 2.0 / 3, others: 0, uniform: 1))
+    #expect(Self.fails(moved, at: handoff.index, by: 1.2361226677244872), "\(moved.failures)")
+    let twice = Self.evaluate(
+      Self.shifted(record) { sample, row in
+        guard sample > lift else { return 0 }
+        guard row == handoff.incoming, sample >= handoff.index else { return 1 }
+        return sample >= handoff.index + 3 ? 1 + 4.0 / 3 : 1 + 2.0 / 3
+      })
+    #expect(twice.verdict == .failed)
+    #expect(Self.fails(twice, at: handoff.index + 3, by: 4.0 / 3), "\(twice.failures)")
+  }
+
+  /// At the handoff the incoming post moves 2/3 pt one way and every other row on screen 2/3 pt the other, while
+  /// the outgoing post keeps its place: each is within 2/3 pt of the outgoing post, on which the chain measures the
+  /// step, but the post the user reads moved 4/3 pt against the rows around it in one frame. With a release's shape
+  /// before it too.
+  @Test func aJumpOfTheIncomingPostAgainstTheRowsAroundItFails() throws {
+    let record = try Self.recorded(Self.handoff)
+    let handoff = try Self.firstHandoff(record)
+    for uniform in [0.0, 1.0] {
+      let jump = try Self.handoffJump(record, at: handoff.index, incoming: 2.0 / 3, others: -2.0 / 3, uniform: uniform)
+      let result = Self.evaluate(jump)
+      #expect(result.verdict == .failed)
+      #expect(Self.fails(result, at: handoff.index, by: 4.0 / 3), "\(uniform): \(result.failures)")
+    }
+    var withoutRows = DeviationEvaluator()
+    withoutRows.judgesOnsetAgainstRows = false
+    let alone = try Self.handoffJump(record, at: handoff.index, incoming: 2.0 / 3, others: -2.0 / 3)
+    let unchecked = Self.evaluate(alone, evaluator: withoutRows)
+    #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
+  }
+
+  /// The same jump at a handoff after the onset span, in the recorded release: its first four steps are rigid and
+  /// credited, and the post within the list is judged to the end of the phase.
+  @Test func aJumpAtALaterHandoffFails() throws {
+    let record = try Self.recorded()
+    let handoff = try Self.firstHandoff(record)
+    let jump = try Self.handoffJump(record, at: handoff.index, incoming: 2.0 / 3, others: -2.0 / 3)
+    let result = Self.evaluate(jump)
+    #expect(result.verdict == .failed)
+    #expect(Self.fails(result, at: handoff.index, by: 4.0 / 3), "\(result.failures)")
+    var withoutRows = DeviationEvaluator()
+    withoutRows.judgesOnsetAgainstRows = false
+    let unchecked = Self.evaluate(jump, evaluator: withoutRows)
+    #expect(unchecked.verdict == .passed, "\(unchecked.failures) \(unchecked.inconclusive)")
   }
 }

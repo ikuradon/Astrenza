@@ -69,7 +69,7 @@ import Foundation
   }
 
   extension DeviationEvaluator {
-    /// A row's run of consecutive samples over the onset (`judgeWithinList`): how much the post's
+    /// A row's run of consecutive samples over the deceleration (`judgeWithinList`): how much the post's
     /// offset from it has changed since the run began, and the lowest and highest that change reached.
     fileprivate struct OffsetRun {
       var drift = 0.0
@@ -91,7 +91,7 @@ import Foundation
     /// would absorb a shift of the whole list in that frame (the fault matrix's 1.5 pt shift at the first
     /// step). What such a release left the first step short by is credited to it only where the second step
     /// is judged per frame against it, and only within bounds (`releaseShortfall`). The post within the list
-    /// is judged over the span too (`judgeWithinList`).
+    /// is judged from the origin to the end of the phase (`judgeWithinList`).
     ///
     /// The onset seeds the model, so it must be free of mutations: when a mutation window
     /// (`MutationWindows`) overlaps the lift sample or the samples from the origin through the onset span,
@@ -144,7 +144,7 @@ import Foundation
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
         return nil
       }
-      judgeWithinList(&context, chain: chain, from: origin, through: span.last ?? origin)
+      judgeWithinList(&context, chain: chain, from: origin, onsetThrough: span.last ?? origin)
       var onset = FlingOnset(index: origin, y: y, velocity: velocity)
       if creditsRelease {
         onset.release = releaseShortfall(context, chain: chain, classes: classes, onset: onset, decay: decay)
@@ -178,47 +178,80 @@ import Foundation
       return velocity
     }
 
-    /// The post within the list, from the origin through the onset span: no mutation window lies there (else
-    /// the phase is already inconclusive), so every row moves with the post. For each other row seen once in
-    /// consecutive samples, the post's offset from it, accumulated step by step with its sign, must not change
-    /// by more than the threshold between any two samples of that run: one row that keeps its place shows a
-    /// jump of the post, however many rows moved with it, and a small move one way does not hide a larger one
-    /// back. The fit judges the list's motion; this judges the post within it, whatever UIKit's release did. A
-    /// step without such a row (neither sample's top anchor) leaves the onset unresolved (inconclusive).
+    /// The post within the list, from the origin to the end of the phase. Outside a mutation window every row
+    /// moves with the post (in every recorded fling, handoffs included, to the last bit). For each other row seen
+    /// once in consecutive samples, the post's offset from it, accumulated step by step with its sign, must not
+    /// change by more than the threshold between any two samples of that run: one row that keeps its place shows
+    /// a jump of the post, however many rows moved with it, and a small move one way does not hide a larger one
+    /// back. At a handoff the post's step is the incoming row's own (`postStep`), and the runs carry on: the chain
+    /// measures that step on the outgoing row, which may be off screen, and the incoming row judged against that
+    /// row alone left a jump of the new post against every other row unseen. The fit judges the list's motion;
+    /// this judges the post within it, whatever UIKit's release did.
+    ///
+    /// A mutation window may move rows against the post (a batch that changes a height), so the runs start again
+    /// after one, and after a step without a chain position or another row. Within the onset span (through `end`)
+    /// there is no window (else the phase is already inconclusive), and a step without another row leaves the
+    /// onset unresolved (inconclusive).
     private func judgeWithinList(
-      _ context: inout PhaseContext, chain: AnchorChain, from origin: Int, through end: Int
+      _ context: inout PhaseContext, chain: AnchorChain, from origin: Int, onsetThrough end: Int
     ) {
-      guard judgesOnsetAgainstRows, end > origin else { return }
+      guard judgesOnsetAgainstRows else { return }
       let samples = context.phase.samples
       var runs: [TimelineRowID: OffsetRun] = [:]
-      for index in (origin + 1)...end {
-        // A missing position or a broken chain is already a failure or inconclusive.
-        guard let now = chain.positions[index], let before = chain.positions[index - 1], !chain.startsSegment(index)
-        else { return }
-        let steps = Self.rowSteps(from: samples[index - 1], to: samples[index])
+      for index in (origin + 1)..<samples.count {
+        guard !context.windows[index], let post = Self.postStep(chain: chain, samples: samples, at: index) else {
+          // Within the span a missing position or a broken chain is already a failure or inconclusive.
+          if index <= end { return }
+          runs = [:]
+          continue
+        }
+        let steps = Self.rowSteps(from: samples[index - 1], to: samples[index], excluding: post.row)
         guard !steps.isEmpty else {
-          context.fail(.unresolvedOnset, anchor: "top", sample: index)
-          return
+          if index <= end {
+            context.fail(.unresolvedOnset, anchor: "top", sample: index)
+            return
+          }
+          runs = [:]
+          continue
         }
         var next: [TimelineRowID: OffsetRun] = [:]
         var spread = 0.0
         for (row, step) in steps {
-          let run = (runs[row] ?? OffsetRun()).moved(by: (now - before) - step)
+          let change = post.step - step
+          let run = (runs[row] ?? OffsetRun()).moved(by: change)
           next[row] = run
-          spread = max(spread, run.high - run.low)
+          // Judged where the post moved against the row, so a run is reported once, not at every later sample.
+          if abs(change) > FlingJudge.geometryNoise { spread = max(spread, run.high - run.low) }
         }
         runs = next
         context.record(spread, threshold: threshold, anchor: "top", sample: index)
       }
     }
 
-    /// The step from `previous` to `sample` of every row seen once in both that is neither sample's top
-    /// anchor, in `sample`'s order.
-    static func rowSteps(from previous: ProbeSample, to sample: ProbeSample) -> [(TimelineRowID, Double)] {
-      let anchors = [previous.topAnchor?.rowID, sample.topAnchor?.rowID]
+    /// The post's step into `index` and the row that made it: at a handoff the incoming row's own step when it is
+    /// seen once in both samples, else the chain's step (on the pinned row, or on a bridge rigid with it). `nil`
+    /// without a chain step.
+    static func postStep(
+      chain: AnchorChain, samples: [ProbeSample], at index: Int
+    ) -> (row: TimelineRowID?, step: Double)? {
+      guard let now = chain.positions[index], let before = chain.positions[index - 1], !chain.startsSegment(index)
+      else { return nil }
+      let pinned = samples[index].topAnchor?.rowID
+      if let pinned, pinned != samples[index - 1].topAnchor?.rowID, let after = samples[index].uniqueRow(pinned),
+        let earlier = samples[index - 1].uniqueRow(pinned)
+      {
+        return (pinned, after.minY - earlier.minY)
+      }
+      return (pinned, now - before)
+    }
+
+    /// The step from `previous` to `sample` of every row seen once in both but `excluded`, in `sample`'s order.
+    static func rowSteps(
+      from previous: ProbeSample, to sample: ProbeSample, excluding excluded: TimelineRowID? = nil
+    ) -> [(TimelineRowID, Double)] {
       var seen = Set<TimelineRowID>()
       return sample.rows.compactMap { row in
-        guard !anchors.contains(row.rowID), seen.insert(row.rowID).inserted,
+        guard row.rowID != excluded, seen.insert(row.rowID).inserted,
           let after = sample.uniqueRow(row.rowID), let before = previous.uniqueRow(row.rowID)
         else { return nil }
         return (row.rowID, after.minY - before.minY)
@@ -233,8 +266,8 @@ import Foundation
     /// step where it is the second step's reference (`FlingWalker`). Credited only when the release explains
     /// the samples:
     /// - the origin and the four samples after it are steady (on time, no stall, no window), and every row seen
-    ///   once in two consecutive of them moved exactly with the post: a jump of the post alone or with some rows
-    ///   gets no credit;
+    ///   once in two consecutive of them, the outgoing and the incoming post of a handoff included, moved exactly as
+    ///   the chain: a jump of the post alone or with some rows gets no credit;
     /// - the first step falls short of each of the next three steps decayed back to it, and those shortfalls
     ///   agree within `FlingJudge.releaseAgreement` (the steps after the first follow one decay, to a pixel): a
     ///   first step that is caught up in the second, or a jump of the list in a later step, gets none;
