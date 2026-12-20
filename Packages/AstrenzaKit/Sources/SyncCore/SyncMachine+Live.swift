@@ -14,7 +14,8 @@ extension SyncMachine {
     let since = max(0, upper - config.liveOverlap)
     let filter = Filter(authors: state.authors, kinds: config.kinds, since: since, limit: config.pageLimit)
     let requests = reqCount(filter, on: relay)
-    if requests >= slots(relay), othersWaitForSlots(relay) {
+    if requests >= slots(relay), othersWaitForSlots(relay) || slicesWaitForSlots(relay) {
+      if !othersWaitForSlots(relay) { noteStreamHeldForSlices(relay) }
       relays[relay]?.liveWanted = true
       return
     }

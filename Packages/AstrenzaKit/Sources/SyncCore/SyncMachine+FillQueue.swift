@@ -192,6 +192,15 @@ extension SyncMachine {
     gapStops.noteRateLimit(limit, relay: relay, fills: range.fills)
   }
 
+  /// The relay closed a chunk of a fill's page request and the transport sends it again: the stop log keeps it
+  /// (`GapStopLog.closes(of:)`), for the slices' back-off, which a CLOSED starts whatever came after it.
+  mutating func pageClosed(_ relay: RelayURL, _ id: RequestID) {
+    guard case .page(let rangeID, _)? = owners[id], let range = ranges[rangeID], range.relay == relay,
+      range.purpose == .gap
+    else { return }
+    gapStops.noteClosed(relay: relay, fills: range.fills)
+  }
+
   /// Fill `fill` no longer pages through the queues it shares with another fill.
   mutating func leaveQueues(_ fill: Int) {
     for id in fillQueues.keys.sorted() where (fillQueues[id]?.fills.count ?? 0) > 1 {

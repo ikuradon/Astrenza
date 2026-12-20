@@ -17,9 +17,11 @@ struct SyncMachineEndSliceRuleTests {
   enum Rule: String, CaseIterable, CustomTestStringConvertible {
     case aCutSliceClaimsOnlyItsTop, askedSlicesAreRangesNotAFloor, aProfilesDepthDoesNotMoveTheFloor
     case anUnreachableAuthorDoesNotMoveTheFloor, oneRequestPerRelayAcrossSlices
-    case aRefusingRelayWaitsOutItsBackoff, anEmptyDayStopsTheLoader, eachSliceStartsWhereTheLastEnded
+    case aRefusingRelayWaitsOutItsBackoff, anEmptyDayStopsTheLoader, eachSliceStartsJustBelowTheLast
     case aSliceNoRelayAnsweredFails, onAMeteredPathOnlyASliceThatSendsWaits, offlineACoveredSliceStillRuns
     case indexRelaysAreNeverAsked, everyRelayInBackoffMovesNothing, aPathDropMidSliceWaits
+    case onlyATappedSliceGoesOnOnACostlyPath, noSliceAsksASecondTwice, aSliceGivesWayToEveryOtherLoadOnItsRelay
+    case aSliceWaitsForTheEarliestBackoff
 
     var mutant: EndSliceMutant {
       switch self {
@@ -30,13 +32,17 @@ struct SyncMachineEndSliceRuleTests {
       case .oneRequestPerRelayAcrossSlices: .endSlicesInParallel
       case .aRefusingRelayWaitsOutItsBackoff: .endIgnoresBackoff
       case .anEmptyDayStopsTheLoader: .endNeverStops
-      case .eachSliceStartsWhereTheLastEnded: .endSliceRepeats
+      case .eachSliceStartsJustBelowTheLast: .endSliceRepeats
       case .aSliceNoRelayAnsweredFails: .endFailureAsEmpty
       case .onAMeteredPathOnlyASliceThatSendsWaits: .endSliceOnMeteredPath
       case .offlineACoveredSliceStillRuns: .coveredSliceWaitsOffline
       case .indexRelaysAreNeverAsked: .endAsksIndexRelay
       case .everyRelayInBackoffMovesNothing: .endBackoffSliceAsEmpty
       case .aPathDropMidSliceWaits: .pathDropAsFailed
+      case .onlyATappedSliceGoesOnOnACostlyPath: .sliceForgetsItsTap
+      case .noSliceAsksASecondTwice: .endSliceRepeatsLowerSecond
+      case .aSliceGivesWayToEveryOtherLoadOnItsRelay: .sliceIgnoresOtherLoads
+      case .aSliceWaitsForTheEarliestBackoff: .backoffUntilLatest
       }
     }
 
@@ -58,7 +64,7 @@ struct SyncMachineEndSliceRuleTests {
     .anEmptyDayStopsTheLoader: {
       anEmptyDayStopsTheLoader(deadRelay: false, $0) + anEmptyDayStopsTheLoader(deadRelay: true, $0)
     },
-    .eachSliceStartsWhereTheLastEnded: eachSliceStartsWhereTheLastEnded,
+    .eachSliceStartsJustBelowTheLast: eachSliceStartsJustBelowTheLast,
     .aSliceNoRelayAnsweredFails: aSliceNoRelayAnsweredFails,
     .onAMeteredPathOnlyASliceThatSendsWaits: {
       onAMeteredPathOnlyASliceThatSendsWaits(mobileData: false, $0)
@@ -68,6 +74,10 @@ struct SyncMachineEndSliceRuleTests {
     .indexRelaysAreNeverAsked: indexRelaysAreNeverAsked,
     .everyRelayInBackoffMovesNothing: everyRelayInBackoffMovesNothing,
     .aPathDropMidSliceWaits: aPathDropMidSliceWaits,
+    .onlyATappedSliceGoesOnOnACostlyPath: onlyATappedSliceGoesOnOnACostlyPath,
+    .noSliceAsksASecondTwice: noSliceAsksASecondTwice,
+    .aSliceGivesWayToEveryOtherLoadOnItsRelay: aSliceGivesWayToEveryOtherLoadOnItsRelay,
+    .aSliceWaitsForTheEarliestBackoff: aSliceWaitsForTheEarliestBackoff,
   ]
 
   @Test(arguments: Rule.allCases) func theEndKeepsItsRule(_ rule: Rule) {

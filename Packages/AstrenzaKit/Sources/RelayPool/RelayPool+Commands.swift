@@ -21,13 +21,23 @@ extension RelayPool {
     }
   }
 
+  /// What a request received or how it stands, as the pool reports it.
+  private static func requestEvent(_ command: SessionCommand, key: SessionKey) -> PoolEvent? {
+    switch command {
+    case .caughtUp(let id, let end): .caughtUp(key, id, end)
+    case .streamServed(let id, let hints): .streamServed(key, id, hints)
+    case .streamInterrupted(let id, let reason): .streamInterrupted(key, id, reason)
+    case .finished(let id, let outcome): .finished(key, id, outcome)
+    case .rateLimited(let id, let limit): .rateLimited(key, id, limit)
+    case .closedAndRetried(let id, let reason): .closedAndRetried(key, id, reason)
+    default: nil
+    }
+  }
+
   private func report(_ command: SessionCommand, key: SessionKey, incarnation: Int) {
     switch command {
-    case .caughtUp(let id, let end): emit(.caughtUp(key, id, end))
-    case .streamServed(let id, let hints): emit(.streamServed(key, id, hints))
-    case .streamInterrupted(let id, let reason): emit(.streamInterrupted(key, id, reason))
-    case .finished(let id, let outcome): emit(.finished(key, id, outcome))
-    case .rateLimited(let id, let limit): emit(.rateLimited(key, id, limit))
+    case .caughtUp, .streamServed, .streamInterrupted, .finished, .rateLimited, .closedAndRetried:
+      if let event = Self.requestEvent(command, key: key) { emit(event) }
     case .diagnostic(let diagnostic): emit(.diagnostic(key, diagnostic))
     case .persistLearned(let learned):
       let mapping = clockMapping(environment.monotonicClock, environment.wallClock)

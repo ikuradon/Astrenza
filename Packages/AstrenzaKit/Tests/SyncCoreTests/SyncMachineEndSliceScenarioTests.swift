@@ -105,7 +105,7 @@ struct SyncMachineEndSliceScenarioTests {
   @Test func aRateLimitedRelayIsLeftAloneForItsOwnDelay() throws {
     var world = EndWorld([0: [Fix.relayA], 1: [Fix.relayB]])
     world.driver.autoAnswer = false
-    world.driver.send(.loadOlder(world.loader.nextSlice(lowest: world.lowest)))
+    world.driver.send(.loadOlder(try world.loader.askNext(lowest: world.lowest)))
     let request = try #require(world.driver.pending.first { $0.value.relay == Fix.relayB }?.key)
     world.driver.send(
       .rateLimited(Fix.relayB, request, RateLimit(relayDelay: .minutes(10), wait: .minutes(10))))
@@ -145,7 +145,7 @@ struct SyncMachineEndSliceScenarioTests {
     #expect(world.driver.machine.isResuming)
     let resumePages = Set(world.driver.pending.keys)
     #expect(!resumePages.isEmpty)
-    let request = world.loader.nextSlice(lowest: world.lowest)
+    let request = try world.loader.askNext(lowest: world.lowest)
     world.driver.send(.loadOlder(request))
     #expect(world.driver.machine.isLoadingOlder)
     #expect(Set(world.driver.pending.keys) == resumePages, "no slice beside the resume")
@@ -172,7 +172,7 @@ struct SyncMachineEndSliceScenarioTests {
     let backfillPages = Set(world.driver.pending.keys)
     #expect(!backfillPages.isEmpty)
     world.lowest = Fix.now - 10 * 3600
-    world.driver.send(.loadOlder(world.loader.nextSlice(lowest: world.lowest)))
+    world.driver.send(.loadOlder(try world.loader.askNext(lowest: world.lowest)))
     #expect(!world.driver.machine.isBackfilling)
     #expect(backfillPages.isSubset(of: Set(world.driver.cancelled)), "its pages are cancelled")
     var most = 0
@@ -202,7 +202,7 @@ struct SyncMachineEndSliceScenarioTests {
     world.driver.autoAnswer = false
     let live = try #require(world.driver.machine.relays[Fix.relayA]?.live)
     let sent = world.driver.commands.count
-    world.driver.send(.loadOlder(world.loader.nextSlice(lowest: world.lowest)))
+    world.driver.send(.loadOlder(try world.loader.askNext(lowest: world.lowest)))
     var pieces: Set<Int> = []
     while let id = world.driver.pending.keys.min(by: { $0.description < $1.description }) {
       pieces.formUnion(world.driver.machine.ranges.keys)
@@ -248,7 +248,7 @@ struct SyncMachineEndSliceScenarioTests {
   }
 
   /// The first slice takes the second of the lowest post shown, and a slice ends at the hundredth stored post below it
-  /// when that is within the span.
+  /// when that is within the span. The post sharing the lowest second is asked again, and not counted: it is shown.
   @Test func theFirstSliceIncludesTheLowestSecondAndStopsAtTheHundredthPost() throws {
     var world = EndWorld([0: [Fix.relayA]])
     let lowestPost = EndWorld.notes(0, count: 1, newest: EndWorld.lowest, step: 1)
@@ -257,7 +257,8 @@ struct SyncMachineEndSliceScenarioTests {
     let result = try #require(stepped9)
     #expect(result.slice == (EndWorld.lowest - 600)...EndWorld.lowest)
     #expect(world.requests.first?.through == EndWorld.lowest)
-    #expect(world.posts(in: result.slice) == 1, "the post sharing the lowest second is asked again")
+    #expect(world.driver.stored.contains(lowestPost[0].id), "the post sharing the lowest second is asked again")
+    #expect(result.posts == 0, "a post at or above the lowest post shown does not count")
   }
 }
 
@@ -269,23 +270,23 @@ struct EndLoaderTests {
 
   /// The span doubles after a slice with fewer than fifty posts, up to a day, and halves after a cut one, down to an
   /// hour.
-  @Test func theSpanDoublesWhenFewPostsAndHalvesWhenCut() {
+  @Test func theSpanDoublesWhenFewPostsAndHalvesWhenCut() throws {
     var loader = EndLoader()
     var spans: [Int64] = []
     for posts in [3, 3, 3, 3, 3, 3] {
-      let request = loader.nextSlice(lowest: 1_000_000)
+      let request = try loader.askNext(lowest: 1_000_000)
       loader.ended(Self.answered(request.slice(unixNow: .max)), posts: posts)
       spans.append(loader.span)
     }
     #expect(spans == [7200, 14_400, 28_800, 57_600, 86_400, 86_400])
-    let request = loader.nextSlice(lowest: 1_000_000)
+    let request = try loader.askNext(lowest: 1_000_000)
     loader.ended(Self.answered(request.slice(unixNow: .max), cut: true), posts: 80)
     #expect(loader.span == 43_200)
-    let many = loader.nextSlice(lowest: 1_000_000)
+    let many = try loader.askNext(lowest: 1_000_000)
     loader.ended(Self.answered(many.slice(unixNow: .max)), posts: 80)
     #expect(loader.span == 43_200, "a full slice keeps the span")
     for _ in 0..<6 {
-      let next = loader.nextSlice(lowest: 1_000_000)
+      let next = try loader.askNext(lowest: 1_000_000)
       loader.ended(Self.answered(next.slice(unixNow: .max), cut: true), posts: 80)
     }
     #expect(loader.span == 3600)
@@ -293,22 +294,22 @@ struct EndLoaderTests {
 
   /// A day of empty slices stops the loader, with the holes of the run. A tap asks the next slice: an empty one stops it
   /// again; one with a post ends the run and the loader goes on by itself.
-  @Test func aTapAfterTheStopAsksTheNextSlice() {
+  @Test func aTapAfterTheStopAsksTheNextSlice() throws {
     var loader = EndLoader()
     while case .idle = loader.state {
-      let request = loader.nextSlice(lowest: 1_000_000)
+      let request = try loader.askNext(lowest: 1_000_000)
       loader.ended(Self.answered(request.slice(unixNow: .max), holes: loader.emptyRun == 0), posts: 0)
     }
     #expect(loader.state == .stopped(emptyBack: loader.askedDownTo ?? 0, holes: true))
     #expect(!loader.asksByItself(now: .zero, pathAvailable: true, foreground: true))
-    var request = loader.nextSlice(lowest: 1_000_000, tapped: true)
+    var request = try loader.askNext(lowest: 1_000_000, tapped: true)
     #expect(request.tapped)
     loader.ended(Self.answered(request.slice(unixNow: .max)), posts: 0)
     guard case .stopped = loader.state else {
       Issue.record("an empty slice after the tap goes on: \(loader.state)")
       return
     }
-    request = loader.nextSlice(lowest: 1_000_000, tapped: true)
+    request = try loader.askNext(lowest: 1_000_000, tapped: true)
     loader.ended(Self.answered(request.slice(unixNow: .max)), posts: 2)
     #expect(loader.state == .idle)
     #expect(loader.emptyRun == 0)
@@ -318,9 +319,9 @@ struct EndLoaderTests {
 
   /// A failed slice, one that waits and one with no relay leave the position and the run; the stop of a sync moves
   /// nothing either.
-  @Test func onlyAnAskedSliceMovesThePosition() {
+  @Test func onlyAnAskedSliceMovesThePosition() throws {
     var loader = EndLoader()
-    let first = loader.nextSlice(lowest: 1_000_000)
+    let first = try loader.askNext(lowest: 1_000_000)
     loader.ended(Self.answered(first.slice(unixNow: .max)), posts: 0)
     let position = loader.askedDownTo
     let run = loader.emptyRun
@@ -329,8 +330,8 @@ struct EndLoaderTests {
       .noRelay, .syncStopped,
     ]
     for outcome in outcomes {
-      let request = loader.nextSlice(lowest: 1_000_000)
-      #expect(request.through == position)
+      let request = try loader.askNext(lowest: 1_000_000)
+      #expect(request.through == position.map { $0 - 1 })
       loader.ended(EndSliceResult(slice: request.slice(unixNow: .max), outcome: outcome), posts: 0)
       #expect(loader.askedDownTo == position)
       #expect(loader.emptyRun == run)

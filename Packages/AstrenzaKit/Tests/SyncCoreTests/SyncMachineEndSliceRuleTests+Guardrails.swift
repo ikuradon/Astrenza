@@ -67,9 +67,9 @@ extension SyncMachineEndSliceRuleTests {
 
   // MARK: - The end's position
 
-  /// An empty slice, a cut one and one more: each slice after the first starts at the lower end of the one before,
-  /// whatever it brought; the first starts at the lowest post's second, included.
-  static func eachSliceStartsWhereTheLastEnded(_ mutant: EndSliceMutant?) -> [String] {
+  /// An empty slice, a cut one and one more: each slice after the first starts at the second below the lower end of the
+  /// one before, whatever it brought; the first starts at the lowest post's second, included.
+  static func eachSliceStartsJustBelowTheLast(_ mutant: EndSliceMutant?) -> [String] {
     var config = Fix.config
     config.gapPages = 2
     var world = EndWorld([0: [Fix.relayA]], config: config, mutant: mutant)
@@ -84,8 +84,9 @@ extension SyncMachineEndSliceRuleTests {
     if requests.first?.through != EndWorld.lowest || results.first?.slice.upperBound != EndWorld.lowest {
       problems.append("the first slice does not start at the lowest post's second")
     }
-    for index in 1..<requests.count where requests[index].through != results[index - 1].slice.lowerBound {
-      problems.append("slice \(index) starts at \(requests[index].through), not \(results[index - 1].slice.lowerBound)")
+    for index in 1..<requests.count where requests[index].through != results[index - 1].slice.lowerBound - 1 {
+      problems.append(
+        "slice \(index) starts at \(requests[index].through), below \(results[index - 1].slice.lowerBound)")
     }
     if !results.contains(where: { $0.outcome == .answered(holes: true, cut: true) }) {
       problems.append("no cut slice: \(results.map(\.outcome))")
@@ -258,7 +259,7 @@ extension SyncMachineEndSliceRuleTests {
   static func aPathDropMidSliceWaits(_ mutant: EndSliceMutant?) -> [String] {
     var world = EndWorld([0: [Fix.relayA], 1: [Fix.relayB]], mutant: mutant)
     world.driver.autoAnswer = false
-    let request = world.loader.nextSlice(lowest: world.lowest)
+    guard let request = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice to ask"] }
     world.driver.send(.loadOlder(request))
     var problems: [String] = []
     if world.driver.pending.count != 2 { problems.append("\(world.driver.pending.count) requests out, not two") }

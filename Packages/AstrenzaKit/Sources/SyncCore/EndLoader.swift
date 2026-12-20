@@ -5,9 +5,11 @@ import AstrenzaCore
 /// asks for a slice only when the store has nothing left above the end's floor; nearness to the end is the list's.
 ///
 /// - Each slice is `[max(T − span, L), T]`: T is the second of the lowest post shown for the first slice (that second
-///   is asked again), and `askedDownTo` after it, so a slice never repeats: `askedDownTo` moves to a slice's lower end
-///   whatever its relays brought (posts, nothing, holes, a cut), and stays for a failed slice and one that asked
-///   nobody. L is the second of the 100th stored post below T, when the store holds 100 within the span.
+///   is asked again), and the second below `askedDownTo` after it, so every slice ends strictly below the last and none
+///   repeats: `askedDownTo` moves to a slice's lower end whatever its relays brought (posts, nothing, holes, a cut), and
+///   stays for a failed slice and one that asked nobody. L is the second of the 100th stored post below T, when the
+///   store holds 100 within the span strictly below T. A slice whose lower end is the oldest second a slice asks
+///   (`EndSliceRequest.oldest`) ends the loader there (`reachedOldest`), a stop that is no failure.
 /// - The span starts at an hour, doubles after a slice with fewer than `fewPosts` posts, halves after a cut one, at most
 ///   a day.
 /// - The empty run: an asked slice that holds no post adds its length, with or without holes, and a slice with a post
@@ -29,6 +31,8 @@ public struct EndLoader: Hashable, Sendable {
     case stopped(emptyBack: Int64, holes: Bool)
     /// No relay answered the last slice.
     case failed(RangeStop)
+    /// The last slice reached the oldest second a slice asks: nothing older is left to ask.
+    case reachedOldest
     /// The plan routes no followed author.
     case noRelay
   }
@@ -55,53 +59,70 @@ public struct EndLoader: Hashable, Sendable {
   public init() {}
 
   /// It asks the next slice by itself now: idle, a back-off that ended, or a path or foreground that came back. A
-  /// metered path, mobile data mode, a stop, a failure and no relay wait for a tap.
+  /// metered path, mobile data mode, a stop, a failure and no relay wait for a tap; at the oldest second it never asks.
   public func asksByItself(now: Instant, pathAvailable: Bool, foreground: Bool) -> Bool {
     switch state {
     case .idle: true
     case .waitingForBackoff(let until): now >= until
     case .waiting(.offline): pathAvailable && foreground
     case .waiting(.background): foreground
-    case .asking, .waiting(.meteredPath), .waiting(.mobileData), .stopped, .failed, .noRelay: false
+    case .asking, .waiting(.meteredPath), .waiting(.mobileData), .waiting(.relaysCannotServe), .stopped, .failed,
+      .noRelay, .reachedOldest:
+      false
     }
   }
 
   /// The next slice, from the second of the lowest post shown (`lowest`) for the first, and `L` (`hundredth`) when the
-  /// store holds 100 posts within the span below `T`. `tapped`: the user tapped the end row for it.
-  public mutating func nextSlice(lowest: Int64, hundredth: Int64? = nil, tapped: Bool = false) -> EndSliceRequest {
-    var through = askedDownTo ?? lowest
+  /// store holds 100 posts within the span strictly below `T`. `tapped`: the user tapped the end row for it. Nil once
+  /// the oldest second was asked (`reachedOldest`). Never a trap, whatever the numbers.
+  public mutating func nextSlice(lowest: Int64, hundredth: Int64? = nil, tapped: Bool = false) -> EndSliceRequest? {
+    let oldest = EndSliceRequest.oldest
+    var through = max(oldest, lowest)
+    if let asked = askedDownTo {
+      guard asked > oldest else {
+        state = .reachedOldest
+        return nil
+      }
+      through = asked - 1
+      #if DEBUG
+        if mutant == .endSliceRepeatsLowerSecond { through = asked }
+      #endif
+    }
     #if DEBUG
-      if mutant == .endSliceRepeats { through = lowest }
+      if mutant == .endSliceRepeats { through = max(oldest, lowest) }
     #endif
-    var lower = through - span
-    if let hundredth, hundredth > lower, hundredth <= through { lower = hundredth }
+    var lower = max(oldest, through - span)
+    if let hundredth, hundredth > lower, hundredth < through { lower = hundredth }
     state = .asking
     return EndSliceRequest(through: through, span: through - lower, tapped: tapped)
   }
 
-  /// The slice ended, with the home posts the store holds inside it (`EndSliceResult.posts`, or the list's own count).
+  /// The slice ended, with the home posts the store holds inside it below the lowest post shown
+  /// (`EndSliceResult.posts`, or the list's own count).
   public mutating func ended(_ result: EndSliceResult, posts: Int) {
     switch result.outcome {
-    case .answered(let holes, let cut):
+    case .answered(let holes, let cut, let unreachable):
       askedDownTo = result.askedDownTo ?? askedDownTo
       if cut {
         span = max(Self.spans.lowerBound, span / 2)
       } else if posts < Self.fewPosts {
         span = min(Self.spans.upperBound, span * 2)
       }
-      guard posts == 0 else {
+      if posts > 0 {
         emptyRun = 0
         runHadHole = false
         state = .idle
-        return
+      } else {
+        let (run, overflow) = emptyRun.addingReportingOverflow(EndSliceRequest.seconds(in: result.slice))
+        emptyRun = overflow ? .max : run
+        runHadHole = runHadHole || holes || unreachable
+        var stops = true
+        #if DEBUG
+          stops = mutant != .endNeverStops
+        #endif
+        state = stops && emptyRun >= Self.emptyStop ? .stopped(emptyBack: askedDownTo ?? 0, holes: runHadHole) : .idle
       }
-      emptyRun += Int64(result.slice.count)
-      runHadHole = runHadHole || holes
-      var stops = true
-      #if DEBUG
-        stops = mutant != .endNeverStops
-      #endif
-      state = stops && emptyRun >= Self.emptyStop ? .stopped(emptyBack: askedDownTo ?? 0, holes: runHadHole) : .idle
+      if let asked = askedDownTo, asked <= EndSliceRequest.oldest { state = .reachedOldest }
     case .failed(let stop): state = .failed(stop)
     case .waitingForBackoff(let until): state = .waitingForBackoff(until: until)
     case .waiting(let wait): state = .waiting(wait)

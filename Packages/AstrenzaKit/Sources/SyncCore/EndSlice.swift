@@ -3,7 +3,8 @@ import RelayCore
 
 /// One slice of time at the end of the home timeline, asked of the relays (decision 0002, "End slices"):
 /// `[through − span, through]`, `through` included (the first slice's `through` is the second of the lowest post shown,
-/// so the posts sharing it below that post are asked again; every later slice's is the previous slice's lower end).
+/// so the posts sharing it below that post are asked again; every later slice's is the second below the previous
+/// slice's lower end).
 public struct EndSliceRequest: Hashable, Sendable {
   public var through: Int64
   public var span: Int64
@@ -12,6 +13,8 @@ public struct EndSliceRequest: Hashable, Sendable {
 
   /// The longest slice: a day.
   public static let longest: Int64 = 86_400
+  /// The oldest second a slice asks: nothing is asked below the Unix epoch.
+  public static let oldest: Int64 = 0
 
   public init(through: Int64, span: Int64, tapped: Bool = false) {
     self.through = through
@@ -19,11 +22,20 @@ public struct EndSliceRequest: Hashable, Sendable {
     self.tapped = tapped
   }
 
-  /// The seconds it asks at `unixNow`: never above now or below 0, at most `longest` plus its upper second.
+  /// The seconds it asks at `unixNow`: `[through − span, through]` with `through` no lower than `oldest` and the span
+  /// at most `longest`, its upper end no later than now. A `through` above now (a post dated in the future) keeps its
+  /// lower end, so the slice ends at now and is shorter. Never a trap, whatever the numbers.
   public func slice(unixNow: Int64) -> ClosedRange<Int64> {
-    let upper = max(0, min(through, unixNow))
+    let through = max(Self.oldest, through)
     let span = min(max(span, 0), Self.longest)
-    return max(0, upper - span)...upper
+    let upper = max(Self.oldest, min(through, unixNow))
+    return max(Self.oldest, min(upper, through - span))...upper
+  }
+
+  /// The seconds in `range`, saturated.
+  static func seconds(in range: ClosedRange<Int64>) -> Int64 {
+    let (difference, overflow) = range.upperBound.subtractingReportingOverflow(range.lowerBound)
+    return overflow || difference == .max ? .max : difference + 1
   }
 }
 
@@ -37,17 +49,22 @@ public enum EndWait: Hashable, Sendable {
   case offline
   /// The app is in the background: it asks once the app is back.
   case background
+  /// Every relay it needs cannot serve it now (an AUTH question is open there): a tap asks again.
+  case relaysCannotServe
 }
 
 /// How a slice ended (decision 0002, "End slices").
 public enum EndSliceOutcome: Hashable, Sendable {
-  /// A relay it asked answered, or nothing had to be asked (its pieces were all covered): the slice is asked, and the
-  /// next starts at its lower end. `holes`: an author the plan reads is still missing somewhere in it (a relay failed,
-  /// or was in back-off); `cut`: a relay stopped on its page budget or time, so more remains below what it brought.
-  case answered(holes: Bool, cut: Bool)
+  /// A relay it asked answered, or nothing had to be asked (its pieces were all covered, now or when they were to go
+  /// out): the slice is asked, and the next starts below its lower end. `holes`: an author the plan reads is still
+  /// missing somewhere in it (a relay failed, was in back-off, or a write of its coverage failed); `cut`: a relay
+  /// stopped on its page budget or time, so more remains below what it brought; `unreachable`: an author whose relays
+  /// are all down is missing in it, listed and not a hole, so the slice is no proof that it holds every post.
+  case answered(holes: Bool, cut: Bool, unreachable: Bool = false)
   /// Every relay it asked refused, closed, timed out or could not connect: nothing below was learned (the first stop).
   case failed(RangeStop)
-  /// It has to ask a relay, and every relay it needs is in back-off: it sent nothing, until the earliest back-off ends.
+  /// It has to ask a relay, and every relay it needs is in back-off (or cannot serve it now): it sent nothing, until the
+  /// earliest back-off ends.
   case waitingForBackoff(until: Instant)
   /// It has to ask a relay and may not now; it sent nothing, or its requests were stopped by the path or the background.
   case waiting(EndWait)
@@ -92,14 +109,29 @@ public struct EndBackoff: Hashable, Sendable {
   /// Back-offs in a row: each doubles the wait.
   public let strikes: Int
 
-  /// The first wait, doubled per strike, up to `longest`; a `rate-limited` relay's own delay when longer.
+  /// The first wait, doubled per strike, up to `longest`; a `rate-limited` relay's own delay when longer, up to
+  /// `longestRelayDelay`: a relay's number is untrusted, and one far in the future would leave its authors a hole in
+  /// every slice for as long.
   public static let first = Interval.seconds(30)
   public static let longest = Interval.minutes(15)
+  public static let longestRelayDelay = Interval.hours(1)
 
   static func wait(strikes: Int, relayDelay: Interval?) -> Interval {
     var wait = first
-    for _ in 1..<max(1, strikes) where wait < longest { wait = min(wait * 2, longest) }
-    return max(wait, relayDelay ?? .zero)
+    var doublings = strikes > 1 ? strikes - 1 : 0
+    while doublings > 0, wait < longest {
+      wait = min(wait * 2, longest)
+      doublings -= 1
+    }
+    return max(wait, min(relayDelay ?? .zero, longestRelayDelay))
+  }
+
+  /// The back-off after `strikes` in a row from `now`; the end saturates, never wrapping into the past.
+  init(strikes: Int, relayDelay: Interval?, now: Instant) {
+    let wait = Self.wait(strikes: strikes, relayDelay: relayDelay)
+    let (end, overflow) = now.milliseconds.addingReportingOverflow(wait.milliseconds)
+    until = Instant(milliseconds: overflow ? .max : end)
+    self.strikes = strikes
   }
 }
 
@@ -113,11 +145,19 @@ public struct EndSlices: Hashable, Sendable {
   public internal(set) var count = 0
   var running: [RunningSlice] = []
   var waiting: [WaitingSlice] = []
-  /// The newest `GapStopLog.limit` results, by number.
+  /// The results by number, each kept until the shell took it (`SyncInput.endSliceTaken`): a caller waiting for its
+  /// slice never finds it pruned, whatever the others did meanwhile.
   public internal(set) var results: [Int: EndSliceResult] = [:]
+  /// The relays a slice is being started on: their live streams wait for its pieces instead of taking the slot back
+  /// while the backfill it stops lets go of them.
+  var handoff: Set<RelayURL> = []
+  /// The relays whose live stream waits for a slice that will page there: started again when no slice waits for them.
+  var heldStreams: Set<RelayURL> = []
 
   /// A slice runs or waits.
   public var isLoading: Bool { !running.isEmpty || !waiting.isEmpty }
+  /// A slice runs or waits, or a stream waits for one.
+  var isActive: Bool { isLoading || !handoff.isEmpty || !heldStreams.isEmpty }
 
   /// The relay is in back-off at `now`.
   public func backsOff(_ relay: RelayURL, at now: Instant) -> Bool {
@@ -136,12 +176,24 @@ struct RunningSlice: Hashable, Sendable {
   let number: Int
   let slice: ClosedRange<Int64>
   let fill: Int
+  /// The user tapped for it: the path's cost or mobile data mode never stops it.
+  let tapped: Bool
   /// The relays it queued pieces on.
   let asked: Set<RelayURL>
   /// The relays that answered one of its pages with EOSE.
   var answered: Set<RelayURL> = []
-  /// It submitted a request.
-  var sent = false
+  /// The relays it submitted a request to.
+  var sentTo: Set<RelayURL> = []
+  /// The path became costly while it ran untapped: it was stopped, and ends waiting for a tap.
+  var costStop: EndWait?
+
+  init(number: Int, slice: ClosedRange<Int64>, fill: Int, tapped: Bool, asked: Set<RelayURL>) {
+    self.number = number
+    self.slice = slice
+    self.fill = fill
+    self.tapped = tapped
+    self.asked = asked
+  }
 }
 
 /// A broken rule of the end's slices a test switches on (`SyncMachine.endMutant`, `EndLoader.mutant`): what a slice
@@ -165,10 +217,18 @@ enum EndSliceMutant: Hashable, Sendable, CaseIterable {
   case endNeverStops
   /// Every slice starts at the lowest post's second again.
   case endSliceRepeats
+  /// Every later slice starts at the previous slice's lower second, asking it again.
+  case endSliceRepeatsLowerSecond
   /// A slice no relay answered counts as an empty one.
   case endFailureAsEmpty
   /// A slice that has to send does not wait for a tap on a metered path or in mobile data mode.
   case endSliceOnMeteredPath
+  /// A running slice forgets its tap: the path becoming costly stops a tapped slice too.
+  case sliceForgetsItsTap
+  /// A slice's request goes out beside another load on its relay, and another load's request beside the slice's.
+  case sliceIgnoresOtherLoads
+  /// A slice that finds every relay it needs in back-off waits until the latest back-off ends, not the earliest.
+  case backoffUntilLatest
   /// Every slice waits for the path, a covered one too.
   case coveredSliceWaitsOffline
   /// The slice asks the index relays among the plan's.

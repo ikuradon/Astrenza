@@ -64,3 +64,10 @@ extension SyncMachine {
     }
   }
 }
+
+/// Who a request the machine sent belongs to.
+enum RequestOwner: Hashable, Sendable {
+  case live(RelayURL)
+  case page(range: Int, piece: Int)
+  case query(range: Int, piece: Int)
+}

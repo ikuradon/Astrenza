@@ -63,30 +63,36 @@ struct EndWorld {
   }
 
   /// Asks the loader's next slice of the machine (the relays answer at once while `autoAnswer` is on); returns the
-  /// result once the slice ended and the loader took it, nil while it runs.
+  /// result once the slice ended and the loader took it, nil while it runs or when the loader has nothing left to ask.
   @discardableResult
   mutating func step(tapped: Bool = false, hundredth: Int64? = nil) -> EndSliceResult? {
-    let request = loader.nextSlice(lowest: lowest, hundredth: hundredth, tapped: tapped)
+    guard let request = loader.nextSlice(lowest: lowest, hundredth: hundredth, tapped: tapped) else { return nil }
     requests.append(request)
     let number = driver.machine.endSlices.count + 1
     driver.send(.loadOlder(request))
     return take(number)
   }
 
-  /// Gives the loader the result of slice `number` once it ended, with the posts the "store" holds in it.
+  /// Gives the loader the result of slice `number` once it ended, settled as the shell settles it, with the posts the
+  /// "store" holds in it below the lowest post shown; the machine then lets the result go, as after the shell took it.
   mutating func take(_ number: Int) -> EndSliceResult? {
-    guard var result = driver.machine.endSlices.results[number] else { return nil }
+    guard let ended = driver.machine.endSlices.results[number] else { return nil }
+    var result = driver.machine.settled(ended)
+    driver.send(.endSliceTaken(number))
     result.posts = posts(in: result.slice)
     loader.ended(result, posts: result.posts)
     results.append(result)
     return result
   }
 
-  /// The notes and reposts the answers stored inside the seconds.
+  /// The notes and reposts the answers stored inside the seconds, below the lowest post shown (all of its second's
+  /// posts are shown).
   func posts(in seconds: ClosedRange<Int64>) -> Int {
     let events = driver.relayEvents.values.flatMap { $0 }
     return Set(
-      events.filter { driver.stored.contains($0.id) && $0.kind != 5 && seconds.contains($0.createdAt) }.map(\.id)
+      events.filter {
+        driver.stored.contains($0.id) && $0.kind != 5 && seconds.contains($0.createdAt) && $0.createdAt < lowest
+      }.map(\.id)
     ).count
   }
 
@@ -117,5 +123,17 @@ struct EndWorld {
   /// `count` notes by the author, one every `step` seconds down from `newest`.
   static func notes(_ author: Int, count: Int, newest: Int64 = lowest - 5, step: Int64) -> [Event] {
     Fix.notes(author, count: count, newest: newest, step: step)
+  }
+}
+
+extension EndLoader {
+  struct NothingLeftToAsk: Error {}
+
+  /// The next slice; a test that expects one fails when the loader has nothing left to ask.
+  mutating func askNext(lowest: Int64, hundredth: Int64? = nil, tapped: Bool = false) throws -> EndSliceRequest {
+    guard let request = nextSlice(lowest: lowest, hundredth: hundredth, tapped: tapped) else {
+      throw NothingLeftToAsk()
+    }
+    return request
   }
 }

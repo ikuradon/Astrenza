@@ -107,6 +107,7 @@ extension RequestMachine {
         end(id, .closed(reason), &commands)
       } else {
         subscriptions[id]?.phase = .awaitingAuth
+        commands.append(.closedAndRetried(subscription.request, reason))
         commands.append(.authRequired)
       }
     case .rateLimited:
@@ -114,15 +115,25 @@ extension RequestMachine {
       subscriptions[id]?.phase = .queued(notBefore: now + delay)
       let given = reason.retryAfterMilliseconds.map { Interval.milliseconds(Int64($0)) }
       commands.append(.rateLimited(subscription.request, RateLimit(relayDelay: given, wait: delay)))
-    default:
-      if RefusalText.isTooManySubscriptions(reason.raw) {
-        concurrencyRefused(id, activeBefore: activeBefore, endAs: .closed(reason), now: now, &commands)
-      } else {
-        commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
-        learnRefusal(of: subscription, reason: reason, now: now, &commands)
-        end(id, .closed(reason), &commands)
-      }
+    default: closedOtherwise(subscription, reason: reason, activeBefore: activeBefore, now: now, &commands)
     }
+  }
+
+  /// A CLOSED that is not AUTH or rate: a concurrency refusal sends the chunk again (until it has been refused too
+  /// often), any other ends it.
+  private mutating func closedOtherwise(
+    _ subscription: Subscription, reason: RelayReason, activeBefore: Int, now: Instant,
+    _ commands: inout [RequestCommand]
+  ) {
+    let id = subscription.id
+    guard RefusalText.isTooManySubscriptions(reason.raw) else {
+      commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
+      learnRefusal(of: subscription, reason: reason, now: now, &commands)
+      end(id, .closed(reason), &commands)
+      return
+    }
+    concurrencyRefused(id, activeBefore: activeBefore, endAs: .closed(reason), now: now, &commands)
+    if subscriptions[id] != nil { commands.append(.closedAndRetried(subscription.request, reason)) }
   }
 
   private mutating func receivedOK(

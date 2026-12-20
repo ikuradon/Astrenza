@@ -194,6 +194,7 @@ extension SyncMachine {
         let request = newRequestID("query")
         owners[request] = .query(range: id, piece: piece)
         queries.ranges[id]?.outstanding[request] = piece
+        slicesGiveWay(on: range.relay, &output)
         output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
       case .completed(let interval): endQueryRange(id, .completed(interval), &output)
       case .stalled(let reason): endQueryRange(id, .stalled(reason), &output)

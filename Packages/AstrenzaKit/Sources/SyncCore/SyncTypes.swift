@@ -161,6 +161,8 @@ public enum SyncInput: Hashable, Sendable {
   case fillGap(GapFillRequest)
   /// The end of the home timeline asks for a slice of time older than what it shows (decision 0002, "End slices").
   case loadOlder(EndSliceRequest)
+  /// The shell took the result of slice `number` (`EndSlices.results`).
+  case endSliceTaken(Int)
   /// The shell wrote an interval the machine asked it to record.
   case coverageRecorded(CoverageInterval)
   /// Coverage under this shape and range proved wrong (`CoverageRecorder.withdraw`): it is withdrawn.
@@ -192,6 +194,8 @@ public enum SyncInput: Hashable, Sendable {
   /// The relay closed a chunk of the request `rate-limited`; the transport sends it again after the wait (the pool's
   /// `rateLimited`).
   case rateLimited(RelayURL, RequestID, RateLimit)
+  /// The relay closed a chunk of the request, which the transport sends again (the pool's `closedAndRetried`).
+  case requestClosed(RelayURL, RequestID, RelayReason)
   /// A message from the relay that no other input carries (a pong): its connection was open now.
   case heard(RelayURL)
   /// The query layer (`QueryPagers`).
@@ -262,8 +266,9 @@ public enum RangeStop: Hashable, Sendable {
   case replanned
   /// The range ran out of time: what it fetched is recorded, the rest is a gap.
   case timeLimit
-  /// An automatic backfill gave way (to a gap the user loads, a pull, a metered path or mobile data mode) or reached
-  /// its bound: what its pages fetched is recorded, the rest stays a gap.
+  /// An automatic load gave way: the backfill (to a gap the user loads, a slice of the end, a pull, a metered path or
+  /// mobile data mode) or reached its bound, or a slice of the end not tapped when the path turned costly. What its
+  /// pages fetched is recorded, the rest stays a gap.
   case backfillStopped
 }
 
@@ -361,15 +366,12 @@ public struct SyncRange: Hashable, Sendable {
   var unstored: [EventID] = []
   var unstoredNewest: Int64?
   var restarts = 0
+  /// A slice's requests waiting for another load on the relay, and the filter of each request it has out.
+  var deferred: [DeferredFetch] = []
+  var sentFilters: [RequestID: Filter] = [:]
   /// The range was started and its time limit scheduled.
   var timed = false
   var dropped = DroppedAuthors()
-}
-
-enum RequestOwner: Hashable, Sendable {
-  case live(RelayURL)
-  case page(range: Int, piece: Int)
-  case query(range: Int, piece: Int)
 }
 
 /// A range to page: the authors on one relay from `since` to `until`.

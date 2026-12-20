@@ -5,11 +5,16 @@ import SyncCore
 // The end of the home timeline: slices of time asked of the relays (decision 0002, "End slices").
 extension Sync {
   /// Asks the relays for the slice `[through − span, through]` (`SyncInput.loadOlder`): its missing pieces, newest
-  /// first, one planned REQ per relay at a time, within the end's guardrails (`SyncMachine.homeFloor`, `EndSlices`).
-  /// Returns once the slice ended (or found it may not send now), after every `storedEvents()` subscriber got an
-  /// empty batch behind what it stored, with the home posts the store holds inside it (counted up to
-  /// `EndLoader.fewPosts`). A slice still running when the sync stops returns `syncStopped`, which moves nothing.
-  public func loadOlder(through: Int64, span: Int64, tapped: Bool = false) async -> EndSliceResult {
+  /// first, one planned REQ per relay at a time and never beside another load there, within the end's guardrails
+  /// (`SyncMachine.homeFloor`, `EndSlices`). Returns once the slice ended (or found it may not send now), after every
+  /// `storedEvents()` subscriber got an empty batch behind what it stored, with the home posts the store holds inside it strictly below `below` (the
+  /// lowest post the list shows: the first slice asks that post's second again, and neither it nor a post above it in
+  /// that second counts), up to `EndLoader.fewPosts`. Its holes are those the confirmed coverage leaves once the writes
+  /// of what it fetched settled (`SyncMachine.settled`). A slice still running when the sync stops returns
+  /// `syncStopped`, which moves nothing.
+  public func loadOlder(
+    through: Int64, span: Int64, tapped: Bool = false, below: TimelineCursor? = nil
+  ) async -> EndSliceResult {
     let request = EndSliceRequest(through: through, span: span, tapped: tapped)
     let stoppedResult = EndSliceResult(slice: request.slice(unixNow: unixNow), outcome: .syncStopped)
     guard !stopped else { return stoppedResult }
@@ -19,12 +24,16 @@ extension Sync {
     while !stopped, endSliceResult(asked) == nil {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
-    guard !stopped, var result = endSliceResult(asked) else { return stoppedResult }
+    guard !stopped, let machine, var result = endSliceResult(asked), let number = endSliceCalls.numbers[asked] else {
+      return stoppedResult
+    }
     endSliceCalls.numbers[asked] = nil
+    result = machine.settled(result)
+    await enqueue(.sync(.endSliceTaken(number)))
     result.mark = await writer.markRefreshEnded()
     // The sync may have stopped while the mark was written: its slice says nothing then.
     guard !stopped else { return stoppedResult }
-    result.posts = storedPosts(in: result.slice)
+    result.posts = storedPosts(in: result.slice, below: below)
     return result
   }
 
@@ -34,8 +43,9 @@ extension Sync {
     return machine?.endSlices.results[number]
   }
 
-  /// The posts (notes and reposts) of the followed authors the store holds in the seconds, up to `EndLoader.fewPosts`.
-  private func storedPosts(in seconds: ClosedRange<Int64>) -> Int {
+  /// The posts (notes and reposts) of the followed authors the store holds in the seconds strictly below `below`, up to
+  /// `EndLoader.fewPosts`.
+  private func storedPosts(in seconds: ClosedRange<Int64>, below: TimelineCursor?) -> Int {
     guard let machine else { return 0 }
     let kinds = machine.config.kinds.filter { $0 != 5 }
     var count = 0
@@ -47,7 +57,7 @@ extension Sync {
         authors: Array(chunk), kinds: kinds, since: seconds.lowerBound, until: seconds.upperBound)
       count +=
         (try? store.timelineCount(
-          matching: filter, between: TimelineRange(), newerThan: nil, unreadRange: nil,
+          matching: filter, between: TimelineRange(upper: below), newerThan: nil, unreadRange: nil,
           cap: EndLoader.fewPosts - count)) ?? 0
     }
     return count

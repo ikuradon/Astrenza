@@ -200,7 +200,7 @@ public struct SyncMachine: Hashable, Sendable {
       liftDegradations(&output)
       resumeAll(&output)
     case .fillGap(let request): fillGap(request, &output)
-    case .loadOlder(let request): loadOlder(request)
+    case .loadOlder, .endSliceTaken: endSliceInput(input)
     case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
     }

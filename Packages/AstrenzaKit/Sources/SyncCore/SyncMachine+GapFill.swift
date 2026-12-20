@@ -216,6 +216,7 @@ public struct GapStopLog: Hashable, Sendable {
   private var askedByFill: [Int: ClosedRange<Int64>] = [:]
   private var endsByFill: [Int: [RelayURL: GapRelayEnd]] = [:]
   private var rateLimitsByFill: [Int: [RelayURL: RateLimit]] = [:]
+  private var closesByFill: [Int: Set<RelayURL>] = [:]
 
   public static let limit = 64
 
@@ -247,6 +248,12 @@ public struct GapStopLog: Hashable, Sendable {
     keepNewest(fills)
   }
 
+  /// The relay closed a request of the fills (`CLOSED`, any reason), whether or not the request went on after it.
+  mutating func noteClosed(relay: RelayURL, fills: [Int]) {
+    for fill in fills { closesByFill[fill, default: []].insert(relay) }
+    keepNewest(fills)
+  }
+
   private mutating func keepNewest(_ fills: [Int]) {
     guard let newest = fills.max() else { return }
     let oldest = newest - Self.limit
@@ -256,6 +263,7 @@ public struct GapStopLog: Hashable, Sendable {
     if rateLimitsByFill.keys.contains(where: { $0 <= oldest }) {
       rateLimitsByFill = rateLimitsByFill.filter { $0.key > oldest }
     }
+    if closesByFill.keys.contains(where: { $0 <= oldest }) { closesByFill = closesByFill.filter { $0.key > oldest } }
   }
 
   /// The stops of gap fill `fill`, in order.
@@ -276,6 +284,11 @@ public struct GapStopLog: Hashable, Sendable {
   /// The relays that rate-limited a request of gap fill `fill`, with the latest limit each gave, whatever their end.
   public func rateLimits(of fill: Int) -> [RelayURL: RateLimit] {
     rateLimitsByFill[fill] ?? [:]
+  }
+
+  /// The relays that closed a request of gap fill `fill`, whatever came after it.
+  public func closes(of fill: Int) -> Set<RelayURL> {
+    closesByFill[fill] ?? []
   }
 
   /// Some relay stopped gap fill `fill` on its page budget or its time: more remains below what it brought there.
