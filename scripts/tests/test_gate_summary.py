@@ -102,14 +102,17 @@ class GateSummaryTests(unittest.TestCase):
         self.assertTrue(failed)
         self.assertIn("- **FAIL**: uitest-static-0.json: seed 1 step 6 [drag] attempt 1/2: states a late pan begin, "
                       "but its dump shows none", text)
-        # A fault-matrix failure shaped like a late pan that no one states is that test's failure, not a late pan.
+        # A failure shaped like a late pan that no one states is a failure, not a late pan; repeated, it fails the
+        # run as a repeated failure.
         def failure(attempt, _):
             attempt["inconclusive"] = []
             attempt["samples"][pan_index_of(attempt) - 2]["batchApplied"] = True
         probe_test = fixtures.with_late_pan(fixtures.green(), change=failure)[0]
         text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
-        self.assertFalse(failed, text)
         self.assertIn("Late pan begins (inconclusive, max 1): 0", text)
+        self.assertTrue(failed, text)
+        self.assertIn("- **FAIL**: uitest-static-0.json: seed 1 step 6 [drag] attempt 1 of 2 judged again from its "
+                      "samples: failed", text)
 
     def test_probe_tests_follow_the_retry_rule(self):
         """The probe tests' reports (the fault-matrix controls') are checked against the retry rule and counted."""
@@ -126,6 +129,29 @@ class GateSummaryTests(unittest.TestCase):
         self.assertIn("- **FAIL**: uitest-static-0.json: seed 1 step 6 [drag] attempt 2 of 2 breaks the retry rule "
                       "after ['failed']", text)
         self.assertIn("at most 2 attempts at one step.", text)
+
+    def test_a_probe_test_that_repeated_a_failure_fails_the_run(self):
+        """A fault control's earlier attempt reports inconclusive, but the re-judge fails it (a jump of the whole list
+        20 samples after the lift); its final failure is the control's own verdict."""
+        jumped = fixtures.shift_rows(fixtures.recorded_release(), {20: 2.0}, "whole")
+        probe_test = fixtures.probe_with_attempts(
+            fixtures.reported(jumped, "failed"), [fixtures.reported(jumped, "inconclusive", [fixtures.OTHER_REASON])])
+        text, failed = render_with_late_pans(fixtures.green(), others=[probe_test])
+        self.assertTrue(failed, text)
+        self.assertIn("- **FAIL**: uitest-static-0.json: seed 15 step 7 [fling] attempt 1 of 2 judged again from its "
+                      "samples: failed", text)
+        repeated = fixtures.reported(fixtures.recorded_release(), "inconclusive", [fixtures.OTHER_REASON])
+        control = fixtures.probe_with_attempts(fixtures.reported(jumped, "failed"), [repeated])
+        text, failed = render_with_late_pans(fixtures.green(), others=[control])
+        self.assertFalse(failed, text)
+
+    def test_a_probe_test_whose_flings_share_a_step_fails_the_run(self):
+        """A repeated failure followed by a clean fling with the same step index: neither has a verdict of its own."""
+        report = fixtures.ProbeRetryTests().shared_step(7)
+        text, failed = render_with_late_pans(fixtures.green(), others=[report])
+        self.assertTrue(failed, text)
+        self.assertIn("- **FAIL**: uitest-static-0.json: seed 15 step 7 [fling] attempt 1 of 2 has no verdict of its "
+                      "own", text)
 
     def test_probe_tests_without_dumped_samples_follow_the_retry_rule(self):
         """A probe test that dumps no samples (the negative control): the re-judge cannot judge its attempts, so a

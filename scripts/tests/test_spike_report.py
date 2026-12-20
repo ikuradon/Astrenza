@@ -2078,6 +2078,171 @@ class FlingHandoffAndRebaseTests(FlingRejudgeCase):
         self.assertTrue(any("attempt 1 judged again from its samples: failed" in item for item in found), found)
 
 
+def with_touch_gap(report, offset=2):
+    """The fling with a touch skipped `offset` samples before the lift: the finger and the list stand still for that
+    sample (every row and the top anchor where they were in the sample before) and catch up in the next."""
+    fling = report["seeds"][0]["phases"][0]
+    samples, gap = fling["samples"], fling["liftIndex"] - offset
+    samples[gap]["fingerY"] = samples[gap - 1]["fingerY"]
+    back = samples[gap - 1]["topAnchor"]["minY"] - samples[gap]["topAnchor"]["minY"]
+    for row in samples[gap]["rows"]:
+        row["minY"] += back
+    samples[gap]["topAnchor"]["minY"] += back
+    return report
+
+
+def tag_layout(report, sample):
+    """`sample` presents a batch that changed layout and tags its last row (`tag_batch`, with the height change
+    flag)."""
+    report["seeds"][0]["phases"][0]["samples"][sample]["heightChangeApplied"] = True
+    return tag_batch(report, sample)
+
+
+class TouchGapChangeTests(FlingRejudgeCase):
+    """The strict checker's re-judge of a touch gap before the lift with a layout change at the lift
+    (`FlingTouchGapChangeTests` in the Swift package): the onset stays inconclusive, the touch gap is named, and the
+    rest of the deceleration is judged."""
+
+    def test_a_change_at_the_lift_after_a_touch_gap_is_inconclusive(self):
+        for make in (recorded_release, recorded_clean_onset):
+            report = with_touch_gap(make())
+            verdict, _ = self.verdict(tag_layout(report, report["seeds"][0]["phases"][0]["liftIndex"]))
+            self.assertEqual(verdict["verdict"], "inconclusive", (make.__name__, verdict))
+            self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("mutationOverlaps(TimelineSpikeKit.MutationOverlap.liftSample)" in item
+                                for item in verdict["inconclusive"]), verdict)
+
+    def test_a_later_jump_after_a_touch_gap_and_a_change_at_the_lift_fails(self):
+        """2 pt for one sample, 20 samples after the lift, of the post alone or of the whole list, with the change
+        tagged at the lift or in the sample after it."""
+        for make in (recorded_release, recorded_clean_onset):
+            for tagged in (0, 1):
+                for rows in ("post", "whole"):
+                    report = with_touch_gap(make())
+                    tag_layout(report, report["seeds"][0]["phases"][0]["liftIndex"] + tagged)
+                    label = f"{make.__name__}, change at lift+{tagged}, {rows}"
+                    self.assert_fails(shift_rows(report, {20: 2.0}, rows), label, sample_offset=20)
+
+    def broken_at_the_lift(self, make, jump):
+        """The pinned post loses its marker in the lift sample, which presents a layout change (no bridge), and the
+        whole list is `jump` points off 20 samples after the lift."""
+        report = shift_rows(with_touch_gap(make()), {20: jump}, "whole")
+        fling = report["seeds"][0]["phases"][0]
+        tag_layout(report, fling["liftIndex"])
+        entry = fling["samples"][fling["liftIndex"]]
+        entry["rows"] = [row for row in entry["rows"] if row["rowID"] != entry["topAnchor"]["rowID"]]
+        entry["topAnchor"].update(minY=None, height=0)
+        return report
+
+    def test_a_touch_gap_is_named_when_the_chain_breaks_at_the_lift(self):
+        """The onset is unresolved and the touch gap is still named."""
+        for make in (recorded_release, recorded_clean_onset):
+            verdict, _ = self.verdict(self.broken_at_the_lift(make, 0))
+            self.assertEqual(verdict["verdict"], "inconclusive", (make.__name__, verdict))
+            self.assertTrue(any("unresolvedOnset" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+
+    def test_a_later_jump_fails_when_the_chain_breaks_at_the_lift(self):
+        """The walk seeds at the first clean pair once the chain recovers: a 2 pt jump of the whole list fails."""
+        for make in (recorded_release, recorded_clean_onset):
+            report = self.broken_at_the_lift(make, 2.0)
+            self.assert_fails(report, make.__name__, sample_offset=20)
+            verdict, _ = self.verdict(report)
+            self.assertTrue(any("unresolvedOnset" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+
+
+def probe_with_attempts(final, earlier):
+    """A probe test's report whose fling (seed 15, step 7) ends with `final` after the `earlier` attempts (fling
+    phases, in order, each with the status it reports)."""
+    phase = copy.deepcopy(final)
+    phase["attempts"] = [copy.deepcopy(attempt) for attempt in earlier]
+    return {"seeds": [{"seed": 15, "phases": [phase]}]}
+
+
+def reported(report, status, reasons=()):
+    """The recorded fling of `report` as an attempt that reports `status` with `reasons`."""
+    fling = copy.deepcopy(report["seeds"][0]["phases"][0])
+    fling.update(status=status, inconclusive=list(reasons), failures=[])
+    return fling
+
+
+class ProbeRetryTests(unittest.TestCase):
+    """A probe test's repeated drags and flings against the re-judge (`check_probe_test`): a retry after an attempt
+    the re-judge failed, whatever the report says, a missing verdict and a re-judge error are problems; the count and
+    the reported statuses are always checked."""
+
+    def attempts(self, report):
+        _, _, attempts = report_module.check_probe_test(report, report_module.swift_rejudge(rejudge_path()))
+        return attempts
+
+    def test_a_retry_after_an_attempt_the_rejudge_failed_is_rejected(self):
+        """The earlier attempt reports inconclusive, but a 2 pt jump 20 samples after the lift, of the post alone or of
+        the whole list, fails it."""
+        for rows in ("post", "whole"):
+            jumped = reported(shift_rows(recorded_release(), {20: 2.0}, rows), "inconclusive", [OTHER_REASON])
+            found = self.attempts(probe_with_attempts(reported(recorded_release(), "passed"), [jumped]))
+            self.assertTrue(any("attempt 1 of 2 judged again from its samples: failed" in item for item in found),
+                            (rows, found))
+
+    def test_a_run_that_follows_the_rule_passes(self):
+        """A judge pass the report made inconclusive (a workload requirement) may be repeated, and a final failure is
+        the probe test's own verdict (a fault control's)."""
+        repeated = reported(recorded_release(), "inconclusive", [OTHER_REASON])
+        self.assertEqual(self.attempts(probe_with_attempts(reported(recorded_release(), "passed"), [repeated])), [])
+        final = reported(shift_rows(recorded_release(), {20: 2.0}, "whole"), "failed")
+        self.assertEqual(self.attempts(probe_with_attempts(final, [repeated])), [])
+
+    def shared_step(self, later_step):
+        """A fling whose earlier attempt the re-judge fails, then a clean fling of the same seed given step
+        `later_step` (the first fling is step 7)."""
+        jumped = reported(shift_rows(recorded_release(), {20: 2.0}, "whole"), "inconclusive", [OTHER_REASON])
+        report = probe_with_attempts(reported(recorded_release(), "passed"), [jumped])
+        clean = reported(recorded_release(), "inconclusive", [OTHER_REASON])
+        second = probe_with_attempts(reported(recorded_release(), "passed"), [clean])["seeds"][0]["phases"][0]
+        for phase in [second] + second["attempts"]:
+            phase["stepIndex"] = later_step
+        report["seeds"][0]["phases"].append(second)
+        return report
+
+    def test_two_flings_that_share_a_step_have_no_verdict_of_their_own(self):
+        """The re-judge's verdicts are keyed by seed, step and attempt: two flings with one step index, the clean one
+        last, must not lend the first the clean verdict. With distinct steps the failure is found as usual."""
+        self.assertTrue(any("attempt 1 of 2 judged again from its samples: failed" in item
+                            for item in self.attempts(self.shared_step(8))))
+        found = self.attempts(self.shared_step(7))
+        self.assertTrue(any("step 7 [fling] attempt 1 of 2 has no verdict of its own" in item for item in found), found)
+        self.assertTrue(any("step 7 [fling] attempt 2 of 2 has no verdict of its own" in item for item in found), found)
+
+    def test_a_shared_step_fails_the_strict_check_too(self):
+        problems = []
+        report_module.check_rejudged(self.shared_step(7), report_module.swift_rejudge(rejudge_path()), problems)
+        self.assertTrue(any("judged again from its samples: duplicate" in item for item in problems), problems)
+
+    def seven(self):
+        """Six attempts with a touch gap, then a pass: one attempt more than the rule allows."""
+        gapped = reported(with_touch_gap(recorded_release()), "inconclusive", [GAP_REASON])
+        return probe_with_attempts(reported(recorded_release(), "passed"), [gapped] * 6)
+
+    def test_seven_attempts_fail(self):
+        found = self.attempts(self.seven())
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in item for item in found), found)
+
+    def test_seven_attempts_fail_without_a_verdict_for_one(self):
+        report = self.seven()
+        report["seeds"][0]["phases"][0]["attempts"][0]["stepIndex"] = 500
+        found = self.attempts(report)
+        self.assertTrue(any("attempt 1 of 7 was not judged again" in item for item in found), found)
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in item for item in found), found)
+
+    def test_seven_attempts_fail_when_the_rejudge_cannot_run(self):
+        report = self.seven()
+        del report["seeds"][0]["phases"][0]["attempts"][0]["samples"][10]["timestamp"]
+        found = self.attempts(report)
+        self.assertTrue(any("could not be judged again" in item for item in found), found)
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in item for item in found), found)
+
+
 class LiftDeliveryTests(unittest.TestCase):
     """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
     summarise, with the same verdicts."""
