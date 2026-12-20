@@ -168,3 +168,111 @@ extension SyncMachineGapFillDispatchTests {
     }
   }
 }
+
+// MARK: - Held work and a one-slot relay's stream
+
+extension SyncMachineGapFillDispatchTests {
+  static func isStream(_ command: SyncCommand) -> Bool {
+    if case .submit(Fix.relayA, let spec) = command { spec.mode == .stream } else { false }
+  }
+
+  /// Relay A allows one subscription. A tap pages two pieces; while the last one pages, retention is asked for and the
+  /// relay's limits change, so its next answer pages it again under a new pager, held for retention. The stream waits
+  /// for that held piece too: from the fill's first piece to its end it is cancelled once and sent once, after the
+  /// last piece.
+  @Test func aHeldLastPieceKeepsTheStreamWaiting() throws {
+    var driver = Pieces.driver(
+      [0: [Fix.relayA], 1: [Fix.relayA]], covered: [.init(1, Fix.relayA, Pieces.middle...Pieces.range.upperBound)],
+      information: RelayInformation(maxSubscriptions: 1))
+    let live = try #require(driver.machine.relays[Fix.relayA]?.live, "no live stream before the fill")
+    let sent = driver.commands.count
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let fill = driver.machine.fills
+    let first = try #require(driver.machine.ranges.keys.first)
+    while driver.machine.ranges[first] != nil, let id = driver.pending.keys.min(by: { $0.description < $1.description })
+    {
+      driver.answer(id)
+    }
+    let last = try #require(driver.machine.ranges.values.first, "the last piece did not start")
+    try #require(last.since == Pieces.range.lowerBound)
+    driver.send(.requestRetention)
+    driver.send(
+      .relayStatus(
+        Fix.relayA,
+        SyncDriver.status(.open, information: RelayInformation(maxSubscriptions: 1, maxLimit: 3))))
+    let page = try #require(driver.pending.keys.first)
+    driver.answer(page)
+    try #require(driver.machine.held.contains { $0.queue != nil }, "the last piece is not held for retention")
+    #expect(driver.machine.relays[Fix.relayA]?.live == nil, "the stream went out while the last piece waits")
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    Pieces.answerAll(&driver, on: Fix.relayA)
+    #expect(!driver.machine.isFilling(fill))
+    let after = driver.commands[sent...]
+    let cancels = after.filter { $0 == .cancel(Fix.relayA, live) || Pieces.isLiveCancel($0, driver) }
+    let streams = after.filter(Self.isStream)
+    #expect(cancels.count == 1, "\(cancels.count) stream cancels")
+    #expect(streams.count == 1, "\(streams.count) stream submits")
+    let lastFetch = after.lastIndex { if case .submit(_, let spec) = $0 { spec.mode == .fetch } else { false } }
+    let stream = after.firstIndex(where: Self.isStream)
+    #expect((stream ?? 0) > (lastFetch ?? .max), "the stream went out before the last piece's page")
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil, "no stream after the fill")
+  }
+
+  /// Relay A allows one subscription, so its stream yields to the backfill's pieces. Retention is asked for while the
+  /// backfill pages, so its next piece waits for it; a tap then stops the backfill (its held piece is dropped) and its
+  /// own piece waits for retention too. The stream waits for the tap's held piece: it is not sent at the drop only to be
+  /// cancelled when that piece starts, but once, after the tap's last page.
+  @Test func anotherFillsHeldPieceKeepsTheStreamWaiting() throws {
+    var config = Fix.config
+    config.initialWindow = 6 * 3600
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    driver.send(.meteredPath(false))
+    driver.send(
+      .relayStatus(Fix.relayA, SyncDriver.status(.open, information: RelayInformation(maxSubscriptions: 1))))
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 100, step: 200) + Fix.notes(1, count: 100, step: 200)
+    driver.send(
+      .start(
+        Fix.setup(
+          [0: [Fix.relayA], 1: [Fix.relayA]],
+          coverage: Absence.coverage([.init(1, Fix.relayA, (Fix.now - 3 * 3600)...(Fix.now - 2 * 3600))]))))
+    var asked = false
+    while driver.machine.held.isEmpty,
+      let id = driver.pending.keys.min(by: { $0.description < $1.description })
+    {
+      let fill = driver.machine.backfill?.fill
+      let queued = driver.machine.fillQueues.values.contains { queue in
+        fill.map { queue.fills.contains($0) } == true && !queue.waiting.isEmpty
+      }
+      if !asked, queued {
+        asked = true
+        driver.send(.requestRetention)
+      }
+      driver.answer(id)
+    }
+    try #require(asked, "the backfill paged no queue of several pieces")
+    try #require(driver.machine.held.contains { $0.queue != nil }, "no backfill piece waits for retention")
+    try #require(driver.machine.relays[Fix.relayA]?.live == nil, "the stream did not yield to the pieces")
+    let sent = driver.commands.count
+    // Below the backfill's held piece, so the tap's one piece is held on its own and its queue has nothing waiting.
+    driver.send(.fillGap(GapFillRequest((Fix.now - 6 * 3600)...(Fix.now - 3 * 3600 - 1))))
+    let tap = driver.machine.fills
+    try #require(driver.machine.held.contains { $0.fills == [tap] }, "the tap's piece does not wait for retention")
+    try #require(!driver.machine.held.contains { $0.fills != [tap] }, "the backfill's piece was not dropped")
+    #expect(driver.machine.relays[Fix.relayA]?.live == nil, "the stream went out while the tap's piece waits")
+    // The backfill does not page again after the tap (a metered path), so the tap's pieces are the only paging left.
+    driver.send(.meteredPath(true))
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    while driver.machine.isFilling(tap), let id = driver.pending.keys.min(by: { $0.description < $1.description }) {
+      driver.answer(id)
+    }
+    #expect(!driver.machine.isFilling(tap), "the tap did not end")
+    let during = driver.commands[sent...]
+    let lastFetch = during.lastIndex { if case .submit(_, let spec) = $0 { spec.mode == .fetch } else { false } }
+    let streams = during.indices.filter { Self.isStream(during[$0]) }
+    #expect(!during.contains { Pieces.isLiveCancel($0, driver) }, "the stream was cancelled during the tap")
+    #expect(streams.allSatisfy { $0 > (lastFetch ?? .max) }, "the stream went out before the tap's last page")
+    #expect(streams.count == 1, "\(streams.count) stream submits")
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil, "no stream after the tap")
+  }
+}

@@ -37,9 +37,12 @@ extension SyncMachine {
     ranges.values.contains { $0.queue == id } || held.contains { $0.queue == id }
   }
 
-  /// The relay has fill pieces waiting for the one running there.
+  /// The relay has fill pieces waiting for the one running there, or a fill's piece held for retention (whichever fill's,
+  /// a piece paged again under a new pager included): each starts on the relay later, until it starts or is skipped or
+  /// dropped.
   func queueWaits(on relay: RelayURL) -> Bool {
     fillQueues.values.contains { $0.relay == relay && !$0.waiting.isEmpty }
+      || held.contains { $0.relay == relay && $0.purpose == .gap }
   }
 
   /// Starts the queue's next piece with what the fill has left on the relay (`pages`, `deadline`; nil: the config's,
