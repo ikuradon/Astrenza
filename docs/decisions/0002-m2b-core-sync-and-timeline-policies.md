@@ -845,7 +845,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   stretches merged, the scan row leaves; the posts are then placed among rows in order. A newer-end load never moves a
   clipped row: its posts land between the row's place and the scan row, around its oldest end, also when they merge
   the stretches. A late insert released in that batch lands where its order puts it, also when the row it waited
-  below settled at or below its place.
+  below settled at or below its place. A gap entirely inside the span has no row; when a scan load's page makes it
+  overlap a stretch, its row is part of what the tap brought too: it lands in the fill's batch (held with it during a
+  momentum), named as filled from the fill's end, not as a late insert. A gap reported after the page returned is a
+  late insert as usual.
 - **Tap.** A tap loads the range from its newer side through the sync's gap fill (`Sync.fillGap(_:end:)` with
   `.newer`, which returns once its own fill ended and what it stored reached the source: ranges and stops carry their
   fill, so another load running at the same time neither holds nor fails it); the row shows its loading state at the

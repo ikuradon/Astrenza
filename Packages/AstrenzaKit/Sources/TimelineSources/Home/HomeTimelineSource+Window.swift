@@ -67,11 +67,12 @@ struct HomeRowKey: Comparable {
 }
 
 /// A scan read that returned: the end it loaded, the gap rows at the top stretch's lower edge a newer-end page lands
-/// above, and those an older-end page moves among its posts.
+/// above, those an older-end page moves among its posts, and the gaps (by lower bound) whose rows its page makes show.
 struct HomeScanFill {
   let end: HomeLoadEnd
   let edgeGaps: [TimelineRowID]
   let moved: [TimelineRowID]
+  let exposed: [Int64]
 }
 
 /// The span's state in the source: its unread count, the scan row's load, and the reads of its counts.
@@ -87,6 +88,9 @@ struct HomeSpanState {
   var countRequest = 0
   /// Scan reads that returned and wait for the next tick.
   var fills: [HomeScanFill] = []
+  /// The gaps, by lower bound, whose rows a returned scan fill brings (`scanLoaded`), until it applies: they are no
+  /// late inserts meanwhile.
+  var exposedGaps: Set<Int64> = []
   /// The rows whose place a scan read changed, until its fill applies (`settleScanFill`): the scan row and the gap rows
   /// at the top stretch's lower edge each sort where they show, so what lands meanwhile lands among rows in order.
   var pinned: [TimelineRowID: HomeRowKey] = [:]
@@ -166,13 +170,22 @@ extension HomeTimelineSource {
   /// scan row (`gapPlacement`). The row is part of what the tap brought: in the fill's batch it leaves its place and
   /// comes back there under its next id (`moveGapRows`), both named as filled from the older end. A newer-end page
   /// lands above the gap rows at the edge, which stay right below it wherever they sort now.
+  ///
+  /// A gap the sync reports entirely inside the span has no row. When the page makes it overlap a stretch, its row is
+  /// part of what the tap brought too: it lands in the fill's batch, named as filled from the fill's end
+  /// (`insertExposedGaps`), and is no late insert meanwhile.
   public func scanLoaded(_ read: HomeScanRead) {
     guard materializer.shape.read(of: .span) != nil else { return }
     let edge = gapRowsAtTopEdge()
     let edgeGaps = read.request.end == .newer && mutant != .scanNewerNamesOnlyScan ? edge : []
     let shown = ([Self.scanRowID] + edge).compactMap { id in sortKey(id).map { (id, $0) } }
+    let hidden = Set(reportedGaps.map(\.lowerBound)).subtracting(visibleGaps().keys)
     let update = materializer.applyRead(
       of: .span, page: read.page, context: read.context, reachedEnd: read.reachedEnd, remaining: read.remaining)
+    let exposed =
+      mutant == .scanExposedGapsLate
+      ? [] : visibleGaps().keys.filter { hidden.contains($0) && indexByID[gapRowID(lowerBound: $0)] == nil }.sorted()
+    span.exposedGaps.formUnion(exposed)
     var moved: [TimelineRowID] = []
     for (id, key) in shown where modelsByID[id] != nil {
       span.pinned[id] = key
@@ -183,7 +196,7 @@ extension HomeTimelineSource {
     }
     span.unread = read.spanUnread
     span.load = .idle
-    span.fills.append(HomeScanFill(end: read.request.end, edgeGaps: edgeGaps, moved: moved))
+    span.fills.append(HomeScanFill(end: read.request.end, edgeGaps: edgeGaps, moved: moved, exposed: exposed))
     if materializer.shape.span != nil { span.edge = materializer.shape.top.lower }
     pending.append(update)
   }
@@ -236,50 +249,6 @@ extension HomeTimelineSource {
     span.countRequest += 1
     spanCountsRequested(
       HomeSpanCountRequest(above: above, below: below, marker: unread.marker, number: span.countRequest))
-  }
-
-  /// The scan fills that returned since the last tick, as one fill of this tick: their posts, the scan row, and for a
-  /// newer-end page the gap rows at the top stretch's lower edge.
-  func takeScanFills(_ updates: [HomeUpdate], fill: inout HomeHeldWork) {
-    guard !span.fills.isEmpty else { return }
-    for update in updates { fill.ids += update.loaded }
-    for scan in span.fills {
-      fill.scanEnd = scan.end
-      for gap in [Self.scanRowID] + scan.edgeGaps + scan.moved where !fill.gaps.contains(gap) { fill.gaps.append(gap) }
-      fill.movedGaps += scan.moved
-    }
-    span.fills = []
-  }
-
-  /// Before a scan fill's posts are placed, the rows its reads pinned (`scanLoaded`) sort where they belong again, and
-  /// those that no longer stand there leave: the gap rows the fill moves (they come back after the posts,
-  /// `moveGapRows`) and, when the stretches merged, the scan row (it leaves in this batch, named as filled). Every row
-  /// left is then in order, so each post is placed where its order puts it. The `scanFillUnsettled` mutant places the
-  /// posts while the rows are still pinned.
-  func settleScanFill(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
-    guard work.scanFill != nil else { return }
-    for id in work.movedGaps {
-      guard case .homeGap(let gap) = modelsByID[id]?.content else { continue }
-      removeRow(id, &builder)
-      work.movingGaps.append((id, gap))
-    }
-    guard mutant != .scanFillUnsettled else { return }
-    span.pinned = [:]
-    if materializer.shape.span == nil { removeRow(Self.scanRowID, &builder) }
-  }
-
-  /// The gap rows the scan fill moves, after its posts landed: each comes back where it sorts now under its next id,
-  /// named as filled with the scan row.
-  func moveGapRows(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
-    for (id, gap) in work.movingGaps {
-      guard let lower = HomeGap.lowerBound(of: id), let key = gapKey(gap) else { continue }
-      gapGenerations[lower, default: 0] += 1
-      insertGapRow(gap, at: landingIndex(key, from: 0), &builder)
-      let next = gapRowID(lowerBound: lower)
-      work.filled(next)
-      work.movedGapIDs += [id, next]
-    }
-    if mutant == .scanFillUnsettled, work.scanFill != nil { span.pinned = [:] }
   }
 
   /// The id of the row gap `lower` shows under (`HomeGap.rowID(lowerBound:generation:)`).

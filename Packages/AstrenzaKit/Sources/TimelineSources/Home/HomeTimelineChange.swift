@@ -131,6 +131,9 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A change to the span leaves a count read before it outstanding: its answer still decides, so a count of 0 read
   /// before a post was stored in the span merges the stretches over that post.
   case staleSpanCount
+  /// A gap row a scan fill's page makes show (its gap lay entirely in the span) is a late insert, which waits under
+  /// R11 while its place is on screen, instead of landing in the fill's batch.
+  case scanExposedGapsLate
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.
@@ -159,6 +162,8 @@ public struct HomeHeldWork: TimelineHeldWork {
   var scanEnd: HomeLoadEnd?
   /// The gap rows an older-end scan fill moves among its posts (also among `gaps`).
   var movedGaps: [TimelineRowID] = []
+  /// The gaps, by lower bound, whose rows a scan fill's page makes show.
+  var exposedGaps: [Int64] = []
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 

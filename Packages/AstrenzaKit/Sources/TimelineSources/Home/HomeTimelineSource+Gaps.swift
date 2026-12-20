@@ -134,6 +134,7 @@ extension HomeTimelineSource {
     for gap in fresh.gaps { work.filled(gap) }
     if let end = fresh.scanEnd { work.scanFill = end }
     work.movedGaps += fresh.movedGaps
+    work.exposedGaps += fresh.exposedGaps
   }
 
   /// Gap rows to add, remove or change: a new gap waits under R11 like a late insert; a gap gone waits like a late
@@ -149,7 +150,9 @@ extension HomeTimelineSource {
     let carried = carryGaps(gaps, shown: shown, holds: holds, &work, now: now)
     let (waiting, removing) = waitingGapChanges()
     for lower in gaps.keys.sorted()
-    where !shown.contains(lower) && !waiting.contains(lower) && !carried.contains(lower) {
+    where !shown.contains(lower) && !waiting.contains(lower) && !carried.contains(lower)
+      && !span.exposedGaps.contains(lower)
+    {
       guard let gap = gaps[lower] else { continue }
       queueNew(gap, holds: holds, &work, now: now)
     }
@@ -323,6 +326,10 @@ struct HomeTickWork {
   var movedGaps: [TimelineRowID] = []
   var movingGaps: [(TimelineRowID, HomeGap)] = []
   var movedGapIDs: [TimelineRowID] = []
+  /// The gaps whose rows the scan fill's page makes show, by lower bound, and the rows inserted for them
+  /// (`insertExposedGaps`).
+  var exposedGaps: [Int64] = []
+  var exposedGapIDs: [TimelineRowID] = []
   private(set) var filledGaps: [TimelineRowID] = []
   /// The first gap row filled (the `fillBelowGap` mutant's).
   var filledGap: TimelineRowID? { filledGaps.first }

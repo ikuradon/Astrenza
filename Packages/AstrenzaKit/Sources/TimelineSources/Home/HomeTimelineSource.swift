@@ -309,6 +309,7 @@ public final class HomeTimelineSource: TimelineSource {
       } else if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
+        work.exposedGaps += item.work.exposedGaps
         guard mutant != .scanHeldFillLosesEnd else { continue }
         if let end = item.work.scanEnd { work.scanFill = end }
         work.movedGaps += item.work.movedGaps
@@ -357,6 +358,7 @@ public final class HomeTimelineSource: TimelineSource {
     settleScanFill(&work, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
     moveGapRows(&work, &builder)
+    insertExposedGaps(&work, &builder)
     for (change, _) in late { applyLate(change, &builder) }
     for id in work.releasedGrowth { measureReleased(id, &builder) }
     applyGapRows(work, &builder)
@@ -380,7 +382,7 @@ public final class HomeTimelineSource: TimelineSource {
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.filledGaps = work.filledGaps
     if let end = work.scanFill {
-      for id in [Self.scanRowID] + work.movedGapIDs { batch.filledEnds[id] = end }
+      for id in [Self.scanRowID] + work.movedGapIDs + work.exposedGapIDs { batch.filledEnds[id] = end }
     }
     // A bounded list's older page lands above its end row.
     if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
