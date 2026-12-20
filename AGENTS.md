@@ -266,8 +266,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   A fallback (the saved post is not shown, so another post takes its place) is placed and reported like any restore
   but neither saved nor read until the user acts (a touch, a scroll while tracking or decelerating, a scroll-to-top
   tap, the badge's tap, a gap row's tap); an inset change, a scripted scroll, a rebuild or restart (also of a list
-  never shown, and one whose first page cannot be read) and the removal of its row keep the original saved and the
-  read marker (0002, "Reading position").
+  never shown, and one whose first page cannot be read) and the removal of its row keep the original saved, and the
+  read marker and the unread range, with the side the reader enters the range from (0002, "Reading position").
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
   layout pass and clamps the offset into it, so a commit reports the layout's height minus the height UIKit holds:
   what it last read from `collectionViewContentSize` plus the adjustments reported since. Never

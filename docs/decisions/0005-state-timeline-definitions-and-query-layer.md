@@ -289,14 +289,15 @@ They are derivations (section 1), never truth: no rule reads a stored attribute 
 
 ### 6. Restore is an anchor plus a window read around it
 
-Restore stores the anchor (event id and offset, `timeline_anchor`) and the read marker (event id and time,
-`read_marker`), and builds the window again through indexed store reads around the anchor, in one call off the main
-actor, each read its own read transaction: the posts at and below the anchor (newest first from the anchor down, 100,
-the anchor included) and the posts above it (oldest first from the anchor up, 500). When the read above is cut, the
-window also holds the newest page (100), and the stored posts strictly between the two pages are counted after the
-pages: the span's total, and of it the posts newer than the read marker. A total of 0 (the pages touch or overlap)
-makes one stretch. No read has a time floor. When the saved post is gone, the read marker's place is read around; a
-rebuild while a fallback holds reads around the post the list shows. No snapshot read is added (below).
+Restore stores the anchor (event id and offset, `timeline_anchor`) and the read state (the read marker, event id and
+time, and the unread range's two ends, `read_marker` rows written in one transaction), and builds the window again
+through indexed store reads around the anchor, in one call off the main actor, each read its own read transaction: the
+posts at and below the anchor (newest first from the anchor down, 100, the anchor included) and the posts above it
+(oldest first from the anchor up, 500). When the read above is cut, the window also holds the newest page (100), and the
+stored posts strictly between the two pages are counted after the pages: the span's total, and of it the posts newer
+than the read marker. A total of 0 (the pages touch or overlap) makes one stretch. No read has a time floor. When the
+saved post is gone, the read marker's place is read around; a rebuild while a fallback holds reads around the post the
+list shows. No snapshot read is added (below).
 
 Between the newest page and the anchor's posts the window shows one **scan row**: the span's posts are stored and
 covered, so it is not a sync gap. It has the gap row's fixed height, says "Show N more posts" (N the span's total,
