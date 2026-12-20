@@ -184,4 +184,62 @@ struct SyncMachineGapFillQueueTests {
     }
     #expect(streams.count == 1, "\(streams.count) streams sent")
   }
+
+  // MARK: - Rate limits
+
+  /// The fill's REQs on relay A go through the relay's request machine. The relay closes the first `rate-limited` with
+  /// a delay of 60 s: the transport sends it again after the delay, and the fill completes there.
+  @Test func aRateLimitedRequestIsInTheFillsStopLog() throws {
+    var driver = Pieces.driver([0: [Fix.relayA]])
+    var transport = RequestMachine()
+    var clock = Instant.zero
+    _ = transport.handle(.information(RelayInformation()), now: clock)
+    _ = transport.handle(.connected, now: clock)
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let fill = driver.machine.fills
+    var limited = false
+    var rounds = 0
+    while let id = driver.pending.keys.min(by: { $0.description < $1.description }), rounds < 20 {
+      rounds += 1
+      guard let spec = driver.pending.removeValue(forKey: id)?.spec else { break }
+      var out = transport.handle(.submit(spec), now: clock)
+      for subscription in Self.requests(out) {
+        if !limited {
+          limited = true
+          let reason = RelayReason("rate-limited: slow down", params: "60000")
+          let closed = RelayMessage.closed(subscriptionID: subscription, reason: reason)
+          Self.forward(transport.handle(.received(closed), now: clock), &driver)
+          let later = clock + .seconds(60)
+          clock = later
+          driver.now = later
+          out = transport.handle(.timer(.retry), now: clock)
+          #expect(Self.requests(out) == [subscription], "the transport did not send it again")
+        }
+        let eose = RelayMessage.eose(subscriptionID: subscription, hints: nil)
+        Self.forward(transport.handle(.received(eose), now: clock), &driver)
+      }
+    }
+    try #require(limited)
+    #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .complete)
+    #expect(
+      driver.machine.gapStops.rateLimits(of: fill)[Fix.relayA]
+        == RateLimit(relayDelay: .seconds(60), wait: .seconds(60)))
+  }
+
+  static func requests(_ commands: [RequestCommand]) -> [String] {
+    commands.compactMap { if case .send(.req(let subscription, _)) = $0 { subscription } else { nil } }
+  }
+
+  /// What the shell hands the sync machine of the transport's commands for relay A.
+  static func forward(_ commands: [RequestCommand], _ driver: inout SyncDriver) {
+    for command in commands {
+      switch command {
+      case .finished(let id, let outcome):
+        driver.send(.events(Fix.relayA, id, [], unstored: []))
+        driver.send(.finished(Fix.relayA, id, outcome))
+      case .rateLimited(let id, let limit): driver.send(.rateLimited(Fix.relayA, id, limit))
+      default: continue
+      }
+    }
+  }
 }

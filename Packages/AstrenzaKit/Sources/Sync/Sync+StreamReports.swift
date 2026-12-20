@@ -13,6 +13,8 @@ extension Sync {
       await feedSync(.streamInterrupted(key.relay, id, reason))
     case .connection(let key, .pong) where key.account == account:
       await feedSync(.heard(key.relay))
+    case .rateLimited(let key, let id, let limit) where key.account == account:
+      await feedSync(.rateLimited(key.relay, id, limit))
     default: await otherPoolEvent(event)
     }
   }

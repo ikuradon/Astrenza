@@ -187,6 +187,9 @@ public enum SyncInput: Hashable, Sendable {
   /// A chunk of the request's stream stopped being served: closed by the relay (its reason), by a NOTICE (its text), or
   /// with the connection (nil) (the pool's `streamInterrupted`).
   case streamInterrupted(RelayURL, RequestID, RelayReason?)
+  /// The relay closed a chunk of the request `rate-limited`; the transport sends it again after the wait (the pool's
+  /// `rateLimited`).
+  case rateLimited(RelayURL, RequestID, RateLimit)
   /// A message from the relay that no other input carries (a pong): its connection was open now.
   case heard(RelayURL)
   /// The query layer (`QueryPagers`).

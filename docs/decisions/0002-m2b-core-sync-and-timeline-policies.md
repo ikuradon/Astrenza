@@ -843,9 +843,11 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   page count (`gapPages`) and one time limit (`gapTimeLimit`) per relay per fill. A piece cut by the count or the time
   stops the relay's later pieces, which stay unasked holes. The pieces still waiting count for the one-slot relay's
   stream (`othersWaitForSlots`): it is cancelled once at the first piece and sent again once after the last. Each
-  relay's end (complete, cut by the count or the time, CLOSED or rate-limited with the relay's reason, or another
-  stop) goes to the fill's stop log (`GapStopLog`), and the fill's result carries the range it asked (`asked`) and
-  whether a relay was cut (`cut`). Both ends are built: `.newer` asks the whole range with its pieces newest first;
+  relay's end (complete, cut by the count or the time, CLOSED with the relay's reason, or another stop) goes to the
+  fill's stop log (`GapStopLog`). A `rate-limited` CLOSED ends nothing: the transport sends the request again after
+  the relay's delay (never less than its own ladder's step) and blocks that type of message meanwhile, and the stop
+  log keeps beside the relay's end that it rate-limited the fill, with the delay it gave and that wait
+  (`rateLimits(of:)`). The fill's result carries the range it asked (`asked`) and whether a relay was cut (`cut`). Both ends are built: `.newer` asks the whole range with its pieces newest first;
   `.older(span:)` asks a slice from the range's oldest end, its span clamped to 1 to 24 hours and the slice to the
   range, pieces oldest first, and records only what its pages ended with EOSE over, leaving the rest a hole. The list
   asks only for the newer end today. The backfill pages through the same queues, over the coverage it asked for

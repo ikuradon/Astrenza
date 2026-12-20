@@ -137,6 +137,16 @@ extension SyncMachine {
     return true
   }
 
+  /// The relay closed a page request of a fill's piece `rate-limited`. The transport sends it again after the wait and
+  /// the piece goes on, so the relay's end may still be complete or cut by time: the fills' stop log keeps the limit
+  /// beside it (`GapStopLog.rateLimits(of:)`), for a rule that backs off a relay that rate-limits.
+  mutating func pageRateLimited(_ relay: RelayURL, _ id: RequestID, _ limit: RateLimit) {
+    guard case .page(let rangeID, _)? = owners[id], let range = ranges[rangeID], range.relay == relay,
+      range.purpose == .gap
+    else { return }
+    gapStops.noteRateLimit(limit, relay: relay, fills: range.fills)
+  }
+
   /// Fill `fill` no longer pages through the queues it shares with another fill.
   mutating func leaveQueues(_ fill: Int) {
     for id in fillQueues.keys.sorted() where (fillQueues[id]?.fills.count ?? 0) > 1 {

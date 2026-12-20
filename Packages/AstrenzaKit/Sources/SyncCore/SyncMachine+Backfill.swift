@@ -92,7 +92,7 @@ extension SyncMachine {
     switch input {
     // Events and messages heard change no gap (the next range starts on the input that ends the page); a gap the user
     // loads or a pull goes first.
-    case .events, .heard, .streamServed, .streamInterrupted, .fillGap, .resume: return
+    case .events, .heard, .streamServed, .streamInterrupted, .rateLimited, .fillGap, .resume: return
     default: break
     }
     guard backfillMayPage, retention == .idle, !isResuming, !isFillingGap else { return }

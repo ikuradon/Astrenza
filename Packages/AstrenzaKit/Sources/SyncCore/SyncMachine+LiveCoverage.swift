@@ -23,6 +23,7 @@ extension SyncMachine {
         endPiece(relay, &output)
       }
     case .heard(let relay): heardFrom(relay)
+    case .rateLimited(let relay, let id, let limit): pageRateLimited(relay, id, limit)
     default: break
     }
   }
