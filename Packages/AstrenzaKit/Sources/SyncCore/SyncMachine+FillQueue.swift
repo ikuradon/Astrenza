@@ -119,21 +119,28 @@ extension SyncMachine {
     liveAfterRanges(queue.relay, &output)
   }
 
+  /// What each author still misses of `range` on `relay`, on every coverage basis of the fill (`FillQueue.bases`).
+  func missing(
+    _ authors: [PublicKey], in range: ClosedRange<Int64>, on relay: RelayURL, over queue: FillQueue
+  ) -> [(author: PublicKey, ranges: [ClosedRange<Int64>])] {
+    let snapshots = queue.bases.map(fillCoverage)
+    return authors.map { author in
+      (
+        author: author,
+        ranges: ClosedRange<Int64>.merged(
+          snapshots.flatMap { GapReport.subtract($0.covered(author, on: relay), from: range) })
+      )
+    }
+  }
+
   /// The piece cut again where the set of its authors still missing on its relay changes, over the coverage the queue
   /// pages over now (`bases`; a stretch counts as covered only where every basis covers it), as `GapPieces` planned it:
   /// each part names only the authors missing over all of it, in the queue's order. Empty when nothing in it is
   /// missing any more. The first part keeps what the fill has left on the relay (`maxPages`, `deadline`); the others
   /// get it when they start.
   func recut(_ plan: RangePlan, in queue: FillQueue) -> [RangePlan] {
-    let snapshots = queue.bases.map(fillCoverage)
     let range = plan.since...plan.until
-    let missing = plan.authors.map { author in
-      (
-        author: author,
-        ranges: ClosedRange<Int64>.merged(
-          snapshots.flatMap { GapReport.subtract($0.covered(author, on: plan.relay), from: range) })
-      )
-    }
+    let missing = missing(plan.authors, in: range, on: plan.relay, over: queue)
     let pieces = GapPieces.pieces(of: range, on: plan.relay, missing: missing)
     let ordered = queue.order == .oldestFirst ? pieces : pieces.reversed()
     return ordered.enumerated().map { index, piece in

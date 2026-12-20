@@ -109,6 +109,22 @@ public struct RangePager: Hashable, Sendable {
     }
   }
 
+  /// The request piece `piece` just made goes out for `authors` only (`PagerMachine.narrow(to:)`).
+  public mutating func narrow(_ piece: Int, to authors: [PublicKey]) {
+    guard status == .paging, pieces.indices.contains(piece) else { return }
+    pieces[piece].narrow(to: authors)
+  }
+
+  /// The request piece `piece` just made is not sent, and the piece asks nothing more (`PagerMachine.skip()`). What
+  /// follows is what follows a piece that completed: the next piece's first request under the page count left, or the
+  /// range's end once every piece is done.
+  public mutating func skip(_ piece: Int) -> [Command] {
+    guard status == .paging, pieces.indices.contains(piece) else { return [] }
+    pieces[piece].skip()
+    let done = CoverageInterval(relay: relay, shape: pieces[piece].filter.shape, since: since, until: upper)
+    return translate([.completed(done)], piece: piece)
+  }
+
   private mutating func translate(_ commands: [PagerMachine.Command], piece: Int) -> [Command] {
     var output: [Command] = []
     for command in commands {

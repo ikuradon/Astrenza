@@ -161,16 +161,24 @@ extension SyncMachine {
   /// sent: the range ends cut by time there and then, keeping what its answered pages proved, as the timer would have.
   mutating func run(_ id: Int, feeding input: RangePager.Input, _ output: inout [SyncCommand]) {
     guard var range = ranges[id] else { return }
-    let commands = range.pager.handle(input)
+    var commands = range.pager.handle(input)[...]
     pageCaps.disprove(relay: range.relay, returned: range.pager.largestPage)
     ranges[id] = range
-    for command in commands {
+    while let command = commands.popFirst() {
       guard ranges[id] != nil else { return }
       switch command {
       case .fetch where range.purpose == .gap && range.deadline <= now:
         end(id, .stopped(.timeLimit), &output)
         return
-      case .fetch(let piece, let filter):
+      case .fetch(let piece, let planned):
+        let filter: Filter
+        switch recheck(id, piece: piece, planned) {
+        case .send(let asked): filter = asked
+        case .skipped(let next):
+          // What the part's end starts (the next part, the range's end) is dispatched first, through the same checks.
+          commands = next[...] + commands
+          continue
+        }
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)
         ranges[id]?.outstanding[request] = piece
@@ -249,6 +257,9 @@ extension SyncMachine {
     // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next
     // resume pages again from the coverage.
     switch CoverageRecorder.claim(how, keepsTopWhenInterrupted: range.purpose == .gap) {
+    case .whole where !range.dropped.isEmpty:
+      // Authors dropped part way claim only what their pages proved, the others all of the range.
+      return claimedTops(range, &output).reachedTop
     case .whole(let interval): return completed(range, interval, &output)
     case .fetchedTops(let stop): return partial(range, stop, &output)
     case .nothing(let stop):
@@ -288,9 +299,7 @@ extension SyncMachine {
   private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) -> Bool {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
     if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
-    let kept = Self.fetchedTops(of: range).compactMap { record($0, of: range, &output) }
-    let recorded = Set(kept.filter { $0.until >= range.until }.flatMap { $0.shape.authors ?? [] })
-    let reachedTop = !recorded.isEmpty && Set(range.pager.filter.authors ?? []).isSubset(of: recorded)
+    let (kept, reachedTop) = claimedTops(range, &output)
     guard range.purpose == .resume else { return reachedTop }
     let lower = reachedTop ? kept.map(\.since).max() ?? range.until + 1 : range.until + 1
     output.append(
@@ -298,9 +307,22 @@ extension SyncMachine {
     return reachedTop
   }
 
-  /// The top of the range each author's pieces fetched (`CoverageRecorder.fetchedTops`).
+  /// Records the top each author's pieces fetched; returns what was recorded, and whether every author of the range
+  /// was recorded up to its upper end.
+  private mutating func claimedTops(
+    _ range: SyncRange, _ output: inout [SyncCommand]
+  ) -> (kept: [CoverageInterval], reachedTop: Bool) {
+    let kept = Self.fetchedTops(of: range).compactMap { record($0, of: range, &output) }
+    let recorded = Set(kept.filter { $0.until >= range.until }.flatMap { $0.shape.authors ?? [] })
+    return (kept, !recorded.isEmpty && Set(range.pager.filter.authors ?? []).isSubset(of: recorded))
+  }
+
+  /// The top of the range each author's pieces fetched (`CoverageRecorder.fetchedTops`), the authors a fill's range
+  /// dropped part way included.
   static func fetchedTops(of range: SyncRange) -> [CoverageInterval] {
-    CoverageRecorder.fetchedTops(relay: range.relay, pager: range.pager, since: range.since, until: range.until)
+    CoverageRecorder.fetchedTops(
+      relay: range.relay, pager: range.pager, since: range.since, until: range.until, dropped: range.dropped.tops,
+      unproven: range.dropped.unproven)
   }
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {

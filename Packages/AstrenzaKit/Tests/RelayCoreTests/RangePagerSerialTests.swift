@@ -72,4 +72,54 @@ struct RangePagerSerialTests {
     let first = try #require(pager.pieces.first)
     #expect(pager.pieces[1].maxPages == 20 - first.pagesSent)
   }
+
+  /// A piece whose request is skipped sends nothing, takes nothing of the count and names no author: the next piece
+  /// starts with all of it.
+  @Test func aSkippedPieceLeavesTheWholeCountToTheNext() throws {
+    var pager = RangePager(
+      relay: Range.relay, filter: Range.filter, until: 2000, pageLimit: 5, limits: Range.narrow, maxPages: 6,
+      serial: true)
+    guard case .fetch(0, _)? = pager.handle(.start).first else {
+      Issue.record("the first piece did not ask")
+      return
+    }
+    let next = pager.skip(0)
+    #expect(pager.pieces[0].status == .done && pager.pieces[0].pagesSent == 0)
+    #expect(pager.pieces[0].filter.authors == [])
+    guard case .fetch(1, _)? = next.first else {
+      Issue.record("the next piece did not start: \(next)")
+      return
+    }
+    #expect(pager.pieces[1].maxPages == 6)
+  }
+
+  /// A piece narrowed after its first page names only the authors kept in every later request.
+  @Test func aNarrowedPieceAsksOnlyTheAuthorsKept() throws {
+    var pager = RangePager(
+      relay: Range.relay, filter: Range.filter, until: 2000, pageLimit: 5,
+      limits: EffectiveLimits(information: RelayInformation(), learned: LearnedLimits()),
+      serial: true)
+    try #require(pager.pieces.count == 1)
+    let relay = PagedRelay(events: Range.busyNotes + Range.sparseNotes)
+    guard case .fetch(0, let first)? = pager.handle(.start).first else {
+      Issue.record("the piece did not ask")
+      return
+    }
+    let (events, outcome) = relay.answer(first)
+    var pending = pager.handle(.page(piece: 0, events, outcome))
+    pager.narrow(0, to: [Range.sparse.publicKey])
+    var asked: [Filter] = []
+    while !pending.isEmpty {
+      guard case .fetch(let piece, var page) = pending.removeFirst() else { continue }
+      // The request made before the narrowing goes out narrowed, as its caller sends it.
+      if asked.isEmpty { page.authors = [Range.sparse.publicKey] }
+      asked.append(page)
+      let (events, outcome) = relay.answer(page)
+      pending += pager.handle(.page(piece: piece, events, outcome))
+    }
+    #expect(asked.count > 1)
+    #expect(asked.dropFirst().allSatisfy { $0.authors == [Range.sparse.publicKey] })
+    #expect(pager.seen.isSuperset(of: Range.sparseNotes.map(\.id)))
+    #expect(pager.status == .done)
+  }
 }

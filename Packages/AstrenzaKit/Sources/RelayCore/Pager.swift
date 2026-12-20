@@ -94,7 +94,8 @@ public struct PagerMachine: Hashable, Sendable {
   }
 
   public let relay: RelayURL
-  public let filter: Filter
+  /// Its authors narrow when a caller drops some before a request goes out (`narrow(to:)`, `skip()`).
+  public private(set) var filter: Filter
   public let upper: Int64
   public let pageLimit: Int
   /// The limit each page is sent with: `pageLimit` clamped to the relay's `max_limit`.
@@ -290,6 +291,23 @@ public struct PagerMachine: Hashable, Sendable {
     default: break
     }
     return [.fetch(page)]
+  }
+
+  /// The request just made goes out for `authors` only, some of the filter's: the others are not asked again (a gap
+  /// fill's authors its coverage holds by now, decision 0002 "Gap load"). Its later requests name `authors` only; what
+  /// the earlier ones proved for the others is the caller's to keep.
+  public mutating func narrow(to authors: [PublicKey]) {
+    filter.authors = authors
+  }
+
+  /// The request just made is not sent, and nothing more is asked: it does not count against the page budget, and the
+  /// pager ends done with no authors left, so its completion claims none (what its answered pages proved for them is
+  /// the caller's to keep).
+  public mutating func skip() {
+    if waiting != .none { pagesSent = max(0, pagesSent - 1) }
+    waiting = .none
+    filter.authors = []
+    status = .done
   }
 
   private mutating func finish() -> [Command] {

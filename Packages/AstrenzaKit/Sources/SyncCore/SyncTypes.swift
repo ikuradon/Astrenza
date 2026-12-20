@@ -361,6 +361,7 @@ public struct SyncRange: Hashable, Sendable {
   var restarts = 0
   /// The range was started and its time limit scheduled.
   var timed = false
+  var dropped = DroppedAuthors()
 }
 
 enum RequestOwner: Hashable, Sendable {
