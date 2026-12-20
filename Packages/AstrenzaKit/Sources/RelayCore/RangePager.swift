@@ -5,6 +5,11 @@ import NostrKit
 /// `max_message_length`, `max_limit`), and every planned filter piece gets a `PagerMachine` of its own: its own REQ,
 /// cursor, limit and confirmation. A sparse piece can then never move a busy piece's cursor past events it has not
 /// fetched. The range is complete only when every piece is; the first piece that stalls stalls the range.
+///
+/// A serial pager (a gap fill's, decision 0002 "Gap load") sends one planned REQ at a time: `.start` starts the first
+/// piece only, and each piece that completes starts the next. Its pieces share one page count (`maxPages` for the whole
+/// range, not per piece): the piece that would start with none left stalls the range on the page budget, so the later
+/// pieces send nothing and their authors claim nothing.
 public struct RangePager: Hashable, Sendable {
   public enum Input: Hashable, Sendable {
     case start
@@ -32,15 +37,21 @@ public struct RangePager: Hashable, Sendable {
   /// The limits the pieces were planned with.
   public let plannedMaxLimit: Int?
   public let plannedMaxMessageLength: Int?
+  /// One planned REQ at a time, under one page count.
+  public let serial: Bool
+  /// The page budget: of each piece, or of the whole range when serial.
+  public let maxPages: Int
 
   /// `limits` and `learned` are the relay's, as its session plans with them; `knownCap` a page cap the relay showed
   /// before (`ObservedPageCaps`).
   public init(
     relay: RelayURL, filter: Filter, until upper: Int64, pageLimit: Int, limits: EffectiveLimits,
     learned: LearnedLimits = LearnedLimits(), knownCap: Int? = nil, splitKindClasses: Bool = false,
-    maxPages: Int = 100
+    maxPages: Int = 100, serial: Bool = false
   ) {
     self.relay = relay
+    self.serial = serial
+    self.maxPages = maxPages
     var base = filter.normalized
     base.until = nil
     base.limit = nil
@@ -73,6 +84,9 @@ public struct RangePager: Hashable, Sendable {
 
   public var seen: Set<EventID> { pieces.reduce(into: []) { $0.formUnion($1.seen) } }
 
+  /// The requests every piece sent.
+  public var pagesSent: Int { pieces.reduce(0) { $0 + $1.pagesSent } }
+
   public mutating func handle(_ input: Input) -> [Command] {
     switch input {
     case .start:
@@ -80,7 +94,10 @@ public struct RangePager: Hashable, Sendable {
       if let planningError { return stall(.refused("planning: \(planningError)")) }
       status = .paging
       var commands: [Command] = []
-      for index in pieces.indices { commands += translate(pieces[index].handle(.start), piece: index) }
+      for index in pieces.indices {
+        commands += translate(pieces[index].handle(.start), piece: index)
+        if serial { break }
+      }
       return commands
     case .authPending: return stall(.auth)
     case .limits(let limits):
@@ -99,6 +116,14 @@ public struct RangePager: Hashable, Sendable {
       case .fetch(let page): output.append(.fetch(piece: piece, page))
       case .stalled(let reason): return output + stall(reason)
       case .completed:
+        if serial, let next = pieces.firstIndex(where: { $0.status == .idle }) {
+          // The next piece gets what the earlier ones left of the one page count.
+          let left = maxPages - pagesSent
+          guard left > 0 else { return output + stall(.pageBudget) }
+          pieces[next].maxPages = left
+          output += translate(pieces[next].handle(.start), piece: next)
+          continue
+        }
         guard pieces.allSatisfy({ $0.status == .done }) else { continue }
         status = .done
         output.append(.completed(CoverageInterval(relay: relay, shape: filter.shape, since: since, until: upper)))

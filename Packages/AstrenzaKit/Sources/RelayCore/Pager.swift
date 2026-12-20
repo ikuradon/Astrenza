@@ -94,7 +94,8 @@ public struct PagerMachine: Hashable, Sendable {
   public let pageLimit: Int
   /// The limit each page is sent with: `pageLimit` clamped to the relay's `max_limit`.
   public let requestLimit: Int
-  public let maxPages: Int
+  /// The page budget; a serial `RangePager` sets a later piece's to what the earlier pieces left before it starts.
+  public internal(set) var maxPages: Int
   public private(set) var status: PagerStatus = .idle
   public private(set) var seen: Set<EventID> = []
   public private(set) var oldest: Int64?
