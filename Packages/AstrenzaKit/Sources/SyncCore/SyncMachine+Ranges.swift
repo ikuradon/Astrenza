@@ -227,7 +227,7 @@ extension SyncMachine {
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))
     }
-    startRange(range.planAgain(), restarts: range.restarts, &output)
+    startPlanned(range.planAgain(), restarts: range.restarts, &output)
     startRetentionIfIdle(&output)
   }
 
@@ -238,7 +238,7 @@ extension SyncMachine {
       range.purpose == .resume || range.pagesLeft > 0
     {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
-      startRange(range.planAgain(), restarts: range.restarts + 1, &output)
+      startPlanned(range.planAgain(), restarts: range.restarts + 1, &output)
       return true
     }
     // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next

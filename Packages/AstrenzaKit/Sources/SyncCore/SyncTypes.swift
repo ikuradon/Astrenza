@@ -381,8 +381,8 @@ struct RangePlan: Hashable, Sendable {
   let relay: RelayURL
   let purpose: SyncRange.Purpose
   var authors: [PublicKey]
-  let since: Int64
-  let until: Int64
+  var since: Int64
+  var until: Int64
   /// The gap fills it pages for (`SyncMachine.fills`), none for a resume.
   var fills: [Int] = []
   /// A fill's piece: its queue (`FillQueue`), the pages the fill has left on the relay and when its time there runs

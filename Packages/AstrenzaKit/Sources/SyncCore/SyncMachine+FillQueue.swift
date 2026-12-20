@@ -5,19 +5,22 @@ import RelayCore
 // The per-relay queue of a gap fill's pieces (decision 0002, "Gap load"): one planned REQ per relay at a time across
 // the fill, one page count and one time limit per relay per fill.
 extension SyncMachine {
-  /// Queues the fill's pieces on the relay and starts the first. The same pieces asked for again while the queue of an
-  /// earlier fill waits for retention page once, for both fills.
+  /// Queues the fill's pieces on their relay (in `order`) and starts the first. The same pieces asked for again while the
+  /// queue of an earlier fill waits for retention page once, for both fills, over the coverage both read: a stretch
+  /// is skipped only where it is covered for each.
   mutating func queueFill(
-    _ plans: [RangePlan], on relay: RelayURL, fill: Int, over basis: FillCoverage, _ output: inout [SyncCommand]
+    _ plans: [RangePlan], fill: Int, over basis: FillCoverage, order: GapPieces.Order, _ output: inout [SyncCommand]
   ) {
-    guard !plans.isEmpty else { return }
+    guard let relay = plans.first?.relay else { return }
     if let id = fillQueues.keys.sorted().first(where: { fillQueues[$0].map { waits($0, as: plans) } ?? false }) {
       fillQueues[id]?.fills.append(fill)
+      if fillQueues[id]?.bases.contains(basis) == false { fillQueues[id]?.bases.append(basis) }
       for index in held.indices where held[index].queue == id { held[index].fills.append(fill) }
       return
     }
     nextQueue += 1
-    fillQueues[nextQueue] = FillQueue(id: nextQueue, relay: relay, fills: [fill], basis: basis, waiting: plans)
+    fillQueues[nextQueue] = FillQueue(
+      id: nextQueue, relay: relay, fills: [fill], bases: [basis], order: order, waiting: plans)
     // Planned from the coverage of this moment: nothing to check again.
     startNextPiece(of: nextQueue, checked: true, &output)
   }
@@ -40,8 +43,8 @@ extension SyncMachine {
   }
 
   /// Starts the queue's next piece with what the fill has left on the relay (`pages`, `deadline`; nil: the config's,
-  /// from when the piece starts). Unless the pieces were just planned (`checked`), each is first checked against the
-  /// fill's coverage now (`stillMissing`): a resume, a live piece or another fill may have covered it since it was
+  /// from when the piece starts). Unless the pieces were just planned (`checked`), each is first cut again on the
+  /// fill's coverage now (`recut`): a resume, a live piece or another fill may have covered part of it since it was
   /// queued. A piece nothing is missing in any more is skipped; when none is left, the relay's part of the fill
   /// completed. A queue whose piece cannot start (its relay cannot serve) ends.
   private mutating func startNextPiece(
@@ -51,7 +54,14 @@ extension SyncMachine {
     var next: RangePlan?
     while next == nil, !queue.waiting.isEmpty {
       let waiting = queue.waiting.removeFirst()
-      next = checked ? waiting : stillMissing(waiting, over: queue.basis)
+      guard !checked else {
+        next = waiting
+        continue
+      }
+      var pieces = recut(waiting, in: queue)
+      guard !pieces.isEmpty else { continue }
+      next = pieces.removeFirst()
+      queue.waiting.insert(contentsOf: pieces, at: 0)
     }
     fillQueues[id] = queue
     guard var plan = next else {
@@ -82,7 +92,7 @@ extension SyncMachine {
     case .completed where queue.waiting.isEmpty:
       queueEnded(id, .complete, &output)
     case .completed where left <= 0 && !perPiece:
-      guard queue.waiting.contains(where: { stillMissing($0, over: queue.basis) != nil }) else {
+      guard queue.waiting.contains(where: { !recut($0, in: queue).isEmpty }) else {
         // What is left was covered meanwhile: nothing was cut.
         return queueEnded(id, .complete, &output)
       }
@@ -106,28 +116,53 @@ extension SyncMachine {
     liveAfterRanges(queue.relay, &output)
   }
 
-  /// The piece with only its authors still missing on its relay over the fill's coverage now (`basis`), in their order;
-  /// nil when none is. An author missing over part of the piece keeps all of it: the piece keeps its stretch, so the
-  /// queue's order and page count stay as planned.
-  func stillMissing(_ plan: RangePlan, over basis: FillCoverage) -> RangePlan? {
-    let covered = fillCoverage(basis)
-    let authors = plan.authors.filter { author in
-      !GapReport.subtract(covered.covered(author, on: plan.relay), from: plan.since...plan.until).isEmpty
+  /// The piece cut again where the set of its authors still missing on its relay changes, over the coverage the queue
+  /// pages over now (`bases`; a stretch counts as covered only where every basis covers it), as `GapPieces` planned it:
+  /// each part names only the authors missing over all of it, in the queue's order. Empty when nothing in it is
+  /// missing any more. The first part keeps what the fill has left on the relay (`maxPages`, `deadline`); the others
+  /// get it when they start.
+  func recut(_ plan: RangePlan, in queue: FillQueue) -> [RangePlan] {
+    let snapshots = queue.bases.map(fillCoverage)
+    let range = plan.since...plan.until
+    let missing = plan.authors.map { author in
+      (
+        author: author,
+        ranges: ClosedRange<Int64>.merged(
+          snapshots.flatMap { GapReport.subtract($0.covered(author, on: plan.relay), from: range) })
+      )
     }
-    guard !authors.isEmpty else { return nil }
-    var narrowed = plan
-    narrowed.authors = authors
-    return narrowed
+    let pieces = GapPieces.pieces(of: range, on: plan.relay, missing: missing)
+    let ordered = queue.order == .oldestFirst ? pieces : pieces.reversed()
+    return ordered.enumerated().map { index, piece in
+      var part = plan
+      part.authors = piece.authors
+      part.since = piece.range.lowerBound
+      part.until = piece.range.upperBound
+      if index > 0 {
+        part.maxPages = nil
+        part.deadline = nil
+      }
+      return part
+    }
   }
 
-  /// A queue's piece held for retention goes out now that retention finished: checked first like any waiting piece
-  /// (`stillMissing`, also for the coverage retention read back), and skipped for the queue's next one when nothing in
-  /// it is missing any more.
-  mutating func startHeldPiece(_ plan: RangePlan, _ output: inout [SyncCommand]) {
-    guard let id = plan.queue, let basis = fillQueues[id]?.basis else { return startRange(plan, &output) }
-    if let narrowed = stillMissing(plan, over: basis) { return startRange(narrowed, &output) }
-    startNextPiece(of: id, pages: plan.maxPages, deadline: plan.deadline, &output)
-    if fillQueues[id] == nil { liveAfterRanges(plan.relay, &output) }
+  /// Planned work of a fill that starts now, not as planned: a piece held for retention, or a range paged again under
+  /// a new pager (its session was replaced, its relay's limits changed). It is cut again on the fill's coverage now
+  /// (`recut`), like a waiting piece: its first part starts with what the fill has left on the relay, the others go to
+  /// the front of the queue, and when nothing in it is missing any more the queue's next piece starts instead.
+  mutating func startPlanned(_ plan: RangePlan, restarts: Int = 0, _ output: inout [SyncCommand]) {
+    guard plan.purpose == .gap, let id = plan.queue, let queue = fillQueues[id] else {
+      return startRange(plan, restarts: restarts, &output)
+    }
+    var pieces = recut(plan, in: queue)
+    guard !pieces.isEmpty else {
+      startNextPiece(of: id, pages: plan.maxPages, deadline: plan.deadline, &output)
+      if fillQueues[id] == nil { liveAfterRanges(plan.relay, &output) }
+      return
+    }
+    let first = pieces.removeFirst()
+    fillQueues[id]?.waiting.insert(contentsOf: pieces, at: 0)
+    startRange(first, restarts: restarts, &output)
   }
 
   /// A held piece of a queue was dropped: the queue ends with it. True when it ended a queue.
@@ -162,8 +197,11 @@ struct FillQueue: Hashable, Sendable {
   let id: Int
   let relay: RelayURL
   var fills: [Int]
-  /// The coverage the fill pages over: its waiting pieces are checked against it again when they go out.
-  let basis: FillCoverage
+  /// The coverage the fills page over: their waiting pieces are cut again on it when they go out. Two when a fill joined
+  /// a queue planned over the other.
+  var bases: [FillCoverage]
+  /// The order its pieces page in.
+  let order: GapPieces.Order
   /// The pieces not started yet, in the order they page.
   var waiting: [RangePlan]
   /// A piece of the queue paged (or waits for retention): a later fill asking for the same pieces pages its own.

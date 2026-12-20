@@ -70,7 +70,7 @@ extension SyncMachine {
           }
         }
       #endif
-      queueFill(plans, on: relay, fill: fill, over: basis, &output)
+      queueFill(plans, fill: fill, over: basis, order: order, &output)
     }
   }
 

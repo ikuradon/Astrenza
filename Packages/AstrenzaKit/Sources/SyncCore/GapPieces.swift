@@ -45,9 +45,17 @@ public enum GapPieces {
     var missing: [(author: PublicKey, ranges: [ClosedRange<Int64>])] = []
     var seen = Set<PublicKey>()
     for author in authors where seen.insert(author).inserted {
-      let ranges = GapReport.subtract(coverage.covered(author, on: relay), from: range)
-      if !ranges.isEmpty { missing.append((author, ranges)) }
+      missing.append((author, GapReport.subtract(coverage.covered(author, on: relay), from: range)))
     }
+    return pieces(of: range, on: relay, missing: missing)
+  }
+
+  /// The relay's pieces of `range`, oldest first, from each author's missing ranges inside it (sorted, merged; in the
+  /// authors' order).
+  static func pieces(
+    of range: ClosedRange<Int64>, on relay: RelayURL, missing: [(author: PublicKey, ranges: [ClosedRange<Int64>])]
+  ) -> [GapPiece] {
+    let missing = missing.filter { !$0.ranges.isEmpty }
     // Every second where an author's missing part starts, or starts again after it.
     var cuts = Set<Int64>()
     for entry in missing {
