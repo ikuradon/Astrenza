@@ -159,7 +159,7 @@ extension SyncMachine {
         self.backfill?.fill = fill
       }
       self.backfill?.tried.append(next)
-      fillGap(next, as: fill, over: askedCoverage, &output)
+      fillGap(GapFillRequest(next), as: fill, over: askedCoverage, &output)
       if isFilling(fill) {
         self.backfill?.running = next
         return
@@ -206,6 +206,7 @@ extension SyncMachine {
     self.backfill?.again = false
     // A range or held plan that also pages a gap the user loads keeps paging for it.
     for index in held.indices where held[index].fills.count > 1 { held[index].fills.removeAll { $0 == fill } }
+    leaveQueues(fill)
     dropHeld(.backfillStopped, &output) { $0.fills == [fill] }
     for id in ranges.keys.sorted() {
       guard let range = ranges[id], range.fills.contains(fill) else { continue }

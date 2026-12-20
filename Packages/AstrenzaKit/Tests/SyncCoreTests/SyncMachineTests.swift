@@ -145,7 +145,7 @@ struct SyncMachineTests {
     driver.send(.start(Fix.setup([0: [Fix.relayA]])))
     driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open, authQuestionOpen: true)))
     let before = driver.submitted(.fetch).count
-    driver.send(.fillGap((Fix.now - 7200)...(Fix.now - 3601)))
+    driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))))
     #expect(driver.submitted(.fetch).count == before, "nothing is sent")
     #expect(driver.reports.contains(.rangeStopped(Fix.relayA, (Fix.now - 7200)...(Fix.now - 3601), .stalled(.auth))))
   }
@@ -165,7 +165,7 @@ struct SyncMachineTests {
     #expect(driver.machine.ranges.isEmpty && !driver.machine.canPage)
     let fetches = driver.submitted(.fetch).count
     driver.send(.resume)
-    driver.send(.fillGap((Fix.now - 7200)...Fix.now))
+    driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...Fix.now)))
     #expect(driver.submitted(.fetch).count == fetches, "nothing pages while paused")
     driver.send(input == .background ? .foreground : .networkPath(available: true))
     #expect(driver.submitted(.fetch).count == fetches + 2, "every relay resumes")
@@ -214,7 +214,7 @@ struct SyncMachineTests {
     driver.answer(page, ends: [.interrupted])
     #expect(driver.commands.last == .runRetention)
     let fetches = driver.submitted(.fetch).count
-    driver.send(.fillGap((Fix.now - 7200)...(Fix.now - 3601)))
+    driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))))
     #expect(driver.submitted(.fetch).count == fetches, "held while retention runs")
     var shrunk = CoverageSnapshot(kinds: SyncConfig().kinds)
     shrunk.record(

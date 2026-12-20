@@ -19,7 +19,8 @@ public struct SyncConfig: Hashable, Sendable {
   /// Requests of a resume page: the newest page and one more, so the completeness confirmations belong to that page
   /// (S2); a second page with new events stops paging and leaves a gap.
   public var resumePages = 2
-  /// Requests a gap fill may send per relay piece.
+  /// Requests a gap fill may send per relay: one count for every piece the fill pages there (decision 0002, "Gap
+  /// load").
   public var gapPages = 50
   /// Ranges a relay's resume may page at once: its authors are grouped by where their coverage ends, so a new author
   /// does not make the relay fetch the others again (decision 0002: a resume fetches only the delta). Above this many
@@ -27,7 +28,7 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeGroups = 4
   /// How long a resume range may page before it stops with what it fetched (S2: a resume has a time budget).
   public var resumeTimeLimit = Interval.seconds(30)
-  /// How long a gap fill range may page.
+  /// How long a gap fill may page per relay: one limit for every piece it pages there.
   public var gapTimeLimit = Interval.seconds(120)
   /// How long a query range may page before it stops with what it fetched.
   public var queryTimeLimit = Interval.seconds(10)
@@ -156,8 +157,8 @@ public enum SyncInput: Hashable, Sendable {
   case foreground
   /// The app resumed (S2): every route fetches its newest page.
   case resume
-  /// The user asked for the posts of a gap (UX-3).
-  case fillGap(ClosedRange<Int64>)
+  /// The user asked for the posts of a gap (UX-3), from one of its ends.
+  case fillGap(GapFillRequest)
   /// The shell wrote an interval the machine asked it to record.
   case coverageRecorded(CoverageInterval)
   /// Coverage under this shape and range proved wrong (`CoverageRecorder.withdraw`): it is withdrawn.
@@ -344,6 +345,11 @@ public struct SyncRange: Hashable, Sendable {
   public internal(set) var pager: RangePager
   /// The gap fills the range pages for (`SyncMachine.fills`), none for a resume.
   public internal(set) var fills: [Int] = []
+  /// The fill's queue of pieces on this relay it pages (`FillQueue`), none for a resume.
+  public internal(set) var queue: Int?
+  /// Its page budget, and when its time runs out.
+  var maxPages = 0
+  var deadline = Instant.zero
   /// Page requests in flight, with the pager piece each one serves.
   var outstanding: [RequestID: Int] = [:]
   /// Events of this range the store did not store, and the newest second among them.
@@ -376,6 +382,11 @@ struct RangePlan: Hashable, Sendable {
   let until: Int64
   /// The gap fills it pages for (`SyncMachine.fills`), none for a resume.
   var fills: [Int] = []
+  /// A fill's piece: its queue (`FillQueue`), the pages the fill has left on the relay and when its time there runs
+  /// out (nil: the config's, from when it starts).
+  var queue: Int?
+  var maxPages: Int?
+  var deadline: Instant?
 
   /// It pages what `other` pages (whatever fills asked for them).
   func pages(as other: RangePlan) -> Bool {

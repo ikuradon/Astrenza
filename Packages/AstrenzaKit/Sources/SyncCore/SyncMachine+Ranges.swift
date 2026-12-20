@@ -100,16 +100,26 @@ extension SyncMachine {
     let status = statuses[relay]
     let limits = status?.limits ?? EffectiveLimits(information: RelayInformation(), learned: LearnedLimits())
     let filter = Filter(authors: plan.authors, kinds: config.kinds, since: plan.since)
+    let maxPages = plan.maxPages ?? (plan.purpose == .resume ? config.resumePages : config.gapPages)
+    // A fill's pieces go out one planned REQ at a time (`FillQueue`); a resume's pieces page together.
+    var serial = plan.purpose == .gap
+    #if DEBUG
+      if fillMutant == .piecesInParallelPerRelay { serial = false }
+    #endif
     let pager = RangePager(
       relay: relay, filter: filter, until: plan.until, pageLimit: config.pageLimit, limits: limits,
       learned: status?.learned ?? LearnedLimits(), knownCap: pageCaps.cap(relay: relay, now: now),
-      splitKindClasses: true, maxPages: plan.purpose == .resume ? config.resumePages : config.gapPages)
+      splitKindClasses: true, maxPages: maxPages, serial: serial)
     nextRange += 1
+    let limit = plan.purpose == .resume ? config.resumeTimeLimit : config.gapTimeLimit
     var range = SyncRange(
       id: nextRange, relay: relay, purpose: plan.purpose, authors: plan.authors, since: plan.since, until: plan.until,
-      pager: pager, fills: plan.fills)
+      pager: pager, fills: plan.fills, queue: plan.queue)
     range.restarts = restarts
+    range.maxPages = maxPages
+    range.deadline = plan.deadline ?? now + limit
     ranges[range.id] = range
+    if let queue = plan.queue { fillQueues[queue]?.started = true }
     output.append(.recordFilterShape(relay, pager.filter.shape))
     if status?.authQuestionOpen ?? false {
       // Nothing on this relay can complete while the question is open: stall at once, sending nothing.
@@ -118,8 +128,7 @@ extension SyncMachine {
     }
     yieldSlotsToPages(relay, &output)
     ranges[range.id]?.timed = true
-    let limit = plan.purpose == .resume ? config.resumeTimeLimit : config.gapTimeLimit
-    output.append(.scheduleTimer(.range(range.id), at: now + limit))
+    output.append(.scheduleTimer(.range(range.id), at: range.deadline))
     run(range.id, feeding: .start, &output)
   }
 
@@ -129,6 +138,7 @@ extension SyncMachine {
     for plan in held where matches(plan) {
       output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
       if plan.purpose == .gap { gapStops.append(stop, fills: plan.fills) }
+      heldPieceDropped(plan, stop)
       if plan.purpose == .resume {
         output.append(.report(.resumed(plan.relay, .incomplete(stop))))
         relays[plan.relay]?.resumeShort = true
@@ -175,6 +185,8 @@ extension SyncMachine {
     // A resume page that recorded no coverage up to its upper end: nothing more is paged up to the stream for now.
     if range.purpose == .resume, !reachedTop { relays[range.relay]?.resumeShort = true }
     liveAfterRanges(range.relay, &output)
+    // After the stream's check: the fill's next piece, waiting, kept the stream from going out between two pieces.
+    pieceEnded(range, how, &output)
     if range.purpose == .resume {
       // The relay's last resume page ended: the seconds up to its stream are paged.
       pageUpToLive(range.relay, &output)
@@ -194,6 +206,11 @@ extension SyncMachine {
       end(id, .stalled(.unreachable), &output)
       return
     }
+    guard range.purpose == .resume || range.pagesLeft > 0 else {
+      // The fill's pages on the relay are spent: what its answered pages fetched is kept.
+      end(id, .stalled(.pageBudget), &output)
+      return
+    }
     ranges[id] = nil
     if range.timed { output.append(.cancelTimer(.range(id))) }
     for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
@@ -201,24 +218,18 @@ extension SyncMachine {
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))
     }
-    startRange(
-      RangePlan(
-        relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
-        fills: range.fills),
-      restarts: range.restarts, &output)
+    startRange(range.planAgain(), restarts: range.restarts, &output)
     startRetentionIfIdle(&output)
   }
 
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
   /// range's upper end was recorded, or a new pager took the range over.
   private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) -> Bool {
-    if case .stalled(.limitsChanged) = how, range.restarts < config.limitsRestarts {
+    if case .stalled(.limitsChanged) = how, range.restarts < config.limitsRestarts,
+      range.purpose == .resume || range.pagesLeft > 0
+    {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
-      startRange(
-        RangePlan(
-          relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
-          fills: range.fills),
-        restarts: range.restarts + 1, &output)
+      startRange(range.planAgain(), restarts: range.restarts + 1, &output)
       return true
     }
     // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next
@@ -283,5 +294,22 @@ extension SyncMachine {
     if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     guard range.purpose == .resume else { return }
     output.append(.report(.resumed(range.relay, .incomplete(stop))))
+  }
+}
+
+extension SyncRange {
+  /// The pages a fill's piece has left of the fill's count on the relay.
+  var pagesLeft: Int { maxPages - pager.pagesSent }
+
+  /// The range paged again from its start under a new pager: a resume with a fresh budget and time, a fill's piece with
+  /// what the fill has left on the relay.
+  func planAgain() -> RangePlan {
+    var plan = RangePlan(relay: relay, purpose: purpose, authors: authors, since: since, until: until, fills: fills)
+    if purpose == .gap {
+      plan.queue = queue
+      plan.maxPages = pagesLeft
+      plan.deadline = deadline
+    }
+    return plan
   }
 }

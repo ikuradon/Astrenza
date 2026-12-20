@@ -14,7 +14,11 @@ extension SyncMachine {
       // The count was reset (a healthy connection, or a new session): it starts from zero anyway.
       failureBase[relay] = nil
     }
-    if new.link == .open { failedAfterCooldown.remove(relay) }
+    if new.link == .open {
+      failedAfterCooldown.remove(relay)
+      // Authors listed as unreachable that this relay reads are gaps again once it connects.
+      noteUnreachable()
+    }
     if new.link == .open, degraded[relay] != nil {
       // It connected: whatever failed before, it is a candidate again.
       output.append(.cancelTimer(.degraded(relay)))

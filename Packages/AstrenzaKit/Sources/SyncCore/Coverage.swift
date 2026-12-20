@@ -76,36 +76,56 @@ public struct CoverageSnapshot: Hashable, Sendable {
 
 /// Gaps of the home timeline in a window (decision 0002, "Gaps"; plan 5.3): for each followed author the ranges no relay
 /// routed for that author completed. An author whose every route cannot serve the account, or who is outside the budget
-/// or the mode, has no gaps: it is listed for relay diagnostics instead. A relay that is only unreachable for now keeps
-/// its authors' gaps, also when it is degraded and the author is unrouted as `unreachable`.
+/// or the mode, has no gaps: it is listed for relay diagnostics instead. So is an author whose relays are all down (the
+/// plan unrouted it as `unreachable`) until a relay that reads it connects again (`SyncMachine.listedUnreachable`), not
+/// when a cooldown ends, so its rows do not leave and come back with every retry: its missing ranges are kept apart
+/// (`unreachable`), for the rows that leave because of it. A relay that is down but not degraded keeps its authors' gaps.
 public struct GapReport: Hashable, Sendable {
   /// Authors with missing ranges in the window, merged and sorted.
   public var missing: [PublicKey: [ClosedRange<Int64>]] = [:]
   /// Authors listed in relay diagnostics instead of shown as gaps, with the reason.
   public var listed: [PublicKey: UnroutedReason] = [:]
+  /// The missing ranges of the authors listed as unreachable, merged and sorted: not gaps while they are listed.
+  public var unreachable: [PublicKey: [ClosedRange<Int64>]] = [:]
 
   public init() {}
 
   /// The gap rows of the timeline: the union of every author's missing ranges.
   public var rows: [ClosedRange<Int64>] { ClosedRange.merged(missing.values.flatMap { $0 }) }
 
-  /// `lowerBounds` moves an author's start of the window (an author without one starts at the window's).
+  /// The missing ranges of each author listed as unreachable, in a stable order (by their ranges).
+  public var unreachableRanges: [[ClosedRange<Int64>]] {
+    let bounds = { (ranges: [ClosedRange<Int64>]) in ranges.flatMap { [$0.lowerBound, $0.upperBound] } }
+    return unreachable.values.sorted { bounds($0).lexicographicallyPrecedes(bounds($1)) }
+  }
+
+  /// `lowerBounds` moves an author's start of the window (an author without one starts at the window's); `unreachable`
+  /// names the authors listed as unreachable while the plan routes them again (`SyncMachine.listedUnreachable`).
   public static func compute(
     plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>,
-    lowerBounds: [PublicKey: Int64] = [:]
+    lowerBounds: [PublicKey: Int64] = [:], unreachable: Set<PublicKey> = []
   ) -> GapReport {
     var report = GapReport()
     for author in plan.follows {
+      let listedUnreachable = plan.unrouted[author] == .unreachable || unreachable.contains(author)
       if let reason = plan.unrouted[author], reason != .unreachable {
         report.listed[author] = reason
         continue
       }
       let lower = lowerBounds[author] ?? window.lowerBound
-      guard lower <= window.upperBound else { continue }
+      guard lower <= window.upperBound else {
+        if listedUnreachable { report.listed[author] = .unreachable }
+        continue
+      }
       let covered = ClosedRange.merged(
         routeRelays(of: author, plan: plan, routes: routes).flatMap { coverage.covered(author, on: $0) })
       let missing = subtract(covered, from: lower...window.upperBound)
-      if !missing.isEmpty { report.missing[author] = missing }
+      if listedUnreachable {
+        report.listed[author] = .unreachable
+        if !missing.isEmpty { report.unreachable[author] = missing }
+      } else if !missing.isEmpty {
+        report.missing[author] = missing
+      }
     }
     return report
   }

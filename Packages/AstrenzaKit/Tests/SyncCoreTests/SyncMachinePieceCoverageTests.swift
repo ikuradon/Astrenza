@@ -36,7 +36,7 @@ struct SyncMachinePieceCoverageTests {
     }
     driver.send(.start(Fix.setup(table, coverage: coverage)))
     #expect(driver.machine.ranges.isEmpty, "the window is covered: the start pages nothing")
-    driver.send(.fillGap(older))
+    driver.send(.fillGap(GapFillRequest(older)))
     let range = try #require(driver.machine.ranges.values.first)
     #expect(range.pager.pieces.count >= 2)
     return (driver, range)
@@ -117,27 +117,37 @@ struct SyncMachinePieceCoverageTests {
     #expect(!Self.unsound(Self.wholeRelay(before), driver).isEmpty, "every piece recorded for the lost one")
   }
 
-  /// The page budget ends the fill while the pieces stand at different depths: each piece's authors record down to
-  /// that piece's oldest event, not to the shallowest piece's.
+  /// A fill pages its planned pieces one after another under one page count: piece 0 completes, and the budget ends
+  /// the fill in piece 1. Piece 0's authors record the whole fill, piece 1's down to that piece's oldest event.
   @Test func eachPieceRecordsItsOwnDepth() throws {
     var config = Fix.config
-    config.gapPages = 2
+    config.gapPages = 10
     var (driver, range) = try Self.fill(config: config)
-    // Piece 0's authors post every minute, piece 1's every twenty: one page of piece 1 reaches far deeper.
-    driver.relayEvents[Fix.relayA] = Self.notes(range, piece: 0, step: 60) + Self.notes(range, piece: 1, step: 1200)
-    driver.answer(try #require(Self.pending(driver, range, piece: 0)))
-    driver.answer(try #require(Self.pending(driver, range, piece: 1)))
-    let before = try #require(driver.machine.ranges[range.id])
-    driver.answer(try #require(Self.pending(driver, range, piece: 0)))
+    // Piece 0's authors post every twenty minutes, piece 1's every minute: piece 0 completes in a few pages, and what
+    // the count leaves reaches into piece 1 only part of the way.
+    driver.relayEvents[Fix.relayA] = Self.notes(range, piece: 0, step: 1200) + Self.notes(range, piece: 1, step: 60)
+    var before = try #require(driver.machine.ranges[range.id])
+    while let id = Self.pending(driver, range, piece: 0) {
+      #expect(Self.pending(driver, range, piece: 1) == nil, "one planned REQ at a time")
+      driver.answer(id)
+    }
+    while let id = Self.pending(driver, range, piece: 1) {
+      before = try #require(driver.machine.ranges[range.id])
+      driver.answer(id)
+    }
     #expect(driver.machine.ranges.isEmpty)
     #expect(driver.machine.gapStops.stops(of: driver.machine.fills) == [.stalled(.pageBudget)])
-    let deep = try #require(before.pager.pieces[1].oldest)
+    #expect(before.pager.pieces[0].status == .done)
+    let fetched = (driver.relayEvents[Fix.relayA] ?? []).filter {
+      Self.pieceAuthors(range, 1).contains($0.pubkey) && driver.stored.contains($0.id)
+    }
+    let deep = try #require(fetched.map(\.createdAt).min())
+    #expect(deep > Self.older.lowerBound + 60, "the budget cut piece 1")
     let parts = Dictionary(
       driver.recorded.map { (Set($0.shape.authors ?? []), $0.since...$0.until) },
       uniquingKeysWith: { first, _ in first })
+    #expect(parts[Self.pieceAuthors(range, 0)] == Self.older)
     #expect(parts[Self.pieceAuthors(range, 1)] == (deep + 1)...Self.older.upperBound)
-    let shallow = try #require(parts[Self.pieceAuthors(range, 0)])
-    #expect(shallow.lowerBound > deep + 1)
     #expect(parts.count == 2)
     #expect(Self.unsound(driver.recorded, driver).isEmpty)
   }
@@ -180,7 +190,7 @@ struct SyncMachinePieceCoverageTests {
         relay: Fix.relayA, shape: Filter(authors: [Fix.authors[0].publicKey], kinds: config.kinds).shape,
         since: Fix.now - 3600, until: Fix.now))
     driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))
-    driver.send(.fillGap(Self.older))
+    driver.send(.fillGap(GapFillRequest(Self.older)))
     let range = try #require(driver.machine.ranges.values.first)
     #expect(range.pager.pieces.map { $0.filter.kinds ?? [] } == [[1, 5, 6], [7]])
     driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 20, newest: Self.older.upperBound - 5, step: 300)
@@ -191,8 +201,8 @@ struct SyncMachinePieceCoverageTests {
     #expect(driver.recorded.isEmpty, "\(driver.recorded)")
   }
 
-  /// Both kind pieces of the author answer, at different depths, and the time limit stops the fill: the author is
-  /// covered down to the shallower piece's bound only.
+  /// The author's notes piece completes and its reactions piece, paged after it, answers one page before the time
+  /// limit stops the fill: the author is covered down to the shallower bound, the reactions piece's.
   @Test func anAuthorInTwoPiecesTakesTheShallowerDepth() throws {
     var config = Fix.config
     config.kinds = [1, 5, 6, 7]
@@ -205,23 +215,22 @@ struct SyncMachinePieceCoverageTests {
         relay: Fix.relayA, shape: Filter(authors: [Fix.authors[0].publicKey], kinds: config.kinds).shape,
         since: Fix.now - 3600, until: Fix.now))
     driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))
-    driver.send(.fillGap(Self.older))
+    driver.send(.fillGap(GapFillRequest(Self.older)))
     let range = try #require(driver.machine.ranges.values.first)
     #expect(range.pager.pieces.map { $0.filter.kinds ?? [] } == [[1, 5, 6], [7]])
-    // Notes every minute, reactions every twenty: one page of reactions reaches far deeper than one of notes.
+    // Notes every twenty minutes, reactions every minute: the notes complete, one page of reactions does not.
     let newest = Self.older.upperBound - 5
     driver.relayEvents[Fix.relayA] =
-      Fix.notes(0, count: 100, newest: newest, step: 60)
-      + (0..<9).map { Fix.authors[0].sign(createdAt: newest - Int64($0) * 1200, kind: 7, content: "+") }
-    driver.answer(try #require(Self.pending(driver, range, piece: 0)))
+      Fix.notes(0, count: 9, newest: newest, step: 1200)
+      + (0..<100).map { Fix.authors[0].sign(createdAt: newest - Int64($0) * 60, kind: 7, content: "+") }
+    while let id = Self.pending(driver, range, piece: 0) { driver.answer(id) }
     driver.answer(try #require(Self.pending(driver, range, piece: 1)))
     let before = try #require(driver.machine.ranges[range.id])
-    let notes = try #require(before.pager.pieces[0].oldest)
+    #expect(before.pager.pieces[0].status == .done)
     let reactions = try #require(before.pager.pieces[1].oldest)
-    #expect(reactions < notes)
     driver.send(.timer(.range(range.id)))
     #expect(driver.machine.ranges.isEmpty)
-    #expect(driver.recorded.map { $0.since...$0.until } == [(notes + 1)...Self.older.upperBound])
+    #expect(driver.recorded.map { $0.since...$0.until } == [(reactions + 1)...Self.older.upperBound])
     #expect(Self.unsound(driver.recorded, driver).isEmpty)
   }
 

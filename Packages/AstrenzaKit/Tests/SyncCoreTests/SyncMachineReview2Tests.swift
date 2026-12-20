@@ -99,7 +99,7 @@ struct SyncMachineReview2Tests {
     // page of one second, stays in the gap.
     var rows: [[ClosedRange<Int64>]] = []
     for _ in 0..<3 {
-      driver.send(.fillGap(window))
+      driver.send(.fillGap(GapFillRequest(window)))
       rows.append(driver.machine.gaps(in: window).rows)
     }
     #expect(

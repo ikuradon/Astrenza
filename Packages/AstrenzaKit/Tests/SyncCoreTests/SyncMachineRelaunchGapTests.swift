@@ -116,7 +116,7 @@ struct SyncMachineRelaunchGapTests {
     #expect(paged.lowerBound > driver.machine.windowStart, "author 1's resume stopped at its page budget")
     let hole = try #require(Absence.rows(driver).first)
     #expect(hole.upperBound < driver.machine.windowStart)
-    driver.send(.fillGap(hole))
+    driver.send(.fillGap(GapFillRequest(hole)))
     Absence.answerAll(&driver)
     #expect(driver.machine.coverage.covered(second, on: Fix.relayA).first?.lowerBound ?? .max < hole.upperBound)
     let row = driver.machine.windowStart...(paged.lowerBound - 1)

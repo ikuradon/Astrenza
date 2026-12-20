@@ -23,6 +23,7 @@ extension Sync {
       let report = machine.homeGaps(unixNow: unixNow)
       state.gaps = report.rows
       state.authorsWithGaps = report.missing.count
+      state.unreachableGaps = report.unreachableRanges
       showDegraded(machine)
     }
     state.resuming = machine?.isResuming ?? false

@@ -55,7 +55,7 @@ struct SyncMachineReviewRangeTests {
     let window = Self.previous.lowerBound...Fix.now
     var rows = driver.machine.gaps(in: window).rows
     for _ in 0..<3 {
-      driver.send(.fillGap(window))
+      driver.send(.fillGap(GapFillRequest(window)))
       let after = driver.machine.gaps(in: window).rows
       #expect(after.count == 1 && after.first?.lowerBound == rows.first?.lowerBound)
       #expect((after.first?.upperBound ?? .max) < (rows.first?.upperBound ?? .min), "\(rows) -> \(after)")
@@ -73,7 +73,7 @@ struct SyncMachineReviewRangeTests {
     let before = try #require(driver.machine.gaps(in: window).rows.first)
     let recordedBefore = driver.recorded.count
     driver.autoAnswer = false
-    driver.send(.fillGap(window))
+    driver.send(.fillGap(GapFillRequest(window)))
     let first = try #require(driver.pending.keys.first)
     driver.answer(first)
     let second = try #require(driver.pending.keys.first, "the fill did not ask for a second page")
@@ -95,7 +95,7 @@ struct SyncMachineReviewRangeTests {
     let window = Self.previous.lowerBound...Fix.now
     let recordedBefore = driver.recorded.count
     driver.autoAnswer = false
-    driver.send(.fillGap(window))
+    driver.send(.fillGap(GapFillRequest(window)))
     driver.answer(try #require(driver.pending.keys.first))
     driver.answer(try #require(driver.pending.keys.first), ends: [.refused("blocked")])
     #expect(driver.machine.ranges.isEmpty)
@@ -215,7 +215,7 @@ struct SyncMachineReviewRangeTests {
     #expect(driver.machine.relays[Fix.relayA]?.live != nil)
     // A gap fill later takes the slots back from the stream while it pages, and returns them.
     let live = try #require(driver.machine.relays[Fix.relayA]?.live)
-    driver.send(.fillGap((Fix.now - 7200)...(Fix.now - 3601)))
+    driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))))
     #expect(driver.cancelled.contains(live))
     while let id = driver.pending.keys.first { driver.answer(id) }
     #expect(driver.submitted(.stream).count == 2)

@@ -25,8 +25,8 @@ struct SyncMachineFillTagTests {
     #expect(onB.upperBound < onA.upperBound)
     driver.autoAnswer = false
     // Fill 1 pages only relay A (author 1 is covered there); fill 2 pages both relays.
-    driver.send(.fillGap((onB.upperBound + 1)...onA.upperBound))
-    driver.send(.fillGap(onA.lowerBound...onB.upperBound))
+    driver.send(.fillGap(GapFillRequest((onB.upperBound + 1)...onA.upperBound)))
+    driver.send(.fillGap(GapFillRequest(onA.lowerBound...onB.upperBound)))
     let first = driver.machine.fills - 1
     let second = driver.machine.fills
     let onBRange = try #require(driver.machine.ranges.values.first { $0.relay == Fix.relayB })
@@ -50,8 +50,8 @@ struct SyncMachineFillTagTests {
     driver.send(.start(Fix.setup([0: [Fix.relayA]])))
     let gap = driver.machine.windowStart...(driver.unix - 1_000)
     driver.send(.requestRetention)
-    driver.send(.fillGap(gap))
-    driver.send(.fillGap(gap))
+    driver.send(.fillGap(GapFillRequest(gap)))
+    driver.send(.fillGap(GapFillRequest(gap)))
     let (first, second) = (driver.machine.fills - 1, driver.machine.fills)
     #expect(driver.machine.held.count == 1)
     #expect(driver.machine.isFilling(first) && driver.machine.isFilling(second))

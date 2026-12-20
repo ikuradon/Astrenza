@@ -45,7 +45,7 @@ struct SyncStallScenarioTests {
       // The resume ran out of pages on the capped relay (one proof of its cap); a fill of the older history pages it
       // further with more capped pages (the second proof), and a second fill finds nothing left to page.
       for _ in 0..<2 {
-        world.syncInput(.fillGap((World.epoch - 6 * 3600)...World.epoch))
+        world.syncInput(.fillGap(GapFillRequest((World.epoch - 6 * 3600)...World.epoch)))
         world.run(for: .minutes(3))
       }
       return world
@@ -90,7 +90,7 @@ struct SyncStallScenarioTests {
       world.run(for: .minutes(1))
       beforeFill = world.syncRecords.submitted.filter { $0.value == asking }.keys.sorted { $0.raw < $1.raw }
       // A gap fill while the question is open stalls at once on that relay and sends nothing there.
-      world.syncInput(.fillGap(world.syncWindow))
+      world.syncInput(.fillGap(GapFillRequest(world.syncWindow)))
       world.run(for: .minutes(1))
       return world
     }

@@ -134,7 +134,9 @@ struct OutboxPlannerDecisionTests {
     #expect(OutboxPlanner.plan(own).relays.isEmpty, "the degraded own relay is left out in own-relays mode too")
   }
 
-  @Test func anUnreachableAuthorKeepsItsGaps() {
+  /// Its relays all down, the author is listed, not a gap; its missing range is kept apart, for the row that leaves
+  /// because of it and for when a relay connects again.
+  @Test func anUnreachableAuthorIsListedNotAGap() {
     let routes = Planner.routes([0: [0], 1: [1]])
     let plan = OutboxPlanner.plan(
       OutboxRequest(
@@ -142,13 +144,14 @@ struct OutboxPlannerDecisionTests {
         unavailable: [Planner.relay(0)]))
     let report = GapReport.compute(
       plan: plan, routes: routes, coverage: CoverageSnapshot(kinds: [1, 6]), window: 100...200)
-    #expect(report.missing[Planner.authors[0]] == [100...200], "temporary unreachability keeps the gap row")
-    #expect(report.listed == [Planner.authors[1]: .cannotServe])
+    #expect(report.missing.isEmpty, "no gap row while its relays are all down")
+    #expect(report.unreachable[Planner.authors[0]] == [100...200])
+    #expect(report.listed == [Planner.authors[0]: .unreachable, Planner.authors[1]: .cannotServe])
   }
 
-  // MARK: - Review r1 F4: degraded relays keep their authors' gaps
+  // MARK: - Degraded relays: their authors are unreachable for now, not outside the mode or the budget
 
-  @Test func ownRelaysModeKeepsTheGapsOfAuthorsOnADegradedOwnRelay() {
+  @Test func ownRelaysModeListsAuthorsOnADegradedOwnRelayAsUnreachable() {
     let routes = Planner.routes([0: [0], 1: [1], 2: [5]])
     let own = [Planner.relay(0), Planner.relay(1)]
     for degraded in [Set([Planner.relay(0)]), Set(own)] {
@@ -161,13 +164,14 @@ struct OutboxPlannerDecisionTests {
       #expect(plan.unrouted[Planner.authors[1]] == (degraded.count == 2 ? .unreachable : nil))
       let report = GapReport.compute(
         plan: plan, routes: routes, coverage: CoverageSnapshot(kinds: [1, 6]), window: 100...200)
-      #expect(report.missing[Planner.authors[0]] == [100...200], "the gap row stays")
-      #expect(report.rows == [100...200])
-      #expect(report.listed == [Planner.authors[2]: .outsideMode])
+      #expect(report.unreachable[Planner.authors[0]] == [100...200], "kept for when a relay connects")
+      #expect(report.listed[Planner.authors[0]] == .unreachable)
+      #expect(report.listed[Planner.authors[2]] == .outsideMode)
+      #expect(report.rows == (degraded.count == 2 ? [] : [100...200]), "author 1 keeps its row while its relay runs")
     }
   }
 
-  @Test func anAuthorWhoseOtherRelayTheBudgetLeftOutKeepsItsGap() {
+  @Test func anAuthorWhoseOtherRelayTheBudgetLeftOutIsUnreachable() {
     // Relay 7 serves authors 1 and 2 and takes the only slot; author 0's relay 8 is degraded and its relay 9 does not
     // fit in the budget.
     let routes = Planner.routes([0: [8, 9], 1: [7], 2: [7]])
@@ -178,8 +182,8 @@ struct OutboxPlannerDecisionTests {
     #expect(plan.unrouted == [Planner.authors[0]: .unreachable])
     let report = GapReport.compute(
       plan: plan, routes: routes, coverage: CoverageSnapshot(kinds: [1, 6]), window: 100...200)
-    #expect(report.missing[Planner.authors[0]] == [100...200])
-    #expect(report.listed.isEmpty)
+    #expect(report.unreachable[Planner.authors[0]] == [100...200])
+    #expect(report.listed == [Planner.authors[0]: .unreachable])
     // Without the degraded relay the same author is simply outside the budget.
     let healthy = OutboxPlanner.plan(
       OutboxRequest(
