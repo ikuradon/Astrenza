@@ -120,6 +120,12 @@ extension SyncMachine {
     range.deadline = plan.deadline ?? now + limit
     ranges[range.id] = range
     if let queue = plan.queue { fillQueues[queue]?.started = true }
+    if let deadline = plan.deadline, deadline <= now {
+      // A fill's piece held for retention, paged again or next in its queue after the fill's time on the relay ran out
+      // (its timer not handled yet): it sends nothing, and the relay's part of the fill ends cut by time.
+      end(range.id, .stopped(.timeLimit), &output)
+      return
+    }
     output.append(.recordFilterShape(relay, pager.filter.shape))
     if status?.authQuestionOpen ?? false {
       // Nothing on this relay can complete while the question is open: stall at once, sending nothing.

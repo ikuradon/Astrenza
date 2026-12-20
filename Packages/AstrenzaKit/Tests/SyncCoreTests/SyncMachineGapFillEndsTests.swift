@@ -101,7 +101,7 @@ struct SyncMachineGapFillEndsTests {
     #expect(Absence.missing(driver, 0).allSatisfy { !$0.overlaps(Pieces.range) })
   }
 
-  /// Three pieces on relay A, a minute going by between answers: every piece's time limit is the fill's on the relay,
+  /// Three pieces on relay A, 20 seconds going by between answers: every piece's time limit is the fill's on the relay,
   /// set when the first started; when it fires in the second piece, the third asks nothing.
   @Test func oneTimeLimitPerRelayPerFill() throws {
     var driver = Pieces.driver(
@@ -119,7 +119,8 @@ struct SyncMachineGapFillEndsTests {
     while let id = driver.pending.filter({ $0.value.relay == Fix.relayA }).keys.min(by: {
       $0.description < $1.description
     }) {
-      let later = driver.now + .seconds(60)
+      // Well inside the time limit: the second piece starts before it runs out, and its timer cuts it.
+      let later = driver.now + .seconds(20)
       driver.now = later
       for command in driver.commands[sent...] {
         if case .scheduleTimer(.range, let at) = command { timers.insert(at) }

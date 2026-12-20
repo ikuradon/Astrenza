@@ -96,4 +96,45 @@ struct SyncMachineGapFillQueueTests {
   static func covered(_ driver: SyncDriver, _ author: Int, at second: Int64) -> Bool {
     driver.machine.coverage.covered(Fix.authors[author].publicKey, on: Fix.relayA).contains { $0.contains(second) }
   }
+
+  // MARK: - The fill's time on a relay
+
+  /// The fill's time on relay A runs out at 120 s. Retention is asked for while the first piece pages; that piece
+  /// completes at 119 s and the next waits for retention, which finishes at 121 s: the next piece never goes out, and
+  /// the relay's part of the fill ends cut by time.
+  @Test func aHeldPieceWhoseTimeRanOutAsksNothing() throws {
+    var config = Fix.config
+    config.gapTimeLimit = .seconds(120)
+    var driver = Pieces.driver(
+      [0: [Fix.relayA], 1: [Fix.relayA]], covered: [.init(1, Fix.relayA, Pieces.middle...Pieces.range.upperBound)],
+      config: config)
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let fill = driver.machine.fills
+    driver.send(.requestRetention)
+    driver.now = .zero + .seconds(119)
+    Pieces.answerAll(&driver, on: Fix.relayA)
+    try #require(driver.machine.held.count == 1, "the next piece does not wait for retention")
+    try #require(driver.commands.contains(.runRetention))
+    driver.now = .zero + .seconds(121)
+    let sent = driver.commands.count
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(Pieces.fetches(driver, after: sent).isEmpty, "the piece went out after the fill's time")
+    #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .cutByTime)
+    #expect(driver.machine.fillQueues.isEmpty && driver.machine.ranges.isEmpty)
+  }
+
+  /// The first piece's last answer is handled at 121 s, before the timer of 120 s: the next piece never goes out.
+  @Test func theNextPieceAfterTheFillsTimeAsksNothing() throws {
+    var driver = Pieces.driver(
+      [0: [Fix.relayA], 1: [Fix.relayA]], covered: [.init(1, Fix.relayA, Pieces.middle...Pieces.range.upperBound)])
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let fill = driver.machine.fills
+    let first = try #require(driver.pending.keys.first)
+    driver.answer(first)
+    driver.now = .zero + driver.machine.config.gapTimeLimit + .seconds(1)
+    let sent = driver.commands.count
+    Pieces.answerAll(&driver, on: Fix.relayA)
+    #expect(!Pieces.fetches(driver, after: sent).contains { Pieces.names($0.1, 1) }, "the next piece went out")
+    #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .cutByTime)
+  }
 }
