@@ -117,8 +117,8 @@ struct HomeScanGapRowTests {
     let gap = try world.gapRow()
     world.load(.older)
     guard mutant == nil else {
-      // The scan row leaves before the page's posts are placed, so a gap row left where it shows still ends in order
-      // here: what the mutant breaks is the move under the row's next id.
+      // Every post of the page is newer than the gap's oldest end and lands above the row, so a gap row left where it
+      // shows still ends in order here: what the mutant breaks is the move under the row's next id.
       #expect(try world.gapRow() == gap, "the mutant moved the gap row")
       return
     }
