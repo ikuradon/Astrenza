@@ -24,7 +24,7 @@ import SyncCore
       case .cancel(let timer): clock.cancel(.session(relay, timer))
       case .event(let id, let event): received(event, for: id, relay: relay)
       case .caughtUp(let id, let end): records.requestTrail[id, default: []].append("caught-up \(end)")
-      case .streamServed, .streamInterrupted: streamReport(command, relay: relay)
+      case .streamServed, .streamInterrupted, .rateLimited: streamReport(command, relay: relay)
       case .finished(let id, let outcome): finished(id, outcome, relay: relay)
       default: record(command, relay: relay)
       }
@@ -39,6 +39,9 @@ import SyncCore
       case .streamInterrupted(let id, let reason):
         records.requestTrail[id, default: []].append("interrupted \(reason?.raw ?? "connection")")
         if Self.isSync(id) { deferred.append(.sync(.streamInterrupted(relay, id, reason))) }
+      case .rateLimited(let id, let limit):
+        records.requestTrail[id, default: []].append("rate-limited \(limit.wait)")
+        if Self.isSync(id) { deferred.append(.sync(.rateLimited(relay, id, limit))) }
       default: break
       }
     }

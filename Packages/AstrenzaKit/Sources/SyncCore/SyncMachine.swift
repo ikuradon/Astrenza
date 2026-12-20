@@ -93,6 +93,11 @@ public struct SyncMachine: Hashable, Sendable {
   var retention = RetentionPhase.idle
   var resumeQueue: [RelayURL] = []
   var held: [RangePlan] = []
+  /// Each gap fill's pieces per relay, paged one after another (`FillQueue`), and the last queue's number.
+  var fillQueues: [Int: FillQueue] = [:]
+  var nextQueue = 0
+  /// Authors listed as unreachable, not gaps, until a relay that reads them connects (`noteUnreachable`).
+  public internal(set) var listedUnreachable: Set<PublicKey> = []
   /// How gap fills stopped (UX-3).
   public internal(set) var gapStops = GapStopLog()
   /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
@@ -105,6 +110,8 @@ public struct SyncMachine: Hashable, Sendable {
   /// to have been served (decision 0002, "Live coverage"). Cleared when the connection leaves open.
   var heard: [RelayURL: Int64] = [:]
   #if DEBUG
+    /// A broken rule of the gap fill a test switched on.
+    var fillMutant: GapFillMutant?
     /// A broken coverage rule a test switched on (`CoverageMutant`).
     var coverageMutant: CoverageMutant? {
       get { recorder.mutant }
@@ -187,7 +194,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .resume:
       liftDegradations(&output)
       resumeAll(&output)
-    case .fillGap(let range): fillGap(range, &output)
+    case .fillGap(let request): fillGap(request, &output)
     case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
     }
@@ -223,6 +230,7 @@ public struct SyncMachine: Hashable, Sendable {
   mutating func apply(_ newPlan: OutboxPlan, _ output: inout [SyncCommand]) {
     let old = plan
     plan = newPlan
+    noteUnreachable()
     output.append(.report(.planned(newPlan)))
     for relay in old.relays where newPlan.authorsByRelay[relay] == nil {
       stopRelay(relay, .replanned, &output)

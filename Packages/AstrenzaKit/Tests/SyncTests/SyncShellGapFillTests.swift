@@ -36,6 +36,8 @@ struct SyncShellGapFillTests {
     await bed.settle()
     let result = await fill.value
     #expect(result.stops.isEmpty && result.failure == nil, "\(result)")
+    #expect(result.asked == gap, "the newer end asks the whole gap")
+    #expect(!result.cut)
     #expect(await !bed.state.fillingGap)
     #expect(await bed.state.gaps.isEmpty)
     var beforeMark = 0
@@ -52,6 +54,7 @@ struct SyncShellGapFillTests {
     await bed.sync.setNetworkPath(NetworkPathStatus(available: false, interfaces: []))
     let result = await bed.sync.fillGap(gap)
     #expect(result.failure == .paused(.networkPathDown), "\(result)")
+    #expect(result.asked == nil, "held paging asks nothing")
     #expect(await bed.state.gaps == [gap])
   }
 

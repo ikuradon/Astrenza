@@ -17,11 +17,11 @@ struct SyncMachineReviewTests {
     var driver = SyncDriver()
     driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 3)
     driver.send(.start(Fix.setup([0: [Fix.relayA]])))
-    driver.send(.fillGap((Fix.now - 7200)...(Fix.now + 3600)))
+    driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now + 3600))))
     #expect(!driver.recorded.isEmpty)
     #expect(driver.recorded.allSatisfy { $0.until <= Fix.now }, "\(driver.recorded)")
     let fetches = driver.submitted(.fetch).count
-    driver.send(.fillGap((Fix.now + 10)...(Fix.now + 3600)))
+    driver.send(.fillGap(GapFillRequest((Fix.now + 10)...(Fix.now + 3600))))
     #expect(driver.submitted(.fetch).count == fetches, "a window wholly in the future is ignored")
   }
 
@@ -95,7 +95,7 @@ struct SyncMachineReviewTests {
     driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayB]])))
     driver.send(.requestRetention)
     #expect(driver.commands.last == .runRetention)
-    driver.send(.fillGap(older))
+    driver.send(.fillGap(GapFillRequest(older)))
     return driver
   }
 
@@ -123,8 +123,8 @@ struct SyncMachineReviewTests {
 
   @Test func repeatedGapFillsDuringRetentionAreHeldOnce() {
     var driver = Self.heldFill()
-    driver.send(.fillGap(Self.older))
-    driver.send(.fillGap(Self.older))
+    driver.send(.fillGap(GapFillRequest(Self.older)))
+    driver.send(.fillGap(GapFillRequest(Self.older)))
     let fetches = driver.submitted(.fetch).count
     driver.autoAnswer = false
     driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))

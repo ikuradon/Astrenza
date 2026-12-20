@@ -292,7 +292,7 @@ struct SyncMachineLongAbsenceTests {
     let before = try #require(Self.rows(driver).first)
     #expect(before.lowerBound == left + 1)
     let fetches = driver.submitted(.fetch).count
-    driver.send(.fillGap(before))
+    driver.send(.fillGap(GapFillRequest(before)))
     Self.answerAll(&driver)
     #expect(driver.submitted(.fetch).count - fetches == config.gapPages)
     #expect(driver.machine.gapStops.stops(of: driver.machine.fills) == [.stalled(.pageBudget)])

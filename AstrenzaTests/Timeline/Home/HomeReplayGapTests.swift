@@ -131,7 +131,7 @@ struct HomeReplayGapTests {
     var materializer = HomeMaterializer(authors: Set(feed.authors))
     let source = HomeTimelineSource(authors: Set(feed.authors), diagnosticsName: "replay-\(seed)", mutant: mutant)
     var taps: [ClosedRange<Int64>] = []
-    source.gapLoadRequested = { taps.append($1) }
+    source.gapLoadRequested = { _, range, _ in taps.append(range) }
     var fed = Fed()
     var now = 1.0
     let tick = {

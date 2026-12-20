@@ -21,7 +21,7 @@ actor GatedSync: AccountSync {
   func launch() { calls.append("launch") }
   func startHome() { calls.append("startHome") }
   func refresh() -> Int { 0 }
-  func fillGap(_ range: ClosedRange<Int64>) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
+  func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> { AsyncStream { $0.finish() } }

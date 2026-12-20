@@ -17,6 +17,9 @@ public struct SyncState: Hashable, Sendable {
   public var gaps: [ClosedRange<Int64>] = []
   /// Followed authors with at least one gap.
   public var authorsWithGaps = 0
+  /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not
+  /// gaps while listed; a gap row that leaves because of them says so (`GapReport.unreachable`).
+  public var unreachableGaps: [[ClosedRange<Int64>]] = []
   /// Notes for relay diagnostics that belong to no one relay (newest last, bounded).
   public var notes: [SyncNote] = []
   /// Why paging is held, while it is.

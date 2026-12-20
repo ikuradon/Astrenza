@@ -54,7 +54,10 @@ public enum PagerStatus: Hashable, Sendable {
 /// - Complete only on a NIP-67 `finish` hint, or when a page brings nothing new and a follow-up with `until` =
 ///   oldest − 1 returns nothing. `more` and `auth` hints never complete: `finish` next to either in the same answer is
 ///   not final, and one `auth` hint keeps the whole range from completing (it ends stalled on AUTH instead). A timeout, CLOSED or a lost connection never
-///   completes. Completion is decided on EOSE only.
+///   completes. Completion is decided on EOSE only. The range's oldest second has no older second to ask: an empty
+///   answer there (a range of one second, or the inclusive retry of `since` after its events came) is followed by the
+///   same second asked again, and only a second empty answer completes it (within the page budget; out of pages, it
+///   stays partial).
 /// - A boundary page that returns as many events as the relay's page cap, all already seen, means that second may hold
 ///   more than the relay returns: the range stays partial and the second is reported. The cap starts at the limit the
 ///   relay is sent (the page limit clamped to `max_limit`) or a smaller cap the relay showed before (`knownCap`), and is
@@ -86,15 +89,19 @@ public struct PagerMachine: Hashable, Sendable {
     case boundaryWithoutSince(boundary: Int64, boundaryCount: Int)
     /// One event older than the boundary second, which is `since`.
     case olderThanSince(boundary: Int64, boundaryCount: Int)
+    /// The range's oldest second asked again after an empty answer there.
+    case emptyAgain(until: Int64)
   }
 
   public let relay: RelayURL
-  public let filter: Filter
+  /// Its authors narrow when a caller drops some before a request goes out (`narrow(to:)`, `skip()`).
+  public private(set) var filter: Filter
   public let upper: Int64
   public let pageLimit: Int
   /// The limit each page is sent with: `pageLimit` clamped to the relay's `max_limit`.
   public let requestLimit: Int
-  public let maxPages: Int
+  /// The page budget; a serial `RangePager` sets a later piece's to what the earlier pieces left before it starts.
+  public internal(set) var maxPages: Int
   public private(set) var status: PagerStatus = .idle
   public private(set) var seen: Set<EventID> = []
   public private(set) var oldest: Int64?
@@ -163,6 +170,7 @@ public struct PagerMachine: Hashable, Sendable {
       switch current {
       case .page(let until): until
       case .confirm(let boundary, _): boundary - 1
+      case .emptyAgain(let until): until
       default: upper
       }
     let inRange = events.filter { $0.createdAt >= since && $0.createdAt <= limitUntil }
@@ -235,19 +243,32 @@ public struct PagerMachine: Hashable, Sendable {
 
   private mutating func nothingNew(count: Int, hints: Set<EOSEHint>, after current: Waiting) -> [Command] {
     if authHinted { return stall(.auth) }
-    if case .page(let until) = current, count > 0, count >= capEstimate {
+    // The range's oldest second asked again after an empty answer is judged as the page it repeats: its seen events
+    // still go through the saturation and boundary checks.
+    let pageUntil: Int64? =
+      switch current {
+      case .page(let until), .emptyAgain(let until): until
+      default: nil
+      }
+    if let until = pageUntil, count > 0, count >= capEstimate {
       // A full page of the boundary second, all seen: the second may hold more than the relay returns.
       let boundary = oldest ?? until
       markSaturated(boundary, count: count)
       return stall(.saturatedSecond(boundary))
     }
     if hints.contains(.more) { return stall(.relayHasMore) }
-    guard case .page(let until) = current else { return finish() }
+    guard let until = pageUntil else { return finish() }
     let boundary = oldest ?? until
     if boundary > since {
       return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
     }
-    guard count > 0 else { return finish() }
+    guard count > 0 else {
+      // An empty answer at the range's oldest second has no older second below to confirm it, whether events came
+      // before or not (an inclusive retry the relay answered short): only a second empty answer completes it.
+      if case .emptyAgain = current { return finish() }
+      guard pagesSent < maxPages else { return stall(.pageBudget) }
+      return request(until: until, waiting: .emptyAgain(until: until))
+    }
     return request(until: boundary, waiting: .boundaryWithoutSince(boundary: boundary, boundaryCount: count))
   }
 
@@ -270,6 +291,33 @@ public struct PagerMachine: Hashable, Sendable {
     default: break
     }
     return [.fetch(page)]
+  }
+
+  /// The request out asks only whether the page before it was cut: the confirmation below the page's oldest second,
+  /// or one older event below `since`. Its empty answer completes the pager, which proves the range only for the
+  /// authors that page named, so it must name them all (`narrow(to:)` is for the other requests).
+  public var confirming: Bool {
+    switch waiting {
+    case .confirm, .olderThanSince: true
+    default: false
+    }
+  }
+
+  /// The request just made goes out for `authors` only, some of the filter's: the others are not asked again (a gap
+  /// fill's authors its coverage holds by now, decision 0002 "Gap load"). Its later requests name `authors` only; what
+  /// the earlier ones proved for the others is the caller's to keep.
+  public mutating func narrow(to authors: [PublicKey]) {
+    filter.authors = authors
+  }
+
+  /// The request just made is not sent, and nothing more is asked: it does not count against the page budget, and the
+  /// pager ends done with no authors left, so its completion claims none (what its answered pages proved for them is
+  /// the caller's to keep).
+  public mutating func skip() {
+    if waiting != .none { pagesSent = max(0, pagesSent - 1) }
+    waiting = .none
+    filter.authors = []
+    status = .done
   }
 
   private mutating func finish() -> [Command] {

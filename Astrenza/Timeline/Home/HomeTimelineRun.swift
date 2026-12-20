@@ -15,6 +15,8 @@ final class HomeShownRun {
   let marks: HomeFeedMarks
   /// The follows swaps (`AccountSession.followsSwaps`) its follows include.
   let swaps: Int
+  /// The sync it shows: a rebuild keeps it, a restart replaces it.
+  let sync: any AccountSync
   /// Reads the store's batches into the source.
   var feeding: Task<Void, Never>?
   /// The gap rows and mobile data mode follow the sync's states.
@@ -24,11 +26,12 @@ final class HomeShownRun {
   var feedEnded = false
   private var feedingEnded = false
 
-  init(source: HomeTimelineSource, feed: HomeFeed, marks: HomeFeedMarks, swaps: Int) {
+  init(source: HomeTimelineSource, feed: HomeFeed, marks: HomeFeedMarks, swaps: Int, sync: any AccountSync) {
     self.source = source
     self.feed = feed
     self.marks = marks
     self.swaps = swaps
+    self.sync = sync
   }
 
   /// Nothing more reaches the source (a restart's, the closed account's or the ended sync): the list stays as it is.

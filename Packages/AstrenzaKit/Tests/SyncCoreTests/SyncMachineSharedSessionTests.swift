@@ -144,7 +144,7 @@ struct SyncMachineSharedSessionTests {
     let report = driver.machine.gaps(in: driver.machine.windowStart...driver.unix)
     let gap = try #require(report.missing[Fix.authors[0].publicKey]?.last, "no gap to fill")
     driver.autoAnswer = false
-    driver.send(.fillGap(gap))
+    driver.send(.fillGap(GapFillRequest(gap)))
     let fill = driver.machine.fills
     let before = try #require(driver.machine.ranges.values.first { $0.fills == [fill] })
     driver.send(.sessionReplaced(Fix.relayA))

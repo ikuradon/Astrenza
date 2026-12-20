@@ -76,22 +76,21 @@ public struct CoverageRecorder: Hashable, Sendable {
   /// author is covered down to the highest bound among the pieces that name it, and not at all while one of them has
   /// not answered a page with EOSE (nothing is known about its part of the range). The authors go in groups by that
   /// bound, each under a shape naming only them: a piece that lost its answer costs its own authors, not the relay's.
-  /// Nothing when a piece's relay hinted `auth` (NIP-67).
-  static func fetchedTops(relay: RelayURL, pager: RangePager, since: Int64, until: Int64) -> [CoverageInterval] {
+  /// Nothing when a piece's relay hinted `auth` (NIP-67). `dropped` and `unproven`: authors a piece stopped naming
+  /// before it ended (a gap fill's authors its coverage holds by now), with the bound the piece proved for them then,
+  /// or none; they count as that piece's authors with that bound.
+  static func fetchedTops(
+    relay: RelayURL, pager: RangePager, since: Int64, until: Int64, dropped: [PublicKey: Int64] = [:],
+    unproven: Set<PublicKey> = []
+  ) -> [CoverageInterval] {
     let pieces = pager.pieces
     // An `auth` hint: what the relay sent an unauthenticated reader may be filtered, so nothing is complete.
     guard !pieces.isEmpty, !pieces.contains(where: \.authHinted) else { return [] }
     let authors = pager.filter.authors ?? []
-    var lower: [PublicKey: Int64] = [:]
-    var unanswered: Set<PublicKey> = []
+    var lower = dropped.mapValues { max(since, $0) }
+    var unanswered = unproven
     for piece in pieces {
-      var bound: Int64?
-      if piece.status == .done {
-        bound = since
-      } else if let oldest = piece.oldest {
-        bound = oldest + 1
-      }
-      if let fetched = bound, let saturated = piece.saturatedSeconds.max() { bound = max(fetched, saturated + 1) }
+      let bound = provenBound(of: piece, since: since)
       for author in piece.filter.authors ?? authors {
         if let bound {
           lower[author] = max(lower[author] ?? since, bound)
@@ -112,6 +111,19 @@ public struct CoverageRecorder: Hashable, Sendable {
       part.authors = groups[start] ?? []
       return CoverageInterval(relay: relay, shape: part.shape, since: start, until: until)
     }
+  }
+
+  /// The lowest second down to which a piece's pages proved its range for its authors: `since` once it finished,
+  /// else one above its oldest event and above any saturated second; none before a page of it ended with EOSE.
+  static func provenBound(of piece: PagerMachine, since: Int64) -> Int64? {
+    var bound: Int64?
+    if piece.status == .done {
+      bound = since
+    } else if let oldest = piece.oldest {
+      bound = oldest + 1
+    }
+    if let fetched = bound, let saturated = piece.saturatedSeconds.max() { bound = max(fetched, saturated + 1) }
+    return bound
   }
 
   /// Asks the shell to record an interval of a paged range, cut above the newest event of it the store did not write

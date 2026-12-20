@@ -9,13 +9,16 @@ import TimelineSources
 // resolvers.
 extension HomeTimelineModel {
   /// Applies the first page, the sync's first state and the restore to the run's source, and connects its resolvers.
+  /// A rebuild of the same sync takes over the gap loads running on the list it replaces; a restart's does not: those
+  /// loads belong to the sync it stopped.
   func fill(
     _ run: HomeShownRun, with read: (page: HomeStorePage, saved: HomeRestore?), first: SyncState,
-    replacing shown: HomeTimelineSource?, resolvers: Resolvers?
+    replacing previous: HomeShownRun?, resolvers: Resolvers?
   ) {
     let source = run.source
+    let shown = previous?.source
     Self.show(first, on: source)
-    if let shown { source.takeGapLoads(from: shown) }
+    if let previous, previous.sync === run.sync { source.takeGapLoads(from: previous.source) }
     run.resolved = Self.connect(resolvers, to: source)
     source.start(read.page.events, context: read.page.context, cut: read.page.cut)
     if var restore = read.saved {
@@ -50,7 +53,7 @@ extension HomeTimelineModel {
     Task { [weak source] in
       var mobileData = told
       for await state in await sync.states() {
-        source?.showGaps(state.gaps)
+        source?.showGaps(state.gaps, unreachable: state.unreachableGaps)
         guard state.mobileData != mobileData else { continue }
         mobileData = state.mobileData
         ResolverDisplay.shared.mobileData = mobileData
@@ -74,7 +77,7 @@ extension HomeTimelineModel {
   /// The sync's first state on a new source: its gaps show with the first page, and its mobile data mode holds from
   /// the first window on.
   static func show(_ first: SyncState, on source: HomeTimelineSource) {
-    source.showGaps(first.gaps)
+    source.showGaps(first.gaps, unreachable: first.unreachableGaps)
     ResolverDisplay.shared.mobileData = first.mobileData
     source.setMobileData(first.mobileData)
   }
@@ -84,4 +87,20 @@ extension HomeTimelineModel {
     for await state in await sync.states() { return state }
     return SyncState()
   }
+
+  /// Returns once the timeline shown read refresh mark `mark` of `sync`, or its feed ended; a rebuild meanwhile waits
+  /// on the rebuilt timeline's feed. Returns the run it read, or nil when no timeline of `sync` is shown (before, or
+  /// after any wait): a restart replaced the sync, and the shown feed's marks count another sync's.
+  func waitForStored(_ mark: Int, of sync: any AccountSync) async -> HomeShownRun? {
+    while let run = shown, run.sync === sync {
+      await run.marks.wait(for: mark)
+      if shown === run { return run }
+    }
+    return nil
+  }
+
+  #if DEBUG
+    /// The refresh marks the shown timeline's feed read: what a test waits for before a load's end may read them.
+    var shownMarksRead: Int? { shown?.marks.read }
+  #endif
 }

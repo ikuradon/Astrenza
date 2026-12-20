@@ -157,7 +157,7 @@ struct SyncScenarioTests {
   // MARK: - Gaps
 
   @Test(arguments: WorldStore.all, Pool.seeds)
-  func aGapStaysDuringAnOutageAndClosesWhenItsRouteCompletes(store: WorldStore, seed: UInt64) throws {
+  func anAuthorIsListedDuringAnOutageAndItsGapClosesWhenItsRouteCompletes(store: WorldStore, seed: UInt64) throws {
     let table = [0: [0], 1: [0], 2: [1]]
     let unreachable = SyncPool.relays[1]
     var during = GapReport()
@@ -176,15 +176,16 @@ struct SyncScenarioTests {
       world.run(for: .minutes(6))
       return world
     }
-    // While the relay is unreachable its author keeps the whole window as a gap; it is not listed as unserved.
-    #expect(during.missing.keys.sorted() == [SyncPool.keys[2]], "seed \(seed)")
-    #expect(during.missing[SyncPool.keys[2]] == [world.syncWindow], "seed \(seed)")
-    #expect(during.listed.isEmpty)
+    // Its only relay degraded, the author is listed as unreachable, not a gap row; its missing window is kept apart.
+    #expect(during.missing.isEmpty, "seed \(seed): \(during.missing)")
+    #expect(during.listed == [SyncPool.keys[2]: .unreachable], "seed \(seed)")
+    #expect(during.unreachable[SyncPool.keys[2]] == [world.syncWindow], "seed \(seed)")
     #expect(world.stops(unreachable).contains(.stalled(.unreachable)), "seed \(seed)")
     // Back: the relay resumes from the window start and the gap closes.
     #expect(world.resumeResults[unreachable]?.last == .complete, "seed \(seed): \(world.resumeResults)")
     let after = try world.storedGaps(world.syncWindow)
     #expect(after.missing.isEmpty, "seed \(seed): \(after.missing)")
+    #expect(after.listed.isEmpty, "seed \(seed): listed until the relay connected")
     let problems = try world.syncViolations()
     #expect(problems.isEmpty, "seed \(seed): \(problems)")
   }

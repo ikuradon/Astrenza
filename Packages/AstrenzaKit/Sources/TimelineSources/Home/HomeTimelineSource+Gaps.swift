@@ -7,20 +7,23 @@ import TimelineRows
 ///   already stored sit above it. It appears and goes away like a late insert and a late removal (R11, held during a
 ///   momentum); a gap entirely below a closed window is not shown. The gaps known when the first page applies apply
 ///   with it, so a restored position keeps the rows it was saved among.
-/// - Tapping it loads the range from its newer side (`gapLoadRequested`); the row shows its loading state at the same
-///   height. The posts the load brings apply at once, held only during a momentum, where their order puts them: above
-///   the gap row. When the load ends, a gap the sync no longer reports leaves at once (the last row of the list shows
+/// - Tapping it loads the range from the end the tap asks for (`gapLoadRequested`; until the older end is wired, the
+///   list asks for the newer end); the row shows its loading state at the same height. The posts the load brings
+///   apply at once, held only during a momentum, where their order puts them: above the gap row. When the load ends, a gap the sync no longer reports leaves at once (the last row of the list shows
 ///   that its range loaded and leaves once off screen, as does a gap the sync stopped reporting without a load, so no
 ///   row is a button that does nothing); one with more to load stays below what was loaded, tappable; a
 ///   failed or stalled load leaves it tappable with a short reason. When the gap's oldest end moved, by the load or
 ///   without one, the gaps left in the row's range take its place in the same batch (with the load's state): a row
-///   shows its range loaded only when no gap the sync reports overlaps it.
+///   shows its range loaded only when no gap the sync reports overlaps it. A row that leaves because the sync lists its
+///   authors as unreachable (their relays are all down) says so while it waits, at the same height.
 /// - The batches of a load name the gap rows they fill (`TimelineApplyBatch.filledGaps`): when one is the row the list
 ///   keeps in place, the list keeps the nearest row above it that stays instead.
 extension HomeTimelineSource {
-  /// The sync's gaps now (its `SyncState.gaps`): the rows follow in the next tick.
-  public func showGaps(_ gaps: [ClosedRange<Int64>]) {
+  /// The sync's gaps now (its `SyncState.gaps`), and the missing ranges of each author it lists as unreachable (its
+  /// `SyncState.unreachableGaps`): the rows follow in the next tick.
+  public func showGaps(_ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = []) {
     reportedGaps = gaps
+    unreachableGaps = unreachable
   }
 
   /// A rebuilt timeline takes over the gap loads of the one it replaces (call before its first page applies): a load
@@ -31,9 +34,9 @@ extension HomeTimelineSource {
     finishingGapLoads = shown.finishingGapLoads
   }
 
-  /// The user tapped gap row `id`: its range loads unless a load of it runs. A bounded list's end row loads the next
-  /// older page. The tap is the user's action: a fallback restore holds no more.
-  public func loadGap(_ id: TimelineRowID) {
+  /// The user tapped gap row `id`: its range loads from `end` unless a load of it runs. A bounded list's end row loads
+  /// the next older page. The tap is the user's action: a fallback restore holds no more.
+  public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {
     releaseHeldPosition()
     if updates == .bounded, id == Self.gapRowID { return loadOlder() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
@@ -41,15 +44,19 @@ extension HomeTimelineSource {
     else { return }
     loadingGaps[lower] = gap.range
     failedGaps[lower] = nil
-    gapLoadRequested(id, gap.range)
+    gapLoadRequested(id, gap.range, end)
   }
 
   /// The load of gap row `id` ended, and what it stored reached this source (`receive`): `failure` is why it failed or
-  /// stalled (`nil`: it loaded what it could), `gaps` the sync's gaps after it.
-  public func gapLoadEnded(_ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>]) {
+  /// stalled (`nil`: it loaded what it could), `gaps` the sync's gaps after it and `unreachable` the missing ranges of
+  /// the authors it lists as unreachable then.
+  public func gapLoadEnded(
+    _ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = []
+  ) {
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] != nil else { return }
     finishingGapLoads[lower] = failure
     reportedGaps = gaps
+    unreachableGaps = unreachable
   }
 
   /// The loads that ended since the last tick end in it, after the posts they stored were taken as theirs. A reported
@@ -182,8 +189,9 @@ extension HomeTimelineSource {
 
   /// Shown gap row `id`, whose gap is gone: it leaves at once (outside a momentum: the next tick tries again) when a
   /// gap left in its range takes its place, or when its load just ended and it is not the last row; else it waits like
-  /// a late removal and shows its range loaded, disabled, at the same height (a gap a resume closed while on screen is
-  /// no button that does nothing).
+  /// a late removal and shows, disabled and at the same height, its range loaded, or that the posts of the authors the
+  /// sync now lists as unreachable can't be loaded (a gap a resume closed while on screen is no button that does
+  /// nothing, and one whose authors' relays went down does not claim it loaded).
   private func queueGone(
     _ id: TimelineRowID, gaps: [Int64: HomeGap], waiting: Bool, _ work: inout HomeTickWork, now: Double
   ) {
@@ -198,7 +206,9 @@ extension HomeTimelineSource {
       work.filled(id)
       return
     }
-    if current.load != .loaded { work.gapUpdates.append(HomeGap(range: current.range, load: .loaded)) }
+    let people = unreachableGaps.filter { $0.contains { $0.overlaps(current.range) } }.count
+    let load: HomeGap.Load = people > 0 ? .unreachable(people) : .loaded
+    if current.load != load { work.gapUpdates.append(HomeGap(range: current.range, load: load)) }
     if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
   }
 

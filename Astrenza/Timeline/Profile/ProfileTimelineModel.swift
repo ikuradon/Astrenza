@@ -169,7 +169,7 @@ final class ProfileTimelineModel {
     list.links = session.links
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
-    list.gapLoadRequested = { [weak self] id, range in self?.loadGap(id, range) }
+    list.gapLoadRequested = { [weak self] id, range, _ in self?.loadGap(id, range) }
     list.start(page.events, context: page.context, cut: false)
     list.showGaps(coverage.gaps(shown: page.events.filter { $0.kind == 1 || $0.kind == 6 }.map(\.createdAt)))
     return list

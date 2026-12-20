@@ -27,6 +27,7 @@ extension RelayPool {
     case .streamServed(let id, let hints): emit(.streamServed(key, id, hints))
     case .streamInterrupted(let id, let reason): emit(.streamInterrupted(key, id, reason))
     case .finished(let id, let outcome): emit(.finished(key, id, outcome))
+    case .rateLimited(let id, let limit): emit(.rateLimited(key, id, limit))
     case .diagnostic(let diagnostic): emit(.diagnostic(key, diagnostic))
     case .persistLearned(let learned):
       let mapping = clockMapping(environment.monotonicClock, environment.wallClock)

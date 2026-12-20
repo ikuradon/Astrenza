@@ -112,6 +112,8 @@ extension RequestMachine {
     case .rateLimited:
       let delay = rateDelay(subscription.operation.rawValue, reason: reason, now: now, &commands)
       subscriptions[id]?.phase = .queued(notBefore: now + delay)
+      let given = reason.retryAfterMilliseconds.map { Interval.milliseconds(Int64($0)) }
+      commands.append(.rateLimited(subscription.request, RateLimit(relayDelay: given, wait: delay)))
     default:
       if RefusalText.isTooManySubscriptions(reason.raw) {
         concurrencyRefused(id, activeBefore: activeBefore, endAs: .closed(reason), now: now, &commands)

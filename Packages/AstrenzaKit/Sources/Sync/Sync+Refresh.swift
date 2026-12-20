@@ -27,21 +27,26 @@ extension Sync {
     return await writer.markRefreshEnded()
   }
 
-  /// The user tapped a gap row (UX-3): pages the range (`SyncInput.fillGap`), then returns once that fill has ended
-  /// (`SyncMachine.isFilling` is false for its number after it was handled), with how its own ranges stopped before
-  /// they completed: another fill running at the same time neither holds nor fails it. Paging held (no path, the
-  /// background) ends it at once with that pause. Like `refresh()`, every `storedEvents()` subscriber gets an empty
-  /// batch after the batches the fill stored before it returns.
-  @discardableResult public func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
+  /// The user tapped a gap row (UX-3): pages the range's missing pieces from `end` (`SyncInput.fillGap`), then returns
+  /// once that fill has ended (`SyncMachine.isFilling` is false for its number after it was handled), with how its own
+  /// ranges stopped before they completed, what it asked for and whether a relay's budget or time cut it: another fill
+  /// running at the same time neither holds nor fails it. Paging held (no path, the background) ends it at once with
+  /// that pause. Like `refresh()`, every `storedEvents()` subscriber gets an empty batch after the batches the fill
+  /// stored before it returns, so the end is reported after what it stored.
+  @discardableResult public func fillGap(_ range: ClosedRange<Int64>, end: GapEnd = .newer) async -> GapFillResult {
     gapFillsAsked += 1
     let asked = gapFillsAsked
-    await enqueue(.sync(.fillGap(range)))
+    await enqueue(.sync(.fillGap(GapFillRequest(range, end: end))))
     while !stopped, !gapFillEnded(asked) {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
     let mark = await writer.markRefreshEnded()
     let fill = gapFillNumbers.removeValue(forKey: asked)
-    return GapFillResult(stops: fill.flatMap { machine?.gapStops.stops(of: $0) } ?? [], gaps: state.gaps, mark: mark)
+    let log = machine?.gapStops
+    return GapFillResult(
+      stops: fill.flatMap { log?.stops(of: $0) } ?? [], gaps: state.gaps, mark: mark,
+      asked: fill.flatMap { log?.asked(of: $0) }, cut: fill.map { log?.cut(of: $0) ?? false } ?? false,
+      unreachable: state.unreachableGaps)
   }
 
   /// Gap fill call `asked` was handled, and the machine's fill it started no longer pages.
@@ -73,11 +78,24 @@ public struct GapFillResult: Hashable, Sendable {
   public var gaps: [ClosedRange<Int64>]
   /// The number of the empty batch that marks the end of what the fill stored (`Sync.storedEventsCountingMarks()`).
   public var mark: Int
+  /// What the fill asked for: the range up to now for the newer end, the slice for the older end; nil when it asked
+  /// nothing (paging was held, or the range starts after now).
+  public var asked: ClosedRange<Int64>?
+  /// A relay stopped on its page budget or its time: more remains below what the fill brought there.
+  public var cut: Bool
+  /// The missing ranges of the authors listed as unreachable when it ended (`SyncState.unreachableGaps`).
+  public var unreachable: [[ClosedRange<Int64>]]
 
-  public init(stops: [RangeStop], gaps: [ClosedRange<Int64>], mark: Int = 0) {
+  public init(
+    stops: [RangeStop], gaps: [ClosedRange<Int64>], mark: Int = 0, asked: ClosedRange<Int64>? = nil, cut: Bool = false,
+    unreachable: [[ClosedRange<Int64>]] = []
+  ) {
     self.stops = stops
     self.gaps = gaps
     self.mark = mark
+    self.asked = asked
+    self.cut = cut
+    self.unreachable = unreachable
   }
 
   /// The stop that failed the load (any stop but the page budget), for the gap row's reason.

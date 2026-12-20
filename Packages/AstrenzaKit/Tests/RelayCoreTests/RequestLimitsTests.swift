@@ -26,6 +26,20 @@ struct RequestLimitsTests {
     #expect(done.contains { if case .persistLearned = $0 { true } else { false } })
   }
 
+  /// The request the relay rate-limited is named, with the relay's delay and the wait before it is sent again; a
+  /// `rate-limited` without a delay has none of the relay's, and the ladder's wait.
+  @Test func aRateLimitedCloseNamesItsRequestAndTheWait() {
+    var harness = RequestHarness()
+    harness.send(RequestMachineTests.fetch("a"))
+    let limited = harness.receive(
+      .closed(subscriptionID: "rc-f1", reason: RelayReason("rate-limited: slow down", params: "5000")))
+    #expect(limited.contains(.rateLimited(RequestID("a"), RateLimit(relayDelay: .seconds(5), wait: .seconds(5)))))
+    harness.advance(to: .seconds(5))
+    let again = harness.receive(.closed(subscriptionID: "rc-f1", reason: RelayReason("rate-limited: again")))
+    #expect(again.contains(.rateLimited(RequestID("a"), RateLimit(relayDelay: nil, wait: .seconds(2)))))
+    #expect(!again.contains { if case .finished = $0 { true } else { false } }, "the request ended")
+  }
+
   @Test func rateLimitedHoldsEveryMessageOfThatType() {
     var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
     harness.send(RequestMachineTests.fetch("a"))

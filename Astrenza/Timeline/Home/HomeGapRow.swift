@@ -14,8 +14,8 @@ extension EnvironmentValues {
   @Entry var timelineGapAction = TimelineGapAction.none
 }
 
-/// A home gap row: a fixed height whatever its state (idle, loading, failed with a reason, loaded), so a tap and its
-/// end change no height (decision 0002, UX-3).
+/// A home gap row: a fixed height whatever its state (idle, loading, failed with a reason, loaded, its authors
+/// unreachable), so a tap and its end change no height (decision 0002, UX-3).
 struct HomeGapRowContent: View {
   let id: TimelineRowID
   let gap: HomeGap
@@ -34,6 +34,9 @@ struct HomeGapRowContent: View {
           } else if gap.load == .loaded {
             Image(systemName: "checkmark.circle")
             Text("All posts of this range loaded")
+          } else if case .unreachable(let people) = gap.load {
+            Image(systemName: "exclamationmark.circle")
+            Text(Self.unreachableLabel(people))
           } else {
             Image(systemName: "arrow.down.circle")
             Text(verbatim: HomeGap.label(gap.range))
@@ -53,8 +56,23 @@ struct HomeGapRowContent: View {
       .frame(height: height)
     }
     .buttonStyle(.plain)
-    .disabled(gap.load == .loading || gap.load == .loaded)
+    .disabled(!isTappable)
     .accessibilityIdentifier("timeline.gap")
+  }
+
+  /// Idle or failed: a row that loads, waits to leave or can't load now does nothing on a tap.
+  private var isTappable: Bool {
+    switch gap.load {
+    case .idle, .failed: true
+    case .loading, .loaded, .unreachable: false
+    }
+  }
+
+  /// "Posts from N people can't be loaded right now": the row leaves because their relays are all down.
+  static func unreachableLabel(_ people: Int) -> String {
+    people == 1
+      ? String(localized: "Posts from 1 person can't be loaded right now")
+      : String(localized: "Posts from \(people) people can't be loaded right now")
   }
 
   /// The failed load's reason; a blank line otherwise (the space is reserved).

@@ -45,7 +45,7 @@ extension SyncMachine {
     for shape in shapes { output.append(.report(.undecodableCoverageShape(shape))) }
     let waiting = held
     held = []
-    for range in waiting { startRange(range, &output) }
+    for range in waiting { startPlanned(range, &output) }
     startHeldQueryRanges(&output)
     pumpResume(&output)
     // Pages up to a stream that could not start while retention ran (`canPage`) start now.

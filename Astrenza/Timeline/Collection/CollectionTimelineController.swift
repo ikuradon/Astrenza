@@ -1,3 +1,4 @@
+import HomeTimeline
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
@@ -244,7 +245,8 @@ final class CollectionTimelineController: UIViewController {
     cell.contentConfiguration = UIHostingConfiguration {
       CollectionRowContent(
         row: row, dynamicTypeSize: dynamicTypeSize, activation: activation,
-        gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id) },
+        // Every tap loads the gap's newer end until the half-screen rule picks the end.
+        gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id, end: .newer) },
         actions: TimelineRowActions(
           perform: { [weak self] action in self?.source.perform(action) },
           openAuthor: { [weak self] author in self?.openAuthor.handler(author) },

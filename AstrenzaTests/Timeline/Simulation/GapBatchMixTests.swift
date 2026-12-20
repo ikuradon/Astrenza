@@ -30,7 +30,7 @@ final class GapBatchFixture {
 
   init(mutant: CollectionTimelineMutant?) {
     source = HomeTimelineSource(authors: [Self.alice, Self.bob])
-    source.gapLoadRequested = { _, _ in }
+    source.gapLoadRequested = { _, _, _ in }
     source.showGaps([Self.missing])
     source.start(Self.page, cut: false)
     source.tick(now: 1)

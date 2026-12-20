@@ -55,9 +55,10 @@ import SyncCore
       world.sync?.statuses[relay]?.link
     }
 
-    /// The user tapped a gap row: the sync pages the range (`SyncInput.fillGap`), as `Sync.fillGap` does.
-    public mutating func fillGap(_ range: ClosedRange<Int64>) {
-      world.syncInput(.fillGap(range))
+    /// The user tapped a gap row: the sync pages the range's missing pieces from `end` (`SyncInput.fillGap`), as
+    /// `Sync.fillGap(_:end:)` does.
+    public mutating func fillGap(_ range: ClosedRange<Int64>, end: GapEnd = .newer) {
+      world.syncInput(.fillGap(GapFillRequest(range, end: end)))
     }
 
     /// A gap fill runs (`SyncMachine.isFillingGap`, as the app's `SyncState.fillingGap`).

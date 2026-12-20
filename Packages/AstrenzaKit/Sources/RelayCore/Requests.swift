@@ -121,6 +121,19 @@ public enum RequestInput: Hashable, Sendable {
   case failAwaitingAuth(reason: String)
 }
 
+/// A relay's `rate-limited` answer to a request: the delay the relay gave (NIP-01 has none; a relay may add one, in
+/// milliseconds), and how long the transport waits before it sends one of that type again (the relay's delay, never
+/// less than the ladder's step).
+public struct RateLimit: Hashable, Sendable {
+  public let relayDelay: Interval?
+  public let wait: Interval
+
+  public init(relayDelay: Interval?, wait: Interval) {
+    self.relayDelay = relayDelay
+    self.wait = wait
+  }
+}
+
 public enum RequestCommand: Hashable, Sendable {
   case send(ClientMessage)
   case schedule(RequestTimer, at: Instant)
@@ -138,6 +151,9 @@ public enum RequestCommand: Hashable, Sendable {
   case streamInterrupted(RequestID, RelayReason?)
   /// A request ended for good: a fetch or count after all its chunks, a stream when closed, refused or cancelled.
   case finished(RequestID, RequestOutcome)
+  /// The relay closed a chunk of the request `rate-limited`: the chunk is sent again after the wait (`RateLimit`), and
+  /// the request goes on; a caller that keeps a request's history (a gap fill's stop log) learns it here.
+  case rateLimited(RequestID, RateLimit)
   case published(EventID, accepted: Bool, reason: RelayReason)
   /// A message was refused with `auth-required` and is held for the AUTH machine.
   case authRequired

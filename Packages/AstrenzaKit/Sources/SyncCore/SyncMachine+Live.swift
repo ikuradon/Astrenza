@@ -75,11 +75,16 @@ extension SyncMachine {
     submitLive(relay, &output)
   }
 
-  /// A range pages on the relay, or another request of the shell waits for a slot there: a stream holding every slot
-  /// would queue them behind it for good.
+  /// A range pages on the relay, a fill's next piece waits for the one paging there, or another request of the shell
+  /// waits for a slot there: a stream holding every slot would queue them behind it for good, and a stream sent between
+  /// two pieces of a fill would be cancelled again by the next (each reopen interrupts its coverage).
   func othersWaitForSlots(_ relay: RelayURL) -> Bool {
-    slotWanted.contains(relay) || ranges.values.contains(where: { $0.relay == relay })
-      || !queries.ranges(on: relay).isEmpty
+    var queued = queueWaits(on: relay)
+    #if DEBUG
+      if fillMutant == .queueBouncesStream { queued = false }
+    #endif
+    return slotWanted.contains(relay) || ranges.values.contains(where: { $0.relay == relay })
+      || !queries.ranges(on: relay).isEmpty || queued
   }
 
   /// The shell's other requests on the home sync's sessions: a background discovery fetch shares the relay's session

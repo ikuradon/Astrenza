@@ -57,6 +57,8 @@ public enum SessionCommand: Hashable, Sendable {
   /// `RequestCommand.streamInterrupted`.
   case streamInterrupted(RequestID, RelayReason?)
   case finished(RequestID, RequestOutcome)
+  /// `RequestCommand.rateLimited`.
+  case rateLimited(RequestID, RateLimit)
   case published(EventID, accepted: Bool, reason: RelayReason)
   case diagnostic(RelayDiagnostic)
   case persistLearned(LearnedLimits)
@@ -241,6 +243,7 @@ public struct RelaySession: Hashable, Sendable {
     case .streamServed(let id, let hints): .streamServed(id, hints)
     case .streamInterrupted(let id, let reason): .streamInterrupted(id, reason)
     case .finished(let id, let outcome): .finished(id, outcome)
+    case .rateLimited(let id, let limit): .rateLimited(id, limit)
     default: nil
     }
   }

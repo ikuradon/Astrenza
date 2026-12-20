@@ -100,16 +100,32 @@ extension SyncMachine {
     let status = statuses[relay]
     let limits = status?.limits ?? EffectiveLimits(information: RelayInformation(), learned: LearnedLimits())
     let filter = Filter(authors: plan.authors, kinds: config.kinds, since: plan.since)
+    let maxPages = plan.maxPages ?? (plan.purpose == .resume ? config.resumePages : config.gapPages)
+    // A fill's pieces go out one planned REQ at a time (`FillQueue`); a resume's pieces page together.
+    var serial = plan.purpose == .gap
+    #if DEBUG
+      if fillMutant == .piecesInParallelPerRelay { serial = false }
+    #endif
     let pager = RangePager(
       relay: relay, filter: filter, until: plan.until, pageLimit: config.pageLimit, limits: limits,
       learned: status?.learned ?? LearnedLimits(), knownCap: pageCaps.cap(relay: relay, now: now),
-      splitKindClasses: true, maxPages: plan.purpose == .resume ? config.resumePages : config.gapPages)
+      splitKindClasses: true, maxPages: maxPages, serial: serial)
     nextRange += 1
+    let limit = plan.purpose == .resume ? config.resumeTimeLimit : config.gapTimeLimit
     var range = SyncRange(
       id: nextRange, relay: relay, purpose: plan.purpose, authors: plan.authors, since: plan.since, until: plan.until,
-      pager: pager, fills: plan.fills)
+      pager: pager, fills: plan.fills, queue: plan.queue)
     range.restarts = restarts
+    range.maxPages = maxPages
+    range.deadline = plan.deadline ?? now + limit
     ranges[range.id] = range
+    if let queue = plan.queue { fillQueues[queue]?.started = true }
+    if let deadline = plan.deadline, deadline <= now {
+      // A fill's piece held for retention, paged again or next in its queue after the fill's time on the relay ran out
+      // (its timer not handled yet): it sends nothing, and the relay's part of the fill ends cut by time.
+      end(range.id, .stopped(.timeLimit), &output)
+      return
+    }
     output.append(.recordFilterShape(relay, pager.filter.shape))
     if status?.authQuestionOpen ?? false {
       // Nothing on this relay can complete while the question is open: stall at once, sending nothing.
@@ -118,35 +134,51 @@ extension SyncMachine {
     }
     yieldSlotsToPages(relay, &output)
     ranges[range.id]?.timed = true
-    let limit = plan.purpose == .resume ? config.resumeTimeLimit : config.gapTimeLimit
-    output.append(.scheduleTimer(.range(range.id), at: now + limit))
+    output.append(.scheduleTimer(.range(range.id), at: range.deadline))
     run(range.id, feeding: .start, &output)
   }
 
   /// Drops ranges held for retention that match, reporting each as stopped (a paused app or a dropped relay must not
-  /// page when retention finishes).
+  /// page when retention finishes). A fill's queue ends with its dropped piece, and as after a queue's last piece, the
+  /// relay's stream that waited for its pieces goes out again: no range of the queue is left to end and send it.
   mutating func dropHeld(_ stop: RangeStop, _ output: inout [SyncCommand], where matches: (RangePlan) -> Bool) {
+    var queued: Set<RelayURL> = []
     for plan in held where matches(plan) {
       output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
       if plan.purpose == .gap { gapStops.append(stop, fills: plan.fills) }
+      if heldPieceDropped(plan, stop) { queued.insert(plan.relay) }
       if plan.purpose == .resume {
         output.append(.report(.resumed(plan.relay, .incomplete(stop))))
         relays[plan.relay]?.resumeShort = true
       }
     }
     held.removeAll(where: matches)
+    for relay in queued.sorted() { liveAfterRanges(relay, &output) }
   }
 
-  /// Feeds the range's pager and carries out what it says.
+  /// Feeds the range's pager and carries out what it says. A fill's page asked for once the fill's time on the relay
+  /// ran out (its answer handled before the timer: the next planner part, a confirmation, the next page) is never
+  /// sent: the range ends cut by time there and then, keeping what its answered pages proved, as the timer would have.
   mutating func run(_ id: Int, feeding input: RangePager.Input, _ output: inout [SyncCommand]) {
     guard var range = ranges[id] else { return }
-    let commands = range.pager.handle(input)
+    var commands = range.pager.handle(input)[...]
     pageCaps.disprove(relay: range.relay, returned: range.pager.largestPage)
     ranges[id] = range
-    for command in commands {
+    while let command = commands.popFirst() {
       guard ranges[id] != nil else { return }
       switch command {
-      case .fetch(let piece, let filter):
+      case .fetch where range.purpose == .gap && range.deadline <= now:
+        end(id, .stopped(.timeLimit), &output)
+        return
+      case .fetch(let piece, let planned):
+        let filter: Filter
+        switch recheck(id, piece: piece, planned) {
+        case .send(let asked): filter = asked
+        case .skipped(let next):
+          // What the part's end starts (the next part, the range's end) is dispatched first, through the same checks.
+          commands = next[...] + commands
+          continue
+        }
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)
         ranges[id]?.outstanding[request] = piece
@@ -175,6 +207,8 @@ extension SyncMachine {
     // A resume page that recorded no coverage up to its upper end: nothing more is paged up to the stream for now.
     if range.purpose == .resume, !reachedTop { relays[range.relay]?.resumeShort = true }
     liveAfterRanges(range.relay, &output)
+    // After the stream's check: the fill's next piece, waiting, kept the stream from going out between two pieces.
+    pieceEnded(range, how, &output)
     if range.purpose == .resume {
       // The relay's last resume page ended: the seconds up to its stream are paged.
       pageUpToLive(range.relay, &output)
@@ -194,6 +228,11 @@ extension SyncMachine {
       end(id, .stalled(.unreachable), &output)
       return
     }
+    guard range.purpose == .resume || range.pagesLeft > 0 else {
+      // The fill's pages on the relay are spent: what its answered pages fetched is kept.
+      end(id, .stalled(.pageBudget), &output)
+      return
+    }
     ranges[id] = nil
     if range.timed { output.append(.cancelTimer(.range(id))) }
     for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
@@ -201,29 +240,26 @@ extension SyncMachine {
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))
     }
-    startRange(
-      RangePlan(
-        relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
-        fills: range.fills),
-      restarts: range.restarts, &output)
+    startPlanned(range.planAgain(), restarts: range.restarts, &output)
     startRetentionIfIdle(&output)
   }
 
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
   /// range's upper end was recorded, or a new pager took the range over.
   private mutating func settle(_ range: SyncRange, _ how: RangeEnd, _ output: inout [SyncCommand]) -> Bool {
-    if case .stalled(.limitsChanged) = how, range.restarts < config.limitsRestarts {
+    if case .stalled(.limitsChanged) = how, range.restarts < config.limitsRestarts,
+      range.purpose == .resume || range.pagesLeft > 0
+    {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
-      startRange(
-        RangePlan(
-          relay: range.relay, purpose: range.purpose, authors: range.authors, since: range.since, until: range.until,
-          fills: range.fills),
-        restarts: range.restarts + 1, &output)
+      startPlanned(range.planAgain(), restarts: range.restarts + 1, &output)
       return true
     }
     // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next
     // resume pages again from the coverage.
     switch CoverageRecorder.claim(how, keepsTopWhenInterrupted: range.purpose == .gap) {
+    case .whole where !range.dropped.isEmpty:
+      // Authors dropped part way claim only what their pages proved, the others all of the range.
+      return claimedTops(range, &output).reachedTop
     case .whole(let interval): return completed(range, interval, &output)
     case .fetchedTops(let stop): return partial(range, stop, &output)
     case .nothing(let stop):
@@ -263,9 +299,7 @@ extension SyncMachine {
   private mutating func partial(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) -> Bool {
     output.append(.report(.rangeStopped(range.relay, range.since...range.until, stop)))
     if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
-    let kept = Self.fetchedTops(of: range).compactMap { record($0, of: range, &output) }
-    let recorded = Set(kept.filter { $0.until >= range.until }.flatMap { $0.shape.authors ?? [] })
-    let reachedTop = !recorded.isEmpty && Set(range.pager.filter.authors ?? []).isSubset(of: recorded)
+    let (kept, reachedTop) = claimedTops(range, &output)
     guard range.purpose == .resume else { return reachedTop }
     let lower = reachedTop ? kept.map(\.since).max() ?? range.until + 1 : range.until + 1
     output.append(
@@ -273,9 +307,22 @@ extension SyncMachine {
     return reachedTop
   }
 
-  /// The top of the range each author's pieces fetched (`CoverageRecorder.fetchedTops`).
+  /// Records the top each author's pieces fetched; returns what was recorded, and whether every author of the range
+  /// was recorded up to its upper end.
+  private mutating func claimedTops(
+    _ range: SyncRange, _ output: inout [SyncCommand]
+  ) -> (kept: [CoverageInterval], reachedTop: Bool) {
+    let kept = Self.fetchedTops(of: range).compactMap { record($0, of: range, &output) }
+    let recorded = Set(kept.filter { $0.until >= range.until }.flatMap { $0.shape.authors ?? [] })
+    return (kept, !recorded.isEmpty && Set(range.pager.filter.authors ?? []).isSubset(of: recorded))
+  }
+
+  /// The top of the range each author's pieces fetched (`CoverageRecorder.fetchedTops`), the authors a fill's range
+  /// dropped part way included.
   static func fetchedTops(of range: SyncRange) -> [CoverageInterval] {
-    CoverageRecorder.fetchedTops(relay: range.relay, pager: range.pager, since: range.since, until: range.until)
+    CoverageRecorder.fetchedTops(
+      relay: range.relay, pager: range.pager, since: range.since, until: range.until, dropped: range.dropped.tops,
+      unproven: range.dropped.unproven)
   }
 
   private mutating func stopped(_ range: SyncRange, _ stop: RangeStop, _ output: inout [SyncCommand]) {
@@ -283,5 +330,22 @@ extension SyncMachine {
     if range.purpose == .gap { gapStops.append(stop, fills: range.fills) }
     guard range.purpose == .resume else { return }
     output.append(.report(.resumed(range.relay, .incomplete(stop))))
+  }
+}
+
+extension SyncRange {
+  /// The pages a fill's piece has left of the fill's count on the relay.
+  var pagesLeft: Int { maxPages - pager.pagesSent }
+
+  /// The range paged again from its start under a new pager: a resume with a fresh budget and time, a fill's piece with
+  /// what the fill has left on the relay.
+  func planAgain() -> RangePlan {
+    var plan = RangePlan(relay: relay, purpose: purpose, authors: authors, since: since, until: until, fills: fills)
+    if purpose == .gap {
+      plan.queue = queue
+      plan.maxPages = pagesLeft
+      plan.deadline = deadline
+    }
+    return plan
   }
 }

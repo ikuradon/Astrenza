@@ -152,7 +152,9 @@ extension World {
   /// The gaps of the home timeline from the coverage the store holds.
   func storedGaps(_ window: ClosedRange<Int64>) throws -> GapReport {
     guard let sync else { return GapReport() }
-    return GapReport.compute(plan: sync.plan, routes: sync.routes, coverage: try storedCoverage(), window: window)
+    return GapReport.compute(
+      plan: sync.plan, routes: sync.routes, coverage: try storedCoverage(), window: window,
+      unreachable: sync.listedUnreachable)
   }
 
   /// The window from the sync's start back to its window start.

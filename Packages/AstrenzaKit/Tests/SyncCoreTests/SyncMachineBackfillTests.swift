@@ -177,7 +177,7 @@ struct SyncMachineBackfillTests {
     let row = try #require(Self.rows(driver).first)
     let backfillPages = Set(driver.pending.keys)
 
-    driver.send(.fillGap(row))
+    driver.send(.fillGap(GapFillRequest(row)))
     #expect(!driver.machine.isBackfilling)
     #expect(Self.backfillStops(driver) == 1)
     #expect(backfillPages.isSubset(of: Set(driver.cancelled)), "its pages are cancelled")

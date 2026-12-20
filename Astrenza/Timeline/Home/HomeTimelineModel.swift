@@ -37,7 +37,7 @@ final class HomeTimelineModel {
   /// The app is in the background: Home is not on screen, whatever the tab shows.
   @ObservationIgnored private var inBackground = false
   /// The timeline shown now and what feeds it.
-  @ObservationIgnored private var shown: HomeShownRun?
+  @ObservationIgnored private(set) var shown: HomeShownRun?
   /// Wakes the run for a rebuild (or the end of its feed).
   @ObservationIgnored private var wake: AsyncStream<Void>.Continuation?
   /// The follows swaps (`AccountSession.followsSwaps`) the timeline shows or is being rebuilt for.
@@ -74,6 +74,8 @@ final class HomeTimelineModel {
     @ObservationIgnored var showsBeforeFirstPage = false
     @ObservationIgnored var rebuildsDuringPull = false
     @ObservationIgnored var rebuildSavesFallback = false
+    /// The gap loads whose task ended, whatever their end: what a test waits for before it judges what a load's end did.
+    @ObservationIgnored private(set) var gapLoadsEnded = 0
   #endif
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
@@ -123,8 +125,9 @@ final class HomeTimelineModel {
     guard !Task.isCancelled else { return nil }
     let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
-    let run = HomeShownRun(source: makeSource(inputs, marks: marks), feed: feed, marks: marks, swaps: swaps)
-    switch await build(run, replacing: previous?.source, inputs: inputs, rebuild: kept != nil) {
+    let run = HomeShownRun(
+      source: makeSource(inputs, marks: marks), feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
+    switch await build(run, replacing: previous, inputs: inputs, rebuild: kept != nil) {
     case .ready(let first):
       present(run, replacing: previous, rebuilt: kept != nil, inputs: inputs, first: first)
       return run
@@ -205,8 +208,9 @@ final class HomeTimelineModel {
   /// list never shows empty or unrestored. A `rebuild` checks again, after its reads, that it may still replace the
   /// list, and never replaces it with a page that could not be read.
   private func build(
-    _ run: HomeShownRun, replacing shown: HomeTimelineSource?, inputs: HomeTimelineInputs, rebuild: Bool
+    _ run: HomeShownRun, replacing previous: HomeShownRun?, inputs: HomeTimelineInputs, rebuild: Bool
   ) async -> Built {
+    let shown = previous?.source
     while true {
       guard await waitForRest(shown) else { return .cancelled }
       let position = shown?.savedPosition
@@ -224,7 +228,7 @@ final class HomeTimelineModel {
       }
       fill(
         run, with: read ?? (HomeStorePage(events: [], context: [], cut: false), nil), first: first,
-        replacing: shown, resolvers: inputs.resolvers)
+        replacing: previous, resolvers: inputs.resolvers)
       return .ready(first)
     }
   }
@@ -270,7 +274,8 @@ final class HomeTimelineModel {
   /// the sync this feed lists and waits for its own mark in this feed; the gap rows on screen go to the sync, in order;
   /// a gap row's load runs the sync's fill, and the batches it stored reach the timeline shown before the load ends
   /// there (its own mark: another request's mark read meanwhile does not end the wait). A load running when a rebuild
-  /// replaced the list ends on the rebuilt one.
+  /// replaced the list ends on the rebuilt one; one whose sync a restart replaced ends nowhere: the restarted list
+  /// never took it over, its mark counts another sync's batches, and its gaps are that sync's.
   private func makeSource(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(inputs.authors), host: .display())
     source.links = session.links
@@ -287,23 +292,18 @@ final class HomeTimelineModel {
         await sync.setGapsOnScreen(ranges)
       }
     }
-    source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range in
+    source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range, end in
       Task {
-        let result = await sync.fillGap(range)
-        await self?.waitForStored(result.mark)
-        self?.source?.gapLoadEnded(id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps)
+        let result = await sync.fillGap(range, end: GapEnd(end))
+        let shown = await self?.waitForStored(result.mark, of: sync)
+        shown?.source.gapLoadEnded(
+          id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps, unreachable: result.unreachable)
+        #if DEBUG
+          self?.gapLoadsEnded += 1
+        #endif
       }
     }
     return source
-  }
-
-  /// Returns once the timeline shown read refresh mark `mark`, or its feed ended; a rebuild meanwhile waits on the
-  /// rebuilt timeline's feed.
-  private func waitForStored(_ mark: Int) async {
-    while let marks = shown?.marks {
-      await marks.wait(for: mark)
-      if shown?.marks === marks { return }
-    }
   }
 
   /// The first page with the saved reading position to restore (`placing`: a rebuild's restore of what the list shows
@@ -376,5 +376,16 @@ extension HomeTimelineModel {
     waitsForSave = true
     defer { waitsForSave = false }
     await feed.save(position)
+  }
+}
+
+extension GapEnd {
+  /// The sync's end for a tap's: the older end asks a slice of the shortest span (`GapFillRequest.spans`); a row's own
+  /// span comes with the older end's wiring.
+  init(_ end: HomeLoadEnd) {
+    switch end {
+    case .newer: self = .newer
+    case .older: self = .older(span: GapFillRequest.spans.lowerBound)
+    }
   }
 }

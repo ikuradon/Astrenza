@@ -137,6 +137,9 @@ public enum PoolEvent: Hashable, Sendable {
   /// A chunk of a stream stopped being served (`RequestCommand.streamInterrupted`).
   case streamInterrupted(SessionKey, RequestID, RelayReason?)
   case finished(SessionKey, RequestID, RequestOutcome)
+  /// The relay closed a chunk of a request `rate-limited`; the request goes on after the wait
+  /// (`RequestCommand.rateLimited`).
+  case rateLimited(SessionKey, RequestID, RateLimit)
   case diagnostic(SessionKey, RelayDiagnostic)
   case health(SessionKey, ConnectionHealth)
   case connection(SessionKey, ConnectionNote)

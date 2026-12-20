@@ -28,7 +28,7 @@ struct HomeGapAnchorBatchTests {
 
   private func start(_ gaps: [ClosedRange<Int64>], page: [Event]? = nil) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: [alice, bob])
-    source.gapLoadRequested = { _, _ in }
+    source.gapLoadRequested = { _, _, _ in }
     source.showGaps(gaps)
     source.start(page ?? self.page, cut: false)
     source.tick(now: 1)
