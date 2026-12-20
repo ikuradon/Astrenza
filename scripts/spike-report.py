@@ -1664,7 +1664,8 @@ def check_coast_insert(phase, step, applied, problems):
     """The fling step's spare top inserts (`HomeReplayCoast`): the first attempt stores none, and no two attempts store
     the same one. When the final attempt passed after earlier ones, it stored one, and its hold held and released it
     at the stop: a stopped release that a sample presents, applying a held top insert, whose batch is the one logged
-    batch that inserted the spare, in this step with the list at rest."""
+    batch of this step that inserted the spare, with the list at rest. (The relaunch's first page shows every stored
+    post again, the spare included, in a new list.)"""
     earlier = phase.get("attempts") if isinstance(phase.get("attempts"), list) else []
     attempts = [attempt for attempt in earlier if isinstance(attempt, dict)] + [phase]
     stored = []
@@ -1690,6 +1691,7 @@ def check_coast_insert(phase, step, applied, problems):
     hold = phase.get("hold") if isinstance(phase.get("hold"), dict) else {}
     items = {item.get("item"): item for item in hold.get("items") or [] if isinstance(item, dict)}
     entries = [entry for entry in applied or [] if isinstance(entry, dict)
+               and entry.get("step") == phase.get("stepIndex")
                and isinstance(entry.get("inserted"), list) and spare in entry["inserted"]]
     released = False
     for release in hold.get("releases") or []:
@@ -1700,14 +1702,14 @@ def check_coast_insert(phase, step, applied, problems):
                    for item in release.get("items") or []):
             continue
         sequence = release["batch"].get("sequence")
-        released = released or any(entry.get("batch") == sequence and entry.get("step") == phase.get("stepIndex")
-                                   and entry.get("decelerating") is False for entry in entries)
+        released = released or any(entry.get("batch") == sequence and entry.get("decelerating") is False
+                                   for entry in entries)
     if not released:
         problems.append(f"{label}: its spare top insert {spare} was not held during the deceleration and released at "
                         f"the stop")
     if len(entries) != 1:
-        problems.append(f"{label}: {len(entries)} logged batches inserted its spare top insert {spare}, expected the "
-                        f"release's alone")
+        problems.append(f"{label}: {len(entries)} logged batches of the step inserted its spare top insert {spare}, "
+                        f"expected the release's alone")
 
 
 def strict_home(seeds, reports, rejudge=None):

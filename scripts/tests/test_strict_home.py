@@ -1187,7 +1187,13 @@ class CoastInsertTests(unittest.TestCase):
         applied.append({"batch": 8, "frame": release["frame"] - 2, "step": FLING, "sample": release["sample"] - 2,
                         "inserted": ["i0001"], "removed": [], "heightChanges": {}, "scroll": 0, "requests": [],
                         "decelerating": True})
-        self.assert_fails(phase, applied, "2 logged batches inserted its spare top insert i0001")
+        self.assert_fails(phase, applied, "2 logged batches of the step inserted its spare top insert i0001")
+
+    def test_the_relaunch_showing_the_spare_again_passes(self):
+        phase, applied = self.fling()
+        applied.append({"batch": 31, "frame": 1, "step": RESTORE, "sample": 0, "inserted": ["i0001", "e00003"],
+                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "decelerating": False})
+        self.assertEqual(self.found(phase, applied), [])
 
     def test_a_spare_logged_while_the_list_decelerated_fails(self):
         phase, applied = self.fling()
