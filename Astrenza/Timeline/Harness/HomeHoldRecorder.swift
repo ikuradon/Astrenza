@@ -17,6 +17,10 @@ import TimelineSources
     var batches: [Double: SpikeHoldRelease.Batch] = [:]
     /// Sequences of batches that inserted or removed rows while the list decelerated.
     var structureWhileDecelerating: [Int] = []
+    /// Rows the phase's release batches inserted.
+    private(set) var releasedInserts: Set<TimelineRowID> = []
+    /// The spare top insert the attempt stored in its coast (`HomeReplayCoast`): the held insert it must release.
+    var spare: TimelineRowID?
     private(set) var evidence: SpikeHoldEvidence?
     var isClosed: Bool { evidence != nil }
 
@@ -36,7 +40,7 @@ import TimelineSources
         .flatMap(\.items).filter(inserts.contains).count
     }
 
-    var releasedHeldInsert: Bool { releasedHeldInserts > 0 }
+    var releasedHeldInsert: Bool { releasedHeldInserts > 0 && spare.map(releasedInserts.contains) != false }
 
     /// An applied batch, numbered `sequence` in the workload log. The batch built in a release's tick (same time)
     /// applies the released items.
@@ -44,6 +48,7 @@ import TimelineSources
       if presentations[batch.time] != nil, batch.changesLayout {
         batches[batch.time] = SpikeHoldRelease.Batch(
           sequence: sequence, rows: batch.layoutChangedRows.map(\.rawValue), requests: batch.requestIDs)
+        releasedInserts.formUnion(batch.insertedIDs)
       }
       if (!batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty) && decelerating {
         structureWhileDecelerating.append(sequence)

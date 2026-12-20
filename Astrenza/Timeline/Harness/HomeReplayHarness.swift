@@ -42,8 +42,9 @@ import TimelineSources
     @ObservationIgnored var now = CACurrentMediaTime()
     @ObservationIgnored var currentWorkload: PhaseWorkload?
     @ObservationIgnored var batchSequence = 0
-    /// Fling: the hold events of the phase being measured.
+    /// Fling: the hold events of the phase being measured, and what its coast replays.
     @ObservationIgnored var holdRecorder: HomeHoldRecorder?
+    @ObservationIgnored var coast: HomeReplayCoast?
     /// Frame steps of the trace (`HomeReplayTrace.frameStep` each) to replay in the next display frame; 0 pauses.
     @ObservationIgnored var feedRate: @MainActor () -> Int = { 0 }
     @ObservationIgnored var feed: HomeReplayFeed?
@@ -236,7 +237,8 @@ import TimelineSources
       while !Task.isCancelled {
         _ = await wait(frames: 1)
         let steps = feedRate()
-        guard !Task.isCancelled, steps > 0, virtualTime < feed.duration else { continue }
+        // A fling attempt's spare top insert is stored even when the trace has no time left.
+        guard !Task.isCancelled, steps > 0, virtualTime < feed.duration || coast?.sparePending == true else { continue }
         let target = HomeReplayClock.advance(virtualTime, by: steps, upTo: feed.duration)
         await replay(feed, through: target, into: source)
       }
@@ -247,6 +249,7 @@ import TimelineSources
       feeding = true
       defer { feeding = false }
       do {
+        if holdRecorder != nil, coast?.takeSpare() == true { try await storeSpare(feed, into: source) }
         for batch in try await feed.batches(through: target) {
           source.receive(batch.events, context: batch.context)
         }
@@ -281,6 +284,16 @@ import TimelineSources
       workload.replayedBatches = await feed.replayed
       workload.virtualMilliseconds = virtualTime
       nextBatchAt = await feed.nextBatchTime
+    }
+
+    /// A repeated fling attempt's spare top insert (`HomeReplayCoast`), stored and received before the coast's batches.
+    private func storeSpare(_ feed: HomeReplayFeed, into source: HomeTimelineSource) async throws {
+      guard let spare = try await feed.coastInsert() else {
+        workload.problems.append("no spare top insert left for fling attempt \(coast?.attempt ?? 0)")
+        return
+      }
+      source.receive(spare.events, context: spare.context)
+      holdRecorder?.spare = spare.events.first.map { TimelineRowID($0.id.hex) }
     }
 
     /// The pill's tap: the late changes waiting on screen (R11) apply now, compensated, gap rows included (the pill

@@ -72,7 +72,7 @@ NAMES = [name.encode() for name in MODULES]
 # one is missing here, and fails when an app source outside the exclusions is named like the harness.
 HARNESS_TYPES = [
     "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
-    "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayBatchGrowths", "HomeReplayClock",
+    "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayBatchGrowths", "HomeReplayClock", "HomeReplayCoast",
     "HomeReplayConfiguration", "HomeReplayFeed", "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayGrowthLog",
     "HomeReplayHarness", "HomeReplayPreviews", "HomeReplayScreen", "HomeReplaySeedWorkload",
     "HomeReplayStep", "HomeReplayStore", "InteractionTimes", "NaiveTimelineList", "ObserverOrderReport",
