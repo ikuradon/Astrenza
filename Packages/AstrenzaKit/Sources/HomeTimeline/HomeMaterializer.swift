@@ -26,11 +26,21 @@ public struct HomeUpdate: Hashable, Sendable {
   /// Accepted posts whose content changed (an author's profile, a card's note); a change of a row's layout among them
   /// (a repost's stored target, a quote card's note, `HomeRowLayout`) is a declared height change.
   public var resolved: [EventID] = []
+  /// Posts a read of an unloaded part brought (`applyRead(of:page:context:reachedEnd:remaining:)`), newest first: they
+  /// join the stretch next to the end the read loaded.
+  public var loaded: [EventID] = []
+  /// A post landed in the span, or a deletion named a post this window does not hold while a span exists: the span's
+  /// counts are read again. Changes no row.
+  public var spanTouched = false
+  /// A post landed below the lowest stretch while the tail is unloaded (or closed it): the end reads it. Changes no row.
+  public var tailTouched = false
 
   public init() {}
 
+  /// The update changes no row (`spanTouched` and `tailTouched` change none).
   public var isEmpty: Bool {
     top.isEmpty && late.isEmpty && appended.isEmpty && !appendsGap && removed.isEmpty && resolved.isEmpty
+      && loaded.isEmpty
   }
 }
 
@@ -47,6 +57,10 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   reports the removal applied (`removalApplied(_:)`), the newest bound goes back to the newest post that can still
 ///   be shown. The oldest bound stays: the window covers the store down to it, and a closed window must still take a
 ///   post between the removed oldest post and the next one.
+/// - The window has a shape (`HomeWindowShape`): one stretch from the first page, or from a window read the top
+///   stretch, one span of stored posts no read loaded and the lower stretch. A post landing in the span, or below the
+///   lowest stretch while the tail is unloaded, gets no row; while a read of that part runs it parks until the read
+///   applies (`beginRead(of:end:)`, `applyRead(of:page:context:reachedEnd:remaining:)`, `failRead(of:)`).
 /// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
 ///   here, and a deletion stored before its post keeps that post out.
 /// - A profile (kind 0) newer than the one known resolves every post of its author and every card of a note by them.
@@ -63,19 +77,22 @@ public struct HomeMaterializer: Sendable {
   /// 0002 "Profiles"). Reposts are never replies.
   public let includesReplies: Bool
   /// Accepted posts, in timeline order.
-  public private(set) var order: [HomeOrder] = []
-  /// The window is closed: older posts are left out, below the gap row.
-  public private(set) var closed = false
-  /// The classification bounds: the newest accepted post that is or can still be shown (removed ones included until
-  /// their removal applied), and the oldest post ever accepted.
-  private var newestAccepted: HomeOrder?
-  private var oldestAccepted: HomeOrder?
+  public internal(set) var order: [HomeOrder] = []
+  /// The window's stretches, its span and its tail, with their read cursors (`HomeWindowShape`).
+  public internal(set) var shape = HomeWindowShape()
+  /// The accepted bounds: the newest accepted post that is or can still be shown (removed ones included until their
+  /// removal applied), the top stretch's live upper edge; and the oldest post ever accepted, which the tail faces. The
+  /// read cursors (`shape`) are apart from them: a read moves its cursor by every post it returned.
+  var newestAccepted: HomeOrder?
+  var oldestAccepted: HomeOrder?
   /// Removed posts whose rows may still be shown (their removal has not applied yet), by id.
   private var lingering: [EventID: HomeOrder] = [:]
   #if DEBUG
     /// A deliberate break for the real-data workload: the bounds follow deletions (the removed post's row may still
     /// be shown).
     public var boundsFollowDeletions = false
+    /// A deliberate break of the window's reads, for the package tests (`HomeWindowMutant`).
+    public var windowMutant: HomeWindowMutant?
   #endif
   var posts: [EventID: HomePost] = [:]
   /// Resolver results kept for posts accepted later (`HomeResolved.swift`): the last badge verdict per author with its
@@ -85,9 +102,9 @@ public struct HomeMaterializer: Sendable {
   /// The sizes of pictures as they loaded (link preview and media pictures), by picture URL, kept like the pages.
   var pictureSizes: [String: PictureSize] = [:]
   /// Authors of stored deletion requests, by the id they name.
-  private var deletions: [EventID: Set<PublicKey>] = [:]
-  private var removed: Set<EventID> = []
-  private var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
+  var deletions: [EventID: Set<PublicKey>] = [:]
+  var removed: Set<EventID> = []
+  var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
   /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target).
   private var waitingCards: [EventID: Set<EventID>] = [:]
   /// Stored notes that cards show, by id.
@@ -129,9 +146,13 @@ public struct HomeMaterializer: Sendable {
   /// The first page: `page` holds the stored page (newest first, as the store lists it) and `context` what showing it
   /// needs from the store (`ingest(_:context:)`). `cut`: the page reached its limit, so older posts exist in the store
   /// and the window closes below it. Returns the rows in order.
+  ///
+  /// The page is the window's first read: the stretch's lower read cursor is the oldest post it returned, accepted or
+  /// not, or the last post appended when the row cap closed the window inside it.
   public mutating func start(_ page: [Event], context: [Event] = [], cut: Bool) -> [HomeRow] {
     let update = ingest(page, context: context)
-    if cut { closed = true }
+    if cut { shape.tail.state = .unloaded }
+    shape.top.lower = update.appendsGap ? oldestAccepted : readCursor(page, toward: .older) ?? oldestAccepted
     let rows = (update.top + update.late + update.appended).sorted { order(of: $0) < order(of: $1) }
     return rows.map(HomeRow.post) + (closed ? [.gap] : [])
   }
@@ -145,83 +166,50 @@ public struct HomeMaterializer: Sendable {
   public mutating func ingest(_ events: [Event], context: [Event] = []) -> HomeUpdate {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
-    let all = context.isEmpty ? events : context + events
+    let batch = applyContext(context.isEmpty ? events : context + events, &update, &resolved)
+    let bounds = classificationBounds()
+    for event in candidates(events) {
+      accept(event, bounds: bounds, batch: batch, &update)
+    }
+    finish(&update, resolved)
+    return update
+  }
+
+  /// Deletions apply first, then profiles, then the notes of cards; returns the events a post's card can take a note
+  /// from, by id.
+  mutating func applyContext(
+    _ all: [Event], _ update: inout HomeUpdate, _ resolved: inout Set<EventID>
+  ) -> [EventID: Event] {
     for event in all where event.kind == 5 { applyDeletion(event, &update, &resolved) }
     for event in all where event.kind == 0 { applyProfile(event, &resolved) }
     let batch = Dictionary(all.lazy.filter { $0.kind != 0 && $0.kind != 5 }.map { ($0.id, $0) }) { first, _ in first }
     for event in all where waitingCards[event.id] != nil { applyNote(event, batch: batch, &resolved) }
-    let bounds = classificationBounds()
-    let sorted = events.sorted {
+    return batch
+  }
+
+  /// The notes and reposts of the home authors among `events`, in timeline order.
+  func candidates(_ events: [Event]) -> [Event] {
+    events.filter { ($0.kind == 1 || $0.kind == 6) && authors.contains($0.pubkey) }.sorted {
       HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
     }
-    let candidates = sorted.filter { ($0.kind == 1 || $0.kind == 6) && authors.contains($0.pubkey) }
-    for event in candidates {
-      accept(event, bounds: bounds, batch: batch, &update)
-    }
-    let inserted = Set(update.top + update.late + update.appended)
+  }
+
+  /// The resolves of an update: accepted posts whose content changed and that it does not insert.
+  func finish(_ update: inout HomeUpdate, _ resolved: Set<EventID>) {
+    let inserted = Set(update.top + update.late + update.appended + update.loaded)
     update.resolved = resolved.filter { !inserted.contains($0) && !removed.contains($0) && posts[$0] != nil }
       .sorted { order(of: $0) < order(of: $1) }
-    return update
   }
 
-  private func classificationBounds() -> Bounds {
-    #if DEBUG
-      if boundsFollowDeletions { return Bounds(newest: order.first, oldest: order.last) }
-    #endif
-    return Bounds(newest: newestAccepted, oldest: oldestAccepted)
-  }
-
-  private func order(of id: EventID) -> HomeOrder {
+  func order(of id: EventID) -> HomeOrder {
     posts[id].map(\.order) ?? HomeOrder(createdAt: .min, id: id)
   }
 
   // MARK: Posts
 
-  /// The newest and oldest accepted posts before an ingest, removed ones included: a post is classified against them,
-  /// not against posts of the same ingest, so a batch newer than every shown post is one top insert whatever its
-  /// order.
-  private struct Bounds {
-    let newest: HomeOrder?
-    let oldest: HomeOrder?
-  }
-
-  private mutating func accept(
-    _ event: Event, bounds: Bounds, batch: [EventID: Event], _ update: inout HomeUpdate
-  ) {
-    guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
-      var post = HomePost(event: event)
-    else { return }
-    if deletions[event.id]?.contains(event.pubkey) == true {
-      removed.insert(event.id)
-      return
-    }
-    let key = post.order
-    let kind: WritableKeyPath<HomeUpdate, [EventID]>
-    if let newest = bounds.newest, key < newest {
-      kind = \.top
-    } else if let oldest = bounds.oldest, key < oldest {
-      kind = \.late
-    } else {
-      guard !closed else { return }
-      guard order.count < rowCap else {
-        closed = true
-        update.appendsGap = true
-        return
-      }
-      kind = \.appended
-    }
-    post.profile = profiles[post.author]?.profile
-    post = withCard(withKnownResults(post), row: post.id, batch: batch)
-    posts[post.id] = post
-    order.insert(key, at: insertionIndex(key))
-    if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
-    if oldestAccepted.map({ $0 < key }) ?? true { oldestAccepted = key }
-    update[keyPath: kind].append(post.id)
-  }
-
   /// A new post's card: its stored note (or one of the same ingest), else the last lookup's end, waiting for the note
   /// under `row` (the post's id, or for a repost's target the repost's).
-  private mutating func withCard(_ post: HomePost, row: EventID, batch: [EventID: Event]) -> HomePost {
+  mutating func withCard(_ post: HomePost, row: EventID, batch: [EventID: Event]) -> HomePost {
     guard let card = post.card else { return post }
     if targets[card.id] == nil, let note = batch[card.id] { storeNote(note) }
     if let note = targets[card.id] { return filled(post, with: note, batch: batch) }
@@ -238,6 +226,7 @@ public struct HomeMaterializer: Sendable {
       guard let id = tag.value.flatMap(EventID.init(hex:)) else { continue }
       deletions[id, default: []].insert(event.pubkey)
       deleteTarget(id, by: event.pubkey, &resolved)
+      if posts[id] == nil, shape.span != nil { update.spanTouched = true }
       guard let post = posts[id], post.author == event.pubkey, !removed.contains(id) else { continue }
       removed.insert(id)
       lingering[id] = post.order
