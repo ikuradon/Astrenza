@@ -265,8 +265,10 @@ than the read marker that the window shows or holds, so the pill never exceeds t
 counted (the materializer applies deletions, the store does not), and muted posts are not counted (dimmed rows stop
 counting when the mute is made). When the window was cut above the anchor (section 6), the posts between its two
 pages count too, read from the store: a capped count of the span's posts newer than the marker, read again after every
-change to the span or move of the marker across it, never incremented. The badge shows the exact number up to 999,
-then "999+".
+change to the span or move of the marker across it, never incremented. Passing the scan row reads none of them: when
+the marker moves across the span they become the unread range beside the marker (decision 0002, "Unread badge"), read
+one by one as each is the reading position and counted with one capped store count wherever the window has them. The
+badge shows the exact number up to 999, then "999+".
 
 ### 4. Search is the one exception
 

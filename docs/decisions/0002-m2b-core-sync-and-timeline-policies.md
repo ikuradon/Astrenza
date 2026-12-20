@@ -764,9 +764,29 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   The span's posts newer than the marker are unread too, counted in the store (a capped count, read again after every
   load of the span, every batch or deletion that touches it and every move of the marker across it; never incremented,
   since a post stored between a read's page and its count would count twice): all of them while the marker is below
-  the span, none once it is above it (the jump to newest). The badge shows "↑ N" up to 999, then "↑ 999+", and its
-  accessible wording says "N unread", then "999+ unread": a capped count is at least the cap, so a sum with one passes
-  999 and never shows as an exact number. The source keeps the count it has. The scan row's number is the span's
+  the span, those newer than it while it is inside it, none once it is above it.
+  Passing the scan row reads none of the posts behind it. When the marker moves across the span, from below its upper
+  edge (the top stretch's lower edge) to at or above it, the **unread range** begins: the posts strictly between the
+  marker's old place and that edge, older than the marker and never shown at the top of the list. A post of the range
+  is read only once it is the reading position, and the range's end on the side the reader came from moves to it:
+  reading up from below (the posts an older-end load brought above the lower stretch), the lower end; reading down
+  from above (a newer-end load's posts below the top stretch, or the posts below the scan row), the upper end; after a
+  restore the reader comes from the restored post. The range ends when its ends meet. There is one range: when the
+  marker moves across a second span (a relaunch's window can open one above the range), the older range ends and its
+  posts count as read. The jump to newest clears it, and nothing but the marker moving across a span sets it: a trim
+  of the window (decision 0005, section 6), which moves shown posts into a span or the tail, never does, since those
+  posts were shown and stay read. The badge counts the range's stored posts with one capped store count over the
+  range, wherever the window has them (rows, the span or the tail), read again when the range changes or a batch or a
+  deletion may touch it, never incremented, so a window that moves range posts into the tail keeps the count. The
+  range is saved with the read marker as one read state (`ReadStateStore.saveReadState`: the stored state is read, the
+  marker and the range changed, and the whole written, since the write replaces every part), and the anchor in its own
+  write: a crash between them changes a count, never where the restore lands. A fallback restore moves neither the
+  marker nor the range, and saves the ones restored, until the user acts. `HomeWindowUnreadTests` require it (reading
+  up through older-end loads and down through newer-end loads lowers the count one by one, a relaunch restores the
+  range, the jump clears it, a second range ends the first); the mutants `rangeIgnored` (no range: passing the row
+  reads the span) and `rangeShrinksFromBelowOnly` (the lower end moves whichever side the reader came from) fail them.
+  The badge shows "↑ N" up to 999, then "↑ 999+", and its accessible wording says "N unread", then "999+ unread": a
+  capped count is at least the cap, so a sum with one passes 999 and never shows as an exact number. The source keeps the count it has. The scan row's number is the span's
   total, not its unread part.
 - **On screen.** While the pill shows new posts the badge is hidden: both would count the same posts side by side, and
   on a 320 pt wide screen the pill with three avatars could reach the badge. The pill's tap acknowledges the new posts
@@ -776,7 +796,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   frame the top posts the momentum held apply and the newest post goes to the top of the list, in one batch, through
   `requestRestore(_:holdsPosition: false)`; a jump holds no restored row. Every post is read after it.
 - **Checks.** The real-data workload checks the counts in every frame (no more new than unread posts; with no restored
-  row holding, no post at or below the reading position unread), taps the badge mid-fling with a held top insert, and
+  row holding, no post at or below the reading position unread outside the unread range), taps the badge mid-fling with a held top insert, and
   relaunches into a new source and container from the same store, read as the app reads it, with the container built
   before the source's first frame and a post unread; the saved post must land within 1 pt and stay pinned through a
   top insert and profile resolves until the first touch, and right after the relaunch the unread posts must be
