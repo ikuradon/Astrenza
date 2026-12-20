@@ -136,6 +136,8 @@ public actor Sync {
   var gapFillsHandled = 0
   /// The machine's number of each gap fill it took (`SyncMachine.fills`), by the call's number, until the call returns.
   var gapFillNumbers: [Int: Int] = [:]
+  /// The `loadOlder` calls; they wait with the `refresh()` calls.
+  var endSliceCalls = EndSliceCalls()
   var refreshWaiters: [CheckedContinuation<Void, Never>] = []
   var tasks: [Int: Task<Void, Never>] = [:]
   var taskNumber = 0
@@ -361,6 +363,7 @@ public actor Sync {
       gapFillsHandled += 1
       if let taken = machine?.fills, taken > (fills ?? 0) { gapFillNumbers[gapFillsHandled] = taken }
     }
+    if case .loadOlder = input { endSliceCalls.noteHandled(machine?.endSlices.count) }
   }
 
   /// Runs `body` as a tracked task, so `drain()` can wait for it.

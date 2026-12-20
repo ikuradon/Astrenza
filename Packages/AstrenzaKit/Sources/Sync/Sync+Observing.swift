@@ -24,6 +24,7 @@ extension Sync {
       state.gaps = report.rows
       state.authorsWithGaps = report.missing.count
       state.unreachableGaps = report.unreachableRanges
+      state.homeFloor = machine.homeFloor
       showDegraded(machine)
     }
     state.resuming = machine?.isResuming ?? false
