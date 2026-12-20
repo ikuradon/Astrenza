@@ -293,6 +293,16 @@ public struct PagerMachine: Hashable, Sendable {
     return [.fetch(page)]
   }
 
+  /// The request out asks only whether the page before it was cut: the confirmation below the page's oldest second,
+  /// or one older event below `since`. Its empty answer completes the pager, which proves the range only for the
+  /// authors that page named, so it must name them all (`narrow(to:)` is for the other requests).
+  public var confirming: Bool {
+    switch waiting {
+    case .confirm, .olderThanSince: true
+    default: false
+    }
+  }
+
   /// The request just made goes out for `authors` only, some of the filter's: the others are not asked again (a gap
   /// fill's authors its coverage holds by now, decision 0002 "Gap load"). Its later requests name `authors` only; what
   /// the earlier ones proved for the others is the caller's to keep.

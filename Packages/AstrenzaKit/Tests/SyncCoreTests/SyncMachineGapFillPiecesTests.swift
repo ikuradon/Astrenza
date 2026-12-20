@@ -77,7 +77,7 @@ struct SyncMachineGapFillPiecesTests {
 
   enum Rule: String, CaseIterable, CustomTestStringConvertible {
     case coveredStretchesNotAsked, oneBudgetAcrossPieces, askedAgainAfterAFailedWrite, olderStaysInItsSlice
-    case oneRequestPerRelay, streamOnceOnOneSlot, coveredPartsNotAsked
+    case oneRequestPerRelay, streamOnceOnOneSlot, coveredPartsNotAsked, confirmationsNameTheirPage
 
     var mutant: GapFillMutant {
       switch self {
@@ -88,6 +88,7 @@ struct SyncMachineGapFillPiecesTests {
       case .oneRequestPerRelay: .piecesInParallelPerRelay
       case .streamOnceOnOneSlot: .queueBouncesStream
       case .coveredPartsNotAsked: .partsNotRechecked
+      case .confirmationsNameTheirPage: .confirmationsNarrowed
       }
     }
 
@@ -102,6 +103,9 @@ struct SyncMachineGapFillPiecesTests {
       case .oneRequestPerRelay: SyncMachineGapFillPiecesTests.oneRequestPerRelay(mutant)
       case .streamOnceOnOneSlot: SyncMachineGapFillPiecesTests.streamOnceOnOneSlot(mutant)
       case .coveredPartsNotAsked: SyncMachineGapFillPartRecheckTests.coveredPartLeavesThePage(mutant)
+      case .confirmationsNameTheirPage:
+        SyncMachineGapFillConfirmationTests.silentCapProblems(atOldestSecond: false, mutant)
+          + SyncMachineGapFillConfirmationTests.silentCapProblems(atOldestSecond: true, mutant)
       }
     }
   }

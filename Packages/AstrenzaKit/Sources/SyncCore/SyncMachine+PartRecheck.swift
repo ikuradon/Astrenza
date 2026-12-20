@@ -17,7 +17,10 @@ extension SyncMachine {
   /// end up to the part's proven bound (`CoverageRecorder.provenBound`); an author whose coverage holds it is dropped,
   /// keeping what the part's pages proved for it, and a part with no author left is skipped: its request is not sent
   /// and does not count against the fill's pages on the relay, and the next part starts with what is left of them.
-  /// Not a narrower stretch: the pager pages down from its cursor, so only its authors can narrow.
+  /// Not a narrower stretch: the pager pages down from its cursor, so only its authors can narrow. A confirmation (the
+  /// request below a page's oldest second, or one older event below the range) is never narrowed: its empty answer
+  /// completes the part, which proves the page whole only for the authors the page named, and a dropped author's posts
+  /// may be what cut it. It names the page's authors, or is skipped when none of them is missing.
   mutating func recheck(_ id: Int, piece: Int, _ filter: Filter) -> PageRecheck {
     guard let range = ranges[id], range.purpose == .gap, let queueID = range.queue,
       let queue = fillQueues[queueID], range.pager.pieces.indices.contains(piece)
@@ -32,6 +35,7 @@ extension SyncMachine {
     let still = missing(asked, in: range.since...top, on: range.relay, over: queue)
       .filter { !$0.ranges.isEmpty }.map(\.author)
     guard still.count < asked.count else { return .send(filter) }
+    if range.pager.pieces[piece].confirming, !still.isEmpty, !narrowsConfirmations { return .send(filter) }
     let kept = Set(still)
     for author in asked where !kept.contains(author) {
       if let bound {
@@ -45,6 +49,14 @@ extension SyncMachine {
     var narrowed = filter
     narrowed.authors = still
     return .send(narrowed)
+  }
+
+  private var narrowsConfirmations: Bool {
+    #if DEBUG
+      fillMutant == .confirmationsNarrowed
+    #else
+      false
+    #endif
   }
 }
 

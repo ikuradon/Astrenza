@@ -51,4 +51,7 @@ enum GapFillMutant: Hashable, Sendable, CaseIterable {
   /// A running fill's range sends its next planner part, next page or confirmation as planned, without asking the
   /// fill's coverage now which of its authors are still missing.
   case partsNotRechecked
+  /// The check at each request also narrows the two that ask only whether the page before was cut, so an empty answer
+  /// for the authors left completes a part a dropped author's posts cut.
+  case confirmationsNarrowed
 }
