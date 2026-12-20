@@ -34,6 +34,7 @@ import TimelineSources
         heightChanges: Dictionary(uniqueKeysWithValues: batch.heightChanges.map { ($0.key.rawValue, $0.value) }),
         scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
         decelerating: decelerating)
+      entry.filledEnd = batch.filledGap.map { batch.end(of: $0).rawValue }
       if !growths.mediaFrames.isEmpty { entry.mediaFrames = growths.mediaFrames }
       if !media.isEmpty {
         entry.mediaGrown = media

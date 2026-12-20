@@ -120,6 +120,9 @@ import TimelineSources
     /// The spare top inserts of repeated fling attempts (`HomeReplayTrace.coastInserts`), and those stored so far.
     private let coastInserts: [Event]
     private(set) var coastInsertsStored = 0
+    /// The notes the relaunch stores before it reads its window (`HomeReplayTrace.relaunchInserts`), and whether it did.
+    private let relaunchInserts: [Event]
+    private(set) var relaunchInsertsStored = false
     private let store: HomeReplayStore
     private let feed: HomeFeed
     private var next = 0
@@ -146,7 +149,8 @@ import TimelineSources
     /// here, the scheduled batches', the gap loads' and the looked-up notes' included, and the whole trace is inserted
     /// once in the order playback stores it, so an unverified trace, or one with an event playback would not insert,
     /// fails at set-up, before any phase runs. So do spare top inserts out of bounds (`checkedCoastInserts`), and they
-    /// are verified and inserted last, as playback may store them after any batch.
+    /// are verified and inserted after the gap loads, as playback may store them after any batch; and the relaunch's
+    /// notes out of bounds (`checkedRelaunchInserts`), verified and inserted last, as the relaunch stores them.
     nonisolated static func open(seed: UInt64, directory: String, byteBudget: Int = maximumTraceBytes) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
@@ -189,6 +193,7 @@ import TimelineSources
       lookedUp = Dictionary(notes.map { ($0.id, $0) }) { first, _ in first }
       lookedUpIDs = Set(lookedUp.keys)
       coastInserts = try HomeReplayStore.verified(trace.coastInserts).map(\.event)
+      relaunchInserts = try HomeReplayStore.verified(trace.relaunchInserts).map(\.event)
       // Every event is verified now, and the whole trace is inserted once into a scratch store in the order playback
       // stores it: the first page, every batch, then the gap loads in order (playback delivers a load only after every
       // batch, and the loads in their order). An event playback would not insert fails here, at set-up.
@@ -204,6 +209,7 @@ import TimelineSources
         }
       }
       try Self.insert(coastInserts, into: &scratch, batch: "the spare top inserts")
+      try Self.insert(relaunchInserts, into: &scratch, batch: "the relaunch's notes")
       feed = HomeFeed(store: store, authors: trace.authors)
     }
 
@@ -228,10 +234,31 @@ import TimelineSources
     /// The virtual time of the next batch, or `nil` when every batch was replayed.
     var nextBatchTime: Int64? { next < frames.count ? frames[next].at : nil }
 
-    /// The first page of a relaunch that restores `saved`, as the app's launch reads it (`HomeFeed`, the position from
-    /// a position store): the in-process relaunch of the replay's restore phase.
-    func restoringFirstPage(_ saved: HomeSavedPosition) async throws -> (page: HomeStorePage, restore: HomeRestore?) {
-      try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved)).restoringFirstPage()
+    /// The window of a relaunch that restores `saved`, as the app's launch reads it (`HomeFeed`, the position from a
+    /// position store): the in-process relaunch of the replay's restore phase. The relaunch's notes are stored first,
+    /// once, so more posts are above the saved one than the window reads.
+    func restoringWindow(_ saved: HomeSavedPosition) async throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
+      try await inTurn { try await self.readRelaunchWindow(saved) }
+    }
+
+    private func readRelaunchWindow(
+      _ saved: HomeSavedPosition
+    ) async throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
+      if !relaunchInsertsStored {
+        relaunchInsertsStored = true
+        try store.add(relaunchInserts)
+      }
+      return try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved)).restoringWindow()
+    }
+
+    /// A tap on the scan row: its page and the span's counts, as the app's feed reads them (`HomeFeed.scan`).
+    func scan(_ request: HomeScanRequest) async throws -> HomeScanRead {
+      try await inTurn { try await self.feed.scan(request) }
+    }
+
+    /// The span's counts read again (`HomeFeed.spanCounts`).
+    func spanCounts(_ request: HomeSpanCountRequest) async throws -> HomeSpanCounts {
+      try await inTurn { try await self.feed.spanCounts(request) }
     }
 
     /// The next recorded load, for a tap on a gap row that asked for `range`: its batches stored and read with their

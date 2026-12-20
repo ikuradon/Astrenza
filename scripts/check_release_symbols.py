@@ -71,29 +71,30 @@ NAMES = [name.encode() for name in MODULES]
 # names from the sources the Release configuration excludes and from the `#if DEBUG` code of the others, and fails when
 # one is missing here, and fails when an app source outside the exclusions is named like the harness.
 HARNESS_TYPES = [
-    "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator", "HoldRecorder",
-    "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayBatchGrowths", "HomeReplayClock", "HomeReplayCoast",
-    "HomeReplayConfiguration", "HomeReplayFeed", "HomeReplayFill", "HomeReplayGapOutcome", "HomeReplayGrowthLog",
-    "HomeReplayHarness", "HomeReplayPreviews", "HomeReplayScreen", "HomeReplaySeedWorkload",
+    "ActivePhase", "AnchorProbe", "FingerObserver", "FrameWaiter", "GrowthRequest", "HitchEstimator",
+    "HoldRecorder", "HoldWaits", "HomeHoldRecorder", "HomeReplayBatch", "HomeReplayBatchGrowths", "HomeReplayClock",
+    "HomeReplayCoast", "HomeReplayConfiguration", "HomeReplayFeed", "HomeReplayFill", "HomeReplayGapOutcome",
+    "HomeReplayGrowthLog", "HomeReplayHarness", "HomeReplayPreviews", "HomeReplayScreen", "HomeReplaySeedWorkload",
     "HomeReplayStep", "HomeReplayStore", "InteractionTimes", "NaiveTimelineList", "ObserverOrderReport",
     "PanGestureRecorder", "PendingChanges", "PhaseWorkload", "PostChangeStalls", "ProbeDisplayLinkTarget",
     "ProbeGeometry", "ProbePhaseDiagnostics", "ProbePhaseSpec", "ProbeRunLoopOrder", "ProbeTopAnchor",
     "ScriptedScroller", "ScrollTracker", "SoakDriver", "SpikeAppliedMutation", "SpikeCheckpoint",
     "SpikeCheckpointSummary", "SpikeFault", "SpikeGapLoadEvidence", "SpikeGapPlacement", "SpikeHeldItem",
     "SpikeHoldEvidence", "SpikeHoldExercise", "SpikeHoldFailure", "SpikeHoldRelease", "SpikeInsertExercise",
-    "SpikeInteractionRequest", "SpikeMutationRecord", "SpikePhaseFault", "SpikePhaseReport", "SpikePhaseStatus",
-    "SpikeReportWriter", "SpikeRequestedMutation", "SpikeRequirement", "SpikeRunReport", "SpikeRunState",
-    "SpikeSeedReport", "SpikeStatusElement", "SwiftUIListTimelineList", "SwiftUIScrollTimelineList", "TimedActions",
-    "TimelineImplementation", "TimelineListView", "TimelineNotImplementedView", "TimelineSpikeConfiguration",
-    "TimelineSpikeHarness", "TimelineSpikeScreen", "UpdateOrderCheck", "WindowReader", "WindowReaderView",
+    "SpikeInteractionRequest", "SpikeLoadTap", "SpikeMutationRecord", "SpikePhaseFault", "SpikePhaseReport",
+    "SpikePhaseStatus", "SpikeReportWriter", "SpikeRequestedMutation", "SpikeRequirement", "SpikeRunReport",
+    "SpikeRunState", "SpikeScanLoadEvidence", "SpikeSeedReport", "SpikeStatusElement", "SwiftUIListTimelineList",
+    "SwiftUIScrollTimelineList", "TimedActions", "TimelineImplementation", "TimelineListView",
+    "TimelineNotImplementedView", "TimelineSpikeConfiguration", "TimelineSpikeHarness", "TimelineSpikeScreen",
+    "UpdateOrderCheck", "WindowReader", "WindowReaderView",
 ]
 HARNESS_FILES = ["ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
 HARNESS_KEYS = [
-    "AstrenzaAccountFixture", "AstrenzaFixturePositions", "AstrenzaHomeReplay", "TimelineCollectionDiagnostics",
-    "TimelineCollectionMutant", "TimelineCollectionVerifyMeasurements", "TimelineDumpSamples",
-    "TimelineGrowthDuringMomentum", "TimelineHitchRetries",
-    "TimelineImplementation", "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName",
-    "TimelineScenario", "TimelineTimeScale",
+    "AstrenzaAccountFixture", "AstrenzaFixturePositions", "AstrenzaHomeReplay", "HomeWindowTimingLog",
+    "TimelineCollectionDiagnostics", "TimelineCollectionMutant", "TimelineCollectionVerifyMeasurements",
+    "TimelineDumpSamples", "TimelineGrowthDuringMomentum", "TimelineHitchRetries", "TimelineImplementation",
+    "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName", "TimelineScenario",
+    "TimelineTimeScale",
 ]
 # The probe's judges and the spike scenarios in `TimelineSpikeKit`, compiled only in debug builds (`#if DEBUG` around
 # each of their files): the types those files declare at top level, except `UNSEARCHED_PROBE_JUDGE_TYPES`. The source
@@ -106,8 +107,9 @@ PROBE_JUDGE_TYPES = [
     "InteractionAttempts", "LatePanBegin", "MutationOverlap", "MutationWindows", "PhaseContext",
     "ProbeEvaluationReport", "ProbeFailure", "ProbeFailureReason", "ProbeJudgeInput", "ProbePhaseKind",
     "ProbePhaseRecord", "ProbePhaseResult", "ProbeSample", "ProbeVerdict", "RejudgedPhase", "RejudgedReport",
-    "RejudgedSeed", "RelativeRowTarget", "ReportRejudge", "RowObservation", "RowOrder", "ScenarioAction",
-    "ScenarioKind", "ScenarioStep", "SpikeDynamicTypeSize", "SpikeScenario", "StepBuilder", "TopInsert",
+    "RejudgedSeed", "RelativeRowTarget", "ReportLoadEnds", "ReportRejudge", "RowObservation", "RowOrder",
+    "ScenarioAction", "ScenarioKind", "ScenarioStep", "SpikeDynamicTypeSize", "SpikeScenario", "StepBuilder",
+    "TopInsert",
 ]
 # Not searched: the product's own late change types (`TimelineLateChange`, `HomeLateChange`, `LateChangeLog`) put
 # `LateChange` where an identifier starts, as a word their mangled names repeat (`0B10LateChangeO`), so the spike

@@ -21,25 +21,45 @@ public actor HomeFeed {
   }
 
   public func firstPage() throws -> HomeStorePage {
-    try restoringFirstPage().page
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let page = try HomeStoreReads.firstPage(store, authors: authors)
+    learnProfiles(page.context)
+    return page
   }
 
-  /// The first page of a launch: with a saved reading position, read down to its post (or, when the store no longer
-  /// holds that post, to the newest post read), so the restore finds it (`HomeStoreReads.firstPage(_:authors:through:)`).
-  /// A position that cannot be read is no position: the timeline opens at its newest post. `placing`: a rebuild's
-  /// restore of what its list shows while a fallback holds (`HomeTimelineSource.heldRebuildRestore`), read down to
-  /// instead of the saved position, which names the post the fallback stands in for.
-  public func restoringFirstPage(placing: HomeRestore? = nil) throws -> (page: HomeStorePage, restore: HomeRestore?) {
+  /// The window of a launch (decision 0005, section 6): with a saved reading position, the posts at and below its post
+  /// (or, when the store no longer holds that post, the newest post read), the posts above it and, when those do not
+  /// reach the newest post, the newest page with the stored posts between counted (`HomeStoreReads.window`), so the
+  /// restore finds its post however many posts are above it. A position that cannot be read is no position: the
+  /// timeline opens at its newest post. `placing`: a rebuild's restore of what its list shows while a fallback holds
+  /// (`HomeTimelineSource.heldRebuildRestore`), read around instead of the saved position, which names the post the
+  /// fallback stands in for.
+  public func restoringWindow(placing: HomeRestore? = nil) throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
     dispatchPrecondition(condition: .notOnQueue(.main))
     if let placing {
-      let page = try HomeStoreReads.firstPage(store, authors: authors, through: placing.through)
-      learnProfiles(page.context)
-      return (page, placing)
+      let window = try HomeStoreReads.window(
+        store, authors: authors, around: placing.through, marker: placing.marker)
+      learnProfiles(window.read.context)
+      return (window, placing)
     }
     let saved = (try? positions?.homePosition()).flatMap { $0 }
-    let first = try HomeStoreReads.restoringFirstPage(store, authors: authors, saved: saved)
-    learnProfiles(first.page.context)
+    let first = try HomeStoreReads.restoringWindow(store, authors: authors, saved: saved)
+    learnProfiles(first.window.read.context)
     return first
+  }
+
+  /// A tap on the scan row: its page and the span's counts after it, in one call (`HomeStoreReads.scan`).
+  public func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let read = try HomeStoreReads.scan(store, authors: authors, request: request)
+    learnProfiles(read.context)
+    return read
+  }
+
+  /// The span's counts read again (`HomeStoreReads.spanCounts`).
+  public func spanCounts(_ request: HomeSpanCountRequest) throws -> HomeSpanCounts {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    return try HomeStoreReads.spanCounts(store, authors: authors, request: request)
   }
 
   /// Saves the reading position. A position that cannot be saved leaves the one saved before.

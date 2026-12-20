@@ -27,8 +27,12 @@ extension HomeWorkloadSimulation {
     /// The relaunch restore: the restored post's distance from its saved offset, and the frames it stayed pinned.
     var restoreError: Double?
     var restorePinnedFrames = 0
-    /// The unread count right after the relaunch.
+    /// The unread count right after the relaunch, and the posts the relaunch's span counted.
     var restoredUnread = 0
+    var relaunchSpan = 0
+    /// Scan row taps by the end they loaded, and the posts they brought.
+    var scanEnds: [String] = []
+    var scanned = 0
     /// Gap loads (UX-3): taps, loads that ended failed (tappable with a reason), gap rows a load closed, and where the
     /// middle gap row was.
     var gapLoads = 0
@@ -85,7 +89,7 @@ extension HomeWorkloadSimulation {
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
         + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), reveals \(quoteReveals), "
         + "links \(linkGrowths) (held \(linkGrowthsHeld)), "
-        + "end shrinks \(endShrinks)"
+        + "end shrinks \(endShrinks), span \(relaunchSpan) scans \(scanEnds.joined(separator: "/")) (posts \(scanned))"
         + (backfillPositions.isEmpty
           ? ""
           : ", backfill at \(backfillPositions.joined(separator: "/")) (loaded \(backfillLoaded), held \(backfillHeld))")
@@ -160,9 +164,13 @@ extension HomeWorkloadSimulation {
     let inserted = Set(batch.insertedIDs)
     let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
     let appended = batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter(Self.isPostRow).count
-    let filled = batch.filledGap == nil ? 0 : batch.insertedIDs.filter(Self.isPostRow).count
+    let scanned =
+      batch.filledGaps.contains(HomeTimelineSource.scanRowID)
+      ? batch.insertedIDs.filter { scanPosts.contains($0) }.count : 0
+    let filled = batch.filledGap == nil ? 0 : batch.insertedIDs.filter(Self.isPostRow).count - scanned
     tally.appended += appended
     tally.filled += filled
-    tally.top += batch.insertedIDs.filter(Self.isPostRow).count - late - appended - filled
+    tally.scanned += scanned
+    tally.top += batch.insertedIDs.filter(Self.isPostRow).count - late - appended - filled - scanned
   }
 }

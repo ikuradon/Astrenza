@@ -126,7 +126,7 @@ final class HomeTimelineModel {
     let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let run = HomeShownRun(
-      source: makeSource(inputs, marks: marks), feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
+      source: makeSource(inputs, feed: feed, marks: marks), feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
     switch await build(run, replacing: previous, inputs: inputs, rebuild: kept != nil) {
     case .ready(let first):
       present(run, replacing: previous, rebuilt: kept != nil, inputs: inputs, first: first)
@@ -217,7 +217,13 @@ final class HomeTimelineModel {
       let placed = shown?.heldRebuildRestore
       // The new run reads the position this one saves.
       await savePositionNow()
-      let read = await firstPage(run.feed, placing: placed)
+      #if DEBUG
+        let readStarted = CACurrentMediaTime()
+      #endif
+      let read = await firstWindow(run.feed, placing: placed)
+      #if DEBUG
+        let readEnded = CACurrentMediaTime()
+      #endif
       guard !Task.isCancelled else { return .cancelled }
       // A run cancelled while it waited for the sync's first state shows nothing (the next run shows its own).
       let first = await Self.firstState(inputs.sync)
@@ -227,8 +233,11 @@ final class HomeTimelineModel {
         guard mayReplaceShown, read != nil else { return .kept }
       }
       fill(
-        run, with: read ?? (HomeStorePage(events: [], context: [], cut: false), nil), first: first,
-        replacing: previous, resolvers: inputs.resolvers)
+        run, with: read ?? (HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false)), nil),
+        first: first, replacing: previous, resolvers: inputs.resolvers)
+      #if DEBUG
+        if let read { HomeWindowTiming.applied(started: readStarted, read: readEnded, window: read.0) }
+      #endif
       return .ready(first)
     }
   }
@@ -275,8 +284,10 @@ final class HomeTimelineModel {
   /// a gap row's load runs the sync's fill, and the batches it stored reach the timeline shown before the load ends
   /// there (its own mark: another request's mark read meanwhile does not end the wait). A load running when a rebuild
   /// replaced the list ends on the rebuilt one; one whose sync a restart replaced ends nowhere: the restarted list
-  /// never took it over, its mark counts another sync's batches, and its gaps are that sync's.
-  private func makeSource(_ inputs: HomeTimelineInputs, marks: HomeFeedMarks) -> HomeTimelineSource {
+  /// never took it over, its mark counts another sync's batches, and its gaps are that sync's. The scan row's page and
+  /// the span's counts are read from the feed's store, never fetched: the posts between the window's stretches are
+  /// stored already.
+  private func makeSource(_ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks) -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(inputs.authors), host: .display())
     source.links = session.links
     source.refreshAction = { [weak self, sync = inputs.sync] in
@@ -303,14 +314,15 @@ final class HomeTimelineModel {
         #endif
       }
     }
+    Self.readSpan(of: source, from: feed)
     return source
   }
 
-  /// The first page with the saved reading position to restore (`placing`: a rebuild's restore of what the list shows
-  /// while a fallback holds); `nil` when it cannot be read.
-  private func firstPage(_ feed: HomeFeed, placing: HomeRestore?) async -> (HomeStorePage, HomeRestore?)? {
+  /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
+  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read.
+  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> (HomeStoreWindow, HomeRestore?)? {
     do {
-      return try await feed.restoringFirstPage(placing: placing)
+      return try await feed.restoringWindow(placing: placing)
     } catch {
       problem = Self.readProblem
       return nil
@@ -376,16 +388,5 @@ extension HomeTimelineModel {
     waitsForSave = true
     defer { waitsForSave = false }
     await feed.save(position)
-  }
-}
-
-extension GapEnd {
-  /// The sync's end for a tap's: the older end asks a slice of the shortest span (`GapFillRequest.spans`); a row's own
-  /// span comes with the older end's wiring.
-  init(_ end: HomeLoadEnd) {
-    switch end {
-    case .newer: self = .newer
-    case .older: self = .older(span: GapFillRequest.spans.lowerBound)
-    }
   }
 }

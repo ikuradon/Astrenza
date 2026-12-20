@@ -9,6 +9,7 @@ extension HomeTimelineSource {
     for (index, update) in pending.enumerated() {
       take(update, fillsEnd: fillsEnd(update: index), &work, fill: &fill, now: now)
     }
+    takeScanFills(pending, fill: &fill)
     pending.removeAll()
     takeProfileWork(&work)
   }
@@ -88,8 +89,8 @@ extension HomeTimelineSource {
         guard let order = materializer.post(id)?.order else { return nil }
         return .insert(id, after: rowAbove(order))
       case .insertGap(let lower, _):
-        guard gaps[lower] != nil else { return nil }
-        return .insertGap(lower, after: rowAbove(HomeGapKeys.key(lower)))
+        guard let gap = gaps[lower], let key = gapKey(gap) else { return nil }
+        return .insertGap(lower, after: rowAbove(key))
       case .removeGap(let id):
         // A gap the sync reports again stays.
         return HomeGap.lowerBound(of: id).flatMap { gaps[$0] } == nil ? change : nil

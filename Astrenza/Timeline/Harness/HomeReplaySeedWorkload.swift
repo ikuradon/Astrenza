@@ -18,8 +18,11 @@
     /// Gap loads of the trace delivered on a tap, and the posts they applied (UX-3).
     var gapLoads = 0
     var filled = 0
-    /// Rows of the relaunch's first page (UX-2), counted apart like the first page.
+    /// Rows of the relaunch's first page (UX-2), counted apart like the first page, and whether it showed the scan row.
     var restoredPage = 0
+    var relaunchScanRow = false
+    /// Posts the scan row's reads applied.
+    var scanned = 0
     /// Late changes that waited on screen (R11) until they were shown between phases.
     var waitedOnScreen = 0
     /// Top inserts held during a fling's deceleration and released at its end.
@@ -71,6 +74,7 @@
           name: "every gap load of the trace delivered on a tap", met: gapLoads > 0 && gapLoads == gapLoadsOfTrace),
         SpikeRequirement(name: "posts of a gap load applied", met: filled > 0),
         SpikeRequirement(name: "the relaunch showed its first page", met: restoredPage > 0),
+        SpikeRequirement(name: "the relaunch showed the scan row", met: relaunchScanRow),
       ]
     }
   }

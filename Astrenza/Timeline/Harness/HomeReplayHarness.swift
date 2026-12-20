@@ -73,6 +73,11 @@ import TimelineSources
     /// The gap step's evidence while its phase runs, and the rows of every post a gap load delivered.
     @ObservationIgnored var gapEvidence: SpikeGapLoadEvidence?
     @ObservationIgnored var fillPosts = Set<TimelineRowID>()
+    /// The rows of every post a scan read delivered, the scan step's evidence while its phase runs, and the load-row
+    /// taps of the phase being measured.
+    @ObservationIgnored var scanPosts = Set<TimelineRowID>()
+    @ObservationIgnored var scanEvidence: SpikeScanLoadEvidence?
+    @ObservationIgnored var loadTaps: [SpikeLoadTap] = []
     let evaluator = DeviationEvaluator()
 
     init(configuration: HomeReplayConfiguration) {
@@ -124,6 +129,7 @@ import TimelineSources
       revealing = []
       revealedQuotes = 0
       fillPosts = []
+      scanPosts = []
       defer {
         feedRate = { 0 }
         updateSeed { $0.seconds = CACurrentMediaTime() - startTime }
@@ -186,6 +192,7 @@ import TimelineSources
       previews.growsBox = Self.growsBox(in: source)
       previews.growsCard = Self.growsCard(in: source)
       deliverGapLoads(to: source)
+      deliverScanLoads(to: source)
       probe.rowOrder = { [weak source] id in source?.index(of: id) }
       self.source = source
       generation += 1

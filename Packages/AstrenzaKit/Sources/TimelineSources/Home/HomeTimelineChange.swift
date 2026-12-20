@@ -98,6 +98,58 @@ public enum HomeTimelineMutant: String, Sendable {
   case profileFloorRises
   /// A profile's newest page cut short above older shown posts adds no gap row there.
   case profileNoCutGap
+  /// The unread badge leaves out the span's posts newer than the read marker.
+  case spanNotCounted
+  /// The scan row shows the span's unread posts instead of all its stored posts.
+  case rowShowsUnread
+  /// A post landing in the span is a late insert: it gets a row next to the stretch it sorts by, and the span's count
+  /// still counts it.
+  case spanPostsAsLateInserts
+  /// A read cursor moves only by the posts the materializer accepted (`HomeWindowMutant.cursorFollowsAccepted`).
+  case cursorFollowsAccepted
+  /// The posts parked while a read ran are dropped when it applies (`HomeWindowMutant.parkedDropped`).
+  case parkedDropped
+  /// A batch that touched the span adds to its count instead of reading it again: a post stored between a window's
+  /// pages and its counts counts twice.
+  case spanCountIncremental
+  /// A newer-end scan fill names only the scan row as filled, not the gap rows at the top stretch's lower edge it lands
+  /// above.
+  case scanNewerNamesOnlyScan
+  /// An older-end scan fill leaves a gap row at the top stretch's lower edge where it shows when the lower stretch now
+  /// reaches the gap's oldest end: the row sorts there, among the page's posts, while it stands above the scan row.
+  case scanOlderLeavesGapRow
+  /// A scan fill the hold released after a momentum loses its end and the gap rows it moves: its batch names no end,
+  /// so the older end's lower neighbour is not kept, and a moved gap row stays where it showed.
+  case scanHeldFillLosesEnd
+  /// A post newer than every accepted post is a top insert before the span is checked: below a top stretch whose
+  /// posts were all deleted, a post stored in the span gets a row while the span's count counts it too
+  /// (`HomeWindowMutant.topClassifiedFirst`).
+  case topClassifiedFirst
+  /// A change to the span leaves a count read before it outstanding: its answer still decides, so a count of 0 read
+  /// before a post was stored in the span merges the stretches over that post.
+  case staleSpanCount
+  /// A gap row a scan fill's page makes show (its gap lay entirely in the span) is a late insert, which waits under
+  /// R11 while its place is on screen, instead of landing in the fill's batch.
+  case scanExposedGapsLate
+  /// The scan row sorts right below the top stretch's lower edge: a newer-end page that merges the stretches, or a
+  /// recount that does, leaves it sorting above the clipped gap row standing above it.
+  case scanKeyAtTopEdge
+  /// The same, with the scan row and the clipped gap rows keeping the keys they showed with while a scan fill waits,
+  /// settled only after the tick's top inserts: a top insert in that tick lands below the scan row.
+  case scanKeyPinnedAtTopEdge
+
+  #if DEBUG
+    /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.
+    var windowMutant: HomeWindowMutant? {
+      switch self {
+      case .cursorFollowsAccepted: .cursorFollowsAccepted
+      case .parkedDropped: .parkedDropped
+      case .spanPostsAsLateInserts: .spanPostsAsLateInserts
+      case .topClassifiedFirst: .topClassifiedFirst
+      default: nil
+      }
+    }
+  #endif
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
@@ -109,6 +161,12 @@ public struct HomeHeldWork: TimelineHeldWork {
   var gaps: [TimelineRowID] = []
   /// The post of a held resolve that changes its row's height (`ids` is empty then).
   var growth: EventID?
+  /// A scan read's fill: the end it loaded (its posts are `ids`, the scan row is among `gaps`).
+  var scanEnd: HomeLoadEnd?
+  /// The gap rows an older-end scan fill moves among its posts (also among `gaps`).
+  var movedGaps: [TimelineRowID] = []
+  /// The gaps, by lower bound, whose rows a scan fill's page makes show.
+  var exposedGaps: [Int64] = []
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 

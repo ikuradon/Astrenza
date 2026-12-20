@@ -8,17 +8,30 @@ import TimelineSpikeKit
 // Prints a JSON array with one verdict per drag and fling phase of every report, in order, each followed by its
 // earlier attempts (`attempt`: their index), and exits 0;
 // exits 1 when a report cannot be read or decoded (with the reason on standard error).
+//
+// Usage: spike-rejudge --load-ends REPORT.json [REPORT.json ...]
+// Prints a JSON array with the end of every load-row tap of every report, in order, derived again from the frames the
+// list recorded at the tap (`ReportLoadEnds`), and exits 0; exits 1 as above.
 
 #if DEBUG
-  let paths = CommandLine.arguments.dropFirst()
-  guard !paths.isEmpty else {
-    FileHandle.standardError.write(Data("usage: spike-rejudge REPORT.json [REPORT.json ...]\n".utf8))
+  var arguments = Array(CommandLine.arguments.dropFirst())
+  let loadEnds = arguments.first == "--load-ends"
+  if loadEnds { arguments.removeFirst() }
+  guard !arguments.isEmpty else {
+    FileHandle.standardError.write(
+      Data("usage: spike-rejudge [--load-ends] REPORT.json [REPORT.json ...]\n".utf8))
     exit(1)
   }
   var verdicts: [ReportRejudge.Verdict] = []
-  for path in paths {
+  var ends: [ReportLoadEnds.Derived] = []
+  for path in arguments {
     do {
-      verdicts += try ReportRejudge.rejudge(Data(contentsOf: URL(fileURLWithPath: path)))
+      let data = try Data(contentsOf: URL(fileURLWithPath: path))
+      if loadEnds {
+        ends += try ReportLoadEnds.derive(data)
+      } else {
+        verdicts += try ReportRejudge.rejudge(data)
+      }
     } catch {
       FileHandle.standardError.write(Data("spike-rejudge: \(path): \(error)\n".utf8))
       exit(1)
@@ -27,7 +40,8 @@ import TimelineSpikeKit
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
   do {
-    FileHandle.standardOutput.write(try encoder.encode(verdicts) + Data("\n".utf8))
+    let output = loadEnds ? try encoder.encode(ends) : try encoder.encode(verdicts)
+    FileHandle.standardOutput.write(output + Data("\n".utf8))
   } catch {
     FileHandle.standardError.write(Data("spike-rejudge: \(error)\n".utf8))
     exit(1)

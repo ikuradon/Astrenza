@@ -44,10 +44,14 @@ struct HomeStoreReadsEmptyAuthorsTests {
     let store = LoggingStore(base: base, log: log)
     #expect(try HomeStoreReads.firstPage(store, authors: []).events.isEmpty)
     let through = HomeOrder(createdAt: saved.createdAt, id: saved.id)
-    #expect(try HomeStoreReads.firstPage(store, authors: [], through: through).events.isEmpty)
-    let restoring = try HomeStoreReads.restoringFirstPage(
+    #expect(try HomeStoreReads.window(store, authors: [], around: through, marker: through).posts.isEmpty)
+    let restoring = try HomeStoreReads.restoringWindow(
       store, authors: [], saved: HomeSavedPosition(post: saved.id, offset: 0))
-    #expect(restoring.page.events.isEmpty && restoring.restore?.order == through)
+    #expect(restoring.window.posts.isEmpty && restoring.restore?.order == through)
+    let scan = HomeScanRequest(end: .newer, above: through, below: through, marker: nil)
+    #expect(try HomeStoreReads.scan(store, authors: [], request: scan).page.isEmpty)
+    let counts = HomeSpanCountRequest(above: through, below: through, marker: nil, number: 1)
+    #expect(try HomeStoreReads.spanCounts(store, authors: [], request: counts).total == 0)
     #expect(log.filters.isEmpty)
     _ = try HomeStoreReads.firstPage(store, authors: [alice.publicKey])
     #expect(log.filters.first?.authors == [alice.publicKey])

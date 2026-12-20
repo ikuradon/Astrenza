@@ -48,14 +48,37 @@ extension HomeMaterializer {
     return oldest
   }
 
+  /// The span comes first: its read cursors bound it, not the accepted posts. When every post the top stretch read was
+  /// deleted, the newest accepted post lies below the span, and a post stored in the span is newer than it; taken as a
+  /// top insert, it would get a row while the span's count counts it too.
   func placement(of key: HomeOrder, _ bounds: Bounds) -> Placement {
+    if let above = bounds.spanAbove, let below = bounds.spanBelow, above < key, key < below, !topClassifiedFirst {
+      #if DEBUG
+        if windowMutant == .spanPostsAsLateInserts { return .late }
+      #endif
+      return .span
+    }
     if let newest = bounds.newest, key < newest { return .top }
     if let above = bounds.spanAbove, let below = bounds.spanBelow {
       if !(above < key) { return .late }
-      if key < below { return .span }
+      if key < below {
+        #if DEBUG
+          if windowMutant == .spanPostsAsLateInserts { return .late }
+        #endif
+        return .span
+      }
     }
     if let oldest = bounds.oldest, key < oldest { return .late }
     return .tail
+  }
+
+  /// The `topClassifiedFirst` mutant (`HomeWindowMutant`).
+  private var topClassifiedFirst: Bool {
+    #if DEBUG
+      return windowMutant == .topClassifiedFirst
+    #else
+      return false
+    #endif
   }
 
   /// A stored post the sync delivered: a top insert, a late insert, appended below an exhausted tail (until the row
@@ -159,6 +182,22 @@ extension HomeMaterializer {
     }
     shape.tail.state = read.tailUnloaded ? .unloaded : .exhausted
     return order.map { HomeRow.post($0.id) } + (closed ? [.gap] : [])
+  }
+
+  /// The span's stored posts counted again (a batch or a deletion touched it): a count of 0 merges the stretches, no
+  /// stored post being left between them. Nothing changes while a read of the span runs: its own count, read after its
+  /// page, decides. Returns true when the stretches merged.
+  @discardableResult
+  public mutating func spanCounted(_ total: Int) -> Bool {
+    guard var split = shape.split, split.span.read == nil else { return false }
+    guard total > 0 else {
+      shape.top.lower = split.lower.lower
+      shape.split = nil
+      return true
+    }
+    split.span.total = total
+    shape.split = split
+    return false
   }
 
   /// The home floor of the run: appends below an exhausted tail reach down to this second and no further (the tail

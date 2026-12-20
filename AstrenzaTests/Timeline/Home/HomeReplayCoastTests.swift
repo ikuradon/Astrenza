@@ -149,6 +149,31 @@ struct HomeReplayCoastTests {
     #expect(!HomeReplayCoast(attempt: 3, rearms: false).sparePending)
   }
 
+  /// A trace whose relaunch note was altered after signing, or is an event the trace stores elsewhere, is the seed's
+  /// set-up problem: `open` checks and verifies the relaunch's notes before any phase runs.
+  @Test func aTraceWithABadRelaunchNoteIsAProblem() throws {
+    let recorded = try HomeReplayTrace.record(seed: 1).decoded()
+    let note = try #require(recorded.relaunchInserts.first)
+    let altered = Event(
+      id: note.id, pubkey: note.pubkey, createdAt: note.createdAt, kind: note.kind, tags: note.tags,
+      content: note.content + " (altered)", sig: note.sig)
+    let spare = try #require(recorded.coastInserts.first)
+    for (name, notes, expected) in [
+      ("altered", [altered], "\(HomeReplayStore.Failure.unverified(note.id.hex))"),
+      ("a spare", [spare], "relaunchInsert(index: 0"),
+    ] {
+      let trace = HomeReplayTrace(
+        seed: 1, authors: recorded.authors, initial: recorded.initial, frames: recorded.frames,
+        duration: recorded.duration, gapFrames: recorded.gapFrames, fills: recorded.fills,
+        lookedUp: recorded.lookedUp, coastInserts: recorded.coastInserts, relaunchInserts: notes)
+      guard case .problem(let problem) = try HomeReplayTests.open(trace, seed: 1) else {
+        Issue.record("\(name): the trace opened")
+        continue
+      }
+      #expect(problem.contains(expected), "\(name): \(problem)")
+    }
+  }
+
   /// A trace whose spare top insert was altered after signing, or is an event the trace stores elsewhere, is the seed's
   /// set-up problem: `open` checks and verifies the spares before any phase runs.
   @Test func aTraceWithABadSpareTopInsertIsAProblem() throws {

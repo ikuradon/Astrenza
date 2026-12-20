@@ -263,7 +263,10 @@ leaving a screen (owner decision 5).
 **Unread counts keep decision 0002's single count.** The unread badge and the "N new" pill count the posts newer
 than the read marker that the window shows or holds, so the pill never exceeds the badge; deleted posts are not
 counted (the materializer applies deletions, the store does not), and muted posts are not counted (dimmed rows stop
-counting when the mute is made). When the window was cut above the anchor (section 6), the count shows as "N+".
+counting when the mute is made). When the window was cut above the anchor (section 6), the posts between its two
+pages count too, read from the store: a capped count of the span's posts newer than the marker, read again after every
+change to the span or move of the marker across it, never incremented. The badge shows the exact number up to 999,
+then "999+".
 
 ### 4. Search is the one exception
 
@@ -285,18 +288,53 @@ They are derivations (section 1), never truth: no rule reads a stored attribute 
 ### 6. Restore is an anchor plus a window read around it
 
 Restore stores the anchor (event id and offset, `timeline_anchor`) and the read marker (event id and time,
-`read_marker`), and builds the window again through indexed store reads around the anchor: the posts at and below the
-anchor (newest first from the anchor down, one page) and the posts above it (oldest first from the anchor up, one
-page). When the read above is cut, the window also holds the newest page, with a row between it and the anchor's
-posts that reads more from the store: the posts there are stored and covered, so it is not a sync gap (a 0002 gap
-row on a range without a reported gap shows as loaded and does nothing). It is the scan-budget kind of row, same
-fixed height, loaded on a tap only, and it loads upward from the anchor's side (oldest first above the anchor's
-posts), so a reader scrolling up gets the posts next to the ones read. Its loaded posts go in above the row's lower
-neighbour, so when the row itself is the R6 anchor the post below it stays in place, the opposite of decision 0002's
-gap load (which keeps the post above a sync gap row, because a sync gap fills from its newer side).
-Live top inserts still land at the top, Jump to newest still goes there, and the unread count shows as "N+"
-(section 3). When the saved post is gone, the read marker's time places the window. If a read is too slow, the fix
-is an index (a derivation), never a stored projection.
+`read_marker`), and builds the window again through indexed store reads around the anchor, in one call off the main
+actor, each read its own read transaction: the posts at and below the anchor (newest first from the anchor down, 100,
+the anchor included) and the posts above it (oldest first from the anchor up, 500). When the read above is cut, the
+window also holds the newest page (100), and the stored posts strictly between the two pages are counted after the
+pages: the span's total, and of it the posts newer than the read marker. A total of 0 (the pages touch or overlap)
+makes one stretch. No read has a time floor. When the saved post is gone, the read marker's place is read around; a
+rebuild while a fallback holds reads around the post the list shows. No snapshot read is added (below).
+
+Between the newest page and the anchor's posts the window shows one **scan row**: the span's posts are stored and
+covered, so it is not a sync gap. It has the gap row's fixed height, says "Show N more posts" (N the span's total,
+"999+" past 999) and loads on a tap only, 100 posts per tap, from the end the row's place names (decision 0002,
+"Gap load", "Which end": the half-screen rule): from the newer end, the posts below the newest page, which land above
+the row; from the older end, the posts above the anchor's posts, which land between the row and its lower neighbour.
+Each page is cut at the span's far edge (a page has no upper bound), and the counts are read again after it, in the
+same call. When the row itself is the R6 anchor, an older end keeps the row's lower neighbour in place and a newer
+end the row above it (decision 0002, "Gap load", "Anchoring"). Live top inserts still land at the top, and Jump to
+newest still goes there. If a read is too slow, the fix is an index (a derivation), never a stored projection.
+
+**The window's shape.** The window is a top stretch, then, when the read above was cut, a span and a lower stretch,
+then the tail below the lowest stretch (`HomeWindowShape`). There is never more than one span. The top stretch's
+upper edge is live (the newest post ever accepted, deletions lingering until their removal applied); every edge that
+faces an unloaded part is a read cursor: the last post a read returned there, whether the materializer accepted it or
+not, so a page of posts their authors deleted still moves the cursor. The tail is unloaded when the read at and below
+the anchor reached its limit, else exhausted. A stored post is classified against this shape: inside the span (between
+its read cursors, tested first, so a top stretch whose posts were all deleted changes nothing), no row, and the span's
+counts are read again; newer than the top edge, a top insert; inside a stretch, a late insert (R11);
+older than the lowest stretch, appended while the tail is exhausted, else no row (the tail becomes unloaded). A
+deletion of a post the window does not hold, with a span, reads the counts again too.
+
+**Reads while the sync stores.** The window's reads are separate transactions while the sync keeps storing, and no
+single-snapshot read is added: every batch stored after the run subscribed reaches the source after the window
+applied, and is placed against it by the classification above, so a post stored between a page and the counts is
+either counted in the span and classified into it (a recount gives the same number), or in a stretch (a late insert),
+or above the top (a top insert); none is in a row and a count at once, and none in neither. What would break this is
+an incremental count, so every change to the span reads its counts again, capped; and a count read asked before a
+change to the span is dropped when it answers (the change asked again), since it may not count what the change
+stored: a count of 0 read before a post was stored in the span would merge the stretches over it.
+
+**Arrivals while a read is out.** While a read of the span runs, posts classified into the span are parked by id with
+their batch's context. When the read applies, each parked post inside the range the read covered and not in its result
+joins the load; the others are dropped (the store keeps them, and the counts include them). A failed read drops them
+all. The window's first read needs no parking.
+
+**The bound.** A trim of the window keeps the newest posts and the reader's neighbourhood, cut at the unloaded parts,
+so the shape keeps at most one span (`HomeWindowTrim`): it keeps the newest 100 rows and 500 above and below the reader
+inside the reader's stretch, widened to the rows on screen and those with waiting or held work, and waits when no
+shape with one span keeps them all. The trim is not wired to the list yet.
 
 **The store reads of a window.** `EventStore` has two reads for it, and both stores (GRDB and in memory) give the
 same answers (`StoreConformance`, and a seeded comparison of the two):
@@ -403,7 +441,7 @@ Read on `main`, which includes the profile screen (the "Profiles" entry of 0002)
    stored asks for it by id with the relay hints of the events that reference it, beside the query layer on sessions
    within the socket cap, and the note reaches the card from the store; a read by id records no coverage. Still read
    from the store only: `a`-tag references, a reply's parents (the thread definition) and the event a kind 6 embeds.
-6. **Restore reads down to the saved post with a cap.** `HomeStoreReads.firstPage(_:authors:through:)` reads the posts
+6. **Restore reads down to the saved post with a cap** (done: Home reads the window of section 6). `HomeStoreReads.firstPage(_:authors:through:)` reads the posts
    at or newer than the saved one's second newest first, at most 500 (decision 0002, "Reading position": "every post
    down to the saved one ... at most the 500-row cap"). By reading the code, with 500 or more posts sorting ahead of
    the saved one the read stops before it, and `HomeRestore.anchor(in:)` finds no shown post older than it and lands
@@ -428,7 +466,8 @@ The plan and the list of decisions in `AGENTS.md` change in this pull request. D
 - Plan section 5.3: "per-account tables for timelines" becomes "no timeline tables: only anchors and read markers";
   the DM plaintext cache is a derivation keyed by event id (rebuilt by decrypting again).
 - Decision 0002:
-  - "Reading position and unread badge": section 6's window around the anchor, and the "N+" count of a cut window;
+  - "Reading position and unread badge": section 6's window around the anchor, and the span's counts of a cut window
+    (done);
   - "Sync, coverage and gaps": the shared coverage recorder and the retention rule of section 2;
   - "Home kinds": the fetch companions;
   - "Resolvers": kind 0 lookups for rows stay on open sessions, but by-id reads of quotes and repost targets run
@@ -438,11 +477,12 @@ The plan and the list of decisions in `AGENTS.md` change in this pull request. D
     written to coverage);
   - the launch snapshot entry: routes computed from the stored lists, the snapshot keeping the NIP-05 routes, the last
     complete discovery's time and the authors it reached (owner decision 6);
-  - "Gap load": the store-read row of section 6 keeps the post below it, unlike a sync gap row;
+  - "Gap load": the store-read row of section 6 loads the end its place names, and keeps the post below it when it is
+    the anchor and loads its older end (done);
   - "Outbox, relays and modes" (R10): the index relays may also answer the bounded follow-list lookups of another
     user's home (section 2), and "own relays" mode also limits the query layer (owner decision 9);
   - the query layer pull request records its own rules there (section 2).
-- `AGENTS.md`, "Pitfalls": the gap-load bullet names the store-read row's opposite anchoring.
+- `AGENTS.md`, "Pitfalls": the gap-load bullet names the store-read row's opposite anchoring (done).
 - `AGENTS.md`: this record in the decisions list.
 
 ## Owner decisions (2026-12-12)

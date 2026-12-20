@@ -11,13 +11,24 @@ extension HomeTimelineSource {
 
   /// The shown row right above where a row of `order` lands (`nil`: above the first row).
   func rowAbove(_ order: HomeOrder) -> TimelineRowID? {
-    let index = landingIndex(order, from: 0)
+    rowAbove(HomeRowKey(order))
+  }
+
+  /// The shown row right above where a row sorting at `key` lands (`nil`: above the first row).
+  func rowAbove(_ key: HomeRowKey) -> TimelineRowID? {
+    let index = landingIndex(key, from: 0)
     return index > 0 ? rows[index - 1].id : nil
   }
 
-  /// The index where a row of `order` goes among the shown rows at or after `start`: past every row before it (a post
-  /// by its order, a gap row by its key, `HomeGapKeys`). The row that closes the window is the last.
+  /// The index where a post of `order` goes among the shown rows at or after `start`.
   func landingIndex(_ order: HomeOrder, from start: Int) -> Int {
+    landingIndex(HomeRowKey(order), from: start)
+  }
+
+  /// The index where a row sorting at `order` goes among the shown rows at or after `start`: past every row before it
+  /// (`HomeRowKey`: a post by its order, a gap row and the scan row by where they show). The row that closes the
+  /// window is the last.
+  func landingIndex(_ order: HomeRowKey, from start: Int) -> Int {
     var low = start
     var high = rows.count
     while low < high {
@@ -27,11 +38,16 @@ extension HomeTimelineSource {
     return low
   }
 
-  /// Where a shown row sorts: a post by its order, a gap row by its key, a profile's header first; `nil` for the row
-  /// that closes the window.
-  func sortKey(_ id: TimelineRowID) -> HomeOrder? {
-    if id == ProfileListState.headerRowID { return ProfileListState.headerKey }
-    return order(id) ?? HomeGap.lowerBound(of: id).map(HomeGapKeys.key)
+  /// Where a shown row sorts (`HomeRowKey`): a post by its order, a gap row and the scan row by where they show, a
+  /// profile's header first; `nil` for the row that closes the window.
+  func sortKey(_ id: TimelineRowID) -> HomeRowKey? {
+    if id == ProfileListState.headerRowID { return HomeRowKey(ProfileListState.headerKey) }
+    if let pinned = span.pinned[id] { return pinned }
+    if id == Self.scanRowID { return scanKey }
+    if let order = order(id) { return HomeRowKey(order) }
+    guard case .homeGap(let gap) = modelsByID[id]?.content else { return nil }
+    return gapKey(gap)
+      ?? HomeRowKey(HomeGapKeys.key(gap.range.lowerBound), rank: .gap, lowerBound: gap.range.lowerBound)
   }
 
   func order(_ id: TimelineRowID) -> HomeOrder? {
@@ -108,7 +124,7 @@ extension HomeTimelineSource {
         _ = changes.lateDropped(nil, time: currentTime)
         return
       }
-      insert(post, at: landingIndex(post.order, from: start), &builder)
+      insert(post, at: lateLandingIndex(HomeRowKey(post.order), below: start), &builder)
       lateInsertedIDs.insert(Self.rowID(id))
     case .remove(let rowID):
       removeRow(rowID, &builder)
@@ -120,11 +136,23 @@ extension HomeTimelineSource {
         _ = changes.lateDropped(nil, time: currentTime)
         return
       }
-      insertGapRow(gap, at: landingIndex(HomeGapKeys.key(lower), from: start), &builder)
+      guard let key = gapKey(gap) else { return }
+      insertGapRow(gap, at: lateLandingIndex(key, below: start), &builder)
       removePostsOfGap(gap, &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)
     }
+  }
+
+  /// Where a late insert that waited below the row ending at `start` lands: past the rows shown since below that row.
+  /// When this batch left that row sorting at or below the insert's place (a scan fill that settled the rows its read
+  /// pinned, or a row it removed whose waiting inserts moved below the row above), the insert lands where its order
+  /// puts it among every row.
+  func lateLandingIndex(_ key: HomeRowKey, below start: Int) -> Int {
+    guard start > 0, let above = sortKey(rows[start - 1].id), !(above < key) else {
+      return landingIndex(key, from: start)
+    }
+    return landingIndex(key, from: 0)
   }
 
   /// Removes a shown row; late inserts below it move below the row above it.
@@ -133,12 +161,13 @@ extension HomeTimelineSource {
     changes.retargetLateInserts(below: rowID, to: index > 0 ? rows[index - 1].id : nil)
     rows.remove(at: index)
     modelsByID[rowID] = nil
+    span.pinned[rowID] = nil
     builder.removed.append(rowID)
     rebuildIndex()
   }
 
   func insertGapRow(_ gap: HomeGap, at index: Int, _ builder: inout HomeBatchBuilder) {
-    let model = TimelineRowModel(id: HomeGap.rowID(lowerBound: gap.range.lowerBound), content: .homeGap(gap))
+    let model = TimelineRowModel(id: gapRowID(lowerBound: gap.range.lowerBound), content: .homeGap(gap))
     guard modelsByID[model.id] == nil else { return }
     rows.insert(model, at: index)
     modelsByID[model.id] = model

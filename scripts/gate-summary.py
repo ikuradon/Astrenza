@@ -243,7 +243,7 @@ def home_seed_rows(report, seeds):
 
 
 def relaunch_deviation(seed):
-    """The largest deviation of the seed's relaunch restore (the home replay's last step), or n/a."""
+    """The largest deviation of the seed's relaunch restore (the home replay's relaunch step), or n/a."""
     phase = next((phase for phase in seed.get("phases", []) if phase.get("kind") == "relaunchRestore"), None)
     return number(phase.get("maxDeviation")) if phase and phase.get("maxDeviation") is not None else "n/a"
 

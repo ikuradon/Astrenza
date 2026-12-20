@@ -15,6 +15,9 @@ public enum TimelineRowContent: Sendable {
   case post(HomePost)
   /// A gap row of the home timeline, which loads its range when tapped (UX-3); a fixed height whatever its state.
   case homeGap(HomeGap)
+  /// The home timeline's scan row: the stored posts between its two stretches no read loaded, a page of them loaded on
+  /// a tap (decision 0005); a fixed height whatever its state.
+  case homeScan(HomeScan)
   /// The header of a profile list (decision 0002, "Profiles"): a fixed height but for the bio the user opens.
   case profileHeader(ProfileHeaderRow)
   /// The last row of a profile list, which loads older posts when tapped; a fixed height whatever its state.
@@ -26,7 +29,7 @@ extension TimelineRowContent {
   public var isPost: Bool {
     switch self {
     case .synthetic, .post: true
-    case .gap, .homeGap, .profileHeader, .profileEnd: false
+    case .gap, .homeGap, .homeScan, .profileHeader, .profileEnd: false
     }
   }
 }
@@ -122,9 +125,16 @@ public protocol TimelineSource: AnyObject {
   var showsWaitingRequested: Bool { get }
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
-  /// The user tapped the gap row `id`: a real source loads its range from `end` (UX-3); the synthetic one has no such
-  /// tap.
+  /// The user tapped the load row `id` (a gap row, the scan row, a profile's end row), whose end the list picked by
+  /// where the row was (the half-screen rule): a real source loads from `end` what the row accepts
+  /// (`acceptsOlderEnd(for:)`; UX-3); the synthetic one has no such tap.
   func loadGap(_ id: TimelineRowID, end: HomeLoadEnd)
+  /// Whether a tap on load row `id` may load its older end; a row that may not loads its newer end whatever the list
+  /// picked.
+  func acceptsOlderEnd(for id: TimelineRowID) -> Bool
+  /// A load row's tap, with the layout frames the list picked its end from, before `loadGap(_:end:)`: a real source
+  /// tells its trace.
+  func loadRowTapped(_ tap: TimelineLoadTap)
   /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
   func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
@@ -138,6 +148,29 @@ public protocol TimelineSource: AnyObject {
   /// control moves no row; ended at the top (nothing landed above the post being read), UIKit closes its band, and
   /// the list holds what arrives meanwhile until that return ended (`TimelineGrowthHold.holdsStructure()`).
   var hasUnappliedChanges: Bool { get }
+}
+
+/// A tap on a load row, as the list saw it: the row's layout frame and the visible area between the insets at the tap,
+/// in the list's layout coordinates, and the end it picked from them (`LoadEnd.at(row:viewport:)`).
+public struct TimelineLoadTap: Hashable, Sendable, Codable {
+  public let rowID: TimelineRowID
+  public let end: HomeLoadEnd
+  public let rowMinY: Double
+  public let rowHeight: Double
+  public let viewportMinY: Double
+  public let viewportMaxY: Double
+
+  public init(
+    rowID: TimelineRowID, end: HomeLoadEnd, rowMinY: Double, rowHeight: Double, viewportMinY: Double,
+    viewportMaxY: Double
+  ) {
+    self.rowID = rowID
+    self.end = end
+    self.rowMinY = rowMinY
+    self.rowHeight = rowHeight
+    self.viewportMinY = viewportMinY
+    self.viewportMaxY = viewportMaxY
+  }
 }
 
 /// Why the list's restored row stopped holding (`TimelineSource.restoredReferenceEnded(_:)`). Only `touch` and
@@ -182,8 +215,10 @@ extension TimelineSource {
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
+  public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }
+  public func loadRowTapped(_ tap: TimelineLoadTap) {}
 
-  /// The user tapped the gap row `id`, which loads its newer end.
+  /// The user tapped the load row `id`, which loads its newer end.
   public func loadGap(_ id: TimelineRowID) {
     loadGap(id, end: .newer)
   }
