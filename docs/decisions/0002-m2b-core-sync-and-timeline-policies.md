@@ -762,8 +762,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   The span's posts newer than the marker are unread too, counted in the store (a capped count, read again after every
   load of the span, every batch or deletion that touches it and every move of the marker across it; never incremented,
   since a post stored between a read's page and its count would count twice): all of them while the marker is below
-  the span, none once it is above it (the jump to newest). The badge shows "↑ N" up to 999, then "↑ 999+". The scan
-  row's number is the span's total, not its unread part.
+  the span, none once it is above it (the jump to newest). The badge shows "↑ N" up to 999, then "↑ 999+", and its
+  accessible wording says "N unread", then "999+ unread": a capped count is at least the cap, so a sum with one passes
+  999 and never shows as an exact number. The source keeps the count it has. The scan row's number is the span's
+  total, not its unread part.
 - **On screen.** While the pill shows new posts the badge is hidden: both would count the same posts side by side, and
   on a 320 pt wide screen the pill with three avatars could reach the badge. The pill's tap acknowledges the new posts
   and shows what waits; the badge then shows every unread post. A pill that shows only "N waiting" and the badge can
