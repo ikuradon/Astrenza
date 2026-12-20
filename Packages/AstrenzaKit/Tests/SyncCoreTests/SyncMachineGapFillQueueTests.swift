@@ -49,4 +49,51 @@ struct SyncMachineGapFillQueueTests {
     #expect(older.allSatisfy { Pieces.names($0.1, 1) }, "author 1 not asked where it is missing")
     #expect(older.contains { Pieces.names($0.1, 0) } == failedWrite, "author 0 asked: \(!failedWrite)")
   }
+
+  // MARK: - An empty one-second piece
+
+  /// Author 0 covered the range but one second in its middle; author 1 none of it. The fill's middle piece is that
+  /// second for both, and the relay holds nothing. One empty answer over one second proves nothing: each planner piece
+  /// of that second asks it twice before author 0 is covered there.
+  @Test func anEmptyOneSecondPieceIsAskedTwiceBeforeItCounts() throws {
+    let second = Pieces.middle
+    var driver = Pieces.driver(
+      [0: [Fix.relayA], 1: [Fix.relayA]],
+      covered: [
+        .init(0, Fix.relayA, Pieces.range.lowerBound...(second - 1)),
+        .init(0, Fix.relayA, (second + 1)...Pieces.range.upperBound),
+      ])
+    let sent = driver.commands.count
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let classes = try #require(driver.machine.ranges.values.first?.pager.pieces.count)
+    Pieces.answerAll(&driver, on: Fix.relayA)
+    let asked = Pieces.fetches(driver, after: sent).filter { $0.1.since == second && $0.1.until == second }
+    var perClass: [[Int]: Int] = [:]
+    for (_, filter) in asked { perClass[filter.kinds ?? [], default: 0] += 1 }
+    #expect(perClass.count == classes)
+    #expect(perClass.values.allSatisfy { $0 >= 2 }, "\(perClass)")
+    #expect(Self.covered(driver, 0, at: second), "two empty answers did not complete the second")
+  }
+
+  /// Author 0's one missing second is the range's newest, so its piece goes first, under a page count that ends after
+  /// the second's first empty answers: the second stays a hole for author 0.
+  @Test func anEmptyOneSecondPieceCutByThePageCountStaysAHole() throws {
+    let second = Pieces.range.upperBound
+    let table = [0: [Fix.relayA], 1: [Fix.relayA]]
+    let covered: [Absence.Covered] = [.init(0, Fix.relayA, Pieces.range.lowerBound...(second - 1))]
+    var probe = Pieces.driver(table, covered: covered)
+    probe.send(.fillGap(GapFillRequest(Pieces.range)))
+    var config = Fix.config
+    config.gapPages = try #require(probe.machine.ranges.values.first?.pager.pieces.count)
+    var driver = Pieces.driver(table, covered: covered, config: config)
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let fill = driver.machine.fills
+    Pieces.answerAll(&driver, on: Fix.relayA)
+    #expect(!Self.covered(driver, 0, at: second), "one empty answer completed the second")
+    #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .cutByBudget)
+  }
+
+  static func covered(_ driver: SyncDriver, _ author: Int, at second: Int64) -> Bool {
+    driver.machine.coverage.covered(Fix.authors[author].publicKey, on: Fix.relayA).contains { $0.contains(second) }
+  }
 }

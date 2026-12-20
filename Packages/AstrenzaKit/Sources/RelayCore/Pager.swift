@@ -54,7 +54,9 @@ public enum PagerStatus: Hashable, Sendable {
 /// - Complete only on a NIP-67 `finish` hint, or when a page brings nothing new and a follow-up with `until` =
 ///   oldest − 1 returns nothing. `more` and `auth` hints never complete: `finish` next to either in the same answer is
 ///   not final, and one `auth` hint keeps the whole range from completing (it ends stalled on AUTH instead). A timeout, CLOSED or a lost connection never
-///   completes. Completion is decided on EOSE only.
+///   completes. Completion is decided on EOSE only. A range of one second has no older second to ask: an empty first
+///   answer is followed by the same second asked again, and only a second empty answer completes it (within the page
+///   budget; out of pages, it stays partial).
 /// - A boundary page that returns as many events as the relay's page cap, all already seen, means that second may hold
 ///   more than the relay returns: the range stays partial and the second is reported. The cap starts at the limit the
 ///   relay is sent (the page limit clamped to `max_limit`) or a smaller cap the relay showed before (`knownCap`), and is
@@ -86,6 +88,8 @@ public struct PagerMachine: Hashable, Sendable {
     case boundaryWithoutSince(boundary: Int64, boundaryCount: Int)
     /// One event older than the boundary second, which is `since`.
     case olderThanSince(boundary: Int64, boundaryCount: Int)
+    /// The one second of the range asked again after an empty answer.
+    case emptyAgain(until: Int64)
   }
 
   public let relay: RelayURL
@@ -164,6 +168,7 @@ public struct PagerMachine: Hashable, Sendable {
       switch current {
       case .page(let until): until
       case .confirm(let boundary, _): boundary - 1
+      case .emptyAgain(let until): until
       default: upper
       }
     let inRange = events.filter { $0.createdAt >= since && $0.createdAt <= limitUntil }
@@ -248,7 +253,12 @@ public struct PagerMachine: Hashable, Sendable {
     if boundary > since {
       return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
     }
-    guard count > 0 else { return finish() }
+    guard count > 0 else {
+      // Nothing ever came, and there is no older second below this one: one empty answer proves nothing yet.
+      guard oldest == nil else { return finish() }
+      guard pagesSent < maxPages else { return stall(.pageBudget) }
+      return request(until: until, waiting: .emptyAgain(until: until))
+    }
     return request(until: boundary, waiting: .boundaryWithoutSince(boundary: boundary, boundaryCount: count))
   }
 
