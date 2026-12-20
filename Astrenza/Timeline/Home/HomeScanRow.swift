@@ -1,5 +1,6 @@
 import SwiftUI
 import TimelineSources
+import TimelineSpikeKit
 
 /// The scan row (decision 0005, "The window's shape"): the stored posts between the newest page and the posts around the
 /// saved one, "Show N more posts". The gap row's fixed height whatever its count and load (idle, loading, failed with a

@@ -52,20 +52,24 @@ struct ScanRowTests {
 
     init(span: Int, gap: Bool = false, mutant: CollectionTimelineMutant? = nil) {
       let count = 80 + span
-      posts = (1...count).map {
+      let posts = (1...count).map {
         Fix.event(
           $0 % 2 == 0 ? ScanRowTests.alice : ScanRowTests.bob, Int64($0) * 100,
           content: "post \($0) " + String(repeating: "word ", count: 4 + ($0 * 7) % 40))
       }
-      newest = Array(posts[(count - 20)...].reversed())
-      around = Array(posts[..<60].reversed())
-      source = HomeTimelineSource(authors: [ScanRowTests.alice, ScanRowTests.bob])
+      let newest = Array(posts[(count - 20)...].reversed())
+      let around = Array(posts[..<60].reversed())
+      let source = HomeTimelineSource(authors: [ScanRowTests.alice, ScanRowTests.bob])
       source.start(
         HomeStoreWindow(read: HomeWindowRead(newest: newest, around: around, spanTotal: span, tailUnloaded: false)))
       if gap, let edge = newest.last {
         // A relay's gap from inside the span up into the newest page: shown clipped at the top stretch's lower edge.
         source.showGaps([(edge.createdAt - 1_000)...(edge.createdAt + 300)])
       }
+      self.posts = posts
+      self.newest = newest
+      self.around = around
+      self.source = source
       sim = ContainerSimulation(home: source, mutant: mutant)
       source.scanLoadRequested = { [weak self] request in self?.answer(request) }
       source.spanCountsRequested = { [weak self] request in
@@ -159,7 +163,8 @@ struct ScanRowTests {
     if place == .middle {
       try #require(tap.rowMinY + tap.rowHeight / 2 == middle, "the row's midpoint is not at the middle")
     }
-    let lowerNeighbour = window.source.rowIDs[try #require(window.index(scan)) + 1]
+    let scanIndex = try #require(window.index(scan))
+    let lowerNeighbour = window.source.rowIDs[scanIndex + 1]
     let anchor = try #require(window.anchor)
     try #require((anchor == scan) == (place == .top), "the row the list keeps in place is \(anchor.rawValue)")
     let kept = place == .top ? lowerNeighbour : anchor
@@ -201,7 +206,8 @@ struct ScanRowTests {
     let scan = HomeTimelineSource.scanRowID
     try window.place(scan, at: -10)
     try #require(window.anchor == scan, "the scan row is not the row the list keeps in place")
-    let neighbour = window.source.rowIDs[try #require(window.index(scan)) + 1]
+    let scanIndex = try #require(window.index(scan))
+    let neighbour = window.source.rowIDs[scanIndex + 1]
     let before = try #require(window.sim.offset(of: neighbour))
 
     let end = window.tap(scan)
