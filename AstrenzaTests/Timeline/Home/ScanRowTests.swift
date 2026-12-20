@@ -26,11 +26,12 @@ struct ScanRowTests {
   enum Place: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// Its top 10 pt above the ruler: the row the list keeps in place.
     case top
-    /// Its top a quarter down the visible area.
+    /// Its top a quarter down the area between the insets.
     case upperHalf
-    /// Its top 10 pt above the middle of the visible area, its midpoint below it.
+    /// Its top 10 pt above the middle of the area between the insets, its midpoint below it.
     case lowerHalf
-    /// Its midpoint exactly at the middle.
+    /// Its midpoint at the middle, or less than a pixel below it (the list's offset is on the pixel grid): the
+    /// boundary, which belongs to the newer end.
     case middle
 
     var testDescription: String { rawValue }
@@ -110,10 +111,8 @@ struct ScanRowTests {
       source.scanLoaded(read)
     }
 
-    var visibleHeight: CGFloat {
-      let view = sim.collectionView
-      return view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom
-    }
+    /// One pixel of the list's screen.
+    var pixel: Double { 1 / Double(max(1, sim.collectionView.traitCollection.displayScale)) }
 
     /// Scrolls, finger down, until row `id`'s top is `offset` below the ruler.
     func place(_ id: TimelineRowID, at offset: CGFloat) throws {
@@ -128,6 +127,26 @@ struct ScanRowTests {
       sim.idle(3)
       let landed = try #require(sim.offset(of: id))
       try #require(abs(landed - offset) < 0.01, "\(id.rawValue) placed at \(landed), not \(offset)")
+    }
+
+    /// Scrolls, finger down, by whole pixels until `distance` of the tap the list would read now lies in `0..<pixel`,
+    /// and returns that tap. The place is judged in the list's own viewport (`loadTap`, between the insets) and with
+    /// the row's height as the list has it then: a row far below the screen has the layout's estimate until it is
+    /// measured on its way in, so a place worked out from its height before the scroll misses.
+    func place(_ id: TimelineRowID, by distance: (TimelineLoadTap) -> Double) throws -> TimelineLoadTap {
+      sim.momentum.isTracking = true
+      for _ in 0..<100 {
+        let tap = try #require(sim.controller.loadTap(id), "\(id.rawValue) is not laid out")
+        let now = distance(tap)
+        guard now < 0 || now >= pixel else { break }
+        sim.step(scroll: CGFloat(max(-600, min(600, (now / pixel).rounded(.down) * pixel))))
+      }
+      sim.momentum.isTracking = false
+      sim.idle(3)
+      let tap = try #require(sim.controller.loadTap(id))
+      let landed = distance(tap)
+      try #require(landed >= 0 && landed < pixel, "\(id.rawValue) placed \(landed) pt off")
+      return tap
     }
 
     /// Taps row `id` through the list and reads still until the read applied; returns the end the fill's batch named.
@@ -161,20 +180,21 @@ struct ScanRowTests {
     let window = Window(span: 120, mutant: mutant)
     defer { window.sim.tearDown() }
     let scan = HomeTimelineSource.scanRowID
-    let height = try #require(window.sim.controller.loadTap(scan)?.rowHeight)
-    let visible = window.visibleHeight
-    let offset: CGFloat =
-      switch place {
-      case .top: -10
-      case .upperHalf: (visible / 4).rounded()
-      case .lowerHalf: (visible / 2).rounded() - 10
-      case .middle: visible / 2 - CGFloat(height) / 2
-      }
-    try window.place(scan, at: offset)
-    let tap = try #require(window.sim.controller.loadTap(scan))
-    let middle = (tap.viewportMinY + tap.viewportMaxY) / 2
-    if place == .middle {
-      try #require(tap.rowMinY + tap.rowHeight / 2 == middle, "the row's midpoint is not at the middle")
+    let tap: TimelineLoadTap
+    switch place {
+    case .top:
+      try window.place(scan, at: -10)
+      tap = try #require(window.sim.controller.loadTap(scan))
+    case .upperHalf:
+      tap = try window.place(scan) { $0.rowMinY - ($0.viewportMinY + ($0.viewportMaxY - $0.viewportMinY) / 4) }
+    case .lowerHalf:
+      tap = try window.place(scan) { $0.rowMinY - ($0.middle - 10) }
+    case .middle:
+      tap = try window.place(scan) { $0.rowMiddle - $0.middle }
+    }
+    try #require((tap.rowMiddle < tap.middle) == (place.end == .older), "the row's midpoint is on the wrong side")
+    if place == .lowerHalf || place == .middle {
+      try #require(tap.rowMinY < tap.middle, "the row's top is not above the middle")
     }
     let scanIndex = try #require(window.index(scan))
     let lowerNeighbour = window.source.rowIDs[scanIndex + 1]
@@ -279,4 +299,10 @@ struct ScanRowTests {
     }
     #expect(window.sim.violations.isEmpty, "\(window.sim.violations.prefix(3))")
   }
+}
+
+extension TimelineLoadTap {
+  /// The middle of the area between the insets, and the row's midpoint, as `LoadEnd.at` compares them.
+  fileprivate var middle: Double { (viewportMinY + viewportMaxY) / 2 }
+  fileprivate var rowMiddle: Double { (rowMinY + (rowMinY + rowHeight)) / 2 }
 }
