@@ -25,13 +25,12 @@ extension HomeTimelineSource {
   /// with its read marker as it is (call after `start(_:context:cut:)` and any `restore(_:)`): the user has not acted
   /// on the new list either. Also when the new list restored nothing (its first page could not be read): its first
   /// reported post must neither be saved nor move the marker before the user acts. The unread range comes with the
-  /// marker.
+  /// marker, and the side the reader enters it from (`HomeUnread.takeOver`).
   public func takeHeldPosition(from shown: HomeTimelineSource) {
     guard let held = shown.heldPosition else { return }
     heldPosition = held
-    if let marker = shown.unread.marker, mutant != .heldMarkerDropped {
-      unread.setMarker(marker)
-      unread.setRange(shown.unread.range)
+    if shown.unread.marker != nil, mutant != .heldMarkerDropped {
+      unread.takeOver(shown.unread, keepsSide: mutant != .heldEntryDropped)
       recount()
     }
   }

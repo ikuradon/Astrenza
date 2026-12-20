@@ -18,8 +18,9 @@ struct HomeUnread: Sendable {
   private(set) var rangeCountStale = false
   /// The number of the last range count asked for: an answer to an earlier one is dropped.
   private(set) var rangeCountRequest = 0
-  /// The post that was the reading position last: which side the reader entered the range from.
-  private var lastRead: HomeOrder?
+  /// The post that was the reading position last, or a restore placed the list at: which side the reader enters the
+  /// range from.
+  private(set) var lastRead: HomeOrder?
   /// Top posts not shown yet (held, or released in the current tick), all unread: a deletion of one before it shows
   /// takes it out of the count.
   private(set) var unshown: Set<EventID> = []
@@ -39,6 +40,16 @@ struct HomeUnread: Sendable {
   /// A restore places the list at `order` (its saved post, else the newest post read): the reader enters the range
   /// from there. A fallback below a saved post at the range's upper end comes from above, and moves that end.
   mutating func placed(at order: HomeOrder?) { lastRead = order }
+
+  /// A rebuilt or restarted list takes over the read state of the list whose fallback holds: the marker, the range and
+  /// the side the reader enters it from. That list read nothing while the fallback held, so its side is still where its
+  /// own restore placed it (the saved post), while the new list's restore placed it at the fallback, which is no side.
+  /// `keepsSide`: false for the `heldEntryDropped` mutant, which keeps the new list's own.
+  mutating func takeOver(_ held: HomeUnread, keepsSide: Bool = true) {
+    marker = held.marker
+    setRange(held.range)
+    if keepsSide { lastRead = held.lastRead }
+  }
 
   /// The jump to newest: every post is read, the range's too.
   mutating func jumped(to newest: HomeOrder) {

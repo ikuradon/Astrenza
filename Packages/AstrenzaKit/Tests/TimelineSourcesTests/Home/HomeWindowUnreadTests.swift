@@ -18,27 +18,27 @@ struct HomeWindowUnreadTests {
   let world = HomeWindowWorld()
   /// Newest first: `all[0]` is second 900.
   let all: [Event]
-  private var time = 1.0
+  var time = 1.0
 
   init() {
     all = world.notes(1...900)
   }
 
-  private func post(_ second: Int64) -> Event { all[900 - Int(second)] }
-  private func row(_ second: Int64) -> TimelineRowID { HomeTimelineSource.rowID(post(second).id) }
-  private func order(_ second: Int64) -> HomeOrder { HomeWindowWorld.order(post(second)) }
+  func post(_ second: Int64) -> Event { all[900 - Int(second)] }
+  func row(_ second: Int64) -> TimelineRowID { HomeTimelineSource.rowID(post(second).id) }
+  func order(_ second: Int64) -> HomeOrder { HomeWindowWorld.order(post(second)) }
 
-  private func saved(_ second: Int64, marker: Int64? = nil, range: HomeUnreadRange? = nil) -> HomeSavedPosition {
+  func saved(_ second: Int64, marker: Int64? = nil, range: HomeUnreadRange? = nil) -> HomeSavedPosition {
     HomeSavedPosition(post: post(second).id, offset: 0, marker: order(marker ?? second), unreadRange: range)
   }
 
-  private mutating func tick(_ source: HomeTimelineSource) {
+  mutating func tick(_ source: HomeTimelineSource) {
     time += 1
     source.tick(now: time)
   }
 
   /// The reader reads `row` at the top of the list.
-  private mutating func read(_ row: TimelineRowID, _ source: HomeTimelineSource) {
+  mutating func read(_ row: TimelineRowID, _ source: HomeTimelineSource) {
     source.readingAnchor = TimelineAnchor(rowID: row, offset: 0)
     tick(source)
   }
@@ -220,42 +220,6 @@ struct HomeWindowUnreadTests {
         == HomeUnreadRange(upper: HomeWindowWorld.order(newer[99]), lower: HomeWindowWorld.order(newer[299])))
     #expect(relaunched.unreadCount == 99 + 199)
     #expect(try world.windowProblems(relaunched).isEmpty)
-  }
-
-  /// The saved post (the range's upper end, where the reader stopped reading down) was deleted while away: the post
-  /// below it is a fallback, inside the range. Until the user acts it moves no end, and the saved position stays the one
-  /// restored, range included; a rebuilt list takes over both. Once the user acts, the reader came from the saved post
-  /// above: the upper end moves to the fallback.
-  @Test mutating func aFallbackMovesNoEndOfTheRangeBeforeTheUserActs() throws {
-    world.insert([world.deletion(of: [post(801)], at: 1_000)])
-    let position = saved(801, range: HomeUnreadRange(upper: order(801), lower: order(550)))
-    let source = try world.open(saved: position)
-    #expect(source.heldPosition == position)
-    #expect(source.unreadCount == 99 + 250)
-    read(row(800), source)
-    #expect(source.unreadCount == 99 + 250)
-    #expect(source.unread.range == position.unreadRange)
-    #expect(source.savedPosition == position)
-
-    let rebuildRestore = try #require(source.heldRebuildRestore)
-    let rebuilt = HomeTimelineSource(authors: Set(world.authors))
-    world.watch(rebuilt)
-    let (window, _) = try HomeStoreReads.restoringWindow(
-      world.store, authors: world.authors, saved: rebuildRestore.saved)
-    rebuilt.start(window)
-    rebuilt.restore(rebuildRestore)
-    rebuilt.takeHeldPosition(from: source)
-    world.answer(rebuilt)
-    tick(rebuilt)
-    #expect(rebuilt.unread.range == position.unreadRange)
-    #expect(rebuilt.savedPosition == position)
-    #expect(rebuilt.unreadCount == 99 + 250)
-
-    source.restoredReferenceEnded(.touch)
-    tick(source)
-    #expect(source.unread.range == HomeUnreadRange(upper: order(800), lower: order(550)))
-    #expect(source.unreadCount == 99 + 249)
-    #expect(try world.windowProblems(source).isEmpty)
   }
 
   /// A post stored inside the range and a deletion of one of its posts are counted by reading the range's count again,

@@ -107,6 +107,10 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A post inside the unread range moves its lower end whichever side the reader came from: reading down into the
   /// range reads every post below the reader at once.
   case rangeShrinksFromBelowOnly
+  /// A list rebuilt or restarted while a fallback holds takes the marker and the unread range but not the side the
+  /// reader enters the range from: after its own restore at the fallback, the user's first act inside the range moves
+  /// the lower end.
+  case heldEntryDropped
   /// A post landing in the span is a late insert: it gets a row next to the stretch it sorts by, and the span's count
   /// still counts it.
   case spanPostsAsLateInserts
