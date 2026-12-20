@@ -293,7 +293,7 @@ final class HomeTimelineModel {
     source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range, end in
       Task {
         let result = await sync.fillGap(range, end: GapEnd(end))
-        guard let self, let shown = await waitForStored(result.mark, of: sync) else { return }
+        guard let self, let shown = await self.waitForStored(result.mark, of: sync) else { return }
         shown.source.gapLoadEnded(
           id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps, unreachable: result.unreachable)
       }
