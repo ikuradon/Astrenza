@@ -87,4 +87,20 @@ extension HomeTimelineModel {
     for await state in await sync.states() { return state }
     return SyncState()
   }
+
+  /// Returns once the timeline shown read refresh mark `mark` of `sync`, or its feed ended; a rebuild meanwhile waits
+  /// on the rebuilt timeline's feed. Returns the run it read, or nil when no timeline of `sync` is shown (before, or
+  /// after any wait): a restart replaced the sync, and the shown feed's marks count another sync's.
+  func waitForStored(_ mark: Int, of sync: any AccountSync) async -> HomeShownRun? {
+    while let run = shown, run.sync === sync {
+      await run.marks.wait(for: mark)
+      if shown === run { return run }
+    }
+    return nil
+  }
+
+  #if DEBUG
+    /// The refresh marks the shown timeline's feed read: what a test waits for before a load's end may read them.
+    var shownMarksRead: Int? { shown?.marks.read }
+  #endif
 }

@@ -37,7 +37,7 @@ final class HomeTimelineModel {
   /// The app is in the background: Home is not on screen, whatever the tab shows.
   @ObservationIgnored private var inBackground = false
   /// The timeline shown now and what feeds it.
-  @ObservationIgnored private var shown: HomeShownRun?
+  @ObservationIgnored private(set) var shown: HomeShownRun?
   /// Wakes the run for a rebuild (or the end of its feed).
   @ObservationIgnored private var wake: AsyncStream<Void>.Continuation?
   /// The follows swaps (`AccountSession.followsSwaps`) the timeline shows or is being rebuilt for.
@@ -74,6 +74,8 @@ final class HomeTimelineModel {
     @ObservationIgnored var showsBeforeFirstPage = false
     @ObservationIgnored var rebuildsDuringPull = false
     @ObservationIgnored var rebuildSavesFallback = false
+    /// The gap loads whose task ended, whatever their end: what a test waits for before it judges what a load's end did.
+    @ObservationIgnored private(set) var gapLoadsEnded = 0
   #endif
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
@@ -293,23 +295,15 @@ final class HomeTimelineModel {
     source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range, end in
       Task {
         let result = await sync.fillGap(range, end: GapEnd(end))
-        guard let self, let shown = await self.waitForStored(result.mark, of: sync) else { return }
-        shown.source.gapLoadEnded(
+        let shown = await self?.waitForStored(result.mark, of: sync)
+        shown?.source.gapLoadEnded(
           id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps, unreachable: result.unreachable)
+        #if DEBUG
+          self?.gapLoadsEnded += 1
+        #endif
       }
     }
     return source
-  }
-
-  /// Returns once the timeline shown read refresh mark `mark` of `sync`, or its feed ended; a rebuild meanwhile waits
-  /// on the rebuilt timeline's feed. Returns the run it read, or nil when no timeline of `sync` is shown (before, or
-  /// after any wait): a restart replaced the sync, and the shown feed's marks count another sync's.
-  private func waitForStored(_ mark: Int, of sync: any AccountSync) async -> HomeShownRun? {
-    while let run = shown, run.sync === sync {
-      await run.marks.wait(for: mark)
-      if shown === run { return run }
-    }
-    return nil
   }
 
   /// The first page with the saved reading position to restore (`placing`: a rebuild's restore of what the list shows

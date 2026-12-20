@@ -10,9 +10,10 @@ import Testing
 
 extension HomeDeferredRebuildTests {
   /// Settings saved while a gap row loads restart the sync: the restarted list does not take the stopped sync's load
-  /// over (unlike a rebuild of the same sync), so its own tap loads the gap from the restarted sync. When the stopped
-  /// sync's fill ends later, and the restarted sync's feed has read as many refresh marks as that fill's mark, its
-  /// result neither ends the restarted list's load nor replaces the restarted sync's gaps with the stopped one's.
+  /// over (unlike a rebuild of the same sync), so its own tap loads the gap from the restarted sync. The restarted
+  /// sync's feed reads as many refresh marks as the stopped sync's fill will mark; then that fill ends, and once its
+  /// load's task ended, its result has neither ended the restarted list's load nor replaced the restarted sync's gaps
+  /// with the stopped one's.
   @Test func aGapLoadOfAStoppedSyncNeverReachesTheRestartedList() async throws {
     let started = try await world.home(onScreen: false, gaps: [gap])
     let (driver, sync, shown) = (started.driver, started.sync, started.shown)
@@ -45,18 +46,16 @@ extension HomeDeferredRebuildTests {
     restarted.loadGap(gapRow)
     #expect(restarted.loadingGaps[gap.lowerBound] == gap, "the restarted list's tap loads nothing")
 
-    let marksBefore = await sync.marks
-    await sync.finishFills()
-    await eventually { await sync.marks == marksBefore + 1 }
-    let staleMark = await sync.marks
+    // The stopped sync's fill marks the end of what it stored with its next mark. The restarted feed reads as many
+    // marks first, so a load that waited on the restarted feed's marks would not wait at all.
+    let staleMark = await sync.marks + 1
     await eventually { await restartedSync.storedSubscriberCount >= 1 }
     while await restartedSync.marks < staleMark { await restartedSync.store([]) }
-    var now = 2.0
-    for _ in 0..<20 {
-      now += 1
-      restarted.tick(now: now)
-      await Task.yield()
-    }
+    await eventually { (model.shownMarksRead ?? 0) >= staleMark }
+    try #require(model.gapLoadsEnded == 0, "a load ended before the stopped sync's fill")
+    await sync.finishFills()
+    await eventually { model.gapLoadsEnded == 1 }
+    restarted.tick(now: 3)
     #expect(restarted.loadingGaps[gap.lowerBound] == gap, "the stopped sync's fill ended the restarted list's load")
     #expect(restarted.reportedGaps == [gap, other], "the stopped sync's fill replaced the restarted sync's gaps")
     await restartedSync.finishFills()
