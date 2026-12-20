@@ -48,11 +48,15 @@ import NostrKit
     /// step stores the next one in its coast, so every attempt that counts has a top insert of its own to hold, even
     /// when an earlier attempt that did not count held the trace's (`checkedCoastInserts(besides:)`).
     public let coastInserts: [String]
+    /// Notes newer than every other event of the trace, the spare top inserts included, each by a home author: the
+    /// relaunch step stores them before the relaunch reads its window, so more posts are above the saved one than the
+    /// window reads, and the relaunch shows the scan row (`checkedRelaunchInserts(besides:authors:)`).
+    public let relaunchInserts: [String]
 
     public init(
       seed: UInt64, authors: [PublicKey], initial: [Event], frames: [(at: Int64, events: [Event])], duration: Int64,
       gapFrames: [(at: Int64, gaps: [ClosedRange<Int64>])] = [], fills: [Fill] = [], lookedUp: [Event] = [],
-      coastInserts: [Event] = []
+      coastInserts: [Event] = [], relaunchInserts: [Event] = []
     ) {
       self.seed = seed
       self.authors = authors.map(\.hex)
@@ -63,6 +67,7 @@ import NostrKit
       self.fills = fills.map(GapFill.init)
       self.lookedUp = lookedUp.map(Self.json)
       self.coastInserts = coastInserts.map(Self.json)
+      self.relaunchInserts = relaunchInserts.map(Self.json)
     }
 
     /// The event's JSON as received or signed (a parsed event's bytes are UTF-8; anything else is written empty, which
@@ -80,6 +85,7 @@ import NostrKit
       public let fills: [Fill]
       public let lookedUp: [Event]
       public let coastInserts: [Event]
+      public let relaunchInserts: [Event]
     }
 
     public enum DecodingError: Error, Equatable {
@@ -100,11 +106,16 @@ import NostrKit
       /// than every other event and the spares before it, that no other part of the trace holds
       /// (`checkedCoastInserts(besides:)`).
       case coastInsert(index: Int, String)
+      /// The relaunch's notes are out of bounds, or the note at `index` is not a kind 1 note of a home author, newer
+      /// than every other event and the note before it, that no other part of the trace holds
+      /// (`checkedRelaunchInserts(besides:authors:)`).
+      case relaunchInsert(index: Int, String)
     }
 
     /// The trace with its events parsed; times or gaps out of bounds (`checkTimes()`, `checkGaps()`), looked-up notes
     /// out of bounds (`decodedLookedUp(besides:)`), spare top inserts out of bounds (`checkedCoastInserts(besides:)`),
-    /// or an author or an event that does not parse, are an error.
+    /// the relaunch's notes out of bounds (`checkedRelaunchInserts(besides:authors:)`), or an author or an event that
+    /// does not parse, are an error.
     public func decoded() throws(DecodingError) -> Decoded {
       try checkTimes()
       try checkGaps()
@@ -119,10 +130,12 @@ import NostrKit
       let loads = try decodedFills()
       let held = first + parsed.flatMap(\.events) + loads.flatMap { $0.batches.flatMap(\.self) }
       let notes = try decodedLookedUp(besides: held)
+      let spares = try checkedCoastInserts(besides: held + notes, authors: Set(keys))
       return Decoded(
         seed: seed, authors: keys, initial: first, frames: parsed, duration: duration,
         gapFrames: gapFrames.map { ($0.at, Self.ranges($0.gaps)) }, fills: loads, lookedUp: notes,
-        coastInserts: try checkedCoastInserts(besides: held + notes, authors: Set(keys)))
+        coastInserts: spares,
+        relaunchInserts: try checkedRelaunchInserts(besides: held + notes + spares, authors: Set(keys)))
     }
 
     /// The most notes a trace may hold for lookups: far above what the recorder writes (a few dozen), and small enough

@@ -20,6 +20,7 @@ REPOST_HELD = 2
 FLING = report_module.HOME_PHASES.index("fling")
 DRAG = report_module.HOME_PHASES.index("drag")
 MIDDLE, STALLED, CLOSED = sorted(report_module.HOME_GAP_STEPS)
+NEWER_SCAN, OLDER_SCAN = sorted(report_module.HOME_SCAN_STEPS)
 RESTORE = report_module.HOME_RESTORE_STEP
 # A media frame's height in a column 100 pt wide: the cap box's, then a 16:9 picture's (a growth), and a picture at
 # most the cap's aspect, which keeps the cap height (only its box's width changes).
@@ -92,7 +93,8 @@ def home_restore_phase(index, applied):
         entry = base.sample(secondary=False)
         entry.update(frame=frame, timestamp=frame / 60, listViewport={"minY": 100, "maxY": 800})
         samples.append(entry)
-    applied.append({"batch": 30, "frame": 1, "step": index, "sample": None, "inserted": ["e00003", "r0002", "gap-50"],
+    applied.append({"batch": 30, "frame": 1, "step": index, "sample": None,
+                    "inserted": ["e00003", "r0002", "gap-50", "scan"],
                     "removed": [], "heightChanges": {}, "scroll": 0, "requests": []})
     return {"stepIndex": index, "kind": "relaunchRestore", "status": "passed", "maxDeviation": 0,
             "sampleCount": len(samples), "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 0,
@@ -100,11 +102,47 @@ def home_restore_phase(index, applied):
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]}
 
 
+# Where the scan row is in each scan step (layout points, the list's area 100 to 800, its middle 450): in the lower
+# half for the newer end, in the upper half (below the top anchor e00003, 120 to 220) for the older end.
+SCAN_ROW_TOP = {"newer": 520, "older": 230}
+SCAN_ROW_HEIGHT = 52
+
+
+def home_scan_phase(index, applied):
+    """A scan step as the replay reports it: one tap on the scan row, with the frames it was decided on; the read's two
+    posts apply from frame 2 on, above the row for the newer end and below it for the older end, logged naming the row
+    and the end."""
+    end = report_module.HOME_SCAN_STEPS[index]
+    top = SCAN_ROW_TOP[end]
+    filled = [f"s{index}01", f"s{index}02"]
+    places = [320, 420] if end == "newer" else [300, 400]
+    samples = []
+    for frame in range(4):
+        entry = base.sample(changed=filled if frame == 2 else (), secondary=False)
+        entry.update(frame=frame, timestamp=frame / 60)
+        entry["rows"].append(base.row("scan", SCAN_ROW_HEIGHT, top))
+        if frame >= 2:
+            entry["rows"] += [base.row(item, 80, place) for item, place in zip(filled, places)]
+        samples.append(entry)
+    applied.append({"batch": 40 + index, "frame": 2, "step": index, "sample": 2, "inserted": list(filled),
+                    "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "filledGap": "scan",
+                    "filledEnd": end})
+    tap = {"rowID": "scan", "end": end, "rowMinY": top, "rowHeight": SCAN_ROW_HEIGHT, "viewportMinY": 100,
+           "viewportMaxY": 800, "tickTime": 10.0 + index}
+    return {"stepIndex": index, "kind": "gapLoad", "status": "passed", "maxDeviation": 0, "sampleCount": len(samples),
+            "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 0, "failures": [],
+            "inconclusive": [], "delivered": False, "attempts": [], "samples": samples, "loadTaps": [tap],
+            "scanLoad": {"filled": list(filled)},
+            "requirements": [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]}
+
+
 def home_seed(seed):
     requested, applied = [], []
     phases = []
     for index, kind in enumerate(report_module.HOME_PHASES):
-        if kind == "gapLoad":
+        if index in report_module.HOME_SCAN_STEPS:
+            phases.append(home_scan_phase(index, applied))
+        elif kind == "gapLoad":
             phases.append(home_gap_phase(index, applied))
         elif kind == "relaunchRestore":
             phases.append(home_restore_phase(index, applied))
@@ -126,7 +164,7 @@ def home_seed(seed):
             "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 5,
             "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1, "repostGrowths": 1, "repostGrowthsHeld": 0,
             "linkGrowths": 1, "linkGrowthsHeld": 0, "quoteGrowths": 1, "quoteGrowthsHeld": 0, "quoteReveals": 1,
-            "problems": [],
+            "scanned": 4, "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     if seed == REPOST_HELD:
         hold_repost_growth(applied, home)
@@ -172,6 +210,70 @@ class StrictHomeTests(unittest.TestCase):
 
     def seed(self, reports, index=0):
         return reports[0]["seeds"][index]
+
+    def scan(self, reports, index):
+        return next(phase for phase in self.seed(reports)["phases"] if phase["stepIndex"] == index)
+
+    def test_relaunch_without_the_scan_row_fails(self):
+        def drop(reports):
+            entry = next(item for item in self.seed(reports)["appliedMutations"] if item["step"] == RESTORE)
+            entry["inserted"].remove("scan")
+        self.fails_with(drop, "do not insert the scan row")
+
+    def test_scan_tap_whose_end_disagrees_with_its_frames_fails(self):
+        # The row's top is in the upper half, its midpoint is not: the frames give the newer end.
+        def entry_edge(reports):
+            tap = self.scan(reports, OLDER_SCAN)["loadTaps"][0]
+            tap.update(rowMinY=430)
+        self.fails_with(entry_edge, f"step {OLDER_SCAN} tap 0 on scan names the 'older' end, its frames give the "
+                                    f"'newer' end")
+
+    def test_scan_tap_at_the_middle_loads_the_newer_end(self):
+        def middle(reports):
+            tap = self.scan(reports, NEWER_SCAN)["loadTaps"][0]
+            tap.update(rowMinY=450 - SCAN_ROW_HEIGHT / 2)
+        reports = copy.deepcopy(green())
+        middle(reports)
+        self.assertEqual(problems(reports), [])
+
+    def test_scan_tap_of_the_wrong_end_fails(self):
+        def wrong(reports):
+            self.scan(reports, NEWER_SCAN)["loadTaps"][0]["end"] = "older"
+        self.fails_with(wrong, "the step taps it where it loads the newer end")
+
+    def test_scan_step_without_its_tap_fails(self):
+        self.fails_with(lambda r: self.scan(r, NEWER_SCAN).pop("loadTaps"), "has no single tap on the scan row")
+
+    def test_older_scan_posts_above_the_row_fail(self):
+        def above(reports):
+            for entry in self.scan(reports, OLDER_SCAN)["samples"][2:]:
+                for item in entry["rows"]:
+                    if item["rowID"]["rawValue"] == f"s{OLDER_SCAN}01":
+                        item["minY"] = 150
+        self.fails_with(above, "posts of the older end not below the scan row")
+
+    def test_newer_scan_posts_below_the_row_fail(self):
+        def below(reports):
+            for entry in self.scan(reports, NEWER_SCAN)["samples"][2:]:
+                for item in entry["rows"]:
+                    if item["rowID"]["rawValue"] == f"s{NEWER_SCAN}02":
+                        item["minY"] = 600
+        self.fails_with(below, "posts of the newer end not above the scan row")
+
+    def test_scan_row_as_the_top_anchor_fails(self):
+        def anchored(reports):
+            self.scan(reports, OLDER_SCAN)["samples"][1]["topAnchor"] = {
+                "rowID": {"rawValue": "scan"}, "minY": 230, "height": SCAN_ROW_HEIGHT}
+        self.fails_with(anchored, "the scan row is the top anchor")
+
+    def test_scan_batch_without_its_end_fails(self):
+        def unnamed(reports):
+            entry = next(item for item in self.seed(reports)["appliedMutations"] if item["step"] == OLDER_SCAN)
+            entry["filledEnd"] = "newer"
+        self.fails_with(unnamed, "not the 2 of the scan row's older end")
+
+    def test_scan_count_differing_from_its_evidence_fails(self):
+        self.fails_with(lambda r: self.seed(r)["home"].update(scanned=3), "counts 3 posts of scan loads")
 
     def test_candidate_report_fails(self):
         self.assertNotEqual(problems(base.green()[:1]), [])
@@ -901,7 +1003,7 @@ class StrictHomeTests(unittest.TestCase):
                             f"step {FLING} [fling] hold: batch 50 at sample 61 changed the height of")
 
     def test_counts_disagreeing_with_the_log_fail(self):
-        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 10")
+        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 14")
 
     def gap(self, reports, index=MIDDLE):
         return self.seed(reports)["phases"][index]

@@ -317,6 +317,13 @@ import SyncCore
       world.storeLookedUp([event])
     }
 
+    /// `events` reach the store now, verified, without reaching the timeline as a batch: what the sync stored while the
+    /// app was away, which the next launch reads in its window.
+    public mutating func storeWhileAway(_ events: [Event]) {
+      world.storeLookedUp(events)
+      if let recording = world.store as? RecordingStore { consumed = recording.inserted.count }
+    }
+
     /// The throwaway signer of a home author.
     public static func signer(of author: PublicKey) -> TestSigner? {
       HomeWorldPlan.authors.first { $0.publicKey == author }

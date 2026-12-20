@@ -106,32 +106,84 @@ struct HomeReplayTraceTests {
     let live = try #require(recorded.frames[frameIndex].events.first { $0.kind == 1 })
     var withoutLive = recorded.frames
     withoutLive[frameIndex].events.removeAll { $0.id == live.id }
-    struct Case {
-      let name: String
-      var frames: [(at: Int64, events: [Event])]
-      let spares: [Event]
-      let index: Int
-    }
     let cases = [
-      Case(name: "too many", frames: recorded.frames, spares: spares + [spares[0]], index: spares.count + 1),
-      Case(name: "a profile", frames: recorded.frames, spares: [profile], index: 0),
-      Case(name: "a stranger's note", frames: recorded.frames, spares: [spares[0], stranger], index: 1),
-      Case(name: "a note of a batch", frames: recorded.frames, spares: [live], index: 0),
+      Case(name: "too many", frames: recorded.frames, notes: spares + [spares[0]], index: spares.count + 1),
+      Case(name: "a profile", frames: recorded.frames, notes: [profile], index: 0),
+      Case(name: "a stranger's note", frames: recorded.frames, notes: [spares[0], stranger], index: 1),
+      Case(name: "a note of a batch", frames: recorded.frames, notes: [live], index: 0),
       Case(
-        name: "a note not newer than the trace", frames: withoutLive.filter { !$0.events.isEmpty }, spares: [live],
+        name: "a note not newer than the trace", frames: withoutLive.filter { !$0.events.isEmpty }, notes: [live],
         index: 0),
-      Case(name: "spares out of order", frames: recorded.frames, spares: [spares[1], spares[0]], index: 1),
+      Case(name: "spares out of order", frames: recorded.frames, notes: [spares[1], spares[0]], index: 1),
     ]
     for item in cases {
       let trace = HomeReplayTrace(
         seed: 1, authors: recorded.authors, initial: recorded.initial, frames: item.frames,
         duration: recorded.duration, gapFrames: recorded.gapFrames, fills: recorded.fills,
-        lookedUp: recorded.lookedUp, coastInserts: item.spares)
+        lookedUp: recorded.lookedUp, coastInserts: item.notes)
       do {
         _ = try trace.decoded()
         Issue.record("\(item.name): the trace decoded")
       } catch {
         guard case .coastInsert(let index, _) = error else {
+          Issue.record("\(item.name): \(error)")
+          continue
+        }
+        #expect(index == item.index, "\(item.name)")
+      }
+    }
+  }
+
+  /// The trace holds the relaunch's notes: kind 1 notes of the home authors, more than the window reads above the saved
+  /// post, newer than every other event of the trace (the spare top inserts included) and than the note before them.
+  @Test(arguments: [UInt64(1), 20])
+  func aTraceHoldsTheRelaunchsNotesAboveEverythingElse(_ seed: UInt64) throws {
+    let decoded = try HomeReplayTrace.record(seed: seed).decoded()
+    let notes = decoded.relaunchInserts
+    #expect(notes.count == HomeReplayTrace.relaunchInsertCount)
+    #expect(notes.count > 600, "the window reads 500 posts above the saved one and the newest 100")
+    let others =
+      decoded.initial + decoded.frames.flatMap(\.events) + decoded.fills.flatMap { $0.batches.flatMap(\.self) }
+      + decoded.lookedUp + decoded.coastInserts
+    let newest = try #require(others.map(\.createdAt).max())
+    #expect(notes.allSatisfy { $0.kind == 1 && HomeWorld.follows.contains($0.pubkey) })
+    #expect(notes.map(\.createdAt) == notes.indices.map { newest + 1 + Int64($0) })
+    #expect(Set(notes.map(\.id)).isDisjoint(with: others.map(\.id)))
+  }
+
+  /// The relaunch's notes out of bounds are refused before playback: too many, a note of another kind, a note of no
+  /// home author, a spare top insert again, a note not newer than the rest of the trace, and notes out of order.
+  @Test func aRelaunchNoteOutOfBoundsIsRefused() throws {
+    let recorded = try HomeReplayTrace.record(seed: 1).decoded()
+    let notes = recorded.relaunchInserts
+    let spare = try #require(recorded.coastInserts.last)
+    let profile = try #require(recorded.initial.first { $0.kind == 0 })
+    let stranger = try #require(recorded.lookedUp.first)
+    let frameIndex = try #require(recorded.frames.firstIndex { frame in frame.events.contains { $0.kind == 1 } })
+    let live = try #require(recorded.frames[frameIndex].events.first { $0.kind == 1 })
+    var withoutLive = recorded.frames
+    withoutLive[frameIndex].events.removeAll { $0.id == live.id }
+    let framesWithoutLive = withoutLive.filter { !$0.events.isEmpty }
+    let cases = [
+      Case(name: "too many", frames: recorded.frames, notes: notes + [notes[0]], index: notes.count + 1),
+      Case(name: "a profile", frames: recorded.frames, notes: [profile], index: 0),
+      Case(name: "a stranger's note", frames: recorded.frames, notes: [notes[0], stranger], index: 1),
+      Case(name: "a spare top insert", frames: recorded.frames, notes: [spare], index: 0),
+      // The live note leaves the frames, where it would be a duplicate, and comes back as a relaunch note.
+      Case(name: "a note not newer than the trace", frames: framesWithoutLive, notes: [live], index: 0),
+      Case(name: "notes out of order", frames: recorded.frames, notes: [notes[1], notes[0]], index: 1),
+    ]
+    for item in cases {
+      let (frames, relaunchNotes) = (item.frames, item.notes)
+      let trace = HomeReplayTrace(
+        seed: 1, authors: recorded.authors, initial: recorded.initial, frames: frames,
+        duration: recorded.duration, gapFrames: recorded.gapFrames, fills: recorded.fills,
+        lookedUp: recorded.lookedUp, coastInserts: recorded.coastInserts, relaunchInserts: relaunchNotes)
+      do {
+        _ = try trace.decoded()
+        Issue.record("\(item.name): the trace decoded")
+      } catch {
+        guard case .relaunchInsert(let index, _) = error else {
           Issue.record("\(item.name): \(error)")
           continue
         }
@@ -150,5 +202,13 @@ struct HomeReplayTraceTests {
     let broken = data.flatMap { try? JSONDecoder().decode(HomeReplayTrace.self, from: $0) }
     #expect(broken?.initial == ["{}"])
     #expect(throws: HomeReplayTrace.DecodingError.self) { try broken?.decoded() }
+  }
+
+  /// Notes a trace holds out of bounds, the frames it holds them with, and the index of the first refused note.
+  struct Case {
+    let name: String
+    var frames: [(at: Int64, events: [Event])]
+    let notes: [Event]
+    let index: Int
   }
 }

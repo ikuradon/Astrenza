@@ -16,7 +16,7 @@ import SyncCore
     /// Runs the seed's `HomeWorldPlan` in virtual time, one frame step at a time, the way the unit test workload feeds
     /// it, and records what the store held before the sync started, every batch it inserted, the sync's gaps when they
     /// changed, the notes only a lookup stores (`HomeWorldPlan.lookedUp`), and the spare top inserts of a repeated
-    /// fling attempt (`coastInserts(after:)`). Then it records the gap loads the workload's exercises run (UX-3): relay
+    /// fling attempt (`coastInserts(after:)`) and the notes the relaunch stores (`relaunchInserts(after:)`). Then it records the gap loads the workload's exercises run (UX-3): relay
     /// B's gap in the middle, and the gap at the bottom twice, first with relay A dropping its connection under the
     /// load, then once relay A is back. The reader's other exercises are left out, because they depend on what the
     /// screen shows.
@@ -38,10 +38,20 @@ import SyncCore
       let held =
         world.plan.preloaded + frames.flatMap(\.events) + fills.flatMap { $0.batches.flatMap(\.self) }
         + world.plan.lookedUp
+      let spares = coastInserts(after: held.map(\.createdAt).max() ?? World.epoch)
       return HomeReplayTrace(
         seed: seed, authors: HomeWorld.follows, initial: world.plan.preloaded, frames: frames, duration: duration,
-        gapFrames: gapFrames, fills: fills, lookedUp: world.plan.lookedUp,
-        coastInserts: coastInserts(after: held.map(\.createdAt).max() ?? World.epoch))
+        gapFrames: gapFrames, fills: fills, lookedUp: world.plan.lookedUp, coastInserts: spares,
+        relaunchInserts: relaunchInserts(after: spares.map(\.createdAt).max() ?? World.epoch))
+    }
+
+    /// The relaunch's notes (`relaunchInserts`): `relaunchInsertCount` short notes of the home authors in turn, a
+    /// second apart from `newest` on, so each is newer than every other event of the trace and than the note before it.
+    public static func relaunchInserts(after newest: Int64) -> [Event] {
+      (0..<relaunchInsertCount).map { index in
+        HomeWorldPlan.authors[index % HomeWorldPlan.authors.count].sign(
+          createdAt: newest + 1 + Int64(index), kind: 1, content: "relaunch note \(index)")
+      }
     }
 
     /// The spare top inserts (`coastInserts`): `coastInsertCount` short notes of the home authors in turn, a second
