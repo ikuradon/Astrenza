@@ -1099,8 +1099,8 @@ user taps them. On a free path the sync loads them itself.
 ### End slices (owner decision: the end of Home loads by itself)
 
 The end of the home timeline loads older posts without a tap, the store's first, then the relays', a slice of time at a
-time, under guardrails. The sync's part is `Sync.loadOlder(through:span:tapped:)` (SyncCore: `SyncInput.loadOlder`,
-`EndSlices`); where the end stands and which slice it asks next is the end loader's (`EndLoader`), one per home list,
+time, under guardrails. The sync's part is `Sync.loadOlder(through:span:tapped:below:)` (SyncCore:
+`SyncInput.loadOlder`, `EndSlices`); where the end stands and which slice it asks next is the end loader's (`EndLoader`), one per home list,
 kept over a rebuild of the list. The list reads the store first and asks for a slice only when the store has nothing
 left above the end's floor.
 
@@ -1111,34 +1111,65 @@ left above the end's floor.
   when the plan's routes change. Going offline unroutes nobody. No routed follow, no floor: a slice then has no relay
   to ask (`noRelay`) and waits for a tap.
 - **A slice** is `[max(T − span, L), T]`, `T` included: the second of the lowest post shown for the first slice (the
-  posts sharing it below that post are asked again), then `askedDownTo`, the lower end of the last slice that moved
-  it. A slice moves it whatever its relays brought (posts, nothing, holes, a cut), so an empty slice never repeats;
-  a failed slice, one that waits and one that asked nobody leave it. `L` is the second of the hundredth stored post
-  below `T` when the store holds 100 within the span. The span starts at an hour, doubles after a slice with fewer than
-  50 posts (counted in the store over the slice), halves after a cut one, from an hour to a day.
+  posts sharing it below that post are asked again), then the second below `askedDownTo`, the lower end of the last
+  slice that moved it, so every slice ends strictly below the last and no second is asked twice. A slice moves it
+  whatever its relays brought (posts, nothing, holes, a cut); a failed slice, one that waits and one that asked nobody
+  leave it. `L` is the second of the hundredth stored post strictly between the slice's lower end and `T`, when the
+  store holds 100 there. The span starts at an hour, doubles after a slice with fewer than 50 posts, halves after a cut
+  one, from an hour to a day. The posts are counted in the store over the slice, strictly below the lowest post the list
+  shows (`below`, its cursor), so neither that post nor one above it in its second counts, and since the slices do not
+  overlap no post counts twice. No slice asks below the second 0: the slice that reaches it ends the loader
+  (`reachedOldest`), a stop that is no failure and asks nothing more by itself. Every bound saturates: a post's second,
+  `T`, the hundredth post and the span never trap, whatever the number; a slice whose `T` is in the future keeps its
+  lower end and ends at now.
 - **What a slice pages.** Its missing pieces on the plan's relays over the confirmed coverage with the live streams'
-  time ("Gap load", `GapPieces`, newest first), as one gap fill: one planned REQ per relay at a time, one page count
-  (`gapPages`) and one time limit per relay, the check at every request, deadlines at every dispatch, the queue's
+  time ("Gap load", `GapPieces`, newest first), as one gap fill: one planned REQ per relay at a time, never beside
+  another load's request there ("Other loads go first"), one page count (`gapPages`) and one time limit per relay, the check at every request, deadlines at every dispatch, the queue's
   waiting pieces counted for a one-slot relay's stream (cancelled once, sent again once after the last piece). It
   claims what gap fills claim: only pages that ended with EOSE and were stored, for the authors they named; a cut
   relay's lower part stays a hole. A slice with nothing missing sends nothing and ends at once. One slice runs at a
-  time; none starts while a resume runs (a pull, a return), and the backfill gives way to one that sends.
+  time; none starts while a resume runs (a pull, a return), and the backfill gives way to one that sends: a slice that
+  stops the backfill checks again for a resume before it sends, and the relays it is about to page keep their live
+  streams back meanwhile, so neither the stream the backfill's end would send nor the resume that stream would start
+  goes out beside it. A one-slot relay's stream waits the same way for the next slice asked while one runs, so two
+  slices asked at once cancel it once and send it again once.
+- **Other loads go first.** While a slice runs, a relay never has the slice's request out beside another load's: a
+  pull's or a return's resume, a gap the user taps, a profile's query. Another load's request makes the slice's request
+  out on that relay give way (cancelled; its pager waits for it), and a slice's request waits while another load runs
+  there; both go out again at the slice's next dispatch once the relay is free of the other load, checked again against
+  the coverage then, and under the same time limit. Without a slice nothing changes.
 - **Index relays** are never asked, even when a plan names one.
-- **Back-off.** A relay that closes a slice's request (CLOSED, any reason) or rate-limits it (a refusal, or a
-  `rate-limited` CLOSED the transport answers by sending again) is left out of the next slices: 30 seconds, doubled per
-  back-off in a row, at most 15 minutes, or the relay's own delay when that is longer; time is the machine's input. An
+- **Back-off.** A relay that closes a slice's request (CLOSED, any reason, also one the transport answers by sending the
+  request again: too many subscriptions, `auth-required` before the AUTH answer, reported as `closedAndRetried`, and
+  backed off even when the request sent again is answered) or rate-limits it (a refusal, or a `rate-limited` CLOSED the
+  transport answers by sending again) is left out of the next slices: 30 seconds, doubled per back-off in a row, at most
+  15 minutes, or the relay's own delay when that is longer, up to an hour (a relay's number is untrusted); the end
+  saturates and never wraps; time is the machine's input. An AUTH challenge alone, or an AUTH question that opens
+  without a CLOSED, is no back-off. On a read-only session an `auth-required` CLOSED cannot be answered: the request
+  ends refused, the relay backs off and is listed as one that cannot serve the account (taken out of the plan). An
   answer ends the run of back-offs. Its authors' part of each slice it misses is a hole.
 - **Waits.** A slice that has to send waits for the path ("No connection") and the foreground, then for a relay out
-  of back-off: with every relay it needs in back-off it sends nothing, moves nothing and says when the earliest
-  back-off ends (`waitingForBackoff`); a tap before then asks the relays that are due, and the loader asks again by
-  itself once the time passed. On a metered path (assumed until a path says otherwise) and in mobile data mode a slice
-  that has to send waits for a tap, each tap one slice. A slice with nothing missing runs on every path, offline
-  included.
-- **Outcomes.** A slice that some relay it asked answered with a page, or that had nothing to ask, is asked
-  (`answered`, with whether a hole is left and whether a relay was cut). One where every relay it asked refused,
-  closed, timed out or could not connect failed: nothing below was learned, the position stays, and a tap retries. A
-  path that drops, or the background, during a slice makes it wait, not fail: the path's state wins over the relays'
-  failures, and the same seconds are asked once the path is back. A slice the sync's stop cut off moves nothing.
+  of back-off and able to serve it: with every relay it needs in back-off it sends nothing, moves nothing and says when
+  the earliest back-off ends (`waitingForBackoff`); a tap before then asks the relays that are due, and the loader asks
+  again by itself once the time passed. With none in back-off but none able to serve it now (an AUTH question open
+  there) it waits for a tap (`relaysCannotServe`). On a metered path (assumed until a path says otherwise) and in
+  mobile data mode a slice that has to send waits for a tap, each tap one slice. A slice keeps its tap while it runs,
+  through holds, recuts and restarts: when the path turns costly or mobile data mode comes on mid-slice, a tapped slice
+  goes on to its end, and one that was not tapped sends nothing more (its ranges end keeping what their answered pages
+  proved, its held and queued pieces ask nothing) and waits for a tap, leaving the position. A slice with nothing
+  missing runs on every path, offline included.
+- **Outcomes.** A slice that some relay it asked answered with a page, or that had nothing to ask (its pieces covered
+  at its start or when a hold released them), is asked (`answered`, with whether a hole is left, whether a relay was
+  cut, and whether an author listed unreachable is missing in it: such a slice is no proof that it holds every post,
+  and its empty run says some relays did not answer). Whether a hole is left is decided once the writes of what it
+  fetched settled, over the confirmed coverage (`SyncMachine.settled`): a coverage write that failed leaves its holes.
+  One where every relay it asked refused, closed, timed out or could not connect failed: nothing below was learned, the
+  position stays, and a tap retries. A slice that sent nothing failed nothing: it waits as above, and so does one whose
+  relays stopped it without closing anything (an AUTH question opened, the relay cannot serve the account). A path that
+  drops, or the background, during a slice makes it wait, not fail: the path's state wins over the relays' failures,
+  and the same seconds are asked once the path is back. A slice the sync's stop cut off moves nothing. The machine keeps
+  each result until the shell took it (`SyncInput.endSliceTaken`), so a caller never waits for a result pruned under
+  it.
 - **The empty run.** An asked slice that holds no post adds its length, holes or not (an author whose only relay is
   dead leaves a hole in every slice, so a rule that left such slices out would never stop); a slice with a post ends
   the run. A day of it stops the loader: "No posts found back to" the position, with "Some relays did not answer"
@@ -1151,11 +1182,17 @@ left above the end's floor.
   `floorFollowsReachability`); 300 authors over a small message length and two slices asked at once never have two
   REQs in flight on the relay (`endSlicesInParallel`); a refusing relay is left alone for its back-off
   (`endIgnoresBackoff`); one dead relay and ten empty slices stop at a day without asking the dead relay in its
-  back-off (`endNeverStops`); each slice starts where the last ended (`endSliceRepeats`); no answer fails
-  (`endFailureAsEmpty`); a metered path waits only to send (`endSliceOnMeteredPath`); offline a covered slice still
-  runs (`coveredSliceWaitsOffline`); index relays (`endAsksIndexRelay`); every relay in back-off and ten taps move
-  nothing (`endBackoffSliceAsEmpty`); a path that drops mid-slice waits (`pathDropAsFailed`). A one-slot relay's
-  stream outlives three queued pieces of a slice, and `queueBouncesStream` still fails that.
+  back-off (`endNeverStops`); each slice starts just below the last (`endSliceRepeats`); no slice asks a second twice,
+  the oldest second ending the loader (`endSliceRepeatsLowerSecond`); no answer fails (`endFailureAsEmpty`); a metered
+  path waits only to send (`endSliceOnMeteredPath`); only a tapped slice goes on when the path turns costly, also
+  after a retention hold (`sliceForgetsItsTap`); offline a covered slice still runs (`coveredSliceWaitsOffline`);
+  index relays (`endAsksIndexRelay`); every relay in back-off and ten taps move nothing (`endBackoffSliceAsEmpty`); a
+  slice waits for the earliest back-off (`backoffUntilLatest`); a path that drops mid-slice waits
+  (`pathDropAsFailed`); a slice gives way to a tap, a profile, a pull and a tapped gap elsewhere on its relay
+  (`sliceIgnoresOtherLoads`). A one-slot relay's stream outlives three queued pieces of a slice, and
+  `queueBouncesStream` still fails that; scenario tests cover the backfill's stop, two slices on a one-slot relay, a
+  slice that sends nothing, failed coverage writes, 65 results, a relay's extreme numbers, a CLOSED sent again and the
+  foreground.
 
 ### Tabs and settings (M2b-7a)
 
