@@ -65,6 +65,7 @@ struct HomeReplayCoastTests {
       var coast = HomeReplayCoast(attempt: number, rearms: rearms)
       var stored: TimelineRowID?
       let start = source.changes.holdLog.items.count
+      batches = []
       hold.decelerating = true
       tick()
       for _ in 0..<frames {
