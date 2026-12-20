@@ -196,8 +196,9 @@ extension HomeTimelineSource {
     span.rowChanged = true
   }
 
-  /// The span's counts read again (`spanCountsRequested`). An answer to a request a later one or a scan read
-  /// overtook is dropped. A count of 0 merges the stretches; the scan row then leaves like a late removal (R11).
+  /// The span's counts read again (`spanCountsRequested`). An answer to a request a later one, a change to the span
+  /// or a scan read overtook is dropped. A count of 0 merges the stretches; the scan row then leaves like a late
+  /// removal (R11).
   public func spanCounted(_ counts: HomeSpanCounts, for request: HomeSpanCountRequest) {
     guard request.number == span.countRequest, materializer.shape.span != nil else { return }
     span.unread = counts.unread
@@ -210,7 +211,10 @@ extension HomeTimelineSource {
   }
 
   /// A batch or a deletion touched the span: its counts are read again (never added to: a post stored between a
-  /// window's pages and its counts is counted already). The `spanCountIncremental` mutant adds the batch instead.
+  /// window's pages and its counts is counted already). A count read asked before this change may not see it, so its
+  /// answer is dropped (`spanCounted`): a count of 0 read before a post was stored in the span would merge the
+  /// stretches over that post. The `spanCountIncremental` mutant adds the batch instead; the `staleSpanCount` mutant
+  /// keeps the read asked before.
   func spanTouched() {
     guard let total = materializer.shape.span?.total else { return }
     if mutant == .spanCountIncremental {
@@ -219,6 +223,7 @@ extension HomeTimelineSource {
       span.rowChanged = true
       return
     }
+    if mutant != .staleSpanCount { span.countRequest += 1 }
     span.countsStale = true
   }
 

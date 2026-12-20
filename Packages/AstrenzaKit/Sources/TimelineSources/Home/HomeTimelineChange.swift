@@ -128,6 +128,9 @@ public enum HomeTimelineMutant: String, Sendable {
   /// posts were all deleted, a post stored in the span gets a row while the span's count counts it too
   /// (`HomeWindowMutant.topClassifiedFirst`).
   case topClassifiedFirst
+  /// A change to the span leaves a count read before it outstanding: its answer still decides, so a count of 0 read
+  /// before a post was stored in the span merges the stretches over that post.
+  case staleSpanCount
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.

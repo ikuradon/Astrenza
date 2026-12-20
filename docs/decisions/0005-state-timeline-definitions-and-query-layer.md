@@ -311,8 +311,9 @@ then the tail below the lowest stretch (`HomeWindowShape`). There is never more 
 upper edge is live (the newest post ever accepted, deletions lingering until their removal applied); every edge that
 faces an unloaded part is a read cursor: the last post a read returned there, whether the materializer accepted it or
 not, so a page of posts their authors deleted still moves the cursor. The tail is unloaded when the read at and below
-the anchor reached its limit, else exhausted. A stored post is classified against this shape: newer than the top edge,
-a top insert; inside a stretch, a late insert (R11); inside the span, no row, and the span's counts are read again;
+the anchor reached its limit, else exhausted. A stored post is classified against this shape: inside the span (between
+its read cursors, tested first, so a top stretch whose posts were all deleted changes nothing), no row, and the span's
+counts are read again; newer than the top edge, a top insert; inside a stretch, a late insert (R11);
 older than the lowest stretch, appended while the tail is exhausted, else no row (the tail becomes unloaded). A
 deletion of a post the window does not hold, with a span, reads the counts again too.
 
@@ -321,7 +322,9 @@ single-snapshot read is added: every batch stored after the run subscribed reach
 applied, and is placed against it by the classification above, so a post stored between a page and the counts is
 either counted in the span and classified into it (a recount gives the same number), or in a stretch (a late insert),
 or above the top (a top insert); none is in a row and a count at once, and none in neither. What would break this is
-an incremental count, so every change to the span reads its counts again, capped.
+an incremental count, so every change to the span reads its counts again, capped; and a count read asked before a
+change to the span is dropped when it answers (the change asked again), since it may not count what the change
+stored: a count of 0 read before a post was stored in the span would merge the stretches over it.
 
 **Arrivals while a read is out.** While a read of the span runs, posts classified into the span are parked by id with
 their batch's context. When the read applies, each parked post inside the range the read covered and not in its result
