@@ -6,7 +6,8 @@ import Testing
 @testable import RelayCore
 
 /// A range of one second (decision 0002, "Completeness"): there is no older second to confirm an empty answer, so the
-/// second is asked again, and only two empty answers, or a `finish` hint, complete it.
+/// second is asked again, and only two empty answers, or a `finish` hint, complete it, whether an event came before the
+/// first empty answer or not.
 struct PagerOneSecondTests {
   static let second: Int64 = 1_500
 
@@ -59,6 +60,48 @@ struct PagerOneSecondTests {
     }
     #expect(pager.status == .done)
     #expect(pager.seen == Set(note.map(\.id)))
+  }
+
+  static let more = RequestOutcome(ends: [.eose(hints: [.more])])
+
+  /// The relay holds two notes in the second and returns one with a `more` hint, then nothing for the same second asked
+  /// again: one empty answer after an event proves nothing either, and with two pages the second stays partial.
+  @Test func anEmptyAnswerAfterAnEventCompletesNothingWithoutAPageLeft() {
+    var pager = Self.pager(maxPages: 2)
+    let notes = PagerTests.notes([Self.second, Self.second])
+    _ = pager.handle(.start)
+    let again = pager.handle(.page([notes[0]], Self.more))
+    guard case .fetch(let filter)? = again.first else {
+      Issue.record("the second was not asked again after its first event: \(again)")
+      return
+    }
+    #expect(filter.until == Self.second)
+    #expect(pager.handle(.page([], Self.empty)) == [.stalled(.pageBudget)])
+    #expect(pager.status == .stalled(.pageBudget))
+  }
+
+  /// The same, with pages left: the empty answer is asked once more, and the relay, answering in full again, brings the
+  /// missing note; the second completes only after both notes were seen.
+  @Test func anEmptyAnswerAfterAnEventIsAskedAgainAndBringsTheMissingEvent() {
+    var pager = Self.pager()
+    let notes = PagerTests.notes([Self.second, Self.second])
+    _ = pager.handle(.start)
+    _ = pager.handle(.page([notes[0]], Self.more))
+    var commands = pager.handle(.page([], Self.empty))
+    guard case .fetch(let filter)? = commands.first else {
+      Issue.record("one empty answer after an event ended the second: \(commands)")
+      return
+    }
+    #expect(filter.since == Self.second && filter.until == Self.second)
+    let relay = PagedRelay(events: notes)
+    var asked = 0
+    while case .fetch(let filter)? = commands.first, asked < 10 {
+      asked += 1
+      let (events, outcome) = relay.answer(filter)
+      commands = pager.handle(.page(events, outcome))
+    }
+    #expect(pager.status == .done)
+    #expect(pager.seen == Set(notes.map(\.id)))
   }
 
   @Test func outOfPagesAfterOneEmptyAnswerTheSecondStaysPartial() {

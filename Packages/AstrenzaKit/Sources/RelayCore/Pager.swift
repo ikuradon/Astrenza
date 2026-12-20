@@ -54,9 +54,10 @@ public enum PagerStatus: Hashable, Sendable {
 /// - Complete only on a NIP-67 `finish` hint, or when a page brings nothing new and a follow-up with `until` =
 ///   oldest − 1 returns nothing. `more` and `auth` hints never complete: `finish` next to either in the same answer is
 ///   not final, and one `auth` hint keeps the whole range from completing (it ends stalled on AUTH instead). A timeout, CLOSED or a lost connection never
-///   completes. Completion is decided on EOSE only. A range of one second has no older second to ask: an empty first
-///   answer is followed by the same second asked again, and only a second empty answer completes it (within the page
-///   budget; out of pages, it stays partial).
+///   completes. Completion is decided on EOSE only. The range's oldest second has no older second to ask: an empty
+///   answer there (a range of one second, or the inclusive retry of `since` after its events came) is followed by the
+///   same second asked again, and only a second empty answer completes it (within the page budget; out of pages, it
+///   stays partial).
 /// - A boundary page that returns as many events as the relay's page cap, all already seen, means that second may hold
 ///   more than the relay returns: the range stays partial and the second is reported. The cap starts at the limit the
 ///   relay is sent (the page limit clamped to `max_limit`) or a smaller cap the relay showed before (`knownCap`), and is
@@ -88,7 +89,7 @@ public struct PagerMachine: Hashable, Sendable {
     case boundaryWithoutSince(boundary: Int64, boundaryCount: Int)
     /// One event older than the boundary second, which is `since`.
     case olderThanSince(boundary: Int64, boundaryCount: Int)
-    /// The one second of the range asked again after an empty answer.
+    /// The range's oldest second asked again after an empty answer there.
     case emptyAgain(until: Int64)
   }
 
@@ -241,21 +242,29 @@ public struct PagerMachine: Hashable, Sendable {
 
   private mutating func nothingNew(count: Int, hints: Set<EOSEHint>, after current: Waiting) -> [Command] {
     if authHinted { return stall(.auth) }
-    if case .page(let until) = current, count > 0, count >= capEstimate {
+    // The range's oldest second asked again after an empty answer is judged as the page it repeats: its seen events
+    // still go through the saturation and boundary checks.
+    let pageUntil: Int64? =
+      switch current {
+      case .page(let until), .emptyAgain(let until): until
+      default: nil
+      }
+    if let until = pageUntil, count > 0, count >= capEstimate {
       // A full page of the boundary second, all seen: the second may hold more than the relay returns.
       let boundary = oldest ?? until
       markSaturated(boundary, count: count)
       return stall(.saturatedSecond(boundary))
     }
     if hints.contains(.more) { return stall(.relayHasMore) }
-    guard case .page(let until) = current else { return finish() }
+    guard let until = pageUntil else { return finish() }
     let boundary = oldest ?? until
     if boundary > since {
       return request(until: boundary - 1, waiting: .confirm(boundary: boundary, boundaryCount: count))
     }
     guard count > 0 else {
-      // Nothing ever came, and there is no older second below this one: one empty answer proves nothing yet.
-      guard oldest == nil else { return finish() }
+      // An empty answer at the range's oldest second has no older second below to confirm it, whether events came
+      // before or not (an inclusive retry the relay answered short): only a second empty answer completes it.
+      if case .emptyAgain = current { return finish() }
       guard pagesSent < maxPages else { return stall(.pageBudget) }
       return request(until: until, waiting: .emptyAgain(until: until))
     }
