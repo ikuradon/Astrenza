@@ -71,6 +71,15 @@ struct ScanRowTests {
       self.around = around
       self.source = source
       sim = ContainerSimulation(home: source, mutant: mutant)
+      // R11 as the home source labels it, as in the home workload: a late insert is one the source calls late or one
+      // between rows a batch kept, every removal can be late, and what a scan fill brings or takes is the tap's own.
+      sim.isLateInsert = { [unowned source] in source.lateInsertedIDs.contains($0) }
+      sim.isLateRemoval = { _ in true }
+      sim.judgesLateInsertsByPosition = true
+      sim.isAskedChange = { [weak self] batch, id in
+        guard let self, batch.filledGaps.contains(HomeTimelineSource.scanRowID) else { return false }
+        return batch.filledGaps.contains(id) || loaded.contains(id)
+      }
       source.scanLoadRequested = { [weak self] request in self?.answer(request) }
       source.spanCountsRequested = { [weak self] request in
         guard let self else { return }
