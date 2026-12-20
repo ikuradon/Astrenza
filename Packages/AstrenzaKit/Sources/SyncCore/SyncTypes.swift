@@ -159,6 +159,8 @@ public enum SyncInput: Hashable, Sendable {
   case resume
   /// The user asked for the posts of a gap (UX-3), from one of its ends.
   case fillGap(GapFillRequest)
+  /// The end of the home timeline asks for a slice of time older than what it shows (decision 0002, "End slices").
+  case loadOlder(EndSliceRequest)
   /// The shell wrote an interval the machine asked it to record.
   case coverageRecorded(CoverageInterval)
   /// Coverage under this shape and range proved wrong (`CoverageRecorder.withdraw`): it is withdrawn.
@@ -368,13 +370,6 @@ enum RequestOwner: Hashable, Sendable {
   case live(RelayURL)
   case page(range: Int, piece: Int)
   case query(range: Int, piece: Int)
-}
-
-enum RetentionPhase: Hashable, Sendable {
-  case idle
-  /// Asked for; waits until no range is paging.
-  case pending
-  case running
 }
 
 /// A range to page: the authors on one relay from `since` to `until`.

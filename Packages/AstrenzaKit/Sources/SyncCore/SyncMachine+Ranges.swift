@@ -105,6 +105,7 @@ extension SyncMachine {
     var serial = plan.purpose == .gap
     #if DEBUG
       if fillMutant == .piecesInParallelPerRelay { serial = false }
+      if endMutant == .endSlicesInParallel, !sliceFills.isDisjoint(with: plan.fills) { serial = false }
     #endif
     let pager = RangePager(
       relay: relay, filter: filter, until: plan.until, pageLimit: config.pageLimit, limits: limits,
@@ -182,6 +183,7 @@ extension SyncMachine {
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)
         ranges[id]?.outstanding[request] = piece
+        sliceSent(range)
         output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
       case .completed(let interval): end(id, .completed(interval), &output)
       case .stalled(let reason): end(id, .stalled(reason), &output)
@@ -256,6 +258,15 @@ extension SyncMachine {
     }
     // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next
     // resume pages again from the coverage.
+    #if DEBUG
+      if endMutant == .sliceClaimsBelowFetched, !sliceFills.isDisjoint(with: range.fills),
+        case .fetchedTops = CoverageRecorder.claim(how, keepsTopWhenInterrupted: true)
+      {
+        let whole = CoverageInterval(
+          relay: range.relay, shape: range.pager.filter.shape, since: range.since, until: range.until)
+        return completed(range, whole, &output)
+      }
+    #endif
     switch CoverageRecorder.claim(how, keepsTopWhenInterrupted: range.purpose == .gap) {
     case .whole where !range.dropped.isEmpty:
       // Authors dropped part way claim only what their pages proved, the others all of the range.

@@ -53,6 +53,7 @@ extension SyncMachine {
     case .page(let rangeID, let piece):
       let events = pageEvents.removeValue(forKey: id) ?? []
       ranges[rangeID]?.outstanding[id] = nil
+      if let range = ranges[rangeID] { slicePageEnded(range, outcome: outcome) }
       if let limits = statuses[relay]?.limits { run(rangeID, feeding: .limits(limits), &output) }
       run(rangeID, feeding: .page(piece: piece, events, outcome), &output)
     case .query(let rangeID, let piece):

@@ -100,6 +100,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var listedUnreachable: Set<PublicKey> = []
   /// How gap fills stopped (UX-3).
   public internal(set) var gapStops = GapStopLog()
+  /// The end of the home timeline's slices: back-offs, asked slices, the running slice and results.
+  public internal(set) var endSlices = EndSlices()
   /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
   public internal(set) var fills = 0
   var owners: [RequestID: RequestOwner] = [:]
@@ -112,6 +114,8 @@ public struct SyncMachine: Hashable, Sendable {
   #if DEBUG
     /// A broken rule of the gap fill a test switched on.
     var fillMutant: GapFillMutant?
+    /// A broken rule of the end's slices a test switched on.
+    var endMutant: EndSliceMutant?
     /// A broken coverage rule a test switched on (`CoverageMutant`).
     var coverageMutant: CoverageMutant? {
       get { recorder.mutant }
@@ -164,6 +168,7 @@ public struct SyncMachine: Hashable, Sendable {
     }
     var output: [SyncCommand] = []
     route(input, &output)
+    stepEndSlices(&output)
     stepBackfill(after: input, &output)
     return output
   }
@@ -195,6 +200,7 @@ public struct SyncMachine: Hashable, Sendable {
       liftDegradations(&output)
       resumeAll(&output)
     case .fillGap(let request): fillGap(request, &output)
+    case .loadOlder(let request): loadOlder(request)
     case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
     }
@@ -385,15 +391,5 @@ extension SyncMachine {
     case .routesChanged(let new): routesChanged(new, &output)
     default: app(input, &output)
     }
-  }
-
-  /// A closed session's status goes: kept, it would count the relay as open in a plan's ties (the first plan's ties
-  /// included, after discovery closed its sessions) and in a query's relay pick. A relay the home sync reads keeps it:
-  /// the shell closes such a session only to replace it (`sessionReplaced`), and the new session's statuses follow
-  /// from the old one's. So does a degraded relay, which left the plan: the outage guard counts its failing status
-  /// (`ownNetworkFailing`), and without it a network lost one relay at a time would leave it degraded.
-  fileprivate mutating func sessionClosed(_ relay: RelayURL) {
-    guard relays[relay] == nil, degraded[relay] == nil else { return }
-    statuses[relay] = nil
   }
 }

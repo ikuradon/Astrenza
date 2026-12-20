@@ -88,10 +88,11 @@ extension SyncMachine {
 
   /// A gap fill the user asked for runs: its ranges page, or wait for retention while the path is up and the app is in
   /// the foreground. The gap row shows its loading state while it does (`Sync.fillGap`). The automatic backfill's
-  /// ranges do not count (`isBackfilling`).
+  /// ranges do not count (`isBackfilling`), nor do the end's slices (`isLoadingOlder`).
   public var isFillingGap: Bool {
     let backfill = backfill?.fill
-    let user = { (fills: [Int]) in fills.contains { $0 != backfill } }
+    let slices = sliceFills
+    let user = { (fills: [Int]) in fills.contains { $0 != backfill && !slices.contains($0) } }
     return ranges.values.contains { $0.purpose == .gap && user($0.fills) }
       || ((held.contains { $0.purpose == .gap && user($0.fills) }
         || fillQueues.values.contains { !$0.waiting.isEmpty && user($0.fills) }) && pathAvailable && foreground)
@@ -129,9 +130,11 @@ extension SyncMachine {
   /// The gaps of the home timeline over `coverage` (`homeGaps(unixNow:)`).
   func homeGaps(unixNow: Int64, over coverage: CoverageSnapshot) -> GapReport {
     let window = windowStart...max(windowStart, unixNow)
-    return GapReport.compute(
-      plan: plan, routes: routes, coverage: withLiveTime(coverage, unixNow: unixNow), window: window,
-      lowerBounds: gapLowerBounds(), unreachable: listedUnreachable)
+    let coverage = withLiveTime(coverage, unixNow: unixNow)
+    let report = GapReport.compute(
+      plan: plan, routes: routes, coverage: coverage, window: window, lowerBounds: gapLowerBounds(),
+      unreachable: listedUnreachable)
+    return withAskedSlices(report, over: coverage)
   }
 
   /// Authors the plan leaves unrouted as `unreachable` (their relays are all down) join `listedUnreachable`: listed,
