@@ -64,7 +64,11 @@ struct ScanRowTests {
         HomeStoreWindow(read: HomeWindowRead(newest: newest, around: around, spanTotal: span, tailUnloaded: false)))
       if gap, let edge = newest.last {
         // A relay's gap from inside the span up into the newest page: shown clipped at the top stretch's lower edge.
-        source.showGaps([(edge.createdAt - 1_000)...(edge.createdAt + 300)])
+        // Its oldest end lies below the newer end's first page (the 100 newest of the span) and above the lower
+        // stretch, so the row stays clipped there after that page: a gap row whose oldest end the page passes sorts
+        // at that end instead, with the page's older posts below it.
+        let lowest = posts[count - 20 - HomeStoreReads.pageLimit - 1].createdAt
+        source.showGaps([(lowest + 50)...(edge.createdAt + 300)])
       }
       self.posts = posts
       self.newest = newest
@@ -268,6 +272,7 @@ struct ScanRowTests {
     let after = try #require(window.sim.offset(of: kept))
     #expect(abs(after - before) <= ContainerSimulation.threshold, "\(kept.rawValue) moved \(after - before) pt")
     let gapIndex = try #require(window.index(gap))
+    #expect(window.index(scan) == gapIndex + 1, "the gap row is not right above the scan row")
     for post in window.loaded {
       let index = try #require(window.index(post))
       #expect(end == .newer ? index < gapIndex : index > gapIndex)
