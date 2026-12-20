@@ -26,9 +26,16 @@ public actor HomeFeed {
 
   /// The first page of a launch: with a saved reading position, read down to its post (or, when the store no longer
   /// holds that post, to the newest post read), so the restore finds it (`HomeStoreReads.firstPage(_:authors:through:)`).
-  /// A position that cannot be read is no position: the timeline opens at its newest post.
-  public func restoringFirstPage() throws -> (page: HomeStorePage, restore: HomeRestore?) {
+  /// A position that cannot be read is no position: the timeline opens at its newest post. `placing`: a rebuild's
+  /// restore of what its list shows while a fallback holds (`HomeTimelineSource.heldRebuildRestore`), read down to
+  /// instead of the saved position, which names the post the fallback stands in for.
+  public func restoringFirstPage(placing: HomeRestore? = nil) throws -> (page: HomeStorePage, restore: HomeRestore?) {
     dispatchPrecondition(condition: .notOnQueue(.main))
+    if let placing {
+      let page = try HomeStoreReads.firstPage(store, authors: authors, through: placing.through)
+      learnProfiles(page.context)
+      return (page, placing)
+    }
     let saved = (try? positions?.homePosition()).flatMap { $0 }
     let first = try HomeStoreReads.restoringFirstPage(store, authors: authors, saved: saved)
     learnProfiles(first.page.context)

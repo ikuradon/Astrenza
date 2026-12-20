@@ -43,7 +43,8 @@ struct HomeRelaunchUnreadTests {
 
   /// A deletion of the saved post reached the source before its first tick (a batch stored while the first page was
   /// read): the post's row never shows. The restore moves to the nearest older post, at the ruler, and the list reports
-  /// its reading position from then on, so scrolling to the top reads the posts above.
+  /// its reading position from then on; that post stands in for the saved one until the user acts, so the user's scroll
+  /// to the top reads the posts above.
   @Test func aRestoreWhosePostWasDeletedBeforeItsRowShowedMovesToTheOlderPost() throws {
     let alice = Fix.key(1)
     let page = (1...30).map { Fix.event(alice, Int64($0) * 100) }
@@ -67,7 +68,10 @@ struct HomeRelaunchUnreadTests {
     #expect(abs(offset) <= ContainerSimulation.threshold, "restored at \(offset)")
     #expect(source.readingAnchor?.rowID == older)
     #expect(source.unreadCount == 10)
+    #expect(source.savedPosition?.post == saved.id, "the post standing in for the saved one was saved")
+    sim.momentum.isTracking = true
     for _ in 0..<40 { sim.step(scroll: -400) }
+    sim.momentum.isTracking = false
     sim.idle(5)
     #expect(source.unreadCount == 0, "the posts above were read")
     #expect(source.savedPosition?.post == page[29].id)

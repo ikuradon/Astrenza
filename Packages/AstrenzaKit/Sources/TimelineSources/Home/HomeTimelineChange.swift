@@ -17,6 +17,18 @@ public enum HomeTimelineMutant: String, Sendable {
   case unreadIgnoresReading
   /// A relaunch restores the post right below the saved one, at the saved offset.
   case restoreOffByOne
+  /// A fallback restore (the saved post is not shown) is saved as the reading position before the user acts.
+  case fallbackSaved
+  /// A fallback restore moves the read marker before the user acts.
+  case fallbackMarksRead
+  /// Every end of the restored row's hold releases the saved position a fallback stands in for, also a removal, an
+  /// offset change the user did not make and a scripted scroll.
+  case heldClearedByAnyEnd
+  /// A rebuild of a list that has not placed its fallback yet (built while Home was hidden) restores the saved position
+  /// the fallback stands in for, not the placement the list will make.
+  case heldRebuildIgnoresPending
+  /// A rebuilt or restarted list takes the saved position a fallback stands in for but not the read marker.
+  case heldMarkerDropped
   /// A reading position on a gap row saves the post an earlier report saved, at the offset it had then.
   case gapAnchorStale
   /// A reading position on a post whose deletion waits saves the post next to it at its offset now even where none of

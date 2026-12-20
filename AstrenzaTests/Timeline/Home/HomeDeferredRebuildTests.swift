@@ -13,7 +13,8 @@ import TimelineSpikeKit
 /// A follows swap while Home is on screen (decision 0002, "Launch from the stored discovery snapshot"): Home is run as
 /// its view runs it (`HomeRunDriver`), the swap waits until Home leaves the screen or the next pull, the shown list keeps
 /// working until the rebuilt one replaces it, and the rebuilt list shows with its rows and its restore from its first
-/// frame, its gap loads and the offset of a post being read that left. Each mutant must fail its check.
+/// frame, its gap loads and the offset of a post being read that left, and while a fallback restore holds, the post the
+/// list shows with the original saved position carried. Each mutant must fail its check.
 @MainActor @Suite(.serialized, .hangCap)
 struct HomeDeferredRebuildTests {
   let world = HomeRebuildWorld()
@@ -224,6 +225,103 @@ struct HomeDeferredRebuildTests {
     #expect(rebuilt.pendingRestore?.rowID == HomeTimelineSource.rowID(world.joiningNote(10).id))
     #expect(rebuilt.pendingRestore?.offset == -12, "the post taking the read post's place moved to the ruler")
   }
+}
+
+// MARK: - A rebuild while a fallback holds
+
+extension HomeDeferredRebuildTests {
+  /// Home relaunched on a saved post whose deletion is stored (bob's 31st post), so the 30th holds as its fallback at the
+  /// ruler; an inset change (no finger, no momentum) then moved the list by `inset` points, or until the gap row is at
+  /// the ruler (`toGapRow`). A follows swap rebuilds it at once (Home is off screen), and the rebuilt list shows in the
+  /// frame-stepped container. `mutant`: `rebuildSavesFallback`.
+  private func rebuildWhileAFallbackHolds(toGapRow: Bool, mutant: Bool = false) async throws -> FallbackRebuild {
+    let original = world.shownNote(31)
+    let deletion = world.bob.sign(createdAt: 9_000, kind: 5, tags: [["e", original.id.hex]], content: "")
+    backend.timelineStore = RecordingStore(world.stored() + [deletion])
+    let marker = world.shownNote(40)
+    let saved = HomeSavedPosition(
+      post: original.id, offset: -37.5, marker: HomeOrder(createdAt: marker.createdAt, id: marker.id))
+    backend.positions = MemoryHomePosition(saved)
+    let (session, sync) = try await world.homeSession()
+    if toGapRow { await sync.publish { $0.gaps = [gap] } }
+    let model = world.steppedModel(session)
+    model.rebuildSavesFallback = mutant
+    let (run, started) = await world.running(model)
+    defer { run.cancel() }
+    let shown = try #require(started)
+    let old = ContainerSimulation(home: shown)
+    let fallback = HomeTimelineSource.rowID(world.shownNote(30).id)
+    try #require(
+      abs(old.offset(of: fallback) ?? .infinity) <= ContainerSimulation.threshold, "the fallback did not land")
+    try #require(shown.savedPosition == saved, "the fallback was saved before the rebuild")
+    if toGapRow {
+      try #require(shown.index(of: gapRow) != nil, "no gap row shows")
+      for _ in 0..<80 {
+        guard let offset = old.offset(of: gapRow), abs(offset) > 0.25 else { break }
+        old.step(scroll: max(-300, min(offset, 300)))
+      }
+    } else {
+      old.step(scroll: 20)
+    }
+    old.idle(3)
+    let reference = try #require(shown.readingAnchor).rowID
+    try #require(reference == (toGapRow ? gapRow : fallback), "the list keeps another row in place")
+    try #require(shown.heldPosition == saved, "the inset change ended the hold")
+    let index = try #require(shown.index(of: reference))
+    let kept = try #require(
+      toGapRow ? shown.rowIDs[(index + 1)...].first { shown.savablePost($0) != nil } : fallback)
+    let before = try #require(old.offset(of: kept))
+    await world.swap(session, sync)
+    await eventually { model.source !== shown }
+    let rebuilt = try #require(model.source)
+    let restore = rebuilt.pendingRestore
+    old.tearDown()
+    let sim = ContainerSimulation(home: rebuilt)
+    defer { sim.tearDown() }
+    sim.idle(2)
+    return FallbackRebuild(
+      kept: kept, before: before, restore: restore, after: sim.offset(of: kept), saved: saved,
+      savedAfter: rebuilt.savedPosition, markerAfter: rebuilt.unread.marker)
+  }
+
+  /// A rebuild while a fallback holds places what the list shows: the fallback stays within 1 pt (at the offset the
+  /// inset change left it, not the saved post's offset), and the rebuilt list still saves the original and keeps the
+  /// saved read marker. The `rebuildSavesFallback` mutant drops the original: the rebuilt list saves the fallback.
+  @Test(arguments: [false, true])
+  func aRebuildWhileAFallbackHoldsMovesNothingAndKeepsTheOriginal(mutant: Bool) async throws {
+    let result = try await rebuildWhileAFallbackHolds(toGapRow: false, mutant: mutant)
+    #expect(result.restore?.rowID == result.kept, "the rebuilt list restores another post")
+    #expect(result.deviation <= ContainerSimulation.threshold, "the fallback moved \(result.deviation) pt")
+    if mutant {
+      #expect(result.savedAfter != result.saved, "the mutant kept the original: the check proves nothing")
+    } else {
+      #expect(result.savedAfter == result.saved, "the rebuilt list saved the fallback")
+      #expect(result.markerAfter == result.saved.marker, "the rebuild moved the read marker")
+    }
+  }
+
+  /// The list keeps a gap row in place when the rebuild comes: the post below it is placed, at its offset now, and the
+  /// rebuilt list still saves the original.
+  @Test func aRebuildWhoseReferenceIsAGapRowPlacesThePostBelowIt() async throws {
+    let result = try await rebuildWhileAFallbackHolds(toGapRow: true)
+    #expect(result.restore?.rowID == result.kept, "the rebuilt list restores another post")
+    #expect(
+      result.deviation <= ContainerSimulation.threshold, "the post below the gap row moved \(result.deviation) pt")
+    #expect(result.savedAfter == result.saved, "the rebuilt list saved the post below the gap row")
+  }
+}
+
+/// How the post a rebuild placed fared, and what the rebuilt list saves.
+struct FallbackRebuild {
+  var kept: TimelineRowID
+  var before: CGFloat
+  var restore: TimelineAnchor?
+  var after: CGFloat?
+  var saved: HomeSavedPosition
+  var savedAfter: HomeSavedPosition?
+  var markerAfter: HomeOrder?
+
+  var deviation: CGFloat { abs((after ?? .infinity) - before) }
 }
 
 /// Runs Home as its view does (`.task(id: tabs.homeRunKey) { await tabs.runHome() }`): a new run each time the key

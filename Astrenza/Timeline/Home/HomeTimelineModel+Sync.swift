@@ -5,8 +5,43 @@ import Sync
 import SyncCore
 import TimelineSources
 
-// What a run of `HomeTimelineModel` connects its source to: the sync's states and the resolvers.
+// What a run of `HomeTimelineModel` gives its source: the first page and the restore, the sync's states and the
+// resolvers.
 extension HomeTimelineModel {
+  /// Applies the first page, the sync's first state and the restore to the run's source, and connects its resolvers.
+  func fill(
+    _ run: HomeShownRun, with read: (page: HomeStorePage, saved: HomeRestore?), first: SyncState,
+    replacing shown: HomeTimelineSource?, resolvers: Resolvers?
+  ) {
+    let source = run.source
+    Self.show(first, on: source)
+    if let shown { source.takeGapLoads(from: shown) }
+    run.resolved = Self.connect(resolvers, to: source)
+    source.start(read.page.events, context: read.page.context, cut: read.page.cut)
+    if var restore = read.saved {
+      // A rebuild keeps the reading position's offset also when the post being read left (its author unfollowed):
+      // the next post below takes its place, as for a removed anchor.
+      restore.keepsOffset = shown != nil
+      #if DEBUG
+        if !(dropsRestoreOnRebuild && shown != nil) { source.restore(restore) }
+      #else
+        source.restore(restore)
+      #endif
+    }
+    // A rebuild or restart while a fallback holds: the new list saves the position the fallback stands in for, as the
+    // shown one does, and keeps its read marker, until the user acts; also when its first page restored nothing (a
+    // restart whose read failed), whose first reported post would otherwise be saved and read.
+    #if DEBUG
+      if let shown, !rebuildSavesFallback { source.takeHeldPosition(from: shown) }
+    #else
+      if let shown { source.takeHeldPosition(from: shown) }
+    #endif
+    #if DEBUG
+      if showsBeforeFirstPage { return }
+    #endif
+    source.tick(now: now())
+  }
+
   /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7), told `mobileData`
   /// already.
   static func follow(
