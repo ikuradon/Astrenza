@@ -137,4 +137,51 @@ struct SyncMachineGapFillQueueTests {
     #expect(!Pieces.fetches(driver, after: sent).contains { Pieces.names($0.1, 1) }, "the next piece went out")
     #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .cutByTime)
   }
+
+  // MARK: - A one-slot relay's stream
+
+  /// Relay A allows one subscription, so its stream yields to the backfill's pieces. Retention is asked for while the
+  /// first piece pages, so the second waits for it; then the path turns metered, which stops the backfill and drops the
+  /// waiting piece. Nothing pages on relay A any more: its stream goes out again, as after a queue's last piece.
+  @Test func aDroppedWaitingPieceLetsTheStreamGoOutAgain() throws {
+    var config = Fix.config
+    config.initialWindow = 6 * 3600
+    var driver = SyncDriver(config: config)
+    driver.autoAnswer = false
+    driver.send(.meteredPath(false))
+    driver.send(
+      .relayStatus(Fix.relayA, SyncDriver.status(.open, information: RelayInformation(maxSubscriptions: 1))))
+    driver.relayEvents[Fix.relayA] = Fix.notes(0, count: 100, step: 200) + Fix.notes(1, count: 100, step: 200)
+    driver.send(
+      .start(
+        Fix.setup(
+          [0: [Fix.relayA], 1: [Fix.relayA]],
+          coverage: Absence.coverage([.init(1, Fix.relayA, (Fix.now - 3 * 3600)...(Fix.now - 2 * 3600))]))))
+    var asked = false
+    while driver.machine.held.isEmpty,
+      let id = driver.pending.keys.min(by: { $0.description < $1.description })
+    {
+      let fill = driver.machine.backfill?.fill
+      let queued = driver.machine.fillQueues.values.contains { queue in
+        fill.map { queue.fills.contains($0) } == true && !queue.waiting.isEmpty
+      }
+      if !asked, queued {
+        asked = true
+        driver.send(.requestRetention)
+      }
+      driver.answer(id)
+    }
+    try #require(asked, "the backfill paged no queue of several pieces")
+    try #require(driver.machine.held.contains { $0.queue != nil }, "no piece waits for retention")
+    try #require(driver.machine.relays[Fix.relayA]?.live == nil, "the stream did not yield to the pieces")
+    let sent = driver.commands.count
+    driver.send(.meteredPath(true))
+    #expect(driver.machine.held.isEmpty)
+    driver.send(.retentionFinished(undecodableShapes: [], coverage: driver.machine.coverage))
+    #expect(driver.machine.relays[Fix.relayA]?.live != nil, "relay A's stream did not go out again")
+    let streams = driver.commands[sent...].filter {
+      if case .submit(Fix.relayA, let spec) = $0 { spec.mode == .stream } else { false }
+    }
+    #expect(streams.count == 1, "\(streams.count) streams sent")
+  }
 }

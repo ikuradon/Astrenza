@@ -139,18 +139,21 @@ extension SyncMachine {
   }
 
   /// Drops ranges held for retention that match, reporting each as stopped (a paused app or a dropped relay must not
-  /// page when retention finishes).
+  /// page when retention finishes). A fill's queue ends with its dropped piece, and as after a queue's last piece, the
+  /// relay's stream that waited for its pieces goes out again: no range of the queue is left to end and send it.
   mutating func dropHeld(_ stop: RangeStop, _ output: inout [SyncCommand], where matches: (RangePlan) -> Bool) {
+    var queued: Set<RelayURL> = []
     for plan in held where matches(plan) {
       output.append(.report(.rangeStopped(plan.relay, plan.since...plan.until, stop)))
       if plan.purpose == .gap { gapStops.append(stop, fills: plan.fills) }
-      heldPieceDropped(plan, stop)
+      if heldPieceDropped(plan, stop) { queued.insert(plan.relay) }
       if plan.purpose == .resume {
         output.append(.report(.resumed(plan.relay, .incomplete(stop))))
         relays[plan.relay]?.resumeShort = true
       }
     }
     held.removeAll(where: matches)
+    for relay in queued.sorted() { liveAfterRanges(relay, &output) }
   }
 
   /// Feeds the range's pager and carries out what it says.

@@ -130,10 +130,11 @@ extension SyncMachine {
     if fillQueues[id] == nil { liveAfterRanges(plan.relay, &output) }
   }
 
-  /// A held piece of a queue was dropped: the queue ends with it.
-  mutating func heldPieceDropped(_ plan: RangePlan, _ stop: RangeStop) {
-    guard let id = plan.queue, let queue = fillQueues.removeValue(forKey: id) else { return }
+  /// A held piece of a queue was dropped: the queue ends with it. True when it ended a queue.
+  mutating func heldPieceDropped(_ plan: RangePlan, _ stop: RangeStop) -> Bool {
+    guard let id = plan.queue, let queue = fillQueues.removeValue(forKey: id) else { return false }
     gapStops.noteEnd(GapRelayEnd(stop), relay: queue.relay, fills: queue.fills)
+    return true
   }
 
   /// Fill `fill` no longer pages through the queues it shares with another fill.
