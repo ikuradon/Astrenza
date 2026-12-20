@@ -136,7 +136,8 @@ extension CollectionTimelineController {
         self.setOffsetY(collectionView.contentOffset.y + delta)
       }
     case .perFrameHold, .nearInvalidation, .insertsNotHeld, .wrongPick, .r11Ignored, .survivorStays, .gapRowHeld,
-      .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
+      .olderEndKeepsAbove, .endByEntryEdge, .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld,
+      .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
       .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
       .endCheckUnaligned, .showsUnaligned, .placementUnaligned:
@@ -167,8 +168,8 @@ extension CollectionTimelineController {
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
-    let aboveGap = referenceAboveFilledGap(batch)
-    let reference = aboveGap ?? referenceSurviving(batch.removedIDs)
+    let filledRow = referenceBelowFilledRow(batch) ?? referenceAboveFilledGap(batch)
+    let reference = filledRow ?? referenceSurviving(batch.removedIDs)
     let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
     preservingAnchor(reference: reference, mutable: true, measuresGrowth: measuresGrowth) {
       let changes = updatedHeights(batch, heightCache)

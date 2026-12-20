@@ -255,15 +255,19 @@ import TimelineSources
     // MARK: Counts
 
     /// What a batch applied, by kind (as the unit test workload counts it), gap rows apart: the first page's rows and
-    /// the relaunch's on their own, then the posts a gap load delivered, late inserts the rows a late insert brought,
-    /// appends the rows below every row the batch kept, top inserts the rest.
+    /// the relaunch's on their own, then the posts a scan read delivered, the posts a gap load delivered, late inserts
+    /// the rows a late insert brought, appends the rows below every row the batch kept, top inserts the rest.
     func count(_ batch: TimelineApplyBatch) {
       guard let source else { return }
-      let posts = batch.insertedIDs.filter { !Self.isGapRow($0) }
+      let newPosts = batch.insertedIDs.filter { !Self.isGapRow($0) }
       if showingFirstPage {
-        if relaunching { workload.restoredPage += posts.count } else { workload.firstPage += posts.count }
+        if relaunching { workload.restoredPage += newPosts.count } else { workload.firstPage += newPosts.count }
         return
       }
+      let scanned = newPosts.filter { scanPosts.contains($0) }
+      scanEvidence?.filled += scanned.map(\.rawValue)
+      workload.scanned += scanned.count
+      let posts = newPosts.filter { !scanPosts.contains($0) }
       let filled = posts.filter { fillPosts.contains($0) }
       gapEvidence?.filled += filled.map(\.rawValue)
       let late = posts.filter { source.lateInsertedIDs.contains($0) && !fillPosts.contains($0) }.count
@@ -271,7 +275,7 @@ import TimelineSources
       let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
       let appended =
         batch.rowIDs.count == batch.insertedIDs.count
-        ? 0 : below.filter { !Self.isGapRow($0) && !fillPosts.contains($0) }.count
+        ? 0 : below.filter { !Self.isGapRow($0) && !fillPosts.contains($0) && !scanPosts.contains($0) }.count
       workload.filled += filled.count
       workload.lateInserted += late
       workload.appended += appended
@@ -281,16 +285,17 @@ import TimelineSources
       workload.growths += batch.heightChanges.keys.filter { !Self.isGapRow($0) }.count
     }
 
-    /// The row that closes the window, or a gap row the sync reported: not a post.
+    /// The row that closes the window, a gap row the sync reported, or the scan row: not a post.
     static func isGapRow(_ id: TimelineRowID) -> Bool {
-      id == HomeTimelineSource.gapRowID || HomeGap.lowerBound(of: id) != nil
+      id == HomeTimelineSource.gapRowID || HomeGap.lowerBound(of: id) != nil || id == HomeTimelineSource.scanRowID
     }
 
     // MARK: Relaunch
 
     /// The in-process relaunch (UX-2): the reader rests on a post in the middle of the list, partly read; the position
-    /// the app saves is checkpointed as the probe sees it; the list goes away, and a new source shows the first page a
-    /// launch reads with that position, from the same store. Judged like the synthetic gate's cold restore: every
+    /// the app saves is checkpointed as the probe sees it; the list goes away, the trace's relaunch notes are stored
+    /// (more posts above the saved one than the window reads), and a new source shows the window a launch reads with
+    /// that position, from the same store, with its scan row. Judged like the synthetic gate's cold restore: every
     /// presented sample shows the saved post at its ruler plus the checkpoint's offset.
     func runRelaunch(_ step: HomeReplayStep, seed: UInt64) async -> SpikePhaseReport {
       guard let viewport, let feed, let old = source, let window = probe.window else {
@@ -311,21 +316,24 @@ import TimelineSources
       let gaps = feed.fills.last?.gapsAfter ?? feed.gapFrames.last?.gaps ?? []
       hideList()
       _ = await wait(frames: 3)
-      let launch: (page: HomeStorePage, restore: HomeRestore?)
+      let launch: (window: HomeStoreWindow, restore: HomeRestore?)
       do {
-        launch = try await feed.restoringFirstPage(saved)
+        launch = try await feed.restoringWindow(saved)
       } catch {
-        return failedPhase(step, reason: "the relaunch's first page could not be read: \(error)")
+        return failedPhase(step, reason: "the relaunch's window could not be read: \(error)")
       }
       let relaunched = HomeTimelineSource(
         authors: Set(feed.authors), diagnosticsName: "home-replay-\(seed)-relaunch", host: .display())
       // As `HomeTimelineModel`: the sync's gaps are known before the first page applies, then the restore.
       relaunched.showGaps(gaps)
-      relaunched.start(launch.page.events, context: launch.page.context, cut: launch.page.cut)
+      relaunched.start(launch.window)
       if let restore = launch.restore { relaunched.restore(restore) }
-      return await measureRelaunch(step, seed: seed, source: relaunched, checkpoint: (row, offset)) { [launch] _ in
+      let phase = await measureRelaunch(step, seed: seed, source: relaunched, checkpoint: (row, offset)) {
+        [launch] _ in
         launch.restore?.order != nil
       }
+      workload.relaunchScanRow = relaunched.index(of: HomeTimelineSource.scanRowID) != nil
+      return phase
     }
 
     private func measureRelaunch(

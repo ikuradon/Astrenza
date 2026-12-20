@@ -1,0 +1,262 @@
+import Foundation
+import HomeTimeline
+import NostrKit
+import Testing
+import TimelineSpikeKit
+import UIKit
+
+@testable import Astrenza
+@testable import TimelineSources
+
+/// The scan row in the frame-stepped container (decision 0002, "Gap load"; decision 0005, "The window's shape"): a tap
+/// loads the end the row's place names (`LoadEnd.at`, by the row's midpoint against the middle of the area between the
+/// insets: strictly above it the older end, at or below it the newer end), the posts of the newer end land above the
+/// row and those of the older end below it, and the post being read stays within 1 pt. When the row is the row the
+/// list keeps in place, an older end keeps the row's lower neighbour, also when the row leaves in the fill's batch; a
+/// gap row at the top stretch's lower edge as that row keeps its place for an older end, and the row above it for a
+/// newer end, which fills it along.
+@MainActor
+@Suite(.serialized)
+struct ScanRowTests {
+  typealias Fix = HomeFixtures
+  static let alice = Fix.key(1)
+  static let bob = Fix.key(2)
+
+  /// Where the scan row is when it is tapped.
+  enum Place: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// Its top 10 pt above the ruler: the row the list keeps in place.
+    case top
+    /// Its top a quarter down the visible area.
+    case upperHalf
+    /// Its top 10 pt above the middle of the visible area, its midpoint below it.
+    case lowerHalf
+    /// Its midpoint exactly at the middle.
+    case middle
+
+    var testDescription: String { rawValue }
+
+    var end: HomeLoadEnd { self == .top || self == .upperHalf ? .older : .newer }
+  }
+
+  /// A window of 20 newest posts, a span of `span` posts and 60 posts around the saved one, 100 s apart, by alice and
+  /// bob, of several heights; the scan row's reads answered from those posts at once.
+  @MainActor
+  final class Window {
+    let posts: [Event]
+    let newest: [Event]
+    let around: [Event]
+    let source: HomeTimelineSource
+    let sim: ContainerSimulation
+    /// The posts the scan reads brought.
+    private(set) var loaded: [TimelineRowID] = []
+
+    init(span: Int, gap: Bool = false, mutant: CollectionTimelineMutant? = nil) {
+      let count = 80 + span
+      posts = (1...count).map {
+        Fix.event(
+          $0 % 2 == 0 ? ScanRowTests.alice : ScanRowTests.bob, Int64($0) * 100,
+          content: "post \($0) " + String(repeating: "word ", count: 4 + ($0 * 7) % 40))
+      }
+      newest = Array(posts[(count - 20)...].reversed())
+      around = Array(posts[..<60].reversed())
+      source = HomeTimelineSource(authors: [ScanRowTests.alice, ScanRowTests.bob])
+      source.start(
+        HomeStoreWindow(read: HomeWindowRead(newest: newest, around: around, spanTotal: span, tailUnloaded: false)))
+      if gap, let edge = newest.last {
+        // A relay's gap from inside the span up into the newest page: shown clipped at the top stretch's lower edge.
+        source.showGaps([(edge.createdAt - 1_000)...(edge.createdAt + 300)])
+      }
+      sim = ContainerSimulation(home: source, mutant: mutant)
+      source.scanLoadRequested = { [weak self] request in self?.answer(request) }
+      source.spanCountsRequested = { [weak self] request in
+        guard let self else { return }
+        let total = self.between(request.above, request.below).count
+        self.source.spanCounted(HomeSpanCounts(total: total, unread: 0), for: request)
+      }
+      sim.idle(3)
+    }
+
+    private func order(_ event: Event) -> HomeOrder { HomeOrder(createdAt: event.createdAt, id: event.id) }
+
+    /// The posts strictly between two read cursors, newest first.
+    private func between(_ above: HomeOrder, _ below: HomeOrder) -> [Event] {
+      posts.reversed().filter { above < order($0) && order($0) < below }
+    }
+
+    private func answer(_ request: HomeScanRequest) {
+      let span = between(request.above, request.below)
+      let limit = HomeStoreReads.pageLimit
+      let page = Array(request.end == .newer ? span.prefix(limit) : span.suffix(limit))
+      var read = HomeScanRead(request: request, page: page, reachedEnd: page.count < HomeStoreReads.pageLimit)
+      read.remaining = span.count - page.count
+      loaded += page.map { HomeTimelineSource.rowID($0.id) }
+      source.scanLoaded(read)
+    }
+
+    var visibleHeight: CGFloat {
+      let view = sim.collectionView
+      return view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom
+    }
+
+    /// Scrolls, finger down, until row `id`'s top is `offset` below the ruler.
+    func place(_ id: TimelineRowID, at offset: CGFloat) throws {
+      sim.momentum.isTracking = true
+      for _ in 0..<100 {
+        let now = try #require(sim.offset(of: id), "\(id.rawValue) is not laid out")
+        let delta = now - offset
+        guard delta != 0 else { break }
+        sim.step(scroll: max(-600, min(600, delta)))
+      }
+      sim.momentum.isTracking = false
+      sim.idle(3)
+      let landed = try #require(sim.offset(of: id))
+      try #require(abs(landed - offset) < 0.01, "\(id.rawValue) placed at \(landed), not \(offset)")
+    }
+
+    /// Taps row `id` through the list and reads still until the read applied; returns the end the fill's batch named.
+    func tap(_ id: TimelineRowID) -> HomeLoadEnd? {
+      var end: HomeLoadEnd?
+      let observer = source.addApplyObserver { batch in
+        let scan = HomeTimelineSource.scanRowID
+        if batch.filledGaps.contains(scan) { end = batch.end(of: scan) }
+      }
+      defer { source.removeApplyObserver(observer) }
+      sim.begin("tap", moving: false)
+      sim.step { self.sim.controller.loadRowTapped(id) }
+      sim.idle(4)
+      return end
+    }
+
+    func index(_ id: TimelineRowID) -> Int? { source.rowIDs.firstIndex(of: id) }
+
+    /// The row the list's R6 rule keeps in place now.
+    var anchor: TimelineRowID? { sim.controller.compensationReference()?.id }
+  }
+
+  /// A tap from each place loads the end it names; the newer end's posts land above the row, the older end's below
+  /// it; the post at the top of the screen stays within 1 pt, or the row's lower neighbour when the row is the one the
+  /// list keeps in place. The `endByEntryEdge` mutant decides by the row's top and loads the older end from the lower
+  /// half.
+  @Test(arguments: Place.allCases, [nil, CollectionTimelineMutant.endByEntryEdge])
+  func aTapLoadsTheEndItsPlaceNamesAndKeepsThePostBeingRead(
+    place: Place, mutant: CollectionTimelineMutant?
+  ) throws {
+    let window = Window(span: 120, mutant: mutant)
+    defer { window.sim.tearDown() }
+    let scan = HomeTimelineSource.scanRowID
+    let height = try #require(window.sim.controller.loadTap(scan)?.rowHeight)
+    let visible = window.visibleHeight
+    let offset: CGFloat =
+      switch place {
+      case .top: -10
+      case .upperHalf: (visible / 4).rounded()
+      case .lowerHalf: (visible / 2).rounded() - 10
+      case .middle: visible / 2 - CGFloat(height) / 2
+      }
+    try window.place(scan, at: offset)
+    let tap = try #require(window.sim.controller.loadTap(scan))
+    let middle = (tap.viewportMinY + tap.viewportMaxY) / 2
+    if place == .middle {
+      try #require(tap.rowMinY + tap.rowHeight / 2 == middle, "the row's midpoint is not at the middle")
+    }
+    let lowerNeighbour = window.source.rowIDs[try #require(window.index(scan)) + 1]
+    let anchor = try #require(window.anchor)
+    try #require((anchor == scan) == (place == .top), "the row the list keeps in place is \(anchor.rawValue)")
+    let kept = place == .top ? lowerNeighbour : anchor
+    let before = try #require(window.sim.offset(of: kept))
+
+    let end = window.tap(scan)
+
+    // The mutant decides by the row's top: it differs only where the top and the midpoint lie in different halves.
+    let differs = mutant == .endByEntryEdge && (place == .lowerHalf || place == .middle)
+    if differs {
+      #expect(end == .older, "the mutant loaded the \(String(describing: end)) end")
+      return
+    }
+    #expect(end == place.end)
+    #expect(!window.loaded.isEmpty)
+    let row = try #require(window.index(scan))
+    let below = try #require(window.index(lowerNeighbour))
+    for post in window.loaded {
+      let index = try #require(window.index(post), "\(post.rawValue) got no row")
+      if place.end == .newer {
+        #expect(index < row, "a post of the newer end below the scan row")
+      } else {
+        #expect(index > row && index < below, "a post of the older end outside the scan row and its neighbour")
+      }
+    }
+    let after = try #require(window.sim.offset(of: kept))
+    #expect(abs(after - before) <= ContainerSimulation.threshold, "\(kept.rawValue) moved \(after - before) pt")
+    #expect(window.sim.violations.isEmpty, "\(window.sim.violations.prefix(3))")
+  }
+
+  /// The scan row as the row the list keeps in place, and the read that empties the span: the stretches merge and the
+  /// row leaves in the fill's batch, and the row's lower neighbour stays within 1 pt with the posts above it. The
+  /// `olderEndKeepsAbove` mutant keeps the post above the row instead, and the post being read moves down by the
+  /// posts loaded.
+  @Test(arguments: [nil, CollectionTimelineMutant.olderEndKeepsAbove])
+  func theScanRowLeavingInTheFillKeepsItsLowerNeighbour(mutant: CollectionTimelineMutant?) throws {
+    let window = Window(span: 30, mutant: mutant)
+    defer { window.sim.tearDown() }
+    let scan = HomeTimelineSource.scanRowID
+    try window.place(scan, at: -10)
+    try #require(window.anchor == scan, "the scan row is not the row the list keeps in place")
+    let neighbour = window.source.rowIDs[try #require(window.index(scan)) + 1]
+    let before = try #require(window.sim.offset(of: neighbour))
+
+    let end = window.tap(scan)
+
+    #expect(end == .older)
+    #expect(window.index(scan) == nil, "the scan row did not leave")
+    #expect(window.loaded.count == 30)
+    let after = try #require(window.sim.offset(of: neighbour))
+    if mutant == nil {
+      #expect(abs(after - before) <= ContainerSimulation.threshold, "\(neighbour.rawValue) moved \(after - before) pt")
+      #expect(window.sim.violations.isEmpty, "\(window.sim.violations.prefix(3))")
+    } else {
+      #expect(after - before > ContainerSimulation.threshold, "the mutant kept the lower neighbour")
+    }
+  }
+
+  /// A gap row at the top stretch's lower edge as the row the list keeps in place, right above the scan row. A newer
+  /// end (as a source asks for it) fills the gap row along and lands above it: the row above the gap row stays. An
+  /// older end tapped from there lands below the scan row: the gap row stays.
+  @Test(arguments: [HomeLoadEnd.newer, .older])
+  func aGapRowAtTheTopStretchsLowerEdgeAsTheReference(end: HomeLoadEnd) throws {
+    let window = Window(span: 120, gap: true)
+    defer { window.sim.tearDown() }
+    let scan = HomeTimelineSource.scanRowID
+    let row = try #require(window.index(scan))
+    let gap = window.source.rowIDs[row - 1]
+    try #require(HomeGap.lowerBound(of: gap) != nil, "no gap row right above the scan row")
+    try window.place(gap, at: -10)
+    try #require(window.anchor == gap, "the gap row is not the row the list keeps in place")
+    let above = window.source.rowIDs[row - 2]
+    let kept = end == .newer ? above : gap
+    let before = try #require(window.sim.offset(of: kept))
+
+    var loaded: HomeLoadEnd?
+    let observer = window.source.addApplyObserver { batch in
+      if batch.filledGaps.contains(scan) { loaded = batch.end(of: scan) }
+    }
+    defer { window.source.removeApplyObserver(observer) }
+    window.sim.begin("tap", moving: false)
+    if end == .newer {
+      window.sim.step { window.source.loadGap(scan, end: .newer) }
+    } else {
+      try #require(window.sim.controller.loadTap(scan)?.end == .older)
+      window.sim.step { window.sim.controller.loadRowTapped(scan) }
+    }
+    window.sim.idle(4)
+
+    #expect(loaded == end)
+    let after = try #require(window.sim.offset(of: kept))
+    #expect(abs(after - before) <= ContainerSimulation.threshold, "\(kept.rawValue) moved \(after - before) pt")
+    let gapIndex = try #require(window.index(gap))
+    for post in window.loaded {
+      let index = try #require(window.index(post))
+      #expect(end == .newer ? index < gapIndex : index > gapIndex)
+    }
+    #expect(window.sim.violations.isEmpty, "\(window.sim.violations.prefix(3))")
+  }
+}

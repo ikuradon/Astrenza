@@ -11,12 +11,14 @@ import XCTest
 /// when every seed of `TIMELINE_SEEDS` (default `1-20`) ran its steps in order with every phase passed (none skipped
 /// or inconclusive) and every real interaction delivered, replayed its whole trace, and applied top inserts, late
 /// inserts, removals and resolves on screen, with a top insert held during the fling and released at its end, then
-/// delivered the trace's gap loads on taps of their rows and restored the reading position after a relaunch; and when
+/// delivered the trace's gap loads on taps of their rows, restored the reading position after a relaunch with more posts
+/// above it than the window reads, and loaded the relaunched list's scan row from both ends; and when
 /// late changes waited on screen in the run. `scripts/spike-report.py --strict-home` checks the same report file
 /// against its dumped evidence (`PROBE_REPORT_DIR`).
 final class HomeReplayUITests: XCTestCase {
   static let expectedPhases = [
     "topInserts", "drag", "resolves", "fling", "resolves", "gapLoad", "gapLoad", "gapLoad", "relaunchRestore",
+    "gapLoad", "gapLoad",
   ]
 
   override func setUp() {

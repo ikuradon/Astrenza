@@ -58,6 +58,8 @@ struct TimelineRowView: View {
       HomePostRowContent(post: post)
     case .homeGap(let gap):
       HomeGapRowContent(id: row.id, gap: gap)
+    case .homeScan(let scan):
+      HomeScanRowContent(id: row.id, scan: scan)
     case .profileHeader(let header):
       ProfileHeaderRowContent(row: header)
     case .profileEnd(let end):

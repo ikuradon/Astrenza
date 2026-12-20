@@ -8,11 +8,11 @@ import TimelineSources
 // What a run of `HomeTimelineModel` gives its source: the first page and the restore, the sync's states and the
 // resolvers.
 extension HomeTimelineModel {
-  /// Applies the first page, the sync's first state and the restore to the run's source, and connects its resolvers.
+  /// Applies the first window, the sync's first state and the restore to the run's source, and connects its resolvers.
   /// A rebuild of the same sync takes over the gap loads running on the list it replaces; a restart's does not: those
   /// loads belong to the sync it stopped.
   func fill(
-    _ run: HomeShownRun, with read: (page: HomeStorePage, saved: HomeRestore?), first: SyncState,
+    _ run: HomeShownRun, with read: (window: HomeStoreWindow, saved: HomeRestore?), first: SyncState,
     replacing previous: HomeShownRun?, resolvers: Resolvers?
   ) {
     let source = run.source
@@ -20,7 +20,7 @@ extension HomeTimelineModel {
     Self.show(first, on: source)
     if let previous, previous.sync === run.sync { source.takeGapLoads(from: previous.source) }
     run.resolved = Self.connect(resolvers, to: source)
-    source.start(read.page.events, context: read.page.context, cut: read.page.cut)
+    source.start(read.window)
     if var restore = read.saved {
       // A rebuild keeps the reading position's offset also when the post being read left (its author unfollowed):
       // the next post below takes its place, as for a removed anchor.
@@ -103,4 +103,15 @@ extension HomeTimelineModel {
     /// The refresh marks the shown timeline's feed read: what a test waits for before a load's end may read them.
     var shownMarksRead: Int? { shown?.marks.read }
   #endif
+}
+
+extension GapEnd {
+  /// The sync's end for a tap's: the older end asks a slice of the shortest span (`GapFillRequest.spans`); a row's own
+  /// span comes with the older end's wiring.
+  init(_ end: HomeLoadEnd) {
+    switch end {
+    case .newer: self = .newer
+    case .older: self = .older(span: GapFillRequest.spans.lowerBound)
+    }
+  }
 }

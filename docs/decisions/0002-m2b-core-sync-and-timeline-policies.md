@@ -435,11 +435,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     placeholder) ("Reposts").
 
   Each of these goes through the declared height change of a batch, so it waits during momentum and keeps the anchor. A batch that updates a row without declaring a height change marks the row stale, and an idle frame measures it again, compensated.
-- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the newest and oldest posts ever accepted before that batch. A deletion never moves these bounds while it waits: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows. Once the removal of the newest accepted post has applied (its row is gone, or it never showed), the newest bound falls back to the newest post still accepted or still waiting to be removed, so a later post above it is a top insert again, not a late insert. The oldest bound stays: the closed window still covers the store down to it.
+- **Rows.** Kinds 1 and 6 by the home authors, newest first, ordered by `created_at` and then id. The materializer (`HomeMaterializer`, package target `HomeTimeline`) takes what the store inserted (`Sync.storedEvents()`, each inserted event once) and classifies each batch against the window's shape (decision 0005, "The window's shape"): the top stretch, whose upper edge is the newest post ever accepted, then, when the window was read around a saved post with more posts above it than the read takes, a span of stored posts no read loaded and the lower stretch, then the tail below the lowest stretch. Every edge that faces an unloaded part is a read cursor: the last post a read returned there, accepted or not (a post its author deleted moves it too). A deletion never moves these bounds while it waits: a removed post's row stays on screen while its removal waits under R11, so a post landing next to it must wait too instead of moving shown rows. Once the removal of the newest accepted post has applied (its row is gone, or it never showed), the newest bound falls back to the newest post still accepted or still waiting to be removed, so a later post above it is a top insert again, not a late insert. The oldest bound stays: the closed window still covers the store down to it.
   - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted in "N new". Only an accepted post counts, and one that a deletion removes before it shows (in an earlier tick or in the tick that would show it) is taken out of the count;
-  - a post between accepted posts is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
-  - a post older than every accepted post is appended while the window is open;
-  - the window closes with one fixed-height gap row. It closes at 500 rows, or at once when the first page from the store (100 posts) was cut. This row is not one of the sync's gaps and has no tap action, also since UX-3 (see "Gap load").
+  - a post inside a stretch is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
+  - a post inside the span gets no row: it is counted with the span, whose counts are read again from the store (never incremented), and while a read of the span runs it is parked with its batch's context and joins that read when the read covered it (else the store keeps it);
+  - a post older than the lowest stretch is appended while the tail is exhausted (every stored post below was read);
+  - the window closes with one fixed-height gap row. It closes at 500 rows, or at once when the read below the saved post (100 posts) was cut.
+  - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). This row is not one of the sync's gaps and has no tap action, also since UX-3 (see "Gap load").
 - **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
 - **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
@@ -679,9 +681,15 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **When.** When the scene leaves the foreground (inactive or background), when Home disappears, and before a
   restarted run (another account, or the same one again) replaces the timeline. There is no timer: a process killed
   while in the foreground loses the moves made since the last save.
-- **Restore.** At launch the first page reads every post down to the saved one (its second included) and then one
-  page below it, at most the 500-row cap, so the saved post is shown; the window then closes with the gap row as
-  before. The source restores the saved post at its saved offset (within 1 pt in the simulation), and the container
+- **Restore.** At launch Home reads a window around the saved post (decision 0005, section 6), in one call of the
+  feed, each read its own transaction: the page at and below it (100 posts, the saved post included), the posts above
+  it (500, oldest first from it), and, when those did not reach the newest post, the newest page (100) with the stored
+  posts between the two pages counted after the pages. No read has a time floor: in a store with fewer than 100 home
+  posts at and below the saved post, older posts a visited profile stored of a home author can show there, as on the
+  first page. When the store no longer holds the saved post,
+  the read marker's place is read around instead; a rebuild while a fallback holds reads around the post the list
+  shows. With 500 or more posts above the saved one, the list opens with the newest page, the scan row and the posts
+  around the saved one, and the saved post is shown wherever it lies. The source restores the saved post at its saved offset (within 1 pt in the simulation), and the container
   holds it (the restored reference) until the first touch or scroll, also through top inserts and resolves that apply
   before then. A restore whose row arrives in a batch lands in that batch, before the frame that shows it and before
   the list reports its reading position. While a relaunch restore waits for its row, the list reports no reading
@@ -751,6 +759,11 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   arrived since the pill was last tapped are the new ones among them ("N new" on the pill), so the pill's count is never
   larger than the badge's. Both fall as the user reads up, and reading down never makes a post unread again. A post
   removed by a stored deletion leaves both counts once its row is removed (what is counted is what can be read).
+  The span's posts newer than the marker are unread too, counted in the store (a capped count, read again after every
+  load of the span, every batch or deletion that touches it and every move of the marker across it; never incremented,
+  since a post stored between a read's page and its count would count twice): all of them while the marker is below
+  the span, none once it is above it (the jump to newest). The badge shows "↑ N" up to 999, then "↑ 999+". The scan
+  row's number is the span's total, not its unread part.
 - **On screen.** While the pill shows new posts the badge is hidden: both would count the same posts side by side, and
   on a 320 pt wide screen the pill with three avatars could reach the badge. The pill's tap acknowledges the new posts
   and shows what waits; the badge then shows every unread post. A pill that shows only "N waiting" and the badge can
@@ -814,6 +827,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   it show "All posts of this range loaded", disabled, at the same height while it waits to leave, so it is no button
   that does nothing; reported again, it is tappable again. A gap entirely below a closed window is not shown.
   The gaps known when the first page applies apply with it, so a restored position keeps the rows it was saved among.
+  With a span, a gap row shows only where its range overlaps a loaded stretch; one whose oldest end lies in the span
+  shows at the top stretch's lower edge, right above the scan row (clipped there), and a gap reaching from the top
+  stretch across the span into the lower stretch shows as one row at its oldest end. A tap on a clipped row loads the
+  part of its range down to the stretch's edge; the span's posts are the scan row's.
 - **Tap.** A tap loads the range from its newer side through the sync's gap fill (`Sync.fillGap(_:end:)` with
   `.newer`, which returns once its own fill ended and what it stored reached the source: ranges and stops carry their
   fill, so another load running at the same time neither holds nor fails it); the row shows its loading state at the
@@ -832,11 +849,26 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     takes the tapped row's place in the same batch, held only during momentum, with its state (its reason, or
     tappable), never a vanished row with the gap left waiting as a late insert, also when the tapped row is the last
     row (the row count stays).
+- **Which end.** A tap on a load row loads the end its place names (owner's half-screen rule; `LoadEnd.at` in
+  `AnchorPicker.swift`, beside the R6 picker, used by the container, the simulation and the strict checker through
+  `spike-rejudge`): the row's midpoint in its layout frame strictly above the middle of the area between the insets
+  loads the older end, at or below it the newer end. Both values are layout points, compared once, and the replay
+  trace records exactly them at each tap. The scan row loads either end; a gap row loads its newer side, and a
+  profile's list labels its fill as the newer end whatever the place (`TimelineSource.acceptsOlderEnd(for:)`). The
+  newer end's posts land above the row (and above every gap row at the top stretch's lower edge, which the batch
+  fills along); the older end's land between the row and its lower neighbour. A tap is the user's action: it ends the
+  restored row's hold at the tap and releases a held fallback.
 - **Anchoring.** The post being read above the gap does not move; rows below may move down. The batches of a load name
-  every gap row they fill (`TimelineApplyBatch.filledGaps`, two gaps loading at once included); when one is the row
-  the list keeps in place (rule R6), the list keeps the nearest row above it that stays in the batch instead (not one
-  the batch removes, nor another gap row it fills), so a partly visible post above the gap stays and the loaded posts
-  push the gap row down.
+  every row they fill and the end each loaded (`TimelineApplyBatch.filledGaps`, `end(of:)`, two gaps loading at once
+  included); when one is the row the list keeps in place (rule R6), the list keeps the nearest row above it that stays
+  in the batch instead (not one the batch removes, nor another row it fills), so a partly visible post above the gap
+  stays and the loaded posts push the gap row down. For the older end the mirror holds: when the filled row is the row
+  the list keeps in place, its lower neighbour (the nearest row below it that stays, not removed, filled or inserted
+  by the batch) keeps its place, so the post being read below the row does not move and the loaded posts push the row
+  and everything above it up. That rule is taken before the removed-anchor rule, because the scan row often leaves in
+  its last load's batch, and the removed-anchor rule would keep the first loaded post. Any other reference is kept as
+  usual: the post at the top of the screen never moves, and an older end's posts push the rows below the scan row
+  down.
 - **The fill pages only the missing pieces.** A fill reads the coverage the store confirmed, with each open live
   stream's time counted (`homeGaps`' view), not the coverage it asked for: a write that failed is asked again. Per
   relay, it cuts the range into pieces by the set of authors still missing there (`GapPieces.plan`), each piece naming

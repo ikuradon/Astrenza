@@ -50,6 +50,10 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// batch alone leaves it), and every row on screen then moves down: the end space must cover it in the change's
     /// update.
     case offsetPastEnd
+    /// The scan row broke the window's rules (decision 0005, "The window's shape"; the home workload): its count is not
+    /// the span's stored posts, a post inside the span got a row, a tap loaded another end than the row's place names
+    /// (`LoadEnd.at`), or a read's posts landed on the other side of the row.
+    case scanMissed
   }
 
   let frame: Int

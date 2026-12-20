@@ -13,7 +13,8 @@ import Testing
 /// verdicts, quoted and reposted notes looked up by id and their ends, mobile data mode's load buttons, keep it), and
 /// no resolver job starts while the list moves. Gap rows load at every
 /// position (UX-3), a picture whose box gets lower at the list's end keeps the post being read with end space
-/// (decision 0002, "End of a list"), and a relaunch restores the reading position (UX-2).
+/// (decision 0002, "End of a list"), and a relaunch restores the reading position (UX-2) in a window with a span, whose
+/// scan row loads the end its place names (decision 0002, "Gap load").
 @MainActor
 @Suite(.serialized)
 struct HomeWorkloadTests {
@@ -36,6 +37,10 @@ struct HomeWorkloadTests {
       #expect(tally.pillTaps > 0 && tally.appended > 0, "seed \(seed): \(tally)")
       #expect(
         tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
+      // The relaunch opened a window with a span, and its scan row loaded the newer end from the lower half of the
+      // screen and the older end from the upper half.
+      #expect(
+        tally.relaunchSpan > 0 && tally.scanEnds == ["newer", "older"] && tally.scanned > 0, "seed \(seed): \(tally)")
       // UX-3: the middle gap's load brought posts, the bottom gap's load relay A's drop stalled came back tappable
       // with a reason, and the load after it closed the gap.
       #expect(
@@ -202,6 +207,11 @@ struct HomeWorkloadTests {
     MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
     MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
     MutantCase(home: .fillBelowGap, expected: .gapMisplaced),
+    MutantCase(home: .spanNotCounted, expected: .unreadMiscounted),
+    MutantCase(home: .rowShowsUnread, expected: .scanMissed),
+    MutantCase(home: .spanPostsAsLateInserts, expected: .scanMissed),
+    MutantCase(container: .endByEntryEdge, expected: .scanMissed),
+    MutantCase(container: .olderEndKeepsAbove, expected: .anchorMoved),
   ])
   func aMutantFailsTheWorkload(_ mutantCase: MutantCase) throws {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)

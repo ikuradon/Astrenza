@@ -20,10 +20,11 @@ import UIKit
 /// link card's growth, a media box's, a repost's and a quote card's were held, a slow job (`WorkloadResolvers.parksGrowth`:
 /// a page, a single picture without `imeta dim` whose picture changes its box, a lookup of a repost's target or a quote's
 /// note) ends in a fling's
-/// coast, so its row grows while the list decelerates. The unread count and "N new" are checked in every frame (UX-2), and two exercises close the
-/// run: the unread badge's tap mid-fling (jump to newest), and a relaunch that restores the saved reading position in a
-/// new source and container from the same store, the restored post pinned through a top insert and resolves until the
-/// reader's first touch.
+/// coast, so its row grows while the list decelerates. The unread count and "N new" are checked in every frame (UX-2), and three exercises close the
+/// run: the unread badge's tap mid-fling (jump to newest); a relaunch that restores the saved reading position in a
+/// new source and container from the same store, with more posts stored above it meanwhile than the window reads, the
+/// restored post pinned through a top insert and resolves until the reader's first touch; and a tap on the relaunched
+/// list's scan row from each half of the list.
 ///
 /// The reader's motion is drawn from its own generator, derived from the seed (the plan has another), so neither
 /// changes the other.
@@ -83,6 +84,8 @@ final class HomeWorkloadSimulation {
   /// The backfill's ranges seen paging, and the gap rows on screen at the end of the last frame.
   var backfillRangesSeen: Set<ClosedRange<Int64>> = []
   var gapRowsOnScreen: [ClosedRange<Int64>] = []
+  /// The posts the scan row's reads brought (`HomeWorkloadSimulation+Scan.swift`).
+  var scanPosts = Set<TimelineRowID>()
 
   init(
     seed: UInt64, mutant: CollectionTimelineMutant? = nil, homeMutant: HomeTimelineMutant? = nil,
@@ -163,6 +166,8 @@ final class HomeWorkloadSimulation {
     if caught() { return }
     jumpExercise()
     try relaunchExercise()
+    if caught() { return }
+    scanExercise()
     for problem in world.violations {
       worldViolations.append(
         SimulationViolation(frame: sim.frame, phase: "world", kind: .workloadMissing, detail: problem))
@@ -328,7 +333,7 @@ final class HomeWorkloadSimulation {
 extension HomeWorkloadSimulation {
   /// A post's row: not the row that closes the window, nor a gap row.
   static func isPostRow(_ id: TimelineRowID) -> Bool {
-    id != HomeTimelineSource.gapRowID && HomeGap.lowerBound(of: id) == nil
+    id != HomeTimelineSource.gapRowID && HomeGap.lowerBound(of: id) == nil && id != HomeTimelineSource.scanRowID
   }
 
   func frames(_ count: Int) {
@@ -349,21 +354,24 @@ extension HomeWorkloadSimulation {
     sim.isLateInsert = { [unowned home] in home.lateInsertedIDs.contains($0) }
     sim.isLateRemoval = { _ in true }
     sim.judgesLateInsertsByPosition = true
-    sim.isAskedChange = { [weak self] batch, id in self?.isGapLoadChange(batch, id) ?? false }
+    sim.isAskedChange = { [weak self] batch, id in
+      (self?.isGapLoadChange(batch, id) ?? false) || (self?.isScanChange(batch, id) ?? false)
+    }
     sim.checkAsAWorkload()
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     resolvers.growsRow = { [weak self] job in self?.parks(job) ?? false }
     resolvers.lookupGrowsRow = { [weak self] ids in self?.parksLookup(ids) ?? false }
     home.gapLoadRequested = { [weak self] id, range, end in self?.startGapLoad(id, range, end: end) }
     home.gapsOnScreenChanged = { [weak self] ranges in self?.world.gapsOnScreen(ranges) }
+    answerScans(home)
     shownGaps = []
     attachResolvers()
   }
 
-  /// Relaunch (the relaunch exercise): a new source given the first page `first` read from the same store, with its
+  /// Relaunch (the relaunch exercise): a new source given the window `first` read from the same store, with its
   /// restore, shown in a new container built before the source's first tick; what the container before recorded is
   /// kept.
-  func relaunch(_ first: (page: HomeStorePage, restore: HomeRestore?)) {
+  func relaunch(_ first: (window: HomeStoreWindow, restore: HomeRestore?)) {
     retiredViolations += sim.violations
     retiredDeviation = max(retiredDeviation, sim.maxDeviation.values.max() ?? 0)
     retiredAnchorRemovals += sim.anchorRemovals
@@ -371,7 +379,7 @@ extension HomeWorkloadSimulation {
     let home = HomeTimelineSource(
       authors: Set(HomeWorld.follows), diagnosticsName: "home-\(seed)-relaunch", mutant: homeMutant)
     home.showGaps(world.gaps)
-    home.start(first.page.events, context: first.page.context, cut: first.page.cut)
+    home.start(first.window)
     if let restore = first.restore { home.restore(restore) }
     source = home
     // The list appears before the source's first frame, as it usually does in the app: the first page and the restore

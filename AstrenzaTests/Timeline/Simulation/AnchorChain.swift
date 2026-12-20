@@ -1,3 +1,4 @@
+import HomeTimeline
 import TimelineSpikeKit
 import UIKit
 
@@ -72,6 +73,8 @@ final class AnchorChain {
   private(set) var anchorRemovals = 0
   /// Batches that filled the gap row they would have kept, so that the row above it was kept.
   private(set) var gapAnchorHolds = 0
+  /// Batches that filled the load row they would have kept from its older end, so that the row below it was kept.
+  private(set) var olderEndHolds = 0
   /// Frames that ended on another row than they began with.
   private(set) var handoffs = 0
 
@@ -154,7 +157,12 @@ final class AnchorChain {
     let removed = Set(applied.removedIDs)
     let filled = Set(applied.filledGaps)
     let base = reference(in: layout)
-    if let base, filled.contains(base),
+    if let base, filled.contains(base), applied.end(of: base) == .older,
+      let below = layout.nearestRow(to: base, below: true, skipping: removed.union(filled))
+    {
+      olderEndHolds += 1
+      keep(below, in: layout)
+    } else if let base, filled.contains(base),
       let above = layout.nearestRow(to: base, below: false, skipping: removed.union(filled))
     {
       gapAnchorHolds += 1

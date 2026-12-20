@@ -242,10 +242,18 @@ Every change that moves rows goes through the container's batches. The rules (de
   end at or above the ruler (a survivor that shrinks with the removal or after it, a post less than half a pixel on
   screen after the inset changes), the last post takes the ruler in the same update. One whole pixel stays exact; no
   larger tolerance, which would reject placements that show on the grid.
-- **A gap load keeps the post above the gap.** When the anchor is the gap row being filled, the nearest row above it
-  stays and the loaded posts push the gap row down; holding the gap row moves the post being read.
+- **A gap load keeps the post above the gap; an older end keeps the post below the row.** When the anchor is the gap
+  row being filled, the nearest row above it stays and the loaded posts push the gap row down; holding the gap row
+  moves the post being read. A load row's tap loads the end its place names (`LoadEnd.at` beside the R6 picker, never
+  a local rule: the row's midpoint strictly above the middle of the area between the insets is the older end, at or
+  below it the newer end); when the row being filled with its older end is the anchor, its lower neighbour stays
+  (taken before the removed-anchor rule, since the scan row often leaves in that batch) and the loaded posts push the
+  row up. Any other anchor stays as usual. With a span, a gap row shows only where it overlaps a loaded stretch,
+  clipped at the top stretch's lower edge, one row for a hole across the span; the span's posts are the scan row's.
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
-  unrestored list overwrites the saved one. A gap row or a post whose deletion waits is not savable: save the nearest
+  unrestored list overwrites the saved one. The relaunch reads a window around the saved post (0005 section 6: 100 at
+  and below it, 500 above, and when those are cut the newest 100 with the scan row between, its posts counted, never
+  incremented), so the saved post shows wherever it lies; the span's unread posts count in the badge. A gap row or a post whose deletion waits is not savable: save the nearest
   post below it (else above) at its current layout offset, or at the ruler where none of it shows there; a post the
   list holds (restored, then shrunk above the ruler) is saved at the ruler too, while the list keeps holding it. A
   relaunch restore whose post would not show at its saved offset (on the pixel grid) puts it at the ruler before the

@@ -21,6 +21,8 @@ import TimelineSources
       case loadGap(load: Int, outcome: HomeReplayGapOutcome)
       /// The in-process relaunch restores the saved reading position (UX-2).
       case relaunch
+      /// The reader taps the relaunched list's scan row where its place names `end`, resting.
+      case scan(end: HomeLoadEnd)
     }
 
     let index: Int
@@ -33,7 +35,8 @@ import TimelineSources
     /// inserts, and the first profiles; the drag and the fling come while the live posts arrive; the fifth phase
     /// replays the rest of the trace. Then the trace's gap loads, each on a tap of its row: relay B's gap in the middle
     /// (posts apply above the row), the gap at the bottom while relay A drops (the load stalls), the same gap once
-    /// relay A is back (it closes); and the relaunch.
+    /// relay A is back (it closes); the relaunch, with more posts above the saved one than its window reads; and a tap
+    /// on its scan row from each half of the list: the lower half loads the newer end, the upper half the older end.
     static let all = [
       HomeReplayStep(index: 0, kind: .topInserts, action: .read(through: 12_000)),
       HomeReplayStep(index: 1, kind: .drag, action: .drag(distance: -260, duration: 1.0)),
@@ -44,6 +47,8 @@ import TimelineSources
       HomeReplayStep(index: 6, kind: .gapLoad, action: .loadGap(load: 1, outcome: .failed)),
       HomeReplayStep(index: 7, kind: .gapLoad, action: .loadGap(load: 2, outcome: .closed)),
       HomeReplayStep(index: 8, kind: .relaunchRestore, action: .relaunch, duration: 2),
+      HomeReplayStep(index: 9, kind: .gapLoad, action: .scan(end: .newer)),
+      HomeReplayStep(index: 10, kind: .gapLoad, action: .scan(end: .older)),
     ]
   }
 
@@ -70,6 +75,8 @@ import TimelineSources
         return await runGapLoad(step, seed: seed, load: load, outcome: outcome)
       case .relaunch:
         return await runRelaunch(step, seed: seed)
+      case .scan(let end):
+        return await runScanLoad(step, seed: seed, end: end)
       }
     }
 
@@ -387,13 +394,6 @@ import TimelineSources
         phase.samples = record.samples
         phase.judgeInput = ProbeJudgeInput(record)
       }
-      return phase
-    }
-
-    func failedPhase(_ step: HomeReplayStep, reason: String) -> SpikePhaseReport {
-      var phase = SpikePhaseReport(stepIndex: step.index, kind: step.kind)
-      phase.status = .failed
-      phase.failures = [reason]
       return phase
     }
   }

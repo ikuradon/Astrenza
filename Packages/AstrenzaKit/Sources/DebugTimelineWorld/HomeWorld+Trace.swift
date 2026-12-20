@@ -16,10 +16,10 @@ import SyncCore
     /// Runs the seed's `HomeWorldPlan` in virtual time, one frame step at a time, the way the unit test workload feeds
     /// it, and records what the store held before the sync started, every batch it inserted, the sync's gaps when they
     /// changed, the notes only a lookup stores (`HomeWorldPlan.lookedUp`), and the spare top inserts of a repeated
-    /// fling attempt (`coastInserts(after:)`) and the notes the relaunch stores (`relaunchInserts(after:)`). Then it records the gap loads the workload's exercises run (UX-3): relay
-    /// B's gap in the middle, and the gap at the bottom twice, first with relay A dropping its connection under the
-    /// load, then once relay A is back. The reader's other exercises are left out, because they depend on what the
-    /// screen shows.
+    /// fling attempt (`coastInserts(after:)`) and the notes the relaunch stores (`relaunchInserts(after:)`). Then it
+    /// records the gap loads the workload's exercises run (UX-3): relay B's gap in the middle, and the gap at the bottom
+    /// twice, first with relay A dropping its connection under the load, then once relay A is back. The reader's other
+    /// exercises are left out, because they depend on what the screen shows.
     public static func record(seed: UInt64) -> HomeReplayTrace {
       var world = HomeWorld(plan: HomeWorldPlan(seed: seed))
       world.start()

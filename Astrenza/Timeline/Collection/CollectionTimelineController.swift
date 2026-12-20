@@ -245,8 +245,7 @@ final class CollectionTimelineController: UIViewController {
     cell.contentConfiguration = UIHostingConfiguration {
       CollectionRowContent(
         row: row, dynamicTypeSize: dynamicTypeSize, activation: activation,
-        // Every tap loads the gap's newer end until the half-screen rule picks the end.
-        gapAction: TimelineGapAction { [weak self] id in self?.source.loadGap(id, end: .newer) },
+        gapAction: TimelineGapAction { [weak self] id in self?.loadRowTapped(id) },
         actions: TimelineRowActions(
           perform: { [weak self] action in self?.source.perform(action) },
           openAuthor: { [weak self] author in self?.openAuthor.handler(author) },

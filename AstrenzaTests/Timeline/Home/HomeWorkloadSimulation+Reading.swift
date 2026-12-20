@@ -12,8 +12,8 @@ import UIKit
 
 extension HomeWorkloadSimulation {
   /// Every frame: "N new" never exceeds the unread count; and once the list reported a post as the reading position
-  /// (with no restored row holding), no post at or below it is unread: the unread posts are at most the posts above it
-  /// and the top posts held. A count that ignores reading up fails it once the reader reads up.
+  /// (with no restored row holding), no post at or below it is unread: the unread posts are at most the posts above it,
+  /// the top posts held and the span's stored posts newer than the read marker. A count that ignores reading up fails it once the reader reads up.
   func checkUnread() {
     let unread = source.unreadCount
     let new = source.newPostsCount
@@ -25,8 +25,12 @@ extension HomeWorkloadSimulation {
     let held = Set(source.changes.held.flatMap(\.work.ids)).filter {
       source.materializer.post($0) != nil && source.index(of: HomeTimelineSource.rowID($0)) == nil
     }.count
-    if unread > above + held {
-      sim.record(.unreadMiscounted, "\(unread) unread, \(above) posts above the reading position, \(held) held")
+    // The span's stored posts newer than the marker are unread too, wherever the reader is.
+    let span = storedSpanPosts(newerThan: source.unread.marker)
+    if unread > above + held + span {
+      sim.record(
+        .unreadMiscounted,
+        "\(unread) unread, \(above) posts above the reading position, \(held) held, \(span) in the span")
     }
   }
 
@@ -81,10 +85,11 @@ extension HomeWorkloadSimulation {
     frames(20)
   }
 
-  /// Relaunch: the reader stops down the list, and the position the source would save is restored in a new source and
-  /// container from the same store, read as the app's launch reads it (`HomeStoreReads.restoringFirstPage`). The saved
-  /// post must land at its saved offset within 1 pt, and stay there as the pinned row while a new post applies above it
-  /// and profiles resolve, until the reader's first touch.
+  /// Relaunch: the reader stops down the list, more posts than the window reads above it are stored while the app is
+  /// away, and the position the source would save is restored in a new source and container from the same store, read
+  /// as the app's launch reads it (`HomeStoreReads.restoringWindow`), with the scan row between the newest page and the
+  /// posts around the saved one. The saved post must land at its saved offset within 1 pt, and stay there as the
+  /// pinned row while a new post applies above it and profiles resolve, until the reader's first touch.
   func relaunchExercise() throws {
     sim.begin("relaunch reader down", moving: true)
     sim.momentum.isTracking = true
@@ -99,7 +104,9 @@ extension HomeWorkloadSimulation {
       sim.record(.restoreMissed, "no reading position to save")
       return
     }
-    relaunch(try HomeStoreReads.restoringFirstPage(world.store, authors: HomeWorld.follows, saved: saved))
+    storeWhileAway()
+    relaunch(try HomeStoreReads.restoringWindow(world.store, authors: HomeWorld.follows, saved: saved))
+    tally.relaunchSpan = source.materializer.shape.span?.total ?? 0
     let row = HomeTimelineSource.rowID(saved.post)
     guard let offset = sim.offset(of: row) else {
       sim.record(.restoreMissed, "\(row.rawValue.prefix(8)) not shown after the relaunch")
@@ -114,13 +121,15 @@ extension HomeWorkloadSimulation {
     pinThroughChanges(row)
   }
 
-  /// Right after the relaunch, the unread posts are exactly the shown posts above the saved read marker, or above the
-  /// saved post when it is shown higher (it was the reading position): no more, and no fewer (a list that reported its
-  /// top before the restore landed reads them all).
+  /// Right after the relaunch, the unread posts are exactly the stored home posts above the saved read marker, or
+  /// above the saved post when it is shown higher (it was the reading position): the shown posts above it and the
+  /// span's posts the window did not read; no more, and no fewer (a list that reported its top before the restore
+  /// landed reads them all).
   private func checkRestoredUnread(_ saved: HomeSavedPosition) {
     let restored = source.post(HomeTimelineSource.rowID(saved.post))?.order
     guard let marker = [saved.marker, restored].compactMap({ $0 }).min() else { return }
-    let expected = source.rowIDs.compactMap { source.post($0)?.order }.filter { $0 < marker }.count
+    let shown = source.rowIDs.compactMap { source.post($0)?.order }.filter { $0 < marker }.count
+    let expected = shown + storedSpanPosts(newerThan: marker)
     tally.restoredUnread = source.unreadCount
     if source.unreadCount != expected {
       sim.record(.unreadMiscounted, "\(source.unreadCount) unread after the relaunch, \(expected) above the marker")
