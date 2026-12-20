@@ -18,8 +18,8 @@ struct SyncMachineGapFillEndsTests {
 
   /// A hole of four days on relay A, deeper than one fill's page count (50 pages of 5 here), and a second author on
   /// relay B, down but not degraded, so the gap row reaches now; a second goes by between the taps. Each tap pages
-  /// below what the last one brought, until the hole is loaded. Before the fill read the live stream's time, every tap
-  /// started again at now and brought nothing after the first.
+  /// below what the last one brought, until the hole is loaded. A fill over coverage without the live stream's time
+  /// would start every tap again at now and bring nothing after the first.
   @Test func tapsOnADeepGap() throws {
     let left = Fix.now - 4 * 86_400
     var driver = SyncDriver()
