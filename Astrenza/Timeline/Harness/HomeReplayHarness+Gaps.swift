@@ -248,6 +248,7 @@ import TimelineSources
       case .loading: return ("loading", nil)
       case .failed(let reason): return ("failed", reason)
       case .loaded: return ("loaded", nil)
+      case .unreachable(let people): return ("unreachable", "\(people)")
       }
     }
 

@@ -147,6 +147,9 @@ extension HomeWorkloadSimulation {
     case .loading: sim.record(.gapLoadMissed, "\(id.rawValue) still loading")
     case .failed: tally.gapFailures += 1
     case .loaded: tally.gapRowsClosed += 1
+    case .unreachable:
+      if dropping { sim.record(.gapLoadMissed, "\(id.rawValue): a load relay A's drop stalled shows no reason") }
+      tally.gapRowsClosed += 1
     case .idle:
       if dropping { sim.record(.gapLoadMissed, "\(id.rawValue): a load relay A's drop stalled shows no reason") }
     }
