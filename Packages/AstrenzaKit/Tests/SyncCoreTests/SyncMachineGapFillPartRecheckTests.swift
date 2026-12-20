@@ -122,6 +122,30 @@ struct SyncMachineGapFillPartRecheckTests {
       "the part that asked nothing claimed its authors")
   }
 
+  /// Six authors miss the window, paged in two planner parts of three. The window is confirmed for the second part's
+  /// three authors alone while the first part pages: the second part asks nothing and claims nothing, and the fill
+  /// completes.
+  @Test func aLaterPlannerPartOfConfirmedAuthorsAsksNothing() throws {
+    let now = Fix.now
+    var driver = Self.driver(0..<6, covered: (0..<6).map { .init($0, Fix.relayA, (now - 7200)...(now - 3601)) })
+    driver.send(.fillGap(GapFillRequest((now - 3600)...(now - 1))))
+    let fill = driver.machine.fills
+    let range = try #require(driver.machine.ranges.values.first { $0.purpose == .gap })
+    try #require(range.pager.pieces.count == 2, "the piece is not paged in two planner parts")
+    let second = range.pager.pieces[1].filter.authors ?? []
+    let first = try #require(Self.fillPending(driver).first)
+    let shape = Filter(authors: second, kinds: driver.machine.config.kinds).shape
+    driver.send(.coverageRecorded(CoverageInterval(relay: Fix.relayA, shape: shape, since: now - 3600, until: now)))
+    let sent = driver.commands.count
+    driver.answer(first, ends: Self.finish)
+    #expect(Pieces.fetches(driver, after: sent).isEmpty, "a planner part of confirmed authors was asked")
+    #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .complete)
+    let claimed = driver.recorded.filter { $0.until == now - 1 }
+    #expect(
+      !claimed.contains { !Set(second).isDisjoint(with: $0.shape.authors ?? []) },
+      "the part that asked nothing claimed its authors")
+  }
+
   // MARK: - A confirmation
 
   /// One author misses the window. The resume confirms it while the fill's first page is out; that page comes back empty
