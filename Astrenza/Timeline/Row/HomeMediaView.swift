@@ -15,12 +15,14 @@ import TimelineSources
 struct HomeMediaView: View {
   let post: HomePost
   let media: [HomeMedia]
+  /// The frame's key, when it is not the row's (a quote card's note: `HomeQuoteLayout.note`).
+  var layout: HomeMediaLayout?
   @Environment(\.timelineRowActions) private var actions
 
   static let cornerRadius: CGFloat = 8
 
   var body: some View {
-    if let layout = HomeTimelineSource.layout(of: post).media {
+    if let layout = layout ?? HomeTimelineSource.layout(of: post).media {
       let display = ResolverDisplay.shared
       let use = HomeMedia.use(count: media.count)
       let waiting = HomeMedia.waitingForTap(

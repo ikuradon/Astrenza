@@ -6,7 +6,8 @@ import NostrKit
   extension HomeWorldPlan {
     /// Twelve history posts per author over the last two hours. The notes are drawn first; then the quotes and reposts
     /// take their targets from every other author's notes, but every other quote quotes, and every other repost
-    /// reposts, a stranger's note no relay holds (returned second), drawn from `quoted`.
+    /// reposts, a stranger's note no relay holds (returned second), drawn from `quoted`. The quoted ones take the three
+    /// forms of `strangersQuotedNote` in turn.
     static func historyPosts(
       _ random: inout SeededRandom, quoted: inout SeededRandom
     ) -> (posts: [[Event]], lookedUp: [Event]) {
@@ -47,8 +48,8 @@ import NostrKit
           var tag: Tag = ["q", target.id.hex]
           quotes += 1
           if quotes % 2 == 1 {
-            let note = strangersNote(
-              before: drawn.createdAt, lines: 1...6, label: "looked up \(index)-\(step)", &quoted)
+            let note = strangersQuotedNote(
+              before: drawn.createdAt, form: quotes / 2 % 3, at: (index, step), &quoted)
             lookedUp.append(note)
             tag = ["q", note.id.hex, lookupHint.string, stranger.publicKey.hex]
           }
@@ -67,6 +68,31 @@ import NostrKit
       stranger.sign(
         createdAt: createdAt - quoted.int64(in: 600...86_400), kind: 1,
         content: text(lines: Int(quoted.int64(in: lines)), label: label, &quoted))
+    }
+
+    /// A note of the stranger's that a quote quotes, ten minutes to a day older than `createdAt`, in the form `form`
+    /// names: 0 under a content warning (its card covers it until a tap reveals it), 1 with a single picture without
+    /// `imeta dim` (its box in the card learns its size), 2 of seven to nine lines (its card cuts the text at six).
+    private static func strangersQuotedNote(
+      before createdAt: Int64, form: Int, at position: (author: Int, step: Int), _ quoted: inout SeededRandom
+    ) -> Event {
+      let (index, step) = position
+      let createdAt = createdAt - quoted.int64(in: 600...86_400)
+      let label = "looked up \(index)-\(step)"
+      switch form {
+      case 0:
+        return stranger.sign(
+          createdAt: createdAt, kind: 1, tags: [["content-warning", "spoiler"]],
+          content: text(lines: Int(quoted.int64(in: 1...6)), label: label, &quoted))
+      case 1:
+        let url = "https://media.example.com/quoted-\(index)-\(step).jpg"
+        return stranger.sign(
+          createdAt: createdAt, kind: 1, tags: [["imeta", "url \(url)", "m image/jpeg"]],
+          content: text(lines: Int(quoted.int64(in: 1...4)), label: label, &quoted) + "\n" + url)
+      default:
+        return stranger.sign(
+          createdAt: createdAt, kind: 1, content: text(lines: Int(quoted.int64(in: 7...9)), label: label, &quoted))
+      }
     }
 
     /// One history note: mostly one to eight lines, some with media (a single picture with `imeta dim` or without, a

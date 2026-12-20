@@ -25,11 +25,12 @@
     /// Top inserts held during a fling's deceleration and released at its end.
     var heldReleased = 0
     /// Link pages, picture sizes and looked-up notes answered (`HomeReplayPreviews`), rows whose height change a batch
-    /// declared (a growth, or a measurement whose layout came back, such as a held repost's target deleted before the
-    /// release), and layout items a fling held until its end (the parked answers, received in the coast); then the
-    /// growths by kind, each from its own evidence in the batch: a media box's (`SpikeAppliedMutation.mediaGrown`), a
-    /// repost's (`SpikeAppliedMutation.repostGrown`) and a link card's (`SpikeAppliedMutation.linkGrown`), each also
-    /// held.
+    /// declared (a growth, a quote card a tap revealed, or a measurement whose layout came back, such as a held repost's
+    /// target deleted before the release), and layout items a fling held until its end (the parked answers, received in
+    /// the coast); then the growths by kind, each from its own evidence in the batch: a media box's
+    /// (`SpikeAppliedMutation.mediaGrown`), a repost's (`SpikeAppliedMutation.repostGrown`), a link card's
+    /// (`SpikeAppliedMutation.linkGrown`) and a quote card's (`SpikeAppliedMutation.quoteGrown`), each also held, and the
+    /// reveals (`SpikeAppliedMutation.quoteRevealed`).
     var previewsAnswered = 0
     var growths = 0
     var growthsHeld = 0
@@ -39,7 +40,38 @@
     var repostGrowthsHeld = 0
     var linkGrowths = 0
     var linkGrowthsHeld = 0
+    var quoteGrowths = 0
+    var quoteGrowthsHeld = 0
+    var quoteReveals = 0
     var problems: [String] = []
     var requirements: [SpikeRequirement] = []
+
+    /// The seed's requirements: its trace brought every kind of change on screen. `gapLoadsOfTrace`: the trace's gap
+    /// loads.
+    mutating func judge(gapLoadsOfTrace: Int?) {
+      requirements = [
+        SpikeRequirement(
+          name: "the whole trace replayed",
+          met: traceBatches > 0 && replayedBatches == traceBatches && virtualMilliseconds >= duration
+            && problems.isEmpty),
+        SpikeRequirement(name: "top inserts applied", met: topInserted > 0),
+        SpikeRequirement(name: "late inserts applied", met: lateInserted > 0),
+        SpikeRequirement(name: "removals applied", met: removed > 0),
+        SpikeRequirement(name: "resolves applied", met: resolved > 0),
+        SpikeRequirement(
+          name: "link cards grew their rows, declared",
+          met: linkGrowths > 0),
+        SpikeRequirement(name: "media boxes grew their rows, declared", met: mediaGrowths > 0),
+        SpikeRequirement(name: "repost targets grew their rows, declared", met: repostGrowths > 0),
+        SpikeRequirement(
+          name: "a growth (link, media, repost or quote) held during a fling and released at its end",
+          met: growthsHeld > 0),
+        SpikeRequirement(name: "top inserts held during a fling and released at its end", met: heldReleased > 0),
+        SpikeRequirement(
+          name: "every gap load of the trace delivered on a tap", met: gapLoads > 0 && gapLoads == gapLoadsOfTrace),
+        SpikeRequirement(name: "posts of a gap load applied", met: filled > 0),
+        SpikeRequirement(name: "the relaunch showed its first page", met: restoredPage > 0),
+      ]
+    }
   }
 #endif

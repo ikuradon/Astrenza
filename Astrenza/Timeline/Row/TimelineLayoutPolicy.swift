@@ -20,9 +20,23 @@ enum TimelineLayoutPolicy {
   static let showMoreHeight: CGFloat = 22
   static let contentWarningHeight: CGFloat = 64
   static let linkPreviewHeight: CGFloat = 72
+  /// The synthetic rows' quote card.
   static let quoteCardHeight: CGFloat = 112
-  /// The trailing slot of a quote card or a repost's placeholder, reserved in every state for the load button of mobile
-  /// data mode (decision 0002, "Resolvers"), so the card's text keeps its width and line breaks.
+  /// A home quote card (decision 0002, "Quote cards"), sized to its note: its padding inside the border; the space
+  /// above its text, its content warning's line and the line of its own quote, and above its media; the author line
+  /// with its mini avatar; the text's lines before the ellipsis; the content warning's line with "Show", the small
+  /// card's status line and the line of the note's own quote, each of one fixed height.
+  static let quoteCardPadding: CGFloat = 10
+  static let quoteCardSpacing: CGFloat = 6
+  static let quoteMediaSpacing: CGFloat = 8
+  static let quoteAuthorLineHeight: CGFloat = 20
+  static let quoteAvatarSize: CGFloat = 16
+  static let quoteLineLimit = 6
+  static let quoteCoverLineHeight: CGFloat = 22
+  static let quoteStatusLineHeight: CGFloat = 18
+  static let quoteNestedLineHeight: CGFloat = 18
+  /// The trailing slot of a quote's small card or a repost's placeholder, reserved in every state for the load button
+  /// of mobile data mode (decision 0002, "Resolvers"), so the status line keeps its width.
   static let noteCardButtonSlotWidth: CGFloat = 28
   static let actionBarHeight: CGFloat = 28
   static let gapRowHeight: CGFloat = 48

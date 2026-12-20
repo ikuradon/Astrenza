@@ -11,8 +11,6 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The materializer's bounds follow deletions: a post next to a removed row that still waits on screen is a top
   /// insert or an append and moves shown rows.
   case boundsFollowDeletions
-  /// A quote's card grows by 40 pt when its note resolves (stored by a lookup), announced as content-only.
-  case quoteCardGrows
   /// A card shrinks by 40 pt when its lookup ends "not found", announced as content-only.
   case notFoundCardShrinks
   /// The read marker does not follow the reading position: the unread badge and "N new" ignore reading up.
@@ -52,6 +50,14 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A later resolve of a post whose growth is held reaches its row during the momentum when it leaves the layout the
   /// row shows (a repost's target that arrived and was held, then deleted): the row changes what it draws mid-coast.
   case heldGrowthShowsLaterResolve
+  /// A quote card whose note arrives (drawn in place of the small card), goes (deleted), or changes its layout (a quoted
+  /// picture's learned size), at a row's quote or at a repost's target's, does not declare the height change.
+  case quoteGrowthUndeclared
+  /// A resolve that changes a quote card's layout applies while the list decelerates instead of waiting for the
+  /// momentum's end.
+  case quoteGrowthIgnoresHold
+  /// A quote card's reveal of its note's content warning does not declare the height change.
+  case quoteRevealUndeclared
   /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
   case resolvesWhileMoving
   /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).
@@ -133,6 +139,22 @@ public enum HomeLateChange: TimelineLateChange, Hashable {
     case .insert(let id, let after) where after == removed: .insert(id, after: replacement)
     case .insertGap(let lower, let after) where after == removed: .insertGap(lower, after: replacement)
     default: nil
+    }
+  }
+}
+
+extension HomeRowLayout {
+  /// The layouts of the quote cards a row draws, its own and its repost's target's: what the quote mutants compare.
+  var quotes: [HomeQuoteLayout?] {
+    guard case .post(let target) = repost else { return [quote, nil] }
+    return [quote, target.quote]
+  }
+
+  /// Whether a quote card goes from its cover to its note between `self` and `after`: a reveal.
+  func reveals(_ after: HomeRowLayout) -> Bool {
+    zip(quotes, after.quotes).contains { before, after in
+      guard before == .covered, case .note = after else { return false }
+      return true
     }
   }
 }

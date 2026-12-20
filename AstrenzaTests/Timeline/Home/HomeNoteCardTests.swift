@@ -7,8 +7,9 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// What the card of a quoted or reposted note draws (decision 0002, "Resolvers"): the row's card from the app's
-/// display state, the load button's tap, and the drawn card with its button slot reserved in every state. Every
+/// What the card of a quoted or reposted note draws without its note (decision 0002, "Resolvers" and "Quote cards"):
+/// the row's card from the app's display state, the load button's tap, and a quote's small card with its button slot
+/// reserved in every state. Every
 /// state's line read from the card's state is the package's `HomeNoteCardTests`; the card's height in every state is
 /// `HomeResolverLayoutTests`'.
 @MainActor
@@ -44,14 +45,6 @@ struct HomeNoteCardTests {
     }
   }
 
-  static func note(_ text: String = "the note", name: String? = "Carol", warning: String? = nil, kind: Int = 1)
-    -> HomeRepostedNote
-  {
-    HomeRepostedNote(
-      author: author, text: text, profile: name.map { HomeProfile(name: $0, picture: nil) }, contentWarning: warning,
-      kind: kind)
-  }
-
   /// The row's card follows the list's mobile data mode: the load button shows only while the mode is on.
   @Test(arguments: Kind.allCases)
   func theRowsCardFollowsTheListsMobileDataMode(kind: Kind) throws {
@@ -84,33 +77,27 @@ struct HomeNoteCardTests {
     #expect(sent.actions == [.load(.note(Self.noteID))])
   }
 
-  /// The drawn card keeps the button's slot in every state: the text, long enough to fill every line, leaves the slot
-  /// blank when no button shows (so it breaks lines the same way in every state), and the button draws there when the
-  /// content shows it.
-  @Test func theDrawnCardKeepsTheButtonsSlotInEveryState() throws {
-    let long = String(repeating: "a ", count: 400)
-    let text = HomeNoteCardContent(
-      card: HomeCardNote(id: Self.noteID, state: .note(Self.note(long))), namedAuthor: nil, placeholder: "Quoted note",
-      mobileData: false)
-    #expect(text.load == nil)
-    let drawnText = try Self.ink(text)
-    #expect(drawnText.slot == 0, "the text took the button's slot")
-    #expect(drawnText.column > 0, "the text drew next to the slot")
-
+  /// A quote's small card keeps the button's slot in every state: blank when no button shows, the button drawn there
+  /// when the content shows it.
+  @Test func theSmallCardKeepsTheButtonsSlotInEveryState() throws {
     let notFound = Self.content(.quote, .notFound, mobileData: true)
     #expect(notFound.load != nil)
     #expect(try Self.ink(notFound).slot > 0, "the load button did not draw")
     #expect(try Self.ink(Self.content(.quote, .notFound)).slot == 0)
+    #expect(try Self.ink(Self.content(.quote, .loading)).slot == 0)
+    // The status line draws beside the slot.
+    #expect(try Self.ink(Self.content(.quote, .failed)).line > 0, "the status line did not draw")
   }
 
   static let width: CGFloat = 320
   static let padding: CGFloat = 10
 
-  /// The inked pixels of the card drawn at `width` (Dynamic Type large, scale 1), inside the button's slot and in the
-  /// strip of the text column just left of it, both inside the padding.
-  static func ink(_ content: HomeNoteCardContent) throws -> (slot: Int, column: Int) {
+  /// The inked pixels of the small card drawn at `width` with the quote card's padding (Dynamic Type large, scale 1),
+  /// inside the button's slot and at the start of the status line, both inside the padding.
+  static func ink(_ content: HomeNoteCardContent) throws -> (slot: Int, line: Int) {
     let renderer = ImageRenderer(
-      content: HomeNoteCard(content: content).frame(width: width).environment(\.dynamicTypeSize, .large))
+      content: HomeQuoteSmallCard(content: content).padding(padding).frame(width: width)
+        .environment(\.dynamicTypeSize, .large))
     renderer.scale = 1
     let image = try #require(renderer.cgImage)
     let pixelsWide = image.width
@@ -135,7 +122,7 @@ struct HomeNoteCardTests {
       }
       return count
     }
-    return (inked(slotStart..<slotEnd), inked((slotStart - 24)..<(slotStart - 2)))
+    return (inked(slotStart..<slotEnd), inked((Int(padding) + 1)..<(Int(padding) + 40)))
   }
 }
 

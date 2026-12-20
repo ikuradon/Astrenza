@@ -59,12 +59,14 @@ import SyncCore
   ///
   /// Three relays hold the posts of nine throwaway authors from the last two hours (notes of varied length, media with
   /// and without `dim`, links, quotes, content warnings, reposts). Every other quote quotes, and every other repost
-  /// reposts, a stranger's note that no relay holds: only a lookup by id stores it (`lookedUp`). The store already holds the older part of relay A's
-  /// history (an earlier session), so the first page comes from the store. Relay C is unreachable at first, so its
-  /// history arrives between shown posts while the timeline is read. Relay B goes away for a few seconds while its
-  /// authors post more than its resume fetches, which leaves a gap row in the middle of the timeline (UX-3); the oldest
-  /// hour of the window is a gap row below the history. Meanwhile authors post new notes, delete some of
-  /// their posts (and one author tries to delete another's), and profiles are stored, some replacing older ones.
+  /// reposts, a stranger's note that no relay holds: only a lookup by id stores it (`lookedUp`); the quoted ones are
+  /// under a content warning, with a picture without `dim` or longer than a quote card shows. The store already holds
+  /// the older part of relay A's history (an earlier session), so the first page comes from the store. Relay C is
+  /// unreachable at first, so its history arrives between shown posts while the timeline is read. Relay B goes away for
+  /// a few seconds while its authors post more than its resume fetches, which leaves a gap row in the middle of the
+  /// timeline (UX-3); the oldest hour of the window is a gap row below the history. Meanwhile authors post new notes,
+  /// delete some of their posts (and one author tries to delete another's), and profiles are stored, some replacing
+  /// older ones.
   public struct HomeWorldPlan: Sendable {
     public enum Action: Hashable, Sendable {
       /// A relay publishes the event (a live note or a deletion).

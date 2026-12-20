@@ -54,10 +54,15 @@ extension HomeTimelineSource {
   }
 
   /// A row's tap: a load button's job starts on this list's resolvers (R7), as a tap, so it downloads in mobile data
-  /// mode.
+  /// mode. A quote card's reveal changes its row in the next tick, as a resolve: its change of layout is declared and,
+  /// should a momentum begin before it applies, held like every growth.
   public func perform(_ action: TimelineRowAction) {
     switch action {
     case .load(let job): resolverFeed?.send(.tapped(job))
+    case .revealQuote(let id):
+      var update = HomeUpdate()
+      update.resolved = materializer.revealQuote(of: id)
+      if !update.isEmpty { pending.append(update) }
     case .expandBio, .showTab: performProfile(action)
     }
   }
@@ -127,6 +132,7 @@ extension HomeTimelineSource {
     case .linkGrowthIgnoresHold: return false
     case .mediaGrowthIgnoresHold where layouts(id).map({ $0.shown.media != $0.post.media }) ?? false: return false
     case .repostGrowthIgnoresHold where layouts(id).map({ $0.shown.repost != $0.post.repost }) ?? false: return false
+    case .quoteGrowthIgnoresHold where layouts(id).map({ $0.shown.quotes != $0.post.quotes }) ?? false: return false
     default: return hold.holds(Self.rowID(id))
     }
   }

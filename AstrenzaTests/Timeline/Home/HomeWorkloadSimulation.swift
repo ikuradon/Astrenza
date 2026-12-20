@@ -17,8 +17,9 @@ import UIKit
 /// is checked like the synthetic workload (the anchored post within 1 pt, no height or structure change while the list
 /// decelerates except an append below the last row, R11 for late inserts and removals), and also for height changes no
 /// batch announced. Each momentum's held top inserts and held growths must apply in one batch when it ends; until a
-/// link card's growth, a media box's and a repost's were held, a slow job (`WorkloadResolvers.parksGrowth`: a page, a
-/// single picture without `imeta dim` whose picture changes its box, a lookup of a repost's target) ends in a fling's
+/// link card's growth, a media box's, a repost's and a quote card's were held, a slow job (`WorkloadResolvers.parksGrowth`:
+/// a page, a single picture without `imeta dim` whose picture changes its box, a lookup of a repost's target or a quote's
+/// note) ends in a fling's
 /// coast, so its row grows while the list decelerates. The unread count and "N new" are checked in every frame (UX-2), and two exercises close the
 /// run: the unread badge's tap mid-fling (jump to newest), and a relaunch that restores the saved reading position in a
 /// new source and container from the same store, the restored post pinned through a top insert and resolves until the
@@ -64,11 +65,17 @@ final class HomeWorkloadSimulation {
   /// The resolvers (`HomeWorkloadSimulation+Resolvers.swift`), and whether the list moved at the end of the last frame.
   let resolvers: WorkloadResolvers
   private var movedLastFrame = false
-  /// The media layouts, repost layouts and link cards the rows showed: which declared changes were a media box's, a
-  /// repost's target arriving, changing or going, and a link card's.
-  private var mediaKeys = WorkloadMediaKeys()
-  private var repostKeys = WorkloadRepostKeys()
-  private var linkKeys = WorkloadLinkKeys()
+  /// The media layouts, repost layouts, quote card layouts and link cards the rows showed: which declared changes were
+  /// a media box's, a repost's target arriving, changing or going, a quote's note arriving, changing or going, and a
+  /// link card's.
+  var mediaKeys = WorkloadMediaKeys()
+  var repostKeys = WorkloadLayoutKeys.reposts
+  var quoteKeys = WorkloadLayoutKeys.quotes
+  var linkKeys = WorkloadLinkKeys()
+  /// The rows whose covered quote card was tapped (`revealExercise()`), until a batch declares the reveal, and whether
+  /// the exercise ran.
+  var revealing: Set<TimelineRowID> = []
+  var revealed = false
   /// The list scrolled to a box waiting for a tap in mobile data mode (`followMobileData()`).
   var scrolledToWaitingBox = false
   /// The run ends with the backfill exercise instead of the gap loads (`HomeWorkloadSimulation+Backfill.swift`).
@@ -168,6 +175,10 @@ final class HomeWorkloadSimulation {
       source.waitingLateCount > 0 || source.newPostsCount > 0
     {
       tapPill()
+      return
+    }
+    if !revealed, worldTime > HomeWorldPlan.duration * 2 / 3 {
+      revealExercise()
       return
     }
     followMobileData()
@@ -284,9 +295,11 @@ final class HomeWorkloadSimulation {
     checkRelease(
       held: held, growth: growth, releasesBefore: releasesBefore,
       reason: touchAt == nil ? .stopped : .touch)
-    // Until a link card's, a media box's and a repost's growth were held, the next such job waits for the next fling
-    // (this one's row may have been off the band).
-    resolvers.parksGrowth = tally.linkGrowthsHeld == 0 || tally.mediaGrowthsHeld == 0 || tally.repostGrowthsHeld == 0
+    // Until a link card's, a media box's, a repost's and a quote card's growth were held, the next such job waits for
+    // the next fling (this one's row may have been off the band).
+    resolvers.parksGrowth =
+      tally.linkGrowthsHeld == 0 || tally.mediaGrowthsHeld == 0 || tally.repostGrowthsHeld == 0
+      || tally.quoteGrowthsHeld == 0
     sim.momentum.isDecelerating = false
     sim.momentum.isTracking = false
     frames(4)
@@ -320,37 +333,6 @@ extension HomeWorkloadSimulation {
 
   func frames(_ count: Int) {
     for _ in 0..<count { frame() }
-  }
-
-  fileprivate func count(_ batch: TimelineApplyBatch) {
-    let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
-    tally.late += late
-    tally.removed += batch.removedIDs.count
-    tally.resolved += batch.updatedIDs.count
-    let grown = batch.heightChanges.keys.filter(Self.isPostRow)
-    let media = mediaKeys.changed(in: batch) { source.post($0) }.grown
-    let reposts = repostKeys.changed(in: batch) { source.post($0) }
-    tally.growths += grown.count
-    tally.mediaGrowths += media.count
-    tally.repostGrowths += reposts.count
-    tally.linkGrowths += linkKeys.changed(in: batch) { source.post($0) }.count
-    tally.repostsLookedUp +=
-      reposts.filter { source.post($0)?.repostedPost.map(resolvers.storesOnlyByLookup) == true }
-      .count
-    if let anchor = source.readingAnchor?.rowID, let anchorIndex = batch.rowIDs.firstIndex(of: anchor) {
-      let above = grown.filter { batch.rowIDs.firstIndex(of: $0).map { $0 < anchorIndex } == true }
-      tally.growthsAboveAnchor += above.count
-      tally.mediaGrowthsAboveAnchor += above.filter(media.contains).count
-      tally.repostGrowthsAboveAnchor += above.filter(reposts.contains).count
-    }
-    // Appended: below every row the batch kept (not the gap row); the first batch fills an empty list.
-    let inserted = Set(batch.insertedIDs)
-    let below = batch.rowIDs.lastIndex { !inserted.contains($0) }.map { batch.rowIDs[($0 + 1)...] } ?? []
-    let appended = batch.rowIDs.count == batch.insertedIDs.count ? 0 : below.filter(Self.isPostRow).count
-    let filled = batch.filledGap == nil ? 0 : batch.insertedIDs.filter(Self.isPostRow).count
-    tally.appended += appended
-    tally.filled += filled
-    tally.top += batch.insertedIDs.filter(Self.isPostRow).count - late - appended - filled
   }
 
   /// The line the test prints per seed (compared between runs like the synthetic workload's lines).
