@@ -857,7 +857,11 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   is not named again and claims only what the pages that named it proved (down to above their oldest event, all of
   the range once its part finished, nothing before a page of it ended with EOSE), whatever the range's end, and a
   planner part with no author left sends nothing and is not counted, so the next part gets its page. Only the authors
-  narrow, not the stretch: the pager pages down from its cursor. No page goes out once its fill's time on
+  narrow, not the stretch: the pager pages down from its cursor. The two requests that ask only whether the page
+  before them was cut (the confirmation below its oldest second, the one older post below the range) never narrow:
+  their empty answer completes the part, which proves the page whole only for the authors it named, and a dropped
+  author's posts may be what cut it. Each names the page's authors, or is skipped when none of them is missing. No
+  page goes out once its fill's time on
   the relay ran out: not a piece that starts then (the next piece, a held one the retention starts late), and not a
   page an answer handled after the deadline and before its timer asks for (the next planner part, a confirmation, the
   next page); the relay ends cut by the time there, keeping what its answered pages proved, and sends nothing. The
