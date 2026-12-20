@@ -851,7 +851,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   counts as covered only where both cover it): a piece with nothing missing any more is skipped, and one partly covered
   becomes the stretches where the set of missing authors changes, each naming only its missing authors, in the queue's
   order, the first under the relay's page count and time limit left. A resume that confirmed part of an author's
-  stretch meanwhile is not asked again there; a part whose write failed is. No page goes out once its fill's time on
+  stretch meanwhile is not asked again there; a part whose write failed is. Inside a running piece the same check runs
+  before every request it sends (a planner part's first page, the next page, a confirmation; `SyncMachine.recheck`),
+  on the same coverage, over the stretch the part's pages have not proved yet: an author whose coverage holds it now
+  is not named again and claims only what the pages that named it proved (down to above their oldest event, all of
+  the range once its part finished, nothing before a page of it ended with EOSE), whatever the range's end, and a
+  planner part with no author left sends nothing and is not counted, so the next part gets its page. Only the authors
+  narrow, not the stretch: the pager pages down from its cursor. No page goes out once its fill's time on
   the relay ran out: not a piece that starts then (the next piece, a held one the retention starts late), and not a
   page an answer handled after the deadline and before its timer asks for (the next planner part, a confirmation, the
   next page); the relay ends cut by the time there, keeping what its answered pages proved, and sends nothing. The
