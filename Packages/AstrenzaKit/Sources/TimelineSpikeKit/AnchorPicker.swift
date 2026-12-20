@@ -87,6 +87,22 @@ public enum AnchorPicker {
   }
 }
 
+/// Which end of its range a load row loads, by where it is when tapped (the owner's half-screen rule, decision 0002
+/// "Gap load"): the end next to the posts above it (`newer`) or the end next to the posts below it (`older`).
+public enum LoadEnd: String, Hashable, Sendable, Codable {
+  case newer
+  case older
+
+  /// The end a tap on a load row loads: `older` when the row's midpoint is strictly above the middle of the viewport
+  /// (the area between the insets), else `newer`; a row exactly at the middle loads the newer end. Both are layout
+  /// points compared once, with no tolerance: the container, the simulation and the strict checker (through
+  /// `spike-rejudge`) compare the same doubles and agree to the bit.
+  public static func at(row: RowFrame, viewport: ProbeViewport) -> LoadEnd {
+    let rowMiddle = (row.minY + (row.minY + row.height)) / 2
+    return rowMiddle < (viewport.minY + viewport.maxY) / 2 ? .older : .newer
+  }
+}
+
 /// Visible region of the list in window coordinates (same for all implementations).
 public struct ProbeViewport: Hashable, Sendable, Codable {
   public let minY: Double
