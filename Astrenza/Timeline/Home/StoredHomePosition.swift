@@ -1,10 +1,12 @@
 import HomeTimeline
 import NostrKit
 import Store
+import StoreCore
 import TimelineSources
 
-/// The position in the account's store: the anchor in `timeline_anchor` and the read marker in `read_marker`, rows of
-/// the timeline named "home" (schema v1: no migration).
+/// The position in the account's store: the anchor in `timeline_anchor`, and the read state (the read marker and the
+/// unread range, `ReadStateStore`) in `read_marker` rows, of the timeline named "home" (schema v1: no migration). The
+/// anchor is its own write: a crash between the two changes a count, never where the restore lands.
 struct StoredHomePosition: HomePositionStore {
   static let timeline = "home"
   let store: GRDBStore
@@ -12,19 +14,17 @@ struct StoredHomePosition: HomePositionStore {
 
   func homePosition() throws -> HomeSavedPosition? {
     guard let anchor = try store.anchor(account: account, timeline: Self.timeline) else { return nil }
-    let marker = try store.readMarker(account: account, timeline: Self.timeline)
-    return HomeSavedPosition(
-      post: anchor.eventID, offset: anchor.offset,
-      marker: marker.map { HomeOrder(createdAt: $0.createdAt, id: $0.eventID) })
+    let state = try store.readState(account: account, timeline: Self.timeline)
+    return HomeSavedPosition(post: anchor.eventID, offset: anchor.offset, state: state)
   }
 
+  /// The anchor, then the read state: read, changed where the position has its parts, and written whole, since
+  /// `saveReadState` replaces every part and removes the ones it is not given.
   func saveHomePosition(_ position: HomeSavedPosition) throws {
     try store.saveAnchor(
       Store.TimelineAnchor(eventID: position.post, offset: position.offset), account: account,
       timeline: Self.timeline)
-    if let marker = position.marker {
-      try store.saveReadMarker(
-        ReadMarker(eventID: marker.id, createdAt: marker.createdAt), account: account, timeline: Self.timeline)
-    }
+    let stored = try store.readState(account: account, timeline: Self.timeline)
+    try store.saveReadState(position.readState(over: stored), account: account, timeline: Self.timeline)
   }
 }
