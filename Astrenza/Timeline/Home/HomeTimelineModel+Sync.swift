@@ -9,13 +9,16 @@ import TimelineSources
 // resolvers.
 extension HomeTimelineModel {
   /// Applies the first page, the sync's first state and the restore to the run's source, and connects its resolvers.
+  /// A rebuild of the same sync takes over the gap loads running on the list it replaces; a restart's does not: those
+  /// loads belong to the sync it stopped.
   func fill(
     _ run: HomeShownRun, with read: (page: HomeStorePage, saved: HomeRestore?), first: SyncState,
-    replacing shown: HomeTimelineSource?, resolvers: Resolvers?
+    replacing previous: HomeShownRun?, resolvers: Resolvers?
   ) {
     let source = run.source
+    let shown = previous?.source
     Self.show(first, on: source)
-    if let shown { source.takeGapLoads(from: shown) }
+    if let previous, previous.sync === run.sync { source.takeGapLoads(from: previous.source) }
     run.resolved = Self.connect(resolvers, to: source)
     source.start(read.page.events, context: read.page.context, cut: read.page.cut)
     if var restore = read.saved {
