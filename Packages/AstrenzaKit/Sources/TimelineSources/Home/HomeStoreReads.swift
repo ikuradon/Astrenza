@@ -119,6 +119,19 @@ enum HomeStoreReads {
     return try spanCounts(store, home: homeFilter(authors), span: span, marker: request.marker)
   }
 
+  /// The unread range's stored posts that their authors did not delete, wherever the window has them (rows, the span or
+  /// the tail): one count capped at `countCap`.
+  static func rangeCount(
+    _ store: any EventStore, authors: [PublicKey], request: HomeRangeCountRequest
+  ) throws -> Int {
+    let cursor = { (order: HomeOrder) in TimelineCursor(createdAt: order.createdAt, id: order.id) }
+    guard !authors.isEmpty,
+      let range = UnreadRange(upper: cursor(request.range.upper), lower: cursor(request.range.lower))
+    else { return 0 }
+    return try store.timelineCount(
+      matching: homeFilter(authors), between: TimelineRange(), newerThan: nil, unreadRange: range, cap: countCap)
+  }
+
   /// The stored posts strictly inside `span` that their authors did not delete, and of them those newer than
   /// `marker` (none without a marker), each capped at `countCap`.
   private static func spanCounts(

@@ -662,22 +662,24 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **What is saved.** Per account, the post the list last reported as the reading position (rule R6's anchor, or the
   restored post while it holds; while a fallback holds, the position it stands in for, see "Fallback") and its offset
   from the ruler, in the store's `timeline_anchor` row of the home
-  timeline, and the read marker (below) in its `read_marker` row. Both tables are in schema v1, so no migration was
-  needed. A gap row is never saved as the position; a shown post whose deletion still waits is not saved either.
-  When the reading position is such a row, the nearest post below it is saved, at its offset in the list's layout at
-  the moment of saving (never an offset from an earlier report); when no post is below it (the row closes the loaded
-  window), the nearest post above it, at its offset then. Where none of that post shows at that offset (owner decision
-  2026-12-18: the post above a post being read whose deletion waits, with that post's top at or above the ruler and
-  every post below it deleted too), it is saved at the ruler: the place the removal gives it when it applies, and one
-  that shows it after a relaunch, where its offset would show no post. The post the list reports is saved the same
-  way: at its reported offset where some of it shows there, else at the ruler, where a relaunch puts it. That is the
-  post the list holds after a relaunch, at the offset it was restored to until the first touch, when it shrinks above
-  the ruler while a post below it shows, or while that post's deletion waits under R11; it is checked when the position
-  is saved, and the list keeps holding the post where it is. The list gives the source where it lays out a row and
-  whether a row shows at an offset, where UIKit places it on the pixel grid (`TimelineRowPlacement`, "End of a list").
-  `EndSpaceTests` save such a position before the tap and restore it in both start-up orders, and save a held post that
-  shrank while the deletion below it waits; the `substituteOffScreen` mutant saves the offset where none of the post
-  shows, and the `heldOffScreen` mutant the held post's restored offset.
+  timeline, and the read state: the read marker (below) in its `read_marker` row and the unread range's two ends (see
+  "Unread badge") in two more `read_marker` rows named after the timeline, saved together in one write; the anchor is
+  its own write. Both tables are in schema v1, so no migration was needed. A gap row is never saved as the position; a
+  shown post whose deletion still waits is not saved either. When the reading position is such a row, the nearest post
+  below it is saved, at its offset in the list's layout at the moment of saving (never an offset from an earlier
+  report); when no post is below it (the row closes the loaded window), the nearest post above it, at its offset then.
+  Where none of that post shows at that offset (owner decision 2026-12-18: the post above a post being read whose
+  deletion waits, with that post's top at or above the ruler and every post below it deleted too), it is saved at the
+  ruler: the place the removal gives it when it applies, and one that shows it after a relaunch, where its offset would
+  show no post. The post the list reports is saved the same way: at its reported offset where some of it shows there,
+  else at the ruler, where a relaunch puts it. That is the post the list holds after a relaunch, at the offset it was
+  restored to until the first touch, when it shrinks above the ruler while a post below it shows, or while that post's
+  deletion waits under R11; it is checked when the position is saved, and the list keeps holding the post where it is.
+  The list gives the source where it lays out a row and whether a row shows at an offset, where UIKit places it on the
+  pixel grid (`TimelineRowPlacement`, "End of a list"). `EndSpaceTests` save such a position before the tap and restore
+  it in both start-up orders, and save a held post that shrank while the deletion below it waits; the
+  `substituteOffScreen` mutant saves the offset where none of the post shows, and the `heldOffScreen` mutant the held
+  post's restored offset.
 - **When.** When the scene leaves the foreground (inactive or background), when Home disappears, and before a
   restarted run (another account, or the same one again) replaces the timeline. There is no timer: a process killed
   while in the foreground loses the moves made since the last save.
@@ -726,35 +728,39 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   The post that takes the saved post's place is a fallback (owner decision 2026-12-18): it is placed like any restore
   (within 1 pt, before the first presented frame, held until the first touch or scroll, with the end space its offset
   needs), but until the user acts it is never saved and never read. The position saved stays the one restored (its
-  post, offset and read marker), and the reading position the list reports moves neither the post to save nor the
-  read marker, so the unread count stays the saved marker's; a relaunch before the user acts tries the saved post
-  again. The user acts with a touch on the list, a scroll while the list tracks a finger or decelerates, a tap on the
-  status bar (the list scrolls to its top: the delegate's `scrollViewShouldScrollToTop(_:)` tells it from an inset
-  change, which moves the list with no finger and no momentum and calls no delegate method before), the unread badge's
-  tap and a gap row's tap; from then on the reading position is saved and read as always, the one the list reports at
-  that moment first. Not the user's: an inset change or UIKit clamping the offset, a scripted scroll, a layout or a
-  rebuild, and a batch that removes the fallback's row (a stored deletion shown by the pill's tap: the removed-anchor
-  rule moves the reading position to the row that takes its place, and the original stays the position saved). The
-  container's restored reference still ends at each of them, as before; the source hears every end and why
-  (`TimelineSource.restoredReferenceEnded(_:)`). A restore of the saved post itself holds nothing of this. A rebuild
-  while a fallback holds restores what the list shows, not the saved position, which names a post the list does not
-  show: the row the list keeps in place (the reading position it reported) at its offset, or for a gap row the post
+  post, offset, read marker and unread range), and the reading position the list reports moves neither the post to
+  save, the read marker nor an end of the range, so the unread count stays the saved one's; a relaunch before the user
+  acts tries the saved post again. The user acts with a touch on the list, a scroll while the list tracks a finger or
+  decelerates, a tap on the status bar (the list scrolls to its top: the delegate's `scrollViewShouldScrollToTop(_:)`
+  tells it from an inset change, which moves the list with no finger and no momentum and calls no delegate method
+  before), the unread badge's tap and a gap row's tap; from then on the reading position is saved and read as always,
+  the one the list reports at that moment first. Not the user's: an inset change or UIKit clamping the offset, a
+  scripted scroll, a layout or a rebuild, and a batch that removes the fallback's row (a stored deletion shown by the
+  pill's tap: the removed-anchor rule moves the reading position to the row that takes its place, and the original stays
+  the position saved). The container's restored reference still ends at each of them, as before; the source hears every
+  end and why (`TimelineSource.restoredReferenceEnded(_:)`). A restore of the saved post itself holds nothing of this. A
+  rebuild while a fallback holds restores what the list shows, not the saved position, which names a post the list does
+  not show: the row the list keeps in place (the reading position it reported) at its offset, or for a gap row the post
   below it (else above) at its offset in the layout then, at the ruler where none of it shows there (as "What is
-  saved" places it; `HomeRestoreTests`, where the `substituteOffScreen` mutant keeps that offset); it reads the first page around that post, keeps the read
-  marker, and the rebuilt list takes over the original position as its own until the user acts. A list built while
+  saved" places it; `HomeRestoreTests`, where the `substituteOffScreen` mutant keeps that offset); it reads the first
+  page around that post, keeps the read marker and the unread range, and the rebuilt list takes over the original
+  position as its own until the user acts. It also keeps the side the reader enters the range from: the original
+  list's restore placed it at the saved post, the rebuild's own restore at the fallback, which is no side, so the
+  user's first act inside the range moves the end on the saved post's side (`HomeWindowUnreadTests`, which the
+  `heldEntryDropped` mutant fails). A list built while
   Home was hidden has placed nothing and reported no reading position, so a rebuild of it (a second follows swap, a
   restart) places the post and offset that list would place (its pending restore, moved when its post went), the post
-  the user was last shown, never the saved position. A rebuilt or restarted list takes over the original position and
-  the read marker also when its first page could not be read and it restored nothing: its first reported post is then
-  neither saved nor read either.
-  `HomeRestoreTests` (package and app) and `HomeDeferredRebuildTests` require it for a deleted saved post, an author no
-  longer followed, a post the store no longer holds and one past the first page's read, through two relaunches without
-  a touch, each way the user acts and each way that is not the user's; the mutants `fallbackSaved` (the fallback is
-  saved), `fallbackMarksRead` (it moves the marker), `heldClearedByAnyEnd` (every end of the restored reference ends
-  the hold), `rebuildSavesFallback` (a rebuild drops the original), `heldRebuildIgnoresPending` (a rebuild of a list
-  that placed nothing restores the saved position) and `heldMarkerDropped` (the new list takes the original but not
-  the marker) fail them; `HomeDeferredRebuildTests` also rebuilds twice with the list in between never shown, and
-  restarts with a first page that cannot be read.
+  the user was last shown, never the saved position. A rebuilt or restarted list takes over the original position, the
+  read marker and the unread range also when its first page could not be read and it restored nothing: its first
+  reported post is then neither saved nor read either. `HomeRestoreTests` (package and app) and
+  `HomeDeferredRebuildTests` require it for a deleted saved post, an author no longer followed, a post the store no
+  longer holds and one past the first page's read, through two relaunches without a touch, each way the user acts and
+  each way that is not the user's; the mutants `fallbackSaved` (the fallback is saved), `fallbackMarksRead` (it moves
+  the marker), `heldClearedByAnyEnd` (every end of the restored reference ends the hold), `rebuildSavesFallback` (a
+  rebuild drops the original), `heldRebuildIgnoresPending` (a rebuild of a list that placed nothing restores the saved
+  position) and `heldMarkerDropped` (the new list takes the original but not the marker) fail them;
+  `HomeDeferredRebuildTests` also rebuilds twice with the list in between never shown, and restarts with a first page
+  that cannot be read.
 - **Unread badge and "N new" from one count.** The read marker is the newest post that has been the reading position
   (the newest post of the first page on a first launch, the saved marker on a relaunch). Every post newer than the
   marker, shown or held by a momentum, is unread; the badge shows their number ("↑ N", top right). The top posts that
@@ -764,10 +770,30 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   The span's posts newer than the marker are unread too, counted in the store (a capped count, read again after every
   load of the span, every batch or deletion that touches it and every move of the marker across it; never incremented,
   since a post stored between a read's page and its count would count twice): all of them while the marker is below
-  the span, none once it is above it (the jump to newest). The badge shows "↑ N" up to 999, then "↑ 999+", and its
-  accessible wording says "N unread", then "999+ unread": a capped count is at least the cap, so a sum with one passes
-  999 and never shows as an exact number. The source keeps the count it has. The scan row's number is the span's
-  total, not its unread part.
+  the span, those newer than it while it is inside it, none once it is above it.
+  Passing the scan row reads none of the posts behind it. When the marker moves across the span, from below its upper
+  edge (the top stretch's lower edge) to at or above it, the **unread range** begins: the posts strictly between the
+  marker's old place and that edge, older than the marker and never shown at the top of the list. A post of the range
+  is read only once it is the reading position, and the range's end on the side the reader came from moves to it:
+  reading up from below (the posts an older-end load brought above the lower stretch), the lower end; reading down
+  from above (a newer-end load's posts below the top stretch, or the posts below the scan row), the upper end; after a
+  restore the reader comes from the restored post. The range ends when its ends meet. There is one range: when the
+  marker moves across a second span (a relaunch's window can open one above the range), the older range ends and its
+  posts count as read. The jump to newest clears it, and nothing but the marker moving across a span sets it: a trim
+  of the window (decision 0005, section 6), which moves shown posts into a span or the tail, never does, since those
+  posts were shown and stay read. The badge counts the range's stored posts with one capped store count over the
+  range, wherever the window has them (rows, the span or the tail), read again when the range changes or a batch or a
+  deletion may touch it, never incremented, so a window that moves range posts into the tail keeps the count. The
+  range is saved with the read marker as one read state (`ReadStateStore.saveReadState`: the stored state is read, the
+  marker and the range changed, and the whole written, since the write replaces every part), and the anchor in its own
+  write: a crash between them changes a count, never where the restore lands. A fallback restore moves neither the
+  marker nor the range, and saves the ones restored, until the user acts. `HomeWindowUnreadTests` require it (reading
+  up through older-end loads and down through newer-end loads lowers the count one by one, a relaunch restores the
+  range, the jump clears it, a second range ends the first); the mutants `rangeIgnored` (no range: passing the row
+  reads the span) and `rangeShrinksFromBelowOnly` (the lower end moves whichever side the reader came from) fail them.
+  The badge shows "↑ N" up to 999, then "↑ 999+", and its accessible wording says "N unread", then "999+ unread": a
+  capped count is at least the cap, so a sum with one passes 999 and never shows as an exact number. The source keeps
+  the count it has. The scan row's number is the span's total, not its unread part.
 - **On screen.** While the pill shows new posts the badge is hidden: both would count the same posts side by side, and
   on a 320 pt wide screen the pill with three avatars could reach the badge. The pill's tap acknowledges the new posts
   and shows what waits; the badge then shows every unread post. A pill that shows only "N waiting" and the badge can
@@ -776,11 +802,11 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   frame the top posts the momentum held apply and the newest post goes to the top of the list, in one batch, through
   `requestRestore(_:holdsPosition: false)`; a jump holds no restored row. Every post is read after it.
 - **Checks.** The real-data workload checks the counts in every frame (no more new than unread posts; with no restored
-  row holding, no post at or below the reading position unread), taps the badge mid-fling with a held top insert, and
-  relaunches into a new source and container from the same store, read as the app reads it, with the container built
-  before the source's first frame and a post unread; the saved post must land within 1 pt and stay pinned through a
-  top insert and profile resolves until the first touch, and right after the relaunch the unread posts must be
-  exactly those above the saved marker. The mutants `unreadIgnoresReading` and `restoreOffByOne` fail it.
+  row holding, no post at or below the reading position unread outside the unread range), taps the badge mid-fling
+  with a held top insert, and relaunches into a new source and container from the same store, read as the app reads it,
+  with the container built before the source's first frame and a post unread; the saved post must land within 1 pt and
+  stay pinned through a top insert and profile resolves until the first touch, and right after the relaunch the unread
+  posts must be exactly those above the saved marker. The mutants `unreadIgnoresReading` and `restoreOffByOne` fail it.
   `HomeRelaunchUnreadTests` checks the exact unread count and the restored offset with the list built before and
   after the source's first frame.
 - **Which check covers the relaunch.**

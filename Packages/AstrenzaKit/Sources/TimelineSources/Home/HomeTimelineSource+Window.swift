@@ -265,6 +265,28 @@ extension HomeTimelineSource {
       HomeSpanCountRequest(above: above, below: below, marker: unread.marker, number: span.countRequest))
   }
 
+  /// The unread range's count as read (`rangeCountRequested`); an answer to a request a later change overtook is
+  /// dropped.
+  public func rangeCounted(_ count: Int, for request: HomeRangeCountRequest) {
+    if unread.rangeCounted(count, for: request) { recount() }
+  }
+
+  /// Asks for the unread range's count when the range changed or a batch touched it, once per tick.
+  func requestRangeCount() {
+    guard let rangeCountRequested, let request = unread.takeRangeCountRequest() else { return }
+    rangeCountRequested(request)
+  }
+
+  /// Whether a batch may change the unread range's count: a post inside it, or a deletion (its target may be one,
+  /// wherever the window has it).
+  func touchesRange(_ events: [Event]) -> Bool {
+    guard let range = unread.range else { return false }
+    return events.contains { event in
+      event.kind == 5
+        || (event.kind == 1 || event.kind == 6) && range.contains(HomeOrder(createdAt: event.createdAt, id: event.id))
+    }
+  }
+
   /// The id of the row gap `lower` shows under (`HomeGap.rowID(lowerBound:generation:)`).
   public func gapRowID(lowerBound lower: Int64) -> TimelineRowID {
     HomeGap.rowID(lowerBound: lower, generation: gapGenerations[lower] ?? 0)

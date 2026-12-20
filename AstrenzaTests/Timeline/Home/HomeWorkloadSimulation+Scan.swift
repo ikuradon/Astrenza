@@ -66,6 +66,17 @@ extension HomeWorkloadSimulation {
     return counted ?? -1
   }
 
+  /// The stored home posts inside the unread range: what the badge counts of it, read from the store apart from the
+  /// source.
+  func storedRangePosts() -> Int {
+    guard let range = source.unread.range else { return 0 }
+    let cursor = { (order: HomeOrder) in TimelineCursor(createdAt: order.createdAt, id: order.id) }
+    let counted = try? world.store.timelineCount(
+      matching: Filter(authors: HomeWorld.follows, kinds: [1, 6]), between: TimelineRange(), newerThan: nil,
+      unreadRange: UnreadRange(upper: cursor(range.upper), lower: cursor(range.lower)), cap: .max)
+    return counted ?? -1
+  }
+
   /// The scan exercise, after the relaunch: the badge's tap reads the newest post, a post stored late inside the span
   /// is counted without a row, and the scan row names every post of the span (none unread now); then a tap from each
   /// half of the list.

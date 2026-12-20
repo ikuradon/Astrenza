@@ -12,8 +12,9 @@ import UIKit
 
 extension HomeWorkloadSimulation {
   /// Every frame: "N new" never exceeds the unread count; and once the list reported a post as the reading position
-  /// (with no restored row holding), no post at or below it is unread: the unread posts are at most the posts above it,
-  /// the top posts held and the span's stored posts newer than the read marker. A count that ignores reading up fails it once the reader reads up.
+  /// (with no restored row holding), no post at or below it is unread outside the unread range: the unread posts are at
+  /// most the posts above it, the top posts held, the span's stored posts newer than the read marker and the unread
+  /// range's stored posts. A count that ignores reading up fails it once the reader reads up.
   func checkUnread() {
     let unread = source.unreadCount
     let new = source.newPostsCount
@@ -27,10 +28,12 @@ extension HomeWorkloadSimulation {
     }.count
     // The span's stored posts newer than the marker are unread too, wherever the reader is.
     let span = storedSpanPosts(newerThan: source.unread.marker)
-    if unread > above + held + span {
+    let range = storedRangePosts()
+    if unread > above + held + span + range {
       sim.record(
         .unreadMiscounted,
-        "\(unread) unread, \(above) posts above the reading position, \(held) held, \(span) in the span")
+        "\(unread) unread, \(above) posts above the reading position, \(held) held, \(span) in the span, "
+          + "\(range) in the unread range")
     }
   }
 

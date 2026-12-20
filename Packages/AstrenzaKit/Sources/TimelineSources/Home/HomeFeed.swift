@@ -62,6 +62,12 @@ public actor HomeFeed {
     return try HomeStoreReads.spanCounts(store, authors: authors, request: request)
   }
 
+  /// The unread range's count (`HomeStoreReads.rangeCount`).
+  public func rangeCount(_ request: HomeRangeCountRequest) throws -> Int {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    return try HomeStoreReads.rangeCount(store, authors: authors, request: request)
+  }
+
   /// Saves the reading position. A position that cannot be saved leaves the one saved before.
   public func save(_ position: HomeSavedPosition) {
     try? positions?.saveHomePosition(position)

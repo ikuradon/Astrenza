@@ -67,8 +67,8 @@ final class HomeWindowWorld {
 
   static func order(_ event: Event) -> HomeOrder { HomeOrder(createdAt: event.createdAt, id: event.id) }
 
-  /// A source opened on the store with `saved` as the saved position, its first tick applied, its scan reads and span
-  /// counts answered from the store at once (unless `answers` is false: the test answers them).
+  /// A source opened on the store with `saved` as the saved position, its first tick applied, its scan reads, span
+  /// counts and unread range counts answered from the store at once (unless `answers` is false: the test answers them).
   func open(
     saved: HomeSavedPosition?, mutant: HomeTimelineMutant? = nil, answers: Bool = true
   ) throws -> HomeTimelineSource {
@@ -88,7 +88,7 @@ final class HomeWindowWorld {
     watches.append(TimelineOrderWatch(source, recordsIssues: mutant == nil))
   }
 
-  /// The source's scan reads and span counts are read from the store when it asks.
+  /// The source's scan reads, span counts and unread range counts are read from the store when it asks.
   func answer(_ source: HomeTimelineSource) {
     source.scanLoadRequested = { [weak self, weak source] request in
       guard let self, let source else { return }
@@ -103,6 +103,12 @@ final class HomeWindowWorld {
         let counts = try? HomeStoreReads.spanCounts(self.store, authors: self.authors, request: request)
       else { return }
       source.spanCounted(counts, for: request)
+    }
+    source.rangeCountRequested = { [weak self, weak source] request in
+      guard let self, let source,
+        let count = try? HomeStoreReads.rangeCount(self.store, authors: self.authors, request: request)
+      else { return }
+      source.rangeCounted(count, for: request)
     }
   }
 
@@ -132,8 +138,9 @@ final class HomeWindowWorld {
   }
 
   /// Every stored home post is in exactly one of: a row, a late insert waiting under R11, the span (counted, between
-  /// the stretches) or the unloaded tail (below the lowest stretch); the span's count is a fresh count; and the rows
-  /// were in timeline order after every tick (`watch`) and are now. Returns the problems found.
+  /// the stretches) or the unloaded tail (below the lowest stretch); the span's count is a fresh count; the unread range
+  /// lies below the read marker and its count, once asked for, is a fresh count; and the rows were in timeline order
+  /// after every tick (`watch`) and are now. Returns the problems found.
   func windowProblems(_ source: HomeTimelineSource) throws -> [String] {
     var problems = watches.flatMap(\.problems)
     if let order = TimelineOrderWatch.problem(source) { problems.append("now: \(order)") }
@@ -156,6 +163,15 @@ final class HomeWindowWorld {
     }
     if let total = shape.span?.total, total != min(spanCount, HomeStoreReads.countCap) {
       problems.append("the span counts \(total), the store holds \(spanCount) there")
+    }
+    if let range = source.unread.range {
+      if let marker = source.unread.marker, range.upper < marker {
+        problems.append("the unread range reaches above the read marker")
+      }
+      let inRange = try homePosts().filter(range.contains).count
+      if !source.unread.rangeCountStale, source.unread.rangeCount != min(inRange, HomeStoreReads.countCap) {
+        problems.append("the unread range counts \(source.unread.rangeCount), the store holds \(inRange) there")
+      }
     }
     return problems
   }

@@ -8,11 +8,13 @@ import TimelineRows
 extension HomeTimelineSource {
   /// Restores a saved reading position once the first page's rows apply (call after `start(_:context:cut:)`), holding
   /// the restored post until the user first touches or scrolls the list (`HomeRestore.anchor(in:offByOne:)` picks the
-  /// post); the posts above the saved read marker are unread. When the saved post is not shown, the post taking its
-  /// place is a fallback: until the user acts, the saved position stays the one restored (`heldPosition`), so a relaunch
-  /// before then tries the saved post again.
+  /// post); the posts above the saved read marker are unread, and those in the saved unread range. When the saved post
+  /// is not shown, the post taking its place is a fallback: until the user acts, the saved position stays the one
+  /// restored (`heldPosition`), so a relaunch before then tries the saved post again.
   public func restore(_ restore: HomeRestore) {
     if let marker = restore.marker { unread.setMarker(marker) }
+    unread.setRange(restore.unreadRange)
+    unread.placed(at: restore.through)
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
     restoreRequest = restore
@@ -22,12 +24,13 @@ extension HomeTimelineSource {
   /// A rebuilt or restarted timeline takes over the saved position the fallback of the one it replaces stands in for,
   /// with its read marker as it is (call after `start(_:context:cut:)` and any `restore(_:)`): the user has not acted
   /// on the new list either. Also when the new list restored nothing (its first page could not be read): its first
-  /// reported post must neither be saved nor move the marker before the user acts.
+  /// reported post must neither be saved nor move the marker before the user acts. The unread range comes with the
+  /// marker, and the side the reader enters it from (`HomeUnread.takeOver`).
   public func takeHeldPosition(from shown: HomeTimelineSource) {
     guard let held = shown.heldPosition else { return }
     heldPosition = held
-    if let marker = shown.unread.marker, mutant != .heldMarkerDropped {
-      unread.setMarker(marker)
+    if shown.unread.marker != nil, mutant != .heldMarkerDropped {
+      unread.takeOver(shown.unread, keepsSide: mutant != .heldEntryDropped)
       recount()
     }
   }
@@ -43,13 +46,16 @@ extension HomeTimelineSource {
     if let pending = pendingRestore, pendingRestoreHolds, mutant != .heldRebuildIgnoresPending {
       guard let id = EventID(hex: pending.rowID.rawValue), let post = materializer.post(id) else { return nil }
       return HomeRestore(
-        saved: HomeSavedPosition(post: id, offset: Double(pending.offset), marker: unread.marker), order: post.order)
+        saved: HomeSavedPosition(
+          post: id, offset: Double(pending.offset), marker: unread.marker, unreadRange: unread.range),
+        order: post.order)
     }
     guard let anchor = readingAnchor else { return nil }
     let shown = savablePost(anchor.rowID).map { (id: $0, offset: anchor.offset) } ?? placedPost(near: anchor.rowID)
     guard let shown else { return nil }
     return HomeRestore(
-      saved: HomeSavedPosition(post: shown.id, offset: Double(shown.offset), marker: unread.marker),
+      saved: HomeSavedPosition(
+        post: shown.id, offset: Double(shown.offset), marker: unread.marker, unreadRange: unread.range),
       order: materializer.post(shown.id)?.order)
   }
 
@@ -90,7 +96,7 @@ extension HomeTimelineSource {
     let current =
       anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
     return (current ?? readPost.map(shownPost)).map {
-      HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker)
+      HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker, unreadRange: unread.range)
     }
   }
 
@@ -153,7 +159,8 @@ extension HomeTimelineSource {
     }
     guard let order = order(anchor.rowID), mutant != .unreadIgnoresReading, !holds || mutant == .fallbackMarksRead
     else { return }
-    unread.read(order)
+    let spanEdge = materializer.shape.span == nil || mutant == .rangeIgnored ? nil : materializer.shape.top.lower
+    _ = unread.read(order, spanEdge: spanEdge, fromBelowOnly: mutant == .rangeShrinksFromBelowOnly)
     recount()
   }
 

@@ -79,3 +79,15 @@ public struct HomeSpanCounts: Hashable, Sendable {
     self.unread = unread
   }
 }
+
+/// The unread range's count to read: its range changed, or a batch or a deletion may have touched its stored posts.
+public struct HomeRangeCountRequest: Hashable, Sendable {
+  public let range: HomeUnreadRange
+  /// Which request this is, so an answer that a newer request overtook is dropped.
+  public let number: Int
+
+  public init(range: HomeUnreadRange, number: Int) {
+    self.range = range
+    self.number = number
+  }
+}

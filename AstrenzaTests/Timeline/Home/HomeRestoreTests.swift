@@ -48,6 +48,38 @@ struct HomeRestoreTests {
     let source = source(page, restore: HomeRestore(saved: try #require(read), order: order(page[2])))
     #expect(source.pendingRestore == TimelineAnchor(rowID: HomeTimelineSource.rowID(page[2].id), offset: -37.5))
   }
+
+  /// The unread range is saved with the read marker as one read state (`saveReadState`) and the anchor in its own row,
+  /// and reads back from the store file opened again. A position without a range (the jump cleared it) removes the
+  /// stored range; one without a marker keeps the stored marker.
+  @Test func theUnreadRangeIsSavedWithTheMarkerAndReadsBack() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "home-range-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "account.sqlite").path(percentEncoded: false)
+    let page = (1...5).map { Fix.event(alice, Int64($0) * 100) }
+    let range = try #require(HomeUnreadRange(upper: order(page[3]), lower: order(page[0])))
+    let saved = HomeSavedPosition(post: page[3].id, offset: -12, marker: order(page[4]), unreadRange: range)
+    do {
+      let store = try GRDBStore(path: file)
+      try StoredHomePosition(store: store, account: alice).saveHomePosition(saved)
+    }
+    let reopened = try GRDBStore(path: file)
+    let positions = StoredHomePosition(store: reopened, account: alice)
+    #expect(try positions.homePosition() == saved)
+    let state = try reopened.readState(account: alice, timeline: StoredHomePosition.timeline)
+    #expect(state.marker?.id == page[4].id)
+    #expect(state.unreadRange?.upper.id == page[3].id && state.unreadRange?.lower.id == page[0].id)
+    #expect(try reopened.anchor(account: alice, timeline: StoredHomePosition.timeline)?.eventID == page[3].id)
+
+    let jumped = HomeSavedPosition(post: page[4].id, offset: 0, marker: order(page[4]))
+    try positions.saveHomePosition(jumped)
+    #expect(try positions.homePosition() == jumped)
+    #expect(try reopened.readState(account: alice, timeline: StoredHomePosition.timeline).unreadRange == nil)
+
+    try positions.saveHomePosition(HomeSavedPosition(post: page[2].id, offset: 5))
+    #expect(try positions.homePosition() == HomeSavedPosition(post: page[2].id, offset: 5, marker: order(page[4])))
+  }
 }
 
 // MARK: - A fallback in the container
