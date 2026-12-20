@@ -78,6 +78,68 @@ struct HomeReplayTraceTests {
     #expect(trace.duration <= HomeReplayTrace.maximumDuration)
   }
 
+  /// The trace holds a spare top insert for each attempt after the first a fling step may make: a kind 1 note of a
+  /// home author, newer than every other event of the trace and than the spare before it.
+  @Test(arguments: [UInt64(1), 7, 20])
+  func aTraceHoldsASpareTopInsertForEachRepeatedFlingAttempt(_ seed: UInt64) throws {
+    let decoded = try HomeReplayTrace.record(seed: seed).decoded()
+    let spares = decoded.coastInserts
+    #expect(spares.count == HomeReplayTrace.coastInsertCount)
+    let others =
+      decoded.initial + decoded.frames.flatMap(\.events) + decoded.fills.flatMap { $0.batches.flatMap(\.self) }
+      + decoded.lookedUp
+    let newest = try #require(others.map(\.createdAt).max())
+    #expect(spares.allSatisfy { $0.kind == 1 && HomeWorld.follows.contains($0.pubkey) })
+    #expect(spares.map(\.createdAt) == spares.indices.map { newest + 1 + Int64($0) })
+    #expect(Set(spares.map(\.id)).isDisjoint(with: others.map(\.id)))
+  }
+
+  /// Spare top inserts out of bounds are refused before playback: too many, a note of another kind, a note of no home
+  /// author, a note another part of the trace holds, a note not newer than every other event, and spares out of order.
+  @Test func aSpareTopInsertOutOfBoundsIsRefused() throws {
+    let recorded = try HomeReplayTrace.record(seed: 1).decoded()
+    let spares = recorded.coastInserts
+    try #require(spares.count == HomeReplayTrace.coastInsertCount)
+    let profile = try #require(recorded.initial.first { $0.kind == 0 })
+    let stranger = try #require(recorded.lookedUp.first)
+    let frameIndex = try #require(recorded.frames.firstIndex { frame in frame.events.contains { $0.kind == 1 } })
+    let live = try #require(recorded.frames[frameIndex].events.first { $0.kind == 1 })
+    var withoutLive = recorded.frames
+    withoutLive[frameIndex].events.removeAll { $0.id == live.id }
+    struct Case {
+      let name: String
+      var frames: [(at: Int64, events: [Event])]
+      let spares: [Event]
+      let index: Int
+    }
+    let cases = [
+      Case(name: "too many", frames: recorded.frames, spares: spares + [spares[0]], index: spares.count + 1),
+      Case(name: "a profile", frames: recorded.frames, spares: [profile], index: 0),
+      Case(name: "a stranger's note", frames: recorded.frames, spares: [spares[0], stranger], index: 1),
+      Case(name: "a note of a batch", frames: recorded.frames, spares: [live], index: 0),
+      Case(
+        name: "a note not newer than the trace", frames: withoutLive.filter { !$0.events.isEmpty }, spares: [live],
+        index: 0),
+      Case(name: "spares out of order", frames: recorded.frames, spares: [spares[1], spares[0]], index: 1),
+    ]
+    for item in cases {
+      let trace = HomeReplayTrace(
+        seed: 1, authors: recorded.authors, initial: recorded.initial, frames: item.frames,
+        duration: recorded.duration, gapFrames: recorded.gapFrames, fills: recorded.fills,
+        lookedUp: recorded.lookedUp, coastInserts: item.spares)
+      do {
+        _ = try trace.decoded()
+        Issue.record("\(item.name): the trace decoded")
+      } catch {
+        guard case .coastInsert(let index, _) = error else {
+          Issue.record("\(item.name): \(error)")
+          continue
+        }
+        #expect(index == item.index, "\(item.name)")
+      }
+    }
+  }
+
   /// A trace whose event does not parse is refused.
   @Test func aBrokenEventIsRefused() {
     let trace = HomeReplayTrace(seed: 1, authors: [], initial: [], frames: [], duration: 0)

@@ -100,6 +100,9 @@ struct SpikePhaseReport: Codable, Sendable {
   #if DEBUG
     /// Home replay, gap steps: the gap row tapped and what its load did (UX-3).
     var gapLoad: SpikeGapLoadEvidence?
+    /// Home replay, fling: the row of the spare top insert this attempt stored in its coast (`HomeReplayCoast`: every
+    /// attempt after the first, none in the first).
+    var coastInsert: String?
   #endif
   /// Raw samples, only with `-TimelineDumpSamples YES`.
   var samples: [ProbeSample]?

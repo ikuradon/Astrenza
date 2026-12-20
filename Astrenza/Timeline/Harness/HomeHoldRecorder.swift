@@ -3,6 +3,7 @@ import TimelineSources
 // Debug builds on the simulator only (decision 0002, M2b-6b part 2): the real-data mode of the local gate.
 #if DEBUG
   import Foundation
+  import TimelineSpikeKit
 
   /// The hold events of one fling phase (attempt) of the home source, closed by the probe when it closes the phase:
   /// the evidence is the source's hold log and held items at that moment (`SpikeHoldEvidence`, as in the synthetic
@@ -17,6 +18,10 @@ import TimelineSources
     var batches: [Double: SpikeHoldRelease.Batch] = [:]
     /// Sequences of batches that inserted or removed rows while the list decelerated.
     var structureWhileDecelerating: [Int] = []
+    /// Rows the phase's release batches inserted.
+    private(set) var releasedInserts: Set<TimelineRowID> = []
+    /// The spare top insert the attempt stored in its coast (`HomeReplayCoast`): the held insert it must release.
+    var spare: TimelineRowID?
     private(set) var evidence: SpikeHoldEvidence?
     var isClosed: Bool { evidence != nil }
 
@@ -36,7 +41,7 @@ import TimelineSources
         .flatMap(\.items).filter(inserts.contains).count
     }
 
-    var releasedHeldInsert: Bool { releasedHeldInserts > 0 }
+    var releasedHeldInsert: Bool { releasedHeldInserts > 0 && spare.map(releasedInserts.contains) != false }
 
     /// An applied batch, numbered `sequence` in the workload log. The batch built in a release's tick (same time)
     /// applies the released items.
@@ -44,6 +49,7 @@ import TimelineSources
       if presentations[batch.time] != nil, batch.changesLayout {
         batches[batch.time] = SpikeHoldRelease.Batch(
           sequence: sequence, rows: batch.layoutChangedRows.map(\.rawValue), requests: batch.requestIDs)
+        releasedInserts.formUnion(batch.insertedIDs)
       }
       if (!batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty) && decelerating {
         structureWhileDecelerating.append(sequence)

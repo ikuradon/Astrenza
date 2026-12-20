@@ -158,7 +158,7 @@ import TimelineSources
       armTouch(
         times,
         spec: ProbePhaseSpec(stepIndex: step.index, kind: step.kind, checksSecondaryAnchor: false, viewport: viewport))
-      let recorder = request.kind == .fling ? startHoldRecording(source) : nil
+      let recorder = request.kind == .fling ? startHoldRecording(source, attempt: request.attempt) : nil
       defer {
         (probe.finger.onTouchBegan, probe.finger.onTouchEnded) = (nil, nil)
         probe.capturesIdleRows = false
@@ -193,6 +193,7 @@ import TimelineSources
       feedRate = { 0 }
       var phase = await finishInteractionPhase(
         step, seed: seed, startTime: startTime, workload: phaseWorkload, recorder: recorder)
+      phase.coastInsert = recorder?.spare?.rawValue
       if let recorder, phase.status == .passed { workload.heldReleased += recorder.releasedHeldInserts }
       await settle()
       phase.seconds = now - startTime
@@ -202,8 +203,8 @@ import TimelineSources
     /// Frame steps to replay now in an interaction. A drag replays where the synthetic gate lets growth apply (after
     /// the touch-down's samples and the content following the finger, away from the lift and from an expected
     /// handoff). A fling replays one batch per frame from `liftClearance` after the lift while the list decelerates
-    /// fast enough to keep decelerating for many frames, until the list holds a top insert; then it pauses, so the
-    /// hold's release is the phase's only structure change.
+    /// fast enough to keep decelerating for many frames, until the list holds a top insert (`HomeReplayCoast`); then it
+    /// pauses, so the hold's release is the phase's only structure change.
     private func interactionFeedRate(
       _ request: SpikeInteractionRequest, times: InteractionTimes, recorder: HomeHoldRecorder?
     ) -> Int {
@@ -218,9 +219,9 @@ import TimelineSources
         guard let liftTime = times.lift, !probe.finger.isTouching,
           now - liftTime >= TimelineSpikeHarness.liftClearance,
           probe.anchorSpeed >= TimelineSpikeHarness.flingGrowthMinimumSpeed,
-          source?.growthHold?.isDecelerating == true, recorder?.holdsInsert == false, let next = nextBatchAt
+          source?.growthHold?.isDecelerating == true, let recorder, let coast
         else { return 0 }
-        return HomeReplayClock.steps(from: virtualTime, to: next)
+        return coast.steps(holdsInsert: recorder.holdsInsert, virtualTime: virtualTime, nextBatchAt: nextBatchAt)
       }
     }
 
@@ -292,10 +293,11 @@ import TimelineSources
     // MARK: Momentum hold
 
     /// Starts recording the source's hold events in the phase: the sample that presents each release, and the batch
-    /// that applies it (`batchApplied`).
-    private func startHoldRecording(_ source: HomeTimelineSource) -> HomeHoldRecorder {
+    /// that applies it (`batchApplied`), and the attempt's coast (`HomeReplayCoast`).
+    private func startHoldRecording(_ source: HomeTimelineSource, attempt: Int) -> HomeHoldRecorder {
       let recorder = HomeHoldRecorder(source: source)
       holdRecorder = recorder
+      coast = HomeReplayCoast(attempt: attempt)
       source.changes.onHoldRelease = { [weak self, recorder] release in
         guard let self, self.probe.isPhaseActive, !recorder.isClosed else { return }
         // The batch is presented by the next sample.
@@ -308,6 +310,7 @@ import TimelineSources
     private func stopHoldRecording(_ source: HomeTimelineSource) {
       source.changes.onHoldRelease = nil
       holdRecorder = nil
+      coast = nil
     }
 
     /// Ends an interaction's phase. A fling first waits (bounded) for the list to stop, for the hold to drain and for

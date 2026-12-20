@@ -15,9 +15,11 @@ import SyncCore
 
     /// Runs the seed's `HomeWorldPlan` in virtual time, one frame step at a time, the way the unit test workload feeds
     /// it, and records what the store held before the sync started, every batch it inserted, the sync's gaps when they
-    /// changed, and the notes only a lookup stores (`HomeWorldPlan.lookedUp`). Then it records the gap loads the workload's exercises run (UX-3): relay B's gap in the middle,
-    /// and the gap at the bottom twice, first with relay A dropping its connection under the load, then once relay A
-    /// is back. The reader's other exercises are left out, because they depend on what the screen shows.
+    /// changed, the notes only a lookup stores (`HomeWorldPlan.lookedUp`), and the spare top inserts of a repeated
+    /// fling attempt (`coastInserts(after:)`). Then it records the gap loads the workload's exercises run (UX-3): relay
+    /// B's gap in the middle, and the gap at the bottom twice, first with relay A dropping its connection under the
+    /// load, then once relay A is back. The reader's other exercises are left out, because they depend on what the
+    /// screen shows.
     public static func record(seed: UInt64) -> HomeReplayTrace {
       var world = HomeWorld(plan: HomeWorldPlan(seed: seed))
       world.start()
@@ -32,9 +34,23 @@ import SyncCore
         let gaps = world.gaps
         if gaps != (gapFrames.last?.gaps ?? []) { gapFrames.append((time, gaps)) }
       }
+      let fills = recordFills(&world, after: time)
+      let held =
+        world.plan.preloaded + frames.flatMap(\.events) + fills.flatMap { $0.batches.flatMap(\.self) }
+        + world.plan.lookedUp
       return HomeReplayTrace(
         seed: seed, authors: HomeWorld.follows, initial: world.plan.preloaded, frames: frames, duration: duration,
-        gapFrames: gapFrames, fills: recordFills(&world, after: time), lookedUp: world.plan.lookedUp)
+        gapFrames: gapFrames, fills: fills, lookedUp: world.plan.lookedUp,
+        coastInserts: coastInserts(after: held.map(\.createdAt).max() ?? World.epoch))
+    }
+
+    /// The spare top inserts (`coastInserts`): `coastInsertCount` short notes of the home authors in turn, a second
+    /// apart from `newest` on, so each is newer than every other event of the trace and than the spare before it.
+    static func coastInserts(after newest: Int64) -> [Event] {
+      (0..<coastInsertCount).map { index in
+        HomeWorldPlan.authors[index % HomeWorldPlan.authors.count].sign(
+          createdAt: newest + 1 + Int64(index), kind: 1, content: "coast insert \(index)")
+      }
     }
 
     /// The gap loads after the plan, from virtual time `start` on.

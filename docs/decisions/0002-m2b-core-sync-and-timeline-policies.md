@@ -578,7 +578,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     inside the load's range and verified before playback. The trace file is read only up to 32 MiB before anything of
     it is decoded, and the whole trace is inserted once into a scratch store in the order playback stores it (the
     first page, every batch, then the gap loads in order), so an event playback would not insert (already stored, or
-    superseded) is found before playback. A trace out of those bounds, like one that cannot be read or does not
+    superseded) is found before playback. The spare top inserts are checked the same way (`checkedCoastInserts`: at
+    most five, each a kind 1 note of a home author held nowhere else, newer than every other event and the spare
+    before it), verified, and inserted last. A trace out of those bounds, like one that cannot be read or does not
     verify, fails its seed with the reason. In playback, batch reads and gap loads run in turn, in the order they were
     asked for. A gap load is delivered only after every batch was replayed, in the trace's order, and only for the
     first tap, in the gap step that expects it, on a row whose range is exactly the load's (both bounds). Any other tap
@@ -593,13 +595,24 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     `HomeReplayTests` also fails at set-up a trace file over the byte budget and a trace with an event stored twice
     (a gap load holding an event of the first page or of a batch, a batch holding one of an earlier batch);
     `HomeReplayFeedTests` refuses a tap for the same lower bound with another upper bound, and makes a tap that
-    arrives while a batch read waits for its context take its turn.
+    arrives while a batch read waits for its context take its turn. `HomeReplayCoastTests` replays a fling's coast
+    into a home source under a held deceleration: after an attempt that held the trace's only top insert, the next
+    holds its spare and applies it at the stop (without spares it holds nothing), each repeated attempt holds a spare
+    of its own, a first attempt replays as before, and a spare altered or stored elsewhere fails at set-up.
   - *Phases.* Per seed, the virtual time advances only while a phase lets it:
     - a reading phase at rest through the first 12 s (the first pages, relay C's history as late inserts, profiles);
     - a real drag down the list, replaying where the synthetic gate lets growth apply;
     - a reading phase to 30 s (at least to the next batch);
     - a real fling, replaying one batch a frame from 0.25 s after the lift while the list decelerates fast, until the
-      list holds a top insert;
+      list holds a top insert. A repeated attempt first stores a spare top insert of the trace, in its first such
+      frame: an attempt that does not count (a touch gap) still holds the trace's top insert, and without a spare a
+      later attempt that counts can find none left to hold and ends inconclusive until the step runs out of attempts.
+      The trace
+      holds five spares (`coastInserts`, one for each attempt after the first of the six a step may make): kind 1
+      notes of the home authors, newer than every other event of the trace and than the spare before, so each is a
+      top insert whenever it is stored. A spare takes the path of any top insert (held while the list decelerates,
+      applied in the release at the stop, compensated), and the attempt's requirement is met only when it was. The
+      first attempt stores none and replays exactly as before; the retry rule is unchanged;
     - a reading phase through the rest of the trace;
     - three gap steps and the relaunch (see "Gap load" and "Reading position and unread badge").
 
@@ -614,11 +627,17 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - every drag and fling, earlier attempts included, is judged again by the Swift judge, with the same late pan
       begin rule;
     - the fling's hold is re-derived by `check_hold.py`, with a held top insert of the trace in place of the synthetic
-      tagged exercises. Rows inserted or removed outside a release are judged up to the stop release, because after
-      it the list is at rest and an off-screen late change applies at once. A batch outside a release that changes the
-      height of a row it does not insert fails when it applied while the list coasted: every batch logs that motion
-      state, and a batch placed after the lift and before the first release counts as coasting too (the synthetic
-      gate's flings are judged the same way);
+      tagged exercises. No first attempt stores a spare top insert, and no two attempts the same one; an earlier
+      attempt, whatever status it reports, recorded no row inserted or removed while the list decelerated, and no
+      batch logged while it decelerated inserted that attempt's spare; a fling that passed after earlier attempts
+      must have stored one, and its hold must have held it and released it at the stop (a stopped release of a held
+      top insert whose batch names the spare and, logged with the list at rest, is the only one of the step that
+      inserted it, and whose sample presents the spare's own row as changed; the relaunch's first page shows it
+      again in a new list; `check_coast_insert`). Rows inserted or removed outside a release are judged up to the
+      stop release, because after it the list is at rest and an off-screen late change applies at once. A batch
+      outside a release that changes the height of a row it does not insert fails when it applied while the list
+      coasted: every batch logs that motion state, and a batch placed after the lift and before the first release
+      counts as coasting too (the synthetic gate's flings are judged the same way);
     - per seed, the whole trace is replayed, with top inserts, late inserts, removals and resolves applied, and the
       counts agree with the workload log (the first page's rows are counted on their own, so only the trace's batches
       count as top inserts);
