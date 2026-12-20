@@ -2138,6 +2138,71 @@ class TouchGapChangeTests(FlingRejudgeCase):
         self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
 
 
+def probe_with_attempts(final, earlier):
+    """A probe test's report whose fling (seed 15, step 7) ends with `final` after the `earlier` attempts (fling
+    phases, in order, each with the status it reports)."""
+    phase = copy.deepcopy(final)
+    phase["attempts"] = [copy.deepcopy(attempt) for attempt in earlier]
+    return {"seeds": [{"seed": 15, "phases": [phase]}]}
+
+
+def reported(report, status, reasons=()):
+    """The recorded fling of `report` as an attempt that reports `status` with `reasons`."""
+    fling = copy.deepcopy(report["seeds"][0]["phases"][0])
+    fling.update(status=status, inconclusive=list(reasons), failures=[])
+    return fling
+
+
+class ProbeRetryTests(unittest.TestCase):
+    """A probe test's repeated drags and flings against the re-judge (`check_probe_test`): a retry after an attempt
+    the re-judge failed, whatever the report says, a missing verdict and a re-judge error are problems; the count and
+    the reported statuses are always checked."""
+
+    def attempts(self, report):
+        _, _, attempts = report_module.check_probe_test(report, report_module.swift_rejudge(rejudge_path()))
+        return attempts
+
+    def test_a_retry_after_an_attempt_the_rejudge_failed_is_rejected(self):
+        """The earlier attempt reports inconclusive, but a 2 pt jump 20 samples after the lift, of the post alone or of
+        the whole list, fails it."""
+        for rows in ("post", "whole"):
+            jumped = reported(shift_rows(recorded_release(), {20: 2.0}, rows), "inconclusive", [OTHER_REASON])
+            found = self.attempts(probe_with_attempts(reported(recorded_release(), "passed"), [jumped]))
+            self.assertTrue(any("attempt 1 of 2 judged again from its samples: failed" in item for item in found),
+                            (rows, found))
+
+    def test_a_run_that_follows_the_rule_passes(self):
+        """A judge pass the report made inconclusive (a workload requirement) may be repeated, and a final failure is
+        the probe test's own verdict (a fault control's)."""
+        repeated = reported(recorded_release(), "inconclusive", [OTHER_REASON])
+        self.assertEqual(self.attempts(probe_with_attempts(reported(recorded_release(), "passed"), [repeated])), [])
+        final = reported(shift_rows(recorded_release(), {20: 2.0}, "whole"), "failed")
+        self.assertEqual(self.attempts(probe_with_attempts(final, [repeated])), [])
+
+    def seven(self):
+        """Six attempts with a touch gap, then a pass: one attempt more than the rule allows."""
+        gapped = reported(with_touch_gap(recorded_release()), "inconclusive", [GAP_REASON])
+        return probe_with_attempts(reported(recorded_release(), "passed"), [gapped] * 6)
+
+    def test_seven_attempts_fail(self):
+        found = self.attempts(self.seven())
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in item for item in found), found)
+
+    def test_seven_attempts_fail_without_a_verdict_for_one(self):
+        report = self.seven()
+        report["seeds"][0]["phases"][0]["attempts"][0]["stepIndex"] = 500
+        found = self.attempts(report)
+        self.assertTrue(any("attempt 1 of 7 was not judged again" in item for item in found), found)
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in item for item in found), found)
+
+    def test_seven_attempts_fail_when_the_rejudge_cannot_run(self):
+        report = self.seven()
+        del report["seeds"][0]["phases"][0]["attempts"][0]["samples"][10]["timestamp"]
+        found = self.attempts(report)
+        self.assertTrue(any("could not be judged again" in item for item in found), found)
+        self.assertTrue(any("attempt 7 of 7 breaks the retry rule" in item for item in found), found)
+
+
 class LiftDeliveryTests(unittest.TestCase):
     """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
     summarise, with the same verdicts."""

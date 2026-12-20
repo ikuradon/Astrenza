@@ -743,8 +743,9 @@ def lists_touch_gap(reasons):
 
 def touch_gap(attempt, verdict):
     """Whether an attempt had a touch gap before the lift: by the re-judge's reasons, or by the report's own when the
-    re-judge could not judge it (`unjudgeable`: no dumped samples, as in the negative control), which lists none."""
-    if verdict.get("verdict") == "unjudgeable":
+    re-judge could not judge it (`unjudgeable`: no dumped samples, as in the negative control, which lists none) or
+    gave no verdict (`None`; a problem of its own, `check_rejudged` and `check_probe_verdicts`)."""
+    if verdict is None or verdict.get("verdict") == "unjudgeable":
         return lists_touch_gap(attempt.get("inconclusive"))
     return lists_touch_gap(verdict.get("inconclusive"))
 
@@ -753,10 +754,10 @@ def check_attempts(probe, judged, problems):
     """Every repeated drag and fling followed the retry rule (`repeats_after`) with no hitch-window retries (the gate
     allows none), by each attempt's reported status and its touch gap (`touch_gap`): an attempt follows only an
     inconclusive one the rule repeats (never a failure or a pass, at most three that count, six in all), and a final
-    attempt with a touch gap is never a pass. A phase with an attempt missing from the re-judge's verdicts is left to
-    `check_rejudged`."""
-    if judged is None:
-        return
+    attempt with a touch gap is never a pass. The count and the reported statuses are checked even when the re-judge
+    gave no verdict for an attempt or none at all (`judged` None): the touch gap is then the report's own; the missing
+    verdicts are problems of their own (`check_rejudged`, `check_probe_verdicts`)."""
+    judged = judged or {}
     for seed in probe.get("seeds", []):
         for phase in seed.get("phases", []):
             if phase.get("kind") not in ("drag", "fling"):
@@ -765,10 +766,9 @@ def check_attempts(probe, judged, problems):
             earlier = [item for item in phase.get("attempts") or [] if isinstance(item, dict)]
             verdicts = [judged.get((seed.get("seed"), phase.get("stepIndex"), index)) for index in range(len(earlier))]
             verdicts.append(judged.get((seed.get("seed"), phase.get("stepIndex"), None)))
-            if any(verdict is None for verdict in verdicts):
-                continue
             final = verdicts[-1]
-            if touch_gap(phase, final) and (phase.get("status") == "passed" or final.get("verdict") == "passed"):
+            passed = phase.get("status") == "passed" or (final or {}).get("verdict") == "passed"
+            if touch_gap(phase, final) and passed:
                 problems.append(f"{step} passed with a touch gap before the lift (never a pass)")
             outcomes = []
             for index, (attempt, verdict) in enumerate(zip(earlier + [phase], verdicts)):
@@ -1028,12 +1028,41 @@ def check_probe_test(report, rejudge):
     if not any(phase.get("kind") in ("drag", "fling") for seed in report.get("seeds", [])
                for phase in seed.get("phases", [])):
         return [], [], []
-    # The probe tests judge their own verdicts; only the re-judge's verdicts are used here.
-    judged = check_rejudged(report, rejudge, []) if rejudge is not None else None
+    # The probe tests judge their own final verdicts (a fault control's final attempt fails by design); the
+    # re-judge's verdicts are checked here for what the retry rule needs (`check_probe_verdicts`).
+    rejudged = []
+    judged = check_rejudged(report, rejudge, rejudged) if rejudge is not None else None
     events, problems = late_pan_events(report, judged, stated_only=True)
     attempts = []
+    if judged is None:
+        attempts += rejudged or ["drags and flings were not judged again (no Swift re-judge)"]
+    check_probe_verdicts(report, judged, attempts)
     check_attempts(report, judged, attempts)
     return events, problems, attempts
+
+
+def check_probe_verdicts(report, judged, problems):
+    """A probe test's drags and flings against the re-judge's verdicts (`check_rejudged`'s, None when it could not
+    run): every attempt has one, and no attempt followed by another failed, whatever status the report gives it (a
+    harness that repeated a failure as inconclusive). A final failure is the probe test's own verdict (a fault
+    control's, by design), an earlier attempt the judge passed but the report made inconclusive for a workload
+    requirement may be repeated, and an attempt without dumped samples is `unjudgeable`, never a problem here."""
+    if judged is None:
+        return
+    for seed in report.get("seeds", []):
+        for phase in seed.get("phases", []):
+            if phase.get("kind") not in ("drag", "fling"):
+                continue
+            step = f"seed {seed.get('seed')} step {phase.get('stepIndex')} [{phase.get('kind')}]"
+            earlier = phase.get("attempts") or []
+            keys = list(range(len(earlier))) + [None]
+            for number, key in enumerate(keys, start=1):
+                verdict = judged.get((seed.get("seed"), phase.get("stepIndex"), key))
+                if verdict is None:
+                    problems.append(f"{step} attempt {number} of {len(keys)} was not judged again")
+                elif key is not None and verdict.get("verdict") == "failed":
+                    problems.append(f"{step} attempt {number} of {len(keys)} judged again from its samples: failed "
+                                    f"{(verdict.get('failures') or [])[:2]} (a failure is never repeated)")
 
 
 def check_restore(report, implementation, problems, saved=None):
