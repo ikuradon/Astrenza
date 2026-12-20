@@ -80,9 +80,10 @@ failed with a reason and left its row on screen, the next one closed the gap), a
 against the seed's checkpoint like a cold restore. The evidence is
 re-derived as for the candidate gate: static phases from their dumped samples (the pinned anchor within 1 pt), the
 fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of the trace instead; a
-fling that passed after earlier attempts must have held and released at its stop the spare top insert it stored, which
-no first attempt stores, `check_coast_insert`), and every drag and fling, earlier attempts included, by the Swift judge,
-with the same late pan begin rule.
+fling that passed after earlier attempts must have held and released at its stop, in a sample that shows its row
+changed, the spare top insert it stored, which no first attempt stores, and no earlier attempt may have inserted rows,
+its spare included, while the list decelerated, whatever status it reports, `check_coast_insert`), and every drag and
+fling, earlier attempts included, by the Swift judge, with the same late pan begin rule.
 
 Earlier attempts of a repeated drag or fling are judged again too: none may fail. The attempts must follow the
 retry rule (`InteractionAttempts` in the Swift package; `check_attempts`): each earlier attempt is inconclusive (a
@@ -1662,10 +1663,13 @@ def check_home_drag_batch(seed, label, problems):
 
 def check_coast_insert(phase, step, applied, problems):
     """The fling step's spare top inserts (`HomeReplayCoast`): the first attempt stores none, and no two attempts store
-    the same one. When the final attempt passed after earlier ones, it stored one, and its hold held and released it
-    at the stop: a stopped release that a sample presents, applying a held top insert, whose batch is the one logged
-    batch of this step that inserted the spare, with the list at rest. (The relaunch's first page shows every stored
-    post again, the spare included, in a new list.)"""
+    the same one. An earlier attempt, whatever status it reports, shows no row inserted or removed while the list
+    decelerated: its hold recorded none, and no logged batch of the step inserted its spare while decelerating (an
+    earlier attempt that never coasted, stored no spare, or still held it at its end shows neither). When the final
+    attempt passed after earlier ones, it stored one, and its hold held and released it at the stop: a stopped
+    release applying a held top insert, whose batch names the spare and is the one logged batch of this step that
+    inserted it, with the list at rest, and whose sample presents the spare's own row as changed. (The relaunch's
+    first page shows every stored post again, the spare included, in a new list.)"""
     earlier = phase.get("attempts") if isinstance(phase.get("attempts"), list) else []
     attempts = [attempt for attempt in earlier if isinstance(attempt, dict)] + [phase]
     stored = []
@@ -1681,6 +1685,13 @@ def check_coast_insert(phase, step, applied, problems):
         if spare in stored:
             problems.append(f"{step} attempt {number} stored the spare top insert {spare} an earlier attempt stored")
         stored.append(spare)
+        if number < len(attempts):
+            check_earlier_spare(attempt, number, spare, step, phase.get("stepIndex"), applied, problems)
+    for number, attempt in enumerate(attempts[:-1], start=1):
+        hold = attempt.get("hold") if isinstance(attempt.get("hold"), dict) else {}
+        if hold.get("structureWhileDecelerating") not in (None, []):
+            problems.append(f"{step} attempt {number} inserted or removed rows while the list decelerated: batches "
+                            f"{hold['structureWhileDecelerating']!r}")
     if len(attempts) == 1 or phase.get("status") != "passed":
         return
     label = f"{step} attempt {len(attempts)} of {len(attempts)}"
@@ -1693,7 +1704,8 @@ def check_coast_insert(phase, step, applied, problems):
     entries = [entry for entry in applied or [] if isinstance(entry, dict)
                and entry.get("step") == phase.get("stepIndex")
                and isinstance(entry.get("inserted"), list) and spare in entry["inserted"]]
-    released = False
+    samples = phase.get("samples") if isinstance(phase.get("samples"), list) else []
+    released, presented = [], False
     for release in hold.get("releases") or []:
         if not isinstance(release, dict) or release.get("reason") != "stopped" or not count_of(release.get("sample")) \
                 or not isinstance(release.get("batch"), dict):
@@ -1702,14 +1714,33 @@ def check_coast_insert(phase, step, applied, problems):
                    for item in release.get("items") or []):
             continue
         sequence = release["batch"].get("sequence")
-        released = released or any(entry.get("batch") == sequence and entry.get("decelerating") is False
-                                   for entry in entries)
+        if not any(entry.get("batch") == sequence and entry.get("decelerating") is False for entry in entries):
+            continue
+        released.append(release["sample"])
+        rows = release["batch"].get("rows")
+        sample = samples[release["sample"]] if release["sample"] < len(samples) else None
+        changed = sample.get("changedRows") if isinstance(sample, dict) else None
+        presented = presented or (isinstance(rows, list) and spare in rows and isinstance(changed, list)
+                                  and spare in [raw_id(row) for row in changed])
     if not released:
         problems.append(f"{label}: its spare top insert {spare} was not held during the deceleration and released at "
                         f"the stop")
+    elif not presented:
+        problems.append(f"{label}: no release sample of its spare top insert {spare} (samples {released}) presents the "
+                        f"spare's row as changed")
     if len(entries) != 1:
         problems.append(f"{label}: {len(entries)} logged batches of the step inserted its spare top insert {spare}, "
                         f"expected the release's alone")
+
+
+def check_earlier_spare(attempt, number, spare, step, step_index, applied, problems):
+    """An earlier attempt's spare was not inserted while the list decelerated, whatever status the attempt reports."""
+    batches = [entry.get("batch") for entry in applied or [] if isinstance(entry, dict)
+               and entry.get("step") == step_index and isinstance(entry.get("inserted"), list)
+               and spare in entry["inserted"] and entry.get("decelerating") is True]
+    if batches:
+        problems.append(f"{step} attempt {number} ({attempt.get('status')}): batches {batches} inserted its spare top "
+                        f"insert {spare} while the list decelerated")
 
 
 def strict_home(seeds, reports, rejudge=None):

@@ -1217,6 +1217,58 @@ class CoastInsertTests(unittest.TestCase):
         phase["status"] = "inconclusive"
         self.assertEqual(self.found(phase, applied), [])
 
+    def three_attempts(self):
+        """A first attempt that held no top insert, a second inconclusive for a touch gap whose spare c0001 batch 24
+        inserted at rest, and the fixture's fling as the third, releasing its spare i0001 at the stop."""
+        phase, applied = self.fling()
+        hold = {"items": [], "releases": [], "pending": [], "structureWhileDecelerating": []}
+        phase["attempts"] = [
+            {"stepIndex": FLING, "kind": "fling", "status": "inconclusive", "hold": copy.deepcopy(hold)},
+            {"stepIndex": FLING, "kind": "fling", "status": "inconclusive", "touchGapInconclusive": True,
+             "coastInsert": "c0001", "hold": copy.deepcopy(hold)}]
+        applied.append({"batch": 24, "frame": 844, "step": FLING, "sample": 157, "inserted": ["c0001"], "removed": [],
+                        "heightChanges": {}, "scroll": 0, "requests": [], "decelerating": False})
+        return phase, applied
+
+    def test_an_earlier_attempt_whose_spare_applied_at_rest_passes(self):
+        self.assertEqual(self.found(*self.three_attempts()), [])
+
+    def test_an_earlier_attempt_that_never_coasted_or_still_held_its_spare_passes(self):
+        phase, applied = self.three_attempts()
+        del phase["attempts"][0]["hold"]
+        self.assertEqual(self.found(phase, applied), [])
+        applied.pop()
+        self.assertEqual(self.found(phase, applied), [])
+        del phase["attempts"][1]["coastInsert"]
+        self.assertEqual(self.found(phase, applied), [])
+
+    def test_an_earlier_spare_logged_while_the_list_decelerated_fails_the_retry(self):
+        phase, applied = self.three_attempts()
+        applied[-1]["decelerating"] = True
+        self.assert_fails(phase, applied, "attempt 2 (inconclusive): batches [24] inserted its spare top insert c0001 "
+                                          "while the list decelerated")
+
+    def test_an_earlier_attempt_recording_rows_inserted_while_decelerating_fails_the_retry(self):
+        phase, applied = self.three_attempts()
+        phase["attempts"][1]["hold"]["structureWhileDecelerating"] = [24]
+        self.assert_fails(phase, applied, "attempt 2 inserted or removed rows while the list decelerated: batches [24]")
+
+    def test_a_release_sample_that_does_not_present_the_spare_fails(self):
+        phase, applied = self.fling()
+        sample = phase["samples"][phase["hold"]["releases"][0]["sample"]]
+        sample["changedRows"] = [row if row != {"rawValue": "i0001"} else {"rawValue": "e00005"}
+                                 for row in sample["changedRows"]]
+        self.assert_fails(phase, applied, "presents the spare's row as changed")
+
+    def test_a_spare_credited_from_another_batchs_insert_fails(self):
+        phase, applied = self.fling(spare="t0009")
+        applied.append({"batch": 2, "frame": 180, "step": FLING + 1, "sample": 1, "inserted": ["t0009"],
+                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "decelerating": False})
+        first = next(entry for entry in applied if entry["batch"] == 1)
+        first["inserted"], applied[-1]["inserted"] = applied[-1]["inserted"], first["inserted"]
+        phase["hold"]["releases"][0]["batch"]["rows"] = ["e00004", "t0009"]
+        self.assert_fails(phase, applied, "presents the spare's row as changed")
+
     def test_the_strict_home_check_judges_the_spare(self):
         reports = copy.deepcopy(green())
         self.assertEqual(problems(reports), [])
