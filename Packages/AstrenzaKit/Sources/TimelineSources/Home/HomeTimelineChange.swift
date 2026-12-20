@@ -124,6 +124,23 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A scan fill's posts are placed while the rows its read pinned still sort where they showed: a newer-end page that
   /// merges the stretches lands below the scan row and the gap rows clipped at the edge.
   case scanFillUnsettled
+  /// A post newer than every accepted post is a top insert before the span is checked: below a top stretch whose
+  /// posts were all deleted, a post stored in the span gets a row while the span's count counts it too
+  /// (`HomeWindowMutant.topClassifiedFirst`).
+  case topClassifiedFirst
+
+  #if DEBUG
+    /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.
+    var windowMutant: HomeWindowMutant? {
+      switch self {
+      case .cursorFollowsAccepted: .cursorFollowsAccepted
+      case .parkedDropped: .parkedDropped
+      case .spanPostsAsLateInserts: .spanPostsAsLateInserts
+      case .topClassifiedFirst: .topClassifiedFirst
+      default: nil
+      }
+    }
+  #endif
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is

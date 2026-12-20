@@ -38,7 +38,7 @@ struct HomeWindowArrivalTests {
 
   /// A store that stores a batch right before its `trigger`-th timeline read (pages and counts, in the window's order:
   /// at and below, above, newest page, the span's total, its unread count).
-  private final class ScriptedStore: EventStore {
+  final class ScriptedStore: EventStore {
     var base: InMemoryStore
     let trigger: Int
     let batch: [Event]

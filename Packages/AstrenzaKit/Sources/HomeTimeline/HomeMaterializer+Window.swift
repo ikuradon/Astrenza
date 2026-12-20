@@ -48,7 +48,16 @@ extension HomeMaterializer {
     return oldest
   }
 
+  /// The span comes first: its read cursors bound it, not the accepted posts. When every post the top stretch read was
+  /// deleted, the newest accepted post lies below the span, and a post stored in the span is newer than it; taken as a
+  /// top insert, it would get a row while the span's count counts it too.
   func placement(of key: HomeOrder, _ bounds: Bounds) -> Placement {
+    if let above = bounds.spanAbove, let below = bounds.spanBelow, above < key, key < below, !topClassifiedFirst {
+      #if DEBUG
+        if windowMutant == .spanPostsAsLateInserts { return .late }
+      #endif
+      return .span
+    }
     if let newest = bounds.newest, key < newest { return .top }
     if let above = bounds.spanAbove, let below = bounds.spanBelow {
       if !(above < key) { return .late }
@@ -61,6 +70,15 @@ extension HomeMaterializer {
     }
     if let oldest = bounds.oldest, key < oldest { return .late }
     return .tail
+  }
+
+  /// The `topClassifiedFirst` mutant (`HomeWindowMutant`).
+  private var topClassifiedFirst: Bool {
+    #if DEBUG
+      return windowMutant == .topClassifiedFirst
+    #else
+      return false
+    #endif
   }
 
   /// A stored post the sync delivered: a top insert, a late insert, appended below an exhausted tail (until the row

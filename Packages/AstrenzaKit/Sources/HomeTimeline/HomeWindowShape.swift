@@ -154,5 +154,8 @@ public struct HomeWindowRead: Sendable {
     /// A post landing in the span is a late insert: it gets a row next to the stretch it sorts by, and the span's
     /// count still counts it.
     case spanPostsAsLateInserts
+    /// A post newer than every accepted post is a top insert before the span is checked: below a top stretch whose
+    /// posts were all deleted, a post stored in the span gets a row while the span's count counts it too.
+    case topClassifiedFirst
   }
 #endif

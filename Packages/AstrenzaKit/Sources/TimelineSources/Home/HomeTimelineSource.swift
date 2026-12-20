@@ -172,13 +172,7 @@ public final class HomeTimelineSource: TimelineSource {
     self.profile = profile
     #if DEBUG
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
-      self.materializer.windowMutant =
-        switch mutant {
-        case .cursorFollowsAccepted: .cursorFollowsAccepted
-        case .parkedDropped: .parkedDropped
-        case .spanPostsAsLateInserts: .spanPostsAsLateInserts
-        default: nil
-        }
+      self.materializer.windowMutant = mutant?.windowMutant
     #endif
     self.host = host
     pictureReady = host.pictureReady
