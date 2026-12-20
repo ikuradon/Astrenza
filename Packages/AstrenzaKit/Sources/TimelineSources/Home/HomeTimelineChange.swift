@@ -115,6 +115,9 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A newer-end scan fill names only the scan row as filled, not the gap rows at the top stretch's lower edge it lands
   /// above.
   case scanNewerNamesOnlyScan
+  /// An older-end scan fill leaves a gap row at the top stretch's lower edge where it shows when the lower stretch now
+  /// reaches the gap's oldest end: the row sorts there, among the page's posts, while it stands above the scan row.
+  case scanOlderLeavesGapRow
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
@@ -128,6 +131,8 @@ public struct HomeHeldWork: TimelineHeldWork {
   var growth: EventID?
   /// A scan read's fill: the end it loaded (its posts are `ids`, the scan row is among `gaps`).
   var scanEnd: HomeLoadEnd?
+  /// The gap rows an older-end scan fill moves among its posts (also among `gaps`).
+  var movedGaps: [TimelineRowID] = []
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 

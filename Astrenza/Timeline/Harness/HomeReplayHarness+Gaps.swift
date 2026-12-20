@@ -148,7 +148,7 @@ import TimelineSources
         return failedPhase(step, reason: "the trace recorded no gap load \(index)")
       }
       let range = feed.fills[index].range
-      let id = HomeGap.rowID(lowerBound: range.lowerBound)
+      let id = source.gapRowID(lowerBound: range.lowerBound)
       guard await bringOnScreen(id, source: source, gaps: feed.fills[index].gaps) else {
         return failedPhase(step, reason: "gap row \(id.rawValue) is not shown")
       }

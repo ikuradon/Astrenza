@@ -45,11 +45,12 @@ extension HomeWorkloadSimulation {
     }
   }
 
-  /// What a scan read changed in `batch`, which the tap asked for: its posts, and the scan row's removal when the read
-  /// merged the stretches.
+  /// What a scan read changed in `batch`, which the tap asked for: its posts, and the rows the batch names as filled
+  /// with the scan row (the scan row's removal when the read merged the stretches, a gap row an older end moved among
+  /// its posts).
   func isScanChange(_ batch: TimelineApplyBatch, _ id: TimelineRowID) -> Bool {
     batch.filledGaps.contains(HomeTimelineSource.scanRowID)
-      && (id == HomeTimelineSource.scanRowID || scanPosts.contains(id))
+      && (batch.filledGaps.contains(id) || scanPosts.contains(id))
   }
 
   /// The stored home posts strictly between the window's stretches and newer than `marker`: what the badge counts of

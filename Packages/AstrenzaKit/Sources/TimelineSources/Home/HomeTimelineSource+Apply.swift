@@ -43,6 +43,7 @@ extension HomeTimelineSource {
   func sortKey(_ id: TimelineRowID) -> HomeRowKey? {
     if id == ProfileListState.headerRowID { return HomeRowKey(ProfileListState.headerKey) }
     if id == Self.scanRowID { return scanKey }
+    if let pinned = span.pinnedGaps[id] { return pinned }
     if let order = order(id) { return HomeRowKey(order) }
     guard case .homeGap(let gap) = modelsByID[id]?.content else { return nil }
     return gapKey(gap)
@@ -149,12 +150,13 @@ extension HomeTimelineSource {
     changes.retargetLateInserts(below: rowID, to: index > 0 ? rows[index - 1].id : nil)
     rows.remove(at: index)
     modelsByID[rowID] = nil
+    span.pinnedGaps[rowID] = nil
     builder.removed.append(rowID)
     rebuildIndex()
   }
 
   func insertGapRow(_ gap: HomeGap, at index: Int, _ builder: inout HomeBatchBuilder) {
-    let model = TimelineRowModel(id: HomeGap.rowID(lowerBound: gap.range.lowerBound), content: .homeGap(gap))
+    let model = TimelineRowModel(id: gapRowID(lowerBound: gap.range.lowerBound), content: .homeGap(gap))
     guard modelsByID[model.id] == nil else { return }
     rows.insert(model, at: index)
     modelsByID[model.id] = model

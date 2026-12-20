@@ -65,9 +65,9 @@ struct ScanRowTests {
         HomeStoreWindow(read: HomeWindowRead(newest: newest, around: around, spanTotal: span, tailUnloaded: false)))
       if gap, let edge = newest.last {
         // A relay's gap from inside the span up into the newest page: shown clipped at the top stretch's lower edge.
-        // Its oldest end lies below the newer end's first page (the 100 newest of the span) and above the lower
-        // stretch, so the row stays clipped there after that page: a gap row whose oldest end the page passes sorts
-        // at that end instead, with the page's older posts below it.
+        // Its oldest end lies below the newer end's first page (the 100 newest of the span), so the row stays clipped
+        // there after that page, and inside the older end's first page (the 100 oldest), which grows the lower stretch
+        // over it: the gap then reaches into the lower stretch, and its row belongs at its oldest end.
         let lowest = posts[count - 20 - HomeStoreReads.pageLimit - 1].createdAt
         source.showGaps([(lowest + 50)...(edge.createdAt + 300)])
       }
@@ -259,7 +259,9 @@ struct ScanRowTests {
 
   /// A gap row at the top stretch's lower edge as the row the list keeps in place, right above the scan row. A newer
   /// end (as a source asks for it) fills the gap row along and lands above it: the row above the gap row stays. An
-  /// older end tapped from there lands below the scan row: the gap row stays.
+  /// older end tapped from there grows the lower stretch over the gap's oldest end: in the fill's batch the gap row
+  /// leaves and comes back at that end among the loaded posts under its next id, both named as filled from the older
+  /// end, so the first row below the scan row that stays keeps its place.
   @Test(arguments: [HomeLoadEnd.newer, .older])
   func aGapRowAtTheTopStretchsLowerEdgeAsTheReference(end: HomeLoadEnd) throws {
     let window = Window(span: 120, gap: true)
@@ -270,8 +272,7 @@ struct ScanRowTests {
     try #require(HomeGap.lowerBound(of: gap) != nil, "no gap row right above the scan row")
     try window.place(gap, at: -10)
     try #require(window.anchor == gap, "the gap row is not the row the list keeps in place")
-    let above = window.source.rowIDs[row - 2]
-    let kept = end == .newer ? above : gap
+    let kept = window.source.rowIDs[end == .newer ? row - 2 : row + 1]
     let before = try #require(window.sim.offset(of: kept))
 
     var loaded: HomeLoadEnd?
@@ -291,11 +292,23 @@ struct ScanRowTests {
     #expect(loaded == end)
     let after = try #require(window.sim.offset(of: kept))
     #expect(abs(after - before) <= ContainerSimulation.threshold, "\(kept.rawValue) moved \(after - before) pt")
-    let gapIndex = try #require(window.index(gap))
-    #expect(window.index(scan) == gapIndex + 1, "the gap row is not right above the scan row")
-    for post in window.loaded {
-      let index = try #require(window.index(post))
-      #expect(end == .newer ? index < gapIndex : index > gapIndex)
+    if end == .newer {
+      let gapIndex = try #require(window.index(gap))
+      #expect(window.index(scan) == gapIndex + 1, "the gap row is not right above the scan row")
+      for post in window.loaded {
+        #expect(try #require(window.index(post)) < gapIndex, "a post of the newer end below the gap row")
+      }
+    } else {
+      #expect(window.index(gap) == nil, "the gap row stayed above the scan row")
+      let lower = try #require(HomeGap.lowerBound(of: gap))
+      let moved = try #require(window.source.rowIDs.first { HomeGap.lowerBound(of: $0) == lower })
+      let movedIndex = try #require(window.index(moved))
+      let scanIndex = try #require(window.index(scan))
+      for post in window.loaded {
+        let index = try #require(window.index(post))
+        let newer = try #require(window.source.order(post)).createdAt > lower
+        #expect(index > scanIndex && (index < movedIndex) == newer, "\(post.rawValue) is on the wrong side")
+      }
     }
     #expect(window.sim.violations.isEmpty, "\(window.sim.violations.prefix(3))")
   }

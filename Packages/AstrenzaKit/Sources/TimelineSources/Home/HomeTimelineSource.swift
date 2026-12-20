@@ -93,6 +93,9 @@ public final class HomeTimelineSource: TimelineSource {
   /// Reported gaps that overlap the range of a load that just ended, by lower bound, and the gap row tapped: the load
   /// moved the gap's oldest end, so they take that row's place in the same batch, with its state.
   @ObservationIgnored var carriedGaps: [Int64: TimelineRowID] = [:]
+  /// The generation of each gap's row (`HomeGap.rowID(lowerBound:generation:)`), by lower bound: 0 unless an
+  /// older-end scan fill moved it.
+  @ObservationIgnored var gapGenerations: [Int64: Int] = [:]
   /// Loads the gap row's range from the end the tap asks for (the sync's gap fill): the app's model, or a workload. It
   /// calls `gapLoadEnded` when the fill ended and what it stored reached this source.
   @ObservationIgnored public var gapLoadRequested:
@@ -313,6 +316,7 @@ public final class HomeTimelineSource: TimelineSource {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
         if let end = item.work.scanEnd { work.scanFill = end }
+        work.movedGaps += item.work.movedGaps
       } else {
         work.top += item.work.ids
       }
@@ -356,6 +360,7 @@ public final class HomeTimelineSource: TimelineSource {
     for id in work.resolved.sorted() { resolve(id, &builder) }
     insertTop(work.top, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
+    moveGapRows(&work, &builder)
     for (change, _) in late { applyLate(change, &builder) }
     for id in work.releasedGrowth { measureReleased(id, &builder) }
     applyGapRows(work, &builder)
@@ -365,15 +370,24 @@ public final class HomeTimelineSource: TimelineSource {
     jumpNow(jumps)
     retargetGoneRestore()
     recount()
+    let batch = applyBatch(work, builder, now: now)
+    for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
+    resolverState.pictureResolved = []
+    feedResolvers(changed: batch)
+  }
+
+  /// The tick's batch: its rows and changes, the rows it fills, and the end a scan fill loaded for the scan row and
+  /// the gap rows it moved.
+  private func applyBatch(_ work: HomeTickWork, _ builder: HomeBatchBuilder, now: Double) -> TimelineApplyBatch {
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.filledGaps = work.filledGaps
-    if let end = work.scanFill { batch.filledEnds[Self.scanRowID] = end }
+    if let end = work.scanFill {
+      for id in [Self.scanRowID] + work.movedGapIDs { batch.filledEnds[id] = end }
+    }
     // A bounded list's older page lands above its end row.
     if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
-    for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
-    resolverState.pictureResolved = []
-    feedResolvers(changed: batch)
+    return batch
   }
 }

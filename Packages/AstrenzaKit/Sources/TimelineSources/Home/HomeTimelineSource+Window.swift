@@ -66,6 +66,14 @@ struct HomeRowKey: Comparable {
   }
 }
 
+/// A scan read that returned: the end it loaded, the gap rows at the top stretch's lower edge a newer-end page lands
+/// above, and those an older-end page moves among its posts.
+struct HomeScanFill {
+  let end: HomeLoadEnd
+  let edgeGaps: [TimelineRowID]
+  let moved: [TimelineRowID]
+}
+
 /// The span's state in the source: its unread count, the scan row's load, and the reads of its counts.
 struct HomeSpanState {
   /// The span's stored posts newer than the read marker, as last counted; read only while the marker lies inside the
@@ -77,9 +85,11 @@ struct HomeSpanState {
   var countsStale = false
   /// The number of the last count read asked; an answer to an earlier one is dropped.
   var countRequest = 0
-  /// Scan reads that returned and wait for the next tick: the end each loaded, and the gap rows at the top stretch's
-  /// lower edge a newer-end page lands above.
-  var fills: [(end: HomeLoadEnd, edgeGaps: [TimelineRowID])] = []
+  /// Scan reads that returned and wait for the next tick.
+  var fills: [HomeScanFill] = []
+  /// The gap rows an older-end scan read moved, until its fill applies: each sorts where it shows (at the top
+  /// stretch's lower edge), so what lands meanwhile, the fill's posts first, lands in order around it.
+  var pinnedGaps: [TimelineRowID: HomeRowKey] = [:]
   /// The scan row's label or load changed: the row is updated in the next tick.
   var rowChanged = false
   /// The top stretch's lower read cursor while a span exists: the scan row sorts there, also while it waits to leave.
@@ -144,14 +154,30 @@ extension HomeTimelineSource {
   /// held during a momentum. A newer-end page lands above the scan row and every gap row at the top stretch's lower
   /// edge, and names them all as filled; an older-end page lands below them and names the scan row. When nothing is left
   /// between the stretches, they merge and the scan row leaves in the same batch.
+  ///
+  /// An older-end page that grows the lower stretch over the oldest end of a gap shown at the top stretch's lower edge
+  /// makes that gap reach into the lower stretch, so its row belongs at its oldest end, among the page's posts below the
+  /// scan row (`gapPlacement`). The row is part of what the tap brought: in the fill's batch it leaves its place and
+  /// comes back there under its next id (`moveGapRows`), both named as filled from the older end. Until then it sorts
+  /// where it shows (`HomeSpanState.pinnedGaps`): a row sorted by where it belongs while it stands elsewhere would put
+  /// what lands by order on the wrong side of the scan row.
   public func scanLoaded(_ read: HomeScanRead) {
     guard materializer.shape.read(of: .span) != nil else { return }
     let edgeGaps = read.request.end == .newer && mutant != .scanNewerNamesOnlyScan ? gapRowsAtTopEdge() : []
+    let edgeKeys =
+      read.request.end == .older && mutant != .scanOlderLeavesGapRow
+      ? gapRowsAtTopEdge().compactMap { id in sortKey(id).map { (id, $0) } } : []
     let update = materializer.applyRead(
       of: .span, page: read.page, context: read.context, reachedEnd: read.reachedEnd, remaining: read.remaining)
+    var moved: [TimelineRowID] = []
+    for (id, key) in edgeKeys {
+      guard case .homeGap(let gap) = modelsByID[id]?.content, gapKey(gap) != key else { continue }
+      span.pinnedGaps[id] = key
+      moved.append(id)
+    }
     span.unread = read.spanUnread
     span.load = .idle
-    span.fills.append((read.request.end, edgeGaps))
+    span.fills.append(HomeScanFill(end: read.request.end, edgeGaps: edgeGaps, moved: moved))
     if materializer.shape.span != nil { span.edge = materializer.shape.top.lower }
     pending.append(update)
   }
@@ -206,11 +232,35 @@ extension HomeTimelineSource {
   func takeScanFills(_ updates: [HomeUpdate], fill: inout HomeHeldWork) {
     guard !span.fills.isEmpty else { return }
     for update in updates { fill.ids += update.loaded }
-    for (end, edgeGaps) in span.fills {
-      fill.scanEnd = end
-      for gap in [Self.scanRowID] + edgeGaps where !fill.gaps.contains(gap) { fill.gaps.append(gap) }
+    for scan in span.fills {
+      fill.scanEnd = scan.end
+      for gap in [Self.scanRowID] + scan.edgeGaps + scan.moved where !fill.gaps.contains(gap) { fill.gaps.append(gap) }
+      fill.movedGaps += scan.moved
     }
     span.fills = []
+  }
+
+  /// The gap rows the scan fill moves (`scanLoaded`), after its posts landed around them: each leaves its place and
+  /// comes back where it sorts now under its next id, named as filled with the scan row.
+  func moveGapRows(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    for id in work.movedGaps {
+      guard let lower = HomeGap.lowerBound(of: id), case .homeGap(let gap) = modelsByID[id]?.content else {
+        span.pinnedGaps[id] = nil
+        continue
+      }
+      removeRow(id, &builder)
+      guard let key = gapKey(gap) else { continue }
+      gapGenerations[lower, default: 0] += 1
+      insertGapRow(gap, at: landingIndex(key, from: 0), &builder)
+      let next = gapRowID(lowerBound: lower)
+      work.filled(next)
+      work.movedGapIDs += [id, next]
+    }
+  }
+
+  /// The id of the row gap `lower` shows under (`HomeGap.rowID(lowerBound:generation:)`).
+  public func gapRowID(lowerBound lower: Int64) -> TimelineRowID {
+    HomeGap.rowID(lowerBound: lower, generation: gapGenerations[lower] ?? 0)
   }
 
   /// The scan row in this tick's batch: inserted with the first rows; removed when a fill merged the stretches (named
