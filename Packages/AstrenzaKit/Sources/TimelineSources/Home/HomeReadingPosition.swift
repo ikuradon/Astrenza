@@ -1,21 +1,59 @@
 import Foundation
 import HomeTimeline
 import NostrKit
+import StoreCore
 import Synchronization
 
+/// The unread range (decision 0002, "Unread badge"): the posts strictly between two posts the reader was shown, older
+/// than the read marker, that the reader has not been shown at the top of the list since the marker moved across the
+/// span. Passing the scan row reads none of the posts behind it.
+public struct HomeUnreadRange: Hashable, Sendable {
+  public let upper: HomeOrder
+  public let lower: HomeOrder
+
+  /// Nil unless `upper` lists above `lower`: a range whose ends met has ended.
+  public init?(upper: HomeOrder, lower: HomeOrder) {
+    guard upper < lower else { return nil }
+    self.upper = upper
+    self.lower = lower
+  }
+
+  public func contains(_ order: HomeOrder) -> Bool { upper < order && order < lower }
+}
+
 /// The home timeline's reading position as saved per account (decision 0002, UX-2): the post being read and its
-/// offset from the ruler (the anchor, rule R6), and the read marker, the newest post the user has read (the unread
-/// badge counts the posts above it).
+/// offset from the ruler (the anchor, rule R6), the read marker, the newest post the user has read (the unread badge
+/// counts the posts above it), and the unread range beside it.
 public struct HomeSavedPosition: Hashable, Sendable {
   public internal(set) var post: EventID
   /// The post's top minus the ruler, in points.
   public internal(set) var offset: Double
   public internal(set) var marker: HomeOrder?
+  public internal(set) var unreadRange: HomeUnreadRange?
 
-  public init(post: EventID, offset: Double, marker: HomeOrder? = nil) {
+  public init(post: EventID, offset: Double, marker: HomeOrder? = nil, unreadRange: HomeUnreadRange? = nil) {
     self.post = post
     self.offset = offset
     self.marker = marker
+    self.unreadRange = unreadRange
+  }
+
+  /// The saved anchor's post and offset with the stored read state.
+  public init(post: EventID, offset: Double, state: TimelineReadState) {
+    let order = { (cursor: TimelineCursor) in HomeOrder(createdAt: cursor.createdAt, id: cursor.id) }
+    self.init(
+      post: post, offset: offset, marker: state.marker.map(order),
+      unreadRange: state.unreadRange.flatMap { HomeUnreadRange(upper: order($0.upper), lower: order($0.lower)) })
+  }
+
+  /// The read state to save in place of `stored`, whole (`ReadStateStore.saveReadState` replaces every part): this
+  /// position's marker, else the stored one, and this position's unread range, none removing the stored one.
+  public func readState(over stored: TimelineReadState) -> TimelineReadState {
+    let cursor = { (order: HomeOrder) in TimelineCursor(createdAt: order.createdAt, id: order.id) }
+    var state = stored
+    if let marker { state.marker = cursor(marker) }
+    state.unreadRange = unreadRange.flatMap { UnreadRange(upper: cursor($0.upper), lower: cursor($0.lower)) }
+    return state
   }
 }
 
@@ -36,6 +74,13 @@ public struct HomeRestore: Hashable, Sendable {
 
   /// The read marker a relaunch starts from: the saved one, else the saved post.
   var marker: HomeOrder? { saved.marker ?? order }
+
+  /// The unread range a relaunch starts from: the saved one, unless it does not lie below the marker (every post newer
+  /// than the marker is unread already, and counting it twice would raise the badge).
+  var unreadRange: HomeUnreadRange? {
+    guard let range = saved.unreadRange, let marker, !(range.upper < marker) else { return nil }
+    return range
+  }
 
   /// The post to restore and its offset, once the first page applied: the saved post at its saved offset. When it is
   /// not shown (a deletion removed it, the store no longer holds it, or it lies past the rows read), the nearest post

@@ -110,6 +110,8 @@ public final class HomeTimelineSource: TimelineSource {
   /// Reads the span's counts again (`HomeFeed.spanCounts`) after a batch touched them: the app's model, or a workload.
   /// It calls `spanCounted` with what it read.
   @ObservationIgnored public var spanCountsRequested: (@MainActor (HomeSpanCountRequest) -> Void)?
+  /// Reads the unread range's count (`HomeFeed.rangeCount`) for `rangeCounted`: the app's model, or a workload.
+  @ObservationIgnored public var rangeCountRequested: (@MainActor (HomeRangeCountRequest) -> Void)?
   /// Hears every load row tap with the frames the list decided its end on, and the time of the source's last tick:
   /// the replay's trace.
   @ObservationIgnored public var loadRowTapHeard: (@MainActor (TimelineLoadTap, Double) -> Void)?
@@ -206,6 +208,7 @@ public final class HomeTimelineSource: TimelineSource {
     let update = materializer.ingest(events, context: context)
     // A batch that touched the span changes no row, but the span's counts are read again.
     if update.spanTouched { spanTouched() }
+    if touchesRange(events) { unread.rangeTouched() }
     if !update.isEmpty { pending.append(update) }
   }
 
@@ -251,12 +254,12 @@ public final class HomeTimelineSource: TimelineSource {
   }
   public func didApplyScroll(_ id: Int) {}
 
-  /// Counts again (`HomeUnread.recount`) and publishes the counts; with nothing new, the pill's avatars go too. A
-  /// screen that counts no unread posts counts nothing.
+  /// Counts again (`HomeUnread.recount`) and publishes the counts, with the span's and the unread range's; with
+  /// nothing new, the pill's avatars go too. A screen that counts no unread posts counts nothing.
   func recount() {
     guard screen.countsUnread else { return }
     unread.recount(rows.lazy.map { self.order($0.id) })
-    let count = unread.unreadCount + spanUnreadCount
+    let count = unread.unreadCount + spanUnreadCount + unread.rangeCount
     if unreadCount != count { unreadCount = count }
     if newPostsCount != unread.newCount { newPostsCount = unread.newCount }
     if unread.newCount == 0, !changes.newPostAuthors.isEmpty { changes.acknowledgeNewPosts() }
@@ -331,6 +334,7 @@ public final class HomeTimelineSource: TimelineSource {
     defer {
       tellGapsOnScreen()
       requestSpanCounts()
+      requestRangeCount()
       #if DEBUG
         tickEnded?()
       #endif

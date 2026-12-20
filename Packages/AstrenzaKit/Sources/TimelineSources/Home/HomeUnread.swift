@@ -4,10 +4,22 @@ import NostrKit
 /// The one count behind the unread badge and "N new" (decision 0002, UX-2 "Reading position and unread badge"). The
 /// read marker is the newest post that was the reading position; every post newer than it, shown or held, is unread
 /// ("↑ N"), and the top posts that arrived since "N new" was last acknowledged are the new ones among them, so "N new"
-/// is never larger. Both fall as the user reads up; reading down never makes a post unread again.
+/// is never larger. Both fall as the user reads up; reading down never makes a post unread again. Beside the marker,
+/// the unread range: posts older than the marker that the reader was never shown at the top of the list, counted in
+/// the store wherever they are (rows, the span or the tail).
 struct HomeUnread: Sendable {
   /// The newest post read. `nil` until the timeline shows a post: every shown post then counts as read.
   private(set) var marker: HomeOrder?
+  /// The unread range, below the marker. One at a time.
+  private(set) var range: HomeUnreadRange?
+  /// The range's stored posts as last counted (capped); 0 without a range.
+  private(set) var rangeCount = 0
+  /// The range changed, or a batch touched it, since its count was last asked for.
+  private(set) var rangeCountStale = false
+  /// The number of the last range count asked for: an answer to an earlier one is dropped.
+  private(set) var rangeCountRequest = 0
+  /// The post that was the reading position last: which side the reader entered the range from.
+  private var lastRead: HomeOrder?
   /// Top posts not shown yet (held, or released in the current tick), all unread: a deletion of one before it shows
   /// takes it out of the count.
   private(set) var unshown: Set<EventID> = []
@@ -21,12 +33,74 @@ struct HomeUnread: Sendable {
     if marker == nil { marker = newest }
   }
 
-  /// A restore's saved marker, or the newest post after a jump.
+  /// A restore's saved marker.
   mutating func setMarker(_ order: HomeOrder) { marker = order }
 
-  /// A post was the reading position: the marker moves up to it when it is newer.
-  mutating func read(_ order: HomeOrder) {
-    if marker.map({ order < $0 }) ?? true { marker = order }
+  /// A restore places the list at `order` (its saved post, else the newest post read): the reader enters the range
+  /// from there. A fallback below a saved post at the range's upper end comes from above, and moves that end.
+  mutating func placed(at order: HomeOrder?) { lastRead = order }
+
+  /// The jump to newest: every post is read, the range's too.
+  mutating func jumped(to newest: HomeOrder) {
+    marker = newest
+    setRange(nil)
+  }
+
+  /// A post was the reading position (decision 0002, "Unread badge"). Inside the range, the end on the side the reader
+  /// came from moves to it: reading up from below it, the lower end; reading down from above it (the posts a newer-end
+  /// load brought, or the posts below the scan row), the upper end; with no post read or placed before, the lower end.
+  /// Newer than the marker, the marker moves up to it; when that moves the marker from below
+  /// `spanEdge` (the top stretch's lower edge, while a span lies below it) to at or above it, the range becomes the posts
+  /// between the marker's old place and that edge, and a range before it ends (its posts count as read). Returns
+  /// whether the range changed. `fromBelowOnly`: the `rangeShrinksFromBelowOnly` mutant moves the lower end whichever
+  /// side the reader came from.
+  mutating func read(_ order: HomeOrder, spanEdge: HomeOrder?, fromBelowOnly: Bool = false) -> Bool {
+    defer { lastRead = order }
+    if let range, range.contains(order) {
+      let fromAbove = !fromBelowOnly && lastRead.map { $0 < order } == true
+      setRange(
+        fromAbove
+          ? HomeUnreadRange(upper: order, lower: range.lower) : HomeUnreadRange(upper: range.upper, lower: order))
+      return true
+    }
+    guard let old = marker else {
+      marker = order
+      return false
+    }
+    guard order < old else { return false }
+    marker = order
+    guard let spanEdge, spanEdge < old, !(spanEdge < order) else { return false }
+    setRange(HomeUnreadRange(upper: spanEdge, lower: old))
+    return true
+  }
+
+  /// Sets the range (a restore's, a rebuilt list's, or one whose ends moved): its count is asked for again, and until
+  /// the answer the last count stands; none counts 0.
+  mutating func setRange(_ new: HomeUnreadRange?) {
+    guard new != range else { return }
+    range = new
+    rangeTouched()
+    if new == nil { rangeCount = 0 }
+  }
+
+  /// A batch or a deletion may have changed the range's stored posts: its count is asked for again (never added to).
+  mutating func rangeTouched() {
+    rangeCountRequest += 1
+    rangeCountStale = range != nil
+  }
+
+  /// The range's count to ask for, once per change.
+  mutating func takeRangeCountRequest() -> HomeRangeCountRequest? {
+    guard rangeCountStale, let range else { return nil }
+    rangeCountStale = false
+    return HomeRangeCountRequest(range: range, number: rangeCountRequest)
+  }
+
+  /// The range's count as read; an answer to a request a later change overtook is dropped. Returns whether it applied.
+  mutating func rangeCounted(_ count: Int, for request: HomeRangeCountRequest) -> Bool {
+    guard request.number == rangeCountRequest, request.range == range else { return false }
+    rangeCount = count
+    return true
   }
 
   /// Top posts arrived (held or about to show); each is counted once.

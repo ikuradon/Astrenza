@@ -111,7 +111,7 @@ extension HomeTimelineSource {
     guard jumps else { return }
     jumpRequested = false
     guard let first = rows.first(where: { order($0.id) != nil }), let newest = order(first.id) else { return }
-    unread.setMarker(newest)
+    unread.jumped(to: newest)
     requestRestore(TimelineAnchor(rowID: first.id, offset: 0), holdsPosition: false)
   }
 
