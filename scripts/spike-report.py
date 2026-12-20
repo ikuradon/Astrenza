@@ -741,11 +741,17 @@ def lists_touch_gap(reasons):
     return any(TOUCH_GAP_REASON in str(reason) for reason in reasons or [])
 
 
+# The verdict `check_rejudged` gives every attempt whose seed, step and attempt index another attempt shares.
+DUPLICATE = {"verdict": "duplicate", "failures": [], "inconclusive": [],
+             "problem": "more than one drag or fling has this seed, step and attempt"}
+
+
 def touch_gap(attempt, verdict):
     """Whether an attempt had a touch gap before the lift: by the re-judge's reasons, or by the report's own when the
     re-judge could not judge it (`unjudgeable`: no dumped samples, as in the negative control, which lists none) or
-    gave no verdict (`None`; a problem of its own, `check_rejudged` and `check_probe_verdicts`)."""
-    if verdict is None or verdict.get("verdict") == "unjudgeable":
+    gave it no verdict of its own (`None` or `DUPLICATE`, a problem of its own: `check_rejudged`,
+    `check_probe_verdicts`)."""
+    if verdict is None or verdict.get("verdict") in ("unjudgeable", DUPLICATE["verdict"]):
         return lists_touch_gap(attempt.get("inconclusive"))
     return lists_touch_gap(verdict.get("inconclusive"))
 
@@ -796,8 +802,17 @@ def check_rejudged(probe, rejudge, problems):
     except (RejudgeError, ValueError, OSError) as error:
         problems.append(f"drags and flings could not be judged again: {error}")
         return None
-    judged = {(item.get("seed"), item.get("step"), item.get("attempt")): item for item in verdicts
-              if isinstance(item, dict)}
+    judged = {}
+    shared = set()
+    for item in verdicts:
+        if isinstance(item, dict):
+            key = (item.get("seed"), item.get("step"), item.get("attempt"))
+            if key in judged:
+                shared.add(key)
+            judged[key] = item
+    # Two drags or flings that share a seed, step and attempt cannot be told apart: neither gets the other's verdict.
+    for key in shared:
+        judged[key] = DUPLICATE
     for seed in probe.get("seeds", []):
         for phase in seed.get("phases", []):
             if phase.get("kind") not in ("drag", "fling"):
@@ -1043,10 +1058,11 @@ def check_probe_test(report, rejudge):
 
 def check_probe_verdicts(report, judged, problems):
     """A probe test's drags and flings against the re-judge's verdicts (`check_rejudged`'s, None when it could not
-    run): every attempt has one, and no attempt followed by another failed, whatever status the report gives it (a
-    harness that repeated a failure as inconclusive). A final failure is the probe test's own verdict (a fault
-    control's, by design), an earlier attempt the judge passed but the report made inconclusive for a workload
-    requirement may be repeated, and an attempt without dumped samples is `unjudgeable`, never a problem here."""
+    run): every attempt has one of its own (none, or one it shares with another attempt, `DUPLICATE`, is a problem),
+    and no attempt followed by another failed, whatever status the report gives it (a harness that repeated a failure
+    as inconclusive). A final failure is the probe test's own verdict (a fault control's, by design), an earlier
+    attempt the judge passed but the report made inconclusive for a workload requirement may be repeated, and an
+    attempt without dumped samples is `unjudgeable`, never a problem here."""
     if judged is None:
         return
     for seed in report.get("seeds", []):
@@ -1060,6 +1076,9 @@ def check_probe_verdicts(report, judged, problems):
                 verdict = judged.get((seed.get("seed"), phase.get("stepIndex"), key))
                 if verdict is None:
                     problems.append(f"{step} attempt {number} of {len(keys)} was not judged again")
+                elif verdict.get("verdict") == DUPLICATE["verdict"]:
+                    problems.append(f"{step} attempt {number} of {len(keys)} has no verdict of its own: "
+                                    f"{DUPLICATE['problem']}")
                 elif key is not None and verdict.get("verdict") == "failed":
                     problems.append(f"{step} attempt {number} of {len(keys)} judged again from its samples: failed "
                                     f"{(verdict.get('failures') or [])[:2]} (a failure is never repeated)")

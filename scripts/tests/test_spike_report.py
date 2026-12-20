@@ -2193,6 +2193,32 @@ class ProbeRetryTests(unittest.TestCase):
         final = reported(shift_rows(recorded_release(), {20: 2.0}, "whole"), "failed")
         self.assertEqual(self.attempts(probe_with_attempts(final, [repeated])), [])
 
+    def shared_step(self, later_step):
+        """A fling whose earlier attempt the re-judge fails, then a clean fling of the same seed given step
+        `later_step` (the first fling is step 7)."""
+        jumped = reported(shift_rows(recorded_release(), {20: 2.0}, "whole"), "inconclusive", [OTHER_REASON])
+        report = probe_with_attempts(reported(recorded_release(), "passed"), [jumped])
+        clean = reported(recorded_release(), "inconclusive", [OTHER_REASON])
+        second = probe_with_attempts(reported(recorded_release(), "passed"), [clean])["seeds"][0]["phases"][0]
+        for phase in [second] + second["attempts"]:
+            phase["stepIndex"] = later_step
+        report["seeds"][0]["phases"].append(second)
+        return report
+
+    def test_two_flings_that_share_a_step_have_no_verdict_of_their_own(self):
+        """The re-judge's verdicts are keyed by seed, step and attempt: two flings with one step index, the clean one
+        last, must not lend the first the clean verdict. With distinct steps the failure is found as usual."""
+        self.assertTrue(any("attempt 1 of 2 judged again from its samples: failed" in item
+                            for item in self.attempts(self.shared_step(8))))
+        found = self.attempts(self.shared_step(7))
+        self.assertTrue(any("step 7 [fling] attempt 1 of 2 has no verdict of its own" in item for item in found), found)
+        self.assertTrue(any("step 7 [fling] attempt 2 of 2 has no verdict of its own" in item for item in found), found)
+
+    def test_a_shared_step_fails_the_strict_check_too(self):
+        problems = []
+        report_module.check_rejudged(self.shared_step(7), report_module.swift_rejudge(rejudge_path()), problems)
+        self.assertTrue(any("judged again from its samples: duplicate" in item for item in problems), problems)
+
     def seven(self):
         """Six attempts with a touch gap, then a pass: one attempt more than the rule allows."""
         gapped = reported(with_touch_gap(recorded_release()), "inconclusive", [GAP_REASON])
