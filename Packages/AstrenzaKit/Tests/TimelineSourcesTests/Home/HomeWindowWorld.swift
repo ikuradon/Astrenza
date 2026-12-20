@@ -16,6 +16,8 @@ final class HomeWindowWorld {
   static let alice = TestSigner(label: "window-world-alice")
   var store = InMemoryStore()
   let authors: [PublicKey]
+  /// The order checks of the sources this world opened or watches (`watch`).
+  private var watches: [TimelineOrderWatch] = []
 
   init(authors: [PublicKey] = [HomeWindowWorld.alice.publicKey]) {
     self.authors = authors
@@ -71,12 +73,19 @@ final class HomeWindowWorld {
     saved: HomeSavedPosition?, mutant: HomeTimelineMutant? = nil, answers: Bool = true
   ) throws -> HomeTimelineSource {
     let source = HomeTimelineSource(authors: Set(authors), mutant: mutant)
+    watch(source, mutant: mutant)
     let (window, restore) = try HomeStoreReads.restoringWindow(store, authors: authors, saved: saved)
     source.start(window)
     if let restore { source.restore(restore) }
     if answers { answer(source) }
     source.tick(now: 1)
     return source
+  }
+
+  /// Checks after every tick of `source` that its rows are in order (`TimelineOrderWatch`); a problem is an issue of
+  /// the test unless it runs a mutant, and is among the `windowProblems` in any case.
+  func watch(_ source: HomeTimelineSource, mutant: HomeTimelineMutant? = nil) {
+    watches.append(TimelineOrderWatch(source, recordsIssues: mutant == nil))
   }
 
   /// The source's scan reads and span counts are read from the store when it asks.
@@ -123,10 +132,11 @@ final class HomeWindowWorld {
   }
 
   /// Every stored home post is in exactly one of: a row, a late insert waiting under R11, the span (counted, between
-  /// the stretches) or the unloaded tail (below the lowest stretch); and the span's count is a fresh count. Returns
-  /// the problems found.
+  /// the stretches) or the unloaded tail (below the lowest stretch); the span's count is a fresh count; and the rows
+  /// were in timeline order after every tick (`watch`) and are now. Returns the problems found.
   func windowProblems(_ source: HomeTimelineSource) throws -> [String] {
-    var problems: [String] = []
+    var problems = watches.flatMap(\.problems)
+    if let order = TimelineOrderWatch.problem(source) { problems.append("now: \(order)") }
     let shown = Set(source.rows.compactMap { source.order($0.id) })
     var waiting = Set<HomeOrder>()
     for change in source.changes.waitingLate {

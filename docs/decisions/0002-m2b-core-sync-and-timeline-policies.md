@@ -842,12 +842,18 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   and its height cache key rows by id. Both ids are named as filled from the older end; when the row was the one the
   list keeps in place, the first row below the scan row that stays keeps its place, as for the scan row. Until the
   fill applies (held during a momentum) the row sorts where it shows, so what lands meanwhile lands in order around it;
-  so does the scan row, and every clipped row at the edge. When the fill applies, those rows settle before its posts
-  are placed: each sorts where it belongs again, the moved rows leave (to come back after the posts) and, when the
-  stretches merged, the scan row leaves; the posts are then placed among rows in order. A newer-end load never moves a
-  clipped row: its posts land between the row's place and the scan row, around its oldest end, also when they merge
-  the stretches. A late insert released in that batch lands where its order puts it, also when the row it waited
-  below settled at or below its place. A gap entirely inside the span has no row; when a scan load's page makes it
+  in the tick that applies the fill, it leaves before anything lands (the tick's top inserts included) and comes back
+  after the fill's posts.
+  Rows stay in timeline order after every tick, since every insert is placed by order among the shown rows: a row
+  whose place a change moves while it stands where it was would put the next insert on the wrong side of it. So the
+  scan row sorts right above the lower stretch's upper read cursor, not below the top stretch's lower edge where it
+  shows too: a newer-end load moves that edge down past where its posts will land, and a merge (by a load, or by a
+  recount of 0 while the row waits to leave under R11) moves it to the bottom of the window, while nothing moves the
+  lower stretch's cursor past a shown row (an older-end load moves it up past posts not shown yet; after a merge the
+  row keeps the cursor it had). The clipped rows at the edge stay between the top stretch's posts and the scan row
+  wherever they sort, except those an older-end load moves. A newer-end load never moves a clipped row: its posts land
+  between the row's place and the scan row, around its oldest end, also when they merge the stretches. A late insert
+  released in that batch lands where its order puts it, also when the row it waited below left in that batch. A gap entirely inside the span has no row; when a scan load's page makes it
   overlap a stretch, its row is part of what the tap brought too: it lands in the fill's batch (held with it during a
   momentum), named as filled from the fill's end, not as a late insert. A gap reported after the page returned is a
   late insert as usual.

@@ -251,9 +251,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   row up. Any other anchor stays as usual. With a span, a gap row shows only where it overlaps a loaded stretch,
   clipped at the top stretch's lower edge, one row for a hole across the span; the span's posts are the scan row's. An
   older-end load that reaches a clipped row's oldest end moves that row there in its own batch, under the row's next id
-  (a batch never removes and inserts one id). The rows a scan fill changes the place of (the scan row, clipped rows)
-  sort where they show until it applies, then settle before its posts are placed: the posts are placed only among rows
-  in order (`settleScanFill`).
+  (a batch never removes and inserts one id); until then it sorts where it shows, and in the tick that applies the
+  fill it leaves before anything lands (`settleScanFill`). Rows stay in order after every tick (every insert is a
+  binary search over them): a row's sort key never moves past a shown row while it stands where it was, so the scan
+  row sorts right above the lower stretch's upper read cursor, which no load or merge moves past a shown row.
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
   unrestored list overwrites the saved one. The relaunch reads a window around the saved post (0005 section 6: 100 at
   and below it, 500 above, and when those are cut the newest 100 with the scan row between, its posts counted, never

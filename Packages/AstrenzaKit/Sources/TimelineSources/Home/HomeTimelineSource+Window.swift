@@ -41,12 +41,18 @@ public struct HomeScan: Hashable, Sendable {
 
 /// Where a row sorts among the home rows, newest first: a post by its order; a gap row at its oldest end, or at the
 /// lower edge of the stretch it shows in when its oldest end lies in an unloaded part (`clipped`); the scan row right
-/// below the top stretch's lower edge, after the gap rows clipped there. Two gap rows at one place sort the newer first.
+/// above the lower stretch's upper read cursor, before the posts of that order (`HomeTimelineSource.scanKey`). Two gap
+/// rows at one place sort the newer first.
 struct HomeRowKey: Comparable {
   enum Rank: Int {
+    case scan
     case post
     case gap
-    case scan
+    #if DEBUG
+      /// The scan row of the `scanKeyAtTopEdge` mutants: right below the top stretch's lower edge, after the gap rows
+      /// clipped there.
+      case scanAfterGaps
+    #endif
   }
 
   let order: HomeOrder
@@ -91,13 +97,18 @@ struct HomeSpanState {
   /// The gaps, by lower bound, whose rows a returned scan fill brings (`scanLoaded`), until it applies: they are no
   /// late inserts meanwhile.
   var exposedGaps: Set<Int64> = []
-  /// The rows whose place a scan read changed, until its fill applies (`settleScanFill`): the scan row and the gap rows
-  /// at the top stretch's lower edge each sort where they show, so what lands meanwhile lands among rows in order.
+  /// The gap rows an older-end scan read moved, until its fill applies (`settleScanFill`): each sorts where it shows (at
+  /// the top stretch's lower edge), so what lands meanwhile lands among rows in order.
   var pinned: [TimelineRowID: HomeRowKey] = [:]
   /// The scan row's label or load changed: the row is updated in the next tick.
   var rowChanged = false
-  /// The top stretch's lower read cursor while a span exists: the scan row sorts there, also while it waits to leave.
+  /// The lower stretch's upper read cursor while a span exists, and after the stretches merged: the scan row sorts
+  /// right above it, also while it waits to leave.
   var edge: HomeOrder?
+  #if DEBUG
+    /// The top stretch's lower read cursor, where the `scanKeyAtTopEdge` mutants sort the scan row.
+    var topEdge: HomeOrder?
+  #endif
 }
 
 // MARK: The window
@@ -115,7 +126,7 @@ extension HomeTimelineSource {
     }
     update.appendsGap = materializer.closed
     span.unread = window.spanUnread
-    span.edge = materializer.shape.span == nil ? nil : materializer.shape.top.lower
+    noteSpanEdges()
     pending.append(update)
     unread.started(newest: materializer.order.first)
   }
@@ -159,17 +170,19 @@ extension HomeTimelineSource {
   /// edge, and names them all as filled; an older-end page lands below them and names the scan row. When nothing is left
   /// between the stretches, they merge and the scan row leaves in the same batch.
   ///
-  /// The read changes where the scan row and the gap rows at the top stretch's lower edge sort (the edge moves, or the
-  /// stretches merge and the scan row leaves), while they stand where they show until the fill applies. So until then
-  /// each sorts where it shows (`HomeSpanState.pinned`): a row sorted by where it belongs while it stands elsewhere
-  /// would put what lands by order on the wrong side of it. When the fill applies, they settle before its posts are
-  /// placed (`settleScanFill`).
+  /// The read changes where rows sort while they stand where they show until the fill applies, and every row must stay
+  /// in order meanwhile (what lands is placed by a binary search over the rows). The scan row sorts right above the
+  /// lower stretch's upper read cursor (`scanKey`): a newer-end page leaves that cursor, and an older-end page moves it
+  /// up past posts that are not shown yet, so the scan row's key never passes a row it stands next to, also when the
+  /// stretches merge. The gap rows at the top stretch's lower edge stay between the top stretch's posts and the scan row
+  /// wherever they sort now, except those an older-end page moves.
   ///
   /// An older-end page that grows the lower stretch over the oldest end of a gap shown at the top stretch's lower edge
   /// makes that gap reach into the lower stretch, so its row belongs at its oldest end, among the page's posts below the
   /// scan row (`gapPlacement`). The row is part of what the tap brought: in the fill's batch it leaves its place and
-  /// comes back there under its next id (`moveGapRows`), both named as filled from the older end. A newer-end page
-  /// lands above the gap rows at the edge, which stay right below it wherever they sort now.
+  /// comes back there under its next id (`moveGapRows`), both named as filled from the older end. Until then it sorts
+  /// where it shows (`HomeSpanState.pinned`), and in that batch it leaves before anything lands (`settleScanFill`). A
+  /// newer-end page lands above the gap rows at the edge.
   ///
   /// A gap the sync reports entirely inside the span has no row. When the page makes it overlap a stretch, its row is
   /// part of what the tap brought too: it lands in the fill's batch, named as filled from the fill's end
@@ -188,16 +201,17 @@ extension HomeTimelineSource {
     span.exposedGaps.formUnion(exposed)
     var moved: [TimelineRowID] = []
     for (id, key) in shown where modelsByID[id] != nil {
-      span.pinned[id] = key
+      if mutant == .scanKeyPinnedAtTopEdge { span.pinned[id] = key }
       guard read.request.end == .older, mutant != .scanOlderLeavesGapRow,
         case .homeGap(let gap) = modelsByID[id]?.content, gapKey(gap) != key
       else { continue }
+      span.pinned[id] = key
       moved.append(id)
     }
     span.unread = read.spanUnread
     span.load = .idle
     span.fills.append(HomeScanFill(end: read.request.end, edgeGaps: edgeGaps, moved: moved, exposed: exposed))
-    if materializer.shape.span != nil { span.edge = materializer.shape.top.lower }
+    noteSpanEdges()
     pending.append(update)
   }
 
@@ -264,7 +278,7 @@ extension HomeTimelineSource {
       if work.scanFill != nil, shown != nil { removeRow(Self.scanRowID, &builder) }
       return
     }
-    span.edge = materializer.shape.top.lower
+    noteSpanEdges()
     guard let shown else {
       guard let key = scanKey else { return }
       let model = TimelineRowModel(id: Self.scanRowID, content: .homeScan(scanContent()))
@@ -290,9 +304,29 @@ extension HomeTimelineSource {
     return modelsByID[Self.scanRowID] == nil || span.rowChanged
   }
 
-  /// Where the scan row sorts: right below the top stretch's lower edge, after the gap rows clipped there.
+  /// Where the scan row sorts: right above the lower stretch's upper read cursor, before the posts of that order; after
+  /// the stretches merged, right above where that cursor was, while it waits to leave. Not right below the top
+  /// stretch's lower edge, though the row shows there too: a newer-end page moves that edge down past where the page's
+  /// posts will land, and a merge moves it to the lower stretch's lower edge, while the row stands where it was; the
+  /// next post placed by order would land on the wrong side of it. Nothing stands between the two edges but the gap
+  /// rows clipped at the top one, which sort above both.
   var scanKey: HomeRowKey? {
-    (materializer.shape.span == nil ? span.edge : materializer.shape.top.lower).map { HomeRowKey($0, rank: .scan) }
+    #if DEBUG
+      if mutant == .scanKeyAtTopEdge || mutant == .scanKeyPinnedAtTopEdge {
+        let edge = materializer.shape.span == nil ? span.topEdge : materializer.shape.top.lower
+        return edge.map { HomeRowKey($0, rank: .scanAfterGaps) }
+      }
+    #endif
+    return (materializer.shape.lower?.upper ?? span.edge).map { HomeRowKey($0, rank: .scan) }
+  }
+
+  /// Notes the span's edges while it exists, so the scan row keeps its key once the stretches merged.
+  func noteSpanEdges() {
+    guard materializer.shape.span != nil else { return }
+    span.edge = materializer.shape.lower?.upper
+    #if DEBUG
+      span.topEdge = materializer.shape.top.lower
+    #endif
   }
 
   /// The gap rows shown at the top stretch's lower edge (their oldest end lies in the span).

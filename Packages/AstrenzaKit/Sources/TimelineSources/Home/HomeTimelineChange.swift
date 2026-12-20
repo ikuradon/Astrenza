@@ -121,9 +121,6 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A scan fill the hold released after a momentum loses its end and the gap rows it moves: its batch names no end,
   /// so the older end's lower neighbour is not kept, and a moved gap row stays where it showed.
   case scanHeldFillLosesEnd
-  /// A scan fill's posts are placed while the rows its read pinned still sort where they showed: a newer-end page that
-  /// merges the stretches lands below the scan row and the gap rows clipped at the edge.
-  case scanFillUnsettled
   /// A post newer than every accepted post is a top insert before the span is checked: below a top stretch whose
   /// posts were all deleted, a post stored in the span gets a row while the span's count counts it too
   /// (`HomeWindowMutant.topClassifiedFirst`).
@@ -134,6 +131,12 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A gap row a scan fill's page makes show (its gap lay entirely in the span) is a late insert, which waits under
   /// R11 while its place is on screen, instead of landing in the fill's batch.
   case scanExposedGapsLate
+  /// The scan row sorts right below the top stretch's lower edge: a newer-end page that merges the stretches, or a
+  /// recount that does, leaves it sorting above the clipped gap row standing above it.
+  case scanKeyAtTopEdge
+  /// The same, with the scan row and the clipped gap rows keeping the keys they showed with while a scan fill waits,
+  /// settled only after the tick's top inserts: a top insert in that tick lands below the scan row.
+  case scanKeyPinnedAtTopEdge
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.

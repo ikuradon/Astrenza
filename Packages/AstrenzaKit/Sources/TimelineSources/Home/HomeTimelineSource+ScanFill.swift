@@ -18,11 +18,22 @@ extension HomeTimelineSource {
     span.fills = []
   }
 
-  /// Before a scan fill's posts are placed, the rows its reads pinned (`scanLoaded`) sort where they belong again, and
-  /// those that no longer stand there leave: the gap rows the fill moves (they come back after the posts,
-  /// `moveGapRows`) and, when the stretches merged, the scan row (it leaves in this batch, named as filled). Every row
-  /// left is then in order, so each post is placed where its order puts it. The `scanFillUnsettled` mutant places the
-  /// posts while the rows are still pinned.
+  /// The tick's top inserts and fills, in order: the scan fill's rows settle first (`settleScanFill`), then the top
+  /// posts, the fills' posts, the gap rows the scan fill moves and those its page makes show. The
+  /// `scanKeyPinnedAtTopEdge` mutant settles after the top posts.
+  func insertTopAndFill(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    if mutant != .scanKeyPinnedAtTopEdge { settleScanFill(&work, &builder) }
+    insertTop(work.top, &builder)
+    if mutant == .scanKeyPinnedAtTopEdge { settleScanFill(&work, &builder) }
+    insertFill(work.fill, gap: work.filledGap, &builder)
+    moveGapRows(&work, &builder)
+    insertExposedGaps(&work, &builder)
+  }
+
+  /// Before anything of the tick that applies a scan fill lands (its top inserts, its posts, the late changes released
+  /// with it), the rows the fill moves leave (they come back after the posts, `moveGapRows`), and no row is pinned
+  /// after. Every row left is in order, so each insert is placed where its order puts it; the scan row leaves after the
+  /// posts when the stretches merged (`applyScanRow`).
   func settleScanFill(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
     guard work.scanFill != nil else { return }
     for id in work.movedGaps {
@@ -30,9 +41,7 @@ extension HomeTimelineSource {
       removeRow(id, &builder)
       work.movingGaps.append((id, gap))
     }
-    guard mutant != .scanFillUnsettled else { return }
     span.pinned = [:]
-    if materializer.shape.span == nil { removeRow(Self.scanRowID, &builder) }
   }
 
   /// The gap rows the scan fill moves, after its posts landed: each comes back where it sorts now under its next id,
@@ -46,7 +55,6 @@ extension HomeTimelineSource {
       work.filled(next)
       work.movedGapIDs += [id, next]
     }
-    if mutant == .scanFillUnsettled, work.scanFill != nil { span.pinned = [:] }
   }
 
   /// The gap rows the scan fill's page makes show, after its posts landed: each where it sorts, named as filled from

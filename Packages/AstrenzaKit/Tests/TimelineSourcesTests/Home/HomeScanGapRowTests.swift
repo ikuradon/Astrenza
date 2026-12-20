@@ -34,6 +34,7 @@ struct HomeScanGapRowTests {
         HomeScanGapRowTests.author.sign(createdAt: Int64($0) * 100, kind: 1, content: "note \($0)")
       }
       let source = HomeTimelineSource(authors: [HomeScanGapRowTests.author.publicKey], mutant: mutant)
+      _ = TimelineOrderWatch(source, recordsIssues: mutant == nil)
       let newest = Array(posts[(count - 20)...].reversed())
       source.start(
         HomeStoreWindow(

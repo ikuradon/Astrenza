@@ -104,6 +104,7 @@ struct HomeWindowArrivalTests {
       let (window, restore) = try HomeStoreReads.restoringWindow(scripted, authors: world.authors, saved: saved)
       world.store = scripted.base
       let source = HomeTimelineSource(authors: Set(world.authors), mutant: mutant)
+      world.watch(source, mutant: mutant)
       world.answer(source)
       source.start(window)
       if let restore { source.restore(restore) }

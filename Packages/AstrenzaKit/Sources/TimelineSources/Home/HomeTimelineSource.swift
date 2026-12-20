@@ -131,6 +131,10 @@ public final class HomeTimelineSource: TimelineSource {
 
   /// A deliberate break of the rules, for the workload's sensitivity runs (`HomeTimelineMutant`).
   @ObservationIgnored let mutant: HomeTimelineMutant?
+  #if DEBUG
+    /// Runs at the end of every tick, after its batch and the reads it asked for: the package tests' checks.
+    @ObservationIgnored var tickEnded: (@MainActor () -> Void)?
+  #endif
   /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
   @ObservationIgnored public internal(set) var lateInsertedIDs: Set<TimelineRowID> = []
   /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
@@ -327,6 +331,9 @@ public final class HomeTimelineSource: TimelineSource {
     defer {
       tellGapsOnScreen()
       requestSpanCounts()
+      #if DEBUG
+        tickEnded?()
+      #endif
     }
     currentTime = now
     changes.beginTick()
@@ -354,11 +361,7 @@ public final class HomeTimelineSource: TimelineSource {
     var builder = HomeBatchBuilder()
     applyProfile(work, &builder)
     for id in work.resolved.sorted() { resolve(id, &builder) }
-    insertTop(work.top, &builder)
-    settleScanFill(&work, &builder)
-    insertFill(work.fill, gap: work.filledGap, &builder)
-    moveGapRows(&work, &builder)
-    insertExposedGaps(&work, &builder)
+    insertTopAndFill(&work, &builder)
     for (change, _) in late { applyLate(change, &builder) }
     for id in work.releasedGrowth { measureReleased(id, &builder) }
     applyGapRows(work, &builder)
@@ -373,10 +376,12 @@ public final class HomeTimelineSource: TimelineSource {
     resolverState.pictureResolved = []
     feedResolvers(changed: batch)
   }
+}
 
+extension HomeTimelineSource {
   /// The tick's batch: its rows and changes, the rows it fills, and the end a scan fill loaded for the scan row and
   /// the gap rows it moved.
-  private func applyBatch(_ work: HomeTickWork, _ builder: HomeBatchBuilder, now: Double) -> TimelineApplyBatch {
+  fileprivate func applyBatch(_ work: HomeTickWork, _ builder: HomeBatchBuilder, now: Double) -> TimelineApplyBatch {
     var batch = TimelineApplyBatch(
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)

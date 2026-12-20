@@ -40,6 +40,7 @@ struct HomeWindowEmptyTopTests {
       let (window, restore) = try HomeStoreReads.restoringWindow(scripted, authors: world.authors, saved: position)
       world.store = scripted.base
       source = HomeTimelineSource(authors: Set(world.authors), mutant: mutant)
+      world.watch(source, mutant: mutant)
       world.answer(source)
       source.start(window)
       if let restore { source.restore(restore) }

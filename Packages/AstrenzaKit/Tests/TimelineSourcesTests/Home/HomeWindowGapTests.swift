@@ -26,6 +26,7 @@ struct HomeWindowGapTests {
     let world = Self.world
     let saved = world.store.events(matching: Filter(kinds: [1], since: 200, until: 200))[0]
     let source = HomeTimelineSource(authors: Set(world.authors), mutant: mutant)
+    _ = TimelineOrderWatch(source, recordsIssues: mutant == nil)
     let (window, restore) = try HomeStoreReads.restoringWindow(
       world.store, authors: world.authors,
       saved: HomeSavedPosition(post: saved.id, offset: 0, marker: HomeWindowWorld.order(saved)))

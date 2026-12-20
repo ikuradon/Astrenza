@@ -9,11 +9,11 @@ import TimelineRows
 
 /// A scan fill with a gap row clipped at the top stretch's lower edge keeps every row in timeline order through every
 /// insertion, from either end, when the page empties the span and the stretches merge, and when the fill is held
-/// during a momentum (decision 0002, "Gap load"). A fill changes where the scan row and a clipped gap row sort: those
-/// rows settle before the page's posts are placed, so the posts are placed among rows in order. A newer-end page
-/// lands above the gap row and names it as filled, so the post above it stays; an older-end page keeps its lower
-/// neighbour and moves the gap row under its next id. The `scanFillUnsettled` mutant places the posts before the rows
-/// settle.
+/// during a momentum (decision 0002, "Gap load"). A fill changes where a clipped gap row sorts while it stands where it
+/// was; the scan row sorts above the lower stretch, which the fill does not move past a shown row, so the posts are
+/// placed among rows in order. A newer-end page lands above the gap row and names it as filled, so the post above it
+/// stays; an older-end page keeps its lower neighbour and moves the gap row under its next id. The `scanKeyAtTopEdge`
+/// mutant sorts the scan row at the top stretch's lower edge, above the gap row standing above it once they merge.
 @MainActor
 struct HomeScanMergeOrderTests {
   /// One post per second from 1 to `newest`, the saved one at second 100: the newest page `newest`...`newest - 99`,
@@ -32,6 +32,7 @@ struct HomeScanMergeOrderTests {
       store.notes(1...newest)
       let saved = store.store.events(matching: Filter(kinds: [1], since: 100, until: 100))[0]
       let source = HomeTimelineSource(authors: Set(store.authors), mutant: mutant)
+      store.watch(source, mutant: mutant)
       let (window, restore) = try HomeStoreReads.restoringWindow(
         store.store, authors: store.authors,
         saved: HomeSavedPosition(post: saved.id, offset: 0, marker: HomeWindowWorld.order(saved)))
@@ -91,8 +92,8 @@ struct HomeScanMergeOrderTests {
   }
 
   @Test(arguments: [false, true])
-  func theUnsettledMutantPlacesANewerMergingPageOutOfOrder(held: Bool) throws {
-    try expectMergingFill(end: .newer, held: held, mutant: .scanFillUnsettled)
+  func theTopEdgeMutantPlacesANewerMergingPageOutOfOrder(held: Bool) throws {
+    try expectMergingFill(end: .newer, held: held, mutant: .scanKeyAtTopEdge)
   }
 
   private func expectMergingFill(end: HomeLoadEnd, held: Bool, mutant: HomeTimelineMutant?) throws {
