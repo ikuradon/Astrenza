@@ -2078,6 +2078,66 @@ class FlingHandoffAndRebaseTests(FlingRejudgeCase):
         self.assertTrue(any("attempt 1 judged again from its samples: failed" in item for item in found), found)
 
 
+def with_touch_gap(report, offset=2):
+    """The fling with a touch skipped `offset` samples before the lift: the finger and the list stand still for that
+    sample (every row and the top anchor where they were in the sample before) and catch up in the next."""
+    fling = report["seeds"][0]["phases"][0]
+    samples, gap = fling["samples"], fling["liftIndex"] - offset
+    samples[gap]["fingerY"] = samples[gap - 1]["fingerY"]
+    back = samples[gap - 1]["topAnchor"]["minY"] - samples[gap]["topAnchor"]["minY"]
+    for row in samples[gap]["rows"]:
+        row["minY"] += back
+    samples[gap]["topAnchor"]["minY"] += back
+    return report
+
+
+def tag_layout(report, sample):
+    """`sample` presents a batch that changed layout and tags its last row (`tag_batch`, with the height change
+    flag)."""
+    report["seeds"][0]["phases"][0]["samples"][sample]["heightChangeApplied"] = True
+    return tag_batch(report, sample)
+
+
+class TouchGapChangeTests(FlingRejudgeCase):
+    """The strict checker's re-judge of a touch gap before the lift with a layout change at the lift
+    (`FlingTouchGapChangeTests` in the Swift package): the onset stays inconclusive, the touch gap is named, and the
+    rest of the deceleration is judged."""
+
+    def test_a_change_at_the_lift_after_a_touch_gap_is_inconclusive(self):
+        for make in (recorded_release, recorded_clean_onset):
+            report = with_touch_gap(make())
+            verdict, _ = self.verdict(tag_layout(report, report["seeds"][0]["phases"][0]["liftIndex"]))
+            self.assertEqual(verdict["verdict"], "inconclusive", (make.__name__, verdict))
+            self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("mutationOverlaps(TimelineSpikeKit.MutationOverlap.liftSample)" in item
+                                for item in verdict["inconclusive"]), verdict)
+
+    def test_a_later_jump_after_a_touch_gap_and_a_change_at_the_lift_fails(self):
+        """2 pt for one sample, 20 samples after the lift, of the post alone or of the whole list, with the change
+        tagged at the lift or in the sample after it."""
+        for make in (recorded_release, recorded_clean_onset):
+            for tagged in (0, 1):
+                for rows in ("post", "whole"):
+                    report = with_touch_gap(make())
+                    tag_layout(report, report["seeds"][0]["phases"][0]["liftIndex"] + tagged)
+                    label = f"{make.__name__}, change at lift+{tagged}, {rows}"
+                    self.assert_fails(shift_rows(report, {20: 2.0}, rows), label, sample_offset=20)
+
+    def test_a_touch_gap_is_named_when_the_chain_breaks_at_the_lift(self):
+        """The pinned post loses its marker in the lift sample, which presents a layout change (no bridge): the
+        onset is unresolved and the touch gap is still named."""
+        report = with_touch_gap(recorded_release())
+        fling = report["seeds"][0]["phases"][0]
+        tag_layout(report, fling["liftIndex"])
+        entry = fling["samples"][fling["liftIndex"]]
+        entry["rows"] = [row for row in entry["rows"] if row["rowID"] != entry["topAnchor"]["rowID"]]
+        entry["topAnchor"].update(minY=None, height=0)
+        verdict, _ = self.verdict(report)
+        self.assertEqual(verdict["verdict"], "inconclusive", verdict)
+        self.assertTrue(any("unresolvedOnset" in item for item in verdict["inconclusive"]), verdict)
+        self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+
+
 class LiftDeliveryTests(unittest.TestCase):
     """The lift delivery is printed and changes no verdict: a report with the recorded fields and one without both
     summarise, with the same verdicts."""

@@ -101,7 +101,8 @@ import Foundation
     ///
     /// The onset seeds the model, so it must be free of mutations: when a mutation window
     /// (`MutationWindows`) overlaps the lift sample or the samples from the origin through the onset span,
-    /// the onset cannot be judged against an independent reference and the phase is inconclusive. Fewer
+    /// the onset cannot be judged against an independent reference and the phase is inconclusive (after a
+    /// touch gap, which fits no onset, the rest is still judged; below). Fewer
     /// than `FlingJudge.minimumOnsetSamples` on-time samples in the span is an unresolved onset
     /// (inconclusive).
     ///
@@ -110,29 +111,35 @@ import Foundation
     /// not come from the motion the probe saw, so no velocity fitted from that motion is a reference, and
     /// the measured effect was a short first deceleration step. The lift sample is still judged
     /// finger-locked when the finger moved into it, and the rest of the deceleration is judged frame to
-    /// frame from a model seeded after the first step (`FlingStart.afterFirstStep`).
+    /// frame from a model seeded after the first step (`FlingStart.afterFirstStep`). The touch gap is named
+    /// before the content is consulted, so an unresolved onset still lists it. With a mutation window over
+    /// the lift as well, the lift sample is not judged (its finger-locked position is no reference) and the
+    /// phase is inconclusive for both, but the model still seeds after the first step, at the first clean
+    /// pair after the window (`FlingWalker.startAfterFirstStep`), so every later sample is judged.
     func resolveOnset(
       _ context: inout PhaseContext, chain: AnchorChain, lift: Int, classes: FlingSampleClasses, decay: Double
     ) -> FlingStart? {
       let excused = classes.excused
       let samples = context.phase.samples
       let origin = FlingOnset.origin(samples: samples, lift: lift)
+      // The finger record alone decides the touch gap, so it is named even when the content cannot place the onset.
+      let touchGap = FlingOnset.hasTouchGap(samples: samples, before: lift)
+      if touchGap { context.fail(.touchGapBeforeLift, anchor: "top", sample: lift) }
       guard let y = chain.positions[origin], chain.positions[lift] != nil, !chain.startsSegment(lift),
         !chain.startsSegment(origin), let offset = fingerOffset(chain: chain, samples: samples, before: lift)
       else {
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
         return nil
       }
-      let touchGap = FlingOnset.hasTouchGap(samples: samples, before: lift)
-      if touchGap { context.fail(.touchGapBeforeLift, anchor: "top", sample: lift) }
-      if context.windows[lift] {
-        context.fail(.mutationOverlaps(.liftSample), anchor: "top", sample: lift)
-        return nil
-      }
+      let liftChanged = context.windows[lift]
+      if liftChanged { context.fail(.mutationOverlaps(.liftSample), anchor: "top", sample: lift) }
       if touchGap {
-        judgeLiftSample(&context, chain: chain, lift: lift, origin: origin, offset: offset)
+        // A change at the lift leaves no finger-locked reference there, but the walk after a touch gap needs
+        // none: it seeds at the first clean pair after the window, so every later sample is still judged.
+        if !liftChanged { judgeLiftSample(&context, chain: chain, lift: lift, origin: origin, offset: offset) }
         return .afterFirstStep(origin: origin)
       }
+      if liftChanged { return nil }
       let start = samples[origin].timestamp
       let span = ((origin + 1)..<samples.count).filter { samples[$0].timestamp - start <= FlingJudge.onsetSpan }
       if context.windows.any(in: origin...(span.last ?? origin)) {
