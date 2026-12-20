@@ -156,7 +156,9 @@ extension SyncMachine {
     for relay in queued.sorted() { liveAfterRanges(relay, &output) }
   }
 
-  /// Feeds the range's pager and carries out what it says.
+  /// Feeds the range's pager and carries out what it says. A fill's page asked for once the fill's time on the relay
+  /// ran out (its answer handled before the timer: the next planner part, a confirmation, the next page) is never
+  /// sent: the range ends cut by time there and then, keeping what its answered pages proved, as the timer would have.
   mutating func run(_ id: Int, feeding input: RangePager.Input, _ output: inout [SyncCommand]) {
     guard var range = ranges[id] else { return }
     let commands = range.pager.handle(input)
@@ -165,6 +167,9 @@ extension SyncMachine {
     for command in commands {
       guard ranges[id] != nil else { return }
       switch command {
+      case .fetch where range.purpose == .gap && range.deadline <= now:
+        end(id, .stopped(.timeLimit), &output)
+        return
       case .fetch(let piece, let filter):
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)

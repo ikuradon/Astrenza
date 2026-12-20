@@ -129,3 +129,42 @@ struct SyncMachineGapFillDispatchTests {
     #expect(shapes == [[Fix.authors[1].publicKey]], "\(shapes.count) shapes")
   }
 }
+
+// MARK: - The fill's time inside a range
+
+extension SyncMachineGapFillDispatchTests {
+  enum LateAnswer: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// The first planner part's last answer (a `finish` hint) with pages left: the next part would start.
+    case nextPart
+    /// The first answer, empty: the pager would ask for its confirmation below the boundary.
+    case confirmation
+
+    var testDescription: String { rawValue }
+  }
+
+  /// One piece of six authors on a relay whose messages hold only some of them, so it pages in several planner parts.
+  /// Its first answer is handled after the fill's time on the relay ran out and before the timer: no new request goes
+  /// out, and the relay's part of the fill ends cut by time.
+  @Test(arguments: LateAnswer.allCases)
+  func noRequestGoesOutAfterTheFillsTime(_ late: LateAnswer) throws {
+    let table = Dictionary(uniqueKeysWithValues: (0..<6).map { ($0, [Fix.relayA]) })
+    var driver = Pieces.driver(table, information: RelayInformation(maxMessageLength: 400))
+    driver.send(.fillGap(GapFillRequest(Pieces.range)))
+    let fill = driver.machine.fills
+    let range = try #require(driver.machine.ranges.values.first)
+    try #require(range.pager.pieces.count > 1, "one planner part: no next part to start")
+    let first = try #require(driver.pending.keys.first)
+    try #require(driver.pending.count == 1)
+    driver.now = .zero + driver.machine.config.gapTimeLimit + .seconds(1)
+    let sent = driver.commands.count
+    let hints: [EOSEHint]? = late == .nextPart ? [.finish] : nil
+    driver.answer(first, ends: [.eose(hints: hints)])
+    #expect(Pieces.fetches(driver, after: sent).isEmpty, "a request went out after the fill's time")
+    #expect(driver.machine.gapStops.ends(of: fill)[Fix.relayA] == .cutByTime)
+    #expect(driver.machine.ranges.isEmpty && driver.machine.fillQueues.isEmpty)
+    if late == .nextPart {
+      let top = driver.recorded.filter { $0.relay == Fix.relayA && $0.since >= Pieces.range.lowerBound }
+      #expect(top.count <= 1, "more than the answered part's top was recorded")
+    }
+  }
+}
