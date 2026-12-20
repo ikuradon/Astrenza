@@ -377,7 +377,7 @@ enum RetentionPhase: Hashable, Sendable {
 struct RangePlan: Hashable, Sendable {
   let relay: RelayURL
   let purpose: SyncRange.Purpose
-  let authors: [PublicKey]
+  var authors: [PublicKey]
   let since: Int64
   let until: Int64
   /// The gap fills it pages for (`SyncMachine.fills`), none for a resume.

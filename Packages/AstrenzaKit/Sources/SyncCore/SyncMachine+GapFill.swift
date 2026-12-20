@@ -11,20 +11,31 @@ extension SyncMachine {
   /// for it again.
   mutating func fillGap(_ request: GapFillRequest, _ output: inout [SyncCommand]) {
     fills += 1
-    var covered = coverage
-    #if DEBUG
-      if fillMutant == .fillOverAskedCoverage { covered = askedCoverage }
-    #endif
-    fillGap(request, as: fills, over: withLiveTime(covered, unixNow: unixNow), &output)
+    fillGap(request, as: fills, over: .confirmed, &output)
+  }
+
+  /// The coverage a fill pages over (`FillCoverage`), now: its pieces are planned from it, and each waiting piece is
+  /// checked against it again when it goes out.
+  func fillCoverage(_ basis: FillCoverage) -> CoverageSnapshot {
+    switch basis {
+    case .confirmed:
+      var covered = coverage
+      #if DEBUG
+        if fillMutant == .fillOverAskedCoverage { covered = askedCoverage }
+      #endif
+      return withLiveTime(covered, unixNow: unixNow)
+    case .asked: return askedCoverage
+    }
   }
 
   /// Pages the request as fill number `fill` (a gap the user loads, or the automatic backfill's), for the pieces each
-  /// relay has not completed in `covered`. Each relay pages its pieces one after another (`FillQueue`): the newer end's
-  /// newest first, the older end's slice oldest first, each paged newest first inside it. The window ends at now at
-  /// the latest: nothing after now can have been fetched.
+  /// relay has not completed in the coverage `basis` names. Each relay pages its pieces one after another
+  /// (`FillQueue`): the newer end's newest first, the older end's slice oldest first, each paged newest first inside
+  /// it. The window ends at now at the latest: nothing after now can have been fetched.
   mutating func fillGap(
-    _ request: GapFillRequest, as fill: Int, over covered: CoverageSnapshot, _ output: inout [SyncCommand]
+    _ request: GapFillRequest, as fill: Int, over basis: FillCoverage, _ output: inout [SyncCommand]
   ) {
+    let covered = fillCoverage(basis)
     guard pathAvailable, foreground else {
       let reason: PauseReason = pathAvailable ? .background : .networkPathDown
       output.append(.report(.paused(reason)))
@@ -59,7 +70,7 @@ extension SyncMachine {
           }
         }
       #endif
-      queueFill(plans, on: relay, fill: fill, &output)
+      queueFill(plans, on: relay, fill: fill, over: basis, &output)
     }
   }
 

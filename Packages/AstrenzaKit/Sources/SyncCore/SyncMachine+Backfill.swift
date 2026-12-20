@@ -159,7 +159,7 @@ extension SyncMachine {
         self.backfill?.fill = fill
       }
       self.backfill?.tried.append(next)
-      fillGap(GapFillRequest(next), as: fill, over: askedCoverage, &output)
+      fillGap(GapFillRequest(next), as: fill, over: .asked, &output)
       if isFilling(fill) {
         self.backfill?.running = next
         return
