@@ -287,11 +287,12 @@ final class HomeTimelineModel {
         await sync.setGapsOnScreen(ranges)
       }
     }
-    source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range in
+    source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range, end in
       Task {
-        let result = await sync.fillGap(range)
+        let result = await sync.fillGap(range, end: GapEnd(end))
         await self?.waitForStored(result.mark)
-        self?.source?.gapLoadEnded(id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps)
+        self?.source?.gapLoadEnded(
+          id, failure: result.failure.map(HomeGapReason.text), gaps: result.gaps, unreachable: result.unreachable)
       }
     }
     return source
@@ -376,5 +377,16 @@ extension HomeTimelineModel {
     waitsForSave = true
     defer { waitsForSave = false }
     await feed.save(position)
+  }
+}
+
+extension GapEnd {
+  /// The sync's end for a tap's: the older end asks a slice of the shortest span (`GapFillRequest.spans`); a row's own
+  /// span comes with the older end's wiring.
+  init(_ end: HomeLoadEnd) {
+    switch end {
+    case .newer: self = .newer
+    case .older: self = .older(span: GapFillRequest.spans.lowerBound)
+    }
   }
 }

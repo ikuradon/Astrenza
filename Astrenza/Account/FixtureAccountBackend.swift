@@ -263,8 +263,8 @@ import TimelineSources
     }
 
     /// The fixture has no relays to fill a gap from: the fill ends at once, with nothing stored.
-    func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult {
-      GapFillResult(stops: [], gaps: state.gaps, mark: mark())
+    func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult {
+      GapFillResult(stops: [], gaps: state.gaps, mark: mark(), asked: range)
     }
 
     private func stored(_ posts: [Event]) {

@@ -131,7 +131,7 @@ struct TimelineUpdatesTests {
     var olderAsked = 0
     var gapLoads = 0
     source.profile?.actions = { if $0 == .loadOlder { olderAsked += 1 } }
-    source.gapLoadRequested = { _, _ in gapLoads += 1 }
+    source.gapLoadRequested = { _, _, _ in gapLoads += 1 }
     source.setEnd(.more)
     recorder.tick(source)
     #expect(source.rowIDs.last == end)

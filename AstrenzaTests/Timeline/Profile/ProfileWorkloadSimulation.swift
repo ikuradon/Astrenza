@@ -327,7 +327,7 @@ extension ProfileWorkloadSimulation {
       return (batch.filledGaps.contains(HomeTimelineSource.gapRowID) && pagePosts.contains(id))
         || isGapLoadChange(batch, id)
     }
-    source.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
+    source.gapLoadRequested = { [weak self] id, range, _ in self?.startGapLoad(id, range) }
     sim.checkAsAWorkload()
     source.addApplyObserver { [weak self] batch in self?.count(batch) }
     // The end row's tap reaches the profile's model in the app; here the page ends after a seeded number of frames.

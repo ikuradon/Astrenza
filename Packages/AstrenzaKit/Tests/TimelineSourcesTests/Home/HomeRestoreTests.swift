@@ -267,7 +267,7 @@ extension HomeRestoreTests {
   @Test func aGapRowsTapEndsTheHold() throws {
     let posts = FallbackRelaunch.posts
     let source = HomeTimelineSource(authors: [FallbackRelaunch.alice, FallbackRelaunch.bob])
-    source.gapLoadRequested = { _, _ in }
+    source.gapLoadRequested = { _, _, _ in }
     let gap: ClosedRange<Int64> = 610...690
     source.showGaps([gap])
     source.start(posts.reversed(), context: [Fix.deletion(posts[4].pubkey, 1_100, of: [posts[4].id])], cut: false)

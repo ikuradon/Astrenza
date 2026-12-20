@@ -27,7 +27,7 @@ struct HomeGapStateTests {
     let source = HomeTimelineSource(authors: [alice, bob])
     let recorder = StateRecorder()
     source.addApplyObserver { recorder.batches.append($0) }
-    source.gapLoadRequested = { recorder.loads.append(($0, $1)) }
+    source.gapLoadRequested = { id, range, _ in recorder.loads.append((id, range)) }
     source.showGaps(gaps)
     source.start(page, cut: false)
     recorder.tick(source)
@@ -194,6 +194,45 @@ struct HomeGapStateTests {
     #expect(gapState(source, remainingID)?.load == .failed("A relay could not be reached"))
     #expect(source.index(of: bottomID) == nil, "the tapped row does not stay below, saying its range loaded")
     #expect(source.changes.waitingLate.isEmpty)
+  }
+
+  /// The sync stopped reporting the gap because every relay of two of its authors is down: the row waits in place,
+  /// disabled and in the same slot, saying how many people's posts can't be loaded, never that its range loaded. An
+  /// author missing only outside the row's range is not counted. When a relay connects the gap is reported again and
+  /// the row is tappable.
+  @Test func aGapWhoseAuthorsAreListedUnreachableSaysSoInPlace() {
+    let hold = FakeHold()
+    let (source, recorder) = start(gaps: [gap], hold: hold)
+    source.showGaps([], unreachable: [[1_500...1_800], [900...1_100, 2_000...2_100], [5_000...5_100]])
+    recorder.tick(source)
+    #expect(source.index(of: gapID) == 40)
+    #expect(gapState(source, gapID) == HomeGap(range: gap, load: .unreachable(2)))
+    #expect(recorder.batches.last?.updatedIDs == [gapID] && recorder.batches.last?.removedIDs.isEmpty == true)
+    source.loadGap(gapID)
+    #expect(recorder.loads.isEmpty)
+    source.showGaps([gap])
+    recorder.tick(source)
+    #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
+    source.loadGap(gapID)
+    #expect(recorder.loads.map(\.0) == [gapID])
+  }
+
+  /// The tap's end reaches the sync with the row's range; a tap that names none asks for the newer end.
+  @Test(arguments: [HomeLoadEnd.newer, .older])
+  func aTapAsksForTheEndItNames(end: HomeLoadEnd) {
+    let hold = FakeHold()
+    let (source, recorder) = start(gaps: [gap], hold: hold)
+    var asked: [HomeLoadEnd] = []
+    source.gapLoadRequested = { id, range, end in
+      recorder.loads.append((id, range))
+      asked.append(end)
+    }
+    source.loadGap(gapID, end: end)
+    source.gapLoadEnded(gapID, failure: "A relay could not be reached", gaps: [gap])
+    recorder.tick(source)
+    source.loadGap(gapID)
+    #expect(asked == [end, .newer])
+    #expect(recorder.loads.map(\.1) == [gap, gap])
   }
 }
 

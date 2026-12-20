@@ -18,10 +18,10 @@ protocol AccountSync: AnyObject, Sendable {
   /// Pull-to-refresh: resumes and returns once that resume has ended, with the number of the empty batch that marks
   /// the end of what it stored (`storedEventsCountingMarks()`).
   @discardableResult func refresh() async -> Int
-  /// A gap row's load (UX-3): pages the range and returns once that fill has ended, with how it ended; like
-  /// `refresh()`, an empty batch in the stored events marks the end of what it stored before it returns
-  /// (`GapFillResult.mark`).
-  func fillGap(_ range: ClosedRange<Int64>) async -> GapFillResult
+  /// A gap row's load (UX-3): pages the range's missing pieces from `end` and returns once that fill has ended, with
+  /// how it ended; like `refresh()`, an empty batch in the stored events marks the end of what it stored before it
+  /// returns (`GapFillResult.mark`).
+  func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and

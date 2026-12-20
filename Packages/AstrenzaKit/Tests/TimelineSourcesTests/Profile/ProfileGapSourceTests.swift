@@ -90,7 +90,7 @@ struct ProfileGapSourceTests {
     let page = [Fix.event(alice, 500), Fix.event(alice, 150)]
     let (source, recorder) = makeSource(page, gaps: [201...399])
     var asked: [ClosedRange<Int64>] = []
-    source.gapLoadRequested = { _, range in asked.append(range) }
+    source.gapLoadRequested = { _, range, _ in asked.append(range) }
     source.loadGap(gap(201...399))
     #expect(asked == [201...399])
     hold.onScreen = true

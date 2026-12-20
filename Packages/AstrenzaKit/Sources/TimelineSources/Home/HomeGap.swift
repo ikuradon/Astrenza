@@ -3,8 +3,8 @@ import TimelineRows
 
 /// A gap row of the home timeline (decision 0002, UX-3 "Gap load"): a range of the window some relay has not given
 /// yet (the sync's gaps), shown at the oldest end of its range, so the posts of the range already stored sit above it
-/// and the posts a load brings land above it too. Tapping it loads the range from its newer side; it stays below them
-/// while more remains.
+/// and the posts a load brings land above it too. Tapping it loads the range from the end the tap asks for; it stays
+/// below what the load brought while more remains.
 public struct HomeGap: Hashable, Sendable {
   public enum Load: Hashable, Sendable {
     case idle
@@ -14,6 +14,9 @@ public struct HomeGap: Hashable, Sendable {
     /// The load closed the gap, and the row waits to leave (it is the last row: leaving now would shorten the list
     /// under the reader).
     case loaded
+    /// The gap is gone because the sync lists its authors as unreachable (their relays are all down), this many of
+    /// them, and the row waits to leave: their posts can't be loaded right now.
+    case unreachable(Int)
   }
 
   /// The missing range, in Unix seconds.

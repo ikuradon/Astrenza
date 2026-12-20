@@ -50,10 +50,10 @@ extension HomeWorkloadSimulation {
   }
 
   /// The source's gap row tap, carried out by the world's gap fill.
-  func startGapLoad(_ id: TimelineRowID, _ range: ClosedRange<Int64>) {
+  func startGapLoad(_ id: TimelineRowID, _ range: ClosedRange<Int64>, end: HomeLoadEnd) {
     gapLoad = GapLoad(id: id, stops: world.gapStops.count)
     gapLoadRanges[id] = range
-    world.fillGap(range)
+    world.fillGap(range, end: GapEnd(end))
   }
 
   /// What a gap row's load changed in `batch`, which the tap asked for: the posts of the range asked for, and the

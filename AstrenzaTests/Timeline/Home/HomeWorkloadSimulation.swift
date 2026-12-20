@@ -354,7 +354,7 @@ extension HomeWorkloadSimulation {
     home.addApplyObserver { [weak self] batch in self?.count(batch) }
     resolvers.growsRow = { [weak self] job in self?.parks(job) ?? false }
     resolvers.lookupGrowsRow = { [weak self] ids in self?.parksLookup(ids) ?? false }
-    home.gapLoadRequested = { [weak self] id, range in self?.startGapLoad(id, range) }
+    home.gapLoadRequested = { [weak self] id, range, end in self?.startGapLoad(id, range, end: end) }
     home.gapsOnScreenChanged = { [weak self] ranges in self?.world.gapsOnScreen(ranges) }
     shownGaps = []
     attachResolvers()

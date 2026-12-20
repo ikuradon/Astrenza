@@ -174,7 +174,7 @@ struct PinOutOfViewTests {
     let alice = Fix.key(1)
     let bob = Fix.key(2)
     let source = HomeTimelineSource(authors: [alice, bob])
-    source.gapLoadRequested = { _, _ in }
+    source.gapLoadRequested = { _, _, _ in }
     source.showGaps([2_001...2_650])
     let newer = (0..<35).map { Fix.event(alice, 3_000 - 10 * Int64($0)) }
     source.start(newer + (0..<25).map { Fix.event(alice, 2_000 - 10 * Int64($0)) }, cut: false)

@@ -30,7 +30,7 @@ struct HomeGapTests {
     let source = HomeTimelineSource(authors: [alice, bob])
     let recorder = GapRecorder()
     source.addApplyObserver { recorder.batches.append($0) }
-    source.gapLoadRequested = { recorder.loads.append(($0, $1)) }
+    source.gapLoadRequested = { id, range, _ in recorder.loads.append((id, range)) }
     source.showGaps(gaps)
     source.start(page, cut: false)
     recorder.tick(source)

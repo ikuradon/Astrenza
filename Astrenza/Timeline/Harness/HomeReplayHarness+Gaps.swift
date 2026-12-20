@@ -1,3 +1,4 @@
+import HomeTimeline
 import TimelineSources
 
 // Debug builds on the simulator only (decision 0002, M2b-6c): the real-data mode of the local gate.
@@ -92,10 +93,15 @@ import TimelineSources
     /// The source's taps on gap rows reach the replay: the trace's load of that row is delivered as the sync's fill
     /// delivers what it stored (`HomeReplayFeed.fill`), only for the first tap on the row of the gap step running. Any
     /// other tap (before the gap steps, on another row, a second tap) is refused: it is recorded as a problem and the
-    /// row's load ends at once, so the row is tappable again.
+    /// row's load ends at once, so the row is tappable again; so is a load of a gap's older end.
     func deliverGapLoads(to source: HomeTimelineSource) {
-      source.gapLoadRequested = { [weak self, weak source] id, range in
+      source.gapLoadRequested = { [weak self, weak source] id, range, end in
         guard let self, let source else { return }
+        // The trace records the fill of the whole range, as the tap asks it; an older slice has no load in it.
+        guard end == .newer else {
+          self.refuse(id, on: source, because: "a load of \(id.rawValue)'s older end, which the trace does not hold")
+          return
+        }
         guard let evidence = self.gapEvidence, evidence.rowID == id.rawValue, evidence.requested == nil else {
           self.refuse(id, on: source, because: "a tap on \(id.rawValue) that no gap step asked for")
           return

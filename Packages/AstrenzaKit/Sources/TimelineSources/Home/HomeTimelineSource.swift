@@ -79,6 +79,9 @@ public final class HomeTimelineSource: TimelineSource {
   // Gap rows (UX-3, `HomeTimelineSource+Gaps.swift`).
   /// The sync's gaps as last reported (`showGaps(_:)`).
   @ObservationIgnored public internal(set) var reportedGaps: [ClosedRange<Int64>] = []
+  /// The missing ranges of each author the sync lists as unreachable (its relays were all down): a gap row that leaves
+  /// because of them says so while it waits to leave.
+  @ObservationIgnored public internal(set) var unreachableGaps: [[ClosedRange<Int64>]] = []
   /// Gap loads running, by the lower bound of the gap: the range asked for.
   @ObservationIgnored public internal(set) var loadingGaps: [Int64: ClosedRange<Int64>] = [:]
   /// Why the last load of a gap failed, by its lower bound, until it is tapped again.
@@ -90,9 +93,10 @@ public final class HomeTimelineSource: TimelineSource {
   /// Reported gaps that overlap the range of a load that just ended, by lower bound, and the gap row tapped: the load
   /// moved the gap's oldest end, so they take that row's place in the same batch, with its state.
   @ObservationIgnored var carriedGaps: [Int64: TimelineRowID] = [:]
-  /// Loads the gap row's range (the sync's gap fill): the app's model, or a workload. It calls `gapLoadEnded` when
-  /// the fill ended and what it stored reached this source.
-  @ObservationIgnored public var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>) -> Void)?
+  /// Loads the gap row's range from the end the tap asks for (the sync's gap fill): the app's model, or a workload. It
+  /// calls `gapLoadEnded` when the fill ended and what it stored reached this source.
+  @ObservationIgnored public var gapLoadRequested:
+    (@MainActor (TimelineRowID, ClosedRange<Int64>, HomeLoadEnd) -> Void)?
   /// Hears the ranges of the gap rows on screen whenever they change (`tellGapsOnScreen`): the app's model, or a
   /// workload. The sync's automatic backfill leaves those rows to the user.
   @ObservationIgnored public var gapsOnScreenChanged: (@MainActor ([ClosedRange<Int64>]) -> Void)?

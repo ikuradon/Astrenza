@@ -122,8 +122,9 @@ public protocol TimelineSource: AnyObject {
   var showsWaitingRequested: Bool { get }
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
-  /// The user tapped the gap row `id`: a real source loads its range (UX-3); the synthetic one has no such tap.
-  func loadGap(_ id: TimelineRowID)
+  /// The user tapped the gap row `id`: a real source loads its range from `end` (UX-3); the synthetic one has no such
+  /// tap.
+  func loadGap(_ id: TimelineRowID, end: HomeLoadEnd)
   /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
   func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
@@ -180,6 +181,11 @@ extension TimelineSource {
   public var unreadCount: Int { 0 }
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
-  public func loadGap(_ id: TimelineRowID) {}
+  public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
+
+  /// The user tapped the gap row `id`, which loads its newer end.
+  public func loadGap(_ id: TimelineRowID) {
+    loadGap(id, end: .newer)
+  }
   public func perform(_ action: TimelineRowAction) {}
 }
