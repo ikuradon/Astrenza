@@ -117,6 +117,9 @@ import TimelineSources
     /// The notes only a lookup stores, by id, and those stored so far.
     private let lookedUp: [EventID: Event]
     private var lookedUpStored: Set<EventID> = []
+    /// The spare top inserts of repeated fling attempts (`HomeReplayTrace.coastInserts`), and those stored so far.
+    private let coastInserts: [Event]
+    private(set) var coastInsertsStored = 0
     private let store: HomeReplayStore
     private let feed: HomeFeed
     private var next = 0
@@ -142,7 +145,8 @@ import TimelineSources
     /// twice), and an event that does not parse or verify are each a problem, never a trap. Every event is verified
     /// here, the scheduled batches', the gap loads' and the looked-up notes' included, and the whole trace is inserted
     /// once in the order playback stores it, so an unverified trace, or one with an event playback would not insert,
-    /// fails at set-up, before any phase runs.
+    /// fails at set-up, before any phase runs. So do spare top inserts out of bounds (`checkedCoastInserts`), and they
+    /// are verified and inserted last, as playback may store them after any batch.
     nonisolated static func open(seed: UInt64, directory: String, byteBudget: Int = maximumTraceBytes) -> Opened {
       let url = URL(fileURLWithPath: directory, isDirectory: true)
         .appendingPathComponent(HomeReplayTrace.fileName(seed: seed))
@@ -184,6 +188,7 @@ import TimelineSources
       let notes = try HomeReplayStore.verified(trace.lookedUp).map(\.event)
       lookedUp = Dictionary(notes.map { ($0.id, $0) }) { first, _ in first }
       lookedUpIDs = Set(lookedUp.keys)
+      coastInserts = try HomeReplayStore.verified(trace.coastInserts).map(\.event)
       // Every event is verified now, and the whole trace is inserted once into a scratch store in the order playback
       // stores it: the first page, every batch, then the gap loads in order (playback delivers a load only after every
       // batch, and the loads in their order). An event playback would not insert fails here, at set-up.
@@ -198,6 +203,7 @@ import TimelineSources
           try Self.insert(batch, into: &scratch, batch: "gap load \(index) batch \(number)")
         }
       }
+      try Self.insert(coastInserts, into: &scratch, batch: "the spare top inserts")
       feed = HomeFeed(store: store, authors: trace.authors)
     }
 
@@ -248,6 +254,20 @@ import TimelineSources
       guard !notes.isEmpty else { return nil }
       try store.add(notes)
       return HomeReplayBatch(at: -1, events: notes, context: try await context(for: notes))
+    }
+
+    /// The next spare top insert (`HomeReplayTrace.coastInserts`), stored now and read with its context, for a repeated
+    /// attempt of the fling step to hold in its coast; `nil` when every spare was stored.
+    func coastInsert() async throws -> HomeReplayBatch? {
+      try await inTurn { try await self.storeCoastInsert() }
+    }
+
+    private func storeCoastInsert() async throws -> HomeReplayBatch? {
+      guard coastInsertsStored < coastInserts.count else { return nil }
+      let note = coastInserts[coastInsertsStored]
+      coastInsertsStored += 1
+      try store.add([note])
+      return HomeReplayBatch(at: -1, events: [note], context: try await context(for: [note]))
     }
 
     /// The batches due by `milliseconds`, in order, each stored and read with its context.
