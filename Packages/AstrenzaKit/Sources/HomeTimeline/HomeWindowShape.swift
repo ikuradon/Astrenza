@@ -2,7 +2,7 @@ import NostrKit
 
 /// Which end of an unloaded part a read loads: the end next to the stretch above it (`newer`), or the end next to the
 /// stretch below it (`older`).
-public enum HomeLoadEnd: Hashable, Sendable {
+public enum HomeLoadEnd: String, Hashable, Sendable, Codable {
   case newer
   case older
 }
@@ -15,7 +15,7 @@ public enum HomeWindowPart: Hashable, Sendable {
   case tail
 }
 
-/// The shape of the materialized home window (decision 0005, section 6): the top stretch, at most one span of stored
+/// The shape of the materialized home window (decision 0005, "The window's shape"): the top stretch, at most one span of stored
 /// posts no read has loaded with the lower stretch below it, and the tail below the lowest stretch.
 ///
 /// A stretch is a run of loaded posts with no unloaded post inside. Its edges that face an unloaded part are read
@@ -120,7 +120,7 @@ public struct HomePartRead: Hashable, Sendable {
   public var parkedIDs: [EventID] { parked.keys.sorted() }
 }
 
-/// What a read of the window first brings (decision 0005, section 6): the newest page, and around the saved post the
+/// What a read of the window first brings (decision 0005, "The window's shape"): the newest page, and around the saved post the
 /// page of the lower stretch, with the stored posts between them counted.
 public struct HomeWindowRead: Sendable {
   /// The newest page, newest first.
@@ -151,5 +151,8 @@ public struct HomeWindowRead: Sendable {
     case cursorFollowsAccepted
     /// The posts parked while a read ran are dropped when it applies, though the read covered them.
     case parkedDropped
+    /// A post landing in the span is a late insert: it gets a row next to the stretch it sorts by, and the span's
+    /// count still counts it.
+    case spanPostsAsLateInserts
   }
 #endif

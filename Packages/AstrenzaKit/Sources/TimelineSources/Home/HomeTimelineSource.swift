@@ -97,6 +97,19 @@ public final class HomeTimelineSource: TimelineSource {
   /// calls `gapLoadEnded` when the fill ended and what it stored reached this source.
   @ObservationIgnored public var gapLoadRequested:
     (@MainActor (TimelineRowID, ClosedRange<Int64>, HomeLoadEnd) -> Void)?
+  // The window (decision 0005, "Restore is an anchor plus a window read around it";
+  // `HomeTimelineSource+Window.swift`).
+  /// The span's unread count, the scan row's load and the reads of the span's counts.
+  @ObservationIgnored var span = HomeSpanState()
+  /// Reads the scan row's next page (`HomeFeed.scan`): the app's model, or a workload. It calls `scanLoaded` with
+  /// what it read, or `scanFailed`.
+  @ObservationIgnored public var scanLoadRequested: (@MainActor (HomeScanRequest) -> Void)?
+  /// Reads the span's counts again (`HomeFeed.spanCounts`) after a batch touched them: the app's model, or a workload.
+  /// It calls `spanCounted` with what it read.
+  @ObservationIgnored public var spanCountsRequested: (@MainActor (HomeSpanCountRequest) -> Void)?
+  /// Hears every load row tap with the frames the list decided its end on, and the time of the source's last tick:
+  /// the replay's trace.
+  @ObservationIgnored public var loadRowTapHeard: (@MainActor (TimelineLoadTap, Double) -> Void)?
   /// Hears the ranges of the gap rows on screen whenever they change (`tellGapsOnScreen`): the app's model, or a
   /// workload. The sync's automatic backfill leaves those rows to the user.
   @ObservationIgnored public var gapsOnScreenChanged: (@MainActor ([ClosedRange<Int64>]) -> Void)?
@@ -156,6 +169,13 @@ public final class HomeTimelineSource: TimelineSource {
     self.profile = profile
     #if DEBUG
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
+      self.materializer.windowMutant =
+        switch mutant {
+        case .cursorFollowsAccepted: .cursorFollowsAccepted
+        case .parkedDropped: .parkedDropped
+        case .spanPostsAsLateInserts: .spanPostsAsLateInserts
+        default: nil
+        }
     #endif
     self.host = host
     pictureReady = host.pictureReady
@@ -183,6 +203,8 @@ public final class HomeTimelineSource: TimelineSource {
   public func receive(_ events: [Event], context: [Event] = []) {
     if hasHeader { ingestHeader(context + events) }
     let update = materializer.ingest(events, context: context)
+    // A batch that touched the span changes no row, but the span's counts are read again.
+    if update.spanTouched { spanTouched() }
     if !update.isEmpty { pending.append(update) }
   }
 
@@ -233,7 +255,8 @@ public final class HomeTimelineSource: TimelineSource {
   func recount() {
     guard screen.countsUnread else { return }
     unread.recount(rows.lazy.map { self.order($0.id) })
-    if unreadCount != unread.unreadCount { unreadCount = unread.unreadCount }
+    let count = unread.unreadCount + spanUnreadCount
+    if unreadCount != count { unreadCount = count }
     if newPostsCount != unread.newCount { newPostsCount = unread.newCount }
     if unread.newCount == 0, !changes.newPostAuthors.isEmpty { changes.acknowledgeNewPosts() }
   }
@@ -289,6 +312,7 @@ public final class HomeTimelineSource: TimelineSource {
       } else if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
+        if let end = item.work.scanEnd { work.scanFill = end }
       } else {
         work.top += item.work.ids
       }
@@ -300,7 +324,10 @@ public final class HomeTimelineSource: TimelineSource {
   /// then the late changes R11 releases, then gap rows, then appends below the last row.
   public func tick(now: Double) {
     // After the batch and the resolvers, whatever the tick applied.
-    defer { tellGapsOnScreen() }
+    defer {
+      tellGapsOnScreen()
+      requestSpanCounts()
+    }
     currentTime = now
     changes.beginTick()
     var work = HomeTickWork()
@@ -318,7 +345,7 @@ public final class HomeTimelineSource: TimelineSource {
         structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
       ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
     let jumps = jumpRequested && !changes.holdsStructure
-    guard !work.isEmpty || !late.isEmpty || jumps else {
+    guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending else {
       retargetGoneRestore()
       recount()
       feedResolvers(changed: nil)
@@ -333,6 +360,7 @@ public final class HomeTimelineSource: TimelineSource {
     for id in work.releasedGrowth { measureReleased(id, &builder) }
     applyGapRows(work, &builder)
     append(work.appended, gap: work.appendsGap, &builder)
+    applyScanRow(work, &builder)
     insertFirstGapRows(work, &builder)
     jumpNow(jumps)
     retargetGoneRestore()
@@ -341,6 +369,7 @@ public final class HomeTimelineSource: TimelineSource {
       time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
       updatedIDs: builder.updated, heightChanges: builder.heightChanges)
     batch.filledGaps = work.filledGaps
+    if let end = work.scanFill { batch.filledEnds[Self.scanRowID] = end }
     // A bounded list's older page lands above its end row.
     if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }

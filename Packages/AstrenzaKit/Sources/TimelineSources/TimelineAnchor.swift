@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import TimelineRows
 
 /// The reading position every timeline implementation must keep (plan 4.5 b).
@@ -92,6 +93,15 @@ public struct TimelineApplyBatch: Sendable {
   /// keeps in place, the nearest row above it that stays is kept instead, so the post read above the gap stays and the
   /// loaded posts push the gap row down (decision 0002, "Gap load").
   public internal(set) var filledGaps: [TimelineRowID] = []
+  /// The end each load row of `filledGaps` loaded, where it is not the newer end (the half-screen rule, decision 0002
+  /// "Gap load"): when an older-end row is the row the list keeps in place, its nearest row below that stays is kept
+  /// instead, so the loaded posts go in between and the post below the row does not move.
+  public internal(set) var filledEnds: [TimelineRowID: HomeLoadEnd] = [:]
+
+  /// The end the load of row `id` loaded in this batch (the newer end unless `filledEnds` says otherwise).
+  public func end(of id: TimelineRowID) -> HomeLoadEnd {
+    filledEnds[id] ?? .newer
+  }
 
   public init(
     time: Double, rowIDs: [TimelineRowID], insertedIDs: [TimelineRowID], removedIDs: [TimelineRowID],

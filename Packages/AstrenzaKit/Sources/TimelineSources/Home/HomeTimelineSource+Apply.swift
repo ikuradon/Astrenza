@@ -11,13 +11,24 @@ extension HomeTimelineSource {
 
   /// The shown row right above where a row of `order` lands (`nil`: above the first row).
   func rowAbove(_ order: HomeOrder) -> TimelineRowID? {
-    let index = landingIndex(order, from: 0)
+    rowAbove(HomeRowKey(order))
+  }
+
+  /// The shown row right above where a row sorting at `key` lands (`nil`: above the first row).
+  func rowAbove(_ key: HomeRowKey) -> TimelineRowID? {
+    let index = landingIndex(key, from: 0)
     return index > 0 ? rows[index - 1].id : nil
   }
 
-  /// The index where a row of `order` goes among the shown rows at or after `start`: past every row before it (a post
-  /// by its order, a gap row by its key, `HomeGapKeys`). The row that closes the window is the last.
+  /// The index where a post of `order` goes among the shown rows at or after `start`.
   func landingIndex(_ order: HomeOrder, from start: Int) -> Int {
+    landingIndex(HomeRowKey(order), from: start)
+  }
+
+  /// The index where a row sorting at `order` goes among the shown rows at or after `start`: past every row before it
+  /// (`HomeRowKey`: a post by its order, a gap row and the scan row by where they show). The row that closes the
+  /// window is the last.
+  func landingIndex(_ order: HomeRowKey, from start: Int) -> Int {
     var low = start
     var high = rows.count
     while low < high {
@@ -27,11 +38,15 @@ extension HomeTimelineSource {
     return low
   }
 
-  /// Where a shown row sorts: a post by its order, a gap row by its key, a profile's header first; `nil` for the row
-  /// that closes the window.
-  func sortKey(_ id: TimelineRowID) -> HomeOrder? {
-    if id == ProfileListState.headerRowID { return ProfileListState.headerKey }
-    return order(id) ?? HomeGap.lowerBound(of: id).map(HomeGapKeys.key)
+  /// Where a shown row sorts (`HomeRowKey`): a post by its order, a gap row and the scan row by where they show, a
+  /// profile's header first; `nil` for the row that closes the window.
+  func sortKey(_ id: TimelineRowID) -> HomeRowKey? {
+    if id == ProfileListState.headerRowID { return HomeRowKey(ProfileListState.headerKey) }
+    if id == Self.scanRowID { return scanKey }
+    if let order = order(id) { return HomeRowKey(order) }
+    guard case .homeGap(let gap) = modelsByID[id]?.content else { return nil }
+    return gapKey(gap)
+      ?? HomeRowKey(HomeGapKeys.key(gap.range.lowerBound), rank: .gap, lowerBound: gap.range.lowerBound)
   }
 
   func order(_ id: TimelineRowID) -> HomeOrder? {
@@ -120,7 +135,8 @@ extension HomeTimelineSource {
         _ = changes.lateDropped(nil, time: currentTime)
         return
       }
-      insertGapRow(gap, at: landingIndex(HomeGapKeys.key(lower), from: start), &builder)
+      guard let key = gapKey(gap) else { return }
+      insertGapRow(gap, at: landingIndex(key, from: start), &builder)
       removePostsOfGap(gap, &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)

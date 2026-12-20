@@ -52,7 +52,12 @@ extension HomeMaterializer {
     if let newest = bounds.newest, key < newest { return .top }
     if let above = bounds.spanAbove, let below = bounds.spanBelow {
       if !(above < key) { return .late }
-      if key < below { return .span }
+      if key < below {
+        #if DEBUG
+          if windowMutant == .spanPostsAsLateInserts { return .late }
+        #endif
+        return .span
+      }
     }
     if let oldest = bounds.oldest, key < oldest { return .late }
     return .tail
@@ -159,6 +164,22 @@ extension HomeMaterializer {
     }
     shape.tail.state = read.tailUnloaded ? .unloaded : .exhausted
     return order.map { HomeRow.post($0.id) } + (closed ? [.gap] : [])
+  }
+
+  /// The span's stored posts counted again (a batch or a deletion touched it): a count of 0 merges the stretches, no
+  /// stored post being left between them. Nothing changes while a read of the span runs: its own count, read after its
+  /// page, decides. Returns true when the stretches merged.
+  @discardableResult
+  public mutating func spanCounted(_ total: Int) -> Bool {
+    guard var split = shape.split, split.span.read == nil else { return false }
+    guard total > 0 else {
+      shape.top.lower = split.lower.lower
+      shape.split = nil
+      return true
+    }
+    split.span.total = total
+    shape.split = split
+    return false
   }
 
   /// The home floor of the run: appends below an exhausted tail reach down to this second and no further (the tail

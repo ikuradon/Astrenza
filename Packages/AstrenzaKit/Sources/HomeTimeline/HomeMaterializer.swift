@@ -166,7 +166,8 @@ public struct HomeMaterializer: Sendable {
   public mutating func ingest(_ events: [Event], context: [Event] = []) -> HomeUpdate {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
-    let batch = applyContext(context.isEmpty ? events : context + events, &update, &resolved)
+    let batch = applyContext(
+      context.isEmpty ? events : context + events, touching: Set(events.lazy.map(\.id)), &update, &resolved)
     let bounds = classificationBounds()
     for event in candidates(events) {
       accept(event, bounds: bounds, batch: batch, &update)
@@ -176,11 +177,15 @@ public struct HomeMaterializer: Sendable {
   }
 
   /// Deletions apply first, then profiles, then the notes of cards; returns the events a post's card can take a note
-  /// from, by id.
+  /// from, by id. `touching`: the events the store just inserted; a deletion among them that names a post this window
+  /// does not hold touches the span (its count is read again), while one read as context was stored before and
+  /// counted already.
   mutating func applyContext(
-    _ all: [Event], _ update: inout HomeUpdate, _ resolved: inout Set<EventID>
+    _ all: [Event], touching: Set<EventID> = [], _ update: inout HomeUpdate, _ resolved: inout Set<EventID>
   ) -> [EventID: Event] {
-    for event in all where event.kind == 5 { applyDeletion(event, &update, &resolved) }
+    for event in all where event.kind == 5 {
+      applyDeletion(event, touchesSpan: touching.contains(event.id), &update, &resolved)
+    }
     for event in all where event.kind == 0 { applyProfile(event, &resolved) }
     let batch = Dictionary(all.lazy.filter { $0.kind != 0 && $0.kind != 5 }.map { ($0.id, $0) }) { first, _ in first }
     for event in all where waitingCards[event.id] != nil { applyNote(event, batch: batch, &resolved) }
@@ -221,12 +226,14 @@ public struct HomeMaterializer: Sendable {
 
   // MARK: Deletions
 
-  private mutating func applyDeletion(_ event: Event, _ update: inout HomeUpdate, _ resolved: inout Set<EventID>) {
+  private mutating func applyDeletion(
+    _ event: Event, touchesSpan: Bool, _ update: inout HomeUpdate, _ resolved: inout Set<EventID>
+  ) {
     for tag in event.tags where tag.name == "e" {
       guard let id = tag.value.flatMap(EventID.init(hex:)) else { continue }
       deletions[id, default: []].insert(event.pubkey)
       deleteTarget(id, by: event.pubkey, &resolved)
-      if posts[id] == nil, shape.span != nil { update.spanTouched = true }
+      if touchesSpan, posts[id] == nil, shape.span != nil { update.spanTouched = true }
       guard let post = posts[id], post.author == event.pubkey, !removed.contains(id) else { continue }
       removed.insert(id)
       lingering[id] = post.order

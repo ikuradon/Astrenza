@@ -98,6 +98,23 @@ public enum HomeTimelineMutant: String, Sendable {
   case profileFloorRises
   /// A profile's newest page cut short above older shown posts adds no gap row there.
   case profileNoCutGap
+  /// The unread badge leaves out the span's posts newer than the read marker.
+  case spanNotCounted
+  /// The scan row shows the span's unread posts instead of all its stored posts.
+  case rowShowsUnread
+  /// A post landing in the span is a late insert: it gets a row next to the stretch it sorts by, and the span's count
+  /// still counts it.
+  case spanPostsAsLateInserts
+  /// A read cursor moves only by the posts the materializer accepted (`HomeWindowMutant.cursorFollowsAccepted`).
+  case cursorFollowsAccepted
+  /// The posts parked while a read ran are dropped when it applies (`HomeWindowMutant.parkedDropped`).
+  case parkedDropped
+  /// A batch that touched the span adds to its count instead of reading it again: a post stored between a window's
+  /// pages and its counts counts twice.
+  case spanCountIncremental
+  /// A newer-end scan fill names only the scan row as filled, not the gap rows at the top stretch's lower edge it lands
+  /// above.
+  case scanNewerNamesOnlyScan
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is
@@ -109,6 +126,8 @@ public struct HomeHeldWork: TimelineHeldWork {
   var gaps: [TimelineRowID] = []
   /// The post of a held resolve that changes its row's height (`ids` is empty then).
   var growth: EventID?
+  /// A scan read's fill: the end it loaded (its posts are `ids`, the scan row is among `gaps`).
+  var scanEnd: HomeLoadEnd?
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 
