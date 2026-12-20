@@ -118,6 +118,9 @@ public enum HomeTimelineMutant: String, Sendable {
   /// An older-end scan fill leaves a gap row at the top stretch's lower edge where it shows when the lower stretch now
   /// reaches the gap's oldest end: the row sorts there, among the page's posts, while it stands above the scan row.
   case scanOlderLeavesGapRow
+  /// A scan fill the hold released after a momentum loses its end and the gap rows it moves: its batch names no end,
+  /// so the older end's lower neighbour is not kept, and a moved gap row stays where it showed.
+  case scanHeldFillLosesEnd
 }
 
 /// A top insert or a gap load the list holds during a momentum: the posts it brings, shown in order when it is

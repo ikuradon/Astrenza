@@ -315,6 +315,7 @@ public final class HomeTimelineSource: TimelineSource {
       } else if !item.work.gaps.isEmpty {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
+        guard mutant != .scanHeldFillLosesEnd else { continue }
         if let end = item.work.scanEnd { work.scanFill = end }
         work.movedGaps += item.work.movedGaps
       } else {
