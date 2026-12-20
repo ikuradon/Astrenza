@@ -112,7 +112,8 @@ import Foundation
     /// the measured effect was a short first deceleration step. The lift sample is still judged
     /// finger-locked when the finger moved into it, and the rest of the deceleration is judged frame to
     /// frame from a model seeded after the first step (`FlingStart.afterFirstStep`). The touch gap is named
-    /// before the content is consulted, so an unresolved onset still lists it. With a mutation window over
+    /// before the content is consulted, so an unresolved onset still lists it, and the walk still runs: it
+    /// seeds at the first clean pair once the chain recovers (the post lost at the lift). With a mutation window over
     /// the lift as well, the lift sample is not judged (its finger-locked position is no reference) and the
     /// phase is inconclusive for both, but the model still seeds after the first step, at the first clean
     /// pair after the window (`FlingWalker.startAfterFirstStep`), so every later sample is judged.
@@ -129,7 +130,9 @@ import Foundation
         !chain.startsSegment(origin), let offset = fingerOffset(chain: chain, samples: samples, before: lift)
       else {
         context.fail(.unresolvedOnset, anchor: "top", sample: lift)
-        return nil
+        // The walk after a touch gap needs no onset reference: it waits for a clean pair in the chain's
+        // recovered segment, so a later jump is still judged.
+        return touchGap ? .afterFirstStep(origin: origin) : nil
       }
       let liftChanged = context.windows[lift]
       if liftChanged { context.fail(.mutationOverlaps(.liftSample), anchor: "top", sample: lift) }

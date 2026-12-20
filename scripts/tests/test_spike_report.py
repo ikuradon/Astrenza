@@ -2123,19 +2123,33 @@ class TouchGapChangeTests(FlingRejudgeCase):
                     label = f"{make.__name__}, change at lift+{tagged}, {rows}"
                     self.assert_fails(shift_rows(report, {20: 2.0}, rows), label, sample_offset=20)
 
-    def test_a_touch_gap_is_named_when_the_chain_breaks_at_the_lift(self):
-        """The pinned post loses its marker in the lift sample, which presents a layout change (no bridge): the
-        onset is unresolved and the touch gap is still named."""
-        report = with_touch_gap(recorded_release())
+    def broken_at_the_lift(self, make, jump):
+        """The pinned post loses its marker in the lift sample, which presents a layout change (no bridge), and the
+        whole list is `jump` points off 20 samples after the lift."""
+        report = shift_rows(with_touch_gap(make()), {20: jump}, "whole")
         fling = report["seeds"][0]["phases"][0]
         tag_layout(report, fling["liftIndex"])
         entry = fling["samples"][fling["liftIndex"]]
         entry["rows"] = [row for row in entry["rows"] if row["rowID"] != entry["topAnchor"]["rowID"]]
         entry["topAnchor"].update(minY=None, height=0)
-        verdict, _ = self.verdict(report)
-        self.assertEqual(verdict["verdict"], "inconclusive", verdict)
-        self.assertTrue(any("unresolvedOnset" in item for item in verdict["inconclusive"]), verdict)
-        self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+        return report
+
+    def test_a_touch_gap_is_named_when_the_chain_breaks_at_the_lift(self):
+        """The onset is unresolved and the touch gap is still named."""
+        for make in (recorded_release, recorded_clean_onset):
+            verdict, _ = self.verdict(self.broken_at_the_lift(make, 0))
+            self.assertEqual(verdict["verdict"], "inconclusive", (make.__name__, verdict))
+            self.assertTrue(any("unresolvedOnset" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
+
+    def test_a_later_jump_fails_when_the_chain_breaks_at_the_lift(self):
+        """The walk seeds at the first clean pair once the chain recovers: a 2 pt jump of the whole list fails."""
+        for make in (recorded_release, recorded_clean_onset):
+            report = self.broken_at_the_lift(make, 2.0)
+            self.assert_fails(report, make.__name__, sample_offset=20)
+            verdict, _ = self.verdict(report)
+            self.assertTrue(any("unresolvedOnset" in item for item in verdict["inconclusive"]), verdict)
+            self.assertTrue(any("touchGapBeforeLift" in item for item in verdict["inconclusive"]), verdict)
 
 
 def probe_with_attempts(final, earlier):

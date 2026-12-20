@@ -55,21 +55,38 @@ struct FlingTouchGapChangeTests {
     }
   }
 
+  /// A fling with a touch gap whose pinned post loses its marker in the lift sample, which presents a layout
+  /// change (no bridge), and the whole list `jump` points off in the sample `20` after the lift.
+  private func brokenAtTheLift(offset: Int, jump: Double) throws -> ProbePhaseResult {
+    var built = gapped(offset: offset, tagged: 0)
+    built.frames[built.lift].changed = [40]
+    built.frames[built.lift + 20].shift = jump
+    var samples = TestList.samples(built.frames, scroll: true)
+    let lift = built.lift
+    let pinned = try #require(samples[lift].topAnchor?.rowID)
+    samples[lift].rows.removeAll { $0.rowID == pinned }
+    samples[lift].topAnchor = AnchorObservation(rowID: pinned, minY: nil, height: 0)
+    return TestList.evaluate(
+      TestList.record(.fling, samples, gesture: built.gesture, liftIndex: built.liftIndex, decay: nil))
+  }
+
   /// The touch gap comes from the finger record alone, so it is named even when the chain breaks at the lift
-  /// (the pinned post loses its marker under a layout change, which allows no bridge) and the onset is
-  /// unresolved.
+  /// and the onset is unresolved.
   @Test func aTouchGapIsNamedWhenTheChainBreaksAtTheLift() throws {
     for offset in [2, 3] {
-      var built = gapped(offset: offset, tagged: 0)
-      built.frames[built.lift].changed = [40]
-      var samples = TestList.samples(built.frames, scroll: true)
-      let lift = built.lift
-      let pinned = try #require(samples[lift].topAnchor?.rowID)
-      samples[lift].rows.removeAll { $0.rowID == pinned }
-      samples[lift].topAnchor = AnchorObservation(rowID: pinned, minY: nil, height: 0)
-      let result = TestList.evaluate(
-        TestList.record(.fling, samples, gesture: built.gesture, liftIndex: built.liftIndex, decay: nil))
+      let result = try brokenAtTheLift(offset: offset, jump: 0)
       #expect(result.verdict == .inconclusive, "gap at lift-\(offset): \(result.failures)")
+      #expect(result.inconclusiveReasons.contains(.unresolvedOnset), "gap at lift-\(offset)")
+      #expect(result.inconclusiveReasons.contains(.touchGapBeforeLift), "gap at lift-\(offset)")
+    }
+  }
+
+  /// With the chain broken at the lift the walk still seeds at the first clean pair once the chain recovers, so a
+  /// later jump of the whole list fails.
+  @Test func aLaterJumpFailsWhenTheChainBreaksAtTheLift() throws {
+    for offset in [2, 3] {
+      let result = try brokenAtTheLift(offset: offset, jump: 2)
+      #expect(result.verdict == .failed, "gap at lift-\(offset): \(result.inconclusive)")
       #expect(result.inconclusiveReasons.contains(.unresolvedOnset), "gap at lift-\(offset)")
       #expect(result.inconclusiveReasons.contains(.touchGapBeforeLift), "gap at lift-\(offset)")
     }
