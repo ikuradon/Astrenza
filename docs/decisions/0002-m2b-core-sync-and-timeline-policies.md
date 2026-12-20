@@ -837,9 +837,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   names its oldest end and a generation), because a batch never removes and inserts one id: the list's batch update
   and its height cache key rows by id. Both ids are named as filled from the older end; when the row was the one the
   list keeps in place, the first row below the scan row that stays keeps its place, as for the scan row. Until the
-  fill applies (held during a momentum) the row sorts where it shows, so what lands meanwhile lands in order around it.
-  A newer-end load never moves a clipped row: its posts land between the row's place and the scan row, around its
-  oldest end.
+  fill applies (held during a momentum) the row sorts where it shows, so what lands meanwhile lands in order around it;
+  so does the scan row, and every clipped row at the edge. When the fill applies, those rows settle before its posts
+  are placed: each sorts where it belongs again, the moved rows leave (to come back after the posts) and, when the
+  stretches merged, the scan row leaves; the posts are then placed among rows in order. A newer-end load never moves a
+  clipped row: its posts land between the row's place and the scan row, around its oldest end, also when they merge
+  the stretches. A late insert released in that batch lands where its order puts it, also when the row it waited
+  below settled at or below its place.
 - **Tap.** A tap loads the range from its newer side through the sync's gap fill (`Sync.fillGap(_:end:)` with
   `.newer`, which returns once its own fill ended and what it stored reached the source: ranges and stops carry their
   fill, so another load running at the same time neither holds nor fails it); the row shows its loading state at the

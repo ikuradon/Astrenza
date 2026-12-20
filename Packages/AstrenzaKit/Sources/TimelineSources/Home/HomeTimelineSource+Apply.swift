@@ -42,8 +42,8 @@ extension HomeTimelineSource {
   /// profile's header first; `nil` for the row that closes the window.
   func sortKey(_ id: TimelineRowID) -> HomeRowKey? {
     if id == ProfileListState.headerRowID { return HomeRowKey(ProfileListState.headerKey) }
+    if let pinned = span.pinned[id] { return pinned }
     if id == Self.scanRowID { return scanKey }
-    if let pinned = span.pinnedGaps[id] { return pinned }
     if let order = order(id) { return HomeRowKey(order) }
     guard case .homeGap(let gap) = modelsByID[id]?.content else { return nil }
     return gapKey(gap)
@@ -124,7 +124,7 @@ extension HomeTimelineSource {
         _ = changes.lateDropped(nil, time: currentTime)
         return
       }
-      insert(post, at: landingIndex(post.order, from: start), &builder)
+      insert(post, at: lateLandingIndex(HomeRowKey(post.order), below: start), &builder)
       lateInsertedIDs.insert(Self.rowID(id))
     case .remove(let rowID):
       removeRow(rowID, &builder)
@@ -137,11 +137,22 @@ extension HomeTimelineSource {
         return
       }
       guard let key = gapKey(gap) else { return }
-      insertGapRow(gap, at: landingIndex(key, from: start), &builder)
+      insertGapRow(gap, at: lateLandingIndex(key, below: start), &builder)
       removePostsOfGap(gap, &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)
     }
+  }
+
+  /// Where a late insert that waited below the row ending at `start` lands: past the rows shown since below that row.
+  /// When this batch left that row sorting at or below the insert's place (a scan fill that settled the rows its read
+  /// pinned, or a row it removed whose waiting inserts moved below the row above), the insert lands where its order
+  /// puts it among every row.
+  func lateLandingIndex(_ key: HomeRowKey, below start: Int) -> Int {
+    guard start > 0, let above = sortKey(rows[start - 1].id), !(above < key) else {
+      return landingIndex(key, from: start)
+    }
+    return landingIndex(key, from: 0)
   }
 
   /// Removes a shown row; late inserts below it move below the row above it.
@@ -150,7 +161,7 @@ extension HomeTimelineSource {
     changes.retargetLateInserts(below: rowID, to: index > 0 ? rows[index - 1].id : nil)
     rows.remove(at: index)
     modelsByID[rowID] = nil
-    span.pinnedGaps[rowID] = nil
+    span.pinned[rowID] = nil
     builder.removed.append(rowID)
     rebuildIndex()
   }

@@ -360,6 +360,7 @@ public final class HomeTimelineSource: TimelineSource {
     applyProfile(work, &builder)
     for id in work.resolved.sorted() { resolve(id, &builder) }
     insertTop(work.top, &builder)
+    settleScanFill(&work, &builder)
     insertFill(work.fill, gap: work.filledGap, &builder)
     moveGapRows(&work, &builder)
     for (change, _) in late { applyLate(change, &builder) }

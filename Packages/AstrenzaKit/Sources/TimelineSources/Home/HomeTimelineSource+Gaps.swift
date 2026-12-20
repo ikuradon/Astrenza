@@ -318,8 +318,10 @@ struct HomeTickWork {
   var fill: [EventID] = []
   /// A scan read's fill applies in this tick, from this end.
   var scanFill: HomeLoadEnd?
-  /// The gap rows the scan fill moves among its posts (`moveGapRows`), and the ids they left and came back under.
+  /// The gap rows the scan fill moves among its posts, those taken out before its posts were placed
+  /// (`settleScanFill`), and the ids they left and came back under (`moveGapRows`).
   var movedGaps: [TimelineRowID] = []
+  var movingGaps: [(TimelineRowID, HomeGap)] = []
   var movedGapIDs: [TimelineRowID] = []
   private(set) var filledGaps: [TimelineRowID] = []
   /// The first gap row filled (the `fillBelowGap` mutant's).

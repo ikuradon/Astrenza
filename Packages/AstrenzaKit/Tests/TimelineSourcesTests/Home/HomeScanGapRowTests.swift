@@ -13,7 +13,8 @@ import TimelineRows
 /// the gap reach from the top stretch into the lower one, so its row belongs at its oldest end among the page's posts:
 /// it leaves its place in the fill's batch and comes back there under its next id, in the same batch, both named as
 /// filled from the older end. The same holds when that page empties the span and the stretches merge. The
-/// `scanOlderLeavesGapRow` mutant leaves the row where it shows, and the page's posts land on both sides of the scan row.
+/// `scanOlderLeavesGapRow` mutant leaves the row where it shows: the page's posts land on both sides of the scan row,
+/// and when the stretches merge, the row keeps its id.
 @MainActor
 struct HomeScanGapRowTests {
   static let author = TestSigner(label: "scan-gap-author")
@@ -115,7 +116,9 @@ struct HomeScanGapRowTests {
     let gap = try world.gapRow()
     world.load(.older)
     guard mutant == nil else {
-      #expect(!world.isInOrder(), "the mutant left the rows in order")
+      // The scan row leaves before the page's posts are placed, so a gap row left where it shows still ends in order
+      // here: what the mutant breaks is the move under the row's next id.
+      #expect(try world.gapRow() == gap, "the mutant moved the gap row")
       return
     }
     #expect(world.labels == World.posts(11_000, 6_200) + ["gap"] + World.posts(6_100, 100))
