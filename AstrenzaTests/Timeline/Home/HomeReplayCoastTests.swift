@@ -3,6 +3,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import Testing
+import TimelineSpikeKit
 
 @testable import Astrenza
 @testable import TimelineSources

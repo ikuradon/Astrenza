@@ -3,6 +3,7 @@ import TimelineSources
 // Debug builds on the simulator only (decision 0002, M2b-6b part 2): the real-data mode of the local gate.
 #if DEBUG
   import Foundation
+  import TimelineSpikeKit
 
   /// The hold events of one fling phase (attempt) of the home source, closed by the probe when it closes the phase:
   /// the evidence is the source's hold log and held items at that moment (`SpikeHoldEvidence`, as in the synthetic
