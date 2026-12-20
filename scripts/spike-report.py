@@ -79,8 +79,10 @@ inserted by the step's batches, which name the row; the middle gap's load applie
 failed with a reason and left its row on screen, the next one closed the gap), and the relaunch (UX-2) is re-judged
 against the seed's checkpoint like a cold restore. The evidence is
 re-derived as for the candidate gate: static phases from their dumped samples (the pinned anchor within 1 pt), the
-fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of the trace instead), and
-every drag and fling, earlier attempts included, by the Swift judge, with the same late pan begin rule.
+fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of the trace instead; a
+fling that passed after earlier attempts must have held and released at its stop the spare top insert it stored, which
+no first attempt stores, `check_coast_insert`), and every drag and fling, earlier attempts included, by the Swift judge,
+with the same late pan begin rule.
 
 Earlier attempts of a repeated drag or fling are judged again too: none may fail. The attempts must follow the
 retry rule (`InteractionAttempts` in the Swift package; `check_attempts`): each earlier attempt is inconclusive (a
@@ -1490,6 +1492,8 @@ def check_home_seed(seed, problems, viewport=None, judged=None):
                    exercises=False, handoffs=phase_verdict(judged, seed, phase))
         if phase.get("kind") in ("drag", "fling"):
             check_interaction(phase, step, problems)
+        if phase.get("kind") == "fling":
+            check_coast_insert(phase, step, seed.get("appliedMutations"), problems)
     check_home_drag_batch(seed, label, problems)
     return check_home_workload(seed, label, problems)
 
@@ -1654,6 +1658,56 @@ def check_home_drag_batch(seed, label, problems):
     if not any(isinstance(entry, dict) and entry.get("step") == HOME_DRAG_STEP and count_of(entry.get("sample"))
                and entry["sample"] > 0 for entry in entries):
         problems.append(f"{label} logged no batch applied while the drag (step {HOME_DRAG_STEP}) was sampled")
+
+
+def check_coast_insert(phase, step, applied, problems):
+    """The fling step's spare top inserts (`HomeReplayCoast`): the first attempt stores none, and no two attempts store
+    the same one. When the final attempt passed after earlier ones, it stored one, and its hold held and released it
+    at the stop: a stopped release that a sample presents, applying a held top insert, whose batch is the one logged
+    batch that inserted the spare, in this step with the list at rest."""
+    earlier = phase.get("attempts") if isinstance(phase.get("attempts"), list) else []
+    attempts = [attempt for attempt in earlier if isinstance(attempt, dict)] + [phase]
+    stored = []
+    for number, attempt in enumerate(attempts, start=1):
+        spare = attempt.get("coastInsert")
+        if spare is None:
+            continue
+        if not isinstance(spare, str) or not spare:
+            problems.append(f"{step} attempt {number} has a malformed spare top insert {spare!r}")
+            continue
+        if number == 1:
+            problems.append(f"{step} attempt 1 stored the spare top insert {spare}; only a repeated attempt stores one")
+        if spare in stored:
+            problems.append(f"{step} attempt {number} stored the spare top insert {spare} an earlier attempt stored")
+        stored.append(spare)
+    if len(attempts) == 1 or phase.get("status") != "passed":
+        return
+    label = f"{step} attempt {len(attempts)} of {len(attempts)}"
+    spare = phase.get("coastInsert")
+    if not isinstance(spare, str) or not spare:
+        problems.append(f"{label} stored no spare top insert to hold")
+        return
+    hold = phase.get("hold") if isinstance(phase.get("hold"), dict) else {}
+    items = {item.get("item"): item for item in hold.get("items") or [] if isinstance(item, dict)}
+    entries = [entry for entry in applied or [] if isinstance(entry, dict)
+               and isinstance(entry.get("inserted"), list) and spare in entry["inserted"]]
+    released = False
+    for release in hold.get("releases") or []:
+        if not isinstance(release, dict) or release.get("reason") != "stopped" or not count_of(release.get("sample")) \
+                or not isinstance(release.get("batch"), dict):
+            continue
+        if not any(isinstance(items.get(item), dict) and items[item].get("kind") == "insert"
+                   for item in release.get("items") or []):
+            continue
+        sequence = release["batch"].get("sequence")
+        released = released or any(entry.get("batch") == sequence and entry.get("step") == phase.get("stepIndex")
+                                   and entry.get("decelerating") is False for entry in entries)
+    if not released:
+        problems.append(f"{label}: its spare top insert {spare} was not held during the deceleration and released at "
+                        f"the stop")
+    if len(entries) != 1:
+        problems.append(f"{label}: {len(entries)} logged batches inserted its spare top insert {spare}, expected the "
+                        f"release's alone")
 
 
 def strict_home(seeds, reports, rejudge=None):

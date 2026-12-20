@@ -1130,5 +1130,94 @@ class StrictHomeTests(unittest.TestCase):
         self.assertEqual(self.cli_exit(reports), 1)
 
 
+
+class CoastInsertTests(unittest.TestCase):
+    """A repeated fling's spare top insert (`check_coast_insert`): the fixture's fling releases its held top insert
+    (rows i0001 and i0002) at the stop, so a final attempt after an earlier one passes when it stored one of them."""
+
+    def fling(self, spare="i0001", earlier=True):
+        seed = copy.deepcopy(green()[0]["seeds"][0])
+        phase = seed["phases"][FLING]
+        if earlier:
+            phase["attempts"] = [{"stepIndex": FLING, "kind": "fling", "status": "inconclusive",
+                                  "touchGapInconclusive": True}]
+        if spare is not None:
+            phase["coastInsert"] = spare
+        return phase, seed["appliedMutations"]
+
+    def found(self, phase, applied):
+        problems = []
+        report_module.check_coast_insert(phase, "fling", applied, problems)
+        return problems
+
+    def assert_fails(self, phase, applied, text):
+        found = self.found(phase, applied)
+        self.assertTrue(any(text in problem for problem in found), f"{text!r} not in {found}")
+
+    def test_a_repeated_attempt_that_held_and_released_its_spare_passes(self):
+        self.assertEqual(self.found(*self.fling()), [])
+
+    def test_a_single_attempt_stores_no_spare(self):
+        self.assertEqual(self.found(*self.fling(spare=None, earlier=False)), [])
+        self.assert_fails(*self.fling(earlier=False), "attempt 1 stored the spare top insert i0001")
+
+    def test_a_counted_repeated_attempt_without_a_spare_fails(self):
+        self.assert_fails(*self.fling(spare=None), "attempt 2 of 2 stored no spare top insert to hold")
+
+    def test_a_spare_the_release_did_not_insert_fails(self):
+        phase, applied = self.fling(spare="t0009")
+        applied.append({"batch": 7, "frame": 1, "step": FLING + 1, "sample": 1, "inserted": ["t0009"],
+                        "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "decelerating": False})
+        self.assert_fails(phase, applied, "its spare top insert t0009 was not held during the deceleration")
+
+    def test_a_spare_released_by_a_touch_fails(self):
+        phase, applied = self.fling()
+        phase["hold"]["releases"][0]["reason"] = "touch"
+        self.assert_fails(phase, applied, "was not held during the deceleration and released at the stop")
+
+    def test_a_spare_whose_release_held_no_top_insert_fails(self):
+        phase, applied = self.fling()
+        for item in phase["hold"]["items"]:
+            item["kind"] = "layout"
+        self.assert_fails(phase, applied, "was not held during the deceleration and released at the stop")
+
+    def test_a_spare_applied_while_decelerating_fails(self):
+        phase, applied = self.fling()
+        release = phase["hold"]["releases"][0]
+        applied.append({"batch": 8, "frame": release["frame"] - 2, "step": FLING, "sample": release["sample"] - 2,
+                        "inserted": ["i0001"], "removed": [], "heightChanges": {}, "scroll": 0, "requests": [],
+                        "decelerating": True})
+        self.assert_fails(phase, applied, "2 logged batches inserted its spare top insert i0001")
+
+    def test_a_spare_logged_while_the_list_decelerated_fails(self):
+        phase, applied = self.fling()
+        for entry in applied:
+            if "i0001" in entry["inserted"]:
+                entry["decelerating"] = True
+        self.assert_fails(phase, applied, "was not held during the deceleration and released at the stop")
+
+    def test_a_spare_two_attempts_stored_fails(self):
+        phase, applied = self.fling()
+        phase["attempts"].append({"stepIndex": FLING, "kind": "fling", "status": "inconclusive",
+                                  "coastInsert": "i0001"})
+        self.assert_fails(phase, applied, "attempt 3 stored the spare top insert i0001 an earlier attempt stored")
+
+    def test_a_malformed_spare_fails(self):
+        for value in ("", 7, ["i0001"]):
+            self.assert_fails(*self.fling(spare=value), "malformed spare top insert")
+
+    def test_an_inconclusive_final_attempt_is_not_judged_for_its_spare(self):
+        phase, applied = self.fling(spare=None)
+        phase["status"] = "inconclusive"
+        self.assertEqual(self.found(phase, applied), [])
+
+    def test_the_strict_home_check_judges_the_spare(self):
+        reports = copy.deepcopy(green())
+        self.assertEqual(problems(reports), [])
+        reports[0]["seeds"][0]["phases"][FLING]["coastInsert"] = "i0001"
+        found = problems(reports)
+        self.assertTrue(any("seed 1 step 3 [fling] attempt 1 stored the spare top insert i0001" in problem
+                            for problem in found), found)
+
 if __name__ == "__main__":
     unittest.main()
