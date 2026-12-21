@@ -17,6 +17,7 @@ extension SyncMachine {
         countBackfilled(events.filter { !missing.contains($0.id) })
       }
     case .query(let rangeID, _): queryReceived(rangeID, id, events, unstored: Set(unstored))
+    case nil: lateSliceEvents(relay, id, events, unstored: unstored, &output)
     case .live:
       liveReceived(relay, events, unstored: Set(unstored), &output)
       guard !unstored.isEmpty else { return }
@@ -60,7 +61,7 @@ extension SyncMachine {
       let events = pageEvents.removeValue(forKey: id) ?? []
       queries.ranges[rangeID]?.outstanding[id] = nil
       queryPageFinished(rangeID, piece: piece, events, outcome, &output)
-    case nil: return
+    case nil: lateSliceFinished(relay, id, outcome)
     }
   }
 }

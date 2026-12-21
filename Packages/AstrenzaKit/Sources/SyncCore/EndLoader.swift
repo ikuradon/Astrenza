@@ -58,14 +58,16 @@ public struct EndLoader: Hashable, Sendable {
 
   public init() {}
 
-  /// It asks the next slice by itself now: idle, a back-off that ended, or a path or foreground that came back. A
-  /// metered path, mobile data mode, a stop, a failure and no relay wait for a tap; at the oldest second it never asks.
+  /// It asks the next slice by itself now: idle, a back-off that ended, a path or foreground that came back, or relays
+  /// that other loads kept busy. A metered path, mobile data mode, relays that cannot serve, a stop, a failure and no
+  /// relay wait for a tap; at the oldest second it never asks.
   public func asksByItself(now: Instant, pathAvailable: Bool, foreground: Bool) -> Bool {
     switch state {
     case .idle: true
     case .waitingForBackoff(let until): now >= until
     case .waiting(.offline): pathAvailable && foreground
     case .waiting(.background): foreground
+    case .waiting(.relaysBusy): pathAvailable && foreground
     case .asking, .waiting(.meteredPath), .waiting(.mobileData), .waiting(.relaysCannotServe), .stopped, .failed,
       .noRelay, .reachedOldest:
       false

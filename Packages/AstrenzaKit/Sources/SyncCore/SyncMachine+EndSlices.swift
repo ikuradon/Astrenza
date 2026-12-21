@@ -60,32 +60,33 @@ extension SyncMachine {
     isResuming || held.contains { $0.purpose == .resume }
   }
 
-  /// After every input: an untapped slice stops on a costly path, a slice whose fill no longer pages ends, the next
-  /// waiting one starts once no slice and no resume runs, a slice's request that gave way to another load goes out
-  /// once the relay is free of it, and a stream held for a slice about to send goes out when none did.
+  /// After every input, until nothing changes: an untapped slice stops on a costly path, a slice's request that waited
+  /// goes out on a relay the input freed of other loads, a slice whose fill no longer pages ends (also one that sending
+  /// its waiting request ended there and then), and the next waiting one starts once no slice and no resume runs. So
+  /// the input that frees a relay both ends what ended and sends what waits; a stream held for a slice about to send
+  /// goes out when none did.
   mutating func stepEndSlices(_ output: inout [SyncCommand]) {
     guard endSlices.isActive else { return }
     var changed = true
     while changed {
       changed = false
-      for running in endSlices.running where running.costStop == nil && isFilling(running.fill) {
-        guard let wait = costWait(for: running) else { continue }
-        stopSlice(running.fill, for: wait, &output)
-      }
+      stopCostlySlices(&output)
+      if sendWaitingFetches(&output) { changed = true }
       for running in endSlices.running where !isFilling(running.fill) {
         finishSlice(running, &output)
         changed = true
       }
-      if !endSlices.waiting.isEmpty, endSlices.running.isEmpty || !keeps(.endSlicesInParallel), !resumeRuns {
-        changed = startSlice(endSlices.waiting.removeFirst(), &output)
+      if !endSlices.waiting.isEmpty, endSlices.running.isEmpty || !keeps(.endSlicesInParallel), !resumeRuns,
+        startSlice(endSlices.waiting.removeFirst(), &output)
+      {
+        changed = true
       }
     }
-    sendDeferred(&output)
     releaseHeldStreams(&output)
   }
 
   /// A running slice that was not tapped sends nothing more once the path is costly or mobile data mode is on.
-  private func costWait(for running: RunningSlice) -> EndWait? {
+  func costWait(for running: RunningSlice) -> EndWait? {
     var tapped = running.tapped
     #if DEBUG
       if endMutant == .sliceForgetsItsTap { tapped = false }
@@ -111,6 +112,7 @@ extension SyncMachine {
     fills += 1
     let fill = fills
     gapStops.noteAsked(slice, fill: fill)
+    gapStops.pin(fill)
     endSlices.running.append(
       RunningSlice(
         number: waiting.number, slice: slice, fill: fill, tapped: waiting.request.tapped, asked: Set(due.keys)))
@@ -182,14 +184,15 @@ extension SyncMachine {
   }
 
   /// The slice's fill ended: the relays that closed or rate-limited one of its requests back off, and its outcome
-  /// follows from who answered. A relay whose part completed without a request (covered when it was to go out)
-  /// answered. The path's state wins: requests the path's drop or the background stopped make it wait, not fail. A
-  /// slice that sent nothing failed nothing: it waits, as at its start (`noRelayToAsk`).
+  /// follows from who answered a request of it. A part that completed without a request (covered when it was to go
+  /// out) answers only when every part did: it never hides that the parts that needed the network got no answer. The
+  /// path's state wins: requests the path's drop or the background stopped make it wait, not fail. A slice that sent
+  /// nothing failed nothing: it waits, as at its start (`noRelayToAsk`), or for relays other loads kept busy.
   private mutating func finishSlice(_ running: RunningSlice, _ output: inout [SyncCommand]) {
     endSlices.running.removeAll { $0.number == running.number }
+    defer { gapStops.unpin(running.fill) }
     let ends = gapStops.ends(of: running.fill)
-    let answered = running.answered.union(ends.filter { $0.value == .complete }.keys)
-    noteBackoffs(running, answered: answered)
+    noteBackoffs(running, answered: running.answered)
     let sent = !running.sentTo.isEmpty
     if let wait = running.costStop {
       return conclude(running.number, running.slice, .waiting(wait), sent: sent)
@@ -198,30 +201,37 @@ extension SyncMachine {
     if keeps(.pathDropAsFailed), paused || !pathAvailable || !foreground {
       return conclude(running.number, running.slice, .waiting(pathAvailable ? .background : .offline), sent: sent)
     }
-    if keeps(.endFailureAsEmpty), answered.isEmpty {
-      let stops = gapStops.stops(of: running.fill)
-      let closed =
-        !gapStops.closes(of: running.fill).isEmpty
-        || ends.values.contains {
-          switch $0 {
-          case .closed, .rateLimited: true
-          default: false
-          }
-        }
-      // A relay whose AUTH question opened or that cannot serve the account stopped the slice, closing nothing: it
-      // waits like a slice that found no relay to ask. A request the relay closed failed, AUTH or not.
-      let cannotServe = !stops.isEmpty && stops.allSatisfy { $0 == .stalled(.auth) || $0 == .cannotServe }
-      guard sent, closed || !cannotServe else {
-        return conclude(running.number, running.slice, noRelayToAsk(running.asked.sorted()), sent: sent)
-      }
-      let stop = stops.first { $0 != .stalled(.pageBudget) } ?? .stalled(.unreachable)
-      return conclude(running.number, running.slice, .failed(stop), sent: sent)
+    let local = running.asked.allSatisfy { ends[$0] == .complete && !running.sentTo.contains($0) }
+    if keeps(.endFailureAsEmpty), running.answered.isEmpty, !local {
+      return conclude(running.number, running.slice, unanswered(running, ends: ends), sent: sent)
     }
     var outcome = asked(running.slice, over: fillCoverage(.asked))
     if case .answered(let holes, _, let unreachable) = outcome {
       outcome = .answered(holes: holes, cut: gapStops.cut(of: running.fill), unreachable: unreachable)
     }
     conclude(running.number, running.slice, outcome, moves: true, sent: sent)
+  }
+
+  /// No relay answered a request of the slice. One that sent nothing waits: for the relays other loads kept busy, else
+  /// as at its start. So does one whose relays stopped it without closing anything (an AUTH question opened there, the
+  /// relay cannot serve the account). Otherwise it failed, with the first stop of a relay it asked.
+  private func unanswered(_ running: RunningSlice, ends: [RelayURL: GapRelayEnd]) -> EndSliceOutcome {
+    guard !running.sentTo.isEmpty else {
+      return running.waitedOut.isEmpty ? noRelayToAsk(running.asked.sorted()) : .waiting(.relaysBusy)
+    }
+    let stops = gapStops.stops(of: running.fill).filter { $0 != .backfillStopped }
+    let closed =
+      !gapStops.closes(of: running.fill).isEmpty
+      || ends.values.contains {
+        switch $0 {
+        case .closed, .rateLimited: true
+        default: false
+        }
+      }
+    if !closed, !stops.isEmpty, stops.allSatisfy({ $0 == .stalled(.auth) || $0 == .cannotServe }) {
+      return noRelayToAsk(running.asked.sorted())
+    }
+    return .failed(stops.first { $0 != .stalled(.pageBudget) } ?? .stalled(.unreachable))
   }
 
   /// The relays that closed one of the slice's requests (CLOSED with any reason, also one the transport sent again and
@@ -242,7 +252,7 @@ extension SyncMachine {
 
   /// The relay closed or rate-limited a slice's request: it is left out of the next slices for a while, longer each time
   /// in a row, or for the delay a `rate-limited` relay gave when that is longer.
-  private mutating func backOff(_ relay: RelayURL, relayDelay: Interval?) {
+  mutating func backOff(_ relay: RelayURL, relayDelay: Interval?) {
     let strikes = (endSlices.backoffs[relay]?.strikes ?? 0) + 1
     endSlices.backoffs[relay] = EndBackoff(strikes: strikes, relayDelay: relayDelay, now: now)
   }
@@ -291,7 +301,7 @@ extension SyncMachine {
     }
   }
 
-  /// A slice's range submitted a request.
+  /// A request for a slice went out: its own, or one it shares with a fill the user asked for.
   mutating func sliceSent(_ range: SyncRange) {
     for index in endSlices.running.indices where range.fills.contains(endSlices.running[index].fill) {
       endSlices.running[index].sentTo.insert(range.relay)

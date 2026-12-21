@@ -117,6 +117,7 @@ extension SyncMachine {
   /// range that paged there pages again from its start on the new session (`restartRange`), and the stream goes out
   /// again, or waits for those pages on a relay whose slots it would take (`submitLive`).
   mutating func sessionReplaced(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+    forgetLateRequests(on: relay)
     restartQueryRanges(on: relay, &output)
     guard relays[relay] != nil else { return }
     // The old socket is gone: the piece ends at the last message heard on it.

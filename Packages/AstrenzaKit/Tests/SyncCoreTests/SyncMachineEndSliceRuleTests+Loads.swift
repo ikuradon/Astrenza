@@ -131,10 +131,10 @@ extension SyncMachineEndSliceRuleTests {
 
   // MARK: - Other loads
 
-  /// While a slice pages relay A, the user taps a gap in the same seconds, a profile query reads them and the user
-  /// taps a gap in the window, then the user pulls: each goes first, the slice's request out there gives way (cancelled,
-  /// sent again later) and never goes out beside another load's; the slice still ends answered.
-  static func aSliceGivesWayToEveryOtherLoadOnItsRelay(_ mutant: EndSliceMutant?) -> [String] {
+  /// While a slice pages relay A, the user taps a gap in the same seconds and a profile query reads them, or the user
+  /// pulls: the slice's page already out stays (never cancelled), its next page waits until the other load ended there
+  /// and is never sent beside it, and the slice still ends answered, by the input that freed the relay.
+  static func aSliceWaitsForEveryOtherLoadOnItsRelay(_ mutant: EndSliceMutant?) -> [String] {
     var problems: [String] = []
     let loads: [(String, (inout EndWorld, ClosedRange<Int64>) -> Void)] = [
       (
@@ -155,23 +155,31 @@ extension SyncMachineEndSliceRuleTests {
           world.driver.send(.resume)
         }
       ),
-      (
-        "a tap in the window",
-        { world, _ in
-          world.driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))))
-        }
-      ),
     ]
     for (label, load) in loads {
-      problems += giveWay(to: load, mutant).map { "\(label): \($0)" }
+      for slots in [1, 2] {
+        problems += waitBehind(load, slots: slots, mutant).map { "\(label), \(slots) slots: \($0)" }
+      }
     }
     return problems
   }
 
-  private static func giveWay(
-    to load: (inout EndWorld, ClosedRange<Int64>) -> Void, _ mutant: EndSliceMutant?
+  /// A slice pages relay A when the user taps a gap in the window above it, on the same relay: the slice's next page
+  /// waits for the tap's pages too.
+  static func aSliceWaitsForATapInTheWindow(_ mutant: EndSliceMutant?) -> [String] {
+    let tap: (inout EndWorld, ClosedRange<Int64>) -> Void = { world, _ in
+      world.driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))))
+    }
+    return [1, 2].flatMap { slots in waitBehind(tap, slots: slots, mutant).map { "\(slots) slots: \($0)" } }
+  }
+
+  /// The slice's first page goes out, `load` comes, the slice's page is answered first and then every other request in
+  /// order: a new request of the slice never goes out while another load's request is out on the relay or a resume
+  /// waits for it.
+  static func waitBehind(
+    _ load: (inout EndWorld, ClosedRange<Int64>) -> Void, slots: Int, _ mutant: EndSliceMutant?
   ) -> [String] {
-    var world = EndWorld([0: [Fix.relayA]], mutant: mutant)
+    var world = EndWorld([0: [Fix.relayA]], information: RelayInformation(maxSubscriptions: slots), mutant: mutant)
     world.driver.relayEvents[Fix.relayA] =
       EndWorld.notes(0, count: 20, step: 300) + Fix.notes(0, count: 20, newest: Fix.now - 3700, step: 120)
     world.driver.autoAnswer = false
@@ -180,28 +188,39 @@ extension SyncMachineEndSliceRuleTests {
     guard let sliceRequest = firstPending(world.driver) else { return ["the slice sent nothing"] }
     load(&world, request.slice(unixNow: world.driver.unix))
     var problems: [String] = []
-    if !world.driver.cancelled.contains(sliceRequest) { problems.append("the slice's request did not give way") }
+    var seen = sliceRequests(world.driver, on: Fix.relayA)
     var beside = 0
-    while let id = firstPending(world.driver) {
-      if sliceBesideAnother(world.driver, on: Fix.relayA) { beside += 1 }
+    var next: RequestID? = sliceRequest
+    while let id = next ?? firstPending(world.driver) {
+      next = nil
       world.driver.answer(id)
+      let now = sliceRequests(world.driver, on: Fix.relayA)
+      if !now.subtracting(seen).isEmpty, otherLoadOut(world.driver, on: Fix.relayA) { beside += 1 }
+      seen.formUnion(now)
     }
-    if beside > 0 { problems.append("a slice's request out beside another load \(beside) times") }
+    if world.driver.cancelled.contains(sliceRequest) { problems.append("the slice's page out was cancelled") }
+    if beside > 0 { problems.append("a slice's request sent beside another load \(beside) times") }
     guard let result = world.take(1) else { return problems + ["the slice did not end"] }
     if case .answered = result.outcome {} else { problems.append("outcome \(result.outcome)") }
     return problems
   }
 
-  /// A request that pages only for a slice is out on the relay beside another request (a stream aside).
-  static func sliceBesideAnother(_ driver: SyncDriver, on relay: RelayURL) -> Bool {
-    let out = driver.pending.filter { $0.value.relay == relay }.keys
-    let slices = out.filter { id in
-      guard case .page(let range, _)? = driver.machine.owners[id], let range = driver.machine.ranges[range] else {
-        return false
-      }
-      return driver.machine.pagesOnlyForSlices(range)
-    }
-    return !slices.isEmpty && out.count > 1
+  /// The requests out on the relay that page only for slices.
+  static func sliceRequests(_ driver: SyncDriver, on relay: RelayURL) -> Set<RequestID> {
+    Set(
+      driver.pending.filter { id, request in
+        guard request.relay == relay, case .page(let range, _)? = driver.machine.owners[id],
+          let range = driver.machine.ranges[range]
+        else { return false }
+        return driver.machine.pagesOnlyForSlices(range)
+      }.keys)
+  }
+
+  /// Another load has a request out on the relay, or a resume waits for it.
+  static func otherLoadOut(_ driver: SyncDriver, on relay: RelayURL) -> Bool {
+    let slices = sliceRequests(driver, on: relay)
+    return driver.pending.contains { $0.value.relay == relay && !slices.contains($0.key) }
+      || driver.machine.resumeQueue.contains(relay)
   }
 
   // MARK: - Back-off

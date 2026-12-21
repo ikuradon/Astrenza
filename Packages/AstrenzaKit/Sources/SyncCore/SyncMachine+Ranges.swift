@@ -168,8 +168,8 @@ extension SyncMachine {
     dispatch(id, commands, &output)
   }
 
-  /// Carries out what a range's pager said. A slice's request waits while another load runs on its relay
-  /// (`sliceRequestWaits`); any other load's request makes a slice's request out there give way first.
+  /// Carries out what a range's pager said. A slice's request waits while another load is on its relay
+  /// (`sliceRequestWaits`); no request is ever cancelled for another.
   mutating func dispatch(_ id: Int, _ commands: ArraySlice<RangePager.Command>, _ output: inout [SyncCommand]) {
     var commands = commands
     while let command = commands.popFirst() {
@@ -179,7 +179,7 @@ extension SyncMachine {
         end(id, .stopped(.timeLimit), &output)
         return
       case .fetch(let piece, let planned):
-        if sliceRequestWaits(id, piece: piece, planned) { continue }
+        if sliceRequestWaits(id, piece: piece, planned, &output) { continue }
         let filter: Filter
         switch recheck(id, piece: piece, planned) {
         case .send(let asked): filter = asked
@@ -191,12 +191,7 @@ extension SyncMachine {
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)
         ranges[id]?.outstanding[request] = piece
-        if pagesOnlyForSlices(range) {
-          ranges[id]?.sentFilters[request] = filter
-          sliceSent(range)
-        } else {
-          slicesGiveWay(on: range.relay, &output)
-        }
+        if carriesSlice(range) { sliceSent(range) }
         output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
       case .completed(let interval): end(id, .completed(interval), &output)
       case .stalled(let reason): end(id, .stalled(reason), &output)
@@ -210,6 +205,7 @@ extension SyncMachine {
     guard let range = ranges.removeValue(forKey: id) else { return }
     if range.timed { output.append(.cancelTimer(.range(id))) }
     for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
+      keepLateReports(of: range, request)
       owners[request] = nil
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))

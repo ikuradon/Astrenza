@@ -10,6 +10,7 @@ extension SyncMachine {
   /// from the old one's. So does a degraded relay, which left the plan: the outage guard counts its failing status
   /// (`ownNetworkFailing`), and without it a network lost one relay at a time would leave it degraded.
   mutating func sessionClosed(_ relay: RelayURL) {
+    forgetLateRequests(on: relay)
     guard relays[relay] == nil, degraded[relay] == nil else { return }
     statuses[relay] = nil
   }

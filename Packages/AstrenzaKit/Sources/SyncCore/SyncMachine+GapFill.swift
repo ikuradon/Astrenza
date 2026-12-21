@@ -207,7 +207,7 @@ public enum GapRelayEnd: Hashable, Sendable {
 /// fill asked for, how each relay's part ended and which relays rate-limited its requests (with the delay the relay
 /// gave and the transport's wait, the latest per relay). A shell reads the stops of its fill (`stops(of:)`, by
 /// `SyncMachine.fills`) when it ended; `count` and `stops(since:)` read every fill's. Only the newest `limit` stops,
-/// and the stops of the newest `limit` fills, are kept.
+/// and the stops of the newest `limit` fills and of the pinned ones (`pin`), are kept.
 public struct GapStopLog: Hashable, Sendable {
   /// Stops logged since the machine started.
   public private(set) var count = 0
@@ -217,6 +217,7 @@ public struct GapStopLog: Hashable, Sendable {
   private var endsByFill: [Int: [RelayURL: GapRelayEnd]] = [:]
   private var rateLimitsByFill: [Int: [RelayURL: RateLimit]] = [:]
   private var closesByFill: [Int: Set<RelayURL>] = [:]
+  private var pinned: Set<Int> = []
 
   public static let limit = 64
 
@@ -254,16 +255,29 @@ public struct GapStopLog: Hashable, Sendable {
     keepNewest(fills)
   }
 
+  /// Keeps fill `fill`'s entries whatever fills come after it, until `unpin`: a running slice of the end reads its
+  /// relays' ends, closes and rate limits only when it ends, and must find them.
+  mutating func pin(_ fill: Int) {
+    pinned.insert(fill)
+  }
+
+  mutating func unpin(_ fill: Int) {
+    pinned.remove(fill)
+  }
+
   private mutating func keepNewest(_ fills: [Int]) {
     guard let newest = fills.max() else { return }
     let oldest = newest - Self.limit
-    if byFill.keys.contains(where: { $0 <= oldest }) { byFill = byFill.filter { $0.key > oldest } }
-    if askedByFill.keys.contains(where: { $0 <= oldest }) { askedByFill = askedByFill.filter { $0.key > oldest } }
-    if endsByFill.keys.contains(where: { $0 <= oldest }) { endsByFill = endsByFill.filter { $0.key > oldest } }
-    if rateLimitsByFill.keys.contains(where: { $0 <= oldest }) {
-      rateLimitsByFill = rateLimitsByFill.filter { $0.key > oldest }
-    }
-    if closesByFill.keys.contains(where: { $0 <= oldest }) { closesByFill = closesByFill.filter { $0.key > oldest } }
+    byFill = kept(byFill, above: oldest)
+    askedByFill = kept(askedByFill, above: oldest)
+    endsByFill = kept(endsByFill, above: oldest)
+    rateLimitsByFill = kept(rateLimitsByFill, above: oldest)
+    closesByFill = kept(closesByFill, above: oldest)
+  }
+
+  private func kept<Value>(_ entries: [Int: Value], above oldest: Int) -> [Int: Value] {
+    guard entries.keys.contains(where: { $0 <= oldest && !pinned.contains($0) }) else { return entries }
+    return entries.filter { $0.key > oldest || pinned.contains($0.key) }
   }
 
   /// The stops of gap fill `fill`, in order.

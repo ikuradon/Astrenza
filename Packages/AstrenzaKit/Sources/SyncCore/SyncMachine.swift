@@ -173,16 +173,9 @@ public struct SyncMachine: Hashable, Sendable {
     return output
   }
 
-  /// Mobile data mode turned on or off: one replan under the other budget.
-  private mutating func mobileDataChanged(_ on: Bool, _ output: inout [SyncCommand]) {
-    guard on != mobileData else { return }
-    mobileData = on
-    if account != nil { apply(replan(), &output) }
-  }
-
   private mutating func fired(_ timer: SyncTimer, _ output: inout [SyncCommand]) {
     switch timer {
-    case .range(let id): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
+    case .range(let id): rangeTimedOut(id, &output)
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
     case .query(let id): queryTimeLimit(id, &output)

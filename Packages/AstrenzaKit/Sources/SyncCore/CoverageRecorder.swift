@@ -168,10 +168,10 @@ public struct CoverageRecorder: Hashable, Sendable {
     if unconfirmedLive.isEmpty, unconfirmedPaged.isEmpty { withdrawals = [] }
   }
 
-  /// Withdraws a claim (a later audit found the relay holds events the store lacks in that range): the shell cuts it
-  /// from the stored coverage of every shape that may hold those events, and the coverage held here loses it at once.
-  /// A withdrawal never adds coverage, so it needs no confirmation. Nothing withdraws yet; the hook is for an audit that
-  /// may only withdraw (NIP-77).
+  /// Withdraws a claim (the relay holds events the store lacks in that range: a write of them failed after the request
+  /// that brought them ended, or a later audit found them): the shell cuts it from the stored coverage of every shape
+  /// that may hold those events, and the coverage held here loses it at once. A withdrawal never adds coverage, so it
+  /// needs no confirmation.
   mutating func withdraw(_ interval: CoverageInterval, _ output: inout [SyncCommand]) {
     guard interval.since <= interval.until else { return }
     #if DEBUG

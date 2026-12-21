@@ -20,8 +20,9 @@ struct SyncMachineEndSliceRuleTests {
     case aRefusingRelayWaitsOutItsBackoff, anEmptyDayStopsTheLoader, eachSliceStartsJustBelowTheLast
     case aSliceNoRelayAnsweredFails, onAMeteredPathOnlyASliceThatSendsWaits, offlineACoveredSliceStillRuns
     case indexRelaysAreNeverAsked, everyRelayInBackoffMovesNothing, aPathDropMidSliceWaits
-    case onlyATappedSliceGoesOnOnACostlyPath, noSliceAsksASecondTwice, aSliceGivesWayToEveryOtherLoadOnItsRelay
-    case aSliceWaitsForTheEarliestBackoff
+    case onlyATappedSliceGoesOnOnACostlyPath, noSliceAsksASecondTwice, aSliceWaitsForEveryOtherLoadOnItsRelay
+    case aSliceWaitsForATapInTheWindow, aSliceWaitsForTheEarliestBackoff, waitingNeverCountsTowardTheTimeLimit
+    case aLateReportStillReachesItsSlice
 
     var mutant: EndSliceMutant {
       switch self {
@@ -41,8 +42,10 @@ struct SyncMachineEndSliceRuleTests {
       case .aPathDropMidSliceWaits: .pathDropAsFailed
       case .onlyATappedSliceGoesOnOnACostlyPath: .sliceForgetsItsTap
       case .noSliceAsksASecondTwice: .endSliceRepeatsLowerSecond
-      case .aSliceGivesWayToEveryOtherLoadOnItsRelay: .sliceIgnoresOtherLoads
+      case .aSliceWaitsForEveryOtherLoadOnItsRelay, .aSliceWaitsForATapInTheWindow: .sliceIgnoresOtherLoads
       case .aSliceWaitsForTheEarliestBackoff: .backoffUntilLatest
+      case .waitingNeverCountsTowardTheTimeLimit: .sliceWaitCountsTowardLimit
+      case .aLateReportStillReachesItsSlice: .lateReportDropped
       }
     }
 
@@ -76,8 +79,11 @@ struct SyncMachineEndSliceRuleTests {
     .aPathDropMidSliceWaits: aPathDropMidSliceWaits,
     .onlyATappedSliceGoesOnOnACostlyPath: onlyATappedSliceGoesOnOnACostlyPath,
     .noSliceAsksASecondTwice: noSliceAsksASecondTwice,
-    .aSliceGivesWayToEveryOtherLoadOnItsRelay: aSliceGivesWayToEveryOtherLoadOnItsRelay,
+    .aSliceWaitsForEveryOtherLoadOnItsRelay: aSliceWaitsForEveryOtherLoadOnItsRelay,
+    .aSliceWaitsForATapInTheWindow: aSliceWaitsForATapInTheWindow,
     .aSliceWaitsForTheEarliestBackoff: aSliceWaitsForTheEarliestBackoff,
+    .waitingNeverCountsTowardTheTimeLimit: waitingNeverCountsTowardTheTimeLimit,
+    .aLateReportStillReachesItsSlice: aLateReportStillReachesItsSlice,
   ]
 
   @Test(arguments: Rule.allCases) func theEndKeepsItsRule(_ rule: Rule) {

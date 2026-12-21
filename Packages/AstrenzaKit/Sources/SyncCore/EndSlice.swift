@@ -51,6 +51,9 @@ public enum EndWait: Hashable, Sendable {
   case background
   /// Every relay it needs cannot serve it now (an AUTH question is open there): a tap asks again.
   case relaysCannotServe
+  /// Other loads (a pull, a tapped gap, a profile, the backfill) kept the relays it had to ask busy, one after another,
+  /// for twice the time a gap fill may page (`SyncConfig.gapTimeLimit`), and it sent nothing: it asks again by itself.
+  case relaysBusy
 }
 
 /// How a slice ended (decision 0002, "End slices").
@@ -153,6 +156,9 @@ public struct EndSlices: Hashable, Sendable {
   var handoff: Set<RelayURL> = []
   /// The relays whose live stream waits for a slice that will page there: started again when no slice waits for them.
   var heldStreams: Set<RelayURL> = []
+  /// The page requests of a slice whose range ended while they were out (cancelled), until their end is reported: what
+  /// still arrives for them (an event the store did not write, a CLOSED) belongs to the slice.
+  var lateRequests: [RequestID: LateSliceRequest] = [:]
 
   /// A slice runs or waits.
   public var isLoading: Bool { !running.isEmpty || !waiting.isEmpty }
@@ -186,6 +192,9 @@ struct RunningSlice: Hashable, Sendable {
   var sentTo: Set<RelayURL> = []
   /// The path became costly while it ran untapped: it was stopped, and ends waiting for a tap.
   var costStop: EndWait?
+  /// The relays where its request waited behind other loads for the longest wait (`SyncMachine.longestWait`), sending
+  /// nothing more there.
+  var waitedOut: Set<RelayURL> = []
 
   init(number: Int, slice: ClosedRange<Int64>, fill: Int, tapped: Bool, asked: Set<RelayURL>) {
     self.number = number
@@ -194,6 +203,16 @@ struct RunningSlice: Hashable, Sendable {
     self.tapped = tapped
     self.asked = asked
   }
+}
+
+/// A slice's page request cancelled when its range ended (`EndSlices.lateRequests`).
+struct LateSliceRequest: Hashable, Sendable {
+  let relay: RelayURL
+  /// The slices' fills the range paged for.
+  let fills: [Int]
+  /// The shape the range's requests were recorded under, and its seconds.
+  let shape: FilterShape
+  let window: ClosedRange<Int64>
 }
 
 /// A broken rule of the end's slices a test switches on (`SyncMachine.endMutant`, `EndLoader.mutant`): what a slice
@@ -225,8 +244,12 @@ enum EndSliceMutant: Hashable, Sendable, CaseIterable {
   case endSliceOnMeteredPath
   /// A running slice forgets its tap: the path becoming costly stops a tapped slice too.
   case sliceForgetsItsTap
-  /// A slice's request goes out beside another load on its relay, and another load's request beside the slice's.
+  /// A slice's request goes out while another load has a request out or queued on its relay.
   case sliceIgnoresOtherLoads
+  /// The time a slice's request waited behind other loads counts toward its time limit.
+  case sliceWaitCountsTowardLimit
+  /// What arrives for a slice's request after its range ended (an event the store did not write, a CLOSED) is dropped.
+  case lateReportDropped
   /// A slice that finds every relay it needs in back-off waits until the latest back-off ends, not the earliest.
   case backoffUntilLatest
   /// Every slice waits for the path, a covered one too.
