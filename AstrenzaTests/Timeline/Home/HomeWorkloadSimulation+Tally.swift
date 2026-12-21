@@ -43,6 +43,8 @@ extension HomeWorkloadSimulation {
     var gapPositions: [String] = []
     /// The ends the middle gap's taps through the list loaded (the lower half's newer end, the upper half's older end).
     var gapTapEnds: [String] = []
+    /// The ends of the middle gap's loads that applied with the gap row as the row the list keeps in place.
+    var gapAnchoredEnds: [String] = []
     /// The backfill exercise: where the gap row was, the middle gap rows it loaded, and the most late changes waiting
     /// at once, beyond those before the return, while the list decelerated through the backfill.
     var backfillPositions: [String] = []
@@ -86,7 +88,7 @@ extension HomeWorkloadSimulation {
         + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
         + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
-        + "at \(gapPositions.joined(separator: "/")) (tapped \(gapTapEnds.joined(separator: "/"))), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
+        + "at \(gapPositions.joined(separator: "/")) (tapped \(gapTapEnds.joined(separator: "/")), kept \(gapAnchoredEnds.joined(separator: "/"))), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
         + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
         + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), reveals \(quoteReveals), "
@@ -104,6 +106,7 @@ extension HomeWorkloadSimulation.Tally {
   mutating func addExercises(of seed: Self) {
     gapPositions += seed.gapPositions
     gapTapEnds += seed.gapTapEnds
+    gapAnchoredEnds += seed.gapAnchoredEnds
     heldTop += seed.heldTop
     waitingFrames += seed.waitingFrames
     lateWaited += seed.lateWaited
@@ -131,6 +134,10 @@ extension HomeWorkloadSimulation.Tally {
 extension HomeWorkloadSimulation {
   /// Counts what `batch` applied into the tally.
   func count(_ batch: TimelineApplyBatch) {
+    if !batch.filledGaps.isEmpty {
+      gapFillBatches += 1
+      lastGapFill = batch
+    }
     let late = batch.insertedIDs.filter { source.lateInsertedIDs.contains($0) }.count
     tally.late += late
     tally.removed += batch.removedIDs.count

@@ -75,12 +75,20 @@ struct HomeWorkloadTests {
     #expect(
       resolverTotals.tappedLoaded[.avatar, default: 0] > 0 && resolverTotals.tappedLoaded[.emoji, default: 0] > 0,
       "no tapped avatar or emoji loaded: \(resolverTotals.tappedLoaded)")
-    // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row; tapped
-    // through the list from the lower half (the newer end) and from the upper half (the older end).
-    #expect(
-      Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
-      "gap loads at \(totals.gapPositions)")
+    Self.expectGapLoadsRan(totals)
+  }
+
+  /// Across the seeds, the middle gap loaded at every position: on screen, above and below the screen, and as the
+  /// anchored row; tapped through the list from the lower half (the newer end) and from the upper half (the older end);
+  /// and each end applied with the gap row as the row the list keeps in place: the newer end of the `anchor` exercise
+  /// and the older end of the `anchorTapped` one.
+  static func expectGapLoadsRan(_ totals: HomeWorkloadSimulation.Tally) {
+    let positions: Set<String> = Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue))
+    #expect(Set(totals.gapPositions) == positions, "gap loads at \(totals.gapPositions)")
     #expect(Set(totals.gapTapEnds) == ["newer", "older"], "gap taps through the list loaded \(totals.gapTapEnds)")
+    let anchored: Set<String> = Set(totals.gapAnchoredEnds)
+    #expect(anchored.contains("newer"), "the anchor exercise never applied a newer end with the gap row kept")
+    #expect(anchored.contains("older"), "the anchorTapped exercise never applied an older end with the gap row kept")
   }
 
   /// Across the seeds, link cards grew their rows: declared, above the reading position (so compensated), and held
