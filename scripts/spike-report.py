@@ -83,6 +83,14 @@ list for the newer end and in the upper half for the older end (`check_home_scan
 never the top anchor, at one height; the read's posts above the row for the newer end and below it for the older
 end, exactly those inserted by the step's batches, which name the row and the end); and the end of every load-row tap
 is derived again from the frames it recorded by the Swift tool (`spike-rejudge --load-ends`, `check_load_ends`).
+The upper-half exception (decision 0002, "Gap load, Anchoring"; `check_tap_tokens`): every tap names its tap token, one
+only for the older end; the older scan step's token is ended by an inset change before its fill, so the usual rule
+keeps the post at the top; the last scan step's fill takes the exception once and no other step's does, and that fill
+is judged again (`check_exception`): no recorded end of its token up to the fill's tick, no touch, scroll or inset
+change in the raw samples between the tap's and the fill's tick times, its logged batch carries the token and applies
+that fill alone, the row it kept (the filled row's lower neighbour) was on screen before it, stays within 1 pt and is
+the row the step pins, and the post that held the top moves up by what the fill added. A report whose taps carry no
+token (recorded before the exception) is judged against the steps it had then, exactly as then (`home_steps`).
 The evidence is
 re-derived as for the candidate gate: static phases from their dumped samples (the pinned anchor within 1 pt), the
 fling's hold by `check_hold.py` (without the synthetic exercises, with a held top insert of the trace instead; a
@@ -191,7 +199,7 @@ KNOWN_MODES = {"scenario", "restore", "soak"}
 # The home replay (the real-data mode of the local gate): its mode, and its steps in order (`HomeReplayStep.all`).
 HOME_MODE = "home-replay"
 HOME_PHASES = ["topInserts", "drag", "resolves", "fling", "resolves", "gapLoad", "gapLoad", "gapLoad",
-               "relaunchRestore", "gapLoad", "gapLoad"]
+               "relaunchRestore", "gapLoad", "gapLoad", "gapLoad"]
 # The lists a logged batch of the home replay names its growths and reveals in, each read from its own layout.
 GROWTH_LISTS = ("mediaGrown", "repostGrown", "linkGrown", "quoteGrown", "quoteRevealed")
 # The seed-level requirements of the home replay (`HomeReplayHarness.finishSeed`), all of them met.
@@ -222,8 +230,18 @@ HOME_GAP_OUTCOME_REQUIREMENTS = {
 HOME_RESTORE_STEP = HOME_PHASES.index("relaunchRestore")
 # The scan steps after the relaunch and the end each taps the scan row to load (the half-screen rule): in the lower
 # half of the list, the newer end; in the upper half, the older end.
-HOME_SCAN_STEPS = {9: "newer", 10: "older"}
+HOME_SCAN_STEPS = {9: "newer", 10: "older", 11: "older"}
 HOME_SCAN_REQUIREMENT = "the scan row's tap loaded posts at the end its place names"
+# The upper-half exception (decision 0002, "Gap load, Anchoring"): the scan step whose upper-half tap's fill keeps the
+# row's lower neighbour in place, and the older scan step before it, whose tap's token an inset change ends before its
+# fill, so the usual rule keeps the post at the top.
+HOME_EXCEPTION_STEP = 11
+HOME_CLEARED_STEP = 10
+HOME_EXCEPTION_REQUIREMENT = "the scan row's upper-half tap kept its lower neighbour by the upper-half exception"
+HOME_CLEARED_REQUIREMENT = "an inset change ended the scan row's tap token before its fill"
+# Why the list ends a tap token (`TapTokenEnd`).
+TAP_TOKEN_ENDS = {"touch", "tracking", "deceleration", "scrollRequest", "scrollToTop", "restore", "jump",
+                  "foreignOffset", "rebuild", "layoutReset", "leftScreen", "otherTap"}
 # Points a gap row's height may differ by while it loads, fails or shows its range loaded (the same height).
 GAP_ROW_HEIGHT_TOLERANCE = 0.5
 # The requirements each home replay step registers, in order (`HomeReplayHarness+Phases.swift`): a reading phase
@@ -240,9 +258,42 @@ HOME_STEP_REQUIREMENTS = [
     [HOME_GAP_TAP_REQUIREMENT, HOME_GAP_OUTCOME_REQUIREMENTS[HOME_GAP_STEPS[7]]],
     ["the relaunch read the saved post back from the store"],
     [HOME_SCAN_REQUIREMENT],
-    [HOME_SCAN_REQUIREMENT],
+    [HOME_SCAN_REQUIREMENT, HOME_CLEARED_REQUIREMENT],
+    [HOME_SCAN_REQUIREMENT, HOME_EXCEPTION_REQUIREMENT],
 ]
 HOME_DRAG_STEP = HOME_PHASES.index("drag")
+
+
+class HomeSteps:
+    """The steps a home replay report is judged against. A report whose taps carry no tap token (one the app recorded
+    before the upper-half exception) is judged against the steps it had then, exactly as then; one that carries them,
+    against the current steps, and its tokens are judged too."""
+
+    def __init__(self, tokens):
+        self.tokens = tokens
+        cut = None if tokens else HOME_EXCEPTION_STEP
+        self.phases = HOME_PHASES[:cut]
+        self.scan_steps = {index: end for index, end in HOME_SCAN_STEPS.items() if cut is None or index < cut}
+        self.requirements = [list(names) for names in HOME_STEP_REQUIREMENTS[:cut]]
+        if not tokens:
+            self.requirements[HOME_CLEARED_STEP] = [HOME_SCAN_REQUIREMENT]
+
+
+def home_steps(report):
+    """The steps `report` is judged against (`HomeSteps`): the current ones when any tap, phase or logged batch of it
+    names a tap token."""
+    for seed in report.get("seeds") or []:
+        if not isinstance(seed, dict):
+            continue
+        for phase in seed.get("phases") or []:
+            if not isinstance(phase, dict):
+                continue
+            if "tapTokens" in phase or any(isinstance(tap, dict) and "token" in tap
+                                           for tap in phase.get("loadTaps") or []):
+                return HomeSteps(True)
+        if any(isinstance(entry, dict) and "tapToken" in entry for entry in seed.get("appliedMutations") or []):
+            return HomeSteps(True)
+    return HomeSteps(False)
 
 # Requirement kinds: name pattern (first group = request id where tagged) and the requested mutation kind.
 EVIDENCE_KINDS = {
@@ -1494,29 +1545,33 @@ def home_gap_row(row):
     return not isinstance(row, str) or row.startswith(HOME_GAP_ROW_PREFIX) or row == HOME_SCAN_ROW
 
 
-def check_home_seed(seed, problems, viewport=None, judged=None):
+def check_home_seed(seed, problems, viewport=None, judged=None, steps=None):
     """One seed of the home replay; returns the late changes that waited on screen, the media, repost and quote growths
-    held during a fling and the quote cards revealed. `judged`: as for `check_seed`."""
+    held during a fling and the quote cards revealed. `judged`: as for `check_seed`. `steps`: the steps the report is
+    judged against (`home_steps`; the current ones by default)."""
+    steps = steps or HomeSteps(True)
     label = f"seed {seed.get('seed')}"
     if not seed.get("passed") or seed.get("setupError"):
         problems.append(f"{label} did not pass {seed.get('setupError') or ''}".rstrip())
-    if seed.get("plannedPhases") != HOME_PHASES:
+    if seed.get("plannedPhases") != steps.phases:
         problems.append(f"{label} plans {seed.get('plannedPhases')}, expected the home replay's steps")
     measured = [(phase.get("stepIndex"), phase.get("kind")) for phase in seed.get("phases", [])]
-    if measured != list(enumerate(HOME_PHASES)):
+    if measured != list(enumerate(steps.phases)):
         problems.append(f"{label} phases {measured} differ from the home replay's ordered steps")
     for phase in seed.get("phases", []):
         step = f"{label} step {phase.get('stepIndex')} [{phase.get('kind')}]"
         check_measured(phase, step, problems)
-        check_home_requirements(phase, step, problems)
+        check_home_requirements(phase, step, problems, steps.requirements)
         if phase.get("kind") == "relaunchRestore":
             check_home_restore(seed, phase, step, viewport, problems)
         else:
             check_static_geometry(phase, step, problems)
         if phase.get("stepIndex") in HOME_GAP_STEPS and phase.get("kind") == "gapLoad":
             check_home_gap(seed, phase, step, HOME_GAP_STEPS[phase["stepIndex"]], viewport, problems)
-        if phase.get("stepIndex") in HOME_SCAN_STEPS and phase.get("kind") == "gapLoad":
-            check_home_scan(seed, phase, step, HOME_SCAN_STEPS[phase["stepIndex"]], problems)
+        if phase.get("stepIndex") in steps.scan_steps and phase.get("kind") == "gapLoad":
+            check_home_scan(seed, phase, step, steps.scan_steps[phase["stepIndex"]], problems)
+        if steps.tokens:
+            check_tap_tokens(seed, phase, step, problems)
         check_hold(phase, step, problems, seed.get("appliedMutations"), seed.get("requestedMutations"),
                    exercises=False, handoffs=phase_verdict(judged, seed, phase))
         if phase.get("kind") in ("drag", "fling"):
@@ -1691,6 +1746,143 @@ def check_home_scan(seed, phase, step, end, problems):
                         f"scan row's {end} end")
 
 
+def check_tap_tokens(seed, phase, step, problems):
+    """The tap tokens of a step (decision 0002, "Gap load, Anchoring"): every load-row tap names its token, one only
+    for the older end; the step's record lists the tokens the list ended (with why, at the source's tick time) and the
+    fills that applied under a token (the row kept, whether by the upper-half exception, and the layout around it);
+    every fill that took the exception is judged again from the recorded frames and the raw samples
+    (`check_exception`); the exception step's tap took it once, the step before it had its token ended by an inset
+    change before its fill, and no other step took it."""
+    taps = [tap for tap in phase.get("loadTaps") or [] if isinstance(tap, dict)]
+    index = phase.get("stepIndex")
+    record = phase.get("tapTokens")
+    if not taps and record is None:
+        if index in (HOME_EXCEPTION_STEP, HOME_CLEARED_STEP):
+            problems.append(f"{step} has no tap token record")
+        return
+    if not isinstance(record, dict) or not isinstance(record.get("ends"), list) \
+            or not isinstance(record.get("fills"), list):
+        problems.append(f"{step} has no tap token record: {record!r}"[:300])
+        return
+    tokens = {}
+    for tap in taps:
+        if "token" not in tap:
+            problems.append(f"{step} a tap on {tap.get('rowID')} names no tap token")
+            continue
+        token = tap.get("token")
+        if token is not None and (not isinstance(token, int) or isinstance(token, bool)):
+            problems.append(f"{step} a tap on {tap.get('rowID')} names token {token!r}")
+        elif (token is not None) != (tap.get("end") == "older"):
+            problems.append(f"{step} the tap on {tap.get('rowID')} loading the {tap.get('end')!r} end carries token "
+                            f"{token!r}: only an older end's tap takes one")
+        elif token is not None:
+            tokens[token] = tap
+    ends = {}
+    for item in record["ends"]:
+        if not isinstance(item, dict) or item.get("reason") not in TAP_TOKEN_ENDS or not number(item.get("tickTime")):
+            problems.append(f"{step} a recorded end of a tap token is malformed: {item!r}"[:300])
+            continue
+        ends.setdefault(item.get("token"), []).append(item)
+    fills = [item for item in record["fills"] if isinstance(item, dict)]
+    if len(fills) != len(record["fills"]) or any(not isinstance(item.get("exception"), bool) for item in fills):
+        problems.append(f"{step} a recorded fill of a tap token is malformed")
+        return
+    exceptions = [item for item in fills if item["exception"]]
+    for fill in exceptions:
+        check_exception(seed, phase, step, fill, tokens.get(fill.get("token")), ends.get(fill.get("token"), []),
+                        problems)
+    if index == HOME_EXCEPTION_STEP and len(exceptions) != 1:
+        problems.append(f"{step} the upper-half tap's fill took the exception {len(exceptions)} times, not once")
+    elif index != HOME_EXCEPTION_STEP and exceptions:
+        problems.append(f"{step} a fill took the upper-half exception in a step set up for the usual rule")
+    if index == HOME_CLEARED_STEP:
+        cleared = [item for token in tokens for item in ends.get(token, []) if item["reason"] == "foreignOffset"
+                   and all(number(fill.get("tickTime")) and item["tickTime"] <= fill["tickTime"]
+                           for fill in fills if fill.get("token") == token)]
+        if not tokens or not cleared:
+            problems.append(f"{step} no inset change ended the scan row's tap token before its fill")
+
+
+def check_exception(seed, phase, step, fill, tap, ended, problems):
+    """A fill that took the upper-half exception, judged again: its token is an older-end tap's of the step; nothing
+    ended it up to the fill's tick (no recorded end, and in the raw samples between the tap's and the fill's tick
+    times no touch, no scroll, no change of the ruler or of the list's area); its logged batch carries the token and
+    applies that fill and nothing else; the row it kept, the filled row's lower neighbour, was on screen in the sample
+    before the batch and stays within 1 pt in the sample after it, and in the layout; the step pins that row; and the
+    post that held the top moves up by what the fill added."""
+    token = fill.get("token")
+    label = f"{step} the exception of token {token!r}"
+    if tap is None:
+        problems.append(f"{label} has no older-end tap of the step")
+        return
+    start, at = tap.get("tickTime"), fill.get("tickTime")
+    if not number(start) or not number(at) or at <= start:
+        problems.append(f"{label} has no tick times after its tap: {start!r}, {at!r}")
+        return
+    early = sorted(item["reason"] for item in ended if item["tickTime"] <= at)
+    if early:
+        problems.append(f"{label} applied after the list ended the token: {early}")
+    samples = [sample for sample in phase.get("samples") or [] if isinstance(sample, dict)]
+    between = [sample for sample in samples if number(sample.get("timestamp")) and start <= sample["timestamp"] < at]
+    if any(sample.get("touching") is True for sample in between):
+        problems.append(f"{label} applied after a touch on the list")
+    if any(len({json.dumps(sample.get(key), sort_keys=True) for sample in between}) > 1
+           for key in ("rulerY", "listViewport")):
+        problems.append(f"{label} applied after the list's insets changed")
+    for earlier, later in zip(between, between[1:]):
+        rows = lambda sample: {raw_id(item.get("rowID")): item.get("minY") for item in sample.get("rows") or []
+                               if isinstance(item, dict) and number(item.get("minY"))}
+        before, after = rows(earlier), rows(later)
+        moves = {round(after[row] - before[row], 2) for row in before.keys() & after.keys()}
+        if len(moves) == 1 and abs(next(iter(moves))) > THRESHOLD:
+            problems.append(f"{label} applied after the list scrolled")
+            break
+    entries = [entry for entry in seed.get("appliedMutations") or []
+               if isinstance(entry, dict) and entry.get("step") == phase.get("stepIndex")
+               and entry.get("tapToken") == token]
+    if len(entries) != 1:
+        problems.append(f"{label} has {len(entries)} logged batches carrying the token, not one")
+        return
+    batch, row = entries[0], tap.get("rowID")
+    filled = set(((phase.get("scanLoad") or {}).get("filled")) or []) | set(
+        ((phase.get("gapLoad") or {}).get("filled")) or [])
+    other = [item for item in batch.get("inserted") or [] if item not in filled and not home_gap_row(item)]
+    other += [item for item in batch.get("removed") or [] if not home_gap_row(item)]
+    if batch.get("filledGap") != row or batch.get("filledEnd") != "older" or batch.get("heightChanges") \
+            or batch.get("requests") or batch.get("scroll") or other:
+        problems.append(f"{label}: its batch applies more than the older end of {row}: {other[:3]}")
+    kept = fill.get("kept")
+    sample_index = batch.get("sample")
+    if not isinstance(kept, str) or kept in filled or kept == row or not count_of(sample_index) \
+            or not 0 < sample_index < len(samples):
+        problems.append(f"{label} names no kept row below {row} in a sampled frame: {kept!r}")
+        return
+    shown = lambda sample: next((item for item in sample.get("rows") or [] if isinstance(item, dict)
+                                 and raw_id(item.get("rowID")) == kept and number(item.get("minY"))), None)
+    before, after = shown(samples[sample_index - 1]), shown(samples[sample_index])
+    if before is None or before.get("visible") is not True:
+        problems.append(f"{label} kept {kept}, which was not on screen before the fill")
+    elif after is None or abs(after["minY"] - before["minY"]) > THRESHOLD:
+        problems.append(f"{label} kept {kept}, which moved in the fill's frame: "
+                        f"{before['minY']!r} -> {(after or {}).get('minY')!r}")
+    pinned = {raw_id((sample.get("topAnchor") or {}).get("rowID")) for sample in samples}
+    if pinned != {kept}:
+        problems.append(f"{label} kept {kept}, the step pins {sorted(map(str, pinned))[:3]}")
+    layout = fill.get("layout")
+    keys = ("anchor", "anchorBefore", "anchorAfter", "keptBefore", "keptAfter", "fillHeight")
+    if not isinstance(layout, dict) or not isinstance(layout.get("anchor"), str) \
+            or not all(number(layout.get(key)) for key in keys[1:]):
+        problems.append(f"{label} has no layout of the post that held the top and the row kept")
+        return
+    if abs(layout["keptAfter"] - layout["keptBefore"]) > THRESHOLD:
+        problems.append(f"{label} kept {kept}, which moved {layout['keptAfter'] - layout['keptBefore']:.3f} pt "
+                        f"in the layout")
+    moved = layout["anchorAfter"] - layout["anchorBefore"]
+    if layout["fillHeight"] <= THRESHOLD or abs(moved + layout["fillHeight"]) > THRESHOLD:
+        problems.append(f"{label}: the post that held the top, {layout['anchor']}, moved {moved:.3f} pt, the fill "
+                        f"added {layout['fillHeight']:.3f} pt")
+
+
 def check_load_ends(report, rejudge, problems):
     """Every load-row tap of the report names the end its recorded frames give (`LoadEnd.at`, derived again by the
     Swift tool, never by a copy of the rule here): the row's layout frame and the area between the insets at the
@@ -1760,12 +1952,14 @@ def check_gap_placements(evidence, last, step, viewport, problems):
             return
 
 
-def check_home_requirements(phase, step, problems):
-    """The phase lists exactly the requirements its step registers (`HOME_STEP_REQUIREMENTS`), so a phase that
-    registered none, or another one, fails as well as one whose requirement is unmet (`check_measured`)."""
+def check_home_requirements(phase, step, problems, requirements=None):
+    """The phase lists exactly the requirements its step registers (`HOME_STEP_REQUIREMENTS`, or `requirements` of the
+    steps the report is judged against), so a phase that registered none, or another one, fails as well as one whose
+    requirement is unmet (`check_measured`)."""
+    requirements = HOME_STEP_REQUIREMENTS if requirements is None else requirements
     index = phase.get("stepIndex")
-    known = isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(HOME_STEP_REQUIREMENTS)
-    expected = HOME_STEP_REQUIREMENTS[index] if known else None
+    known = isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(requirements)
+    expected = requirements[index] if known else None
     listed = phase.get("requirements")
     names = [item.get("name") for item in listed if isinstance(item, dict)] if isinstance(listed, list) else None
     if expected is None or names != expected:
@@ -1889,7 +2083,9 @@ def strict_home(seeds, reports, rejudge=None):
     judged = check_rejudged(report, rejudge, problems)
     check_attempts(report, judged, problems)
     check_load_ends(report, rejudge, problems)
-    counts = [check_home_seed(seed, problems, report.get("viewport"), judged) for seed in report.get("seeds", [])]
+    steps = home_steps(report)
+    counts = [check_home_seed(seed, problems, report.get("viewport"), judged, steps)
+              for seed in report.get("seeds", [])]
     if sum(count[0] for count in counts) == 0:
         problems.append("no late change waited on screen in the run")
     if sum(count[1] for count in counts) == 0:

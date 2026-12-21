@@ -20,7 +20,7 @@ REPOST_HELD = 2
 FLING = report_module.HOME_PHASES.index("fling")
 DRAG = report_module.HOME_PHASES.index("drag")
 MIDDLE, STALLED, CLOSED = sorted(report_module.HOME_GAP_STEPS)
-NEWER_SCAN, OLDER_SCAN = sorted(report_module.HOME_SCAN_STEPS)
+NEWER_SCAN, OLDER_SCAN, EXCEPTION_SCAN = sorted(report_module.HOME_SCAN_STEPS)
 RESTORE = report_module.HOME_RESTORE_STEP
 # A media frame's height in a column 100 pt wide: the cap box's, then a 16:9 picture's (a growth), and a picture at
 # most the cap's aspect, which keeps the cap height (only its box's width changes).
@@ -108,10 +108,22 @@ SCAN_ROW_TOP = {"newer": 520, "older": 230}
 SCAN_ROW_HEIGHT = 52
 
 
+# The scan row's lower neighbour in the exception step, and the token of each older scan step's tap.
+NEIGHBOUR = "n0011"
+NEIGHBOUR_HEIGHT = 80
+
+
+def token_of(index):
+    return 100 + index
+
+
 def home_scan_phase(index, applied):
-    """A scan step as the replay reports it: one tap on the scan row, with the frames it was decided on; the read's two
-    posts apply from frame 2 on, above the row for the newer end and below it for the older end, logged naming the row
-    and the end."""
+    """A scan step as the replay reports it: one tap on the scan row, with the frames it was decided on and its tap
+    token (an older end's only); the read's two posts apply from frame 2 on, above the row for the newer end and below
+    it for the older end, logged naming the row and the end. The older step's token is ended by an inset change before
+    its fill, which keeps the post at the top; the exception step's is not (`home_exception_phase`)."""
+    if index == report_module.HOME_EXCEPTION_STEP:
+        return home_exception_phase(index, applied)
     end = report_module.HOME_SCAN_STEPS[index]
     top = SCAN_ROW_TOP[end]
     filled = [f"s{index}01", f"s{index}02"]
@@ -127,12 +139,53 @@ def home_scan_phase(index, applied):
     applied.append({"batch": 40 + index, "frame": 2, "step": index, "sample": 2, "inserted": list(filled),
                     "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "filledGap": "scan",
                     "filledEnd": end})
+    token = token_of(index) if end == "older" else None
     tap = {"rowID": "scan", "end": end, "rowMinY": top, "rowHeight": SCAN_ROW_HEIGHT, "viewportMinY": 100,
-           "viewportMaxY": 800, "tickTime": 10.0 + index}
+           "viewportMaxY": 800, "tickTime": 10.0 + index, "token": token}
+    record = {"ends": [], "fills": []}
+    if token is not None:
+        record["ends"].append({"token": token, "reason": "foreignOffset", "tickTime": 10.05 + index})
+        record["fills"].append({"token": token, "tickTime": 10.1 + index, "kept": "e00003", "exception": False})
     return {"stepIndex": index, "kind": "gapLoad", "status": "passed", "maxDeviation": 0, "sampleCount": len(samples),
             "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 0, "failures": [],
             "inconclusive": [], "delivered": False, "attempts": [], "samples": samples, "loadTaps": [tap],
-            "scanLoad": {"filled": list(filled)},
+            "scanLoad": {"filled": list(filled)}, "tapTokens": record,
+            "requirements": [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]}
+
+
+def home_exception_phase(index, applied):
+    """The exception step: the scan row in the upper half below the post at the top (e00003), its lower neighbour
+    pinned; the tap at the source's tick 0, the fill at the tick of frame 2 (the samples' clock), nothing ending the
+    token between. The fill's two posts land below the row, the neighbour stays at 282 and the row and the post above
+    it move up by the posts' 160 pt; the batch carries the token."""
+    filled = [f"s{index}01", f"s{index}02"]
+    token = token_of(index)
+    samples = []
+    for frame in range(4):
+        moved = 160 if frame >= 2 else 0
+        entry = {"timestamp": frame / 60, "frame": frame, "appliedRequests": [],
+                 "changedRows": [{"rawValue": item} for item in (filled if frame == 2 else ())],
+                 "rows": [base.row("scan", SCAN_ROW_HEIGHT, 230 - moved), base.row(NEIGHBOUR, NEIGHBOUR_HEIGHT, 282)],
+                 "topAnchor": {"rowID": {"rawValue": NEIGHBOUR}, "minY": 282, "height": NEIGHBOUR_HEIGHT},
+                 "rulerY": 100, "touching": False}
+        if frame < 2:
+            entry["rows"].insert(0, base.row("e00003", 100, 120))
+        else:
+            entry["rows"] += [base.row(item, 80, place) for item, place in zip(filled, [122, 202])]
+        samples.append(entry)
+    applied.append({"batch": 40 + index, "frame": 2, "step": index, "sample": 2, "inserted": list(filled),
+                    "removed": [], "heightChanges": {}, "scroll": 0, "requests": [], "filledGap": "scan",
+                    "filledEnd": "older", "tapToken": token})
+    tap = {"rowID": "scan", "end": "older", "rowMinY": 230, "rowHeight": SCAN_ROW_HEIGHT, "viewportMinY": 100,
+           "viewportMaxY": 800, "tickTime": 0.0, "token": token}
+    layout = {"anchor": "e00003", "anchorBefore": 20, "anchorAfter": -140, "keptBefore": 182, "keptAfter": 182,
+              "fillHeight": 160}
+    record = {"ends": [], "fills": [{"token": token, "tickTime": 2 / 60, "kept": NEIGHBOUR, "exception": True,
+                                     "layout": layout}]}
+    return {"stepIndex": index, "kind": "gapLoad", "status": "passed", "maxDeviation": 0, "sampleCount": len(samples),
+            "coveredFrames": len(samples), "expectedFrames": len(samples), "travel": 0, "failures": [],
+            "inconclusive": [], "delivered": False, "attempts": [], "samples": samples, "loadTaps": [tap],
+            "scanLoad": {"filled": list(filled)}, "tapTokens": record,
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_STEP_REQUIREMENTS[index]]}
 
 
@@ -164,7 +217,7 @@ def home_seed(seed):
             "gapLoads": 3, "filled": 2, "restoredPage": 2, "waitedOnScreen": 1, "heldReleased": 1, "growths": 5,
             "growthsHeld": 1, "mediaGrowths": 1, "mediaGrowthsHeld": 1, "repostGrowths": 1, "repostGrowthsHeld": 0,
             "linkGrowths": 1, "linkGrowthsHeld": 0, "quoteGrowths": 1, "quoteGrowthsHeld": 0, "quoteReveals": 1,
-            "scanned": 4, "problems": [],
+            "scanned": 6, "problems": [],
             "requirements": [{"name": name, "met": True} for name in report_module.HOME_REQUIREMENTS]}
     if seed == REPOST_HELD:
         hold_repost_growth(applied, home)
@@ -1003,7 +1056,7 @@ class StrictHomeTests(unittest.TestCase):
                             f"step {FLING} [fling] hold: batch 50 at sample 61 changed the height of")
 
     def test_counts_disagreeing_with_the_log_fail(self):
-        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 14")
+        self.fails_with(lambda r: self.seed(r)["home"].update(topInserted=30), "its workload log inserts 16")
 
     def gap(self, reports, index=MIDDLE):
         return self.seed(reports)["phases"][index]
