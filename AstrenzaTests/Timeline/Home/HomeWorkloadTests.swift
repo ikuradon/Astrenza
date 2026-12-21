@@ -75,10 +75,12 @@ struct HomeWorkloadTests {
     #expect(
       resolverTotals.tappedLoaded[.avatar, default: 0] > 0 && resolverTotals.tappedLoaded[.emoji, default: 0] > 0,
       "no tapped avatar or emoji loaded: \(resolverTotals.tappedLoaded)")
-    // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row.
+    // The middle gap loaded at every position: on screen, above and below the screen, and as the anchored row; tapped
+    // through the list from the lower half (the newer end) and from the upper half (the older end).
     #expect(
       Set(totals.gapPositions) == Set(HomeWorkloadSimulation.GapPosition.allCases.map(\.rawValue)),
       "gap loads at \(totals.gapPositions)")
+    #expect(Set(totals.gapTapEnds) == ["newer", "older"], "gap taps through the list loaded \(totals.gapTapEnds)")
   }
 
   /// Across the seeds, link cards grew their rows: declared, above the reading position (so compensated), and held
@@ -212,6 +214,7 @@ struct HomeWorkloadTests {
     MutantCase(home: .spanPostsAsLateInserts, expected: .scanMissed),
     MutantCase(container: .endByEntryEdge, expected: .scanMissed),
     MutantCase(container: .olderEndKeepsAbove, expected: .anchorMoved),
+    MutantCase(home: .gapOlderKeepsAbove, expected: .anchorMoved),
   ])
   func aMutantFailsTheWorkload(_ mutantCase: MutantCase) throws {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)

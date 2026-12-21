@@ -41,6 +41,8 @@ extension HomeWorkloadSimulation {
     var gapFailures = 0
     var gapRowsClosed = 0
     var gapPositions: [String] = []
+    /// The ends the middle gap's taps through the list loaded (the lower half's newer end, the upper half's older end).
+    var gapTapEnds: [String] = []
     /// The backfill exercise: where the gap row was, the middle gap rows it loaded, and the most late changes waiting
     /// at once, beyond those before the return, while the list decelerated through the backfill.
     var backfillPositions: [String] = []
@@ -84,7 +86,7 @@ extension HomeWorkloadSimulation {
         + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
         + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
-        + "at \(gapPositions.joined(separator: "/")), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
+        + "at \(gapPositions.joined(separator: "/")) (tapped \(gapTapEnds.joined(separator: "/"))), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
         + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
         + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), reveals \(quoteReveals), "
@@ -101,6 +103,7 @@ extension HomeWorkloadSimulation.Tally {
   /// Adds the counts that show a seed's rules were exercised (the totals across seeds).
   mutating func addExercises(of seed: Self) {
     gapPositions += seed.gapPositions
+    gapTapEnds += seed.gapTapEnds
     heldTop += seed.heldTop
     waitingFrames += seed.waitingFrames
     lateWaited += seed.lateWaited

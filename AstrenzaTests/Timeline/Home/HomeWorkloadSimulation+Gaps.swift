@@ -14,9 +14,12 @@ import UIKit
 /// frame; a tap loads one through the world's gap fill, and the frames until it ended are checked like every other
 /// (the anchored post within 1 pt, no structure change while the list decelerates, no undeclared height change), and
 /// also for where every gap row sits. Relay B's outage leaves a gap in the middle of the timeline: each seed loads it
-/// with the row at one position (on screen, above the screen, below it, or as the row the list keeps in place). Every
-/// seed also loads the gap row at the bottom of the history, first with relay A dropping its connection under the load
-/// (the row comes back tappable with a reason), then again.
+/// with the row at one position (on screen, above the screen, below it, or as the row the list keeps in place). On
+/// screen the row is tapped through the list, which picks the end by the half-screen rule (decision 0002, "Gap load"):
+/// mid-screen, below the middle, the newer end; as the row kept in place, in the upper half, the older end, whose
+/// posts apply in one batch when the load ended and keep the row's lower neighbour where it was. Every seed also loads
+/// the gap row at the bottom of the history, first with relay A dropping its connection under the load (the row comes
+/// back tappable with a reason), then again.
 extension HomeWorkloadSimulation {
   /// Where the gap row is while its load applies.
   enum GapPosition: String, CaseIterable {
@@ -28,10 +31,12 @@ extension HomeWorkloadSimulation {
     case below
   }
 
-  /// A gap load the workload asked the world for: the row, and how many gap stops the world had logged then.
+  /// A gap load the workload asked the world for: the row, how many gap stops the world had logged then, and the end
+  /// it loads.
   struct GapLoad {
     let id: TimelineRowID
     let stops: Int
+    let end: GapEnd
   }
 
   /// Hands the sync's gaps to the source when they changed, and ends a load once the world's fill has (what it stored
@@ -39,8 +44,10 @@ extension HomeWorkloadSimulation {
   func followGaps() {
     if let load = gapLoad, !world.isFillingGap {
       gapLoad = nil
-      let failure = world.gapStops.stops(since: load.stops).first { $0 != .stalled(.pageBudget) }
-      source.gapLoadEnded(load.id, failure: failure.map(HomeGapReason.text), gaps: world.gaps)
+      let stops = world.gapStops.stops(since: load.stops)
+      let failure = stops.first { $0 != .stalled(.pageBudget) }
+      source.gapLoadEnded(
+        load.id, failure: failure.map(HomeGapReason.text), gaps: world.gaps, cut: stops.contains(.stalled(.pageBudget)))
     }
     let gaps = world.gaps
     if gaps != shownGaps {
@@ -51,16 +58,17 @@ extension HomeWorkloadSimulation {
 
   /// The source's gap row tap, carried out by the world's gap fill.
   func startGapLoad(_ id: TimelineRowID, _ range: ClosedRange<Int64>, end: GapEnd) {
-    gapLoad = GapLoad(id: id, stops: world.gapStops.count)
+    gapLoad = GapLoad(id: id, stops: world.gapStops.count, end: end)
     gapLoadRanges[id] = range
     world.fillGap(range, end: end)
   }
 
-  /// What a gap row's load changed in `batch`, which the tap asked for: the posts of the range asked for, and the
-  /// row's removal (UX-3: rows below the post being read may move down).
+  /// What a gap row's load changed in `batch`, which the tap asked for: the posts of the range asked for, the row's
+  /// removal and the gap rows that take its place (UX-3: rows below the post being read may move down).
   func isGapLoadChange(_ batch: TimelineApplyBatch, _ id: TimelineRowID) -> Bool {
     guard let gap = batch.filledGap, let range = gapLoadRanges[gap] else { return false }
-    return id == gap || source.post(id).map { range.contains($0.createdAt) } ?? false
+    return id == gap || HomeGap.lowerBound(of: id) != nil
+      || source.post(id).map { range.contains($0.createdAt) } ?? false
   }
 
   /// The gap exercises, after the plan: the middle gap at the seed's position, and the bottom gap (a load that relay
@@ -72,7 +80,7 @@ extension HomeWorkloadSimulation {
       sim.record(.workloadMissing, "no gap row in the middle of the timeline")
       return
     }
-    loadGap(middle, at: position, dropping: false)
+    loadGap(middle, at: position, dropping: false, throughList: position == .onScreen || position == .anchor)
     tally.gapPositions.append(position.rawValue)
     guard let bottom = bottomGap() else {
       sim.record(.workloadMissing, "no gap row at the bottom of the timeline")
@@ -95,21 +103,25 @@ extension HomeWorkloadSimulation {
   /// Scrolls the gap row to `position`, taps it, and reads still until its load ended. `dropping`: relay A drops its
   /// connection in the frame of the tap (and is reachable half a second later, before the sync's first retry, so it
   /// does not count as degraded), so its part of the load stalls. (Relay B failed three times in its outage: one more
-  /// drop would leave it degraded.)
-  private func loadGap(_ id: TimelineRowID, at position: GapPosition, dropping: Bool) {
+  /// drop would leave it degraded.) `throughList`: the tap goes through the list, which picks the end by where the row
+  /// is (else the source loads the newer end, as for a row off screen).
+  private func loadGap(_ id: TimelineRowID, at position: GapPosition, dropping: Bool, throughList: Bool = false) {
     guard source.index(of: id) != nil else { return }
     sim.begin("gap-\(position.rawValue)-scroll", moving: true)
     scroll(id, to: position)
     sim.begin("gap-\(position.rawValue)", moving: false)
-    let holdsBefore = sim.gapAnchorHolds
+    let holdsBefore = (newer: sim.gapAnchorHolds, older: sim.olderEndHolds)
+    let neighbour = lowerNeighbour(of: id)
     frame {
-      source.loadGap(id)
+      if throughList { sim.controller.loadRowTapped(id) } else { source.loadGap(id) }
       if dropping { world.outage(HomeWorldPlan.relays[0]) }
     }
-    guard gapLoad != nil else {
+    guard let started = gapLoad else {
       sim.record(.gapLoadMissed, "\(id.rawValue): the tap started no load")
       return
     }
+    let older = started.end != .newer
+    if throughList { checkTapEnd(id, older: older, at: position) }
     tally.gapLoads += 1
     var waited = 0
     let lower = HomeGap.lowerBound(of: id) ?? 0
@@ -118,20 +130,49 @@ extension HomeWorkloadSimulation {
       waited += 1
       if dropping, waited == 10 { world.reachable(HomeWorldPlan.relays[0]) }
     }
+    if older, position == .anchor { checkStayed(neighbour) }
     frames(10)
     checkGapLoadEnd(id, dropping: dropping)
-    if position == .anchor, !dropping, sim.gapAnchorHolds == holdsBefore, source.index(of: id) != nil {
+    let held = older ? sim.olderEndHolds != holdsBefore.older : sim.gapAnchorHolds != holdsBefore.newer
+    if position == .anchor, !dropping, !held, source.index(of: id) != nil {
       sim.record(.workloadMissing, "\(id.rawValue): the gap row was not the anchor when its load applied")
     }
-    if dropping {
-      // Relay A resumes once its connection is open again; what it brings settles first.
-      var reconnecting = 0
-      while world.link(HomeWorldPlan.relays[0]) != .open, reconnecting < 1_200 {
-        frame()
-        reconnecting += 1
-      }
-      if world.link(HomeWorldPlan.relays[0]) != .open { sim.record(.workloadMissing, "relay A did not reconnect") }
-      frames(120)
+    if dropping { awaitRelayA() }
+  }
+
+  /// Relay A resumes once its connection is open again; what it brings settles first.
+  private func awaitRelayA() {
+    var reconnecting = 0
+    while world.link(HomeWorldPlan.relays[0]) != .open, reconnecting < 1_200 {
+      frame()
+      reconnecting += 1
+    }
+    if world.link(HomeWorldPlan.relays[0]) != .open { sim.record(.workloadMissing, "relay A did not reconnect") }
+    frames(120)
+  }
+
+  /// The row right below row `id`, and its top minus the ruler now.
+  private func lowerNeighbour(of id: TimelineRowID) -> (id: TimelineRowID, offset: CGFloat)? {
+    guard let index = source.index(of: id), index + 1 < source.rowIDs.count else { return nil }
+    let below = source.rowIDs[index + 1]
+    return sim.offset(of: below).map { (id: below, offset: $0) }
+  }
+
+  /// The lower neighbour of a gap row kept in place stayed through its older end's batch: measured directly, since the
+  /// simulation's judge follows the end the batch names.
+  private func checkStayed(_ neighbour: (id: TimelineRowID, offset: CGFloat)?) {
+    guard let neighbour, let after = sim.offset(of: neighbour.id) else { return }
+    let moved = after - neighbour.offset
+    guard abs(moved) > ContainerSimulation.threshold else { return }
+    sim.record(.anchorMoved, "\(neighbour.id.rawValue) below the older end's gap row moved \(moved) pt")
+  }
+
+  /// A tap through the list loaded the end its place names: the newer end mid-screen (the row's top at the middle),
+  /// the older end as the row kept in place.
+  private func checkTapEnd(_ id: TimelineRowID, older: Bool, at position: GapPosition) {
+    tally.gapTapEnds.append(older ? "older" : "newer")
+    if older != (position == .anchor) {
+      sim.record(.gapLoadMissed, "\(id.rawValue) at \(position.rawValue) loaded the \(older ? "older" : "newer") end")
     }
   }
 
