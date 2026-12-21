@@ -883,12 +883,24 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   overlap a stretch, its row is part of what the tap brought too: it lands in the fill's batch (held with it during a
   momentum), named as filled from the fill's end, not as a late insert. A gap reported after the page returned is a
   late insert as usual.
-- **Tap.** A tap loads the range from its newer side through the sync's gap fill (`Sync.fillGap(_:end:)` with
-  `.newer`, which returns once its own fill ended and what it stored reached the source: ranges and stops carry their
-  fill, so another load running at the same time neither holds nor fails it); the row shows its loading state at the
-  same height. The posts the load brings apply at once, held only during momentum, where their order puts them: above
-  the gap row (a post newer than the post being read lands above it, compensated). A post of the range arriving from
-  elsewhere while the load runs goes with the load. Waiting late inserts stay placed by order through a load.
+- **Tap.** A tap loads the range from the end the list picked ("Which end") through the sync's gap fill
+  (`Sync.fillGap(_:end:)`, which returns once its own fill ended and what it stored reached the source: ranges and
+  stops carry their fill, so another load running at the same time neither holds nor fails it); the row shows its
+  loading state at the same height. A post of the range asked arriving from elsewhere while the load runs goes with the
+  load. Waiting late inserts stay placed by order through a load.
+  - The newer end (`.newer`) asks the whole range. The posts it brings apply at once, held only during momentum, where
+    their order puts them: above the gap row (a post newer than the post being read lands above it, compensated).
+  - The older end (`.older(span:)`) asks a slice from the range's oldest end, `[a, min(b, a + span)]` for the range
+    `a...b` the row shows, its pieces oldest first. Each row keeps its own span for the session: an hour at first,
+    doubled after a slice that brought fewer than 50 posts and was not cut, halved after a slice a relay's page count
+    or time cut, kept after a failed one, always between an hour and a day (the sync's clamp); the gap that takes the
+    row's place carries it, and a rebuilt list takes it over. The posts the slice brings are parked as the fill's while
+    relays answer, and apply in one batch when the fill ended (after what it stored reached the source), with the row's
+    new state ("End of a load"): an older end's posts land right above the post below the row, so applied as they
+    arrive they would move the list again and again; parked, it moves once per tap. That one batch is held during
+    momentum whole: the row stays loading and its posts parked until the momentum ends or a touch begins. A failed or
+    cut fill applies what it brought the same way, with the row's state. A rebuild keeps the load running on the
+    rebuilt list, which reads what was stored from the store and parks what arrives after.
 - **End of a load.**
   - The sync still reports a gap there (more remains): the row stays below what was loaded, tappable.
   - The gap closed: the row leaves at once, with the load's last posts. When it is the last row of the list, it shows
@@ -901,26 +913,32 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     takes the tapped row's place in the same batch, held only during momentum, with its state (its reason, or
     tappable), never a vanished row with the gap left waiting as a late insert, also when the tapped row is the last
     row (the row count stays).
+  - An older end's slice closed the bottom of the gap: the row left for the rest of the range stands above the slice's
+    posts, at the rest's oldest end, in the slice's batch; a slice that reached the range's top leaves no row. A slice
+    a relay cut leaves its unpaged part a hole at the slice's bottom: its row stands right above the lower neighbour,
+    tappable, and the rest's row above the posts.
 - **Which end.** A tap on a load row loads the end its place names (owner's half-screen rule; `LoadEnd.at` in
   `AnchorPicker.swift`, beside the R6 picker, used by the container, the simulation and the strict checker through
   `spike-rejudge`): the row's midpoint in its layout frame strictly above the middle of the area between the insets
   loads the older end, at or below it the newer end. Both values are layout points, compared once, and the replay
-  trace records exactly them at each tap. The scan row loads either end; a gap row loads its newer side, and a
-  profile's list labels its fill as the newer end whatever the place (`TimelineSource.acceptsOlderEnd(for:)`). The
+  trace records exactly them at each tap. The scan row and a gap row of the home list load either end; a profile's
+  list loads and labels its fill as the newer end whatever the place (`TimelineSource.acceptsOlderEnd(for:)`). The
   newer end's posts land above the row (and above every gap row at the top stretch's lower edge, which the batch
   fills along); the older end's land between the row and its lower neighbour. A tap is the user's action: it ends the
   restored row's hold at the tap and releases a held fallback.
-- **Anchoring.** The post being read above the gap does not move; rows below may move down. The batches of a load name
+- **Anchoring.** For the newer end, the post being read above the gap does not move; rows below may move down. For
+  the older end, the post being read below the row does not move; the row and the rows above it may move up. The batches of a load name
   every row they fill and the end each loaded (`TimelineApplyBatch.filledGaps`, `end(of:)`, two gaps loading at once
   included); when one is the row the list keeps in place (rule R6), the list keeps the nearest row above it that stays
   in the batch instead (not one the batch removes, nor another row it fills), so a partly visible post above the gap
   stays and the loaded posts push the gap row down. For the older end the mirror holds: when the filled row is the row
   the list keeps in place, its lower neighbour (the nearest row below it that stays, not removed, filled or inserted
   by the batch) keeps its place, so the post being read below the row does not move and the loaded posts push the row
-  and everything above it up. That rule is taken before the removed-anchor rule, because the scan row often leaves in
-  its last load's batch, and the removed-anchor rule would keep the first loaded post. Any other reference is kept as
-  usual: the post at the top of the screen never moves, and an older end's posts push the rows below the scan row
-  down.
+  and everything above it up. That rule is taken before the removed-anchor rule, because the scan row and a gap row
+  often leave in their last load's batch, and the removed-anchor rule would keep the first loaded post. Any other
+  reference is kept as usual: the post at the top of the screen never moves (a post above the gap row that holds the
+  top stays, and the older end's posts push the row and the rows below it down), also with a resolve's growth or a
+  top insert in the same batch, which are compensated in that update.
 - **The fill pages only the missing pieces.** A fill reads the coverage the store confirmed, with each open live
   stream's time counted (`homeGaps`' view), not the coverage it asked for: a write that failed is asked again. Per
   relay, it cuts the range into pieces by the set of authors still missing there (`GapPieces.plan`), each piece naming
@@ -960,7 +978,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   (`rateLimits(of:)`). The fill's result carries the range it asked (`asked`) and whether a relay was cut (`cut`). Both ends are built: `.newer` asks the whole range with its pieces newest first;
   `.older(span:)` asks a slice from the range's oldest end, its span clamped to 1 to 24 hours and the slice to the
   range, pieces oldest first, and records only what its pages ended with EOSE over, leaving the rest a hole. The list
-  asks only for the newer end today. The backfill pages through the same queues, over the coverage it asked for
+  asks for either end ("Gap load"). The backfill pages through the same queues, over the coverage it asked for
   ("Backfill after an absence").
 - **Sync.** A gap fill that stops in the middle (a relay went away or silent, or the app paused) keeps the pages that
   ended with EOSE, as a resume's page budget does; a refusal, AUTH, a replan or a relay that cannot serve still records
@@ -2068,7 +2086,7 @@ for an account without a usable stored result.
 
 ### UX decisions (owner 2026-12-08, M2b-0u)
 
-- Gap row (UX-3): one fixed-height row showing the missing time range, e.g. "Load posts from 12:10 to 13:40". Tapping it switches to a loading state at the same height. It loads from the newer side, the top of the gap. Loaded posts go above the gap row, and the gap row stays below if more remain. Rows below the gap may move down because the user tapped, but the post being read above the gap does not move. (M2b-6c)
+- Gap row (UX-3): one fixed-height row showing the missing time range, e.g. "Load posts from 12:10 to 13:40". Tapping it switches to a loading state at the same height. It loads from the newer side, the top of the gap. Loaded posts go above the gap row, and the gap row stays below if more remain. Rows below the gap may move down because the user tapped, but the post being read above the gap does not move. (M2b-6c) A tap with the row in the upper half of the screen loads the older end instead, a slice applied in one batch that keeps the post below the row (the half-screen rule, "Gap load").
 - Reading position (UX-2): an unread-count badge at the top right (e.g. "↑ 23"). Tapping it jumps to the newest. The count drops as the user reads upward. (M2b-6c)
 - New and waiting posts: one pill at the top centre, "N new", plus "· N waiting" when R11 items wait. It shows up to 3 avatars of new-post authors and hides while scrolling down. Tapping it applies everything and the post being read does not move. (M2b-6a)
 - Pull-to-refresh: the standard iOS refresh control. It applies waiting posts and fetches the newest, keeping the reading position. (M2b-6a)
