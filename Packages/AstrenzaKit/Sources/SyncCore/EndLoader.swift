@@ -15,8 +15,8 @@ import AstrenzaCore
 /// - The empty run: an asked slice that holds no post adds its length, with or without holes, and a slice with a post
 ///   ends the run. Once the run reaches a day the loader stops (`stopped`), with whether any slice of the run had a
 ///   hole; a tap asks the next slice, and one with posts lets the loader go on by itself.
-/// - A slice no relay answered (`failed`), one that waits for a back-off, the path, the foreground or a tap, and one
-///   with no relay to ask leave the position and the run as they were.
+/// - A slice no relay answered (`failed`), one that waits for a back-off, the path, the foreground, a tap or relays
+///   other work kept busy, and one with no relay to ask leave the position and the run as they were.
 public struct EndLoader: Hashable, Sendable {
   public enum State: Hashable, Sendable {
     /// It may ask the next slice.
@@ -43,6 +43,8 @@ public struct EndLoader: Hashable, Sendable {
   public private(set) var span: Int64 = EndLoader.spans.lowerBound
   /// The seconds of asked slices in a row without a post.
   public private(set) var emptyRun: Int64 = 0
+  /// When the last slice ended (`EndSliceResult.endedAt`): one that found its relays busy asks again a pause after.
+  public private(set) var lastEnded: Instant?
   /// A slice of the empty run had a hole.
   public private(set) var runHadHole = false
   #if DEBUG
@@ -55,19 +57,22 @@ public struct EndLoader: Hashable, Sendable {
   public static let emptyStop: Int64 = 86_400
   /// A slice with fewer posts doubles the span.
   public static let fewPosts = 50
+  /// How long after a slice that found its relays busy the loader asks again by itself: the other load is never
+  /// waited for, and asking at once would only find it again.
+  public static let busyPause = Interval.seconds(30)
 
   public init() {}
 
-  /// It asks the next slice by itself now: idle, a back-off that ended, a path or foreground that came back, or relays
-  /// that other loads kept busy. A metered path, mobile data mode, relays that cannot serve, a stop, a failure and no
-  /// relay wait for a tap; at the oldest second it never asks.
+  /// It asks the next slice by itself now: idle, a back-off that ended, a path or foreground that came back, or the
+  /// pause after relays other work kept busy. A metered path, mobile data mode, relays that cannot serve, a stop, a
+  /// failure and no relay wait for a tap; at the oldest second it never asks.
   public func asksByItself(now: Instant, pathAvailable: Bool, foreground: Bool) -> Bool {
     switch state {
     case .idle: true
     case .waitingForBackoff(let until): now >= until
     case .waiting(.offline): pathAvailable && foreground
     case .waiting(.background): foreground
-    case .waiting(.relaysBusy): pathAvailable && foreground
+    case .waiting(.busy): pathAvailable && foreground && now >= Self.later(lastEnded ?? now, by: Self.busyPause)
     case .asking, .waiting(.meteredPath), .waiting(.mobileData), .waiting(.relaysCannotServe), .stopped, .failed,
       .noRelay, .reachedOldest:
       false
@@ -102,6 +107,7 @@ public struct EndLoader: Hashable, Sendable {
   /// The slice ended, with the home posts the store holds inside it below the lowest post shown
   /// (`EndSliceResult.posts`, or the list's own count).
   public mutating func ended(_ result: EndSliceResult, posts: Int) {
+    lastEnded = result.endedAt
     switch result.outcome {
     case .answered(let holes, let cut, let unreachable):
       askedDownTo = result.askedDownTo ?? askedDownTo
@@ -131,5 +137,11 @@ public struct EndLoader: Hashable, Sendable {
     case .noRelay: state = .noRelay
     case .syncStopped: state = .idle
     }
+  }
+
+  /// `instant + interval`, saturated.
+  static func later(_ instant: Instant, by interval: Interval) -> Instant {
+    let (sum, overflow) = instant.milliseconds.addingReportingOverflow(interval.milliseconds)
+    return Instant(milliseconds: overflow ? (interval.milliseconds > 0 ? .max : .min) : sum)
   }
 }

@@ -366,10 +366,6 @@ public struct SyncRange: Hashable, Sendable {
   var unstored: [EventID] = []
   var unstoredNewest: Int64?
   var restarts = 0
-  /// A slice's page requests its pager asked for that wait while another load is on the relay, never sent yet, and the
-  /// time its limit had left when they began to wait (the wait does not count toward it).
-  var waitingFetches: [WaitingFetch] = []
-  var timeLeft: Interval?
   /// The range was started and its time limit scheduled.
   var timed = false
   var dropped = DroppedAuthors()

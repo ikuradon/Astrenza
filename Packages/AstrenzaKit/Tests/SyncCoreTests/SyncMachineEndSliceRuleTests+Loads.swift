@@ -5,8 +5,8 @@ import Testing
 
 @testable import SyncCore
 
-// The rules of a slice beside what else happens: the path's cost changing under it, the end's progress, the other
-// loads on its relays and the earliest back-off.
+// The rules of a slice beside what else happens: the path's cost changing under it, the end's progress, other work on
+// its relays and the earliest back-off.
 extension SyncMachineEndSliceRuleTests {
   static func firstPending(_ driver: SyncDriver) -> RequestID? {
     driver.pending.keys.min(by: { $0.description < $1.description })
@@ -16,17 +16,13 @@ extension SyncMachineEndSliceRuleTests {
 
   /// A slice pages relay A when the path turns metered (or mobile data mode comes on) after its first page: one that was
   /// tapped goes on to its end and moves the position; one that was not sends nothing more, keeps what its answered
-  /// page proved, waits for a tap and leaves the position. A slice whose pieces a retention hold kept back when the path
-  /// turned costly does the same once the hold is released.
+  /// page proved, waits for a tap and leaves the position.
   static func onlyATappedSliceGoesOnOnACostlyPath(_ mutant: EndSliceMutant?) -> [String] {
     var problems: [String] = []
     for mobileData in [false, true] {
       for tapped in [false, true] {
         let label = "\(mobileData ? "mobile data" : "metered"), \(tapped ? "tapped" : "not tapped")"
         problems += costTurnsMidSlice(mobileData: mobileData, tapped: tapped, mutant).map { "\(label): \($0)" }
-        problems += costTurnsInARetentionHold(mobileData: mobileData, tapped: tapped, mutant).map {
-          "\(label), retention: \($0)"
-        }
       }
     }
     return problems
@@ -79,22 +75,6 @@ extension SyncMachineEndSliceRuleTests {
     return problems
   }
 
-  private static func costTurnsInARetentionHold(mobileData: Bool, tapped: Bool, _ mutant: EndSliceMutant?) -> [String] {
-    var world = EndWorld([0: [Fix.relayA]], mutant: mutant)
-    world.driver.send(.requestRetention)
-    guard let request = world.loader.nextSlice(lowest: world.lowest, tapped: tapped) else { return ["no slice"] }
-    let sentBefore = world.driver.commands.count
-    world.driver.send(.loadOlder(request))
-    if !world.fetches(after: sentBefore).isEmpty { return ["the slice did not wait for the retention"] }
-    world.driver.send(mobileData ? .mobileData(true) : .meteredPath(true))
-    let sent = world.driver.commands.count
-    world.driver.send(.retentionFinished(undecodableShapes: [], coverage: world.driver.machine.coverage))
-    guard let result = world.take(1) else { return ["the slice did not end"] }
-    let fetched = !world.fetches(after: sent).isEmpty
-    if fetched != tapped { return ["fetched after the release: \(fetched), \(result.outcome)"] }
-    return []
-  }
-
   // MARK: - Progress
 
   /// The lowest post shown is at the second 60 and the relay holds one post at the second 0: every slice ends strictly
@@ -129,80 +109,134 @@ extension SyncMachineEndSliceRuleTests {
     }
   }
 
-  // MARK: - Other loads
+  // MARK: - Other work
 
-  /// While a slice pages relay A, the user taps a gap in the same seconds and a profile query reads them, or the user
-  /// pulls: the slice's page already out stays (never cancelled), its next page waits until the other load ended there
-  /// and is never sent beside it, and the slice still ends answered, by the input that freed the relay.
-  static func aSliceWaitsForEveryOtherLoadOnItsRelay(_ mutant: EndSliceMutant?) -> [String] {
-    var problems: [String] = []
-    let loads: [(String, (inout EndWorld, ClosedRange<Int64>) -> Void)] = [
-      (
-        "a tap and a profile",
-        { world, slice in
-          world.driver.send(.fillGap(GapFillRequest(slice)))
-          world.driver.send(
-            .query(
-              .start(
-                QueryID(1), QueryFixtures.spec(since: slice.lowerBound, until: slice.upperBound),
-                lists: QueryFixtures.lists(), coverage: ShapeCoverage())))
-        }
-      ),
-      (
-        "a pull",
-        { world, _ in
-          world.advance(60)
-          world.driver.send(.resume)
-        }
-      ),
-    ]
-    for (label, load) in loads {
-      for slots in [1, 2] {
-        problems += waitBehind(load, slots: slots, mutant).map { "\(label), \(slots) slots: \($0)" }
+  /// The other work a slice gives way to, each started on relay A (or for every relay) in the slice's seconds or the
+  /// window: a tap in the slice's seconds with a profile query of them, a pull, a tap in the window, a retention.
+  typealias Work = @Sendable (inout EndWorld, ClosedRange<Int64>) -> Void
+
+  static let otherWork: [(String, Work)] = [
+    (
+      "a tap and a profile",
+      { world, slice in
+        world.driver.send(.fillGap(GapFillRequest(slice)))
+        world.driver.send(
+          .query(
+            .start(
+              QueryID(1), QueryFixtures.spec(since: slice.lowerBound, until: slice.upperBound),
+              lists: QueryFixtures.lists(), coverage: ShapeCoverage())))
       }
+    ),
+    (
+      "a pull",
+      { world, _ in
+        world.advance(60)
+        world.driver.send(.resume)
+      }
+    ),
+    ("a tap in the window", { world, _ in world.driver.send(.fillGap(windowTap)) }),
+    ("a retention", { world, _ in world.driver.send(.requestRetention) }),
+  ]
+
+  /// While a slice pages relay A, with one slot or two, each kind of other work starts there: in that input the slice's
+  /// page out is cancelled and the other work goes out (a retention runs), so it never waits for the slice. The slice
+  /// ends busy, as sent, keeps what its answered page proved, leaves the position, and asks again by itself only after
+  /// the loader's pause.
+  static func aSliceStopsForOtherWorkOnItsRelay(_ mutant: EndSliceMutant?) -> [String] {
+    otherWork.flatMap { label, work in
+      [1, 2].flatMap { slots in stopsFor(work, slots: slots, mutant).map { "\(label), \(slots) slots: \($0)" } }
     }
-    return problems
   }
 
-  /// A slice pages relay A when the user taps a gap in the window above it, on the same relay: the slice's next page
-  /// waits for the tap's pages too.
-  static func aSliceWaitsForATapInTheWindow(_ mutant: EndSliceMutant?) -> [String] {
-    let tap: (inout EndWorld, ClosedRange<Int64>) -> Void = { world, _ in
-      world.driver.send(.fillGap(GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))))
-    }
-    return [1, 2].flatMap { slots in waitBehind(tap, slots: slots, mutant).map { "\(slots) slots: \($0)" } }
-  }
-
-  /// The slice's first page goes out, `load` comes, the slice's page is answered first and then every other request in
-  /// order: a new request of the slice never goes out while another load's request is out on the relay or a resume
-  /// waits for it.
-  static func waitBehind(
-    _ load: (inout EndWorld, ClosedRange<Int64>) -> Void, slots: Int, _ mutant: EndSliceMutant?
+  private static func stopsFor(
+    _ work: Work, slots: Int, _ mutant: EndSliceMutant?
   ) -> [String] {
     var world = EndWorld([0: [Fix.relayA]], information: RelayInformation(maxSubscriptions: slots), mutant: mutant)
     world.driver.relayEvents[Fix.relayA] =
-      EndWorld.notes(0, count: 20, step: 300) + Fix.notes(0, count: 20, newest: Fix.now - 3700, step: 120)
+      EndWorld.notes(0, count: 120, step: 30) + Fix.notes(0, count: 20, newest: Fix.now - 3700, step: 120)
     world.driver.autoAnswer = false
     guard let request = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice"] }
+    let slice = request.slice(unixNow: world.driver.unix)
     world.driver.send(.loadOlder(request))
-    guard let sliceRequest = firstPending(world.driver) else { return ["the slice sent nothing"] }
-    load(&world, request.slice(unixNow: world.driver.unix))
+    guard let first = firstPending(world.driver) else { return ["the slice sent nothing"] }
+    world.driver.answer(first)
+    guard let second = firstPending(world.driver) else { return ["one page answered the slice"] }
+    let mark = world.driver.commands.count
+    work(&world, slice)
     var problems: [String] = []
-    var seen = sliceRequests(world.driver, on: Fix.relayA)
-    var beside = 0
-    var next: RequestID? = sliceRequest
-    while let id = next ?? firstPending(world.driver) {
-      next = nil
-      world.driver.answer(id)
-      let now = sliceRequests(world.driver, on: Fix.relayA)
-      if !now.subtracting(seen).isEmpty, otherLoadOut(world.driver, on: Fix.relayA) { beside += 1 }
-      seen.formUnion(now)
+    if !world.driver.cancelled.contains(second) { problems.append("the slice's page stayed out beside the work") }
+    if !sliceRequests(world.driver, on: Fix.relayA).isEmpty { problems.append("a slice's request is out") }
+    if !workStarted(world, after: mark) { problems.append("the work did not go out in its input") }
+    guard let result = world.take(1) else { return problems + ["the slice did not end in that input"] }
+    return problems + stoppedBusy(world, result, slice: slice) + asksAgainAfterThePause(world)
+  }
+
+  /// A request of the other work went out on relay A, or the retention ran, after the first `mark` commands.
+  private static func workStarted(_ world: EndWorld, after mark: Int) -> Bool {
+    world.driver.commands[mark...].contains { command in
+      switch command {
+      case .runRetention: true
+      case .submit(Fix.relayA, let spec): spec.mode == .fetch
+      default: false
+      }
     }
-    if world.driver.cancelled.contains(sliceRequest) { problems.append("the slice's page out was cancelled") }
-    if beside > 0 { problems.append("a slice's request sent beside another load \(beside) times") }
-    guard let result = world.take(1) else { return problems + ["the slice did not end"] }
-    if case .answered = result.outcome {} else { problems.append("outcome \(result.outcome)") }
+  }
+
+  /// The slice stopped busy after it sent: the position where it was, what its answered page proved kept.
+  private static func stoppedBusy(_ world: EndWorld, _ result: EndSliceResult, slice: ClosedRange<Int64>) -> [String] {
+    var problems: [String] = []
+    if result.outcome != .waiting(.busy) { problems.append("outcome \(result.outcome)") }
+    if !result.sent { problems.append("it reads as not sent") }
+    if world.loader.askedDownTo != nil { problems.append("the position moved") }
+    let kept = world.driver.machine.coverage.covered(Fix.authors[0].publicKey, on: Fix.relayA)
+    if !kept.contains(where: { $0.overlaps(slice) }) { problems.append("the answered page's proof was not kept") }
     return problems
+  }
+
+  /// The loader asks again by itself, though not at once.
+  static func asksAgainAfterThePause(_ world: EndWorld) -> [String] {
+    let now = world.driver.now
+    var problems: [String] = []
+    if world.loader.asksByItself(now: now, pathAvailable: true, foreground: true) {
+      problems.append("the loader asks again at once")
+    }
+    if !world.loader.asksByItself(now: now + EndLoader.busyPause, pathAvailable: true, foreground: true) {
+      problems.append("the loader does not ask again after the pause")
+    }
+    return problems
+  }
+
+  /// Each kind of other work runs or waits on relay A (or a retention is asked for while relay A pages a tap) when a
+  /// slice is asked: the slice ends busy in that input, sending nothing and cancelling nothing, and the position stays.
+  static func aSliceNeverStartsBesideOtherWork(_ mutant: EndSliceMutant?) -> [String] {
+    var problems: [String] = []
+    for (label, work) in otherWork + [("a tap held for a retention", heldTap)] {
+      var world = busyWorld(mutant)
+      guard let request = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice"] }
+      work(&world, request.slice(unixNow: world.driver.unix))
+      let mark = world.driver.commands.count
+      world.driver.send(.loadOlder(request))
+      let after = world.driver.commands[mark...]
+      if after.contains(where: { if case .cancel = $0 { true } else { false } }) {
+        problems.append("\(label): a request was cancelled")
+      }
+      if after.contains(where: { if case .submit(_, let spec) = $0 { spec.mode == .fetch } else { false } }) {
+        problems.append("\(label): the slice sent")
+      }
+      guard let result = world.take(1) else {
+        problems.append("\(label): the slice did not end at once")
+        continue
+      }
+      if result.outcome != .waiting(.busy) || result.sent { problems.append("\(label): \(result.outcome)") }
+      if world.loader.askedDownTo != nil { problems.append("\(label): the position moved") }
+    }
+    return problems
+  }
+
+  /// A tap of another gap on relay A while a retention runs: it is held until the retention finishes.
+  static let heldTap: Work = { world, _ in
+    world.driver.send(.requestRetention)
+    world.driver.send(.fillGap(windowTap))
   }
 
   /// The requests out on the relay that page only for slices.
@@ -214,13 +248,6 @@ extension SyncMachineEndSliceRuleTests {
         else { return false }
         return driver.machine.pagesOnlyForSlices(range)
       }.keys)
-  }
-
-  /// Another load has a request out on the relay, or a resume waits for it.
-  static func otherLoadOut(_ driver: SyncDriver, on relay: RelayURL) -> Bool {
-    let slices = sliceRequests(driver, on: relay)
-    return driver.pending.contains { $0.value.relay == relay && !slices.contains($0.key) }
-      || driver.machine.resumeQueue.contains(relay)
   }
 
   // MARK: - Back-off

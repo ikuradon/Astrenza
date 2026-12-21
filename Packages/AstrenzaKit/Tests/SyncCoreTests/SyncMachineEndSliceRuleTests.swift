@@ -20,9 +20,9 @@ struct SyncMachineEndSliceRuleTests {
     case aRefusingRelayWaitsOutItsBackoff, anEmptyDayStopsTheLoader, eachSliceStartsJustBelowTheLast
     case aSliceNoRelayAnsweredFails, onAMeteredPathOnlyASliceThatSendsWaits, offlineACoveredSliceStillRuns
     case indexRelaysAreNeverAsked, everyRelayInBackoffMovesNothing, aPathDropMidSliceWaits
-    case onlyATappedSliceGoesOnOnACostlyPath, noSliceAsksASecondTwice, aSliceWaitsForEveryOtherLoadOnItsRelay
-    case aSliceWaitsForATapInTheWindow, aSliceWaitsForTheEarliestBackoff, waitingNeverCountsTowardTheTimeLimit
-    case aLateReportStillReachesItsSlice, aFailedWriteOutlivesARestart
+    case onlyATappedSliceGoesOnOnACostlyPath, noSliceAsksASecondTwice, aSliceStopsForOtherWorkOnItsRelay
+    case aSliceNeverStartsBesideOtherWork, aSliceWaitsForTheEarliestBackoff, aLateReportStillReachesItsSlice
+    case aFailedWriteOutlivesARestart
 
     var mutant: EndSliceMutant {
       switch self {
@@ -42,9 +42,8 @@ struct SyncMachineEndSliceRuleTests {
       case .aPathDropMidSliceWaits: .pathDropAsFailed
       case .onlyATappedSliceGoesOnOnACostlyPath: .sliceForgetsItsTap
       case .noSliceAsksASecondTwice: .endSliceRepeatsLowerSecond
-      case .aSliceWaitsForEveryOtherLoadOnItsRelay, .aSliceWaitsForATapInTheWindow: .sliceIgnoresOtherLoads
+      case .aSliceStopsForOtherWorkOnItsRelay, .aSliceNeverStartsBesideOtherWork: .sliceWaitsBesideOtherWork
       case .aSliceWaitsForTheEarliestBackoff: .backoffUntilLatest
-      case .waitingNeverCountsTowardTheTimeLimit: .sliceWaitCountsTowardLimit
       case .aLateReportStillReachesItsSlice: .lateReportDropped
       case .aFailedWriteOutlivesARestart: .failedWriteForgottenOnRestart
       }
@@ -80,10 +79,9 @@ struct SyncMachineEndSliceRuleTests {
     .aPathDropMidSliceWaits: aPathDropMidSliceWaits,
     .onlyATappedSliceGoesOnOnACostlyPath: onlyATappedSliceGoesOnOnACostlyPath,
     .noSliceAsksASecondTwice: noSliceAsksASecondTwice,
-    .aSliceWaitsForEveryOtherLoadOnItsRelay: aSliceWaitsForEveryOtherLoadOnItsRelay,
-    .aSliceWaitsForATapInTheWindow: aSliceWaitsForATapInTheWindow,
+    .aSliceStopsForOtherWorkOnItsRelay: aSliceStopsForOtherWorkOnItsRelay,
+    .aSliceNeverStartsBesideOtherWork: aSliceNeverStartsBesideOtherWork,
     .aSliceWaitsForTheEarliestBackoff: aSliceWaitsForTheEarliestBackoff,
-    .waitingNeverCountsTowardTheTimeLimit: waitingNeverCountsTowardTheTimeLimit,
     .aLateReportStillReachesItsSlice: aLateReportStillReachesItsSlice,
     .aFailedWriteOutlivesARestart: aFailedWriteOutlivesARestart,
   ]

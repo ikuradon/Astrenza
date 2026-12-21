@@ -2,29 +2,33 @@ import AstrenzaCore
 import NostrKit
 import RelayCore
 
-// A slice of the end beside the other loads (decision 0002, "End slices"). It never cancels a request of its own to let
-// another load go: it sends nothing on a relay where another load has a request out or queued, and its request waits
-// until the relay is free of it, the wait not counting toward its time limit. It stops when the path turns costly, the
-// relays it is about to page hold their streams back, and what arrives for its requests after its range ended still
-// reaches it.
+// A slice of the end beside other work (decision 0002, "End slices"). It never waits beside it, and never makes it
+// wait: when a load the user asked for (a pull or a resume, a tapped gap, a profile) or a retention starts on a relay
+// the slice needs, or runs or is queued there when the slice would send, the slice stops, keeping what its answered
+// pages proved, and ends busy. It stops the same way when the path turns costly; the relays it is about to page hold
+// their streams back, and what arrives for its requests after its range ended still reaches it.
 extension SyncMachine {
-  // MARK: - The path's cost
+  // MARK: - Stops
 
   /// Mobile data mode turned on or off: one replan under the other budget, after the stop of the slices it makes
   /// costly, so a slice the replan would leave fewer relays is stopped, not answered by the parts left.
   mutating func mobileDataChanged(_ on: Bool, _ output: inout [SyncCommand]) {
     guard on != mobileData else { return }
     mobileData = on
-    stopCostlySlices(&output)
+    stopSlicesThatMayNotGoOn(&output)
     if account != nil { apply(replan(), &output) }
   }
 
-  /// An untapped running slice sends nothing more once the path is costly or mobile data mode is on: run before a
+  /// A running slice goes on only while nothing it must give way to runs: an untapped one stops once the path is costly
+  /// or mobile data mode is on, any one once other work runs or waits on a relay it needs (`busy(for:)`). Run before a
   /// replan, so the slice is stopped, not answered by the parts the new plan leaves it.
-  mutating func stopCostlySlices(_ output: inout [SyncCommand]) {
-    for running in endSlices.running where running.costStop == nil && isFilling(running.fill) {
-      guard let wait = costWait(for: running) else { continue }
-      stopSlice(running.fill, for: wait, &output)
+  mutating func stopSlicesThatMayNotGoOn(_ output: inout [SyncCommand]) {
+    for running in endSlices.running where running.stoppedFor == nil && isFilling(running.fill) {
+      if let wait = costWait(for: running) {
+        stopSlice(running.fill, for: wait, &output)
+      } else if busy(for: running.asked) {
+        stopSlice(running.fill, for: .busy, &output)
+      }
     }
   }
 
@@ -33,7 +37,7 @@ extension SyncMachine {
   /// for that one.
   mutating func stopSlice(_ fill: Int, for wait: EndWait, _ output: inout [SyncCommand]) {
     for index in endSlices.running.indices where endSlices.running[index].fill == fill {
-      endSlices.running[index].costStop = wait
+      endSlices.running[index].stoppedFor = wait
     }
     for index in held.indices where held[index].fills.count > 1 { held[index].fills.removeAll { $0 == fill } }
     leaveQueues(fill)
@@ -48,7 +52,7 @@ extension SyncMachine {
     }
   }
 
-  // MARK: - Other loads first
+  // MARK: - Other work first
 
   /// Fills that belong only to slices of the end (none: not a slice's).
   func onlySlices(_ fills: [Int]) -> Bool {
@@ -61,94 +65,34 @@ extension SyncMachine {
     onlySlices(range.fills)
   }
 
-  /// The range pages for a slice, alone or with a fill the user asked for (one request serves both).
-  func carriesSlice(_ range: SyncRange) -> Bool {
-    !sliceFills.isDisjoint(with: range.fills)
+  /// A slice may not page on these relays now: a retention is asked for or runs (it waits for every range to end, and
+  /// the loads asked meanwhile wait for it), or a load the user asked for has a request out, queued or held on one of
+  /// them: a resume (a pull, a return, a relay that connected), a gap the user loads, a profile's query. Neither the
+  /// slices' own fills nor the automatic backfill count: a slice stops the backfill when it starts.
+  func busy(for relays: Set<RelayURL>) -> Bool {
+    guard keeps(.sliceWaitsBesideOtherWork) else { return false }
+    guard retention == .idle else { return true }
+    let automatic = sliceFills.union(backfill?.fill.map { [$0] } ?? [])
+    let asked = { (fills: [Int]) in fills.isEmpty || !fills.allSatisfy(automatic.contains) }
+    return ranges.values.contains { relays.contains($0.relay) && asked($0.fills) }
+      || relays.contains { !queries.ranges(on: $0).isEmpty }
+      || resumeQueue.contains(where: relays.contains)
+      || fillQueues.values.contains { relays.contains($0.relay) && !$0.waiting.isEmpty && asked($0.fills) }
+      || held.contains { relays.contains($0.relay) && asked($0.fills) }
   }
 
-  /// Another load has a request out or queued on the relay: a range that does not page only for slices (a resume, a
-  /// gap the user loads, the backfill), a query range, a resume waiting for the budget, another fill's pieces waiting
-  /// in a queue or held for retention.
-  func otherLoads(on relay: RelayURL, besides id: Int) -> Bool {
-    ranges.values.contains { $0.relay == relay && $0.id != id && !pagesOnlyForSlices($0) }
-      || !queries.ranges(on: relay).isEmpty
-      || resumeQueue.contains(relay)
-      || fillQueues.values.contains { $0.relay == relay && !$0.waiting.isEmpty && !onlySlices($0.fills) }
-      || held.contains { $0.relay == relay && !onlySlices($0.fills) }
-  }
-
-  /// A slice's page request is about to go out while another load is on its relay: it waits (`sendWaitingFetches`),
-  /// never sent beside it, and the time its limit has left waits with it. Its range's timer then bounds the wait itself
-  /// (`longestWait`): a request still waiting then ends the relay's part, which sent nothing more (`sliceWaitedOut`).
-  mutating func sliceRequestWaits(_ id: Int, piece: Int, _ filter: Filter, _ output: inout [SyncCommand]) -> Bool {
-    guard keeps(.sliceIgnoresOtherLoads), let range = ranges[id], pagesOnlyForSlices(range),
-      otherLoads(on: range.relay, besides: id)
-    else { return false }
-    ranges[id]?.waitingFetches.append(WaitingFetch(piece: piece, filter: filter))
-    guard keeps(.sliceWaitCountsTowardLimit), range.timeLeft == nil else { return true }
-    ranges[id]?.timeLeft = range.deadline - now
-    setDeadline(id, Self.later(now, by: longestWait), &output)
-    return true
-  }
-
-  /// How long a slice's request waits behind other loads: twice the time a gap fill may page, so a load that was on the
-  /// relay when the wait began, a tap's included, always ends first; only a chain of them waits it out. Not the time a
-  /// slice may page itself: a tap that started with the wait would time out at the same instant as the wait, and which
-  /// of two timers due together fires first is the shell's.
-  var longestWait: Interval {
-    let (doubled, overflow) = config.gapTimeLimit.milliseconds.multipliedReportingOverflow(by: 2)
-    return .milliseconds(overflow ? .max : doubled)
-  }
-
-  /// Sends the slices' page requests that waited, on every relay no other load is on now, through the same checks as
-  /// any request (the time limit, the recheck of the coverage), with the time their limit had left when they began to
-  /// wait. True when one was sent or its range ended.
-  mutating func sendWaitingFetches(_ output: inout [SyncCommand]) -> Bool {
-    var sent = false
-    for id in ranges.keys.sorted() {
-      guard let range = ranges[id], !range.waitingFetches.isEmpty, !otherLoads(on: range.relay, besides: id) else {
-        continue
-      }
-      ranges[id]?.waitingFetches = []
-      if let left = range.timeLeft {
-        ranges[id]?.timeLeft = nil
-        setDeadline(id, Self.later(now, by: left), &output)
-      }
-      dispatch(id, range.waitingFetches.map { .fetch(piece: $0.piece, $0.filter) }[...], &output)
-      sent = true
+  /// A slice's page request is about to go out on the range's relay: it goes only while the relay is out of back-off
+  /// (a refusal learned after the slice started counts) and no other work keeps the slice from paging. Otherwise the
+  /// range ends there, keeping what its answered pages proved; other work stops the whole slice (`busy`).
+  mutating func sliceMayNotSend(_ id: Int, _ output: inout [SyncCommand]) -> Bool {
+    guard let range = ranges[id], pagesOnlyForSlices(range) else { return false }
+    if busy(for: [range.relay]) {
+      for fill in range.fills { stopSlice(fill, for: .busy, &output) }
+      return true
     }
-    return sent
-  }
-
-  /// The range's timer fired: its time limit, or the bound of its slice's wait behind other loads.
-  mutating func rangeTimedOut(_ id: Int, _ output: inout [SyncCommand]) {
-    guard let range = ranges[id] else { return }
-    if !range.waitingFetches.isEmpty, keeps(.sliceWaitCountsTowardLimit) {
-      sliceWaitedOut(id, &output)
-    } else {
-      end(id, .stopped(.timeLimit), &output)
-    }
-  }
-
-  /// The range's timer fired while its slice's request waited behind other loads: the relay's part of the slice ends,
-  /// keeping what its answered pages proved, and the slice notes that it waited there.
-  mutating func sliceWaitedOut(_ id: Int, _ output: inout [SyncCommand]) {
-    guard let range = ranges[id] else { return }
-    for index in endSlices.running.indices where range.fills.contains(endSlices.running[index].fill) {
-      endSlices.running[index].waitedOut.insert(range.relay)
-    }
+    guard keeps(.endIgnoresBackoff), endSlices.backsOff(range.relay, at: now) else { return false }
     end(id, .stopped(.backfillStopped), &output)
-  }
-
-  private mutating func setDeadline(_ id: Int, _ deadline: Instant, _ output: inout [SyncCommand]) {
-    ranges[id]?.deadline = deadline
-    if ranges[id]?.timed == true { output.append(.scheduleTimer(.range(id), at: deadline)) }
-  }
-
-  /// `instant + interval`, saturated.
-  static func later(_ instant: Instant, by interval: Interval) -> Instant {
-    let (sum, overflow) = instant.milliseconds.addingReportingOverflow(interval.milliseconds)
-    return Instant(milliseconds: overflow ? (interval.milliseconds > 0 ? .max : .min) : sum)
+    return true
   }
 
   // MARK: - Reports after a range ended
@@ -164,15 +108,18 @@ extension SyncMachine {
   /// A slice's request whose range ended: its end was reported, so nothing more arrives for it; a CLOSED in it counts
   /// for the slice's back-off.
   mutating func lateSliceFinished(_ relay: RelayURL, _ id: RequestID, _ outcome: RequestOutcome) {
-    guard let late = endSlices.lateRequests.removeValue(forKey: id), late.relay == relay else { return }
+    guard let late = endSlices.lateRequests[id], late.relay == relay else { return }
     if outcome.ends.contains(where: { if case .closed = $0 { true } else { false } }) {
-      noteSliceRefusal(relay, fills: late.fills, limit: nil)
+      noteSliceRefusal(id, on: relay, limit: nil)
     }
+    endSlices.lateRequests[id] = nil
   }
 
-  /// The relay closed or rate-limited a request of the slices' fills: the slice still running notes it for its
-  /// back-off; for one that already ended, the relay backs off at once.
-  mutating func noteSliceRefusal(_ relay: RelayURL, fills: [Int], limit: RateLimit?) {
+  /// The relay closed or rate-limited request `id` of the slices' fills: the slice still running notes it for its
+  /// back-off; for one that already ended, the relay backs off at once, once per request (a CLOSED the transport sent
+  /// again and the end that reports it are one refusal).
+  mutating func noteSliceRefusal(_ id: RequestID, on relay: RelayURL, limit: RateLimit?) {
+    let fills = sliceFills(of: id, on: relay)
     let running = fills.filter(sliceFills.contains)
     guard running.isEmpty else {
       if let limit {
@@ -182,6 +129,8 @@ extension SyncMachine {
       }
       return
     }
+    guard !fills.isEmpty, endSlices.lateRequests[id]?.refused == false else { return }
+    endSlices.lateRequests[id]?.refused = true
     backOff(relay, relayDelay: limit?.relayDelay)
   }
 
@@ -201,8 +150,8 @@ extension SyncMachine {
 
   // MARK: - Streams
 
-  /// A slice is about to send on the relay: the one starting now (`handoff`), or one waiting for the running one (or
-  /// for a resume) on a path that may page. A stream that would take every slot waits for it, so between two queued
+  /// A slice is about to send on the relay: the one starting now (`handoff`), or one waiting for the running one on a
+  /// path that may page, while no resume runs (it would end busy). A stream that would take every slot waits for it, so between two queued
   /// slices a one-slot relay's stream is not sent only to be cancelled, whichever relay of the running slice ends last.
   func slicesWaitForSlots(_ relay: RelayURL) -> Bool {
     if endSlices.handoff.contains(relay) { return true }
@@ -222,10 +171,4 @@ extension SyncMachine {
     endSlices.heldStreams = []
     for relay in held.sorted() { liveAfterRanges(relay, &output) }
   }
-}
-
-/// A slice's page request its pager asked for, waiting for another load on its relay (`SyncMachine.sliceRequestWaits`).
-struct WaitingFetch: Hashable, Sendable {
-  let piece: Int
-  let filter: Filter
 }

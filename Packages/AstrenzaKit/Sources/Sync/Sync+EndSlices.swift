@@ -5,8 +5,8 @@ import SyncCore
 // The end of the home timeline: slices of time asked of the relays (decision 0002, "End slices").
 extension Sync {
   /// Asks the relays for the slice `[through − span, through]` (`SyncInput.loadOlder`): its missing pieces, newest
-  /// first, one planned REQ per relay at a time and never beside another load there, within the end's guardrails
-  /// (`SyncMachine.homeFloor`, `EndSlices`). Returns once the slice ended (or found it may not send now), after every
+  /// first, one planned REQ per relay at a time and never beside a load the user asked for or a retention (it ends
+  /// busy then), within the end's guardrails (`SyncMachine.homeFloor`, `EndSlices`). Returns once the slice ended (or found it may not send now), after every
   /// `storedEvents()` subscriber got an empty batch behind what it stored, with the home posts the store holds inside it strictly below `below` (the
   /// lowest post the list shows: the first slice asks that post's second again, and neither it nor a post above it in
   /// that second counts), up to `EndLoader.fewPosts`. Its holes are those the confirmed coverage leaves once the writes

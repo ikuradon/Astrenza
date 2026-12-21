@@ -12,7 +12,7 @@ import Testing
 
 /// A slice of the end of the home timeline on the sync shell (decision 0002, "End slices"): `loadOlder` asks the relays
 /// for it and returns once it ended, after what it stored, with the posts the store holds in it; the home floor is
-/// published; a slice the sync's stop cuts off moves nothing.
+/// published; a slice the sync's stop cuts off moves nothing, and one asked beside a resume ends busy.
 @Suite(.serialized, .hangCap)
 struct SyncShellEndSliceTests {
   typealias Fix = SyncFixtures
@@ -45,15 +45,28 @@ struct SyncShellEndSliceTests {
     #expect(await bed.state.homeFloor == floor, "a slice does not move the floor")
   }
 
-  /// Relay A never answers: the slice runs until the sync stops, and then says only that.
+  /// Relay A stops answering once the start's pages ended: the slice runs until the sync stops, and then says only
+  /// that. (A relay silent from the start would keep the start's resume running, and the slice would end busy.)
   @Test func aSliceTheSyncStopsMovesNothing() async throws {
-    let bed = try SyncWorld.make(configure: [Fix.relayA: { $0.neverAnswer = true }])
+    let bed = try SyncWorld.make()
     await bed.discoverAndStart()
+    bed.network.state.withLock { $0.relays[Fix.relayA]?.config.neverAnswer = true }
     let slice = Task { await bed.sync.loadOlder(through: Self.through, span: 3600, tapped: true) }
     guard await spin(until: { await bed.sync.machine?.isLoadingOlder == true }) else { return }
     await bed.sync.stop()
     let result = await slice.value
     #expect(result.outcome == .syncStopped)
+    #expect(result.askedDownTo == nil)
+  }
+
+  /// Relay A never answers, so the start's resume keeps running: a slice asked then returns at once, busy, having sent
+  /// nothing and moved nothing.
+  @Test func aSliceAskedWhileTheStartsResumeRunsEndsBusy() async throws {
+    let bed = try SyncWorld.make(configure: [Fix.relayA: { $0.neverAnswer = true }])
+    await bed.discoverAndStart()
+    let result = await bed.sync.loadOlder(through: Self.through, span: 3600, tapped: true)
+    #expect(result.outcome == .waiting(.busy))
+    #expect(!result.sent)
     #expect(result.askedDownTo == nil)
   }
 

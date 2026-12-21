@@ -189,8 +189,7 @@ extension SyncMachine {
     guard case .page(let rangeID, _)? = owners[id], let range = ranges[rangeID], range.relay == relay,
       range.purpose == .gap
     else {
-      let late = sliceFills(of: id, on: relay)
-      if !late.isEmpty { noteSliceRefusal(relay, fills: late, limit: limit) }
+      noteSliceRefusal(id, on: relay, limit: limit)
       return
     }
     gapStops.noteRateLimit(limit, relay: relay, fills: range.fills)
@@ -200,9 +199,7 @@ extension SyncMachine {
   /// reads it (`GapStopLog.closes(of:)`), which a CLOSED starts whatever came after it. Nothing else changes: not the
   /// live coverage, not a resume, not the backfill.
   mutating func pageClosed(_ relay: RelayURL, _ id: RequestID) {
-    let fills = sliceFills(of: id, on: relay)
-    guard !fills.isEmpty else { return }
-    noteSliceRefusal(relay, fills: fills, limit: nil)
+    noteSliceRefusal(id, on: relay, limit: nil)
   }
 
   /// Fill `fill` no longer pages through the queues it shares with another fill.

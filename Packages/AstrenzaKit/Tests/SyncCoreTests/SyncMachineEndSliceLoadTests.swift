@@ -78,21 +78,26 @@ struct SyncMachineEndSliceLoadTests {
     #expect(!world.loader.asksByItself(now: world.driver.now, pathAvailable: true, foreground: true))
   }
 
-  /// A retention hold keeps the slice's piece back, and the coverage the retention leaves covers it: the slice is
-  /// answered by the store, sending nothing, and moves the position.
-  @Test func aSliceCoveredWhenItsHoldIsReleasedIsAnswered() throws {
+  /// A slice asked while a retention runs ends busy, sending nothing; the coverage the retention leaves covers its
+  /// seconds, so the same slice asked after the loader's pause is answered by the store, sending nothing, and moves the
+  /// position.
+  @Test func aSliceCoveredWhenTheRetentionEndsIsAnsweredWhenAskedAgain() throws {
     let covered = (EndWorld.lowest - 3600)...EndWorld.lowest
     var world = EndWorld([0: [Fix.relayA]])
     world.driver.send(.requestRetention)
     world.driver.send(.loadOlder(try world.loader.askNext(lowest: world.lowest)))
+    let busy = world.take(1)
+    #expect(busy?.outcome == .waiting(.busy))
     var snapshot = world.driver.machine.coverage
     let shape = Filter(authors: [Fix.authors[0].publicKey], kinds: SyncConfig().kinds).shape
     snapshot.record(
       CoverageInterval(relay: Fix.relayA, shape: shape, since: covered.lowerBound, until: covered.upperBound))
-    let sent = world.driver.commands.count
     world.driver.send(.retentionFinished(undecodableShapes: [], coverage: snapshot))
-    let ended2 = world.take(1)
-    let result = try #require(ended2)
+    world.advance(Int64(EndLoader.busyPause.milliseconds / 1000))
+    #expect(world.loader.asksByItself(now: world.driver.now, pathAvailable: true, foreground: true))
+    let sent = world.driver.commands.count
+    let ended = world.step()
+    let result = try #require(ended)
     #expect(result.outcome == .answered(holes: false, cut: false))
     #expect(!result.sent)
     #expect(world.fetches(after: sent).isEmpty)

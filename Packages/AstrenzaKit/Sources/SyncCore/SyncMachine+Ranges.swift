@@ -162,24 +162,18 @@ extension SyncMachine {
   /// sent: the range ends cut by time there and then, keeping what its answered pages proved, as the timer would have.
   mutating func run(_ id: Int, feeding input: RangePager.Input, _ output: inout [SyncCommand]) {
     guard var range = ranges[id] else { return }
-    let commands = range.pager.handle(input)[...]
+    var commands = range.pager.handle(input)[...]
     pageCaps.disprove(relay: range.relay, returned: range.pager.largestPage)
     ranges[id] = range
-    dispatch(id, commands, &output)
-  }
-
-  /// Carries out what a range's pager said. A slice's request waits while another load is on its relay
-  /// (`sliceRequestWaits`); no request is ever cancelled for another.
-  mutating func dispatch(_ id: Int, _ commands: ArraySlice<RangePager.Command>, _ output: inout [SyncCommand]) {
-    var commands = commands
     while let command = commands.popFirst() {
-      guard let range = ranges[id] else { return }
+      guard ranges[id] != nil else { return }
       switch command {
       case .fetch where range.purpose == .gap && range.deadline <= now:
         end(id, .stopped(.timeLimit), &output)
         return
       case .fetch(let piece, let planned):
-        if sliceRequestWaits(id, piece: piece, planned, &output) { continue }
+        // A slice's request goes out only while nothing keeps the slice from paging there.
+        if sliceMayNotSend(id, &output) { return }
         let filter: Filter
         switch recheck(id, piece: piece, planned) {
         case .send(let asked): filter = asked
@@ -191,7 +185,7 @@ extension SyncMachine {
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)
         ranges[id]?.outstanding[request] = piece
-        if carriesSlice(range) { sliceSent(range) }
+        sliceSent(range)
         output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
       case .completed(let interval): end(id, .completed(interval), &output)
       case .stalled(let reason): end(id, .stalled(reason), &output)

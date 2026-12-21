@@ -175,7 +175,7 @@ public struct SyncMachine: Hashable, Sendable {
 
   private mutating func fired(_ timer: SyncTimer, _ output: inout [SyncCommand]) {
     switch timer {
-    case .range(let id): rangeTimedOut(id, &output)
+    case .range(let id): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
     case .query(let id): queryTimeLimit(id, &output)

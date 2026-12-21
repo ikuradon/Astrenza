@@ -12,6 +12,10 @@ extension SyncMachineEndSliceRuleTests {
   /// Relay B closes the first slice: for 30 seconds the end's slices leave it out (its author's part is a hole), then
   /// ask it again; it closes again and is left out for 60 seconds.
   static func aRefusingRelayWaitsOutItsBackoff(_ mutant: EndSliceMutant?) -> [String] {
+    refusalsInARow(mutant) + aBackoffLearnedMidSliceStopsItsNextPage(mutant).map { "learned mid-slice: \($0)" }
+  }
+
+  private static func refusalsInARow(_ mutant: EndSliceMutant?) -> [String] {
     var world = EndWorld([0: [Fix.relayA], 1: [Fix.relayB]], mutant: mutant)
     world.fail(Fix.relayB)
     var problems: [String] = []
@@ -27,6 +31,33 @@ extension SyncMachineEndSliceRuleTests {
       if askedB != asksB { problems.append("at \(at) s relay B asked: \(askedB)") }
       if result.outcome != .answered(holes: true, cut: false) { problems.append("at \(at) s: \(result.outcome)") }
     }
+    return problems
+  }
+
+  /// A slice's request on relay A is out when its time limit ends it; the next slice is asked and its first page goes
+  /// out on relay A, out of back-off; then the first request's CLOSED arrives and relay A backs off. The next slice's
+  /// answered first page sends no next page to relay A, which keeps what that page proved.
+  static func aBackoffLearnedMidSliceStopsItsNextPage(_ mutant: EndSliceMutant?) -> [String] {
+    var world = EndWorld([0: [Fix.relayA]], mutant: mutant)
+    world.driver.relayEvents[Fix.relayA] = EndWorld.notes(0, count: 400, step: 30)
+    world.driver.autoAnswer = false
+    guard let first = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice"] }
+    world.driver.send(.loadOlder(first))
+    guard let late = firstPending(world.driver) else { return ["the first slice sent nothing"] }
+    world.advance(121)
+    fireDue(&world)
+    guard world.take(1) != nil, world.driver.cancelled.contains(late) else { return ["the time limit did not end it"] }
+    guard let next = world.loader.nextSlice(lowest: world.lowest) else { return ["no next slice"] }
+    world.driver.send(.loadOlder(next))
+    guard let page = firstPending(world.driver) else { return ["the next slice sent nothing"] }
+    world.driver.send(.finished(Fix.relayA, late, RequestOutcome(ends: [.closed(RelayReason("error: down"))])))
+    guard world.driver.machine.endSlices.backsOff(Fix.relayA, at: world.driver.now) else { return ["no back-off"] }
+    let mark = world.driver.commands.count
+    world.driver.answer(page)
+    var problems: [String] = []
+    if !world.fetches(to: Fix.relayA, after: mark).isEmpty { problems.append("a page went out in the back-off") }
+    guard let result = world.take(2) else { return problems + ["the next slice did not end"] }
+    if case .answered(holes: true, _, _) = result.outcome {} else { problems.append("outcome \(result.outcome)") }
     return problems
   }
 

@@ -5,7 +5,7 @@ import Testing
 
 @testable import SyncCore
 
-// The time a slice spends waiting behind other loads, and the reports that arrive after its range ended.
+// The reports that arrive after a slice's range ended, and the failed writes a range keeps across a restart.
 extension SyncMachineEndSliceRuleTests {
   /// Fires the timer of every range whose deadline passed, in the order of the ranges, as the shell's timers would.
   static func fireDue(_ world: inout EndWorld) {
@@ -41,65 +41,12 @@ extension SyncMachineEndSliceRuleTests {
 
   static let windowTap = GapFillRequest((Fix.now - 7200)...(Fix.now - 3601))
 
-  // MARK: - Waiting and the time limit
-
-  /// A slice's next page waits 100 seconds behind a tap on relay A, then the slice pages 60 seconds more: of the 120
-  /// seconds it may page it used 60, so it ends answered whole. Taps one after another that keep relay A busy from
-  /// before the slice's start end it waiting for the busy relays: it sent nothing, so it neither failed nor was
-  /// answered, the position stays, and it asks again by itself, once twice the time a gap fill may page has passed.
-  static func waitingNeverCountsTowardTheTimeLimit(_ mutant: EndSliceMutant?) -> [String] {
-    waitThenPage(mutant) + chainOfLoads(mutant).map { "a chain of taps: \($0)" }
-  }
-
-  private static func waitThenPage(_ mutant: EndSliceMutant?) -> [String] {
-    var world = busyWorld(mutant)
-    guard let request = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice"] }
-    world.driver.send(.loadOlder(request))
-    guard let first = firstPending(world.driver) else { return ["the slice sent nothing"] }
-    world.driver.send(.fillGap(windowTap))
-    world.driver.answer(first)
-    if !sliceRequests(world.driver, on: Fix.relayA).isEmpty { return ["the slice's next page did not wait"] }
-    world.advance(100)
-    fireDue(&world)
-    answerOthers(&world)
-    if sliceRequests(world.driver, on: Fix.relayA).isEmpty { return ["the slice's next page did not go out"] }
-    world.advance(60)
-    fireDue(&world)
-    while let id = firstPending(world.driver) { world.driver.answer(id) }
-    guard let result = world.take(1) else { return ["the slice did not end"] }
-    return result.outcome == .answered(holes: false, cut: false) ? [] : ["outcome \(result.outcome)"]
-  }
-
-  private static func chainOfLoads(_ mutant: EndSliceMutant?) -> [String] {
-    var world = busyWorld(mutant)
-    world.driver.send(.fillGap(windowTap))
-    guard let request = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice"] }
-    world.driver.send(.loadOlder(request))
-    var problems: [String] = []
-    for tap in [(Fix.now - 10_800)...(Fix.now - 7201), (Fix.now - 14_399)...(Fix.now - 10_801)] {
-      world.advance(100)
-      fireDue(&world)
-      world.driver.send(.fillGap(GapFillRequest(tap)))
-    }
-    world.advance(40)
-    fireDue(&world)
-    if !sliceRequests(world.driver, on: Fix.relayA).isEmpty { problems.append("the slice sent beside a tap") }
-    guard let result = world.take(1) else { return problems + ["the slice did not end"] }
-    if result.outcome != .waiting(.relaysBusy) { problems.append("outcome \(result.outcome)") }
-    if result.sent { problems.append("it reads as sent") }
-    if world.loader.askedDownTo != nil { problems.append("the position moved") }
-    if !world.loader.asksByItself(now: world.driver.now, pathAvailable: true, foreground: true) {
-      problems.append("it does not ask again by itself")
-    }
-    return problems
-  }
-
   // MARK: - Late reports
 
   /// A slice's range ends at its time limit with its request out, and a CLOSED for that request arrives after: relay A
-  /// backs off, whether the relay closed it for good or the transport sent it again; an EOSE after the end does not.
-  /// A failed write reported after the end cuts the coverage a tap of the same seconds claimed meanwhile from an answer
-  /// without that event; a successful one does not.
+  /// backs off by one strike, whether the relay closed it for good, the transport sent it again, or both were reported
+  /// for it; an EOSE after the end does not. A failed write reported after a tap stopped the slice cuts the coverage the
+  /// tap claimed meanwhile from an answer without that event; a successful one does not.
   static func aLateReportStillReachesItsSlice(_ mutant: EndSliceMutant?) -> [String] {
     var problems: [String] = []
     for late in LateClose.allCases {
@@ -111,7 +58,7 @@ extension SyncMachineEndSliceRuleTests {
     return problems
   }
 
-  enum LateClose: CaseIterable { case closedForGood, sentAgain, eose }
+  enum LateClose: CaseIterable { case closedForGood, sentAgain, sentAgainThenClosed, eose }
 
   private static func lateClose(_ late: LateClose, _ mutant: EndSliceMutant?) -> [String] {
     var world = busyWorld(mutant)
@@ -128,17 +75,22 @@ extension SyncMachineEndSliceRuleTests {
     case .sentAgain:
       world.driver.send(.requestClosed(Fix.relayA, id, RelayReason("error: too many subscriptions")))
       world.driver.send(.finished(Fix.relayA, id, RequestOutcome(ends: [.cancelled])))
+    case .sentAgainThenClosed:
+      world.driver.send(.requestClosed(Fix.relayA, id, RelayReason("error: too many subscriptions")))
+      world.driver.send(.finished(Fix.relayA, id, RequestOutcome(ends: [.closed(RelayReason("error: down"))])))
     case .eose:
       world.driver.send(.finished(Fix.relayA, id, RequestOutcome(ends: [.eose(hints: nil)])))
     }
     let backsOff = world.driver.machine.endSlices.backsOff(Fix.relayA, at: world.driver.now)
     if backsOff != (late != .eose) { return ["backs off: \(backsOff)"] }
+    let strikes = world.driver.machine.endSlices.backoffs[Fix.relayA]?.strikes ?? 0
+    if strikes > 1 { return ["\(strikes) strikes for one request"] }
     return world.driver.machine.endSlices.lateRequests.isEmpty ? [] : ["the late request is kept after its end"]
   }
 
-  /// The slice's first page is answered and its second is out when a tap of the same seconds comes and is answered
-  /// whole by an answer that lacks one of the second page's events; then the slice's time limit ends it and the second
-  /// page's events arrive, that one failing to store or not.
+  /// The slice's first page is answered and its second is out when a tap of the same seconds comes, which stops the
+  /// slice, and is answered whole by an answer that lacks one of the second page's events; then the second page's
+  /// events arrive, that one failing to store or not.
   private static func lateWrite(fails: Bool, _ mutant: EndSliceMutant?) -> [String] {
     var world = busyWorld(mutant)
     guard let request = world.loader.nextSlice(lowest: world.lowest) else { return ["no slice"] }
@@ -161,9 +113,7 @@ extension SyncMachineEndSliceRuleTests {
       world.driver.machine.coverage.covered(author, on: Fix.relayA).contains { $0.contains(lost.createdAt) }
     }
     guard covered(world) else { return ["the tap claimed nothing over the lost event"] }
-    world.advance(121)
-    fireDue(&world)
-    guard world.take(1) != nil else { return ["the time limit did not end the slice"] }
+    guard world.take(1) != nil else { return ["the tap did not stop the slice"] }
     let failed = fails ? [lost.id] : []
     world.driver.send(.events(Fix.relayA, second, Array(events), unstored: failed))
     world.driver.send(.finished(Fix.relayA, second, RequestOutcome(ends: [.cancelled])))

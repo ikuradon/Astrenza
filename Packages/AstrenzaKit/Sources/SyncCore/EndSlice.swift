@@ -51,9 +51,10 @@ public enum EndWait: Hashable, Sendable {
   case background
   /// Every relay it needs cannot serve it now (an AUTH question is open there): a tap asks again.
   case relaysCannotServe
-  /// Other loads (a pull, a tapped gap, a profile, the backfill) kept the relays it had to ask busy, one after another,
-  /// for twice the time a gap fill may page (`SyncConfig.gapTimeLimit`), and it sent nothing: it asks again by itself.
-  case relaysBusy
+  /// A load the user asked for (a pull or a resume, a tapped gap, a profile) or a retention ran or started on a relay
+  /// it needed: it stopped, or did not start, keeping what its answered pages proved. It asks again by itself a while
+  /// later (`EndLoader.busyPause`).
+  case busy
 }
 
 /// How a slice ended (decision 0002, "End slices").
@@ -92,10 +93,12 @@ public struct EndSliceResult: Hashable, Sendable {
   public var posts: Int
   /// The number of the empty batch that marks the end of what the slice stored (`Sync.storedEventsCountingMarks()`).
   public var mark: Int
+  /// When it ended (machine time): a slice that found its relays busy asks again a while after it.
+  public var endedAt: Instant
 
   public init(
     slice: ClosedRange<Int64>, outcome: EndSliceOutcome, askedDownTo: Int64? = nil, sent: Bool = false, posts: Int = 0,
-    mark: Int = 0
+    mark: Int = 0, endedAt: Instant = .zero
   ) {
     self.slice = slice
     self.outcome = outcome
@@ -103,6 +106,7 @@ public struct EndSliceResult: Hashable, Sendable {
     self.sent = sent
     self.posts = posts
     self.mark = mark
+    self.endedAt = endedAt
   }
 }
 
@@ -139,7 +143,7 @@ public struct EndBackoff: Hashable, Sendable {
 }
 
 /// The end's slices in the sync machine: the relays in back-off, the asked slices (part of the gap report), the slice
-/// running and those waiting for it or for a resume, and the results not read yet.
+/// running and those waiting for it, and the results not read yet.
 public struct EndSlices: Hashable, Sendable {
   public internal(set) var backoffs: [RelayURL: EndBackoff] = [:]
   /// The slices that moved the end's position, merged: their holes are gap rows (`SyncMachine.homeGaps`).
@@ -171,7 +175,7 @@ public struct EndSlices: Hashable, Sendable {
   }
 }
 
-/// A slice asked for, waiting for the running one or for a resume to end.
+/// A slice asked for, waiting for the running one to end.
 struct WaitingSlice: Hashable, Sendable {
   let number: Int
   let request: EndSliceRequest
@@ -190,11 +194,9 @@ struct RunningSlice: Hashable, Sendable {
   var answered: Set<RelayURL> = []
   /// The relays it submitted a request to.
   var sentTo: Set<RelayURL> = []
-  /// The path became costly while it ran untapped: it was stopped, and ends waiting for a tap.
-  var costStop: EndWait?
-  /// The relays where its request waited behind other loads for the longest wait (`SyncMachine.longestWait`), sending
-  /// nothing more there.
-  var waitedOut: Set<RelayURL> = []
+  /// It was stopped, and ends waiting: the path became costly while it ran untapped, or another load or a retention
+  /// started (`busy`).
+  var stoppedFor: EndWait?
 
   init(number: Int, slice: ClosedRange<Int64>, fill: Int, tapped: Bool, asked: Set<RelayURL>) {
     self.number = number
@@ -210,6 +212,8 @@ struct LateSliceRequest: Hashable, Sendable {
   let relay: RelayURL
   /// The slices' fills the range paged for.
   let fills: [Int]
+  /// A refusal of it was counted: a CLOSED the transport sent again and the end that reports it are one refusal.
+  var refused = false
 }
 
 /// A broken rule of the end's slices a test switches on (`SyncMachine.endMutant`, `EndLoader.mutant`): what a slice
@@ -241,10 +245,8 @@ enum EndSliceMutant: Hashable, Sendable, CaseIterable {
   case endSliceOnMeteredPath
   /// A running slice forgets its tap: the path becoming costly stops a tapped slice too.
   case sliceForgetsItsTap
-  /// A slice's request goes out while another load has a request out or queued on its relay.
-  case sliceIgnoresOtherLoads
-  /// The time a slice's request waited behind other loads counts toward its time limit.
-  case sliceWaitCountsTowardLimit
+  /// A slice goes on, or starts, beside a load the user asked for on a relay it needs or beside a retention.
+  case sliceWaitsBesideOtherWork
   /// What arrives for a slice's request after its range ended (an event the store did not write, a CLOSED) is dropped.
   case lateReportDropped
   /// A range that starts again on its relay (new limits, a replaced session) forgets the events the relay showed that

@@ -136,7 +136,8 @@ struct SyncMachineEndSliceScenarioTests {
     #expect(EndBackoff.wait(strikes: 3, relayDelay: .seconds(5)) == .seconds(120))
   }
 
-  /// A slice that has to send waits while a pull's resume runs, and goes out when it ended: never beside it.
+  /// A slice that has to send, asked while a pull's resume runs, ends busy at once and sends nothing: never beside it.
+  /// Asked again once the resume ended and the loader's pause passed, it goes out and is answered.
   @Test func noSliceStartsWhileAPullRuns() throws {
     var world = EndWorld([0: [Fix.relayA]])
     world.driver.autoAnswer = false
@@ -145,19 +146,17 @@ struct SyncMachineEndSliceScenarioTests {
     #expect(world.driver.machine.isResuming)
     let resumePages = Set(world.driver.pending.keys)
     #expect(!resumePages.isEmpty)
-    let request = try world.loader.askNext(lowest: world.lowest)
-    world.driver.send(.loadOlder(request))
-    #expect(world.driver.machine.isLoadingOlder)
+    world.driver.send(.loadOlder(try world.loader.askNext(lowest: world.lowest)))
     #expect(Set(world.driver.pending.keys) == resumePages, "no slice beside the resume")
-    while world.driver.machine.isResuming,
-      let id = world.driver.pending.keys.min(by: { $0.description < $1.description })
-    {
-      world.driver.answer(id)
-    }
-    #expect(world.driver.pending.keys.contains { !resumePages.contains($0) }, "the slice went out after the resume")
+    let busy = world.take(1)
+    #expect(busy?.outcome == .waiting(.busy))
+    #expect(busy?.sent == false)
+    while let id = world.driver.pending.keys.min(by: { $0.description < $1.description }) { world.driver.answer(id) }
+    #expect(!world.driver.machine.isResuming)
+    world.advance(Int64(EndLoader.busyPause.milliseconds / 1000))
+    #expect(world.loader.asksByItself(now: world.driver.now, pathAvailable: true, foreground: true))
     world.driver.autoAnswer = true
-    for id in world.driver.pending.keys.sorted(by: { $0.description < $1.description }) { world.driver.answer(id) }
-    #expect(world.take(1)?.outcome == .answered(holes: false, cut: false))
+    #expect(world.step()?.outcome == .answered(holes: false, cut: false))
   }
 
   /// The backfill pages a gap row of the absence when a slice is asked: it stops (its page cancelled) and loads its
