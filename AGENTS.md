@@ -371,7 +371,8 @@ The testing rule, verbatim:
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a
   NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage records only what pages that ended
   with EOSE showed and the store wrote (never after CLOSED or a timeout, never over a batch that failed to store or
-  over evicted events). A range cut short records at most the top it fetched and leaves the rest as a gap. After a
+  over evicted events). An event a relay showed that the store did not write keeps its second out of every later claim
+  on that relay, whichever load makes it, until a write of it succeeds. A range cut short records at most the top it fetched and leaves the rest as a gap. After a
   resume page that recorded nothing up to its upper end, nothing newer is paged for that relay until the next resume:
   coverage there would make the next resume start above the hole and never fill it. A live stream records only the
   stretch every chunk was served without interruption, up to the overlap before the last message heard from the relay:
@@ -386,11 +387,11 @@ The testing rule, verbatim:
   absence keeps what is left of its own bound, and loads only inside the 24 hours before this return; older parts stay
   gap rows for a tap), with normal pages; never on an expensive or constrained path
   or in mobile data mode, and it gives way to a tapped gap, a slice of the end that sends and a pull. The end's slices
-  are a second automatic load, with their own guardrails (0002, "End slices"): a slice never cancels a request to let
-  another load go, and sends nothing on a relay another load is on; its wait does not count toward its time limit. The
-  list tells the sync which gap rows
-  are on screen (`gapsOnScreenChanged`); what the backfill brings is late inserts, never a user's load, so R11 and the
-  hold apply to it (0002, "Backfill after an absence").
+  are a second automatic load, with their own guardrails (0002, "End slices"): a slice never waits beside a load the
+  user asked for or a retention and never makes one wait; when one starts on a relay it needs, or runs there when it
+  would send, the slice stops, keeping what its answered pages proved, and ends busy. The list tells the sync which gap
+  rows are on screen (`gapsOnScreenChanged`); what the backfill brings is late inserts, never a user's load, so R11 and
+  the hold apply to it (0002, "Backfill after an absence").
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
   assume a stream goes out while a fetch runs; a slot frees only after CLOSE.
 - **NIP-11 is a hint.** `supported_nips` can be wrong, and limits are also learned from refusals.
