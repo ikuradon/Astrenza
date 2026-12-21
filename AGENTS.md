@@ -386,7 +386,9 @@ The testing rule, verbatim:
   absence keeps what is left of its own bound, and loads only inside the 24 hours before this return; older parts stay
   gap rows for a tap), with normal pages; never on an expensive or constrained path
   or in mobile data mode, and it gives way to a tapped gap, a slice of the end that sends and a pull. The end's slices
-  are a second automatic load, with their own guardrails (0002, "End slices"). The list tells the sync which gap rows
+  are a second automatic load, with their own guardrails (0002, "End slices"): a slice never cancels a request to let
+  another load go, and sends nothing on a relay another load is on; its wait does not count toward its time limit. The
+  list tells the sync which gap rows
   are on screen (`gapsOnScreenChanged`); what the backfill brings is late inserts, never a user's load, so R11 and the
   hold apply to it (0002, "Backfill after an absence").
 - **A one-slot relay** (`max_subscriptions` 1) runs the live stream and the resume's pages through the same slot. Never
