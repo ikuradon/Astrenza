@@ -63,6 +63,10 @@ final class HomeWorkloadSimulation {
   var shownGaps: [ClosedRange<Int64>] = []
   /// The range each tapped gap row asked to load.
   var gapLoadRanges: [TimelineRowID: ClosedRange<Int64>] = [:]
+  /// How many batches filled a gap row so far, and the last of them: a gap exercise reads the batch that applied its
+  /// load.
+  var gapFillBatches = 0
+  var lastGapFill: TimelineApplyBatch?
   /// The resolvers (`HomeWorkloadSimulation+Resolvers.swift`), and whether the list moved at the end of the last frame.
   let resolvers: WorkloadResolvers
   private var movedLastFrame = false

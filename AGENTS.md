@@ -246,9 +246,12 @@ Every change that moves rows goes through the container's batches. The rules (de
   row being filled, the nearest row above it stays and the loaded posts push the gap row down; holding the gap row
   moves the post being read. A load row's tap loads the end its place names (`LoadEnd.at` beside the R6 picker, never
   a local rule: the row's midpoint strictly above the middle of the area between the insets is the older end, at or
-  below it the newer end); when the row being filled with its older end is the anchor, its lower neighbour stays
-  (taken before the removed-anchor rule, since the scan row often leaves in that batch) and the loaded posts push the
-  row up. Any other anchor stays as usual. With a span, a gap row shows only where it overlaps a loaded stretch,
+  below it the newer end; a profile's rows load the newer end, `acceptsOlderEnd(for:)`). A gap row's older end loads
+  a slice of the row's own span (an hour to a day) from the gap's oldest end, and its posts wait and apply in one batch
+  with the row's new state when the fill ended (held during momentum), never as relays answer; when the row being
+  filled with its older end is the anchor, its lower neighbour stays (taken before the removed-anchor rule, since the
+  scan row and a gap row often leave in that batch) and the loaded posts push the row up. Any other anchor stays as
+  usual. With a span, a gap row shows only where it overlaps a loaded stretch,
   clipped at the top stretch's lower edge, one row for a hole across the span; the span's posts are the scan row's. An
   older-end load that reaches a clipped row's oldest end moves that row there in its own batch, under the row's next id
   (a batch never removes and inserts one id); until then it sorts where it shows, and in the tick that applies the

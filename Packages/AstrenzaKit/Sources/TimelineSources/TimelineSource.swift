@@ -129,8 +129,8 @@ public protocol TimelineSource: AnyObject {
   /// where the row was (the half-screen rule): a real source loads from `end` what the row accepts
   /// (`acceptsOlderEnd(for:)`; UX-3); the synthetic one has no such tap.
   func loadGap(_ id: TimelineRowID, end: HomeLoadEnd)
-  /// Whether a tap on load row `id` may load its older end; a row that may not loads its newer end whatever the list
-  /// picked.
+  /// Whether a tap on load row `id` may load its older end, as the home list's scan row and gap rows do; a row that may
+  /// not (a profile list's) loads its newer end whatever the list picked.
   func acceptsOlderEnd(for id: TimelineRowID) -> Bool
   /// A load row's tap, with the layout frames the list picked its end from, before `loadGap(_:end:)`: a real source
   /// tells its trace.

@@ -34,7 +34,9 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// A gap row is not where its range puts it (UX-3): a post above it older than its range, or one below it within
     /// or newer than its range (the home workload).
     case gapMisplaced
-    /// A gap row's load did not end as UX-3 requires: it stayed loading, or ended neither gone nor tappable again.
+    /// A gap row's load did not go as UX-3 and the half-screen rule require: a tap started none or loaded the other
+    /// end, it stayed loading or ended neither gone nor tappable again, or the batch that applied an older end named
+    /// the newer end (the home workload).
     case gapLoadMissed
     /// A resolver job started while the list moved (plan 4.5 c: nothing starts during a drag or a momentum; the home
     /// workload).

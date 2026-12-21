@@ -9,7 +9,7 @@ import TimelineRows
 
 /// Gap rows with the window (decision 0002, "Gaps"): a gap row shows only where its range overlaps a loaded stretch,
 /// at its oldest end inside the stretch or at the stretch's lower edge; a hole over two stretches has one row, in the
-/// lower one; a tap loads only the part of the range inside the row's stretch, from its newer end.
+/// lower one; a tap loads only the part of the range inside the row's stretch, from the end the list picked.
 @MainActor
 struct HomeWindowGapTests {
   /// 1,050 posts, the saved one at second 200: the newest page 1050...951, the span 950...701, the lower stretch
@@ -95,15 +95,17 @@ struct HomeWindowGapTests {
     #expect(loads().map(\.1) == [101...150])
   }
 
-  /// A gap row's tap loads its newer end whatever end the list picked: only the scan row takes the older end.
-  @Test func aGapTapLoadsTheNewerEndAndOnlyTheScanRowTakesTheOlder() throws {
-    let range: ClosedRange<Int64> = 960...1_000
+  /// A gap row takes either end like the scan row: an older end asks the part inside the row's stretch, clipped as for
+  /// the newer end, as a slice of the row's span from that part's oldest end.
+  @Test func aGapRowTakesTheOlderEndAsTheScanRowDoes() throws {
+    let range: ClosedRange<Int64> = 900...980
     let (source, loads) = try open(gaps: [range])
     let id = HomeGap.rowID(lowerBound: range.lowerBound)
-    #expect(!source.acceptsOlderEnd(for: id))
+    #expect(source.acceptsOlderEnd(for: id))
     #expect(source.acceptsOlderEnd(for: HomeTimelineSource.scanRowID))
     source.loadGap(id, end: .older)
-    #expect(loads().map(\.1) == [range])
+    #expect(loads().map(\.1) == [951...980])
+    #expect(source.gapEnds.loads[range.lowerBound]?.slice == 951...980)
   }
 
   /// A newer-end scan fill lands above the gap rows at the top stretch's lower edge and names them as filled with the

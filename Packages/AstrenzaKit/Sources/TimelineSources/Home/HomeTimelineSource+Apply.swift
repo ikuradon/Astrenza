@@ -226,3 +226,22 @@ struct HomeBatchBuilder {
   /// Rows whose change of layout a growth mutant left undeclared.
   var undeclared: Set<TimelineRowID> = []
 }
+
+extension HomeTimelineSource {
+  /// The tick's batch: its rows and changes, the rows it fills, the end a scan fill loaded for the scan row and the gap
+  /// rows it moved, and the gap rows whose older-end loads it applies. The `gapOlderKeepsAbove` mutant names no end for
+  /// those gap rows, so the list keeps the row above one it would keep.
+  func applyBatch(_ work: HomeTickWork, _ builder: HomeBatchBuilder, now: Double) -> TimelineApplyBatch {
+    var batch = TimelineApplyBatch(
+      time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
+      updatedIDs: builder.updated, heightChanges: builder.heightChanges)
+    batch.filledGaps = work.filledGaps
+    if let end = work.scanFill {
+      for id in [Self.scanRowID] + work.movedGapIDs + work.exposedGapIDs { batch.filledEnds[id] = end }
+    }
+    for id in work.olderGaps where mutant != .gapOlderKeepsAbove { batch.filledEnds[id] = .older }
+    // A bounded list's older page lands above its end row.
+    if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
+    return batch
+  }
+}
