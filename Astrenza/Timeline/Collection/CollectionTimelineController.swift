@@ -78,6 +78,11 @@ final class CollectionTimelineController: UIViewController {
   /// The end space the change running in `preservingAnchor` may need (`CollectionTimelineController+EndSpace`): a
   /// batch's structure update reserves it before UIKit reads the content size.
   var runningEndReservation: EndReservation?
+  /// The last upper-half tap on a load row, until something ends it (`CollectionTimelineController+TapToken`).
+  var tapToken: CollectionTapToken?
+  /// Test seam: the reason `endTapToken(_:)` drops (the `tokenSurvives` mutants of the container simulation). `nil` in
+  /// the app.
+  var survivingTapTokenEnd: TapTokenEnd?
 
   init(
     source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
@@ -132,6 +137,14 @@ final class CollectionTimelineController: UIViewController {
     observeRestoreRequests()
     installRefreshControl()
     startMeasuringAhead()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification,
+      object: nil)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    endTapToken(.leftScreen)
   }
 
   /// Runs after the collection view got its frame and before it lays out its cells, so a restore
@@ -192,6 +205,7 @@ final class CollectionTimelineController: UIViewController {
       change()
       setOffsetY(-outset.top)
     } else {
+      endTapToken(.foreignOffset)
       preservingAnchor(change)
     }
   }
@@ -227,6 +241,7 @@ final class CollectionTimelineController: UIViewController {
   /// New size or width: forget every height, re-measure the rows near the viewport, keep the anchor.
   private func reset(to key: RowHeightCache.Key) {
     guard let heightCache else { return }
+    endTapToken(.layoutReset)
     preservingAnchor(mutable: true) {
       heightCache.reset(to: key)
       self.measureAroundReference()

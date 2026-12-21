@@ -40,7 +40,8 @@ struct ScanRowTests {
   }
 
   /// A window of 20 newest posts, a span of `span` posts and 60 posts around the saved one, 100 s apart, by alice and
-  /// bob, of several heights; the scan row's reads answered from those posts at once.
+  /// bob, of several heights; the scan row's reads answered from those posts at once, or, with `holdsReads`, when the test
+  /// answers them (`answerHeldReads()`).
   @MainActor
   final class Window {
     let posts: [Event]
@@ -50,8 +51,12 @@ struct ScanRowTests {
     let sim: ContainerSimulation
     /// The posts the scan reads brought.
     private(set) var loaded: [TimelineRowID] = []
+    /// The reads the source asked for and the test has not answered yet (`holdsReads`).
+    private(set) var heldReads: [HomeScanRequest] = []
+    private let holdsReads: Bool
 
-    init(span: Int, gap: Bool = false, mutant: CollectionTimelineMutant? = nil) {
+    init(span: Int, gap: Bool = false, holdsReads: Bool = false, mutant: CollectionTimelineMutant? = nil) {
+      self.holdsReads = holdsReads
       let count = 80 + span
       let posts = (1...count).map {
         Fix.event(
@@ -85,7 +90,10 @@ struct ScanRowTests {
         guard let self, batch.filledGaps.contains(HomeTimelineSource.scanRowID) else { return false }
         return batch.filledGaps.contains(id) || loaded.contains(id)
       }
-      source.scanLoadRequested = { [weak self] request in self?.answer(request) }
+      source.scanLoadRequested = { [weak self] request in
+        guard let self else { return }
+        if self.holdsReads { self.heldReads.append(request) } else { self.answer(request) }
+      }
       source.spanCountsRequested = { [weak self] request in
         guard let self else { return }
         let total = self.between(request.above, request.below).count
@@ -99,6 +107,13 @@ struct ScanRowTests {
     /// The posts strictly between two read cursors, newest first.
     private func between(_ above: HomeOrder, _ below: HomeOrder) -> [Event] {
       posts.reversed().filter { above < order($0) && order($0) < below }
+    }
+
+    /// Answers the reads the source asked for since the last answer.
+    func answerHeldReads() {
+      let reads = heldReads
+      heldReads.removeAll()
+      for request in reads { answer(request) }
     }
 
     private func answer(_ request: HomeScanRequest) {
@@ -170,8 +185,9 @@ struct ScanRowTests {
   }
 
   /// A tap from each place loads the end it names; the newer end's posts land above the row, the older end's below
-  /// it; the post at the top of the screen stays within 1 pt, or the row's lower neighbour when the row is the one the
-  /// list keeps in place. The `endByEntryEdge` mutant decides by the row's top and loads the older end from the lower
+  /// it; the post at the top of the screen stays within 1 pt for the newer end, and the row's lower neighbour for the
+  /// older end: as the row the list keeps in place, or by the upper-half exception, since nothing ended the tap's token
+  /// before its fill. The `endByEntryEdge` mutant decides by the row's top and loads the older end from the lower
   /// half.
   @Test(arguments: Place.allCases, [nil, CollectionTimelineMutant.endByEntryEdge])
   func aTapLoadsTheEndItsPlaceNamesAndKeepsThePostBeingRead(
@@ -200,7 +216,7 @@ struct ScanRowTests {
     let lowerNeighbour = window.source.rowIDs[scanIndex + 1]
     let anchor = try #require(window.anchor)
     try #require((anchor == scan) == (place == .top), "the row the list keeps in place is \(anchor.rawValue)")
-    let kept = place == .top ? lowerNeighbour : anchor
+    let kept = place.end == .older ? lowerNeighbour : anchor
     let before = try #require(window.sim.offset(of: kept))
 
     let end = window.tap(scan)

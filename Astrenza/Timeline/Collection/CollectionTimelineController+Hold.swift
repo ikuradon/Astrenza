@@ -44,6 +44,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
       noteBandReturn()
     }
     trackedAtLastPoll = motion.tracking
+    pollTapToken(decelerating: motion.decelerating, tracking: motion.tracking)
     // A late change dropped without a batch ends a pending refresh here (its next tick).
     endRefreshingWhenShown()
     // The latch's own bound ends a closing band whose list rests, whatever UIKit reported: the app sent to the

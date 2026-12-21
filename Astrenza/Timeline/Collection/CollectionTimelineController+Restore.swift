@@ -34,6 +34,7 @@ extension CollectionTimelineController {
     layout.updateHeights([index: height])
     layout.commitHeightChanges(offsetAdjustment: 0)
     let holds = source.pendingRestoreHolds
+    endTapToken(holds ? .restore : .jump)
     var placed = Reference(id: anchor.rowID, offset: anchor.offset)
     if holds, mutant != .restoreOffScreen, !shows(row: index, atRulerOffset: anchor.offset) { placed.offset = 0 }
     // A relaunch restore: from here on the restored row is the compensation reference (measuring around it

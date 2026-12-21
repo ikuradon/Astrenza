@@ -38,9 +38,11 @@ struct HomeWorkloadTests {
       #expect(
         tally.jumps == 1 && tally.restoreError != nil && tally.restorePinnedFrames == 60, "seed \(seed): \(tally)")
       // The relaunch opened a window with a span, and its scan row loaded the newer end from the lower half of the
-      // screen and the older end from the upper half.
+      // screen and the older end from the upper half: once a quarter down, by the upper-half exception, and once as
+      // the row the list keeps in place.
       #expect(
-        tally.relaunchSpan > 0 && tally.scanEnds == ["newer", "older"] && tally.scanned > 0, "seed \(seed): \(tally)")
+        tally.relaunchSpan > 0 && tally.scanEnds == ["newer", "older", "older"] && tally.scanExceptions == 1
+          && tally.scanned > 0, "seed \(seed): \(tally)")
       // UX-3: the middle gap's load brought posts, the bottom gap's load relay A's drop stalled came back tappable
       // with a reason, and the load after it closed the gap.
       #expect(
@@ -89,6 +91,7 @@ struct HomeWorkloadTests {
     let anchored: Set<String> = Set(totals.gapAnchoredEnds)
     #expect(anchored.contains("newer"), "the anchor exercise never applied a newer end with the gap row kept")
     #expect(anchored.contains("older"), "the anchorTapped exercise never applied an older end with the gap row kept")
+    #expect(totals.gapExceptions > 0, "the upperHalfTapped exercise never kept the gap row's lower neighbour")
   }
 
   /// Across the seeds, link cards grew their rows: declared, above the reading position (so compensated), and held

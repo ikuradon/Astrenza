@@ -140,7 +140,9 @@ extension CollectionTimelineController {
       .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
       .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
-      .endCheckUnaligned, .showsUnaligned, .placementUnaligned:
+      .endCheckUnaligned, .showsUnaligned, .placementUnaligned, .exceptionAfterTouch, .exceptionAfterScroll,
+      .exceptionAfterInsetChange, .exceptionOnNewerEnd, .exceptionNeighbourOffScreen, .exceptionOnHeldFill,
+      .ownTouchClearsToken:
       // Not compensation mutants (`compensationMutant` is nil for them).
       setOffsetY(collectionView.contentOffset.y + delta)
     }
@@ -168,8 +170,11 @@ extension CollectionTimelineController {
     }
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
-    let filledRow = referenceBelowFilledRow(batch) ?? referenceAboveFilledGap(batch)
+    // The upper-half exception (`upperHalfException`) before the usual rules, which hold wherever it does not.
+    let exception = upperHalfException(batch)
+    let filledRow = exception ?? referenceBelowFilledRow(batch) ?? referenceAboveFilledGap(batch)
     let reference = filledRow ?? referenceSurviving(batch.removedIDs)
+    reportTapTokenFill(batch, kept: (reference ?? compensationReference())?.id, exception: exception != nil)
     let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
     preservingAnchor(reference: reference, mutable: true, measuresGrowth: measuresGrowth) {
       let changes = updatedHeights(batch, heightCache)
@@ -232,6 +237,7 @@ extension CollectionTimelineController {
   private func applyScrollRequests(_ batch: TimelineApplyBatch) {
     guard !batch.scrollRequests.isEmpty else { return }
     restoredReferenceEnded(.scripted)
+    endTapToken(.scrollRequest)
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
     for request in batch.scrollRequests { source.didApplyScroll(request.id) }
   }
@@ -325,6 +331,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     // tap ended the reference at the tap (`scrollViewShouldScrollToTop`).
     let motion = scrollMotion
     restoredReferenceEnded(motion.map { $0.tracking || $0.decelerating } == true ? .userScroll : .offsetChanged)
+    endTapToken(motion?.tracking == true ? .tracking : motion?.decelerating == true ? .deceleration : .foreignOffset)
     trimEndSpace()
     ensureMeasured()
     reportReadingAnchor()
@@ -336,7 +343,18 @@ extension CollectionTimelineController: UICollectionViewDelegate {
   /// is left for a later offset change to misread when the list is already at its top.
   func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
     restoredReferenceEnded(.userScroll)
+    endTapToken(.scrollToTop)
     return true
+  }
+
+  /// A drag began: the tap token ends even when the drag's first offset change comes later.
+  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+    endTapToken(.tracking)
+  }
+
+  /// The insets changed (a refresh control's band, the bars): the reader's place is no longer the one they tapped in.
+  func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+    endTapToken(.foreignOffset)
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

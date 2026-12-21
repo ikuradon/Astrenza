@@ -72,6 +72,8 @@ final class ContainerSimulation {
   /// Batches whose gap load kept the row above the gap row they would have kept.
   var gapAnchorHolds: Int { chain.gapAnchorHolds }
   var olderEndHolds: Int { chain.olderEndHolds }
+  /// Batches that kept the tapped row's lower neighbour by the upper-half exception.
+  var exceptionHolds: Int { chain.exceptionHolds }
   /// Frames that ended on another kept row than the one they began with.
   var handoffs: Int { chain.handoffs }
   /// Rows a late insert (R11) brought, and removals that are late removals: the synthetic source's `l` rows and every
