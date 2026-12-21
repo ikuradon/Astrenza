@@ -33,9 +33,9 @@ extension GapEndTests {
     ) {
       let author = GapEndTests.alice
       let other = profile ? author : GapEndTests.bob
-      let page =
-        (0..<40).map { GapEndTests.post($0 % 2 == 0 ? author : other, 100_000 - 100 * Int64($0)) }
-        + (0..<40).map { GapEndTests.post($0 % 2 == 0 ? author : other, 50_000 - 100 * Int64($0)) }
+      let newer: [Event] = GapEndTests.page(from: 100_000, author, other)
+      let older: [Event] = GapEndTests.page(from: 50_000, author, other)
+      let page: [Event] = newer + older
       let source =
         profile
         ? HomeTimelineSource(profile: ProfileHeader(author: author), tab: .replies, mutant: homeMutant)
@@ -104,7 +104,9 @@ extension GapEndTests {
         let tap = try #require(sim.controller.loadTap(id), "\(id.rawValue) is not laid out")
         let now = distance(tap)
         guard now < 0 || now >= pixel else { break }
-        sim.step(scroll: CGFloat(max(-600, min(600, (now / pixel).rounded(.down) * pixel))))
+        let whole: Double = (now / pixel).rounded(.down) * pixel
+        let step: Double = max(-600, min(600, whole))
+        sim.step(scroll: CGFloat(step))
       }
       sim.momentum.isTracking = false
       sim.idle(3)
@@ -121,9 +123,15 @@ extension GapEndTests {
       case .top:
         try self.place(id, at: -10)
       case .upperHalf:
-        _ = try self.place(id) { $0.rowMinY - ($0.viewportMinY + ($0.viewportMaxY - $0.viewportMinY) / 4) }
+        _ = try self.place(id) { (tap: TimelineLoadTap) -> Double in
+          let quarter: Double = tap.viewportMinY + (tap.viewportMaxY - tap.viewportMinY) / 4
+          return tap.rowMinY - quarter
+        }
       case .lowerHalf:
-        _ = try self.place(id) { $0.rowMinY - (($0.viewportMinY + $0.viewportMaxY) / 2 + 10) }
+        _ = try self.place(id) { (tap: TimelineLoadTap) -> Double in
+          let middle: Double = (tap.viewportMinY + tap.viewportMaxY) / 2
+          return tap.rowMinY - (middle + 10)
+        }
       }
       return try #require(sim.controller.loadTap(id)).end
     }

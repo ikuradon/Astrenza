@@ -67,8 +67,9 @@ extension HomeWorkloadSimulation {
   /// removal and the gap rows that take its place (UX-3: rows below the post being read may move down).
   func isGapLoadChange(_ batch: TimelineApplyBatch, _ id: TimelineRowID) -> Bool {
     guard let gap = batch.filledGap, let range = gapLoadRanges[gap] else { return false }
-    return id == gap || HomeGap.lowerBound(of: id) != nil
-      || source.post(id).map { range.contains($0.createdAt) } ?? false
+    if id == gap || HomeGap.lowerBound(of: id) != nil { return true }
+    guard let post = source.post(id) else { return false }
+    return range.contains(post.createdAt)
   }
 
   /// The gap exercises, after the plan: the middle gap at the seed's position, and the bottom gap (a load that relay
@@ -110,7 +111,7 @@ extension HomeWorkloadSimulation {
     sim.begin("gap-\(position.rawValue)-scroll", moving: true)
     scroll(id, to: position)
     sim.begin("gap-\(position.rawValue)", moving: false)
-    let holdsBefore = (newer: sim.gapAnchorHolds, older: sim.olderEndHolds)
+    let holdsBefore: (newer: Int, older: Int) = (newer: sim.gapAnchorHolds, older: sim.olderEndHolds)
     let neighbour = lowerNeighbour(of: id)
     frame {
       if throughList { sim.controller.loadRowTapped(id) } else { source.loadGap(id) }
@@ -120,7 +121,7 @@ extension HomeWorkloadSimulation {
       sim.record(.gapLoadMissed, "\(id.rawValue): the tap started no load")
       return
     }
-    let older = started.end != .newer
+    let older: Bool = started.end != .newer
     if throughList { checkTapEnd(id, older: older, at: position) }
     tally.gapLoads += 1
     var waited = 0
@@ -133,11 +134,18 @@ extension HomeWorkloadSimulation {
     if older, position == .anchor { checkStayed(neighbour) }
     frames(10)
     checkGapLoadEnd(id, dropping: dropping)
-    let held = older ? sim.olderEndHolds != holdsBefore.older : sim.gapAnchorHolds != holdsBefore.newer
+    let held: Bool = heldAnchor(older: older, since: holdsBefore)
     if position == .anchor, !dropping, !held, source.index(of: id) != nil {
       sim.record(.workloadMissing, "\(id.rawValue): the gap row was not the anchor when its load applied")
     }
     if dropping { awaitRelayA() }
+  }
+
+  /// Whether the list kept a gap row's neighbour for its load since the counts `before`: the lower neighbour for an
+  /// older end, the row above for a newer end.
+  private func heldAnchor(older: Bool, since before: (newer: Int, older: Int)) -> Bool {
+    if older { return sim.olderEndHolds != before.older }
+    return sim.gapAnchorHolds != before.newer
   }
 
   /// Relay A resumes once its connection is open again; what it brings settles first.
@@ -170,9 +178,10 @@ extension HomeWorkloadSimulation {
   /// A tap through the list loaded the end its place names: the newer end mid-screen (the row's top at the middle),
   /// the older end as the row kept in place.
   private func checkTapEnd(_ id: TimelineRowID, older: Bool, at position: GapPosition) {
-    tally.gapTapEnds.append(older ? "older" : "newer")
+    let end: String = older ? "older" : "newer"
+    tally.gapTapEnds.append(end)
     if older != (position == .anchor) {
-      sim.record(.gapLoadMissed, "\(id.rawValue) at \(position.rawValue) loaded the \(older ? "older" : "newer") end")
+      sim.record(.gapLoadMissed, "\(id.rawValue) at \(position.rawValue) loaded the \(end) end")
     }
   }
 

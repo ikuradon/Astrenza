@@ -32,12 +32,21 @@ struct GapEndTests {
   static var leftID: TimelineRowID { HomeGap.rowID(lowerBound: left.lowerBound) }
 
   /// What an older end's slice brings, newest first, in two batches; and a newer end's first batch.
-  static let olderPosts = (0..<12).map { post(bob, 53_000 - 250 * Int64($0)) }
-  static let newerPosts = (0..<12).map { post(bob, 95_000 - 300 * Int64($0)) }
+  static let olderPosts: [Event] = (0..<12).map { (index: Int) -> Event in post(bob, 53_000 - 250 * Int64(index)) }
+  static let newerPosts: [Event] = (0..<12).map { (index: Int) -> Event in post(bob, 95_000 - 300 * Int64(index)) }
 
   static func post(_ author: PublicKey, _ second: Int64) -> Event {
-    Fix.event(
-      author, second, content: "post \(second) " + String(repeating: "word ", count: 4 + Int(second / 100 % 37)))
+    let words: Int = 4 + Int(second / 100 % 37)
+    let content: String = "post \(second) " + String(repeating: "word ", count: words)
+    return Fix.event(author, second, content: content)
+  }
+
+  /// 40 posts a hundred seconds apart from second `newest` down, by `author` and `other` in turn.
+  static func page(from newest: Int64, _ author: PublicKey, _ other: PublicKey) -> [Event] {
+    (0..<40).map { (index: Int) -> Event in
+      let second: Int64 = newest - 100 * Int64(index)
+      return post(index % 2 == 0 ? author : other, second)
+    }
   }
 
   static func ids(_ events: [Event]) -> [TimelineRowID] { events.map { HomeTimelineSource.rowID($0.id) } }
@@ -82,7 +91,8 @@ struct GapEndTests {
       return
     }
     #expect(posts.allSatisfy { list.index($0) == nil }, "an older end's post showed while relays answered")
-    #expect(abs(try #require(list.sim.offset(of: neighbour)) - before) <= ContainerSimulation.threshold)
+    let during: CGFloat = try #require(list.sim.offset(of: neighbour))
+    #expect(abs(during - before) <= ContainerSimulation.threshold)
 
     list.end(gaps: [Self.left])
     list.sim.idle(4)
@@ -98,8 +108,8 @@ struct GapEndTests {
     let left = try #require(list.index(Self.leftID), "the gap left has no row")
     let below = try #require(list.index(neighbour))
     #expect(list.index(gap) == nil)
-    #expect(
-      Array(list.source.rowIDs[(left + 1)..<below]) == posts, "the posts are not between the gap left and \(neighbour)")
+    let between: [TimelineRowID] = Array(list.source.rowIDs[(left + 1)..<below])
+    #expect(between == posts, "the posts are not between the gap left and \(neighbour)")
     #expect(list.sim.violations.isEmpty, "\(list.sim.violations.prefix(3))")
   }
 
@@ -148,7 +158,11 @@ struct GapEndTests {
     list.deliver(Array(Self.newerPosts[..<6]))
     let first = Self.ids(Array(Self.newerPosts[..<6]))
     let row = try #require(list.index(Self.gapID))
-    #expect(first.allSatisfy { list.index($0).map { $0 < row } ?? false }, "a newer end's post did not apply at once")
+    let aboveRow: Bool = first.allSatisfy { (id: TimelineRowID) -> Bool in
+      guard let index = list.index(id) else { return false }
+      return index < row
+    }
+    #expect(aboveRow, "a newer end's post did not apply at once")
     list.deliver(Array(Self.newerPosts[6...]))
     list.end(gaps: [])
     list.sim.idle(4)
@@ -179,7 +193,9 @@ struct GapEndTests {
     list.sim.momentum.isDecelerating = true
     list.sim.idle(2)
     let top = Self.post(Self.alice, 100_500)
-    list.end(gaps: [Self.left], also: [top] + Array(Self.olderPosts[6...]))
+    let rest: [Event] = Array(Self.olderPosts[6...])
+    let also: [Event] = [top] + rest
+    list.end(gaps: [Self.left], also: also)
     list.sim.idle(3)
     let posts = Self.ids(Self.olderPosts)
     #expect(list.batchesInserting(posts, since: counted).isEmpty, "an older end applied during the momentum")
@@ -190,7 +206,8 @@ struct GapEndTests {
 
     let applied = list.batchesInserting(posts, since: counted)
     #expect(applied.count == 1)
-    #expect(Set(posts).isSubset(of: Set(applied.first?.insertedIDs ?? [])), "the posts applied in pieces")
+    let inserted: Set<TimelineRowID> = Set(applied.first?.insertedIDs ?? [])
+    #expect(Set(posts).isSubset(of: inserted), "the posts applied in pieces")
     #expect(applied.first?.insertedIDs.contains(HomeTimelineSource.rowID(top.id)) == true)
     #expect(list.index(gap) == nil)
     let after = try #require(list.sim.offset(of: neighbour))
@@ -218,7 +235,8 @@ struct GapEndTests {
     let row = try #require(list.index(gap), "the hole's row left")
     #expect(list.below(gap) == neighbour)
     let left = try #require(list.index(Self.leftID))
-    #expect(Array(list.source.rowIDs[(left + 1)..<row]) == Self.ids(brought))
+    let between: [TimelineRowID] = Array(list.source.rowIDs[(left + 1)..<row])
+    #expect(between == Self.ids(brought))
     let after = try #require(list.sim.offset(of: neighbour))
     #expect(abs(after - before) <= ContainerSimulation.threshold, "\(neighbour.rawValue) moved \(after - before) pt")
     #expect(list.sim.violations.isEmpty, "\(list.sim.violations.prefix(3))")

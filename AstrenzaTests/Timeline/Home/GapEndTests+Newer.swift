@@ -44,7 +44,8 @@ extension GapEndTests {
     list.tap()
     list.deliver(Array(Self.newerPosts[..<6]))
     let row = try #require(list.index(Self.gapID))
-    let landed = try Self.ids(Array(Self.newerPosts[..<6])).map { try #require(list.index($0)) }
+    let first: [TimelineRowID] = Self.ids(Array(Self.newerPosts[..<6]))
+    let landed: [Int] = try first.map { (id: TimelineRowID) -> Int in try #require(list.index(id)) }
     if homeMutant == nil {
       #expect(landed.allSatisfy { $0 < row }, "a newer end's post below the gap row")
     } else {
@@ -68,7 +69,7 @@ extension GapEndTests {
     #expect(list.requests.first?.range == Self.gap)
     #expect(list.requests.first?.end == .newer)
     let counted = list.batches.count
-    let posts = (0..<6).map { Self.post(Self.alice, 95_000 - 300 * Int64($0)) }
+    let posts: [Event] = (0..<6).map { (index: Int) -> Event in Self.post(Self.alice, 95_000 - 300 * Int64(index)) }
     list.deliver(posts)
 
     let applied = list.batchesInserting(Self.ids(posts), since: counted)
