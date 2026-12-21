@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import SyncCore
 import TimelineRows
 
 /// Gap rows and their loads (decision 0002, UX-3 "Gap load"):
@@ -8,19 +9,22 @@ import TimelineRows
 ///   lowest stretch its range overlaps (`gapPlacement`), and not at all when it overlaps none. It appears and goes away
 ///   like a late insert and a late removal (R11, held during a momentum). The gaps known when the first page applies
 ///   apply with it, so a restored position keeps the rows it was saved among.
-/// - Tapping it loads the part of its range inside the stretch it shows in, from the end the tap asks for
-///   (`gapLoadRequested`; until gap rows take the half-screen rule, the list asks for the newer end); the row shows its
-///   loading state at the same height. The posts the load brings apply at once, held only during a momentum, where
-///   their order puts them: above the gap row. When the load ends, a gap the sync no longer reports leaves at once (the
-///   last row of the list shows
-///   that its range loaded and leaves once off screen, as does a gap the sync stopped reporting without a load, so no
-///   row is a button that does nothing); one with more to load stays below what was loaded, tappable; a
-///   failed or stalled load leaves it tappable with a short reason. When the gap's oldest end moved, by the load or
-///   without one, the gaps left in the row's range take its place in the same batch (with the load's state): a row
-///   shows its range loaded only when no gap the sync reports overlaps it. A row that leaves because the sync lists its
-///   authors as unreachable (their relays are all down) says so while it waits, at the same height.
-/// - The batches of a load name the gap rows they fill (`TimelineApplyBatch.filledGaps`): when one is the row the list
-///   keeps in place, the list keeps the nearest row above it that stays instead.
+/// - Tapping it loads the part of its range inside the stretch it shows in, from the end the tap asks for (the
+///   half-screen rule, `gapLoadRequested`); the row shows its loading state at the same height. A newer end loads that
+///   whole part, and the posts it brings apply at once, held only during a momentum, where their order puts them: above
+///   the gap row. An older end loads a slice from the part's oldest end, as long as the row's span
+///   (`HomeOlderGapLoad`), and its posts are parked as they arrive and apply in one batch when the load ended, with the
+///   row's new state, held during a momentum like the rest. When the load ends, a gap the sync no longer reports leaves
+///   at once (the last row of the list shows that its range loaded and leaves once off screen, as does a gap the sync
+///   stopped reporting without a load, so no row is a button that does nothing); one with more to load stays below
+///   what was loaded, tappable; a failed or stalled load leaves it tappable with a short reason. When the gap's oldest
+///   end moved, by the load or without one, the gaps left in the row's range take its place in the same batch (with the
+///   load's state): a row shows its range loaded only when no gap the sync reports overlaps it. A row that leaves
+///   because the sync lists its authors as unreachable (their relays are all down) says so while it waits, at the same
+///   height.
+/// - The batches of a load name the gap rows they fill (`TimelineApplyBatch.filledGaps`), an older end's with its end:
+///   when one is the row the list keeps in place, the list keeps the nearest row above it that stays for a newer end,
+///   below it for an older end.
 extension HomeTimelineSource {
   /// The sync's gaps now (its `SyncState.gaps`), and the missing ranges of each author it lists as unreachable (its
   /// `SyncState.unreachableGaps`): the rows follow in the next tick.
@@ -30,18 +34,21 @@ extension HomeTimelineSource {
   }
 
   /// A rebuilt timeline takes over the gap loads of the one it replaces (call before its first page applies): a load
-  /// running at the rebuild ends on it (`gapLoadEnded`), and a failed gap keeps its reason.
+  /// running at the rebuild ends on it (`gapLoadEnded`), a failed gap keeps its reason and a row its span. An older
+  /// end's parked posts stay behind: the rebuilt list reads what was stored from the store, and parks what arrives
+  /// after.
   public func takeGapLoads(from shown: HomeTimelineSource) {
     loadingGaps = shown.loadingGaps
     failedGaps = shown.failedGaps
     finishingGapLoads = shown.finishingGapLoads
+    gapEnds = shown.gapEnds.takenOver()
   }
 
   /// The user tapped load row `id`. The scan row loads the next page of the span from `end`; a gap row loads the part
-  /// of its range inside the stretch it shows in, from `end` (the list asks for its newer end until gap rows take the
-  /// half-screen rule, `acceptsOlderEnd(for:)`), unless a load of it runs; a bounded list's end row loads the next
-  /// older page. The tap is the
-  /// user's action: a fallback restore holds no more.
+  /// of its range inside the stretch it shows in, unless a load of it runs: all of it from the newer end, or from the
+  /// older end the slice of its span from that part's oldest end (`HomeOlderGapLoad`), where the row accepts it
+  /// (`acceptsOlderEnd(for:)`; a profile list's gap row loads its newer end whatever the list picked); a bounded list's
+  /// end row loads the next older page. The tap is the user's action: a fallback restore holds no more.
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {
     if id == Self.scanRowID { return loadScan(end: end) }
     releaseHeldPosition()
@@ -51,13 +58,14 @@ extension HomeTimelineSource {
     else { return }
     loadingGaps[lower] = loads
     failedGaps[lower] = nil
-    gapLoadRequested(id, loads, end)
+    guard end == .older, acceptsOlderEnd(for: id) else { return gapLoadRequested(id, loads, .newer) }
+    gapLoadRequested(id, loads, gapEnds.begin(lower, over: loads))
   }
 
-  /// Which end a tap on row `id` may load: the scan row's either; a gap row loads its newer end (decision 0002, "Gap
-  /// load"), and a profile list's every fill.
+  /// Which end a tap on row `id` may load (decision 0002, "Gap load"): either for the scan row and a gap row of a live
+  /// list; the newer end for a profile list's every row.
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool {
-    updates == .live && id == Self.scanRowID
+    updates == .live && (id == Self.scanRowID || HomeGap.lowerBound(of: id) != nil)
   }
 
   /// A load row's tap, with the frames the list decided its end on: told to the replay's trace.
@@ -66,33 +74,39 @@ extension HomeTimelineSource {
   }
 
   /// The load of gap row `id` ended, and what it stored reached this source (`receive`): `failure` is why it failed or
-  /// stalled (`nil`: it loaded what it could), `gaps` the sync's gaps after it and `unreachable` the missing ranges of
-  /// the authors it lists as unreachable then.
+  /// stalled (`nil`: it loaded what it could), `gaps` the sync's gaps after it, `unreachable` the missing ranges of the
+  /// authors it lists as unreachable then, and `cut` whether a relay's page budget or time cut it short.
   public func gapLoadEnded(
-    _ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = []
+    _ id: TimelineRowID, failure: String?, gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [],
+    cut: Bool = false
   ) {
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] != nil else { return }
     finishingGapLoads[lower] = failure
+    if cut { gapEnds.cut.insert(lower) } else { gapEnds.cut.remove(lower) }
     reportedGaps = gaps
     unreachableGaps = unreachable
   }
 
   /// The loads that ended since the last tick end in it, after the posts they stored were taken as theirs. A reported
   /// gap that overlaps the range loaded under another lower bound (the load moved the gap's oldest end) carries the
-  /// tapped row's state: its failure, and its place in the batch that removes that row (`carriedGaps`).
-  func finishGapLoads() {
-    for (lower, failure) in finishingGapLoads {
+  /// tapped row's state: its failure, its span and its place in the batch that removes that row (`carriedGaps`).
+  ///
+  /// An older end ends in one batch with its parked posts (`endOlderLoad`), and not during a momentum.
+  func finishGapLoads(into fresh: inout HomeHeldWork) {
+    for (lower, failure) in finishingGapLoads.sorted(by: { $0.key < $1.key }) where !olderEndWaits(lower) {
+      finishingGapLoads[lower] = nil
       let loaded = loadingGaps.removeValue(forKey: lower)
       if let failure { failedGaps[lower] = failure }
       endedGapLoads.insert(lower)
+      let span = endOlderLoad(lower, failed: failure != nil, into: &fresh)
       guard let loaded else { continue }
       for range in reportedGaps where range.lowerBound != lower && range.overlaps(loaded) {
         guard loadingGaps[range.lowerBound] == nil else { continue }
         carriedGaps[range.lowerBound] = gapRowID(lowerBound: lower)
         failedGaps[range.lowerBound] = failure
+        if let span { gapEnds.spans[range.lowerBound] = span }
       }
     }
-    finishingGapLoads = [:]
   }
 
   /// The gap rows to show now, by lower bound: the reported gaps, and the ones loading (a load keeps its row until it
@@ -114,18 +128,19 @@ extension HomeTimelineSource {
     return gaps.filter { gapPlacement($0.value.range) != nil }
   }
 
-  /// The gap row whose running load brought post `id` (its time is in the range asked for).
-  func loadingGap(of id: EventID) -> TimelineRowID? {
+  /// The gap whose running load brought post `id`, by lower bound: its time is in the range asked for (an older end's
+  /// slice).
+  func loadingGap(of id: EventID) -> Int64? {
     guard let createdAt = materializer.post(id)?.createdAt else { return nil }
-    return loadingGaps.sorted { $0.key < $1.key }.first { $0.value.contains(createdAt) }.map {
-      gapRowID(lowerBound: $0.key)
+    return loadingGaps.keys.sorted().first { lower in
+      (gapEnds.loads[lower]?.slice ?? loadingGaps[lower])?.contains(createdAt) ?? false
     }
   }
 
-  /// The posts gap loads brought in this tick apply now, naming the gap rows they fill, or wait during a momentum
-  /// (released with the top inserts).
+  /// The posts gap loads brought in this tick apply now, naming the gap rows they fill (an older end's with its end),
+  /// or wait during a momentum (released with the top inserts).
   func queueFill(_ fresh: HomeHeldWork, _ work: inout HomeTickWork, now: Double) {
-    guard !fresh.ids.isEmpty || fresh.scanEnd != nil else { return }
+    guard !fresh.ids.isEmpty || fresh.scanEnd != nil || !fresh.olderGaps.isEmpty else { return }
     if let hold = growthHold, hold.holdsStructure() {
       changes.hold(fresh, time: now)
       return
@@ -135,6 +150,7 @@ extension HomeTimelineSource {
     if let end = fresh.scanEnd { work.scanFill = end }
     work.movedGaps += fresh.movedGaps
     work.exposedGaps += fresh.exposedGaps
+    work.olderGaps += fresh.olderGaps
   }
 
   /// Gap rows to add, remove or change: a new gap waits under R11 like a late insert; a gap gone waits like a late
@@ -330,6 +346,8 @@ struct HomeTickWork {
   /// (`insertExposedGaps`).
   var exposedGaps: [Int64] = []
   var exposedGapIDs: [TimelineRowID] = []
+  /// The gap rows whose older-end loads this tick applies (named as filled from the older end).
+  var olderGaps: [TimelineRowID] = []
   private(set) var filledGaps: [TimelineRowID] = []
   /// The first gap row filled (the `fillBelowGap` mutant's).
   var filledGap: TimelineRowID? { filledGaps.first }

@@ -146,6 +146,12 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The same, with the scan row and the clipped gap rows keeping the keys they showed with while a scan fill waits,
   /// settled only after the tick's top inserts: a top insert in that tick lands below the scan row.
   case scanKeyPinnedAtTopEdge
+  /// An older-end gap load's posts apply as they are stored, batch by batch, instead of parked and applied in one
+  /// batch when the load ends: the list moves again and again while relays answer.
+  case olderFillInPieces
+  /// The batch that applies an older-end gap load names no end for its gap row: when that row is the one the list keeps
+  /// in place, the list keeps the row above it, and the post being read below the row moves down.
+  case gapOlderKeepsAbove
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.
@@ -176,6 +182,8 @@ public struct HomeHeldWork: TimelineHeldWork {
   var movedGaps: [TimelineRowID] = []
   /// The gaps, by lower bound, whose rows a scan fill's page makes show.
   var exposedGaps: [Int64] = []
+  /// The gap rows among `gaps` whose loads loaded their older end (`HomeOlderGapLoad`).
+  var olderGaps: [TimelineRowID] = []
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 

@@ -3,6 +3,7 @@ import HomeTimeline
 import NostrKit
 import Observation
 import ResolverCore
+import SyncCore
 import TimelineRows
 
 /// The home timeline on real data (decision 0002, M2b-6b): a `TimelineSource` over the materializer
@@ -88,6 +89,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var failedGaps: [Int64: String] = [:]
   /// Gap loads that ended, with why they failed, to end in the next tick (after the posts they stored).
   @ObservationIgnored public internal(set) var finishingGapLoads: [Int64: String?] = [:]
+  /// Older-end gap loads, the rows' spans and the loads cut short (`HomeGapEnds`).
+  @ObservationIgnored var gapEnds = HomeGapEnds()
   /// Gap loads that ended: when the sync no longer reports the gap, its row leaves at once.
   @ObservationIgnored var endedGapLoads: Set<Int64> = []
   /// Reported gaps that overlap the range of a load that just ended, by lower bound, and the gap row tapped: the load
@@ -98,8 +101,7 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var gapGenerations: [Int64: Int] = [:]
   /// Loads the gap row's range from the end the tap asks for (the sync's gap fill): the app's model, or a workload. It
   /// calls `gapLoadEnded` when the fill ended and what it stored reached this source.
-  @ObservationIgnored public var gapLoadRequested:
-    (@MainActor (TimelineRowID, ClosedRange<Int64>, HomeLoadEnd) -> Void)?
+  @ObservationIgnored public var gapLoadRequested: (@MainActor (TimelineRowID, ClosedRange<Int64>, GapEnd) -> Void)?
   // The window (decision 0005, "Restore is an anchor plus a window read around it";
   // `HomeTimelineSource+Window.swift`).
   /// The span's unread count, the scan row's load and the reads of the span's counts.
@@ -317,6 +319,7 @@ public final class HomeTimelineSource: TimelineSource {
         work.fill += item.work.ids
         for gap in item.work.gaps { work.filled(gap) }
         work.exposedGaps += item.work.exposedGaps
+        work.olderGaps += item.work.olderGaps
         guard mutant != .scanHeldFillLosesEnd else { continue }
         if let end = item.work.scanEnd { work.scanFill = end }
         work.movedGaps += item.work.movedGaps
@@ -346,7 +349,7 @@ public final class HomeTimelineSource: TimelineSource {
     var fresh = HomeHeldWork(ids: [])
     takePending(&work, fill: &fresh, now: now)
     holdGrowth(&work, now: now)
-    finishGapLoads()
+    finishGapLoads(into: &fresh)
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)
     retargetWaitingInserts(now: now)
@@ -379,22 +382,5 @@ public final class HomeTimelineSource: TimelineSource {
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
     resolverState.pictureResolved = []
     feedResolvers(changed: batch)
-  }
-}
-
-extension HomeTimelineSource {
-  /// The tick's batch: its rows and changes, the rows it fills, and the end a scan fill loaded for the scan row and
-  /// the gap rows it moved.
-  fileprivate func applyBatch(_ work: HomeTickWork, _ builder: HomeBatchBuilder, now: Double) -> TimelineApplyBatch {
-    var batch = TimelineApplyBatch(
-      time: now, rowIDs: rows.map(\.id), insertedIDs: builder.inserted, removedIDs: builder.removed,
-      updatedIDs: builder.updated, heightChanges: builder.heightChanges)
-    batch.filledGaps = work.filledGaps
-    if let end = work.scanFill {
-      for id in [Self.scanRowID] + work.movedGapIDs + work.exposedGapIDs { batch.filledEnds[id] = end }
-    }
-    // A bounded list's older page lands above its end row.
-    if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
-    return batch
   }
 }

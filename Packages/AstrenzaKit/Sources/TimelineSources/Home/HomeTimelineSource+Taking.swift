@@ -15,8 +15,8 @@ extension HomeTimelineSource {
   }
 
   /// One materialized update into this tick's work: top posts (counted, held during a momentum), late inserts (waiting
-  /// under R11, except what a gap load brings: `fill`), removals, appends and resolves. While the end row's load fills
-  /// an empty profile list, every post it takes is that fill (`beginEndFill()`).
+  /// under R11, except what a gap load brings: `fill`, or parked for an older end), removals, appends and resolves.
+  /// While the end row's load fills an empty profile list, every post it takes is that fill (`beginEndFill()`).
   private func take(
     _ update: HomeUpdate, fillsEnd: Bool, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double
   ) {
@@ -55,9 +55,8 @@ extension HomeTimelineSource {
       work.top += queueTop(update.top, now: now)
     }
     for id in update.late {
-      if let gap = loadingGap(of: id) {
-        fill.ids.append(id)
-        if !fill.gaps.contains(gap) { fill.gaps.append(gap) }
+      if let lower = loadingGap(of: id) {
+        takeGapPost(id, of: lower, fill: &fill)
       } else {
         changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now)
       }

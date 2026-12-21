@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import SyncCore
 import Testing
 import TimelineRows
 
@@ -217,12 +218,13 @@ struct HomeGapStateTests {
     #expect(recorder.loads.map(\.0) == [gapID])
   }
 
-  /// The tap's end reaches the sync with the row's range; a tap that names none asks for the newer end.
+  /// The tap's end reaches the sync with the row's range, an older end with the row's span; a tap that names none
+  /// asks for the newer end.
   @Test(arguments: [HomeLoadEnd.newer, .older])
   func aTapAsksForTheEndItNames(end: HomeLoadEnd) {
     let hold = FakeHold()
     let (source, recorder) = start(gaps: [gap], hold: hold)
-    var asked: [HomeLoadEnd] = []
+    var asked: [GapEnd] = []
     source.gapLoadRequested = { id, range, end in
       recorder.loads.append((id, range))
       asked.append(end)
@@ -231,7 +233,7 @@ struct HomeGapStateTests {
     source.gapLoadEnded(gapID, failure: "A relay could not be reached", gaps: [gap])
     recorder.tick(source)
     source.loadGap(gapID)
-    #expect(asked == [end, .newer])
+    #expect(asked == [end == .older ? .older(span: 3_600) : .newer, .newer])
     #expect(recorder.loads.map(\.1) == [gap, gap])
   }
 }
