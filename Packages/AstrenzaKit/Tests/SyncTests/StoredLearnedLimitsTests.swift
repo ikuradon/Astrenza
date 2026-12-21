@@ -10,7 +10,7 @@ import Testing
 @testable import Sync
 
 /// Learned relay limits kept in the store (decision 0002: learned limits persist per relay).
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct StoredLearnedLimitsTests {
   typealias Fix = SyncFixtures
 

@@ -14,7 +14,7 @@ import Testing
 
 /// A query stream without its local read, and the coverage a query reads back (decision 0002, "Query layer"): what a
 /// profile list shows down to.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellQueryCoverageTests {
   typealias Fix = SyncFixtures
   typealias World = QueryWorld

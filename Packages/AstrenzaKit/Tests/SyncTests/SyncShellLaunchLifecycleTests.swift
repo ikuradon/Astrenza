@@ -15,7 +15,7 @@ import Testing
 /// The background discovery of a launch from the stored snapshot (decision 0002, "Launch from the stored discovery
 /// snapshot"): `stop()` during it or during a swap, the socket cap it shares with the home sync, pull to refresh's
 /// 15-minute rule, and the background.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellLaunchLifecycleTests {
   typealias Fix = SyncFixtures
   typealias Launch = SyncShellLaunchTests

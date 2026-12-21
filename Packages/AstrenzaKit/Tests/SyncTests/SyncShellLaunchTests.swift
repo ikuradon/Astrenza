@@ -15,7 +15,7 @@ import Testing
 /// Launch from the stored discovery snapshot (decision 0002, "Launch from the stored discovery snapshot"): the home
 /// sync starts from the snapshot before any relay answered, discovery runs again in the background, and its result
 /// either renews the snapshot or moves the home sync to it.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellLaunchTests {
   typealias Fix = SyncFixtures
 

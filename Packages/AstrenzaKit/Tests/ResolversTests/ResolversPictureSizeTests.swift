@@ -27,7 +27,7 @@ func jpeg(width: Int, height: Int, orientation: Int) throws -> Data {
 /// A media picture announces the size of the picture it was decoded from, its orientation applied, never its
 /// thumbnail's: the app's grid cell and single box thumbnails of the same bytes round to different aspects, and a box
 /// that learned one size must never learn another from the same picture.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct ResolversPictureSizeTests {
   /// The app's thumbnail sides for a grid cell's picture and a single box's.
   static let sizes: [ImageUse: Int] = [.avatar: 20, .mediaCell: 880, .media: 1_320, .preview: 640]

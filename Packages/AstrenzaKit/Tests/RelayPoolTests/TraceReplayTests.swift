@@ -3,7 +3,7 @@ import Testing
 
 /// Replays every hand-written trace in `Traces/` (decision 0002: R12, harness rules) against the pool shell on the
 /// fake transport, with manual time.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct TraceReplayTests {
   static let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Traces")
 

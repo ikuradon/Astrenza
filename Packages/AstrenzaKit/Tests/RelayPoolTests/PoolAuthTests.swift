@@ -9,7 +9,7 @@ import Testing
 
 /// AUTH routing in the shell (decision 0002: R13, S3, S3a and the M2b-3 shell lines), on the fake transport with the
 /// test signer only.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct PoolAuthTests {
   typealias Fixtures = PoolFixtures
   static let challenge = "synthetic-challenge-1"

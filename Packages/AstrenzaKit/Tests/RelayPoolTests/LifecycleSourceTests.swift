@@ -7,7 +7,7 @@ import Testing
 
 /// The lifecycle source on a private notification center (the M2b-3 review's R4): changes arrive in posting order,
 /// including those posted right after the stream was made.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct LifecycleSourceTests {
   static let background = Notification.Name("synthetic.lifecycle.background")
   static let foreground = Notification.Name("synthetic.lifecycle.foreground")

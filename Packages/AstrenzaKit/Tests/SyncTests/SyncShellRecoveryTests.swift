@@ -17,7 +17,7 @@ import Testing
 
 /// The sync shell's store, retention, route and session-limit rules on fake relays and an in-memory GRDB store
 /// (decision 0002, M2b-5b shell rules).
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellRecoveryTests {
   typealias Fix = SyncFixtures
 

@@ -7,7 +7,7 @@ import Testing
 /// Path and lifecycle changes that come while an older one is between its two steps (the sync machine and the pool
 /// hear of a pause and of a resume in opposite orders): the pool and the machine both end at the last change asked
 /// for.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellLifecycleTests {
   /// The network path or the app's lifecycle.
   enum Kind: CaseIterable, Sendable {

@@ -16,7 +16,7 @@ import Testing
 
 /// `Sync.stop()`, stale timer wake-ups and the shell's sessions over a close and a reopen (decision 0002, M2b-5b shell
 /// rules).
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellStopTests {
   typealias Fix = SyncFixtures
 

@@ -14,7 +14,7 @@ import Testing
 
 /// A query stream and the shell's input queue: `query()` returns with the local result whatever the queue holds, and
 /// a stream that terminates or a `stop()` that comes before its fetch was joined leaves nothing running.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellQueryQueueTests {
   typealias Fix = SyncFixtures
   typealias World = QueryWorld

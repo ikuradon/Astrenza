@@ -17,7 +17,7 @@ import Testing
 /// queries share one fetch, the last stream to leave cancels it, a query takes sockets only within the cap after the
 /// home plan and gives them back, the home sync takes them back, a one-slot relay's live stream yields to a query, and
 /// retention waits for one.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellQuerySessionTests {
   typealias Fix = SyncFixtures
   typealias World = QueryWorld

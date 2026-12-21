@@ -7,7 +7,7 @@ import Testing
 /// The WebSocket connection's delegate, called directly (no task is resumed, so nothing reaches the network): the
 /// upgrade follows no redirect, and the failed upgrade closes the connection once, as any failed attempt does, so the
 /// connection machine backs off (`ConnectionTests`: a `closed` without a code while connecting schedules a backoff).
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct URLSessionTransportTests {
   static func connection(_ events: @escaping @Sendable (TransportEvent) async -> Void = { _ in }) throws
     -> URLSessionWebSocketConnection

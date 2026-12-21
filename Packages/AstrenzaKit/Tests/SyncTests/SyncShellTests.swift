@@ -17,7 +17,7 @@ import Testing
 
 /// The sync shell end to end on fake relays and an in-memory GRDB store, with manual clocks (decision 0002, harness
 /// rules: explicit quiescence, no wall-time waits).
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellTests {
   typealias Fix = SyncFixtures
 

@@ -15,7 +15,7 @@ import Testing
 /// The query layer's rules in the shell (decision 0002, "The query stream", "Sessions", "Coverage"): what a stream
 /// takes from the store, the sessions others leave it, the sockets it takes, what `stop()` and a cancel end, and what
 /// it claims over an event the store did not write.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellQueryRuleTests {
   typealias Fix = SyncFixtures
   typealias World = QueryWorld

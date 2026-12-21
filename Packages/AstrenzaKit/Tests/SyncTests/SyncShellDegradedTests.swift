@@ -16,7 +16,7 @@ import Testing
 
 /// Relays that keep failing to connect, through the shell (decision 0002, degraded relays): the pool's failure count
 /// reaches the machine, its replan and cooldown timers run, and relay diagnostics shows the degraded relay.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellDegradedTests {
   typealias Fix = SyncFixtures
 
@@ -66,7 +66,7 @@ struct SyncShellDegradedTests {
 /// Relays A, B and the own relay fail one after another, 20 s apart: A and B are degraded on the way, and their
 /// sessions closed, but each keeps its status, so once the own relay fails too the failures read as the app's own
 /// network and every degradation is lifted (decision 0002, outage guard).
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellOutageGuardTests {
   typealias Fix = SyncFixtures
 
@@ -91,7 +91,7 @@ struct SyncShellOutageGuardTests {
 }
 
 /// Mobile data mode through the shell (R7): the pool's relay budget and the plan follow it.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellMobileDataTests {
   typealias Fix = SyncFixtures
 

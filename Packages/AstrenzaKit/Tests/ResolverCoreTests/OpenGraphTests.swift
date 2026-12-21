@@ -65,7 +65,7 @@ struct OpenGraphTests {
   }
 
   /// The loader's whole 256 KiB of unterminated tags is scanned once, not once per tag (the time limit is a hang cap).
-  @Test(.timeLimit(.minutes(1)))
+  @Test(.hangCap)
   func aLargePageOfUnterminatedTagsIsScannedOnce() {
     let size = 256 << 10
     for piece in ["<meta ", "<title>", "<meta content=\"", "<meta a=b "] {

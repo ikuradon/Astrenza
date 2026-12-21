@@ -15,7 +15,7 @@ import Testing
 /// for the referencing event, the author's stored relay list, the home plan's relays for the author, the relays not to
 /// ask, and the mobile data mode at the lookup's start. Each test names no relay in the hints that only that input
 /// gives.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellNotePlanTests {
   typealias Fix = SyncFixtures
   typealias Notes = SyncShellNoteTests

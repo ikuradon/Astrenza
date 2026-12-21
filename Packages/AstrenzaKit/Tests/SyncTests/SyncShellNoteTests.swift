@@ -15,7 +15,7 @@ import Testing
 /// The by-id reads of quoted and reposted notes on the sync shell (decision 0002, "Resolvers", by-id reads): sessions as
 /// queries take them, sharing, the wave deadline, and nothing recorded as coverage. What a relay sends that was not
 /// asked for, or does not verify, is never stored.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellNoteTests {
   typealias Fix = SyncFixtures
 
