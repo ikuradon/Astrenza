@@ -14,7 +14,7 @@ import Testing
 
 /// The sync machine exists from the shell's creation and takes the sessions' statuses before the home sync starts: what
 /// it learns then must not change the home plan, the sessions' roles or what the app shows of the plan.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellBeforeStartTests {
   typealias Fix = SyncFixtures
 

@@ -15,7 +15,7 @@ import Testing
 
 /// A by-id lookup on a store that fails (decision 0002, "Resolvers", by-id reads): not found means every relay asked
 /// answered without the note, so a note the store did not write, or a lookup whose store reads failed, fails instead.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellNoteStoreTests {
   typealias Fix = SyncFixtures
   typealias Notes = SyncShellNoteTests

@@ -11,7 +11,7 @@ import Testing
 /// The NIP-11 fetcher on the public loader, over a stub URL protocol that answers every request (no network) and a
 /// stub resolver: the size cap holds while the body streams, and a redirect, a `ws` relay or a name that resolves to a
 /// local address is refused before anything else is asked.
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .hangCap)
 struct InformationFetcherTests {
   static func fetcher(_ resolver: any HostResolving = PublicResolver()) -> URLSessionInformationFetcher {
     URLSessionInformationFetcher(

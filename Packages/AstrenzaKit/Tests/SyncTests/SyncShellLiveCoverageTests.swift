@@ -15,7 +15,7 @@ import Testing
 
 /// The shell passes the pool's stream reports and pongs to the sync machine, and writes the live stream's piece to the
 /// store when the app leaves; the next launch loads it (decision 0002, "Live coverage").
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellLiveCoverageTests {
   typealias Fix = SyncFixtures
 

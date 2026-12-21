@@ -15,7 +15,7 @@ import Testing
 /// A background discovery on the sessions and slots the home sync holds (decision 0002, "Launch from the stored
 /// discovery snapshot"): a session closed under its fetch ends the fetch and cuts the run short, a live stream that holds
 /// a relay's only slot yields it, and a run cut short does not count as finished for pull to refresh's 15-minute rule.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellSharedSessionTests {
   typealias Fix = SyncFixtures
   typealias Launch = SyncShellLaunchTests

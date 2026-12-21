@@ -9,7 +9,7 @@ import Testing
 
 /// A gap row's load on the sync shell (UX-3): `fillGap` pages the gap and returns once that fill has ended, with how
 /// its ranges stopped; `state.fillingGap` shows it, so the gap row shows its loading state while it runs.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellGapFillTests {
   typealias Fix = SyncFixtures
 

@@ -295,7 +295,9 @@ The testing rule, verbatim:
 > "a test that is flaky depending on performance is not a test. CI = deterministic only; local simulator = live probes; device = smoothness by hand."
 
 - Deterministic tests never wait on wall time. Time is an input, multi-component scenarios run in the world loop,
-  quiescence is explicit, and a hang fails at a generous cap.
+  quiescence is explicit, and a hang fails at a generous cap. That cap is `hangCap`, 20 minutes, defined once per test
+  target and the only time limit (`scripts/tests/test_hang_cap.py`): Swift Testing counts a limit from the run's
+  start, waiting for a thread or the main actor included, so a tighter one fails on runner speed.
 - Iterate in a stable order wherever a result is compared: `Set` and `Dictionary` order changes between runs.
 - Pass only on what the test sets up. CI's older Xcode and runtime are stricter on actor isolation (check what a
   nonisolated test touches) and lay text out differently. Pick rows from the live list (for example the current R6

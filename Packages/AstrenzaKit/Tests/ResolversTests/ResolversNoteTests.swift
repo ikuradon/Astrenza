@@ -10,7 +10,7 @@ import Testing
 
 /// The resolvers' by-id reads of quoted and reposted notes (decision 0002, "Resolvers", by-id reads): batches through
 /// the sync with the window's hints, the ends without a note as results, and the tap of mobile data mode.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct ResolversNoteTests {
   /// One call of the sync's by-id lookup.
   struct Call: Equatable {

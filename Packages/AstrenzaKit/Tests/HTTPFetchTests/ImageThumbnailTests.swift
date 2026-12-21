@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @testable import HTTPFetch
 
 /// Image decoding from synthetic images made here (no network).
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .hangCap)
 struct ImageThumbnailTests {
   /// A PNG of `width` x `height` pixels, filled with one colour.
   static func png(width: Int, height: Int) throws -> Data {

@@ -59,7 +59,7 @@ func scratchDirectory() -> URL {
     path: "resolver-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
 }
 
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct ImageCacheTests {
   static let sizes: [ImageUse: Int] = [.avatar: 20, .media: 100, .mediaCell: 80, .emoji: 10, .preview: 30]
   static let avatar = "https://img.example.com/a.png"
@@ -266,7 +266,7 @@ final class TableNIP05: NIP05Resolving, Sendable {
   }
 }
 
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct ResolversShellTests {
   static let author = TestSigner(label: "resolvers-author").publicKey
   static let address = NIP05Address.valid("alice@example.com")

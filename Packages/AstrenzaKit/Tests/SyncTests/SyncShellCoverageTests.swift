@@ -16,7 +16,7 @@ import Testing
 /// Shell behaviours that each need a test of their own: a discovery fetch with no session, mobile data mode taken by
 /// the home sync, the failure count in diagnostics, every chunk of the stored lists, and the sweep cursor kept between
 /// slots.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellCoverageTests {
   typealias Fix = SyncFixtures
 

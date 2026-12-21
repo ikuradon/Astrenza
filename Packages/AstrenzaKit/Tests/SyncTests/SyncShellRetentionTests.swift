@@ -17,7 +17,7 @@ import Testing
 
 /// The sync shell's retention slot on fake relays and an in-memory GRDB store: eviction, the `event_seen` sweep and the
 /// coverage read back (decision 0002, M2b-5b shell rules).
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellRetentionTests {
   typealias Fix = SyncFixtures
 

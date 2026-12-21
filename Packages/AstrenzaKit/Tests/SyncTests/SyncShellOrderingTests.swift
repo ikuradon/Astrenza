@@ -17,7 +17,7 @@ import Testing
 
 /// The shell's ordering rules around `stop()` and the retention slot (decision 0002, M2b-5b shell rules), each with the
 /// order held at the point that matters.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellOrderingTests {
   typealias Fix = SyncFixtures
 

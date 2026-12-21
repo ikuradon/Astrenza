@@ -5,7 +5,7 @@ import Testing
 @testable import HTTPFetch
 
 /// The loader on a stub URL protocol (no network; every host is an example host).
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .hangCap)
 struct PublicHTTPSLoaderTests {
   static func loader(_ resolver: any HostResolving = StubResolver()) -> PublicHTTPSLoader {
     PublicHTTPSLoader(userAgent: "Astrenza/0.1", timeout: 20, protocolClasses: [StubHTTPS.self], resolver: resolver)

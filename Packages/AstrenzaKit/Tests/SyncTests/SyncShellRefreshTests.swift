@@ -8,7 +8,7 @@ import Testing
 
 /// Pull-to-refresh on the sync shell (decision 0002, M2b-6b part 2): `refresh()` resumes and returns once that resume
 /// has ended, so the refresh control spins while it runs; `state.resuming` shows it.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellRefreshTests {
   typealias Fix = SyncFixtures
 

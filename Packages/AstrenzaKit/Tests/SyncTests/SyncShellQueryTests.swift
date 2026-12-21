@@ -15,7 +15,7 @@ import Testing
 /// The query stream (decision 0005, section 2; decision 0002, "Sync shell"): the local result first, then the matching
 /// batches the store writes, the end after the batches stored before it; how a query ends; and its claim read back
 /// after a relaunch.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellQueryTests {
   typealias Fix = SyncFixtures
   typealias World = QueryWorld

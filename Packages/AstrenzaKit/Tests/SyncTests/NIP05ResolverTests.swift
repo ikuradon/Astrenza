@@ -9,7 +9,7 @@ import Testing
 @testable import Sync
 
 /// The NIP-05 resolver on a stub URL protocol (no network; hosts are examples, keys throwaway, R12).
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .hangCap)
 struct NIP05ResolverTests {
   static let alice = TestSigner(label: "nip05-alice").publicKey
   static let other = TestSigner(label: "nip05-other").publicKey

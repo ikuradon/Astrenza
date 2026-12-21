@@ -8,7 +8,7 @@ import Testing
 
 /// The resolvers' kind 0 lookups on the sync shell (decision 0002, "Resolvers"): they ask the open sessions, store what
 /// they find like every event, and end however the relays answer.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellProfileTests {
   typealias Fix = SyncFixtures
 

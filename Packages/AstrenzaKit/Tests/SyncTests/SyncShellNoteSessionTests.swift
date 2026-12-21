@@ -14,7 +14,7 @@ import Testing
 /// By-id lookups beside the other users of sessions (decision 0002, "Resolvers", by-id reads; "Sessions"): a lookup
 /// closes no session another uses, discovery and a re-role close no session under a running lookup, and a query or a
 /// discovery fetch that finds the socket cap full takes the socket of a session lookups alone use.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellNoteSessionTests {
   typealias Fix = SyncFixtures
   typealias Notes = SyncShellNoteTests

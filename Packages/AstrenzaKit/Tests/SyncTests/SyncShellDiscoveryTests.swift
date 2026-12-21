@@ -16,7 +16,7 @@ import Testing
 
 /// Discovery refreshes through the shell (decision 0002, cheap refetch): the stored lists are the known versions, and a
 /// fetch that ends without an answer leaves its authors to the next step.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellDiscoveryTests {
   typealias Fix = SyncFixtures
 

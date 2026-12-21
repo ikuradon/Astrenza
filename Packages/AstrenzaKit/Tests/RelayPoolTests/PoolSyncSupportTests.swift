@@ -9,7 +9,7 @@ import Testing
 
 /// What the sync shell needs from the pool (decision 0002, M2b-5 shell lines): session status reports, store failures
 /// that name the events, and the socket cap together with the relay budget.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hangCap)
 struct PoolSyncSupportTests {
   typealias Fixtures = PoolFixtures
 

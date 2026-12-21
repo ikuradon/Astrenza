@@ -8,7 +8,7 @@ import Testing
 
 /// What the automatic backfill learns from the app (decision 0002, "Backfill after an absence"): whether the path is
 /// metered, and which gap rows are on screen. Both reach the running machine, and a machine started later.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellBackfillTests {
   typealias Fix = SyncFixtures
 
