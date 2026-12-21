@@ -13,7 +13,7 @@ import Testing
 /// A slice of the end of the home timeline on the sync shell (decision 0002, "End slices"): `loadOlder` asks the relays
 /// for it and returns once it ended, after what it stored, with the posts the store holds in it; the home floor is
 /// published; a slice the sync's stop cuts off moves nothing.
-@Suite(.serialized, .timeLimit(.minutes(2)))
+@Suite(.serialized, .hangCap)
 struct SyncShellEndSliceTests {
   typealias Fix = SyncFixtures
 
