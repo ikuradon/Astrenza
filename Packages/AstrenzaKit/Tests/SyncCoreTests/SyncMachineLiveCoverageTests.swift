@@ -181,6 +181,23 @@ struct SyncMachineLiveCoverageTests {
     #expect(Self.resumeStart(&driver) == piece.until + 1)
   }
 
+  /// A note the store did not write that reached the machine through another request of the relay (one whose range
+  /// already ended) ends the stream's piece below it too: the piece never covers a failed write, whoever brought it.
+  @Test func aFailedWriteOfAnotherRequestEndsThePieceBelowIt() throws {
+    var (driver, live) = try Self.started()
+    driver.send(.streamServed(Fix.relayA, live))
+    driver.unix = Self.start + 600
+    Self.deliver(&driver, live, [Self.start + 600])
+    let failed = Self.posted(&driver, [Self.start + 420])
+    let ended = RequestID("an ended page")
+    driver.send(.events(Fix.relayA, ended, failed, unstored: failed.map(\.id)))
+    let mark = driver.commands.count
+    driver.send(.background)
+    let piece = Self.interval(Self.start...(Self.start + 419))
+    #expect(Self.recorded(driver, after: mark) == [piece])
+    #expect(Self.unsound(Self.recorded(driver, after: mark), driver).isEmpty)
+  }
+
   /// A backlog note the store did not write, before the stream was served: the piece would start above it, over a
   /// second no page covered, so nothing is recorded and the next resume fetches the note again.
   @Test func anUnstoredBacklogEventLeavesThePieceUnrecorded() throws {

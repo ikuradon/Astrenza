@@ -169,4 +169,22 @@ extension SyncMachineEndSliceRuleTests {
     world.driver.send(.finished(Fix.relayA, second, RequestOutcome(ends: [.cancelled])))
     return covered(world) == !fails ? [] : ["the lost event's second covered: \(covered(world))"]
   }
+
+  /// A range that starts again on its relay, under a new limit or on a replaced session, never claims the second of a
+  /// post its relay showed and the store did not write, whether the report came before the restart or after it; a
+  /// write that succeeded claims as before (`SyncMachineFailedWriteTests`).
+  static func aFailedWriteOutlivesARestart(_ mutant: EndSliceMutant?) -> [String] {
+    typealias Traces = SyncMachineFailedWriteTests
+    var problems: [String] = []
+    for fails in [true, false] {
+      let write = fails ? "a failed write" : "a successful write"
+      for order in Traces.LimitChange.allCases {
+        problems += Traces.limitChanged(order, fails: fails, mutant).map { "\(write), \(order): \($0)" }
+      }
+      for order in Traces.Replacement.allCases {
+        problems += Traces.replaced(order, fails: fails, mutant).map { "\(write), \(order): \($0)" }
+      }
+    }
+    return problems
+  }
 }

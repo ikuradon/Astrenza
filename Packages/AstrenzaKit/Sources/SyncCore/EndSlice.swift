@@ -210,9 +210,6 @@ struct LateSliceRequest: Hashable, Sendable {
   let relay: RelayURL
   /// The slices' fills the range paged for.
   let fills: [Int]
-  /// The shape the range's requests were recorded under, and its seconds.
-  let shape: FilterShape
-  let window: ClosedRange<Int64>
 }
 
 /// A broken rule of the end's slices a test switches on (`SyncMachine.endMutant`, `EndLoader.mutant`): what a slice
@@ -250,6 +247,9 @@ enum EndSliceMutant: Hashable, Sendable, CaseIterable {
   case sliceWaitCountsTowardLimit
   /// What arrives for a slice's request after its range ended (an event the store did not write, a CLOSED) is dropped.
   case lateReportDropped
+  /// A range that starts again on its relay (new limits, a replaced session) forgets the events the relay showed that
+  /// the store did not write.
+  case failedWriteForgottenOnRestart
   /// A slice that finds every relay it needs in back-off waits until the latest back-off ends, not the earliest.
   case backoffUntilLatest
   /// Every slice waits for the path, a covered one too.

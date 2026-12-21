@@ -22,7 +22,7 @@ struct SyncMachineEndSliceRuleTests {
     case indexRelaysAreNeverAsked, everyRelayInBackoffMovesNothing, aPathDropMidSliceWaits
     case onlyATappedSliceGoesOnOnACostlyPath, noSliceAsksASecondTwice, aSliceWaitsForEveryOtherLoadOnItsRelay
     case aSliceWaitsForATapInTheWindow, aSliceWaitsForTheEarliestBackoff, waitingNeverCountsTowardTheTimeLimit
-    case aLateReportStillReachesItsSlice
+    case aLateReportStillReachesItsSlice, aFailedWriteOutlivesARestart
 
     var mutant: EndSliceMutant {
       switch self {
@@ -46,6 +46,7 @@ struct SyncMachineEndSliceRuleTests {
       case .aSliceWaitsForTheEarliestBackoff: .backoffUntilLatest
       case .waitingNeverCountsTowardTheTimeLimit: .sliceWaitCountsTowardLimit
       case .aLateReportStillReachesItsSlice: .lateReportDropped
+      case .aFailedWriteOutlivesARestart: .failedWriteForgottenOnRestart
       }
     }
 
@@ -84,6 +85,7 @@ struct SyncMachineEndSliceRuleTests {
     .aSliceWaitsForTheEarliestBackoff: aSliceWaitsForTheEarliestBackoff,
     .waitingNeverCountsTowardTheTimeLimit: waitingNeverCountsTowardTheTimeLimit,
     .aLateReportStillReachesItsSlice: aLateReportStillReachesItsSlice,
+    .aFailedWriteOutlivesARestart: aFailedWriteOutlivesARestart,
   ]
 
   @Test(arguments: Rule.allCases) func theEndKeepsItsRule(_ rule: Rule) {

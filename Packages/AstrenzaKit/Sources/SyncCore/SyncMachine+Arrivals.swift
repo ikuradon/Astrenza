@@ -8,6 +8,7 @@ extension SyncMachine {
     _ relay: RelayURL, _ id: RequestID, _ events: [Event], unstored: [EventID], _ output: inout [SyncCommand]
   ) {
     if !events.isEmpty { heardFrom(relay) }
+    recorder.noteWrites(relay, events, unstored: Set(unstored), &output)
     switch owners[id] {
     case .page(let rangeID, _) where ranges[rangeID] != nil:
       pageEvents[id, default: []] += events
@@ -17,7 +18,6 @@ extension SyncMachine {
         countBackfilled(events.filter { !missing.contains($0.id) })
       }
     case .query(let rangeID, _): queryReceived(rangeID, id, events, unstored: Set(unstored))
-    case nil: lateSliceEvents(relay, id, events, unstored: unstored, &output)
     case .live:
       liveReceived(relay, events, unstored: Set(unstored), &output)
       guard !unstored.isEmpty else { return }

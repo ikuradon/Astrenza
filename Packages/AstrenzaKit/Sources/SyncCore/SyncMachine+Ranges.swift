@@ -251,8 +251,17 @@ extension SyncMachine {
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))
     }
+    forgetFailedWritesForMutant(range.relay)
     startPlanned(range.planAgain(), restarts: range.restarts, &output)
     startRetentionIfIdle(&output)
+  }
+
+  /// A range starting again keeps the relay's failed writes (`CoverageRecorder.failedWrites`); only the mutant drops
+  /// them.
+  private mutating func forgetFailedWritesForMutant(_ relay: RelayURL) {
+    #if DEBUG
+      if endMutant == .failedWriteForgottenOnRestart { recorder.failedWrites[relay] = nil }
+    #endif
   }
 
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
@@ -262,6 +271,7 @@ extension SyncMachine {
       range.purpose == .resume || range.pagesLeft > 0
     {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
+      forgetFailedWritesForMutant(range.relay)
       startPlanned(range.planAgain(), restarts: range.restarts + 1, &output)
       return true
     }

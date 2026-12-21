@@ -158,22 +158,7 @@ extension SyncMachine {
   mutating func keepLateReports(of range: SyncRange, _ request: RequestID) {
     let fills = range.fills.filter(sliceFills.contains)
     guard keeps(.lateReportDropped), !fills.isEmpty else { return }
-    endSlices.lateRequests[request] = LateSliceRequest(
-      relay: range.relay, fills: fills, shape: range.pager.filter.shape, window: range.since...range.until)
-  }
-
-  /// Events of a slice's request that arrived after its range ended. The range claimed only above the seconds this
-  /// request asked (one above the oldest event its answered pages showed), so an event the store did not write lies in
-  /// the hole it left; what another load claimed over those seconds meanwhile, from an answer without that event, is
-  /// withdrawn: the seconds of the events not written, nothing more.
-  mutating func lateSliceEvents(
-    _ relay: RelayURL, _ id: RequestID, _ events: [Event], unstored: [EventID], _ output: inout [SyncCommand]
-  ) {
-    guard let late = endSlices.lateRequests[id], late.relay == relay, !unstored.isEmpty else { return }
-    let missing = Set(unstored)
-    let seconds = events.filter { missing.contains($0.id) && late.window.contains($0.createdAt) }.map(\.createdAt)
-    guard let oldest = seconds.min(), let newest = seconds.max() else { return }
-    recorder.withdraw(CoverageInterval(relay: relay, shape: late.shape, since: oldest, until: newest), &output)
+    endSlices.lateRequests[request] = LateSliceRequest(relay: range.relay, fills: fills)
   }
 
   /// A slice's request whose range ended: its end was reported, so nothing more arrives for it; a CLOSED in it counts
