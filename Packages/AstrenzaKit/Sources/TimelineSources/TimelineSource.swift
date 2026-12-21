@@ -132,9 +132,15 @@ public protocol TimelineSource: AnyObject {
   /// Whether a tap on load row `id` may load its older end, as the home list's scan row and gap rows do; a row that may
   /// not (a profile list's) loads its newer end whatever the list picked.
   func acceptsOlderEnd(for id: TimelineRowID) -> Bool
-  /// A load row's tap, with the layout frames the list picked its end from, before `loadGap(_:end:)`: a real source
-  /// tells its trace.
+  /// A load row's tap, with the layout frames the list picked its end from and the tap token the list created for it,
+  /// before `loadGap(_:end:)`: a real source tells its trace, and the older-end fill the tap starts carries the token.
   func loadRowTapped(_ tap: TimelineLoadTap)
+  /// The list's tap token `token` ended (decision 0002, "Gap load, Anchoring": the upper-half exception), with why: no
+  /// fill applies under it from now on.
+  func tapTokenEnded(_ token: Int, reason: TapTokenEnd)
+  /// The list applied the fill of tap token `token`, keeping `kept` in place: by the upper-half exception (`exception`),
+  /// or by the usual rule where the exception's conditions did not hold.
+  func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, exception: Bool)
   /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
   func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
@@ -151,7 +157,8 @@ public protocol TimelineSource: AnyObject {
 }
 
 /// A tap on a load row, as the list saw it: the row's layout frame and the visible area between the insets at the tap,
-/// in the list's layout coordinates, and the end it picked from them (`LoadEnd.at(row:viewport:)`).
+/// in the list's layout coordinates, the end it picked from them (`LoadEnd.at(row:viewport:)`), and the tap token it
+/// created for an older end the row's source accepts (`nil` for any other tap).
 public struct TimelineLoadTap: Hashable, Sendable, Codable {
   public let rowID: TimelineRowID
   public let end: HomeLoadEnd
@@ -159,10 +166,11 @@ public struct TimelineLoadTap: Hashable, Sendable, Codable {
   public let rowHeight: Double
   public let viewportMinY: Double
   public let viewportMaxY: Double
+  public let token: Int?
 
   public init(
     rowID: TimelineRowID, end: HomeLoadEnd, rowMinY: Double, rowHeight: Double, viewportMinY: Double,
-    viewportMaxY: Double
+    viewportMaxY: Double, token: Int? = nil
   ) {
     self.rowID = rowID
     self.end = end
@@ -170,7 +178,48 @@ public struct TimelineLoadTap: Hashable, Sendable, Codable {
     self.rowHeight = rowHeight
     self.viewportMinY = viewportMinY
     self.viewportMaxY = viewportMaxY
+    self.token = token
   }
+
+  /// The same tap with tap token `token`.
+  public func with(token: Int?) -> TimelineLoadTap {
+    TimelineLoadTap(
+      rowID: rowID, end: end, rowMinY: rowMinY, rowHeight: rowHeight, viewportMinY: viewportMinY,
+      viewportMaxY: viewportMaxY, token: token)
+  }
+}
+
+/// Why the list's tap token ended (decision 0002, "Gap load, Anchoring"): every event after an upper-half tap on a load
+/// row that makes its older-end fill apply under the usual anchoring instead of the upper-half exception. The list
+/// holds at most one token, the last tap's, with no time limit; its own compensated offset changes (other batches, the
+/// end space) end none.
+public enum TapTokenEnd: String, Sendable, Codable, CaseIterable {
+  /// A touch began on the list after the tap: its tracking state changed from not tracking to tracking (the tap's own
+  /// touch, still read at the next tick, is no change).
+  case touch
+  /// The list tracked a finger: a drag began, or the offset changed while it tracked.
+  case tracking
+  /// The list decelerated.
+  case deceleration
+  /// A scripted scroll request moved the content.
+  case scrollRequest
+  /// The user tapped the status bar to scroll to the top.
+  case scrollToTop
+  /// A relaunch restore placed its row.
+  case restore
+  /// A jump (to the newest post, or a restore that holds no row) placed its row.
+  case jump
+  /// The offset or the insets changed by something other than the list's own compensation: an inset change, UIKit
+  /// clamping the offset.
+  case foreignOffset
+  /// The list was replaced (a rebuild of its source).
+  case rebuild
+  /// Every height was reset (a width or Dynamic Type size change).
+  case layoutReset
+  /// The list left the screen (it disappeared, or the app went to the background).
+  case leftScreen
+  /// Another load row was tapped (the last tap's token is the only one).
+  case otherTap
 }
 
 /// Why the list's restored row stopped holding (`TimelineSource.restoredReferenceEnded(_:)`). Only `touch` and
@@ -217,6 +266,8 @@ extension TimelineSource {
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }
   public func loadRowTapped(_ tap: TimelineLoadTap) {}
+  public func tapTokenEnded(_ token: Int, reason: TapTokenEnd) {}
+  public func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, exception: Bool) {}
 
   /// The user tapped the load row `id`, which loads its newer end.
   public func loadGap(_ id: TimelineRowID) {

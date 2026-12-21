@@ -97,6 +97,12 @@ public struct TimelineApplyBatch: Sendable {
   /// "Gap load"): when an older-end row is the row the list keeps in place, its nearest row below that stays is kept
   /// instead, so the loaded posts go in between and the post below the row does not move.
   public internal(set) var filledEnds: [TimelineRowID: HomeLoadEnd] = [:]
+  /// The list's live tap token whose older-end fill this batch applies, and nothing else (decision 0002, "Gap load,
+  /// Anchoring": the upper-half exception), with the row tapped (`tapTokenRow`): when the token still holds and the
+  /// row's lower neighbour that stays is on screen, the list keeps that neighbour in place, so the posts below stay and
+  /// the row and everything above it move up by the posts. `nil` on every other batch.
+  public internal(set) var tapToken: Int?
+  public internal(set) var tapTokenRow: TimelineRowID?
 
   /// The end the load of row `id` loaded in this batch (the newer end unless `filledEnds` says otherwise).
   public func end(of id: TimelineRowID) -> HomeLoadEnd {

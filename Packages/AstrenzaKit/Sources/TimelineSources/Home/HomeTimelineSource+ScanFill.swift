@@ -6,8 +6,19 @@ extension HomeTimelineSource {
   /// The scan fills that returned since the last tick, as one fill of this tick: their posts, the scan row, for a
   /// newer-end page the gap rows at the top stretch's lower edge, the gap rows an older-end page moves, and the gaps
   /// whose rows the pages make show.
-  func takeScanFills(_ updates: [HomeUpdate], fill: inout HomeHeldWork) {
-    guard !span.fills.isEmpty else { return }
+  ///
+  /// The live tap token's fill does not join this tick's: it waits for a tick of its own (`applyTokenFill`).
+  func takeScanFills(_ updates: [HomeUpdate], fill shared: inout HomeHeldWork) {
+    guard let first = span.fills.first else { return }
+    guard holdsScanFillForItsTick(first), let token = first.token else {
+      return takeScanFills(updates, into: &shared)
+    }
+    var own = HomeHeldWork(ids: [])
+    takeScanFills(updates, into: &own)
+    tapTokens.fill = .scan(token: token, work: own)
+  }
+
+  private func takeScanFills(_ updates: [HomeUpdate], into fill: inout HomeHeldWork) {
     for update in updates { fill.ids += update.loaded }
     for scan in span.fills {
       fill.scanEnd = scan.end

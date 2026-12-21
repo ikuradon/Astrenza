@@ -79,6 +79,8 @@ struct HomeScanFill {
   let edgeGaps: [TimelineRowID]
   let moved: [TimelineRowID]
   let exposed: [Int64]
+  /// The tap token of the tap that started the read (`nil`: none).
+  var token: Int?
 }
 
 /// The span's state in the source: its unread count, the scan row's load, and the reads of its counts.
@@ -94,6 +96,8 @@ struct HomeSpanState {
   var countRequest = 0
   /// Scan reads that returned and wait for the next tick.
   var fills: [HomeScanFill] = []
+  /// The tap token of the tap that started the running read.
+  var readToken: Int?
   /// The gaps, by lower bound, whose rows a returned scan fill brings (`scanLoaded`), until it applies: they are no
   /// late inserts meanwhile.
   var exposedGaps: Set<Int64> = []
@@ -151,13 +155,14 @@ extension HomeTimelineSource {
     return min(span.unread, total)
   }
 
-  /// The user tapped the scan row: the next page of the span loads from `end`, unless a load runs. The tap is the
-  /// user's action: a fallback restore holds no more.
-  func loadScan(end: HomeLoadEnd) {
+  /// The user tapped the scan row: the next page of the span loads from `end`, unless a load runs, carrying the tap's
+  /// token. The tap is the user's action: a fallback restore holds no more.
+  func loadScan(end: HomeLoadEnd, token: Int? = nil) {
     releaseHeldPosition()
     guard span.load != .loading, let scanLoadRequested, let above = materializer.shape.top.lower,
       let below = materializer.shape.lower?.upper, materializer.beginRead(of: .span, end: end)
     else { return }
+    span.readToken = end == .older ? token : nil
     span.load = .loading
     span.rowChanged = true
     // A count asked before this read answers for cursors the read moves: the read's own counts decide.
@@ -210,7 +215,9 @@ extension HomeTimelineSource {
     }
     span.unread = read.spanUnread
     span.load = .idle
-    span.fills.append(HomeScanFill(end: read.request.end, edgeGaps: edgeGaps, moved: moved, exposed: exposed))
+    span.fills.append(
+      HomeScanFill(end: read.request.end, edgeGaps: edgeGaps, moved: moved, exposed: exposed, token: span.readToken))
+    span.readToken = nil
     noteSpanEdges()
     pending.append(update)
   }
@@ -219,6 +226,7 @@ extension HomeTimelineSource {
   public func scanFailed(_ reason: String) {
     guard materializer.shape.read(of: .span) != nil else { return }
     materializer.failRead(of: .span)
+    span.readToken = nil
     span.load = .failed(reason)
     span.rowChanged = true
   }
@@ -358,41 +366,5 @@ extension HomeTimelineSource {
       guard case .homeGap(let gap) = row.content, let key = gapKey(gap) else { return nil }
       return key.order == edge ? row.id : nil
     }
-  }
-}
-
-// MARK: Gap rows with the window
-extension HomeTimelineSource {
-  /// Where a gap row of `range` shows, and the part of its range a tap loads (decision 0002, "Gaps"), or `nil` when it
-  /// overlaps no loaded stretch. It shows in the lowest stretch its range overlaps (a hole that overlaps two stretches
-  /// has one row, in the lower one): at its oldest end when that lies inside the stretch, else at the stretch's lower
-  /// edge; a tap loads only the part inside that stretch.
-  func gapPlacement(_ range: ClosedRange<Int64>) -> (key: HomeRowKey, loads: ClosedRange<Int64>)? {
-    let natural = HomeGapKeys.key(range.lowerBound)
-    let shape = materializer.shape
-    // The edge the tail faces: the oldest post shown while older posts stay in the store, else none.
-    let tailEdge = materializer.closed ? materializer.order.last : nil
-    var stretches: [(upper: HomeOrder?, lower: HomeOrder?)] = []
-    if let below = shape.lower?.upper {
-      stretches = [(below, tailEdge), (nil, shape.top.lower)]
-    } else {
-      stretches = [(nil, tailEdge)]
-    }
-    for (upper, lower) in stretches {
-      let top = upper?.createdAt ?? .max
-      let bottom = lower?.createdAt ?? .min
-      guard range.upperBound >= bottom, range.lowerBound <= top else { continue }
-      let loads = max(range.lowerBound, bottom)...min(range.upperBound, top)
-      if let lower, lower < natural {
-        return (HomeRowKey(lower, rank: .gap, lowerBound: range.lowerBound), loads)
-      }
-      return (HomeRowKey(natural, rank: .gap, lowerBound: range.lowerBound), loads)
-    }
-    return nil
-  }
-
-  /// Where a gap row sorts now (`gapPlacement`); `nil` when it overlaps no loaded stretch.
-  func gapKey(_ gap: HomeGap) -> HomeRowKey? {
-    gapPlacement(gap.range)?.key
   }
 }

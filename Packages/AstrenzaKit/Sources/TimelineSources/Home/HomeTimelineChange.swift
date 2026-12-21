@@ -152,6 +152,18 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The batch that applies an older-end gap load names no end for its gap row: when that row is the one the list keeps
   /// in place, the list keeps the row above it, and the post being read below the row moves down.
   case gapOlderKeepsAbove
+  /// The live tap token's fill applies with the rest of its tick (a top insert, a resolve), and the batch still carries
+  /// the token: the list takes the upper-half exception for a batch that is not the fill alone.
+  case exceptionInMixedBatch
+  /// The live tap token's fill waits for a tick of its own, but in that tick what else arrived applies with it, and the
+  /// batch still carries the token: a resolve that arrives in the fill's tick shares its batch.
+  case exceptionAfterTwoTicks
+  /// A profile list's gap row accepts its older end: an upper-half tap creates a tap token and its fill's batch carries
+  /// the list's older end and the token, so the profile list takes the upper-half exception.
+  case profileFillTakesException
+  /// A rebuilt list takes over the gap loads with their tap tokens and the live token of the list it replaces: the
+  /// rebuilt list's fill of a load the replaced list's tap started carries that token.
+  case tokenSurvivesRebuild
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.

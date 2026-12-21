@@ -41,7 +41,8 @@ extension HomeTimelineSource {
     loadingGaps = shown.loadingGaps
     failedGaps = shown.failedGaps
     finishingGapLoads = shown.finishingGapLoads
-    gapEnds = shown.gapEnds.takenOver()
+    gapEnds = shown.gapEnds.takenOver(keepingTokens: mutant == .tokenSurvivesRebuild)
+    if mutant == .tokenSurvivesRebuild { tapTokens.live = shown.tapTokens.live }
   }
 
   /// The user tapped load row `id`. The scan row loads the next page of the span from `end`; a gap row loads the part
@@ -50,7 +51,9 @@ extension HomeTimelineSource {
   /// (`acceptsOlderEnd(for:)`; a profile list's gap row loads its newer end whatever the list picked); a bounded list's
   /// end row loads the next older page. The tap is the user's action: a fallback restore holds no more.
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {
-    if id == Self.scanRowID { return loadScan(end: end) }
+    let token = tapTokens.pending
+    tapTokens.pending = nil
+    if id == Self.scanRowID { return loadScan(end: end, token: token) }
     releaseHeldPosition()
     if updates == .bounded, id == Self.gapRowID { return loadOlder() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
@@ -59,18 +62,15 @@ extension HomeTimelineSource {
     loadingGaps[lower] = loads
     failedGaps[lower] = nil
     guard end == .older, acceptsOlderEnd(for: id) else { return gapLoadRequested(id, loads, .newer) }
-    gapLoadRequested(id, loads, gapEnds.begin(lower, over: loads))
+    gapLoadRequested(id, loads, gapEnds.begin(lower, over: loads, token: token))
   }
 
   /// Which end a tap on row `id` may load (decision 0002, "Gap load"): either for the scan row and a gap row of a live
-  /// list; the newer end for a profile list's every row.
+  /// list; the newer end for a profile list's every row (but for a gap row under the `profileFillTakesException`
+  /// mutant).
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool {
-    updates == .live && (id == Self.scanRowID || HomeGap.lowerBound(of: id) != nil)
-  }
-
-  /// A load row's tap, with the frames the list decided its end on: told to the replay's trace.
-  public func loadRowTapped(_ tap: TimelineLoadTap) {
-    loadRowTapHeard?(tap, currentTime)
+    if updates == .bounded, mutant == .profileFillTakesException { return HomeGap.lowerBound(of: id) != nil }
+    return updates == .live && (id == Self.scanRowID || HomeGap.lowerBound(of: id) != nil)
   }
 
   /// The load of gap row `id` ended, and what it stored reached this source (`receive`): `failure` is why it failed or
@@ -91,21 +91,28 @@ extension HomeTimelineSource {
   /// gap that overlaps the range loaded under another lower bound (the load moved the gap's oldest end) carries the
   /// tapped row's state: its failure, its span and its place in the batch that removes that row (`carriedGaps`).
   ///
-  /// An older end ends in one batch with its parked posts (`endOlderLoad`), and not during a momentum.
+  /// An older end ends in one batch with its parked posts (`endOlderLoad`), and not during a momentum; the live tap
+  /// token's ends alone in the next tick (`applyTokenFill`).
   func finishGapLoads(into fresh: inout HomeHeldWork) {
     for (lower, failure) in finishingGapLoads.sorted(by: { $0.key < $1.key }) where !olderEndWaits(lower) {
-      finishingGapLoads[lower] = nil
-      let loaded = loadingGaps.removeValue(forKey: lower)
-      if let failure { failedGaps[lower] = failure }
-      endedGapLoads.insert(lower)
-      let span = endOlderLoad(lower, failed: failure != nil, into: &fresh)
-      guard let loaded else { continue }
-      for range in reportedGaps where range.lowerBound != lower && range.overlaps(loaded) {
-        guard loadingGaps[range.lowerBound] == nil else { continue }
-        carriedGaps[range.lowerBound] = gapRowID(lowerBound: lower)
-        failedGaps[range.lowerBound] = failure
-        if let span { gapEnds.spans[range.lowerBound] = span }
-      }
+      guard !holdsGapFillForItsTick(lower) else { continue }
+      finishGapLoad(lower, failure: failure, into: &fresh)
+    }
+  }
+
+  /// Gap `lower`'s ended load ends now (`finishGapLoads`).
+  func finishGapLoad(_ lower: Int64, failure: String?, into fresh: inout HomeHeldWork) {
+    finishingGapLoads[lower] = nil
+    let loaded = loadingGaps.removeValue(forKey: lower)
+    if let failure { failedGaps[lower] = failure }
+    endedGapLoads.insert(lower)
+    let span = endOlderLoad(lower, failed: failure != nil, into: &fresh)
+    guard let loaded else { return }
+    for range in reportedGaps where range.lowerBound != lower && range.overlaps(loaded) {
+      guard loadingGaps[range.lowerBound] == nil else { continue }
+      carriedGaps[range.lowerBound] = gapRowID(lowerBound: lower)
+      failedGaps[range.lowerBound] = failure
+      if let span { gapEnds.spans[range.lowerBound] = span }
     }
   }
 
@@ -184,7 +191,7 @@ extension HomeTimelineSource {
   }
 
   /// The gap rows waiting as late inserts (by lower bound) and as late removals.
-  private func waitingGapChanges() -> (inserts: Set<Int64>, removals: Set<TimelineRowID>) {
+  func waitingGapChanges() -> (inserts: Set<Int64>, removals: Set<TimelineRowID>) {
     var inserts = Set<Int64>()
     var removals = Set<TimelineRowID>()
     for change in changes.waitingLate {
@@ -241,7 +248,7 @@ extension HomeTimelineSource {
   /// a late removal and shows, disabled and at the same height, its range loaded, or that the posts of the authors the
   /// sync now lists as unreachable can't be loaded (a gap a resume closed while on screen is no button that does
   /// nothing, and one whose authors' relays went down does not claim it loaded).
-  private func queueGone(
+  func queueGone(
     _ id: TimelineRowID, gaps: [Int64: HomeGap], waiting: Bool, _ work: inout HomeTickWork, now: Double
   ) {
     guard case .homeGap(let current) = modelsByID[id]?.content else {

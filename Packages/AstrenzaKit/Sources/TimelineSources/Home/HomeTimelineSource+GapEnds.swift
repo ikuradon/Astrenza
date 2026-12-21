@@ -12,6 +12,8 @@ struct HomeOlderGapLoad: Hashable, Sendable {
   let slice: ClosedRange<Int64>
   /// The posts it brought so far, in arrival order.
   var parked: [EventID] = []
+  /// The tap token of the tap that started it (`nil`: none, or the list it was started on was replaced).
+  var token: Int?
 
   /// A row's first span: an hour.
   static let firstSpan = GapFillRequest.spans.lowerBound
@@ -41,18 +43,21 @@ struct HomeGapEnds {
     spans[lower] ?? HomeOlderGapLoad.firstSpan
   }
 
-  /// An older-end load of gap `lower` starts over `range` (the part the row shows): the sync's end, a slice of the
-  /// row's span, as the sync clamps it.
-  mutating func begin(_ lower: Int64, over range: ClosedRange<Int64>) -> GapEnd {
+  /// An older-end load of gap `lower` starts over `range` (the part the row shows), carrying the tap's `token`: the
+  /// sync's end, a slice of the row's span, as the sync clamps it.
+  mutating func begin(_ lower: Int64, over range: ClosedRange<Int64>, token: Int? = nil) -> GapEnd {
     let request = GapFillRequest(range, end: .older(span: span(lower)))
-    loads[lower] = HomeOlderGapLoad(slice: request.asked(unixNow: .max) ?? range)
+    loads[lower] = HomeOlderGapLoad(slice: request.asked(unixNow: .max) ?? range, token: token)
     return request.end
   }
 
   /// What a rebuilt list takes over: the loads without their parked posts (the rebuilt list reads what was stored from
-  /// the store, and parks what arrives after), the spans and the cuts.
-  func takenOver() -> HomeGapEnds {
-    HomeGapEnds(loads: loads.mapValues { HomeOlderGapLoad(slice: $0.slice) }, spans: spans, cut: cut)
+  /// the store, and parks what arrives after) and without their tap tokens (the list that held them was replaced), the
+  /// spans and the cuts. The `tokenSurvivesRebuild` mutant keeps the tokens (`keepingTokens`).
+  func takenOver(keepingTokens: Bool = false) -> HomeGapEnds {
+    HomeGapEnds(
+      loads: loads.mapValues { HomeOlderGapLoad(slice: $0.slice, token: keepingTokens ? $0.token : nil) }, spans: spans,
+      cut: cut)
   }
 }
 
