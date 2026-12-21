@@ -112,10 +112,12 @@ none, fails and prints the `xcrun simctl create` command for one.
 runs every step even after one fails and prints a summary (also `DerivedData/LocalGate/summary.md`). Every pull
 request that touches the timeline pastes it. Synthetic: the candidate UI test over the seeds with a cold restore per
 seed, the strict checker, the probe controls (negative control, static scenario, fault matrix, restore control). Real:
-each seed's world-loop trace replayed into the home timeline, the strict checker. Every mode also runs the smoothness
-soak. It proves, on that simulator, that the read post stays within 1 pt through resolves, inserts, removals, gap
-loads, drags and flings, that held changes apply when the momentum ends, and that restore lands exactly. The strict
-checker judges every drag and fling again from the raw samples. An inconclusive attempt is repeated, a failure never:
+each seed's world-loop trace replayed into the home timeline, the strict checker; its last step taps the scan row from
+the upper half with nothing between the tap and its read, and fails unless the upper-half exception kept the row below
+it. Every mode also runs the smoothness soak. It proves, on that simulator, that the read post stays within 1 pt
+through resolves, inserts, removals, gap loads, drags and flings, that held changes apply when the momentum ends, and
+that restore lands exactly. The strict checker judges every drag and fling again from the raw samples, and every fill
+that took the upper-half exception from its tap token and the raw samples between the two tick times. An inconclusive attempt is repeated, a failure never:
 at most three attempts count, and one inconclusive for a touch gap before the lift does not (never a pass), six in
 all; a failed run is fixed and run again in full, never passed by dropping seeds or loosening a checker.
 
@@ -195,7 +197,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   row that starts on screen" moves a tall post when a sliver of the next row shows; "first visible row" moves the
   post being read when a row scrolled almost past grows. After a restore the restored row, not the R6 pick, is kept
   until the first touch or scroll (`compensationReference()`). The probe follows the same rule: at a batch that
-  changes the height of the row it pinned, it judges the row R6 named before the batch (`AnchorHandoff`, 0001).
+  changes the height of the row it pinned, it judges the row R6 named before the batch (`AnchorHandoff`, 0001). One
+  exception, the upper-half exception (below and 0002 "Gap load"): it keeps a load row's lower neighbour instead.
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
   position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
   that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
@@ -251,7 +254,14 @@ Every change that moves rows goes through the container's batches. The rules (de
   with the row's new state when the fill ended (held during momentum), never as relays answer; when the row being
   filled with its older end is the anchor, its lower neighbour stays (taken before the removed-anchor rule, since the
   scan row and a gap row often leave in that batch) and the loaded posts push the row up. Any other anchor stays as
-  usual. With a span, a gap row shows only where it overlaps a loaded stretch,
+  usual, except under the upper-half exception (0002 "Gap load"), the one exception to R6: an older-end tap on a home
+  load row creates the list's tap token, and every event after it that changes the reader's place (a touch, a drag, a
+  deceleration, a scripted scroll, a scroll-to-top tap, a restore, a jump, a foreign offset or inset change, a
+  rebuild, a layout reset, leaving the screen, another load-row tap) ends it through `endTapToken` with its
+  `TapTokenEnd`; the list's own compensation never does, nor the tap's own touch. While it holds, the batch the source
+  applies with that fill alone, labelled with the token, keeps the row's lower neighbour when it shows, and the row
+  and everything above it move up; else the usual rule. Never the newer end, a held fill or a profile. A touch shorter
+  than a tick that does not scroll is not seen. With a span, a gap row shows only where it overlaps a loaded stretch,
   clipped at the top stretch's lower edge, one row for a hole across the span; the span's posts are the scan row's. An
   older-end load that reaches a clipped row's oldest end moves that row there in its own batch, under the row's next id
   (a batch never removes and inserts one id); until then it sorts where it shows, and in the tick that applies the
