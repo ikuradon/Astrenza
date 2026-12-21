@@ -174,7 +174,7 @@ extension CollectionTimelineController {
     let exception = upperHalfException(batch)
     let filledRow = exception ?? referenceBelowFilledRow(batch) ?? referenceAboveFilledGap(batch)
     let reference = filledRow ?? referenceSurviving(batch.removedIDs)
-    reportTapTokenFill(batch, kept: (reference ?? compensationReference())?.id, exception: exception != nil)
+    let kept = (reference ?? compensationReference())?.id
     let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
     preservingAnchor(reference: reference, mutable: true, measuresGrowth: measuresGrowth) {
       let changes = updatedHeights(batch, heightCache)
@@ -192,6 +192,8 @@ extension CollectionTimelineController {
     // compensating against it would move the held post by their estimate error (TL-1 b, decision 0002). A
     // scroll request moved the content on purpose, so the pick is fresh then.
     ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
+    // Told once the batch is laid out and measured, so the trace reads the rows where the batch left them.
+    reportTapTokenFill(batch, kept: kept, exception: exception != nil)
     // A restore whose row this batch brought (a relaunch whose first page applies in the source's first tick), or a
     // jump the source requested with this batch (jump to newest), lands before the frame that shows it, and before
     // the reading position is reported: the list not restored yet is no reading position.

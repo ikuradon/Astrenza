@@ -12,13 +12,14 @@ import XCTest
 /// or inconclusive) and every real interaction delivered, replayed its whole trace, and applied top inserts, late
 /// inserts, removals and resolves on screen, with a top insert held during the fling and released at its end, then
 /// delivered the trace's gap loads on taps of their rows, restored the reading position after a relaunch with more posts
-/// above it than the window reads, and loaded the relaunched list's scan row from both ends; and when
+/// above it than the window reads, and loaded the relaunched list's scan row from both ends (its older end once under
+/// the upper-half exception, once after an inset change ended the tap's token); and when
 /// late changes waited on screen in the run. `scripts/spike-report.py --strict-home` checks the same report file
 /// against its dumped evidence (`PROBE_REPORT_DIR`).
 final class HomeReplayUITests: XCTestCase {
   static let expectedPhases = [
     "topInserts", "drag", "resolves", "fling", "resolves", "gapLoad", "gapLoad", "gapLoad", "relaunchRestore",
-    "gapLoad", "gapLoad",
+    "gapLoad", "gapLoad", "gapLoad",
   ]
 
   override func setUp() {

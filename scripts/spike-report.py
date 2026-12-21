@@ -244,8 +244,9 @@ TAP_TOKEN_ENDS = {"touch", "tracking", "deceleration", "scrollRequest", "scrollT
                   "foreignOffset", "rebuild", "layoutReset", "leftScreen", "otherTap"}
 # Points a gap row's height may differ by while it loads, fails or shows its range loaded (the same height).
 GAP_ROW_HEIGHT_TOLERANCE = 0.5
-# The requirements each home replay step registers, in order (`HomeReplayHarness+Phases.swift`): a reading phase
-# applies batches of the trace, the drag applies one while it is sampled, the fling holds a top insert of the trace.
+# The requirements each home replay step registers, in order (`HomeReplayStep.swift` and the harness's phases): a
+# reading phase applies batches of the trace, the drag applies one while it is sampled, the fling holds a top insert of
+# the trace.
 HOME_READING_REQUIREMENT = "batches of the trace applied in the phase"
 HOME_STEP_REQUIREMENTS = [
     [HOME_READING_REQUIREMENT],

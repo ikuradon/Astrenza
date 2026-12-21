@@ -78,6 +78,8 @@ import TimelineSources
     @ObservationIgnored var scanPosts = Set<TimelineRowID>()
     @ObservationIgnored var scanEvidence: SpikeScanLoadEvidence?
     @ObservationIgnored var loadTaps: [SpikeLoadTap] = []
+    /// The scan step's tap tokens and its held reads (`HomeReplayHarness+TapTokens`).
+    @ObservationIgnored var tokens = HomeReplayTokenState()
     let evaluator = DeviationEvaluator()
 
     init(configuration: HomeReplayConfiguration) {

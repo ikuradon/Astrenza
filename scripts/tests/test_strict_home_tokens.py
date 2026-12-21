@@ -161,6 +161,22 @@ class TapTokenTests(unittest.TestCase):
         self.fails_with(lambda r: self.phase(r, CLEARED)["tapTokens"]["ends"][0].update(tickTime=99.0),
                         "no inset change ended the scan row's tap token before its fill")
 
+    def test_a_report_with_tokens_and_without_the_exception_step_fails(self):
+        def drop(reports):
+            for seed in reports[0]["seeds"]:
+                seed["phases"] = [phase for phase in seed["phases"] if phase["stepIndex"] != EXCEPTION]
+                seed["plannedPhases"] = seed["plannedPhases"][:EXCEPTION]
+                seed["appliedMutations"] = [entry for entry in seed["appliedMutations"]
+                                            if entry.get("step") != EXCEPTION]
+        self.fails_with(drop, "expected the home replay's steps")
+
+    def test_an_exception_step_whose_requirement_is_unmet_fails(self):
+        def unmet(reports):
+            for requirement in self.phase(reports)["requirements"]:
+                if requirement["name"] == report_module.HOME_EXCEPTION_REQUIREMENT:
+                    requirement["met"] = False
+        self.fails_with(unmet, report_module.HOME_EXCEPTION_REQUIREMENT)
+
     def test_a_tap_without_its_token_fails(self):
         self.fails_with(lambda r: self.phase(r, home.NEWER_SCAN)["loadTaps"][0].pop("token"),
                         "a tap on scan names no tap token")

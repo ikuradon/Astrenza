@@ -34,6 +34,9 @@ struct SpikeAppliedMutation: Codable, Sendable {
   /// (`newer` or `older`, `TimelineApplyBatch.end(of:)`).
   var filledGap: String?
   var filledEnd: String?
+  /// Home replay: the tap token the batch carries (`TimelineApplyBatch.tapToken`: the fill of an upper-half tap that
+  /// applies alone); `nil` when none.
+  var tapToken: Int?
   /// The list coasted when the batch applied (the growth hold's scroll state, `TimelineGrowthHold.isDecelerating`):
   /// the strict checker fails a height change applied then that no release applies.
   var decelerating = false
