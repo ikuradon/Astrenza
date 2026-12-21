@@ -27,7 +27,7 @@ final class ScriptedMomentum: TimelineMomentumSource {
 @MainActor
 final class ContainerSimulation {
   static let frameDuration = 1.0 / 60
-  static let threshold: CGFloat = 1.0
+  nonisolated static let threshold: CGFloat = 1.0
   /// iPhone 17 points; fixed, so the simulation does not depend on the simulator it runs on.
   static let windowSize = CGSize(width: 402, height: 874)
   /// The test clock's origin (any constant: only differences matter).
