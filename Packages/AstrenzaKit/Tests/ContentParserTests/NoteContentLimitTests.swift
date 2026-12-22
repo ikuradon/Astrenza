@@ -251,6 +251,15 @@ struct DisplayTextTests {
     #expect(NoteContent(text).displayText == expected)
   }
 
+  /// The first note referenced is the quote card, so it leaves the text; the next one stays, and so does the same text
+  /// inside a word.
+  @Test func theQuoteCardsReferenceLeavesTheText() {
+    #expect(NoteContent("look \(noteURI) here").displayText == "look here")
+    #expect(NoteContent("look\n\(noteURI)").displayText == "look")
+    #expect(NoteContent("\(noteURI) \(noteURI)").displayText == noteURI)
+    #expect(NoteContent("a https://media.example.com/a.png \(noteURI) b").displayText == "a b")
+  }
+
   /// Japanese text is never cut, half-width katakana included: a line may break between any two of its characters.
   @Test(arguments: ["日本語", "ｱｲｳｴｵ", "カタカナ", "한국어", "＃１２３"])
   func wideTextIsNeverCut(_ unit: String) {

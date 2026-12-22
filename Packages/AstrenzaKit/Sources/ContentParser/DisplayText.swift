@@ -1,13 +1,47 @@
+/// One piece of the text a row draws: a part's kind and the text left of it. Neighbouring text is one piece.
+public struct DisplayPart: Hashable, Sendable {
+  public let kind: ContentPart.Kind
+  /// As written: how a link or a reference is shortened is the row's.
+  public var text: String
+}
+
 extension NoteContent {
-  /// The text a row measures (decision 0002, "Content parser"): the content without its media URLs, which become
-  /// boxes. A media URL that stands alone between spaces or line ends takes one space with it, the one before it
-  /// when no earlier URL took that one, else the one after, so words around it keep one space between them. The ends
-  /// are trimmed, and a run with no break opportunity longer than `unbrokenBytes` is cut with an ellipsis.
-  public var displayText: String {
+  /// The text a row measures (decision 0002, "Content parser"), in pieces: the content without its media URLs, which
+  /// become boxes, and without the reference that became the quote card. One of those that stands alone between spaces
+  /// or line ends takes one space with it, the one before it when no earlier one took that, else the one after, so words
+  /// around it keep one space between them. The ends are trimmed, and a run of text with no break opportunity longer
+  /// than `unbrokenBytes` is cut with an ellipsis.
+  public var displayParts: [DisplayPart] {
+    let removed = rangesShownElsewhere()
+    var next = removed.startIndex
+    var shown: [DisplayPart] = []
+    for part in parts {
+      var lower = part.range.lowerBound
+      let upper = part.range.upperBound
+      // What the removed ranges leave of the part: all of it, nothing, or a text without a space at an end.
+      while next < removed.endIndex, removed[next].lowerBound < upper {
+        append(text[lower..<max(lower, removed[next].lowerBound)], as: part.kind, to: &shown)
+        lower = min(upper, removed[next].upperBound)
+        guard removed[next].upperBound <= upper else { break }
+        next += 1
+      }
+      append(text[lower..<upper], as: part.kind, to: &shown)
+    }
+    Self.trimEnds(&shown)
+    for index in shown.indices where shown[index].kind == .text {
+      shown[index].text = Self.cuttingUnbrokenRuns(shown[index].text, bytes: limits.unbrokenBytes)
+    }
+    return shown
+  }
+
+  /// `displayParts` as one string, every part as written.
+  public var displayText: String { displayParts.map(\.text).joined() }
+
+  /// The ranges of the media URLs and the quote card's reference, each with the space it takes, in order.
+  private func rangesShownElsewhere() -> [Range<String.Index>] {
     var removed: [Range<String.Index>] = []
     var taken: String.Index?
-    for part in parts {
-      guard case .url(let link) = part.kind, link.isMedia else { continue }
+    for part in parts where Self.isShownElsewhere(part.kind) {
       let before = part.range.lowerBound > text.startIndex ? text.index(before: part.range.lowerBound) : nil
       let after = part.range.upperBound < text.endIndex ? part.range.upperBound : nil
       let standsAlone =
@@ -24,26 +58,51 @@ extension NoteContent {
       }
       removed.append(range)
     }
-    var shown = ""
-    var position = text.startIndex
-    for range in removed {
-      shown += text[position..<range.lowerBound]
-      position = range.upperBound
+    return removed
+  }
+
+  private static func isShownElsewhere(_ kind: ContentPart.Kind) -> Bool {
+    switch kind {
+    case .url(let link): link.isMedia
+    case .reference(let reference): reference.isQuoteCard
+    case .text, .hashtag, .emoji: false
     }
-    shown += text[position...]
-    return Self.cuttingUnbrokenRuns(Self.trimmingWhitespace(shown), bytes: limits.unbrokenBytes)
+  }
+
+  private func append(_ piece: Substring, as kind: ContentPart.Kind, to shown: inout [DisplayPart]) {
+    guard !piece.isEmpty else { return }
+    if kind == .text, shown.last?.kind == .text {
+      shown[shown.count - 1].text += piece
+    } else {
+      shown.append(DisplayPart(kind: kind, text: String(piece)))
+    }
+  }
+
+  /// Leaves no whitespace at either end: a text of nothing else goes, and the next one is trimmed.
+  private static func trimEnds(_ shown: inout [DisplayPart]) {
+    let isSpace: (Unicode.Scalar) -> Bool = { $0.properties.isWhitespace }
+    while let first = shown.first, first.kind == .text {
+      let scalars = first.text.unicodeScalars
+      guard let start = scalars.firstIndex(where: { !isSpace($0) }) else {
+        shown.removeFirst()
+        continue
+      }
+      shown[0].text = String(scalars[start...])
+      break
+    }
+    while let last = shown.last, last.kind == .text {
+      let scalars = last.text.unicodeScalars
+      guard let end = scalars.lastIndex(where: { !isSpace($0) }) else {
+        shown.removeLast()
+        continue
+      }
+      shown[shown.count - 1].text = String(scalars[...end])
+      break
+    }
   }
 
   /// A space that is not a line break.
   static func isSpace(_ character: Character) -> Bool { character.isWhitespace && !character.isNewline }
-
-  static func trimmingWhitespace(_ text: String) -> String {
-    let scalars = text.unicodeScalars
-    let isSpace: (Unicode.Scalar) -> Bool = { $0.properties.isWhitespace }
-    guard let first = scalars.firstIndex(where: { !isSpace($0) }), let last = scalars.lastIndex(where: { !isSpace($0) })
-    else { return "" }
-    return String(scalars[first...last])
-  }
 
   /// `text` with every run of characters without a break opportunity (a space, a line break, an East Asian wide
   /// character or an emoji) longer than `bytes` cut there with `…`; the rest of the run is left out. A layout would

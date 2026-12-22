@@ -1,3 +1,4 @@
+import NostrKit
 import ResolverCore
 
 /// What a home row's height depends on beyond what the row is first shown with (decision 0002, "Content-sized rows"):
@@ -15,15 +16,22 @@ public struct HomeRowLayout: Hashable, Sendable {
   public var repost: HomeRepostLayout?
   /// The quote card, when the row draws one.
   public var quote: HomeQuoteLayout?
+  /// The names the row's text and its quote card's draw for the people they mention: one that arrives, or changes, can
+  /// break the lines elsewhere. Text rather than a picture of a fixed width, which could not be a link.
+  public var mentions: [PublicKey: String]
+  /// The post's content warning covers its text, media and cards: a tap reveals them.
+  public var isCovered: Bool
 
   public init(
     link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil,
-    quote: HomeQuoteLayout? = nil
+    quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], isCovered: Bool = false
   ) {
     self.link = link
     self.media = media
     self.repost = repost
     self.quote = quote
+    self.mentions = mentions
+    self.isCovered = isCovered
   }
 }
 
@@ -80,18 +88,28 @@ extension HomePost {
   public func rowLayout(loadable: (String) -> Bool) -> HomeRowLayout {
     HomeRowLayout(
       link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
-      quote: quoteLayout)
+      quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered)
+  }
+
+  /// The names drawn in the text, unless a content warning covers it, and in the text of the quote card's note.
+  private var drawnMentionNames: [PublicKey: String] {
+    let own = isCovered ? [:] : mentionNames
+    guard case .note = quoteLayout, let quoted = card?.post else { return own }
+    return own.merging(quoted.mentionNames) { first, _ in first }
   }
 
   /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover) or in a repost
   /// (the post it draws has its own).
   var quoteLayout: HomeQuoteLayout? {
-    guard contentWarning == nil, let card else { return nil }
+    guard !isCovered, let card else { return nil }
     if case .repost = body { return nil }
     guard let quoted = card.post else { return .small }
     if quoted.isCovered(revealed: card.revealed) { return .covered }
     return .note(media: quoted.drawnMediaLayout)
   }
+
+  /// Whether the post's own row, or the repost that draws it, shows its content warning instead of its content.
+  public var isCovered: Bool { isCovered(revealed: isRevealed) }
 
   /// Whether a card draws this post's content warning instead of its content.
   public func isCovered(revealed: Bool) -> Bool { contentWarning != nil && !revealed }
@@ -104,7 +122,7 @@ extension HomePost {
 
   /// The link card's form: none under a content warning's cover or in a repost (neither draws the card).
   func linkCardLayout(loadable: (String) -> Bool) -> HomeLinkCardLayout? {
-    guard link != nil, contentWarning == nil else { return nil }
+    guard link != nil, !isCovered else { return nil }
     if case .repost = body { return nil }
     guard resolved.linkRead, let preview = resolved.linkPreview else { return .plain }
     guard let image = preview.image, loadable(image) else {

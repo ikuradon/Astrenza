@@ -63,7 +63,8 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   applies (`beginRead(of:end:)`, `applyRead(of:page:context:reachedEnd:remaining:)`, `failRead(of:)`).
 /// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
 ///   here, and a deletion stored before its post keeps that post out.
-/// - A profile (kind 0) newer than the one known resolves every post of its author and every card of a note by them.
+/// - A profile (kind 0) newer than the one known resolves every post of its author, every post whose text mentions
+///   them and every card of a note by them.
 ///   A card's note (a quote's, a repost's target), once stored, resolves the post; until then the card shows the
 ///   lookup's end (`notesEnded(notFound:failed:)`). A card shows a deletion only by the stored note's author.
 /// - A repost draws its stored kind 1 target as a full post (`HomePost.Body.repost`), whose own profile, resolver
@@ -272,6 +273,7 @@ public struct HomeMaterializer: Sendable {
           post.profile = profile
           post = withKnownResults(post)
         }
+        if post.mentions.contains(event.pubkey) { post.mentionNames[event.pubkey] = profile.mentionName }
         if var note = post.card?.note, note.author == event.pubkey {
           note.profile = profile
           post.card?.state = .note(note)
@@ -348,7 +350,7 @@ public struct HomeMaterializer: Sendable {
   /// it, and no card of its own (its quote is one line, never looked up).
   private func quotedPost(_ id: EventID) -> HomePost? {
     guard var post = targetPosts[id] else { return nil }
-    post.profile = profiles[post.author]?.profile
+    post = withKnownProfiles(post)
     post.card = nil
     return withKnownResults(post)
   }
@@ -356,9 +358,8 @@ public struct HomeMaterializer: Sendable {
   /// The stored target `id` as repost `repost` draws it: with its author's known profile, the resolver results known
   /// for it, and its quote card (which waits under the repost while its note is not stored).
   private mutating func shownTarget(_ id: EventID, of repost: EventID, _ batch: [EventID: Event]) -> HomePost? {
-    guard var post = targetPosts[id] else { return nil }
-    post.profile = profiles[post.author]?.profile
-    return withCard(withKnownResults(post), row: repost, batch: batch)
+    guard let post = targetPosts[id] else { return nil }
+    return withCard(withKnownResults(withKnownProfiles(post)), row: repost, batch: batch)
   }
 
   private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {

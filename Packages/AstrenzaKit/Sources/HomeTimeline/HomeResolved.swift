@@ -23,12 +23,6 @@ public struct HomeResolved: Hashable, Sendable {
   public init() {}
 }
 
-/// A run of a text with custom emoji (NIP-30): plain text, or an emoji drawn as a picture the size of a glyph.
-public enum HomeTextRun: Hashable, Sendable {
-  case text(String)
-  case emoji(shortcode: String, url: String)
-}
-
 public enum HomeEmojiText {
   /// Emoji drawn in one text, at most: a row draws its text as one paragraph of runs, and an author can repeat a
   /// shortcode thousands of times.
@@ -117,7 +111,7 @@ extension HomePost {
   public func waitingForAvatarTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     var jobs = profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
     if case .repost = body { return jobs }
-    guard contentWarning == nil else { return jobs }
+    guard !isCovered else { return jobs }
     for job in HomeEmojiText.waitingForTap(text, emoji: emoji, ready: ready, loadable: loadable)
     where !jobs.contains(job) {
       jobs.append(job)
@@ -144,7 +138,7 @@ extension HomePost {
     }
     var jobs = profileJobs(wanted, badge: true)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
-    guard contentWarning == nil else { return jobs }
+    guard !isCovered else { return jobs }
     jobs += bodyJobs(wanted, loadable: loadable)
     if let link, !resolved.linkRead {
       if loadable(link) { jobs.append(.preview(link)) }
@@ -186,15 +180,16 @@ extension HomePost {
     return jobs + Self.emojiURLs(in: profile.name ?? "", profile.emoji).compactMap { wanted($0, .emoji) }
   }
 
-  /// The text's emoji and the media pictures (no video, four at most).
+  /// The profiles of the people the text names, its emoji and the media pictures (no video, four at most).
   private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
+    let named = mentions.filter { mentionNames[$0] == nil && $0 != author }.map(ResolveJob.profile)
     switch body {
     case .repost:
       return []
     case .media(let media):
       let use = HomeMedia.use(count: media.count)
       let learning = learningMediaURL
-      return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
+      return named + Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
         + media.prefix(HomeMediaLayout.shownTiles).filter { !$0.isVideo }.compactMap { item in
           // Also when the picture is ready but its box knows no size for it: its job announces the size again (a list
           // that started after another loaded the picture would otherwise keep the cap box).
@@ -202,7 +197,7 @@ extension HomePost {
             ? .image(item.url, use) : wanted(item.url, use)
         }
     case .text:
-      return Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
+      return named + Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
     }
   }
 
