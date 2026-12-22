@@ -1,8 +1,8 @@
 import AstrenzaCore
 
 /// Where the end of the home timeline stands in asking the relays for older posts, and which slice it asks next
-/// (decision 0002, "End slices"): one per home list, kept over a rebuild of the list. The list reads the store first and
-/// asks for a slice only when the store has nothing left above the end's floor; nearness to the end is the list's.
+/// (decision 0002, "End slices"): one per home list; a rebuilt list starts a new one. The list reads the store first
+/// and asks for a slice only when the store has nothing left above the end's floor; nearness to the end is the list's.
 ///
 /// - Each slice is `[max(T − span, L), T]`: T is the second of the lowest post shown for the first slice (that second
 ///   is asked again), and the second below `askedDownTo` after it, so every slice ends strictly below the last and none
@@ -63,19 +63,18 @@ public struct EndLoader: Hashable, Sendable {
 
   public init() {}
 
-  /// It asks the next slice by itself now: idle, a back-off that ended, a path or foreground that came back, or the
-  /// pause after relays other work kept busy. A metered path, mobile data mode, relays that cannot serve, a stop, a
-  /// failure and no relay wait for a tap; at the oldest second it never asks.
-  public func asksByItself(now: Instant, pathAvailable: Bool, foreground: Bool) -> Bool {
+  /// It asks the next slice by itself now: idle, a back-off that ended, a path or foreground that came back, the
+  /// pause after relays other work kept busy, or a metered path or mobile data mode that is over (`costly` false).
+  /// Relays that cannot serve, a stop, a failure and no relay wait for a tap; at the oldest second it never asks.
+  public func asksByItself(now: Instant, pathAvailable: Bool, foreground: Bool, costly: Bool = true) -> Bool {
     switch state {
     case .idle: true
     case .waitingForBackoff(let until): now >= until
     case .waiting(.offline): pathAvailable && foreground
     case .waiting(.background): foreground
     case .waiting(.busy): pathAvailable && foreground && now >= Self.later(lastEnded ?? now, by: Self.busyPause)
-    case .asking, .waiting(.meteredPath), .waiting(.mobileData), .waiting(.relaysCannotServe), .stopped, .failed,
-      .noRelay, .reachedOldest:
-      false
+    case .waiting(.meteredPath), .waiting(.mobileData): !costly
+    case .asking, .waiting(.relaysCannotServe), .stopped, .failed, .noRelay, .reachedOldest: false
     }
   }
 

@@ -1288,9 +1288,13 @@ left above the end's floor.
   through holds, recuts and restarts: when the path turns costly or mobile data mode comes on mid-slice, a tapped slice
   goes on to its end, and one that was not tapped sends nothing more (its ranges end keeping what their answered pages
   proved, its held and queued pieces ask nothing) and waits for a tap, leaving the position. A slice with nothing
-  missing runs on every path, offline included. Mobile data mode coming on stops an untapped slice before the replan
-  that lowers the relays: a part the new plan drops is stopped with the rest, never answered by the parts left, and
-  the slice waits for mobile data mode without moving the position, each relay keeping what its answered pages proved.
+  missing runs on every path, offline included. So does one that at least half of the plan's relays completed before
+  (an earlier run's), offline or on a costly path, and with the path free one that any relay completed before, when the
+  rest fail or back off: it is answered with holes, or one dead relay would stop the end in front of posts the device
+  holds. Off a costly path the end goes on by itself. Mobile data mode coming on stops an untapped slice before the
+  replan that lowers the relays: a part the new plan drops is stopped with the rest, never answered by the parts left,
+  and the slice waits for mobile data mode without moving the position, each relay keeping what its answered pages
+  proved.
 - **Outcomes.** A slice that some relay it asked answered with a page, or that had nothing to ask (its pieces all
   covered at its start, or, having sent nothing, all covered when it ended, on every relay of the plan), is asked (`answered`, with whether a hole is left, whether a relay was
   cut, and whether an author listed unreachable is missing in it: such a slice is no proof that it holds every post,

@@ -25,6 +25,7 @@ extension Sync {
       state.authorsWithGaps = report.missing.count
       state.unreachableGaps = report.unreachableRanges
       state.homeFloor = machine.homeFloor
+      state.meteredPath = machine.meteredPath
       showDegraded(machine)
     }
     state.resuming = machine?.isResuming ?? false
