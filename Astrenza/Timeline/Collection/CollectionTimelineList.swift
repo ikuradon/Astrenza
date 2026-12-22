@@ -221,6 +221,9 @@ enum CollectionTimelineMutant: String, Sendable {
   /// The tap's own touch, still read as tracking at the next poll, ends the token: the exception never runs after a tap
   /// that UIKit reports as tracking.
   case ownTouchClearsToken
+  /// Only the upper-half exception names the row it kept with the reading position after a fill: under the usual rule a
+  /// load row at the top keeps its lower neighbour, and the new reading position is read as if the reader had scrolled.
+  case keptRowOnlyByException
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -233,7 +236,7 @@ enum CollectionTimelineMutant: String, Sendable {
       .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
       .endCheckUnaligned, .showsUnaligned, .placementUnaligned, .exceptionAfterTouch, .exceptionAfterScroll,
       .exceptionAfterInsetChange, .exceptionOnNewerEnd, .exceptionNeighbourOffScreen, .exceptionOnHeldFill,
-      .ownTouchClearsToken:
+      .ownTouchClearsToken, .keptRowOnlyByException:
       nil
     }
   }

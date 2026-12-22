@@ -260,6 +260,49 @@ extension LoadRowExceptionTests {
     #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
   }
 
+  /// The scan row itself at the top of the list, reached from the post above it, with its token ended by a touch: the
+  /// usual older-end rule keeps the row below it, which is the unread range's lower end, and a loaded post takes the top.
+  /// That is no scroll either: the lower end moves to it and the upper end stays. The `keptRowOnlyByException` mutant
+  /// names the kept row for the exception only, so the upper end moves over posts that were never shown.
+  @Test(arguments: [nil, CollectionTimelineMutant.keptRowOnlyByException])
+  func aFillUnderTheUsualRuleReadsNoPostAboveTheReader(mutant: CollectionTimelineMutant?) throws {
+    let window = ScanRowTests.Window(span: 250, saved: 3, mutant: mutant)
+    let reader = Reader(window)
+    defer { reader.sim.tearDown() }
+    let source = reader.source
+    let heard = Heard(source)
+    try reader.readToTheRow()
+    // Down until the row holds the top, as high on screen as that allows, so that a loaded post holds the top after the
+    // fill instead of the row below.
+    for offset in stride(from: CGFloat(80), through: 0, by: -10) where window.anchor != reader.row {
+      try window.place(reader.row, at: offset)
+    }
+    try #require(window.anchor == reader.row, "the scan row does not hold the top")
+    let before = try #require(source.unread.range, "the reader left no unread range")
+    let neighbour = try reader.neighbour()
+    try #require(source.order(neighbour) == before.lower, "the row below is not the range's lower end")
+    try #require(source.unread.lastRead.map { $0 < before.lower } == true, "the reader did not come from above")
+    let neighbourBefore = try #require(reader.sim.offset(of: neighbour))
+    let count = source.unreadCount
+
+    #expect(window.tap(reader.row, touching: true) == .older)
+
+    #expect(heard.ends == [.touch] && heard.fills.isEmpty, "the touch did not end the tap's token")
+    let moved = try #require(reader.sim.offset(of: neighbour)) - neighbourBefore
+    #expect(abs(moved) <= ContainerSimulation.threshold, "\(neighbour.rawValue) moved \(moved) pt")
+    let top = try #require(reader.top)
+    let read = try #require(source.order(top), "the reading position is no post")
+    try #require(before.contains(read), "the reading position is no loaded post")
+    if mutant != nil {
+      #expect(source.unread.range == HomeUnreadRange(upper: read, lower: before.lower), "the mutant kept the range")
+      return
+    }
+    #expect(source.unread.range == HomeUnreadRange(upper: before.upper, lower: read))
+    let below = source.rows.compactMap { source.order($0.id) }.filter { !($0 < read) && $0 < before.lower }
+    #expect(source.unreadCount == count - below.count, "\(count) before, \(below.count) read")
+    #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
+  }
+
   /// The unread badge's tap reads every post: with the scan row placed again by a jump, as the home replay does, no unread
   /// range is left and the exception runs. Without the tap the unread posts on both sides leave the fill to the usual
   /// rule.

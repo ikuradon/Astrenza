@@ -174,7 +174,7 @@ extension CollectionTimelineController {
     let tokenFill = upperHalfException(batch)
     let belowFill = tokenFill?.reference ?? referenceBelowFilledRow(batch)
     // The posts landed above the row kept, so the reading position this batch reports says which side they came from.
-    keptBelowFill = belowFill?.id
+    keptBelowFill = (mutant == .keptRowOnlyByException ? tokenFill?.reference : belowFill)?.id
     defer { keptBelowFill = nil }
     let filledRow = belowFill ?? referenceAboveFilledGap(batch)
     let reference = filledRow ?? referenceSurviving(batch.removedIDs)
