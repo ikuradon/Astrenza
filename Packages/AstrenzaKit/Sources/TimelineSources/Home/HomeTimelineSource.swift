@@ -316,26 +316,6 @@ public final class HomeTimelineSource: TimelineSource {
 
   // MARK: Tick
 
-  /// What the hold releases in this tick (`TimelineChangeOwner.releaseHeld`): held growths, gap loads, top inserts.
-  private func takeReleased(_ work: inout HomeTickWork, now: Double) {
-    for item in changes.releaseHeld(growthHold, now: now) {
-      if let id = item.work.growth {
-        work.resolved.insert(id)
-        work.releasedGrowth.append(id)
-      } else if !item.work.gaps.isEmpty {
-        work.fill += item.work.ids
-        for gap in item.work.gaps { work.filled(gap) }
-        work.exposedGaps += item.work.exposedGaps
-        work.olderGaps += item.work.olderGaps
-        guard mutant != .scanHeldFillLosesEnd else { continue }
-        if let end = item.work.scanEnd { work.scanFill = end }
-        work.movedGaps += item.work.movedGaps
-      } else {
-        work.top += item.work.ids
-      }
-    }
-  }
-
   /// Applies what the materializer produced since the last tick, as one batch: resolves (one that changes its row's
   /// height declared, and held during a momentum), then top inserts and gap loads (released by the hold or not held),
   /// then the late changes R11 releases, then gap rows, then appends below the last row.

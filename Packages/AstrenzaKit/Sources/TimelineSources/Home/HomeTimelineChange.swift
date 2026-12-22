@@ -172,6 +172,15 @@ public enum HomeTimelineMutant: String, Sendable {
   case exceptionWithUnreadOnBothSides
   /// The upper-half exception never runs while an unread range exists, also when the reader's page is connected to it.
   case noExceptionWithARange
+  /// A tick that gives a waiting fill back to the usual path lets no other fill wait for a tick of its own: the latest
+  /// tap's fill, ready in that tick, applies with the one whose token it ended.
+  case givenBackWaivesEveryFill
+  /// The scan row and the badge show an older-end read's counts from its answer on, while its posts wait for their tick:
+  /// the badge drops by posts nobody read, and the row takes a second tap.
+  case waitingScanShowsItsCounts
+  /// A gap reported in the place of an older-end load that waits for its tick is a late insert: off screen its row
+  /// applies a tick before the fill.
+  case waitingFillsGapsLate
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.
@@ -204,6 +213,8 @@ public struct HomeHeldWork: TimelineHeldWork {
   var exposedGaps: [Int64] = []
   /// The gap rows among `gaps` whose loads loaded their older end (`HomeOlderGapLoad`).
   var olderGaps: [TimelineRowID] = []
+  /// The tap tokens of the older-end loads whose posts these are.
+  var tokens: [Int] = []
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 

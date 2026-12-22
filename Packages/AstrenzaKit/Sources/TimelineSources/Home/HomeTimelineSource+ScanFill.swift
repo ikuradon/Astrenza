@@ -25,6 +25,7 @@ extension HomeTimelineSource {
       for gap in [Self.scanRowID] + scan.edgeGaps + scan.moved where !fill.gaps.contains(gap) { fill.gaps.append(gap) }
       fill.movedGaps += scan.moved
       fill.exposedGaps += scan.exposed
+      if let token = scan.token { fill.tokens.append(token) }
     }
     span.fills = []
   }
@@ -33,6 +34,10 @@ extension HomeTimelineSource {
   /// posts, the fills' posts, the gap rows the scan fill moves and those its page makes show. The
   /// `scanKeyPinnedAtTopEdge` mutant settles after the top posts.
   func insertTopAndFill(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    // The posts of the read the scan row waits for land now: the row and the badge show what is left after them.
+    if let waiting = span.waiting, work.tokens.contains(waiting.token) {
+      span.waiting = nil
+    }
     if mutant != .scanKeyPinnedAtTopEdge { settleScanFill(&work, &builder) }
     insertTop(work.top, &builder)
     if mutant == .scanKeyPinnedAtTopEdge { settleScanFill(&work, &builder) }

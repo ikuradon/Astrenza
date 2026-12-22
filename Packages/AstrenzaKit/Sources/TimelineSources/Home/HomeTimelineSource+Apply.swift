@@ -240,9 +240,12 @@ extension HomeTimelineSource {
       for id in [Self.scanRowID] + work.movedGapIDs + work.exposedGapIDs { batch.filledEnds[id] = end }
     }
     for id in work.olderGaps where mutant != .gapOlderKeepsAbove { batch.filledEnds[id] = .older }
+    let spent = spendTokens(work.tokens)
     if let label = tapTokens.label {
       tapTokens.label = nil
       (batch.tapToken, batch.tapTokenRow) = (label.token, label.row)
+    } else {
+      batch.sharedTapToken = spent
     }
     // A bounded list's older page lands above its end row.
     if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }

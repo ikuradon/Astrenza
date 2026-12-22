@@ -158,6 +158,7 @@ extension HomeTimelineSource {
     work.movedGaps += fresh.movedGaps
     work.exposedGaps += fresh.exposedGaps
     work.olderGaps += fresh.olderGaps
+    work.tokens += fresh.tokens
   }
 
   /// Gap rows to add, remove or change: a new gap waits under R11 like a late insert; a gap gone waits like a late
@@ -171,10 +172,11 @@ extension HomeTimelineSource {
     let holds = growthHold?.holdsStructure() ?? false
     carryMovedGaps(gaps, shown: shown)
     let carried = carryGaps(gaps, shown: shown, holds: holds, &work, now: now)
+    let reserved = reserveGapsForTokenFill(now: now)
     let (waiting, removing) = waitingGapChanges()
     for lower in gaps.keys.sorted()
     where !shown.contains(lower) && !waiting.contains(lower) && !carried.contains(lower)
-      && !span.exposedGaps.contains(lower)
+      && !span.exposedGaps.contains(lower) && !reserved.contains(lower)
     {
       guard let gap = gaps[lower] else { continue }
       queueNew(gap, holds: holds, &work, now: now)
@@ -355,6 +357,8 @@ struct HomeTickWork {
   var exposedGapIDs: [TimelineRowID] = []
   /// The gap rows whose older-end loads this tick applies (named as filled from the older end).
   var olderGaps: [TimelineRowID] = []
+  /// The tap tokens of the older-end loads this tick applies.
+  var tokens: [Int] = []
   private(set) var filledGaps: [TimelineRowID] = []
   /// The first gap row filled (the `fillBelowGap` mutant's).
   var filledGap: TimelineRowID? { filledGaps.first }

@@ -103,6 +103,9 @@ public struct TimelineApplyBatch: Sendable {
   /// the row and everything above it move up by the posts. `nil` on every other batch.
   public internal(set) var tapToken: Int?
   public internal(set) var tapTokenRow: TimelineRowID?
+  /// The list's live tap token whose older-end fill this batch applies with other changes: the usual rule, and the token
+  /// is spent as with a fill alone.
+  public internal(set) var sharedTapToken: Int?
 
   /// The end the load of row `id` loaded in this batch (the newer end unless `filledEnds` says otherwise).
   public func end(of id: TimelineRowID) -> HomeLoadEnd {

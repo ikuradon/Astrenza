@@ -80,6 +80,7 @@ extension HomeTimelineSource {
     fresh.ids += older.parked
     if !fresh.gaps.contains(id) { fresh.gaps.append(id) }
     fresh.olderGaps.append(id)
+    if let token = older.token { fresh.tokens.append(token) }
     let span = HomeOlderGapLoad.nextSpan(
       after: gapEnds.span(lower), brought: older.parked.count, cut: cut, failed: failed)
     gapEnds.spans[lower] = span

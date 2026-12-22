@@ -25,9 +25,10 @@ struct HomeTapTokens {
   /// The row the list kept in place below a fill's posts, while it reports the reading position after that fill
   /// (`reportReadingAnchor(_:afterFillKeeping:)`), with or without a token.
   var kept: TimelineRowID?
-  /// This tick gave a waiting fill back to the usual path: no fill waits for a tick of its own again in it, so nothing
-  /// that keeps arriving can starve it.
-  var waived = false
+  /// The token whose waiting fill this tick gave back to the usual path: that fill does not wait for a tick of its own
+  /// again, so nothing that keeps arriving can starve it. Another token's fill, ready in this tick, still waits for its
+  /// own.
+  var givenBack: Int?
 }
 
 // MARK: The tap token
@@ -49,6 +50,14 @@ extension HomeTimelineSource {
     tapTokenEndHeard?(token, reason, currentTime)
   }
 
+  /// The fills of `tokens` apply in this tick's batch: their life ends with them. Returns the live token whose fill
+  /// shares the batch with other changes, for the list's own (`TimelineApplyBatch.sharedTapToken`).
+  func spendTokens(_ tokens: [Int]) -> Int? {
+    guard let live = tapTokens.live, tokens.contains(live) else { return nil }
+    tapTokens.live = nil
+    return live
+  }
+
   /// The list applied the fill of tap token `token`: told to the replay's trace with the row it kept.
   public func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, usual: TapTokenUsual?) {
     tapTokenFillHeard?(token, kept, usual, currentTime)
@@ -60,11 +69,18 @@ extension HomeTimelineSource {
     return tapTokens.live == token
   }
 
+  /// Whether token `token`'s fill may still wait for a tick of its own: not once this tick gave it back. The
+  /// `givenBackWaivesEveryFill` mutant lets no fill wait in a tick that gave one back.
+  private func mayWait(_ token: Int?) -> Bool {
+    guard let givenBack = tapTokens.givenBack else { return true }
+    return mutant != .givenBackWaivesEveryFill && token != givenBack
+  }
+
   /// The live token's scan fill, which this tick takes, applies alone in the next tick (`applyTokenFill`); the
   /// `exceptionInMixedBatch` mutant applies it now with the rest of the tick and labels the batch with the token.
   /// Returns whether it waits.
   func holdsScanFillForItsTick(_ fill: HomeScanFill) -> Bool {
-    guard updates == .live, !tapTokens.waived, span.fills.count == 1, fill.end == .older, isLiveToken(fill.token),
+    guard updates == .live, mayWait(fill.token), span.fills.count == 1, fill.end == .older, isLiveToken(fill.token),
       let token = fill.token
     else { return false }
     if mutant == .exceptionInMixedBatch {
@@ -78,7 +94,7 @@ extension HomeTimelineSource {
   /// `exceptionInMixedBatch` mutant ends it now with the rest of the tick and labels the batch with the token. Returns
   /// whether it waits.
   func holdsGapFillForItsTick(_ lower: Int64) -> Bool {
-    guard !tapTokens.waived, let load = gapEnds.loads[lower], isLiveToken(load.token), let token = load.token else {
+    guard let load = gapEnds.loads[lower], mayWait(load.token), isLiveToken(load.token), let token = load.token else {
       return false
     }
     if mutant == .exceptionInMixedBatch {
@@ -94,14 +110,15 @@ extension HomeTimelineSource {
   /// into `fresh`, to apply with the rest of this tick under the usual rule. What else arrived waits for the next tick.
   /// The `exceptionAfterTwoTicks` mutant applies the rest of this tick with it, labelled with the token.
   func takeTokenFill(_ work: HomeTickWork, fresh: inout HomeHeldWork) -> HomeTokenFill? {
-    tapTokens.waived = false
+    tapTokens.givenBack = nil
     tapTokens.label = nil
+    if tapTokens.fill != nil { reserveGapsForTokenFill(now: currentTime) }
     guard let fill = tapTokens.fill else { return nil }
     tapTokens.fill = nil
     let alone =
       isLiveToken(fill.token) && work.isEmpty && changes.held.isEmpty && !(growthHold?.holdsStructure() ?? false)
     if alone && mutant != .exceptionAfterTwoTicks { return fill }
-    tapTokens.waived = true
+    tapTokens.givenBack = fill.token
     if alone { tapTokens.label = (fill.token, row(of: fill)) }
     if case .scan(_, let held) = fill { merge(held, into: &fresh) }
     return nil
@@ -121,6 +138,7 @@ extension HomeTimelineSource {
     fresh.movedGaps += held.movedGaps
     fresh.exposedGaps += held.exposedGaps
     fresh.olderGaps += held.olderGaps
+    fresh.tokens += held.tokens
   }
 
   /// The live token's fill, alone in its tick: its posts, its row's removal or update, the gap rows its page makes show
