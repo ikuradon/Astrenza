@@ -114,11 +114,17 @@ struct ScanRowTests {
     let scanIndex = try #require(window.index(scan))
     let neighbour = window.source.rowIDs[scanIndex + 1]
     let before = try #require(window.sim.offset(of: neighbour))
+    let heard = LoadRowExceptionTests.Heard(window.source)
 
     let end = window.tap(scan, touching: touching)
 
     #expect(end == .older)
-    if touching { #expect(window.sim.controller.tapToken == nil, "the touch did not end the tap's token") }
+    if touching {
+      #expect(heard.ends == [.touch] && heard.fills.isEmpty, "the touch did not end the tap's token")
+    } else {
+      #expect(heard.ends.isEmpty && heard.fills.count == 1, "the fill applied without its token")
+      #expect(heard.fills.first?.exception == true && heard.fills.first?.kept == neighbour, "no exception ran")
+    }
     #expect(window.index(scan) == nil, "the scan row did not leave")
     #expect(window.loaded.count == 30)
     let after = try #require(window.sim.offset(of: neighbour))

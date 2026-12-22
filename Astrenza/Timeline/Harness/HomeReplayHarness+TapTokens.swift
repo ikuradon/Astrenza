@@ -26,7 +26,7 @@ import TimelineSources
 
   /// Where a token's fill left the post that held the top before it (the R6 anchor of the frame before) and the row the
   /// list kept, each as its top minus the ruler in the list's layout before and after the batch, and what the fill
-  /// added between them.
+  /// added between them, from the heights of the rows its batch names (`HomeReplayTokenState.Before.added(from:to:after:)`).
   struct SpikeTapTokenLayout: Codable, Sendable {
     let anchor: String
     let anchorBefore: Double
@@ -56,10 +56,47 @@ import TimelineSources
   /// The tap-token side of the home replay: the record of the scan step running, the scan reads waiting for the
   /// step's scripted ticks, and the layout the list had before the batch carrying a token.
   struct HomeReplayTokenState {
+    /// The rows of the list's layout at one moment, in order, with their heights.
+    struct Rows {
+      let ids: [TimelineRowID]
+      let heights: [CGFloat]
+
+      /// The heights of the rows from `anchor` to the one right above `kept`; `nil` unless both are rows in that order.
+      func heights(from anchor: TimelineRowID, to kept: TimelineRowID) -> [TimelineRowID: CGFloat]? {
+        guard heights.count == ids.count, let first = ids.firstIndex(of: anchor), let last = ids.firstIndex(of: kept),
+          first < last
+        else { return nil }
+        return Dictionary(uniqueKeysWithValues: zip(ids[first..<last], heights[first..<last]))
+      }
+    }
+
+    /// The list before a batch that carries a tap token: the batch, the R6 anchor, each row's top minus the ruler, and
+    /// the rows.
+    struct Before {
+      let batch: TimelineApplyBatch
+      let anchor: TimelineRowID?
+      let offsets: [TimelineRowID: CGFloat]
+      let rows: Rows
+
+      /// What the batch added between the tops of `anchor` and `kept`: the heights of the rows it inserted there, less
+      /// those of the rows it removed there, plus what the tapped row grew. Never the distance between the two rows: that
+      /// is what this is compared with, so a row between them that changed without being part of the fill shows.
+      func added(from anchor: TimelineRowID, to kept: TimelineRowID, after: Rows) -> CGFloat? {
+        guard let old = rows.heights(from: anchor, to: kept), let new = after.heights(from: anchor, to: kept) else {
+          return nil
+        }
+        let inserted = batch.insertedIDs.compactMap { new[$0] }.reduce(0, +)
+        let removed = batch.removedIDs.compactMap { old[$0] }.reduce(0, +)
+        var grown: CGFloat = 0
+        if let row = batch.tapTokenRow, let height = old[row], let next = new[row] { grown = next - height }
+        return inserted - removed + grown
+      }
+    }
+
     var record: SpikeTapTokenRecord?
     var holdsReads = false
     var heldReads: [@MainActor () -> Void] = []
-    var layoutBefore: (anchor: TimelineRowID?, offsets: [TimelineRowID: CGFloat])?
+    var before: Before?
   }
 
   extension HomeReplayHarness {
@@ -93,24 +130,40 @@ import TimelineSources
     }
 
     /// Before the list applies a batch that carries a tap token (the harness hears each batch before the list):
-    /// the R6 anchor the window shows and every row's top minus the ruler in the list's layout.
+    /// the R6 anchor the window shows, every row's top minus the ruler in the list's layout, and the rows' heights.
     func noteTokenBatch(_ batch: TimelineApplyBatch) {
-      guard batch.tapToken != nil, let placement = source?.rowPlacement else { return }
+      guard batch.tapToken != nil, let list = source?.rowPlacement as? CollectionTimelineController else { return }
       var offsets: [TimelineRowID: CGFloat] = [:]
       for id in batch.rowIDs {
-        if let offset = placement.rulerOffset(of: id) { offsets[id] = offset }
+        if let offset = list.rulerOffset(of: id) { offsets[id] = offset }
       }
-      tokens.layoutBefore = (topAnchorShown(), offsets)
+      tokens.before = HomeReplayTokenState.Before(
+        batch: batch, anchor: topAnchorShown(), offsets: offsets, rows: Self.rows(of: list))
+    }
+
+    private static func rows(of list: CollectionTimelineController) -> HomeReplayTokenState.Rows {
+      HomeReplayTokenState.Rows(ids: list.ids, heights: list.layout.heights)
+    }
+
+    /// The area between `list`'s insets in the window's points, read from the list now: the ruler is its top. From the
+    /// list's frame, not its bounds, whose origin is the offset and would add float noise to a value that must not change.
+    static func listArea(_ list: UIScrollView) -> TimelineViewport? {
+      guard let parent = list.superview else { return nil }
+      let frame = parent.convert(list.frame, to: nil)
+      let insets = list.adjustedContentInset
+      let top = frame.minY + insets.top
+      return TimelineViewport(rulerY: top, minY: top, maxY: frame.maxY - insets.bottom)
     }
 
     /// After the list applied and measured a token's fill: where the anchor before and the kept row stand now.
     private func tokenLayout(kept: TimelineRowID) -> SpikeTapTokenLayout? {
-      defer { tokens.layoutBefore = nil }
-      guard let before = tokens.layoutBefore, let anchor = before.anchor, let placement = source?.rowPlacement,
+      defer { tokens.before = nil }
+      guard let before = tokens.before, let anchor = before.anchor,
+        let list = source?.rowPlacement as? CollectionTimelineController,
         let anchorBefore = before.offsets[anchor], let keptBefore = before.offsets[kept],
-        let anchorAfter = placement.rulerOffset(of: anchor), let keptAfter = placement.rulerOffset(of: kept)
+        let anchorAfter = list.rulerOffset(of: anchor), let keptAfter = list.rulerOffset(of: kept),
+        let fillHeight = before.added(from: anchor, to: kept, after: Self.rows(of: list))
       else { return nil }
-      let fillHeight = (keptAfter - anchorAfter) - (keptBefore - anchorBefore)
       return SpikeTapTokenLayout(
         anchor: anchor.rawValue, anchorBefore: Double(anchorBefore), anchorAfter: Double(anchorAfter),
         keptBefore: Double(keptBefore), keptAfter: Double(keptAfter), fillHeight: Double(fillHeight))

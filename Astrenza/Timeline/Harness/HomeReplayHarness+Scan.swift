@@ -120,10 +120,13 @@ import TimelineSources
         return failedPhase(step, reason: "the scan row found no place that loads the \(end.rawValue) end")
       }
       let pinned = wantsNeighbour ? place.neighbour : nil
-      probe.beginPhase(
-        ProbePhaseSpec(
-          stepIndex: step.index, kind: step.kind, checksSecondaryAnchor: false, viewport: viewport,
-          pinnedTopID: pinned))
+      var spec = ProbePhaseSpec(
+        stepIndex: step.index, kind: step.kind, checksSecondaryAnchor: false, viewport: viewport, pinnedTopID: pinned)
+      if tap != .plain, let shown = ProbeGeometry.listScrollView(in: window, viewport: viewport) {
+        // A change of the list's insets ends a tap token, so the samples show whether there was one.
+        spec.listArea = { [weak shown] in shown.flatMap { Self.listArea($0) } }
+      }
+      probe.beginPhase(spec)
       let phaseWorkload = PhaseWorkload(step: step.index)
       currentWorkload = phaseWorkload
       beginScanEvidence(end: end, tap: tap)

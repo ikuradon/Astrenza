@@ -238,6 +238,8 @@ HOME_SCAN_REQUIREMENT = "the scan row's tap loaded posts at the end its place na
 HOME_EXCEPTION_STEP = 11
 HOME_CLEARED_STEP = 10
 HOME_EXCEPTION_REQUIREMENT = "the scan row's upper-half tap kept its lower neighbour by the upper-half exception"
+# The samples an exception needs between its tap and its fill: a scroll shows only between two of them.
+EXCEPTION_SAMPLES = 2
 HOME_CLEARED_REQUIREMENT = "an inset change ended the scan row's tap token before its fill"
 # Why the list ends a tap token (`TapTokenEnd`).
 TAP_TOKEN_ENDS = {"touch", "tracking", "deceleration", "scrollRequest", "scrollToTop", "restore", "jump",
@@ -1807,10 +1809,12 @@ def check_tap_tokens(seed, phase, step, problems):
 def check_exception(seed, phase, step, fill, tap, ended, problems):
     """A fill that took the upper-half exception, judged again: its token is an older-end tap's of the step; nothing
     ended it up to the fill's tick (no recorded end, and in the raw samples between the tap's and the fill's tick
-    times no touch, no scroll, no change of the ruler or of the list's area); its logged batch carries the token and
+    times, two at least and each with the list's ruler and viewport, no touch, no scroll, no change of the ruler or of
+    the list's area); its logged batch carries the token and
     applies that fill and nothing else; the row it kept, the filled row's lower neighbour, was on screen in the sample
     before the batch and stays within 1 pt in the sample after it, and in the layout; the step pins that row; and the
-    post that held the top moves up by what the fill added."""
+    post that held the top moves up by what the fill added, which the app measures from the heights of the rows its batch
+    names, not from where the two rows stand."""
     token = fill.get("token")
     label = f"{step} the exception of token {token!r}"
     if tap is None:
@@ -1825,6 +1829,13 @@ def check_exception(seed, phase, step, fill, tap, ended, problems):
         problems.append(f"{label} applied after the list ended the token: {early}")
     samples = [sample for sample in phase.get("samples") or [] if isinstance(sample, dict)]
     between = [sample for sample in samples if number(sample.get("timestamp")) and start <= sample["timestamp"] < at]
+    if len(between) < EXCEPTION_SAMPLES:
+        problems.append(f"{label} has {len(between)} samples between its tap and the fill, not {EXCEPTION_SAMPLES} or "
+                        f"more to judge what happened there")
+    area = lambda sample: [sample.get("rulerY")] + [(sample.get("listViewport") or {}).get(key)
+                                                    for key in ("minY", "maxY")]
+    if not all(number(value) for sample in between for value in area(sample)):
+        problems.append(f"{label} has a sample without the list's ruler and viewport between its tap and the fill")
     if any(sample.get("touching") is True for sample in between):
         problems.append(f"{label} applied after a touch on the list")
     if any(len({json.dumps(sample.get(key), sort_keys=True) for sample in between}) > 1

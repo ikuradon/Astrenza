@@ -13,6 +13,9 @@ struct ProbePhaseSpec {
   /// Relaunch restore: the anchor is the saved row, known up front. Otherwise it is picked on the
   /// phase's first sample with `AnchorPicker`.
   var pinnedTopID: TimelineRowID?
+  /// The list's area between its insets now, read from the list itself: recorded in every sample of the phase as its
+  /// ruler and viewport. `nil`: the phase records none.
+  var listArea: (@MainActor () -> TimelineViewport?)?
 }
 
 /// Per-phase facts the evaluator does not judge, kept for the report.

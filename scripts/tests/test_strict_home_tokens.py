@@ -75,8 +75,11 @@ class TapTokenTests(unittest.TestCase):
             self.fill(reports)["kept"] = "e00003"
         self.fails_with(other, "kept e00003, the step pins")
 
-    def test_a_post_at_the_top_that_did_not_move_up_by_the_fill_fails(self):
-        self.fails_with(lambda r: self.fill(r)["layout"].update(anchorAfter=20), "moved 0.000 pt, the fill added")
+    def test_a_post_at_the_top_that_moves_by_more_than_the_fill_fails(self):
+        # A row between the two grew by 20 pt in the fill's update without being part of the fill: the rows the batch
+        # names add 160 pt, the kept row stays, and the post at the top moves by 180.
+        self.fails_with(lambda r: self.fill(r)["layout"].update(anchorAfter=-160), "moved -180.000 pt, the fill added "
+                                                                                    "160.000 pt")
 
     def test_an_exception_without_its_layout_fails(self):
         self.fails_with(lambda r: self.fill(r).pop("layout"), "has no layout of the post that held the top")
@@ -112,6 +115,22 @@ class TapTokenTests(unittest.TestCase):
 
     def test_an_exception_after_an_inset_change_in_the_samples_fails(self):
         self.fails_with(lambda r: self.phase(r)["samples"][1].update(rulerY=110), "applied after the list's insets")
+
+    def test_an_exception_after_a_change_of_the_lists_viewport_in_the_samples_fails(self):
+        self.fails_with(lambda r: self.phase(r)["samples"][1]["listViewport"].update(maxY=799),
+                        "applied after the list's insets")
+
+    def test_an_exception_whose_samples_lack_the_lists_ruler_or_viewport_fails(self):
+        for key in ("rulerY", "listViewport"):
+            def lacking(reports, key=key):
+                for sample in self.phase(reports)["samples"]:
+                    sample.pop(key)
+            with self.subTest(key=key):
+                self.fails_with(lacking, "has a sample without the list's ruler and viewport")
+
+    def test_an_exception_with_fewer_than_two_samples_before_the_fill_fails(self):
+        self.fails_with(lambda r: self.phase(r)["loadTaps"][0].update(tickTime=1 / 60),
+                        "has 1 samples between its tap and the fill")
 
     def test_an_exception_after_each_recorded_end_of_its_token_fails(self):
         for reason in sorted(report_module.TAP_TOKEN_ENDS):

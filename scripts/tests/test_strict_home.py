@@ -167,7 +167,7 @@ def home_exception_phase(index, applied):
                  "changedRows": [{"rawValue": item} for item in (filled if frame == 2 else ())],
                  "rows": [base.row("scan", SCAN_ROW_HEIGHT, 230 - moved), base.row(NEIGHBOUR, NEIGHBOUR_HEIGHT, 282)],
                  "topAnchor": {"rowID": {"rawValue": NEIGHBOUR}, "minY": 282, "height": NEIGHBOUR_HEIGHT},
-                 "rulerY": 100, "touching": False}
+                 "rulerY": 100, "listViewport": {"minY": 100, "maxY": 800}, "touching": False}
         if frame < 2:
             entry["rows"].insert(0, base.row("e00003", 100, 120))
         else:
