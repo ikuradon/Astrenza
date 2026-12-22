@@ -289,12 +289,18 @@ import TimelineSources
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
+    /// The store holds every fixture post already: what it lacks, no relay has.
+    func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
+      let found = Set(((try? store.events(matching: Filter(ids: ids))) ?? []).map(\.id))
+      return NoteLookupResult(found: found, notFound: Set(ids).subtracting(found))
+    }
+
     /// The store holds every fixture post already: a query asks nothing and ends complete at once.
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
-      if readsLocal, let local = try? store.events(matching: Filter(authors: spec.authors, kinds: spec.kinds)) {
-        continuation.yield(.local(local))
-      }
+      let filter = Filter(
+        authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags)
+      if readsLocal, let local = try? store.events(matching: filter) { continuation.yield(.local(local)) }
       continuation.yield(.ended(.complete))
       return stream
     }
@@ -329,70 +335,6 @@ import TimelineSources
 
     private func publish() {
       for subscriber in subscribers { subscriber.yield(state) }
-    }
-  }
-
-  /// Synthetic keys, names and example hosts only.
-  enum FixtureData {
-    static let account = key(1)
-    static let relays = ["wss://relay.example.com", "wss://relay.example.org", "wss://relay.example.net"].map(
-      RelayURL.init)
-
-    static func key(_ number: Int) -> PublicKey {
-      // A lowercase hex number of 64 digits: a synthetic key, never a real account.
-      fixed(PublicKey(hex: String(repeating: "0", count: 56) + String(format: "%08x", number)))
-    }
-
-    /// A value the fixture writes out itself, so it is always valid.
-    static func fixed<Value>(_ value: Value?) -> Value {
-      guard let value else { preconditionFailure("an invalid synthetic fixture value") }
-      return value
-    }
-
-    static func summary(_ account: PublicKey) -> AccountSummary {
-      var result = DiscoveryResult(account: account)
-      result.follows = follows
-      result.profile = Event(
-        id: fixed(EventID(hex: String(repeating: "a", count: 64))), pubkey: account, createdAt: 1_800_000_000,
-        kind: 0, tags: [], content: #"{"name":"Example Reader"}"#,
-        sig: fixed(Signature(hex: String(repeating: "b", count: 128))))
-      for follow in result.follows {
-        result.routes[follow] = AuthorRoute(author: follow, relays: relays, source: .relayList)
-      }
-      return AccountSummary(result)
-    }
-
-    static let follows = (2...121).map(key)
-
-    static func home(_ state: inout SyncState, now: Date) {
-      var plan = OutboxPlan()
-      plan.follows = follows
-      plan.relays = Array(relays.prefix(2))
-      for (offset, author) in follows.enumerated() {
-        switch offset {
-        case 0..<3: plan.unrouted[author] = .noRoute
-        case 3..<8: plan.unrouted[author] = .outsideBudget
-        case 8..<10: plan.unrouted[author] = .unreachable
-        default: plan.authorsByRelay[relays[offset % 2], default: []].append(author)
-        }
-      }
-      let routes = Dictionary(
-        uniqueKeysWithValues: follows.enumerated().map { offset, author in
-          (author, AuthorRoute(author: author, relays: relays, source: offset < 100 ? .relayList : .bootstrap))
-        })
-      state.plan = PlanSummary(plan, routes: routes)
-      let unix = Int64(now.timeIntervalSince1970)
-      for (index, relay) in relays.enumerated() {
-        var diagnostics = RelayDiagnostics()
-        diagnostics.authors = plan.authorsByRelay[relay]?.count ?? 0
-        diagnostics.link = index < 2 ? .open : .waiting
-        diagnostics.events = index < 2 ? 140 + 30 * index : 0
-        diagnostics.failures = index < 2 ? 0 : 4
-        diagnostics.degradedUntil = index < 2 ? nil : unix + 300
-        diagnostics.resumeResults = index < 2 ? [.complete, .gap(unix - 7_200...unix - 3_600)] : []
-        state.relays[relay] = diagnostics
-      }
-      state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
     }
   }
 #endif

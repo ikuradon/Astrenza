@@ -12,6 +12,7 @@ import UIKit
 struct HomePostText: View {
   /// How much of a text shows, in lines.
   enum Length: Equatable {
+    /// The opened post of a detail: all of it, and only its links take a tap.
     case full
     /// Past `lines`, the text ends there and "Read more" follows on a line of its own.
     case folded(lines: Int)
@@ -29,7 +30,18 @@ struct HomePostText: View {
   @Environment(\.openURL) private var openInBrowser
 
   var body: some View {
-    // A link inside a button's text takes its own taps; the button gets every other one, also beside short lines.
+    if length == .full {
+      // The opened post: there is nothing to open but its links.
+      shown
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.openURL, OpenURLAction(handler: open))
+    } else {
+      opening
+    }
+  }
+
+  /// A link inside a button's text takes its own taps; the button gets every other one, also beside short lines.
+  private var opening: some View {
     Button {
       actions.openNote(post.id)
     } label: {

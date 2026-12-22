@@ -109,8 +109,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   row being filled, the nearest row above it stays and the loaded posts push the gap row down; holding the gap row
   moves the post being read. A load row's tap loads the end its place names (`LoadEnd.at` beside the R6 picker, never
   a local rule: the row's midpoint strictly above the middle of the area between the insets is the older end, at or
-  below it the newer end; a profile's rows load the newer end, `acceptsOlderEnd(for:)`), and the row's arrow comes from
-  the same call (`showLoadEnds`), so it never shows another end than the tap loads. A gap row's older end loads
+  below it the newer end; an end row has one end, `acceptsOlderEnd(for:)`), and the row's arrow comes from the same
+  call (`showLoadEnds`), so it never shows another end than the tap loads. A gap row's older end loads
   a slice of the row's own span (an hour to a day) from the gap's oldest end, and its posts wait and apply in one batch
   with the row's new state when the fill ended (held during momentum), never as relays answer; when the row being
   filled with its older end is the anchor, its lower neighbour stays (taken before the removed-anchor rule, since the
@@ -162,13 +162,17 @@ Every change that moves rows goes through the container's batches. The rules (de
   noise becomes a one-pixel change outside any batch.
 - **Key caches of drawn content by what they draw,** not by an identity that can draw differently.
 - **Links in a post's text are links of its attributed text inside a plain button** (`HomePostText`): SwiftUI gives a
-  tap on a link to the `OpenURLAction` and any other tap to the button, so neither needs a gesture.
+  tap on a link to the `OpenURLAction` and any other tap to the button, so neither needs a gesture. The empty places of
+  a post are a plain button behind it (`HomePostBlock`), never a tap on the row, which would also take the taps on the
+  disabled action buttons.
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
   other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan begin. `scripts/tests/test_gesture_sources.py` fails on them (the app and `TimelineSources`). A media box
-  opens the full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the
-  list stays mounted and opening or closing it sends nothing to the source.
+  UIKit pan begin. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the exception: a
+  screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any other use (the
+  app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is
+  an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the
+  source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 

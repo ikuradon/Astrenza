@@ -1,13 +1,6 @@
 import NostrKit
 import SwiftUI
 
-/// A profile opened from a row, pushed on the tab's navigation stack: the author's key, and the push's number (the
-/// same author pushed twice is two screens, each with its model).
-struct ProfileRoute: Hashable {
-  let author: PublicKey
-  let number: Int
-}
-
 /// A profile screen (decision 0002, "Profiles"): the list shown (`ProfileTimelineModel.shown`), its header first. The
 /// models, the Profile tab's and the pushed ones, live and run with the tabs (`AccountTabsModel`), not with the
 /// screen: SwiftUI ends a view's task when the view disappears (another tab, a screen pushed over it), and a run

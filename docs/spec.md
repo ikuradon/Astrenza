@@ -40,13 +40,12 @@ Pull to refresh fetches the newest posts and keeps the place.
   that arrive meanwhile stay unread above the place. A pull that brings posts keeps the place and does not follow; one
   that brings nothing ends at the top and does.
 - The place is saved every few seconds while Home is on screen, not only on leaving, so a crash loses little.
-
-**Chosen here (H8):** the next posts load when the reader is about two screens from the end. The last row says what is
-going on: loading, a tap to load on mobile data, why it failed, or that no post was found back to a date. One tap brings
-about a screenful. A slow relay holds the others' posts back for three seconds at most. Posts of one person that the
-device holds from much further back (a visited profile) appear only when the list has come down to their time, so Home
-never shows one person's past as everybody's. Offline, the list goes on as long as most relays had answered for that
-time before.
+- The next older posts load when the reader is about two screens from the end. The last row says what is going on:
+  loading, a tap to load on mobile data, why it failed, or that no post was found back to a date. One tap brings about a
+  screenful. A slow relay holds the others' posts back for three seconds at most. Offline, the list goes on as long as
+  most relays had answered for that time before.
+- Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
+  down to their time, so Home never shows one person's past as everybody's.
 
 ### Every other list
 
@@ -63,7 +62,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
   react, zap, share), which do nothing yet.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
-  nothing expands in the list.
+  nothing expands in the list. So does a tap on an empty place of the post, which is how a picture without a text opens.
 - The avatar and the name open the profile. A picture opens full screen.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
@@ -71,9 +70,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
-- In the text, web links are shortened and open in the browser, also the one that became the card. Media URLs and the
-  note that became the quote card leave the text; a further note shows as a short link that opens it. Hashtags are
-  coloured and do nothing yet.
+- Web links in the text are shortened. They open in the browser, and so does the link card, whose link stays in the text.
+  Media URLs and the note that became the quote card leave the text; a further note shows as a short link that opens it.
+  Hashtags are coloured and do nothing yet.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -91,7 +90,11 @@ and the first letter of their name. A revealed content warning stays open until 
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
-up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's.
+up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's. When parents
+collapse, the two nearest stay. Replies are indented up to four levels, deeper ones no further. A deleted post keeps a
+place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. Replies are
+asked from the account's own relays and from those the post's author reads, about 500 a relay and 1,000 in all. A quote
+of the post is not listed as a reply.
 
 ### Profile
 

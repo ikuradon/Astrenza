@@ -45,14 +45,15 @@
       let repost = event(
         author: 9, at: start + 38 * 600 + 150, kind: 6,
         tags: [["e", reposted.id.hex], ["p", reposted.pubkey.hex]], content: "")
-      return profiles + notes + [repost, reposted, picture, quote, links, long, covered]
+      return profiles + notes + [repost, reposted, picture, quote, links, long, covered] + conversation
         + account(replyingTo: notes[3])
     }()
 
     /// The note the fixture's repost draws under its strip: by an author nobody here follows (no row of its own), its
-    /// text unlike the notes' so a test reading "Synthetic note N" never finds it.
+    /// text unlike the notes' so a test reading "Synthetic note N" never finds it. In the middle of a conversation
+    /// (`conversation`).
     static let reposted = event(
-      author: 123, at: start - 600, kind: 1, tags: [],
+      author: 123, at: start - 600, kind: 1, tags: answerTags(to: conversationSecond),
       content: "A reposted fixture note, drawn as a full post under the reposter's strip.")
 
     /// A note with one picture, its size stated, right below the newest note: its box opens the media viewer. The

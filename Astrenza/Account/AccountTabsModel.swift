@@ -1,10 +1,35 @@
 import NostrKit
 import Observation
 
-/// The account's tabs, in a fixed order (Home, Profile, Settings): the tab shown, each tab's pushed profiles, and the
+/// A profile or a post's detail pushed on a tab's navigation stack, and the push's number (the same author or post
+/// pushed twice is two screens, each with its model).
+struct PushedRoute: Hashable {
+  enum Target: Hashable {
+    case profile(PublicKey)
+    case post(EventID)
+  }
+
+  let target: Target
+  let number: Int
+}
+
+/// The model of a pushed screen.
+enum PushedScreen {
+  case profile(ProfileTimelineModel)
+  case post(PostDetailModel)
+
+  @MainActor func run() async {
+    switch self {
+    case .profile(let model): await model.run()
+    case .post(let model): await model.run()
+    }
+  }
+}
+
+/// The account's tabs, in a fixed order (Home, Profile, Settings): the tab shown, each tab's pushed screens, and the
 /// Home, Profile and Settings models, made once for the session and kept while the account is open, so another tab and
 /// back keeps Home's timeline and the account's profile, their lists and their pending changes. The models of the
-/// pushed profiles live here too, as long as their route is on a stack: a screen pushed over one, or another tab, does
+/// pushed profiles and posts live here too, as long as their route is on a stack: a screen pushed over one, or another tab, does
 /// not end it. Every model runs once per home sync (`homeRunKey`), never because the tab shown changed.
 @MainActor @Observable
 final class AccountTabsModel {
@@ -15,9 +40,9 @@ final class AccountTabsModel {
   }
 
   var selection = Tab.home
-  /// The profiles pushed on each tab's navigation stack.
-  var homePath: [ProfileRoute] = [] { didSet { dropPopped() } }
-  var profilePath: [ProfileRoute] = [] { didSet { dropPopped() } }
+  /// The profiles and posts pushed on each tab's navigation stack.
+  var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
+  var profilePath: [PushedRoute] = [] { didSet { dropPopped() } }
   let home: HomeTimelineModel
   /// The account's own profile (decision 0002, "Profiles").
   let profile: ProfileTimelineModel
@@ -25,8 +50,8 @@ final class AccountTabsModel {
   /// The runs of Home's timeline started (`runHome()`). Only tests read it.
   @ObservationIgnored private(set) var homeRuns = 0
   @ObservationIgnored let session: AccountSession
-  /// The pushed profiles' models and their runs, by route.
-  @ObservationIgnored private var pushed: [Int: ProfileTimelineModel] = [:]
+  /// The pushed screens' models and their runs, by route.
+  @ObservationIgnored private var pushed: [Int: PushedScreen] = [:]
   @ObservationIgnored private var pushedRuns: [Int: Task<Void, Never>] = [:]
   @ObservationIgnored private var routes = 0
   /// Counts `runPushed()` calls; `nil` while none runs.
@@ -58,22 +83,32 @@ final class AccountTabsModel {
     await profile.run()
   }
 
-  // MARK: Pushed profiles
+  // MARK: Pushed screens
 
   /// Pushes `author`'s profile on `tab`'s stack, with a model of its own (another push of the same author gets another).
   func open(_ author: PublicKey, on tab: Tab) {
+    push(.profile(author), .profile(ProfileTimelineModel(session: session, author: author)), on: tab)
+  }
+
+  /// Pushes `post`'s detail on `tab`'s stack, with a model of its own. A second tap before the screen came does nothing.
+  func open(post: EventID, on tab: Tab) {
+    guard (tab == .profile ? profilePath : homePath).last?.target != .post(post) else { return }
+    push(.post(post), .post(PostDetailModel(session: session, post: post)), on: tab)
+  }
+
+  private func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
     routes += 1
-    let route = ProfileRoute(author: author, number: routes)
-    pushed[route.number] = ProfileTimelineModel(session: session, author: author)
+    let route = PushedRoute(target: target, number: routes)
+    pushed[route.number] = screen
     if pushedRun != nil { startRun(route.number) }
     if tab == .profile { profilePath.append(route) } else { homePath.append(route) }
   }
 
-  /// The model of a pushed profile while its route is on a stack.
-  func model(for route: ProfileRoute) -> ProfileTimelineModel? { pushed[route.number] }
+  /// The model of a pushed screen while its route is on a stack.
+  func screen(for route: PushedRoute) -> PushedScreen? { pushed[route.number] }
 
-  /// Runs the pushed profiles on the sync running now until the task is cancelled (with Home's run: a restart with
-  /// new settings builds each again on the new sync); a profile pushed meanwhile starts at once.
+  /// Runs the pushed screens on the sync running now until the task is cancelled (with Home's run: a restart with
+  /// new settings runs each again on the new sync); one pushed meanwhile starts at once.
   func runPushed() async {
     guard session.homeStarts > 0 else { return }
     pushedRunsStarted += 1
@@ -90,13 +125,13 @@ final class AccountTabsModel {
     pushedRuns = [:]
   }
 
-  /// The runs pushed profiles started. Only tests read it.
+  /// The runs pushed screens started. Only tests read it.
   var pushedRunCount: Int { pushedRuns.count }
 
   private func startRun(_ number: Int) {
-    guard let model = pushed[number] else { return }
+    guard let screen = pushed[number] else { return }
     pushedRuns.removeValue(forKey: number)?.cancel()
-    pushedRuns[number] = Task { await model.run() }
+    pushedRuns[number] = Task { await screen.run() }
   }
 
   /// A route popped off its stack ends its model and its run.

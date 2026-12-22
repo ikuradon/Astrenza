@@ -119,4 +119,14 @@ extension HomeTimelineSource {
       }
     }
   }
+
+  /// The late changes that apply in this tick: those rule R11 releases, and the removals of posts not shown yet.
+  func takeLate(_ work: HomeTickWork, now: Double) -> [(change: HomeLateChange, request: Int?)] {
+    // The list follows the new posts, so its rows move in this batch anyway: late posts it holds back go in with them.
+    if !work.top.isEmpty, growthHold?.isFollowing == true { changes.showWaitingChanges() }
+    return changes.releaseLateChanges(
+      now: now, hold: growthHold,
+      structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
+    ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
+  }
 }

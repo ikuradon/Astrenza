@@ -7,6 +7,9 @@ import RelayCore
 public struct QuerySpec: Hashable, Sendable {
   /// The authors read; none for a query by tags alone.
   public var authors: [PublicKey]
+  /// For a query without authors: the people it looks for answers to. The relays they read from are asked too, since
+  /// an answer is written there (NIP-65), often to none of the account's own relays.
+  public var recipients: [PublicKey] = []
   public var kinds: [Int]
   public var tags: [String: [String]]
   /// A NIP-50 search: its order is the relay's, and it records nothing (decision 0005, section 4).
@@ -51,13 +54,15 @@ public struct QuerySpec: Hashable, Sendable {
   }
 
   public static func == (lhs: QuerySpec, rhs: QuerySpec) -> Bool {
-    lhs.authors == rhs.authors && lhs.kinds == rhs.kinds && lhs.tagBytes == rhs.tagBytes
+    lhs.authors == rhs.authors && lhs.recipients == rhs.recipients && lhs.kinds == rhs.kinds
+      && lhs.tagBytes == rhs.tagBytes
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
       && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.recordsCoverage == rhs.recordsCoverage
   }
 
   public func hash(into hasher: inout Hasher) {
     hasher.combine(authors)
+    hasher.combine(recipients)
     hasher.combine(kinds)
     hasher.combine(tagBytes)
     hasher.combine(search.map { Array($0.utf8) })
@@ -70,9 +75,10 @@ public struct QuerySpec: Hashable, Sendable {
 
 /// Which relays a query reads (decision 0005, section 2, "Relay choice"; owner decision 9), pure. Each author is read
 /// from the write relays of its stored kind 10002, else of the relay map in its stored kind 3, else the relays the home
-/// plan reads it from, else the account's own read relays; a query without authors from the own read relays. In "own
-/// relays" mode every query reads only the own read relays, and what is not there stays not found. Never an index
-/// relay, a relay that cannot serve the account or a degraded one; at most `relayLimit` per author (fewer in mobile
+/// plan reads it from, else the account's own read relays; a query without authors from the own read relays, then from
+/// those its recipients read (the read relays of their stored kind 10002, else of the relay map in their kind 3). In
+/// "own relays" mode every query reads only the own read relays, and what is not there stays not found. Never an index
+/// relay, a relay that cannot serve the account or a degraded one; at most `relayLimit` per person (fewer in mobile
 /// data mode), relays with an open session first, then in their list's order. Relay lists are untrusted: every URL
 /// passed the relay URL and public-host rules when the route was read (`RouteDiscovery`).
 public enum QueryPlanner {
@@ -83,6 +89,8 @@ public enum QueryPlanner {
 
   public struct Input: Hashable, Sendable {
     public var authors: [PublicKey]
+    /// `QuerySpec.recipients`.
+    public var recipients: [PublicKey] = []
     /// Stored kind 10002 and kind 3 events (any authors; the newest of each author counts).
     public var lists: [Event]
     /// The relays the home plan reads each author from.
@@ -121,6 +129,14 @@ public enum QueryPlanner {
         if let author { authors[relay, default: []].append(author) } else { authors[relay] = [] }
       }
     }
+    if input.authors.isEmpty, input.mode != .ownRelays {
+      for recipient in OutboxPlanner.uniqueKeys(input.recipients) {
+        for relay in limited(readRelays(of: recipient, lists: input.lists), input) where authors[relay] == nil {
+          order.append(relay)
+          authors[relay] = []
+        }
+      }
+    }
     return order.map { ($0, authors[$0] ?? []) }
   }
 
@@ -134,12 +150,30 @@ public enum QueryPlanner {
     } else {
       steps = []
     }
-    let candidates = steps.map { step in
-      RouteDiscovery.unique(step.filter { !BootstrapRelays.isIndex($0) && !input.unavailable.contains($0) })
-    }
-    let chosen = candidates.first { !$0.isEmpty } ?? []
+    return steps.lazy.map { limited($0, input) }.first { !$0.isEmpty } ?? []
+  }
+
+  /// The usable ones among `relays`, those with an open session first, up to the limit.
+  private static func limited(_ relays: [RelayURL], _ input: Input) -> [RelayURL] {
+    let usable = RouteDiscovery.unique(
+      relays.filter { !BootstrapRelays.isIndex($0) && !input.unavailable.contains($0) })
     let limit = input.mobileData ? mobileDataRelayLimit : relayLimit
-    return Array((chosen.filter { input.open.contains($0) } + chosen.filter { !input.open.contains($0) }).prefix(limit))
+    return Array((usable.filter { input.open.contains($0) } + usable.filter { !input.open.contains($0) }).prefix(limit))
+  }
+
+  /// The relays `reader` reads what is written to them from: the read relays of the newest stored kind 10002, else of
+  /// the relay map in the newest kind 3 (empty when neither names a usable relay).
+  public static func readRelays(of reader: PublicKey, lists: [Event]) -> [RelayURL] {
+    let lists = lists.filter { $0.pubkey == reader }
+    let relayList = RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)[reader]
+    let contactList = RouteDiscovery.newest(lists, kind: RelayLists.contactListKind)[reader]
+    let steps = [
+      relayList.map(RelayLists.entries(relayList:)) ?? [],
+      contactList.flatMap(RelayLists.legacyEntries(contactList:)) ?? [],
+    ]
+    return steps.lazy.map { entries in
+      RouteDiscovery.unique(entries.filter(\.read).compactMap { RouteDiscovery.usableRelay($0.url) })
+    }.first { !$0.isEmpty } ?? []
   }
 
   /// The write relays of the author's newest stored kind 10002, else of the relay map in its newest kind 3 (route

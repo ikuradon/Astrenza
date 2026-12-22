@@ -43,13 +43,13 @@ struct AccountTabs: View {
       Tab("Home", systemImage: "house", value: AccountTabsModel.Tab.home) {
         NavigationStack(path: $tabs.homePath) {
           HomeView(session: tabs.session, model: tabs.home)
-            .profileDestinations(tabs, on: .home)
+            .pushedScreens(tabs, on: .home)
         }
       }
       Tab("Profile", systemImage: "person.crop.circle", value: AccountTabsModel.Tab.profile) {
         NavigationStack(path: $tabs.profilePath) {
           ProfileView(model: tabs.profile)
-            .profileDestinations(tabs, on: .profile)
+            .pushedScreens(tabs, on: .profile)
         }
       }
       Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
@@ -70,14 +70,24 @@ struct AccountTabs: View {
 }
 
 extension View {
-  /// A row's author opens their profile on `tab`'s navigation stack, and a pushed profile opens more the same way.
-  func profileDestinations(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
-    environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
-      .navigationDestination(for: ProfileRoute.self) { route in
-        if let model = tabs.model(for: route) {
-          ProfileView(model: model)
-            .environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
+  /// A row's author opens their profile on `tab`'s navigation stack and a post its detail, and a pushed screen opens
+  /// more the same way.
+  func pushedScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
+    opensScreens(tabs, on: tab)
+      .navigationDestination(for: PushedRoute.self) { route in
+        Group {
+          switch tabs.screen(for: route) {
+          case .profile(let model): ProfileView(model: model)
+          case .post(let model): PostDetailView(model: model)
+          case nil: EmptyView()
+          }
         }
+        .opensScreens(tabs, on: tab)
       }
+  }
+
+  private func opensScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
+    environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
+      .environment(\.timelineOpenNote, TimelineOpenNote { tabs.open(post: $0, on: tab) })
   }
 }

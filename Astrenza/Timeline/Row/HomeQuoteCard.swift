@@ -19,8 +19,8 @@ import TimelineSources
 ///
 /// The note's arrival, its deletion after it showed, its picture's learned size and the reveal change the row's layout,
 /// declared; a profile, a loaded picture or the time passing changes what the card draws, never its size. Plain
-/// buttons, siblings, none nested: the author line opens the author's profile, the text and the quote line open the
-/// note (`TimelineRowActions.openNote`, nothing until a thread screen exists), a picture the viewer.
+/// buttons, siblings, none nested: the author line opens the author's profile, the text, the quote line and the empty
+/// places of the card open the note's detail (`TimelineRowActions.openNote`), a picture the viewer.
 struct HomeQuoteCard: View {
   /// The post whose quote card this is: a row's note, or the note a repost draws.
   let post: HomePost
@@ -46,6 +46,9 @@ struct HomeQuoteCard: View {
     }
     .padding(padding)
     .frame(maxWidth: .infinity, alignment: .leading)
+    .background {
+      if let quoted = post.quotedPost { HomeOpensNote(id: quoted.id, hasText: !quoted.runs.isEmpty) }
+    }
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("row.quote")

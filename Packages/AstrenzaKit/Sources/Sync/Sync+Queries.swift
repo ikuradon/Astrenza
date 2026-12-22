@@ -140,7 +140,7 @@ extension Sync {
       return
     }
     let id = queryStreams.start(spec, stream: number)
-    let lists = storedLists(of: spec.authors)
+    let lists = storedLists(of: spec.authors + spec.recipients)
     let coverage = loadShapeCoverage(machine.queryRelays(spec, lists: lists))
     await feedSync(.query(.start(id, spec, lists: lists, coverage: coverage)))
   }
@@ -164,7 +164,7 @@ extension Sync {
   /// machine's state now, as a query started now would.
   public func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
     guard let machine, spec.search == nil, spec.recordsCoverage, spec.since <= spec.until ?? .max else { return [] }
-    let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors))
+    let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors + spec.recipients))
     let coverage = loadShapeCoverage(plan.map(\.relay))
     let window = spec.since...(spec.until ?? .max)
     let readers: [PublicKey?] = spec.authors.isEmpty ? [nil] : spec.authors.map(Optional.some)
@@ -204,7 +204,7 @@ extension Sync {
     return coverage
   }
 
-  /// The stored kind 3 and kind 10002 of the authors, for the query planner's routes.
+  /// The stored kind 3 and kind 10002 of these people, for the query planner's routes.
   private func storedLists(of authors: [PublicKey]) -> [Event] {
     guard !authors.isEmpty else { return [] }
     return

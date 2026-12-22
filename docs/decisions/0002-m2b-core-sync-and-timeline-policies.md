@@ -427,14 +427,16 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
       - an ALT badge on a picture with `imeta alt` (cut to 1,000 bytes), the "tall" badge and the "+N" are overlays of a
         fixed font and size nothing; under a content warning the media stay under its cover and size nothing;
     - the quote card, sized to the note it draws ("Quote cards (Content rows 4)");
-  - the text is measured once, at first layout, clamped to 12 lines, and never changes; the full note opens in its thread (M2b-7);
+  - the text folds at 10 lines with "Read more", known at the first measure; the full note opens in its detail (docs/spec.md, "A post in a list");
+  - the action buttons, one row of a fixed height;
   - pictures, the NIP-05 badge and custom emoji load into these boxes (see "Resolvers"), and mobile data mode never
     changes a reserved size;
   - all sizes scale with Dynamic Type and are fixed for a given size.
 
   What can still change a shown row's height:
   - a Dynamic Type change, re-measured and compensated;
-  - user-started expands, such as revealing a content warning or showing more text (the home row has none yet);
+  - a content warning the user reveals;
+  - the name of a person the text mentions, stored after the row showed (until then their short key stands there);
   - a link card whose page is read, or whose picture's size becomes known ("Content-sized rows");
   - a single picture without `imeta dim` whose picture has loaded: from the cap box to its picture's aspect, clamped
     like a `dim` (a wider picture makes the row lower, a narrower one keeps the cap height in a narrower box), once
@@ -1644,8 +1646,8 @@ each a declared height change of the row ("Content-sized rows").
 - **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
-  button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (the post text has no
-  button, see "Profiles"), and the media box's load button loads its pictures, each an overlay that changes no size (the
+  button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (a tap on the text opens
+  the post), and the media box's load button loads its pictures, each an overlay that changes no size (the
   media button may show for a moment on a row whose picture is on disk, until the cache read ends). A link card's page
   is read only from the network, so it waits for a tap on the card's button, which loads its picture too once the page
   names one. A video or a URL the public loader refuses gets no button. The picture jobs still start in mobile data
@@ -1827,8 +1829,7 @@ each a declared height change of the row ("Content-sized rows").
   its media.
 - **Taps.** Plain buttons, siblings, none nested. The author line opens the author's profile, or in mobile data mode,
   while the author's pictures or the text's emoji wait, loads them. The text and the quote line open the note
-  (`TimelineRowActions.openNote`); no screen shows one note yet, so no list sets it and the tap does nothing. A
-  picture opens the viewer. "Show" reveals the note in this row of this list, one way: a new list starts covered.
+  (`TimelineRowActions.openNote`), and so does an empty place of the card. A picture opens the viewer. "Show" reveals the note in this row of this list, one way: a new list starts covered.
 - **Height.** What a quote card draws is its layout (`HomeRowLayout.quote`: small, covered, or the note with its
   media's layout). A note stored after the quote showed, its single picture's learned size, its deletion after it
   showed and a reveal are declared height changes of the quote's row ("Content-sized rows"): measured and compensated
@@ -2179,8 +2180,8 @@ row opens a thread.
   `NavigationStack` (a typed route: the public key and the push's number, so the same author pushed twice is two
   screens). In mobile data mode, while the avatar's circle shows its load icon,
   a tap on the circle loads instead: the avatar, the name's emoji and the post text's emoji, all three, then the
-  circle opens the profile like the name; the name always opens it. The post text has no button (it stays
-  free for the link, mention and thread taps of later steps). A corner badge button on the circle was rejected: it
+  circle opens the profile like the name; the name always opens it. The post text opens the post's detail and its links take
+  their own taps (`HomePostText`); an empty place of the block opens the detail too. A corner badge button on the circle was rejected: it
   would be smaller than the touch target guideline. A load goes to the resolvers of the list it was tapped in, not to
   one handler for the app, so a profile pushed over Home loads into its own list. Reserved sizes are unchanged.
 - **Profile tab and pushed profiles.** The account's own profile, between Home and Settings in the fixed order. Its
@@ -2365,7 +2366,7 @@ for an account without a usable stored result.
 - Pull-to-refresh: the standard iOS refresh control. It applies waiting posts and fetches the newest, keeping the reading position. (M2b-6a)
 - Entry screen: one field ("npub or NIP-05 (name@example.com)") and a paste button. Once found, it shows name, avatar and follow count, and "Start read-only with this account" confirms. No QR code for now. (M2b-5)
 - Profile: a 3:1 header image, avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
-- Thread: the opened post is highlighted and placed near the centre, parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
+- Thread: the opened post is highlighted and placed near the centre (built: at the top edge, docs/spec.md, "Post detail"), parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
 - Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7) It cannot reorder on an iPhone, so the app builds its own order editor later, when the Mentions, DMs and Search tabs arrive, and stores one order for the whole app, not per account; M2b-7a keeps the fixed order. (Later answer; "Tabs and settings (M2b-7a)")
 
 ### Recorded for later milestones

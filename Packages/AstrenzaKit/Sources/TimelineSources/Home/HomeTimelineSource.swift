@@ -337,13 +337,7 @@ public final class HomeTimelineSource: TimelineSource {
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)
     retargetWaitingInserts(now: now)
-    // The list follows the new posts, so its rows move in this batch anyway: late posts it holds back go in with them.
-    if !work.top.isEmpty, growthHold?.isFollowing == true { changes.showWaitingChanges() }
-    let late =
-      changes.releaseLateChanges(
-        now: now, hold: growthHold,
-        structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
-      ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
+    let late = takeLate(work, now: now)
     let jumps = jumpRequested && !changes.holdsStructure
     guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending || endRowPending else {
       retargetGoneRestore()

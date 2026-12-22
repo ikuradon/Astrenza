@@ -1,0 +1,137 @@
+import HomeTimeline
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import ResolverCore
+import StoreCore
+import SyncCore
+import Synchronization
+import Testing
+
+@testable import TimelineSources
+
+/// A post's detail from the store (`PostThreadFeed`, `PostThreadSource`).
+@MainActor
+struct PostThreadSourceTests {
+  nonisolated static let alice = TestSigner(label: "detail-alice")
+  nonisolated static let bob = TestSigner(label: "detail-bob")
+
+  /// A store two actors may read and a test adds to.
+  final class SharedStore: EventStore, Sendable {
+    private let store = Mutex(InMemoryStore())
+
+    init(_ events: [Event]) { add(events) }
+
+    func add(_ events: [Event]) {
+      let verified = events.compactMap(VerifiedEvent.init(verifying:))
+      store.withLock { _ = $0.insert(verified, from: nil) }
+    }
+
+    func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
+    func events(matching filter: Filter) throws -> [Event] { store.withLock { $0.events(matching: filter) } }
+    func event(id: EventID) throws -> Event? { store.withLock { $0.event(id: id) } }
+    func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
+  }
+
+  private func note(_ second: Int64, _ tags: [NostrKit.Tag] = [], by signer: TestSigner = alice) -> Event {
+    signer.sign(createdAt: second, kind: 1, tags: tags, content: "note \(second)")
+  }
+
+  private func reply(_ second: Int64, to parent: Event, root: Event) -> Event {
+    note(second, [["e", root.id.hex, "", "root"], ["e", parent.id.hex, "", "reply"]], by: Self.bob)
+  }
+
+  /// Opened in the middle of a conversation, the replies to its replies name the start and the reply they answer, never
+  /// the opened post: they are read all the same, and other branches are not.
+  @Test func theStoredConversationIsReadAroundAPostInItsMiddle() async throws {
+    let root = note(100)
+    let opened = reply(200, to: root, root: root)
+    let answer = reply(300, to: opened, root: root)
+    let nested = reply(400, to: answer, root: root)
+    let elsewhere = reply(500, to: root, root: root)
+    let profile = Self.bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob"}"#)
+    let feed = PostThreadFeed(store: SharedStore([root, opened, answer, nested, elsewhere, profile]))
+    let source = PostThreadSource()
+    source.take(try await feed.read(opened.id))
+    let thread = try #require(source.thread)
+    #expect(thread.parents.map(\.id) == [root.id])
+    #expect(thread.replies.map(\.id) == [answer.id, nested.id])
+    #expect(source.post(nested.id)?.profile?.name == "Bob")
+    #expect(source.openedAuthor == Self.bob.publicKey)
+  }
+
+  @Test func aRepostOpensThePostItReposts() async throws {
+    let original = note(100)
+    let answer = reply(300, to: original, root: original)
+    let repost = Self.bob.sign(createdAt: 200, kind: 6, tags: [["e", original.id.hex]], content: "")
+    let feed = PostThreadFeed(store: SharedStore([original, answer, repost]))
+    let source = PostThreadSource()
+    source.take(try await feed.read(repost.id))
+    #expect(source.thread?.opened == PostThread.Entry(id: original.id))
+    #expect(source.thread?.replies.map(\.id) == [answer.id])
+  }
+
+  /// What the relays bring later takes its place: a missing parent, a reply, a deletion. A batch about other posts
+  /// reads nothing.
+  @Test func batchesOfThisConversationChangeItAndOthersDoNot() async throws {
+    let root = note(100)
+    let opened = reply(200, to: root, root: root)
+    let store = SharedStore([opened])
+    let feed = PostThreadFeed(store: store)
+    let source = PostThreadSource()
+    source.take(try await feed.read(opened.id))
+    #expect(source.thread?.parents.map(\.missing) == [.loading])
+    source.lookupEnded(NoteLookupResult(notFound: [root.id]))
+    #expect(source.thread?.parents.map(\.missing) == [.notFound])
+
+    #expect(!source.touches([note(900), reply(901, to: note(900), root: note(900))]))
+    let answer = reply(300, to: opened, root: root)
+    for batch in [[root], [answer]] {
+      #expect(source.touches(batch))
+      store.add(batch)
+      source.take(try await feed.read(opened.id))
+    }
+    #expect(source.thread?.parents == [PostThread.Entry(id: root.id)])
+    #expect(source.thread?.replies.map(\.id) == [answer.id])
+
+    let deletion = Self.bob.sign(createdAt: 400, kind: 5, tags: [["e", answer.id.hex]], content: "")
+    #expect(source.touches([deletion]))
+    store.add([deletion])
+    source.take(try await feed.read(opened.id))
+    #expect(source.thread?.replies.isEmpty == true)
+  }
+
+  /// A person a post's text mentions is named once their profile is stored, as in Home.
+  @Test func aMentionedPersonsNameArrives() async throws {
+    let uri = try NostrURI.uri(for: .npub(Self.bob.publicKey))
+    let opened = Self.alice.sign(createdAt: 100, kind: 1, content: "Thanks \(uri)")
+    let store = SharedStore([opened])
+    let feed = PostThreadFeed(store: store)
+    let source = PostThreadSource()
+    source.take(try await feed.read(opened.id))
+    #expect(source.post(opened.id)?.mentionNames.isEmpty == true)
+    let profile = Self.bob.sign(createdAt: 200, kind: 0, content: #"{"name":"Bob"}"#)
+    #expect(source.touches([profile]))
+    store.add([profile])
+    source.take(try await feed.read(opened.id))
+    #expect(source.post(opened.id)?.mentionNames == [Self.bob.publicKey: "Bob"])
+  }
+
+  /// The opened post's content warning is taken off by its tap, and only then its pictures are asked for.
+  @Test func theOpenedPostsWarningGoesWithItsTap() async throws {
+    let picture = "https://media.example.com/picture.jpg"
+    let covered = Self.alice.sign(
+      createdAt: 100, kind: 1, tags: [["content-warning", "spoiler"]], content: "hidden \(picture)")
+    let feed = PostThreadFeed(store: SharedStore([covered]))
+    let source = PostThreadSource()
+    source.take(try await feed.read(covered.id))
+    let wants = { source.post(covered.id)?.resolveJobs(ready: { _, _ in false }, loadable: { _ in true }) ?? [] }
+    #expect(source.post(covered.id)?.isCovered == true)
+    #expect(!wants().contains(.image(picture, .media)))
+    source.perform(.revealPost(covered.id))
+    #expect(source.post(covered.id)?.isCovered == false)
+    #expect(wants().contains(.image(picture, .media)))
+    source.take(try await feed.read(covered.id))
+    #expect(source.post(covered.id)?.isCovered == false, "reading the store again covered it")
+  }
+}
