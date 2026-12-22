@@ -8,6 +8,7 @@ extension SyncMachine {
     _ relay: RelayURL, _ id: RequestID, _ events: [Event], unstored: [EventID], _ output: inout [SyncCommand]
   ) {
     if !events.isEmpty { heardFrom(relay) }
+    recorder.noteWrites(relay, events, unstored: Set(unstored), &output)
     switch owners[id] {
     case .page(let rangeID, _) where ranges[rangeID] != nil:
       pageEvents[id, default: []] += events
@@ -53,13 +54,21 @@ extension SyncMachine {
     case .page(let rangeID, let piece):
       let events = pageEvents.removeValue(forKey: id) ?? []
       ranges[rangeID]?.outstanding[id] = nil
+      if let range = ranges[rangeID] { slicePageEnded(range, outcome: outcome) }
       if let limits = statuses[relay]?.limits { run(rangeID, feeding: .limits(limits), &output) }
       run(rangeID, feeding: .page(piece: piece, events, outcome), &output)
     case .query(let rangeID, let piece):
       let events = pageEvents.removeValue(forKey: id) ?? []
       queries.ranges[rangeID]?.outstanding[id] = nil
       queryPageFinished(rangeID, piece: piece, events, outcome, &output)
-    case nil: return
+    case nil: lateSliceFinished(relay, id, outcome)
     }
   }
+}
+
+/// Who a request the machine sent belongs to.
+enum RequestOwner: Hashable, Sendable {
+  case live(RelayURL)
+  case page(range: Int, piece: Int)
+  case query(range: Int, piece: Int)
 }

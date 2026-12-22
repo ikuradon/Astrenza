@@ -72,8 +72,9 @@ extension SyncMachine {
     }
   }
 
-  /// After every input: the backfill gives way while it may not page, to a gap the user loads and to a pull, stops an
-  /// absence at its bound, and otherwise loads the newest gap left once no resume and no fill the user asked for runs.
+  /// After every input: the backfill gives way while it may not page, to a gap the user loads, to a slice of the end and
+  /// to a pull, stops an absence at its bound, and otherwise loads the newest gap left once no resume, no fill the user
+  /// asked for and no slice runs.
   mutating func stepBackfill(after input: SyncInput, _ output: inout [SyncCommand]) {
     guard backfill != nil else { return }
     if isBackfilling {
@@ -92,10 +93,12 @@ extension SyncMachine {
     switch input {
     // Events and messages heard change no gap (the next range starts on the input that ends the page); a gap the user
     // loads or a pull goes first.
-    case .events, .heard, .streamServed, .streamInterrupted, .rateLimited, .fillGap, .resume: return
+    case .events, .heard, .streamServed, .streamInterrupted, .rateLimited, .requestClosed, .endSliceTaken, .fillGap,
+      .resume:
+      return
     default: break
     }
-    guard backfillMayPage, retention == .idle, !isResuming, !isFillingGap else { return }
+    guard backfillMayPage, retention == .idle, !isResuming, !isFillingGap, !isLoadingOlder else { return }
     startBackfill(&output)
   }
 
@@ -198,7 +201,7 @@ extension SyncMachine {
 
   /// Stops the backfill's ranges (they record what their pages fetched). `again`: the range is loaded again once the
   /// backfill may page and nothing else runs.
-  private mutating func stopBackfill(again: Bool, _ output: inout [SyncCommand]) {
+  mutating func stopBackfill(again: Bool, _ output: inout [SyncCommand]) {
     guard let backfill, let fill = backfill.fill else { return }
     if again, let running = backfill.running { self.backfill?.tried.removeAll { $0 == running } }
     self.backfill?.running = nil

@@ -105,6 +105,7 @@ extension SyncMachine {
     var serial = plan.purpose == .gap
     #if DEBUG
       if fillMutant == .piecesInParallelPerRelay { serial = false }
+      if endMutant == .endSlicesInParallel, !sliceFills.isDisjoint(with: plan.fills) { serial = false }
     #endif
     let pager = RangePager(
       relay: relay, filter: filter, until: plan.until, pageLimit: config.pageLimit, limits: limits,
@@ -171,6 +172,8 @@ extension SyncMachine {
         end(id, .stopped(.timeLimit), &output)
         return
       case .fetch(let piece, let planned):
+        // A slice's request goes out only while nothing keeps the slice from paging there.
+        if sliceMayNotSend(id, &output) { return }
         let filter: Filter
         switch recheck(id, piece: piece, planned) {
         case .send(let asked): filter = asked
@@ -182,6 +185,7 @@ extension SyncMachine {
         let request = newRequestID("page")
         owners[request] = .page(range: id, piece: piece)
         ranges[id]?.outstanding[request] = piece
+        sliceSent(range)
         output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
       case .completed(let interval): end(id, .completed(interval), &output)
       case .stalled(let reason): end(id, .stalled(reason), &output)
@@ -195,6 +199,7 @@ extension SyncMachine {
     guard let range = ranges.removeValue(forKey: id) else { return }
     if range.timed { output.append(.cancelTimer(.range(id))) }
     for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
+      keepLateReports(of: range, request)
       owners[request] = nil
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))
@@ -240,8 +245,17 @@ extension SyncMachine {
       pageEvents[request] = nil
       output.append(.cancel(range.relay, request))
     }
+    forgetFailedWritesForMutant(range.relay)
     startPlanned(range.planAgain(), restarts: range.restarts, &output)
     startRetentionIfIdle(&output)
+  }
+
+  /// A range starting again keeps the relay's failed writes (`CoverageRecorder.failedWrites`); only the mutant drops
+  /// them.
+  private mutating func forgetFailedWritesForMutant(_ relay: RelayURL) {
+    #if DEBUG
+      if endMutant == .failedWriteForgottenOnRestart { recorder.failedWrites[relay] = nil }
+    #endif
   }
 
   /// What a range's end leaves: coverage, a restart with new limits, or a stop report. True when coverage up to the
@@ -251,11 +265,21 @@ extension SyncMachine {
       range.purpose == .resume || range.pagesLeft > 0
     {
       // The relay's limits changed under the pager: a new pager plans with the new ones.
+      forgetFailedWritesForMutant(range.relay)
       startPlanned(range.planAgain(), restarts: range.restarts + 1, &output)
       return true
     }
     // A gap fill (UX-3) that stops in the middle keeps the pages that ended with EOSE; a resume does not: the next
     // resume pages again from the coverage.
+    #if DEBUG
+      if endMutant == .sliceClaimsBelowFetched, !sliceFills.isDisjoint(with: range.fills),
+        case .fetchedTops = CoverageRecorder.claim(how, keepsTopWhenInterrupted: true)
+      {
+        let whole = CoverageInterval(
+          relay: range.relay, shape: range.pager.filter.shape, since: range.since, until: range.until)
+        return completed(range, whole, &output)
+      }
+    #endif
     switch CoverageRecorder.claim(how, keepsTopWhenInterrupted: range.purpose == .gap) {
     case .whole where !range.dropped.isEmpty:
       // Authors dropped part way claim only what their pages proved, the others all of the range.

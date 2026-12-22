@@ -188,8 +188,18 @@ extension SyncMachine {
   mutating func pageRateLimited(_ relay: RelayURL, _ id: RequestID, _ limit: RateLimit) {
     guard case .page(let rangeID, _)? = owners[id], let range = ranges[rangeID], range.relay == relay,
       range.purpose == .gap
-    else { return }
+    else {
+      noteSliceRefusal(id, on: relay, limit: limit)
+      return
+    }
     gapStops.noteRateLimit(limit, relay: relay, fills: range.fills)
+  }
+
+  /// The relay closed a chunk of a slice's page request and the transport sends it again: only the slices' back-off
+  /// reads it (`GapStopLog.closes(of:)`), which a CLOSED starts whatever came after it. Nothing else changes: not the
+  /// live coverage, not a resume, not the backfill.
+  mutating func pageClosed(_ relay: RelayURL, _ id: RequestID) {
+    noteSliceRefusal(id, on: relay, limit: nil)
   }
 
   /// Fill `fill` no longer pages through the queues it shares with another fill.

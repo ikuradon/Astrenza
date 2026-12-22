@@ -23,6 +23,11 @@ public struct CoverageRecorder: Hashable, Sendable {
   /// Withdrawals made while claims were unconfirmed: each is applied again to whatever a later confirmation adds, so a
   /// claim asked for before a withdrawal never brings the withdrawn range back.
   var withdrawals: [CoverageInterval] = []
+  /// Events each relay showed that the store did not write, until a write of them succeeds: no claim on that relay
+  /// covers their seconds, whichever load makes it. Held here, not by the range that saw them: a range that restarts
+  /// (new limits, a replaced session), another load over the same seconds and a request whose range already ended
+  /// would not know them.
+  var failedWrites: [RelayURL: [EventID: FailedWrite]] = [:]
   #if DEBUG
     /// A broken rule a test switched on.
     var mutant: CoverageMutant?
@@ -135,6 +140,10 @@ public struct CoverageRecorder: Hashable, Sendable {
   ) -> CoverageInterval? {
     var kept: CoverageInterval? = interval
     var unstoredNewest = unstoredNewest
+    var unstored = unstored
+    let failed = failedWrites(in: interval)
+    if let newest = failed.map(\.value.second).max() { unstoredNewest = max(unstoredNewest ?? newest, newest) }
+    unstored += failed.map(\.key).filter { !unstored.contains($0) }
     #if DEBUG
       if mutant == .unstoredIgnored { unstoredNewest = nil }
     #endif
@@ -152,8 +161,16 @@ public struct CoverageRecorder: Hashable, Sendable {
     return kept
   }
 
-  /// Asks the shell to record a live stream's piece under its shape.
+  /// Asks the shell to record a live stream's piece under its shape, up to the second below the oldest failed write
+  /// in it, like an event of the stream the store did not write (`SyncMachine.liveReceived`): a piece above it would
+  /// make the next resume start above the event.
   mutating func recordLive(_ interval: CoverageInterval, _ output: inout [SyncCommand]) {
+    var interval = interval
+    if let oldest = failedWrites(in: interval).map(\.value.second).min() {
+      guard oldest > interval.since else { return }
+      interval = CoverageInterval(
+        relay: interval.relay, shape: interval.shape, since: interval.since, until: oldest - 1)
+    }
     unconfirmedLive.append(interval)
     output.append(.recordFilterShape(interval.relay, interval.shape))
     output.append(.recordCompleted(interval))
@@ -168,10 +185,10 @@ public struct CoverageRecorder: Hashable, Sendable {
     if unconfirmedLive.isEmpty, unconfirmedPaged.isEmpty { withdrawals = [] }
   }
 
-  /// Withdraws a claim (a later audit found the relay holds events the store lacks in that range): the shell cuts it
-  /// from the stored coverage of every shape that may hold those events, and the coverage held here loses it at once.
-  /// A withdrawal never adds coverage, so it needs no confirmation. Nothing withdraws yet; the hook is for an audit that
-  /// may only withdraw (NIP-77).
+  /// Withdraws a claim (the relay holds events the store lacks in that range: a write of them failed after the request
+  /// that brought them ended, or a later audit found them): the shell cuts it from the stored coverage of every shape
+  /// that may hold those events, and the coverage held here loses it at once. A withdrawal never adds coverage, so it
+  /// needs no confirmation.
   mutating func withdraw(_ interval: CoverageInterval, _ output: inout [SyncCommand]) {
     guard interval.since <= interval.until else { return }
     #if DEBUG
@@ -184,6 +201,37 @@ public struct CoverageRecorder: Hashable, Sendable {
     coverage.withdraw(interval)
     if !unconfirmedLive.isEmpty || !unconfirmedPaged.isEmpty { withdrawals.append(interval) }
     output.append(.withdrawCoverage(interval))
+  }
+
+  /// What a request of the relay brought, whoever sent it (`unstored`: the events the store did not write). A written
+  /// event leaves the failed writes of every relay, since the store holds it now. One not written joins the relay's,
+  /// and what was claimed on the relay over its second, for its author and kind, is withdrawn: a claim made before
+  /// it arrived came from an answer without it. Only its second, never the seconds between two of them.
+  mutating func noteWrites(
+    _ relay: RelayURL, _ events: [Event], unstored: Set<EventID>, _ output: inout [SyncCommand]
+  ) {
+    for event in events {
+      guard unstored.contains(event.id) else {
+        for other in failedWrites.keys.sorted() where failedWrites[other]?[event.id] != nil {
+          failedWrites[other]?[event.id] = nil
+          if failedWrites[other]?.isEmpty ?? false { failedWrites[other] = nil }
+        }
+        continue
+      }
+      guard failedWrites[relay]?[event.id] == nil else { continue }
+      let write = FailedWrite(author: event.pubkey, kind: event.kind, second: event.createdAt)
+      failedWrites[relay, default: [:]][event.id] = write
+      withdraw(CoverageInterval(relay: relay, shape: write.shape, since: write.second, until: write.second), &output)
+    }
+  }
+
+  /// The relay's failed writes inside the interval whose events its shape may hold.
+  func failedWrites(in interval: CoverageInterval) -> [(key: EventID, value: FailedWrite)] {
+    guard interval.since <= interval.until else { return [] }
+    return (failedWrites[interval.relay] ?? [:]).filter { _, write in
+      (interval.since...interval.until).contains(write.second) && interval.shape.mayShareEvents(with: write.shape)
+    }
+    .sorted { $0.key < $1.key }
   }
 
   /// Retention ran: the coverage read back holds every write that succeeded; a claim whose write failed stays
@@ -210,4 +258,14 @@ public struct CoverageRecorder: Hashable, Sendable {
     for withdrawal in withdrawals { asked.withdraw(withdrawal) }
     return asked
   }
+}
+
+/// An event a relay showed that the store did not write (`CoverageRecorder.failedWrites`).
+struct FailedWrite: Hashable, Sendable {
+  let author: PublicKey
+  let kind: Int
+  let second: Int64
+
+  /// The shape of the event's author and kind: what a claim must not cover at its second.
+  var shape: FilterShape { Filter(authors: [author], kinds: [kind]).shape }
 }

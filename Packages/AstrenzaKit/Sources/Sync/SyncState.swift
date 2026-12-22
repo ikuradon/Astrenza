@@ -20,6 +20,10 @@ public struct SyncState: Hashable, Sendable {
   /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not
   /// gaps while listed; a gap row that leaves because of them says so (`GapReport.unreachable`).
   public var unreachableGaps: [[ClosedRange<Int64>]] = []
+  /// Where the home timeline's gaps start, newest over every author the plan routes (`SyncMachine.homeFloor`): the end
+  /// of the home timeline shows what the store holds above it without asking the relays. Nil before the home sync
+  /// starts and when the plan routes no followed author.
+  public var homeFloor: Int64?
   /// Notes for relay diagnostics that belong to no one relay (newest last, bounded).
   public var notes: [SyncNote] = []
   /// Why paging is held, while it is.

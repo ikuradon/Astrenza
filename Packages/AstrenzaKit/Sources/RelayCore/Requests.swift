@@ -154,6 +154,11 @@ public enum RequestCommand: Hashable, Sendable {
   /// The relay closed a chunk of the request `rate-limited`: the chunk is sent again after the wait (`RateLimit`), and
   /// the request goes on; a caller that keeps a request's history (a gap fill's stop log) learns it here.
   case rateLimited(RequestID, RateLimit)
+  /// The relay closed a chunk of the request (`CLOSED`) for a reason the transport answers by sending it again: too many
+  /// subscriptions, or `auth-required` before the AUTH answer; the request goes on. A caller that keeps a request's
+  /// history learns it here (`rateLimited` reports a `rate-limited` one; a CLOSED that ends the chunk ends it in
+  /// `finished`).
+  case closedAndRetried(RequestID, RelayReason)
   case published(EventID, accepted: Bool, reason: RelayReason)
   /// A message was refused with `auth-required` and is held for the AUTH machine.
   case authRequired

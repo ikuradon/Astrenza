@@ -15,6 +15,8 @@ extension Sync {
       await feedSync(.heard(key.relay))
     case .rateLimited(let key, let id, let limit) where key.account == account:
       await feedSync(.rateLimited(key.relay, id, limit))
+    case .closedAndRetried(let key, let id, let reason) where key.account == account:
+      await feedSync(.requestClosed(key.relay, id, reason))
     default: await otherPoolEvent(event)
     }
   }

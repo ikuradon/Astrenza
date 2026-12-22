@@ -4,6 +4,17 @@ import RelayCore
 
 // Relays degraded by repeated connection failures (owner decision 2026-12-08), and lifting them again (review r1 F1).
 extension SyncMachine {
+  /// A closed session's status goes: kept, it would count the relay as open in a plan's ties (the first plan's ties
+  /// included, after discovery closed its sessions) and in a query's relay pick. A relay the home sync reads keeps it:
+  /// the shell closes such a session only to replace it (`sessionReplaced`), and the new session's statuses follow
+  /// from the old one's. So does a degraded relay, which left the plan: the outage guard counts its failing status
+  /// (`ownNetworkFailing`), and without it a network lost one relay at a time would leave it degraded.
+  mutating func sessionClosed(_ relay: RelayURL) {
+    forgetLateRequests(on: relay)
+    guard relays[relay] == nil, degraded[relay] == nil else { return }
+    statuses[relay] = nil
+  }
+
   /// The relay failed once more: at `degradeAfterFailures` consecutive failures it is degraded for the cooldown, and a
   /// batched replan moves its authors, unless the failures look like our own network. A relay that fails again after
   /// its cooldown is degraded again at once. A relay whose connection opens is no longer degraded.

@@ -52,3 +52,10 @@ extension SyncMachine {
     for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
   }
 }
+
+enum RetentionPhase: Hashable, Sendable {
+  case idle
+  /// Asked for; waits until no range is paging.
+  case pending
+  case running
+}

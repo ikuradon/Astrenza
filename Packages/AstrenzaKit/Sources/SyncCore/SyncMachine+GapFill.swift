@@ -88,10 +88,11 @@ extension SyncMachine {
 
   /// A gap fill the user asked for runs: its ranges page, or wait for retention while the path is up and the app is in
   /// the foreground. The gap row shows its loading state while it does (`Sync.fillGap`). The automatic backfill's
-  /// ranges do not count (`isBackfilling`).
+  /// ranges do not count (`isBackfilling`), nor do the end's slices (`isLoadingOlder`).
   public var isFillingGap: Bool {
     let backfill = backfill?.fill
-    let user = { (fills: [Int]) in fills.contains { $0 != backfill } }
+    let slices = sliceFills
+    let user = { (fills: [Int]) in fills.contains { $0 != backfill && !slices.contains($0) } }
     return ranges.values.contains { $0.purpose == .gap && user($0.fills) }
       || ((held.contains { $0.purpose == .gap && user($0.fills) }
         || fillQueues.values.contains { !$0.waiting.isEmpty && user($0.fills) }) && pathAvailable && foreground)
@@ -129,9 +130,11 @@ extension SyncMachine {
   /// The gaps of the home timeline over `coverage` (`homeGaps(unixNow:)`).
   func homeGaps(unixNow: Int64, over coverage: CoverageSnapshot) -> GapReport {
     let window = windowStart...max(windowStart, unixNow)
-    return GapReport.compute(
-      plan: plan, routes: routes, coverage: withLiveTime(coverage, unixNow: unixNow), window: window,
-      lowerBounds: gapLowerBounds(), unreachable: listedUnreachable)
+    let coverage = withLiveTime(coverage, unixNow: unixNow)
+    let report = GapReport.compute(
+      plan: plan, routes: routes, coverage: coverage, window: window, lowerBounds: gapLowerBounds(),
+      unreachable: listedUnreachable)
+    return withAskedSlices(report, over: coverage)
   }
 
   /// Authors the plan leaves unrouted as `unreachable` (their relays are all down) join `listedUnreachable`: listed,
@@ -204,7 +207,7 @@ public enum GapRelayEnd: Hashable, Sendable {
 /// fill asked for, how each relay's part ended and which relays rate-limited its requests (with the delay the relay
 /// gave and the transport's wait, the latest per relay). A shell reads the stops of its fill (`stops(of:)`, by
 /// `SyncMachine.fills`) when it ended; `count` and `stops(since:)` read every fill's. Only the newest `limit` stops,
-/// and the stops of the newest `limit` fills, are kept.
+/// and the stops of the newest `limit` fills and of the pinned ones (`pin`), are kept.
 public struct GapStopLog: Hashable, Sendable {
   /// Stops logged since the machine started.
   public private(set) var count = 0
@@ -213,6 +216,8 @@ public struct GapStopLog: Hashable, Sendable {
   private var askedByFill: [Int: ClosedRange<Int64>] = [:]
   private var endsByFill: [Int: [RelayURL: GapRelayEnd]] = [:]
   private var rateLimitsByFill: [Int: [RelayURL: RateLimit]] = [:]
+  private var closesByFill: [Int: Set<RelayURL>] = [:]
+  private var pinned: Set<Int> = []
 
   public static let limit = 64
 
@@ -244,15 +249,35 @@ public struct GapStopLog: Hashable, Sendable {
     keepNewest(fills)
   }
 
+  /// The relay closed a request of the fills (`CLOSED`, any reason), whether or not the request went on after it.
+  mutating func noteClosed(relay: RelayURL, fills: [Int]) {
+    for fill in fills { closesByFill[fill, default: []].insert(relay) }
+    keepNewest(fills)
+  }
+
+  /// Keeps fill `fill`'s entries whatever fills come after it, until `unpin`: a running slice of the end reads its
+  /// relays' ends, closes and rate limits only when it ends, and must find them.
+  mutating func pin(_ fill: Int) {
+    pinned.insert(fill)
+  }
+
+  mutating func unpin(_ fill: Int) {
+    pinned.remove(fill)
+  }
+
   private mutating func keepNewest(_ fills: [Int]) {
     guard let newest = fills.max() else { return }
     let oldest = newest - Self.limit
-    if byFill.keys.contains(where: { $0 <= oldest }) { byFill = byFill.filter { $0.key > oldest } }
-    if askedByFill.keys.contains(where: { $0 <= oldest }) { askedByFill = askedByFill.filter { $0.key > oldest } }
-    if endsByFill.keys.contains(where: { $0 <= oldest }) { endsByFill = endsByFill.filter { $0.key > oldest } }
-    if rateLimitsByFill.keys.contains(where: { $0 <= oldest }) {
-      rateLimitsByFill = rateLimitsByFill.filter { $0.key > oldest }
-    }
+    byFill = kept(byFill, above: oldest)
+    askedByFill = kept(askedByFill, above: oldest)
+    endsByFill = kept(endsByFill, above: oldest)
+    rateLimitsByFill = kept(rateLimitsByFill, above: oldest)
+    closesByFill = kept(closesByFill, above: oldest)
+  }
+
+  private func kept<Value>(_ entries: [Int: Value], above oldest: Int) -> [Int: Value] {
+    guard entries.keys.contains(where: { $0 <= oldest && !pinned.contains($0) }) else { return entries }
+    return entries.filter { $0.key > oldest || pinned.contains($0.key) }
   }
 
   /// The stops of gap fill `fill`, in order.
@@ -273,6 +298,11 @@ public struct GapStopLog: Hashable, Sendable {
   /// The relays that rate-limited a request of gap fill `fill`, with the latest limit each gave, whatever their end.
   public func rateLimits(of fill: Int) -> [RelayURL: RateLimit] {
     rateLimitsByFill[fill] ?? [:]
+  }
+
+  /// The relays that closed a request of gap fill `fill`, whatever came after it.
+  public func closes(of fill: Int) -> Set<RelayURL> {
+    closesByFill[fill] ?? []
   }
 
   /// Some relay stopped gap fill `fill` on its page budget or its time: more remains below what it brought there.

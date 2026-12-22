@@ -82,10 +82,19 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   applied again to each of them when it is confirmed, so a claim asked for before the withdrawal never brings the range
   back. No audit withdraws yet; NIP-77 (M2c) is the expected caller. Known limit for that caller: a withdrawal does not
   stop a range or a live piece already running over the withdrawn range, which can record it again when it ends.
+- **Failed writes.** An event a relay showed that the store did not write keeps its second out of every claim on that
+  relay until a write of the event succeeds (`CoverageRecorder.failedWrites`), whichever request brought it (a page, a
+  query, the live stream, a request whose range already ended) and whichever load makes the claim: a paged claim is cut
+  one second above it, as a range's own failed write cuts its claim, and a live piece ends below it. So neither another
+  load over the same seconds answered without the event, nor a range started again on a replaced session or under a new
+  relay limit, nor a slice stopped part way ever covers it. A report that arrives after a claim over its second
+  withdraws that second alone, for the event's author and kind, never the seconds between two failures. The failures
+  are held in memory for the run: a relaunch forgets them (what they cut stays uncovered), and an event the store
+  refuses for good keeps its second out of that relay's claims until then.
 - **Partial ranges record per planner piece.** A range is paged as the planner's pieces (kind classes, `max_filters`, `max_message_length`), each with its own REQ and cursor. A range that stops part way and keeps what it fetched (the page budget, the time limit, a saturated second, or a gap fill whose relay went away or silent or whose app paused) records, for each author, the top that every piece naming the author fetched: down to the newest of those pieces' oldest events and above any saturated second (a finished piece fetched all of it). The authors are recorded in groups by that bound, each under the paged filter's shape with its authors narrowed to them (every other condition, a query's tags included, stays: a shape of the authors and kinds alone would claim events no page asked for), and that shape is stored with the interval so a launch loads it. An author with a piece that has not shown its oldest event claims nothing (a piece that has not answered a page with EOSE, or whose only answer was an empty EOSE page not yet confirmed), since nothing is known about its part of the range; the other pieces' authors keep theirs, so one lost answer does not erase a whole relay. Every other rule stays: coverage only after EOSE and a stored batch, never over an event the store did not write; a refusal, an `auth` hint, a replan, a relay that cannot serve, and a resume that went silent, was cut off or paused record nothing for any piece; fewer events than `limit` complete nothing.
 - **Paging per relay.** Each relay pages on its own and reports "done" or "stalled" (auth, unreachable, silent). The safe `until` across relays is the newest of each relay's own oldest event, so a relay that returned fewer than `limit` is never skipped by another relay's older event; in the newer direction no cursor moves past a relay that filled `limit`.
 - **Gaps.** An author is covered for a range if any relay routed for that author completed it: a `finish` hint or two empty pages, also at a range's oldest second, where no older second can confirm an empty answer: it is asked twice over that second, whether events came before or not, and never claimed on one empty answer. A gap row is shown for a range where a followed author is not covered, unless every route for that author cannot serve this account (AUTH without a signer, paid, outside the relay budget, or dead for a long period). An author whose relays are all temporarily down (offline, suppressed after failures, transient errors: the planner leaves it unrouted as unreachable) is no gap either: it is listed (`SyncMachine.listedUnreachable`) until one of its relays connects again, not when a cooldown ends, so rows do not leave and come back with every retry; a hole in its coverage is kept apart (`GapReport.unreachable`), never stretches a row and makes none for the backfill. Once a relay of the author connects, its resume pages from the author's coverage and what is still missing is a gap row again (a late insert, R11). A shown row that leaves because its range is missing only for listed authors shows "Posts from N people can't be loaded right now", disabled, at the same height while it waits to leave (R11), never that its range loaded. Authors whose routes cannot serve the account are listed in relay diagnostics instead, and become gaps again when a route becomes usable. Known limit: relay diagnostics show the plan's unreachable authors, not an author the plan routed again to a relay that has not connected yet, which stays listed.
-- **Gaps after a long absence; gap rows survive a relaunch (owner decision 2026-12-13).** The home window starts `initialWindow` (6 h) before each start, but an author's gaps count from its oldest coverage the store held at the start (or a newer discovery result added) on the author's route relays when that is below the window's start, else from the window's start, and back to at most 7 days before the start (`gapReach`). Every hole above that floor in the union of the route relays' coverage, paged or live, is a gap row, placed as UX-3 places it (one fixed-height row at the hole's oldest end). Each relay's resume pages from its own stored coverage of the author (else the window's start), newest pages only, and a gap row loads only its own range, so without this the older part of an absence would be a hole no row marks. The rows are computed on every launch from the stored coverage alone, with no stored gap-row state (decision 0005): below the window the floor never resets to the launch time or the window's start, so a row the user did not load is there again after any number of relaunches (or settings changes that restart the sync), until it is loaded or falls out of the reach. Below the window nothing under the oldest coverage is a gap: the app never covered that time, so a row there would mark history, not a hole (a fresh install has no stored coverage and no such row). Inside the window the window's start counts, as for an author without stored coverage on its route relays: the part of the window below a first resume cut short at its page budget keeps its row, in that run and after relaunches, while the window still reaches it. The coverage this run records does not move the floor during the run; that includes a relay a newer discovery result drops and adds again, whose coverage loaded the second time holds this run's pages (only a relay the run has not loaded before adds its stored coverage; a relay a query read counts as loaded, with the coverage the query was given, which the store held before the query claimed anything, also when the query ran before the start). A relaunch reads it with the rest of the store. A gap row known at launch is part of the list before its first frame, and the restore lands exactly (a gap row is never the saved position); one that appears later follows R11 ("Gap load").
+- **Gaps after a long absence; gap rows survive a relaunch (owner decision 2026-12-13).** The home window starts `initialWindow` (6 h) before each start, but an author's gaps count from its oldest coverage the store held at the start (or a newer discovery result added) on the author's route relays when that is below the window's start, else from the window's start, and back to at most 7 days before the start (`gapReach`). Every hole above that floor in the union of the route relays' coverage, paged or live, is a gap row, placed as UX-3 places it (one fixed-height row at the hole's oldest end). Each relay's resume pages from its own stored coverage of the author (else the window's start), newest pages only, and a gap row loads only its own range, so without this the older part of an absence would be a hole no row marks. The rows are computed on every launch from the stored coverage alone, with no stored gap-row state (decision 0005): below the window the floor never resets to the launch time or the window's start, so a row the user did not load is there again after any number of relaunches (or settings changes that restart the sync), until it is loaded or falls out of the reach. Below the window nothing under the oldest coverage is a gap: the app never covered that time, so a row there would mark history, not a hole (a fresh install has no stored coverage and no such row). Inside the window the window's start counts, as for an author without stored coverage on its route relays: the part of the window below a first resume cut short at its page budget keeps its row, in that run and after relaunches, while the window still reaches it. The coverage this run records does not move the floor during the run; that includes a relay a newer discovery result drops and adds again, whose coverage loaded the second time holds this run's pages (only a relay the run has not loaded before adds its stored coverage; a relay a query read counts as loaded, with the coverage the query was given, which the store held before the query claimed anything, also when the query ran before the start). A relaunch reads it with the rest of the store. A gap row known at launch is part of the list before its first frame, and the restore lands exactly (a gap row is never the saved position); one that appears later follows R11 ("Gap load"). The slices the end of the timeline asked in this run ("End slices") are part of the report too: each contiguous range of them is reported as a window of its own, with no author floor, so a relay's missing part of a slice is a gap row and holes of the same authors in adjacent slices are one row, while the time between the window and the slices, which no slice asked, is none. They are a set of ranges, never a floor, and a relaunch forgets them.
   - Known limit: the row below an author's oldest stored coverage, the part of a first resume cut short that the window no longer reaches after a later launch, does not survive: keeping it would need stored gap-row state (or a stored window start), which decision 0005 rules out. Its posts are neither stored nor marked, and no resume pages below that coverage.
   - Known limit: only the author's current route relays frame its holes. When its relay list moves from a relay whose old coverage framed a hole below the window to relays that hold only newer coverage, the hole's row goes away with the old relay, as the oldest coverage on the new relays is newer.
   - Known limit: the gap rows are the union of every author's missing ranges (UX-3), so one author whose stored coverage ends days ago (an author back in the budget after mobile data mode, or a relay that answers but holds less) stretches a single row up to the 7-day reach. An author whose relays are all down no longer does: it is listed until one connects ("Gaps"). The row sits at that old end, not where the list jumps, and a tap pages only the pieces still missing, newest first, down to that end, on every relay with an author still missing there, within the gap fill's page budget and time limit per relay (also in mobile data mode), so each tap goes deeper ("Gap load"). The floor at the oldest coverage leaves this row as it is: it starts where the author's newest coverage ends. It adds the rows of older holes inside the reach, which the union merges the same way, and the stretched row also outlasts a relaunch.
@@ -1058,11 +1067,12 @@ user taps them. On a free path the sync loads them itself.
 - **Stops.** An expensive or constrained path (cellular, a personal hotspot, Low Data Mode: `NetworkPathStatus`
   `isExpensive` or `isConstrained`, the sync input `meteredPath`; a sync assumes a metered path until a path says
   otherwise, and a path that goes away keeps the last answer) and mobile data mode (on, or automatic on such a path)
-  stop it. A gap row the user taps and a pull stop it too: it gives way, keeps what its pages fetched (as a fill that
-  pauses does), and goes on with the same range once that load or the pull's resume ended, as it does when the path is
-  free again. The background pauses it; the next foreground is a new return: its own absence gets its own bound, and
-  an earlier absence that was paused (by the background, the path or mobile data mode) goes on with what is left of
-  its bound. An absence at its bound loads nothing more, on this return or a later one.
+  stop it. A gap row the user taps, a slice of the end that sends ("End slices") and a pull stop it too: it gives way,
+  keeps what its pages fetched (as a fill that pauses does), and goes on with the same range once that load or the
+  pull's resume ended, as it does when the path is free again. The background pauses it; the next foreground is a new
+  return: its own absence gets its own bound, and an earlier absence that was paused (by the background, the path or
+  mobile data mode) goes on with what is left of its bound. An absence at its bound loads nothing more, on this return
+  or a later one.
 - **A relaunch.** Gap rows survive a relaunch ("Gaps after a long absence"), and a launch is a return: an absence
   older than the last relaunch, but inside the 24 hours before this one, is loaded; one older stays rows. Known limit:
   a launch has no previous return, so its absence is a new one with a full bound, even over posts an earlier process
@@ -1094,6 +1104,144 @@ user taps them. On a free path the sync loads them itself.
   backfill must never start a range on a gap row on screen in that frame and the one before. The mutants
   `gapsNeverOnScreen` (the list tells the sync no row is on screen) and `insertsNotHeld` (what the backfill brings
   applies while the list decelerates) fail it.
+
+### End slices (owner decision: the end of Home loads by itself)
+
+The end of the home timeline loads older posts without a tap, the store's first, then the relays', a slice of time at a
+time, under guardrails. The sync's part is `Sync.loadOlder(through:span:tapped:below:)` (SyncCore:
+`SyncInput.loadOlder`, `EndSlices`); where the end stands and which slice it asks next is the end loader's (`EndLoader`), one per home list,
+kept over a rebuild of the list. The list reads the store first and asks for a slice only when the store has nothing
+left above the end's floor.
+
+- **The home floor** (`SyncMachine.homeFloor`, `SyncState.homeFloor`): the newest of the authors' gap starts
+  (`gapLowerBounds`, else the window's start) over every followed author the plan routes, reachable or not (the
+  authors the gap report lists for another reason are left out). A profile's deep coverage moves only its author's
+  start and an author whose relays went down keeps its start, so neither moves the floor; it changes within a run only
+  when the plan's routes change. Going offline unroutes nobody. No routed follow, no floor: a slice then has no relay
+  to ask (`noRelay`) and waits for a tap.
+- **A slice** is `[max(T − span, L), T]`, `T` included: the second of the lowest post shown for the first slice (the
+  posts sharing it below that post are asked again), then the second below `askedDownTo`, the lower end of the last
+  slice that moved it, so every slice ends strictly below the last and no second is asked twice. A slice moves it
+  whatever its relays brought (posts, nothing, holes, a cut); a failed slice, one that waits and one that asked nobody
+  leave it. `L` is the second of the hundredth stored post strictly between the slice's lower end and `T`, when the
+  store holds 100 there. The span starts at an hour, doubles after a slice with fewer than 50 posts, halves after a cut
+  one, from an hour to a day. The posts are counted in the store over the slice, strictly below the lowest post the list
+  shows (`below`, its cursor), so neither that post nor one above it in its second counts, and since the slices do not
+  overlap no post counts twice. No slice reaches below the second 0: the slice that reaches it ends the loader
+  (`reachedOldest`), a stop that is no failure and asks nothing more by itself. (The pager's last confirmation of a
+  slice that ends at 0 still asks for what is older, `until` −1 with no `since`, which no event can match.) Every bound saturates: a post's second,
+  `T`, the hundredth post and the span never trap, whatever the number; a slice whose `T` is in the future keeps its
+  lower end and ends at now.
+- **What a slice pages.** Its missing pieces on the plan's relays over the confirmed coverage with the live streams'
+  time ("Gap load", `GapPieces`, newest first), as one gap fill: one planned REQ per relay at a time, never beside a
+  load the user asked for or a retention ("Other work first"), one page count (`gapPages`) and one time limit per relay, the
+  check at every request, deadlines at every dispatch, the queue's waiting pieces counted for a one-slot relay's stream
+  (cancelled once, sent again once after the last piece). A slice that stops ends: it never sends a cancelled request
+  again, so no request of it goes out beyond its pager's page count, and only an answer that ended with EOSE counts as
+  one of the two empty answers that prove a range complete (a cancelled one never). It
+  claims what gap fills claim: only pages that ended with EOSE and were stored, for the authors they named; a cut
+  relay's lower part stays a hole. A slice with nothing missing sends nothing and ends at once. One slice runs at a
+  time, and the backfill gives way to one that sends: the relays the slice is about to page keep their live streams
+  back meanwhile, so neither the stream the backfill's end would send nor the resume that stream would start goes out
+  beside it, and a slice that finds other work there all the same ends busy before it sends. A one-slot relay's stream waits the same way for the next slice asked while one runs, on every
+  relay the slices page, so two slices asked at once over one or several one-slot relays cancel each stream once and
+  send it again once, after the second. The price: a relay whose part of the running slice ended keeps its stream back
+  until the next slice ran there, while another relay of the running slice still pages (at most that slice's time
+  limits).
+- **Other work first.** A slice never waits beside other work and never makes it wait. When a load the user asked
+  for (a pull's or a return's resume, the resume of a relay that connected, a gap the user taps, a profile's query) or
+  a retention starts on a relay the slice needs, or runs, is queued or is held there when the slice would send, the
+  slice stops the way the path's cost stops it: its ranges end keeping only what their pages that ended with EOSE and
+  were stored proved, its queued and held pieces ask nothing, and it ends busy (`waiting(busy)`), neither failed nor
+  answered, its position where it was. A retention is asked for or runs for every relay. The input that starts the
+  other work stops the slice, so that work's request goes out in that input and the slice's is cancelled in the same
+  batch: a relay whose slots the slice's page and the stream fill sends the user's request as soon as the CLOSE frees
+  one, and a retention asked for while a slice pages runs in that input. A user's load never waits for a slice, on any
+  relay, whatever its slots. A slice asked while such work runs, waits or is held ends busy before it sends anything,
+  so no slice waits for admission either. The loader asks again by itself 30 seconds after a busy end
+  (`EndLoader.busyPause`), never at once, since the other work is most likely still there. The backfill is no such
+  work: a slice stops it. Before each request a slice checks its relay's back-off again: one learned while it runs (a
+  CLOSED for an earlier slice's request reported late) ends that relay's part there, keeping what its answered pages
+  proved. Without a slice nothing changes.
+- **Index relays** are never asked, even when a plan names one.
+- **Back-off.** A relay that closes a slice's request (CLOSED, any reason, also one the transport answers by sending the
+  request again: too many subscriptions, `auth-required` before the AUTH answer, reported as `closedAndRetried`, and
+  backed off even when the request sent again is answered) or rate-limits it (a refusal, or a `rate-limited` CLOSED the
+  transport answers by sending again) is left out of the next slices: 30 seconds, doubled per back-off in a row, at most
+  15 minutes, or the relay's own delay when that is longer, up to an hour (a relay's number is untrusted); the end
+  saturates and never wraps; time is the machine's input. An AUTH challenge alone, or an AUTH question that opens
+  without a CLOSED, is no back-off. On a read-only session an `auth-required` CLOSED cannot be answered: the request
+  ends refused, the relay backs off and is listed as one that cannot serve the account (taken out of the plan). An
+  answer ends the run of back-offs. Its authors' part of each slice it misses is a hole. A slice never shares a request
+  with a tap: fills share one only after a retention hold, and a retention stops every slice. A refusal is kept until
+  the slice's outcome read it, however many other fills end meanwhile. A CLOSED or a rate limit for a slice's request
+  that arrives after the slice's range ended (the request was cancelled when its time limit passed, the path turned
+  costly or other work stopped the slice, and the report was already on its way) still backs the relay off, once per
+  request: a CLOSED the transport sent again and the end that reports it are one strike. The report that the transport sent a closed request again (`requestClosed`) is read by this
+  bookkeeping only: it reaches no live coverage, resume or backfill, so without a slice it changes nothing.
+- **Waits.** A slice that has to send waits for the path ("No connection") and the foreground, then for a relay out
+  of back-off and able to serve it: with every relay it needs in back-off it sends nothing, moves nothing and says when
+  the earliest back-off ends (`waitingForBackoff`); a tap before then asks the relays that are due, and the loader asks
+  again by itself once the time passed. With none in back-off but none able to serve it now (an AUTH question open
+  there) it waits for a tap (`relaysCannotServe`). On a metered path (assumed until a path says otherwise) and in
+  mobile data mode a slice that has to send waits for a tap, each tap one slice. A slice keeps its tap while it runs,
+  through holds, recuts and restarts: when the path turns costly or mobile data mode comes on mid-slice, a tapped slice
+  goes on to its end, and one that was not tapped sends nothing more (its ranges end keeping what their answered pages
+  proved, its held and queued pieces ask nothing) and waits for a tap, leaving the position. A slice with nothing
+  missing runs on every path, offline included. Mobile data mode coming on stops an untapped slice before the replan
+  that lowers the relays: a part the new plan drops is stopped with the rest, never answered by the parts left, and
+  the slice waits for mobile data mode without moving the position, each relay keeping what its answered pages proved.
+- **Outcomes.** A slice that some relay it asked answered with a page, or that had nothing to ask (its pieces all
+  covered at its start, or, having sent nothing, all covered when it ended, on every relay of the plan), is asked (`answered`, with whether a hole is left, whether a relay was
+  cut, and whether an author listed unreachable is missing in it: such a slice is no proof that it holds every post,
+  and its empty run says some relays did not answer). Whether a hole is left is decided once the writes of what it
+  fetched settled, over the confirmed coverage (`SyncMachine.settled`): a coverage write that failed leaves its holes.
+  One where every relay it asked refused, closed, timed out or could not connect failed: nothing below was learned, the
+  position stays, and a tap retries. A relay counts as answered only when it answered a request; a part that was
+  covered without one adds nothing when the other parts needed the network and none answered. The claim of a range
+  that ended with a request out stops one second above the oldest event its answered pages showed, below which that
+  request asked, so an event of it the store reports unwritten after the end lies in the hole the slice left, and no
+  claim covers it later ("Failed writes"). A slice that sent nothing failed nothing: it answers only when nothing is
+  missing in it on any relay of the plan; a relay left out in back-off or unable to serve it keeps it waiting as above,
+  and so does a slice whose relays stopped it without closing anything (an AUTH question opened, the relay cannot serve
+  the account). A path that
+  drops, or the background, during a slice makes it wait, not fail: the path's state wins over the relays' failures,
+  and the same seconds are asked once the path is back. A slice the sync's stop cut off moves nothing. The machine keeps
+  each result until the shell took it (`SyncInput.endSliceTaken`), so a caller never waits for a result pruned under
+  it.
+- **The empty run.** An asked slice that holds no post adds its length, holes or not (an author whose only relay is
+  dead leaves a hole in every slice, so a rule that left such slices out would never stop); a slice with a post ends
+  the run. A day of it stops the loader: "No posts found back to" the position, with "Some relays did not answer"
+  when a slice of the run had a hole; a tap asks the next slice, and one with posts lets it go on by itself.
+- **After a relaunch** the asked slices are gone. A hole a failed relay left keeps its author's coverage below it, so
+  the end asks for that time again when it reaches it.
+- **Checks.** Machine tests over a driver with time as input, each rule with a mutant that must fail it
+  (`EndSliceMutant`): a cut slice claims only its top (`sliceClaimsBelowFetched`); asked slices are ranges
+  (`sliceAsFloor`); a profile's depth and an author's reachability do not move the floor (`floorFollowsProfile`,
+  `floorFollowsReachability`); 300 authors over a small message length and two slices asked at once never have two
+  REQs in flight on the relay (`endSlicesInParallel`); a refusing relay is left alone for its back-off
+  (`endIgnoresBackoff`); one dead relay and ten empty slices stop at a day without asking the dead relay in its
+  back-off (`endNeverStops`); each slice starts just below the last (`endSliceRepeats`); no slice asks a second twice,
+  the oldest second ending the loader (`endSliceRepeatsLowerSecond`); no answer fails (`endFailureAsEmpty`); a metered
+  path waits only to send (`endSliceOnMeteredPath`); only a tapped slice goes on when the path turns costly
+  (`sliceForgetsItsTap`); offline a covered slice still runs (`coveredSliceWaitsOffline`);
+  index relays (`endAsksIndexRelay`); every relay in back-off and ten taps move nothing (`endBackoffSliceAsEmpty`); a
+  slice waits for the earliest back-off (`backoffUntilLatest`); a back-off learned mid-slice stops its next page there
+  (`endIgnoresBackoff`); a path that drops mid-slice waits (`pathDropAsFailed`); a slice stops for a tap and a
+  profile, a pull, a tap in the window and a retention on one-slot and two-slot relays, the other work going out in the
+  same input, and ends busy, asking again only after the pause, and a slice asked beside any of them or beside a tap
+  held for a retention ends busy before it sends (`sliceWaitsBesideOtherWork`); a CLOSED reported after a slice's
+  range ended still backs the relay off, once (`lateReportDropped`); a range started again on a replaced session or
+  under a new limit never covers a failed write (`failedWriteForgottenOnRestart`). A one-slot relay's stream outlives
+  three queued pieces of a slice, and `queueBouncesStream` still fails that; scenario tests cover the backfill's stop,
+  two slices on one and on two one-slot relays, a slice that sends nothing, failed coverage writes, 65 results, a
+  relay's extreme numbers, a CLOSED sent again, the foreground, a refusal kept past the stop log's pruning, a retried
+  CLOSED without a slice (the commands are those of the run without it), mobile data mode's replan, and the traces
+  where waiting once held other work: a retention asked for while a slice pages, a slice asked while a retention
+  waits, a two-slot relay whose stream takes a slot (replayed into the transport's request machine), a session
+  replaced and timers due beside a tap, a relay in back-off left out of a slice, and a tap held with a slice. Failed
+  writes are tested in both orders around each competing claim (a tap over the same seconds, a replaced session, a new
+  limit, a cost stop), each with a successful write as control.
 
 ### Tabs and settings (M2b-7a)
 

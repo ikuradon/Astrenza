@@ -24,6 +24,7 @@ extension SyncMachine {
       }
     case .heard(let relay): heardFrom(relay)
     case .rateLimited(let relay, let id, let limit): pageRateLimited(relay, id, limit)
+    case .requestClosed(let relay, let id, _): pageClosed(relay, id)
     default: break
     }
   }
