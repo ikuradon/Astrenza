@@ -58,10 +58,15 @@ struct HomeLatePictureTests {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     else { return false }
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    let matching = stride(from: 0, to: pixels.count, by: 4).filter { index in
-      abs(Int(pixels[index]) - 204) < 12 && abs(Int(pixels[index + 1]) - 77) < 12
-        && abs(Int(pixels[index + 2]) - 51) < 12
+    let colour: [Int] = [204, 77, 51]
+    var matching = 0
+    for index in stride(from: 0, to: pixels.count, by: 4) {
+      let isThePicture = (0..<3).allSatisfy { channel in
+        let difference: Int = Int(pixels[index + channel]) - colour[channel]
+        return abs(difference) < 12
+      }
+      if isThePicture { matching += 1 }
     }
-    return matching.count > 400
+    return matching > 400
   }
 }
