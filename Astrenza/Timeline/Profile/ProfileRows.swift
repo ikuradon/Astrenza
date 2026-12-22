@@ -28,7 +28,7 @@ struct ProfileHeaderRowContent: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      ProfileBanner(url: header.profile?.banner)
+      ProfileBanner(url: header.profile?.banner, picturesReady: header.picturesReady)
       HStack(alignment: .center, spacing: 12) {
         ProfileHeaderAvatar(header: header)
         VStack(alignment: .leading, spacing: 2) {
@@ -184,6 +184,8 @@ struct ProfileHeaderRowContent: View {
 /// The banner's box: 3:1 of the width, a placeholder fill until its picture loads, then the picture cropped into it.
 private struct ProfileBanner: View {
   let url: String?
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
 
   var body: some View {
     let picture = url.flatMap { ResolverDisplay.shared.image($0, ProfileHeader.bannerUse) }
@@ -210,17 +212,20 @@ private struct ProfileHeaderAvatar: View {
     let waiting =
       display.mobileData
       ? header.waitingForTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable) : []
-    HomeAvatarCircle(author: header.author, profile: header.profile, size: size, waiting: !waiting.isEmpty)
-      .overlay {
-        if !waiting.isEmpty {
-          Button {
-            for job in waiting { actions.perform(.load(job)) }
-          } label: {
-            Color.clear.contentShape(Circle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Load pictures")
+    HomeAvatarCircle(
+      author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: size,
+      waiting: !waiting.isEmpty
+    )
+    .overlay {
+      if !waiting.isEmpty {
+        Button {
+          for job in waiting { actions.perform(.load(job)) }
+        } label: {
+          Color.clear.contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Load pictures")
       }
+    }
   }
 }
