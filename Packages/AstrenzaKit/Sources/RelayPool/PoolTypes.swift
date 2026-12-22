@@ -142,6 +142,8 @@ public enum PoolEvent: Hashable, Sendable {
   case rateLimited(SessionKey, RequestID, RateLimit)
   /// The relay closed a chunk of a request and the transport sends it again (`RequestCommand.closedAndRetried`).
   case closedAndRetried(SessionKey, RequestID, RelayReason)
+  /// A relay's answer to an event sent with `RelayPool.publish`: whether it took it, and its reason (NIP-01 `OK`).
+  case published(SessionKey, EventID, accepted: Bool, reason: RelayReason)
   case diagnostic(SessionKey, RelayDiagnostic)
   case health(SessionKey, ConnectionHealth)
   case connection(SessionKey, ConnectionNote)

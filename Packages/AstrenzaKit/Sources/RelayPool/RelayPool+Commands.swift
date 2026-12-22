@@ -43,8 +43,7 @@ extension RelayPool {
       let mapping = clockMapping(environment.monotonicClock, environment.wallClock)
       pipeline.enqueue(.persist(key.relay, PersistedLearnedLimits(learned, mapping: mapping)))
     case .health(let health): healthChanged(health, key: key)
-    case .published:
-      break  // No write path in M2b: nothing publishes.
+    case .published(let id, let accepted, let reason): emit(.published(key, id, accepted: accepted, reason: reason))
     default: authCommand(command, key: key, incarnation: incarnation)
     }
   }

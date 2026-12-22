@@ -183,6 +183,15 @@ public actor RelayPool {
     return true
   }
 
+  /// Sends a signed event to the session's relay; false when the session is not open. The relay's answer comes as
+  /// `PoolEvent.published`. A session that closes first gives none.
+  @discardableResult
+  public func publish(_ event: Event, to key: SessionKey) -> Bool {
+    guard slots[key] != nil else { return false }
+    feed(.publish(event), to: key)
+    return true
+  }
+
   public func cancel(_ request: RequestID, on key: SessionKey) {
     feed(.cancel(request), to: key)
   }
