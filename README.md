@@ -5,9 +5,9 @@ It aims for a fast, gesture-driven timeline, multiple accounts and fine-grained 
 
 ## Status
 
-Early development. The app opens a read-only account (an npub or a NIP-05 address) and shows its home
-timeline from real relays; the rest of the v1 plan ([`docs/plan/v1-plan.md`](docs/plan/v1-plan.md)) is not
-built yet, and there are no released builds.
+Early development, no released builds. The app opens a read-only account (an npub or a NIP-05 address) and shows its
+home timeline and profiles from real relays. What it is meant to become, and what the first release needs, is in
+[`docs/spec.md`](docs/spec.md).
 
 ## Build
 
@@ -65,10 +65,9 @@ Real flings are judged against an exponential decay calibrated per phase. Frames
 against an envelope instead of frame by frame, except right after a height change, where every sample is
 judged against the decay curve (`Packages/AstrenzaKit/Sources/TimelineSpikeKit/FlingJudge.swift`).
 
-The timeline checks run in three tiers (plan 4.5 d). CI runs only deterministic checks, including a
-frame-stepped simulation of the timeline container (`AstrenzaTests/Timeline/Simulation`). The live probe
-depends on frame timing and runs locally before every pull request that touches the timeline; paste its
-summary into the pull request:
+CI runs only deterministic checks, including a frame-stepped simulation of the timeline container
+(`AstrenzaTests/Timeline/Simulation`). The live probe depends on frame timing and runs locally, for pull requests that
+change how the timeline places rows:
 
 ```sh
 make gate-local DESTINATION='platform=iOS Simulator,name=iPhone 17'

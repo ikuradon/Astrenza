@@ -1,0 +1,98 @@
+# What Astrenza is
+
+The goal, in the owner's words: a Nostr app for iPhone that is fast like Tweetbot and never loses the place you were
+reading.
+
+This file is the target. It says what the app does for the person using it. Where it differs from
+[plan/v1-plan.md](plan/v1-plan.md) or a record in [decisions/](decisions/), this file wins. Those files keep the
+reasons and the mechanics. Decided by the owner up to 2026-12-22, unless a line says **Chosen here** (picked while
+building, open to change).
+
+## First release: the owner reads with it every day
+
+Read-only: an npub or a NIP-05 address opens an account, no key is asked for. It is done when Home, a post's detail and
+a profile all work on real relays on the owner's iPhone. Action buttons are there and do nothing yet.
+
+### Home
+
+| # | Behaviour |
+| --- | --- |
+| H1 | **Every launch comes back to the last state**: the same post at the same height on the screen, however long the app was closed. |
+| H2 | **A launch fetches the newest posts.** They go above the restored post, which does not move. |
+| H3 | **A gap marker shows where posts are missing**, for example when the newest page does not reach the stored posts. It names the missing time range. Any number of markers can show at once. |
+| H4 | **Tapping a marker fills it from the side being read.** In the upper half of the screen it fills from its older end (the arrow points up), in the lower half from its newer end (the arrow points down). What is left stays a marker. |
+| H5 | **The timeline keeps arriving while the app is open.** New posts go in above without moving the post being read. |
+| H6 | **At the very top the list follows the newest post.** It starts when the user goes to the top (a scroll, the pill, the status bar), and stops when they scroll away. A relaunch restores instead (H1) and does not follow until the user goes to the top. |
+| H7 | **One pill, "↑ N"**, for everything unread above, posts that just arrived included. It falls as the user reads up, says "999+" past 999, and a tap goes to the newest post. There is no second pill for new posts. |
+| H8 | **Infinite scroll.** Older posts load by themselves near the bottom, from the device first, then from the relays. No "load more" tap in normal use; a tap is only for retrying after a failure, after a day with no posts, and on mobile data. |
+| H9 | **Nothing on screen moves without the user's action**, whatever loads late: names, pictures, link cards, quotes, new posts, gap fills. |
+
+Pull to refresh fetches the newest posts and keeps the place.
+
+**Chosen here:** the pill sits at the top right, without avatars. Late posts that belong between two posts on screen
+go in once that place is off screen, at a pull to refresh or when the pill is tapped; the app shows no count for them.
+
+### Every other list
+
+A profile, and later a hashtag, a search and the like, are ordinary lists: they open at the newest posts, load older
+ones by themselves at the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom
+timelines or columns come, a timeline the user pins as one behaves like Home.
+
+### A post in a list
+
+- Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
+  react, zap, share), which do nothing yet.
+- Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
+  nothing expands in the list.
+- The avatar and the name open the profile. A picture opens full screen.
+- Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
+  pictures form a grid; from five on, the fourth tile says "+N".
+- A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
+- A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
+- A content warning covers text and media until it is tapped.
+- `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
+
+### Post detail
+
+- The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
+- Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
+  collapse into "N earlier posts", which a tap opens.
+- Below it, the replies, oldest first, with replies to replies under the one they answer.
+- What the device has shows at once; the relays fill in the rest. A post that cannot be found says so in its place.
+- Any post in it opens its own detail, and any author their profile.
+
+**Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
+up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's.
+
+### Profile
+
+Header image, avatar, name, NIP-05 mark, a bio of up to four lines with "more", and the follow count. Below it "Posts"
+and "With replies". Opened from any avatar or name, and as a tab for the account itself.
+
+### Relays and data
+
+- Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
+- Opens at once from what is stored, and looks for changed follows and relay lists in the background.
+- On mobile data, pictures not stored yet load on a tap.
+- Tabs: Home, Profile, Settings. Settings show the relays' state and the people whose posts cannot be read.
+
+## After the first release
+
+In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
+
+1. **Writing:** post, reply, repost, quote, react, delete, follow. Swipe left or right on a post, long press for quick
+   actions. The composer uses the same text parser as the timeline. Signing stays off until the "M3 entry blockers" in
+   decision 0002 are fixed.
+2. **Mutes:** people, words, hashtags, regular expressions, timed. Kept on the device, public and private NIP-51 lists
+   read.
+3. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).
+4. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
+5. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
+   query language and columns.
+6. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
+7. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
+   previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars
+   (stellarid), pinned posts on profiles.
+
+Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
+picture posts (kind 20), generic reposts (kind 16).
