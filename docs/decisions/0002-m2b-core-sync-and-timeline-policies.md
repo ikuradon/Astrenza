@@ -1000,6 +1000,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     takes the tapped row's place in the same batch, held only during momentum, with its state (its reason, or
     tappable), never a vanished row with the gap left waiting as a late insert, also when the tapped row is the last
     row (the row count stays).
+  - The gap's oldest end moved without a load of it (a relay's backfill or a refresh brought its older part): a row on
+    screen stays where it is, a tap on it loads the gap it now stands for, and it goes to its new place once it is off
+    screen (R11).
   - An older end's slice closed the bottom of the gap: the row left for the rest of the range stands above the slice's
     posts, at the rest's oldest end, in the slice's batch; a slice that reached the range's top leaves no row. A slice
     a relay cut leaves its unpaged part a hole at the slice's bottom: its row stands right above the lower neighbour,

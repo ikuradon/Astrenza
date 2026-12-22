@@ -106,7 +106,7 @@ extension HomeUnreadAfterFillTests {
   /// Another gap overlaps the moved row's range: its row lands with the page's posts and the old row leaves in that batch,
   /// for good, so the next tick changes nothing. After the token's fill the reading position is a loaded post connected
   /// from below, and the lower end moves to it. The `replacedGapRowComesBack` mutant shows the old row beside the new one
-  /// until the next tick; at the top after the token's fill, its going leaves the reader as if they had come from above,
+  /// until it is off screen; at the top after the token's fill, its going leaves the reader as if they had come from above,
   /// and the posts above them count as read.
   @Test(arguments: Landing.allCases, [nil, HomeTimelineMutant.replacedGapRowComesBack])
   mutating func aMovedGapRowReplacedBeforeTheFillDoesNotComeBack(
@@ -125,6 +125,7 @@ extension HomeUnreadAfterFillTests {
     #expect(fill.end(of: old) == .older && fill.end(of: new) == .older)
     if mutant != nil {
       #expect(gapRows(source.rowIDs) == [new, Self.gap(5_520, 1)], "the mutant brought no row back")
+      hold.onScreen = false
       tick(source)
       #expect(gapRows(source.rowIDs) == [new] && played.batches.count == 2)
       guard landing == .ownTick else { return }

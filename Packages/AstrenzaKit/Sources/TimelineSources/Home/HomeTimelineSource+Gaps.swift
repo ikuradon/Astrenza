@@ -19,9 +19,10 @@ import TimelineRows
 ///   stopped reporting without a load, so no row is a button that does nothing); one with more to load stays below
 ///   what was loaded, tappable; a failed or stalled load leaves it tappable with a short reason. When the gap's oldest
 ///   end moved, by the load or without one, the gaps left in the row's range take its place in the same batch (with the
-///   load's state): a row shows its range loaded only when no gap the sync reports overlaps it. A row that leaves
-///   because the sync lists its authors as unreachable (their relays are all down) says so while it waits, at the same
-///   height.
+///   load's state): a row shows its range loaded only when no gap the sync reports overlaps it. Without a load that
+///   exchange waits while the row is on screen (a silent relay moves the end with every slice of older posts), and a tap
+///   loads the range the row names. A row that leaves because the sync lists its authors as unreachable (their relays
+///   are all down) says so while it waits, at the same height.
 /// - The batches of a load name the gap rows they fill (`TimelineApplyBatch.filledGaps`), an older end's with its end:
 ///   when one is the row the list keeps in place, the list keeps the nearest row above it that stays for a newer end,
 ///   below it for an older end.
@@ -57,7 +58,7 @@ extension HomeTimelineSource {
     releaseHeldPosition()
     if id == Self.gapRowID { return updates == .bounded ? loadOlder() : tapEnd() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
-      let gap = visibleGaps()[lower], let loads = gapPlacement(gap.range)?.loads, let gapLoadRequested
+      let gap = visibleGaps()[lower] ?? movedGap(id), let loads = gapPlacement(gap.range)?.loads, let gapLoadRequested
     else { return }
     loadingGaps[lower] = loads
     failedGaps[lower] = nil
@@ -133,6 +134,26 @@ extension HomeTimelineSource {
     return gaps.filter { gapPlacement($0.value.range) != nil }
   }
 
+  /// The gap of a row still shown though the sync reports what is left of it under another oldest end (`rowsKept`).
+  private func movedGap(_ id: TimelineRowID) -> HomeGap? {
+    guard case .homeGap(let row) = modelsByID[id]?.content, reportedGaps.contains(where: { $0.overlaps(row.range) })
+    else { return nil }
+    return row
+  }
+
+  /// The shown rows that stay though what is left of their gap is reported under another oldest end, by lower bound:
+  /// those on screen. Nobody asked for the exchange, and the posts below the row would jump by its height. A load of the
+  /// row that just ended is the user's own, and so is a scan row's fill that lands now.
+  private func rowsKept(_ gaps: [Int64: HomeGap], shown: Set<Int64>, scanLands: Bool) -> Set<Int64> {
+    guard !scanLands, let hold = growthHold else { return [] }
+    return shown.filter { lower in
+      let id = gapRowID(lowerBound: lower)
+      guard gaps[lower] == nil, !endedGapLoads.contains(lower), case .homeGap(let row) = modelsByID[id]?.content
+      else { return false }
+      return gaps.values.contains { $0.range.overlaps(row.range) } && hold.isOnScreen(.row(id))
+    }
+  }
+
   /// The gap whose running load brought post `id`, by lower bound: its time is in the range asked for (an older end's
   /// slice).
   func loadingGap(of id: EventID) -> Int64? {
@@ -169,9 +190,11 @@ extension HomeTimelineSource {
     let shown = Set(rows.lazy.compactMap { HomeGap.lowerBound(of: $0.id) })
     let holds = growthHold?.holdsStructure() ?? false
     // Before any gap takes a shown row's place: one that lands with a waiting fill does not take it in this batch.
-    let reserved = reserveGapsForWaitingFills(scanLands: work.filledGaps.contains(Self.scanRowID), now: now)
+    let scanLands = work.filledGaps.contains(Self.scanRowID)
+    let reserved = reserveGapsForWaitingFills(scanLands: scanLands, now: now)
     let unreserved = gaps.filter { !reserved.contains($0.key) }
-    carryMovedGaps(unreserved, shown: shown)
+    let kept = rowsKept(unreserved, shown: shown, scanLands: scanLands)
+    carryMovedGaps(unreserved, shown: shown.subtracting(kept))
     let carried = carryGaps(unreserved, shown: shown, holds: holds, &work, now: now)
     let (waiting, removing) = waitingGapChanges()
     for lower in gaps.keys.sorted()
@@ -186,6 +209,10 @@ extension HomeTimelineSource {
       guard let gap = gaps[lower] else {
         // A row one of those gaps replaces leaves with it (`queueReplacedGapRows`).
         guard !isReplaced(id, by: reserved, gaps) else { continue }
+        if kept.contains(lower) {
+          keepMovedRow(id, waiting: removing.contains(id), &work, now: now)
+          continue
+        }
         queueGone(id, gaps: gaps, waiting: removing.contains(id), &work, now: now)
         continue
       }
@@ -216,7 +243,8 @@ extension HomeTimelineSource {
   }
 
   /// A shown row whose gap the sync no longer reports, while gaps it reports overlap the row's range (one relay's
-  /// resume closed its part, another's did not): those gaps take the row's place (`carriedGaps`), as after a load.
+  /// resume closed its part, another's did not): those gaps take the row's place (`carriedGaps`), as after a load, but not
+  /// for a row that stays (`rowsKept`).
   private func carryMovedGaps(_ gaps: [Int64: HomeGap], shown: Set<Int64>) {
     for lower in shown.sorted() where gaps[lower] == nil {
       let id = gapRowID(lowerBound: lower)
@@ -268,6 +296,15 @@ extension HomeTimelineSource {
     let people = unreachableGaps.filter { $0.contains { $0.overlaps(current.range) } }.count
     let load: HomeGap.Load = people > 0 ? .unreachable(people) : .loaded
     if current.load != load { work.gapUpdates.append(HomeGap(range: current.range, load: load)) }
+    if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
+  }
+
+  /// A row that stays (`rowsKept`) waits like a late removal. Posts are still missing in its range, so it stays a button
+  /// (`movedGap`).
+  private func keepMovedRow(_ id: TimelineRowID, waiting: Bool, _ work: inout HomeTickWork, now: Double) {
+    guard case .homeGap(let row) = modelsByID[id]?.content else { return }
+    let load = failedGaps[row.range.lowerBound].map { HomeGap.Load.failed($0) } ?? .idle
+    if row.load != load { work.gapUpdates.append(HomeGap(range: row.range, load: load)) }
     if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
   }
 

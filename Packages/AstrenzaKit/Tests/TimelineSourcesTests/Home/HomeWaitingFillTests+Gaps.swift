@@ -10,7 +10,7 @@ import TimelineRows
 extension HomeWaitingFillTests {
   /// One gap the sync reports in place of two shown rows, the tapped one, whose older-end load waits for its tick, and
   /// another above it: the row for it lands with the load's posts, and both rows leave in that batch. The
-  /// `waitingFillsGapsLate` mutant replaces the other row at once.
+  /// `waitingFillsGapsLate` mutant replaces the other row, off screen, at once.
   @Test(arguments: [nil, HomeTimelineMutant.waitingFillsGapsLate])
   func aGapThatReplacesAnotherRowTooLandsWithTheWaitingLoadsPosts(mutant: HomeTimelineMutant?) throws {
     let author = Fix.key(1)
@@ -27,7 +27,7 @@ extension HomeWaitingFillTests {
     source.start(posts, cut: false)
     source.tick(now: 1)
     let hold = FakeHold()
-    hold.onScreen = true
+    hold.onScreen = mutant == nil
     source.growthHold = hold
     let id = HomeGap.rowID(lowerBound: tapped.lowerBound)
     let otherID = HomeGap.rowID(lowerBound: other.lowerBound)
