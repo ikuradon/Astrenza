@@ -82,10 +82,15 @@ extension LoadRowExceptionTests {
     defer { list.sim.tearDown() }
     // A short screen: the quote's growth reaches past its bottom.
     list.sim.beginSetup("short screen")
-    list.sim.step(before: { EndSpaceTests.moveView(of: list.sim, down: 600) })
+    list.sim.step(before: { EndSpaceTests.moveView(of: list.sim, down: 500) })
     list.sim.idle(2)
     let gap = Gap.gapID
-    try #require(try list.place(.upperHalf) == .older, "the row a quarter down is not in the upper half")
+    // Right above the middle, not a quarter down: there the quoting post would lie mostly above the short screen's top,
+    // and the gap row would be the row the list keeps in place.
+    let tap = try list.place(gap) { (tap: TimelineLoadTap) -> Double in
+      tap.rowMinY + tap.rowHeight - (tap.viewportMinY + tap.viewportMaxY) / 2
+    }
+    try #require(tap.end == .older, "the row above the middle is not in the upper half")
     let anchor = try #require(list.anchor)
     try #require(anchor != gap, "the gap row is the row the list keeps in place")
     list.tap()
