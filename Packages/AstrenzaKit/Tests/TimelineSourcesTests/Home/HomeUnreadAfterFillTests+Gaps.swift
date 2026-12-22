@@ -50,9 +50,9 @@ extension HomeUnreadAfterFillTests {
     read(gap, source)
     read(row(801), source)
     #expect(source.unread.range == range(801, 800))
-    #expect(source.unreadCount == 99)
+    #expect(source.keptUnread == 99)
     let brought = try tapGap(gap, above: 800, source)
-    #expect(source.unreadCount == 99 + 3)
+    #expect(source.keptUnread == 99 + 3)
     #expect(!source.unreadOnBothSides(keeping: row(800)))
     report(HomeTimelineSource.rowID(brought[1].id), keeping: row(800), source)
     let lower = HomeWindowWorld.order(brought[1])
@@ -61,11 +61,11 @@ extension HomeUnreadAfterFillTests {
       return
     }
     #expect(source.unread.range == HomeUnreadRange(upper: order(801), lower: lower))
-    #expect(source.unreadCount == 99 + 1)
+    #expect(source.keptUnread == 99 + 1)
     let relaunched = try world.open(saved: source.savedPosition)
-    #expect(relaunched.unreadCount == 99 + 1)
+    #expect(relaunched.keptUnread == 99 + 1)
     read(HomeTimelineSource.rowID(brought[0].id), relaunched)
-    #expect(relaunched.unreadCount == 99)
+    #expect(relaunched.keptUnread == 99)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -80,7 +80,7 @@ extension HomeUnreadAfterFillTests {
     #expect(source.unreadOnBothSides(keeping: row(750)))
     read(row(751), source)
     #expect(source.unread.range == range(751, 550))
-    #expect(source.unreadCount == 99 + 200 + brought.count)
+    #expect(source.keptUnread == 99 + 200 + brought.count)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -107,7 +107,7 @@ extension HomeUnreadAfterFillTests {
     #expect(!source.unreadOnBothSides(keeping: row(300)))
     report(HomeTimelineSource.rowID(brought[1].id), keeping: row(300), source)
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
   }
 
   /// With no post below the kept row, the range may still reach into the posts the store keeps below the window.

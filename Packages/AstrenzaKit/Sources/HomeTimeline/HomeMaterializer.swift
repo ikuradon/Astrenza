@@ -10,7 +10,7 @@ public enum HomeRow: Hashable, Sendable {
 }
 
 /// What one ingest changed. The timeline source applies each part under the timeline's rules (decision 0002):
-/// top inserts are held during a momentum and counted in "N new", late inserts and removals wait under R11, an append
+/// top inserts are held during a momentum and counted as unread, late inserts and removals wait under R11, an append
 /// below the last row applies at once, and a resolve changes no height.
 public struct HomeUpdate: Hashable, Sendable {
   /// Posts newer than every accepted post, newest first.

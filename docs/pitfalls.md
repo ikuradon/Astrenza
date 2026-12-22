@@ -48,9 +48,14 @@ Every change that moves rows goes through the container's batches. The rules (de
   changes the height of the row it pinned, it judges the row R6 named before the batch (`AnchorHandoff`, 0001). One
   exception, the upper-half exception (below and 0002 "Gap load"): it keeps a load row's lower neighbour instead.
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
-  position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
+  position is on screen waits until it is off screen, a pull to refresh or a tap on the pill (except the load
   that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
   applies at once above the anchor, compensated, even at the very top.
+- **Following the newest post is the one exception** (spec H6, 0002 "Following"): where a move of the user's ended at the
+  very top of Home, the list scrolls to a top insert after its compensated batch. Never decide it from the offset: a
+  relaunch that restored the newest post rests at the top too and must keep it. Never scroll under a finger, a momentum,
+  a spinning refresh control or a running animation: `isFollowing` is the one place that says when, and the animated
+  scroll arms the closing hold below, since UIKit's animation sets every frame's offset over any compensation.
 - **A pull to refresh ends after what it brought has applied** (`hasUnappliedChanges`, 0002 "Home"). Its posts land
   while the control is open, above the post the pull left one band below the ruler, compensated; the control then
   ends away from the list's top and moves nothing. Ended at the top with posts still to apply, UIKit takes the offset
@@ -97,14 +102,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   row being filled, the nearest row above it stays and the loaded posts push the gap row down; holding the gap row
   moves the post being read. A load row's tap loads the end its place names (`LoadEnd.at` beside the R6 picker, never
   a local rule: the row's midpoint strictly above the middle of the area between the insets is the older end, at or
-  below it the newer end; a profile's rows load the newer end, `acceptsOlderEnd(for:)`). A gap row's older end loads
+  below it the newer end; a profile's rows load the newer end, `acceptsOlderEnd(for:)`), and the row's arrow comes from
+  the same call (`showLoadEnds`), so it never shows another end than the tap loads. A gap row's older end loads
   a slice of the row's own span (an hour to a day) from the gap's oldest end, and its posts wait and apply in one batch
   with the row's new state when the fill ended (held during momentum), never as relays answer; when the row being
   filled with its older end is the anchor, its lower neighbour stays (taken before the removed-anchor rule, since the
   scan row and a gap row often leave in that batch) and the loaded posts push the row up. Any other anchor stays as
   usual, except under the upper-half exception (0002 "Gap load"), the one exception to R6: an older-end tap on a home
   load row creates the list's tap token, and every event after it that changes the reader's place (a touch, a drag, a
-  deceleration, a scripted scroll, a scroll-to-top tap, a restore, a jump, a tap on the unread badge or the pill, a
+  deceleration, a scripted scroll, a scroll-to-top tap, a restore, a jump, a tap on the pill, a
   foreign offset or inset change, a rebuild, a layout reset, leaving the screen, another load-row tap) ends it through
   `endTapToken` with its `TapTokenEnd`; the list's own compensation never does, nor the tap's own touch; its fill ends
   it without a reason. An overlay's tap goes through the list, never straight to the source, or the token outlives it.
@@ -125,7 +131,7 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
   unrestored list overwrites the saved one. The relaunch reads a window around the saved post (0005 section 6: 100 at
   and below it, 500 above, and when those are cut the newest 100 with the scan row between, its posts counted, never
-  incremented), so the saved post shows wherever it lies; the span's unread posts count in the badge.
+  incremented), so the saved post shows wherever it lies; the span's unread posts count in the pill.
   A fill that kept the row below its posts is no scroll: the report after it names the kept row, whose place decides
   which end of the unread range moves (0002, "Reading position"), never the post read last. A gap row or a post whose deletion waits is not savable: save the nearest
   post below it (else above) at its current layout offset, or at the ruler where none of it shows there; a post the
@@ -134,7 +140,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   first frame, and the list holds and reports that place.
   A fallback (the saved post is not shown, so another post takes its place) is placed and reported like any restore
   but neither saved nor read until the user acts (a touch, a scroll while tracking or decelerating, a scroll-to-top
-  tap, the badge's tap, a gap row's tap); an inset change, a scripted scroll, a rebuild or restart (also of a list
+  tap, the pill's tap, a gap row's tap); an inset change, a scripted scroll, a rebuild or restart (also of a list
   never shown, and one whose first page cannot be read) and the removal of its row keep the original saved, and the
   read marker and the unread range, with the side the reader enters the range from (0002, "Reading position").
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next

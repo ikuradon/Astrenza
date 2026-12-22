@@ -29,8 +29,17 @@ a profile all work on real relays on the owner's iPhone. Action buttons are ther
 
 Pull to refresh fetches the newest posts and keeps the place.
 
-**Chosen here:** the pill sits at the top right, without avatars. Late posts that belong between two posts on screen
-go in once that place is off screen, at a pull to refresh or when the pill is tapped; the app shows no count for them.
+**Chosen here:**
+
+- The pill sits at the top right, without avatars, and hides while the user scrolls down. Skipped posts further down
+  are left out of its count once the reader is above them.
+- Late posts that belong between two posts on screen go in once that place is off screen, at a pull to refresh, when the
+  pill is tapped, or together with a new post while the list follows; the app shows no count for them.
+- At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
+- Following also stops when Home leaves the screen, the app goes to the background or a gap marker is tapped, so posts
+  that arrive meanwhile stay unread above the place. A pull that brings posts keeps the place and does not follow; one
+  that brings nothing ends at the top and does.
+- The place is saved every few seconds while Home is on screen, not only on leaving, so a crash loses little.
 
 ### Every other list
 

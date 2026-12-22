@@ -94,15 +94,9 @@ extension HomeTimelineSource {
   }
 
   func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {
-    let posts = ids.compactMap { materializer.post($0) }
-    guard !posts.isEmpty else { return }
-    for post in posts {
+    for post in ids.compactMap({ materializer.post($0) }) {
       insert(post, at: landingIndex(post.order, from: 0), &builder)
       unread.leftUnshown(post.id)
-    }
-    let new = posts.filter { unread.arrived.contains($0.id) }
-    if !new.isEmpty {
-      changes.noteNewPostAuthors(new.sorted { $0.order < $1.order }.map { .publicKey($0.author) })
     }
   }
 

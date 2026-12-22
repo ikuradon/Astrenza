@@ -77,7 +77,7 @@ struct HomeGapTests {
     source.showGaps([gap])
     recorder.tick(source)
     #expect(source.index(of: gapID) == nil)
-    // It waits, and the "N new" count does not count it (a gap row is no post).
+    // It waits, and the count of late posts leaves it out (a gap row is no post).
     #expect(source.changes.waitingLate.count == 1)
     #expect(source.waitingLateCount == 0)
     hold.onScreen = false

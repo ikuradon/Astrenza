@@ -31,7 +31,7 @@ struct HomeTimelineSourceTests {
     let (source, recorder) = makeSource(page, cut: true)
     #expect(source.rowIDs == ids([page[1], page[2], page[0]]) + [HomeTimelineSource.gapRowID])
     #expect(recorder.batches.count == 1)
-    #expect(source.newPostsCount == 0)
+    #expect(source.unreadCount == 0)
   }
 
   @Test func aTopInsertIsCountedAndHeldDuringAMomentum() {
@@ -43,7 +43,7 @@ struct HomeTimelineSourceTests {
     let newer = [Fix.event(bob, 300), Fix.event(alice, 200)]
     source.receive(newer)
     recorder.tick(source)
-    #expect(source.newPostsCount == 2)
+    #expect(source.unreadCount == 2)
     #expect(source.rowIDs.count == 1)
     #expect(source.changes.heldCount == 1)
     hold.decelerating = false
@@ -52,7 +52,6 @@ struct HomeTimelineSourceTests {
     #expect(recorder.batches.count == before + 1)
     #expect(recorder.batches.last?.insertedIDs.count == 2)
     #expect(source.rowIDs == ids(newer) + ids([Fix.event(alice, 100)]))
-    #expect(source.newPostAuthors == [.publicKey(bob), .publicKey(alice)])
   }
 
   @Test func aLateInsertWaitsWhileItsPositionIsOnScreenAndLandsInOrder() {
@@ -101,7 +100,7 @@ struct HomeTimelineSourceTests {
   }
 
   /// Scenario A: the newest post's removal waits on screen; a post landing between it and the next post waits too
-  /// (R11) and is not counted as new, instead of moving the rows below the removed one at once.
+  /// (R11) and is not counted, instead of moving the rows below the removed one at once.
   @Test func aPostNextToTheWaitingRemovalOfTheNewestPostWaits() {
     let shown = [Fix.event(alice, 300), Fix.event(alice, 200), Fix.event(alice, 100)]
     let (source, recorder) = makeSource(shown)
@@ -115,7 +114,7 @@ struct HomeTimelineSourceTests {
     recorder.tick(source)
     #expect(source.rowIDs == ids(shown))
     #expect(source.waitingLateCount == 2)
-    #expect(source.newPostsCount == 0)
+    #expect(source.unreadCount == 0)
     hold.onScreen = false
     recorder.tick(source)
     #expect(source.rowIDs == ids([between, shown[1], shown[2]]))
@@ -153,17 +152,17 @@ struct HomeTimelineSourceTests {
     let newer = [Fix.event(bob, 300), Fix.event(alice, 200)]
     source.receive(newer)
     recorder.tick(source)
-    #expect(source.newPostsCount == 2)
+    #expect(source.unreadCount == 2)
     source.receive([Fix.deletion(bob, 500, of: [newer[0].id])])
     recorder.tick(source)
-    #expect(source.newPostsCount == 1)
+    #expect(source.unreadCount == 1)
     hold.decelerating = false
     recorder.tick(source)
     #expect(source.rowIDs == ids([newer[1], Fix.event(alice, 100)]))
-    #expect(source.newPostsCount == 1)
+    #expect(source.unreadCount == 1)
   }
 
-  /// A held top post whose deletion arrives in the tick that releases the hold is never shown: "N new" leaves it out.
+  /// A held top post whose deletion arrives in the tick that releases the hold is never shown: the unread count leaves it out.
   @Test func aDeletionInTheReleasingTickLeavesAHeldPostUncounted() {
     let (source, recorder) = makeSource([Fix.event(alice, 100)])
     let hold = FakeHold()
@@ -173,12 +172,12 @@ struct HomeTimelineSourceTests {
     let newer = Fix.event(bob, 300)
     source.receive([newer])
     recorder.tick(source)
-    #expect(source.newPostsCount == 1)
+    #expect(source.unreadCount == 1)
     hold.decelerating = false
     source.receive([Fix.deletion(bob, 500, of: [newer.id])])
     recorder.tick(source)
     #expect(source.rowIDs == ids([Fix.event(alice, 100)]))
-    #expect(source.newPostsCount == 0)
+    #expect(source.unreadCount == 0)
   }
 
   /// A post and its deletion received before one tick: the post never shows and is not counted.
@@ -189,27 +188,26 @@ struct HomeTimelineSourceTests {
     source.receive([Fix.deletion(bob, 500, of: [newer.id])])
     recorder.tick(source)
     #expect(source.rowIDs == ids([Fix.event(alice, 100)]))
-    #expect(source.newPostsCount == 0)
+    #expect(source.unreadCount == 0)
     // A shown new post deleted later leaves the count once its row is removed: what is counted is what can be read.
     let shown = Fix.event(bob, 400)
     source.receive([shown])
     recorder.tick(source)
-    #expect(source.newPostsCount == 1)
+    #expect(source.unreadCount == 1)
     source.receive([Fix.deletion(bob, 600, of: [shown.id])])
     recorder.tick(source)
     #expect(source.index(of: HomeTimelineSource.rowID(shown.id)) == nil)
-    #expect(source.newPostsCount == 0 && source.unreadCount == 0)
+    #expect(source.unreadCount == 0)
   }
 
   /// Once the removal of the newest post has applied, a later post above every shown row is a top insert again
-  /// (counted in "N new"), not a late insert next to a row that is gone.
+  /// (counted as unread), not a late insert next to a row that is gone.
   @Test func theNewestBoundRecoversOnceItsRemovalApplied() {
     let shown = [Fix.event(alice, 300), Fix.event(alice, 200)]
     let (source, recorder) = makeSource(shown)
     let future = Fix.event(bob, 10_000)
     source.receive([future])
     recorder.tick(source)
-    source.acknowledgeNewPosts()
     source.receive([Fix.deletion(bob, 10_001, of: [future.id])])
     recorder.tick(source)
     #expect(source.rowIDs == ids(shown))
@@ -217,7 +215,7 @@ struct HomeTimelineSourceTests {
     source.receive([next])
     recorder.tick(source)
     #expect(source.rowIDs == ids([next] + shown))
-    #expect(source.newPostsCount == 1)
+    #expect(source.unreadCount == 1)
     #expect(!source.lateInsertedIDs.contains(HomeTimelineSource.rowID(next.id)))
   }
 
@@ -246,7 +244,7 @@ struct HomeTimelineSourceTests {
     source.receive([Fix.event(bob, 100)])
     recorder.tick(source)
     #expect(source.rowIDs == ids([Fix.event(alice, 300), Fix.event(bob, 100)]))
-    #expect(source.newPostsCount == 0)
+    #expect(source.unreadCount == 0)
   }
 
   @Test func refreshKeepsRefreshingUntilItsFetchReturns() async {

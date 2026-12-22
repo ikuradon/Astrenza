@@ -101,21 +101,24 @@
     /// How long a refresh takes before it stores its posts.
     static let refreshLength = Duration.seconds(5)
 
-    /// A refresh that ends with nothing stored, its posts coming from the live stream `lateRefreshDelay` after its end.
+    /// A refresh that ends with nothing stored, its posts coming from the live stream `delay` after its end.
     struct LateRefresh {
       /// How long it takes.
       var length: Duration
       /// What it stores `earlyRefreshDelay` after its first run started, before it waits.
       var early: [Event] = []
+      var delay = lateRefreshDelay
     }
 
     /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-bounce-refresh`,
     /// which then ends while the list still bounces back after the pull's lift (from the lift to about 0.65 s after
-    /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first.
+    /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first. The posts of `account-live`
+    /// come once the list rests at its top again.
     static let lateRefreshes: [String: LateRefresh] = [
       "account-late-refresh": LateRefresh(length: refreshLength),
       "account-bounce-refresh": LateRefresh(length: .milliseconds(300)),
       "account-early-refresh": LateRefresh(length: refreshLength, early: earlyRefreshed),
+      "account-live": LateRefresh(length: .milliseconds(300), delay: .seconds(3)),
     ]
 
     /// How long after its start the `account-early-refresh` fixture's refresh stores `earlyRefreshed`: while the pull's

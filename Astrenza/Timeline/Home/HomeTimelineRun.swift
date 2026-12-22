@@ -6,7 +6,7 @@ import TimelineSources
 
 /// The timeline one run of `HomeTimelineModel` shows: its source and what feeds it (the store's batches, the sync's
 /// gaps, the resolvers), until a newer run's timeline replaces it. It keeps working while a rebuild waits and builds
-/// (decision 0002, "Launch from the stored discovery snapshot"): "N new", the unread badge and gap rows go on until the
+/// (decision 0002, "Launch from the stored discovery snapshot"): the unread pill and gap rows go on until the
 /// replacement shows.
 @MainActor
 final class HomeShownRun {

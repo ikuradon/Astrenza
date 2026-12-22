@@ -179,9 +179,9 @@ final class HomeWorkloadSimulation {
   }
 
   private func nextReaderAction() {
-    // One pill tap per seed at least, past the middle of the plan, once something waits or is new.
+    // One pill tap per seed at least, past the middle of the plan, once something waits or is unread.
     if tally.pillTaps == 0, worldTime > HomeWorldPlan.duration / 2,
-      source.waitingLateCount > 0 || source.newPostsCount > 0
+      source.waitingLateCount > 0 || source.unreadCount > 0
     {
       tapPill()
       return
@@ -314,20 +314,18 @@ final class HomeWorkloadSimulation {
     frames(4)
   }
 
-  /// The pill's tap: every waiting late change applies now (a user action), and "N new" is acknowledged.
+  /// Every waiting late change applies now, as the pill's tap and a pull to refresh ask for it (a user action), without
+  /// the pill's jump, which `jumpExercise()` runs.
   private func tapPill() {
     sim.begin("pill", moving: false)
     if removesAnchorAtPill, tally.pillTaps == 0 { removeAnchoredRows() }
-    guard source.waitingLateCount > 0 || source.newPostsCount > 0 else {
+    guard source.waitingLateCount > 0 || source.unreadCount > 0 else {
       frames(10)
       return
     }
     tally.pillTaps += 1
     tally.lateWaited += source.waitingLateCount
-    frame(userAction: true) {
-      source.showWaitingChanges()
-      source.acknowledgeNewPosts()
-    }
+    frame(userAction: true) { source.showWaitingChanges() }
     frames(10)
   }
 }

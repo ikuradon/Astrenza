@@ -82,6 +82,14 @@ final class CollectionTimelineController: UIViewController {
   var tapToken: CollectionTapToken?
   /// The row kept in place below the posts of the fill `apply(_:)` applies now; `nil` outside that call.
   var keptBelowFill: TimelineRowID?
+  /// The user went to the top of the list and has not left it: new posts scroll in (`CollectionTimelineController+Follow`).
+  var followsTop = false
+  /// The user moved the list, and where that move ends has not been looked at yet (`settleFollow`).
+  var movedByUser = false
+  /// The pill was tapped, and the jump it asked for has not placed its row yet.
+  var jumpsToNewest = false
+  /// Test seam: how the list goes to a post it follows.
+  var followMotion = FollowMotion.animated
   /// Test seam: the reason `endTapToken(_:)` drops (the `tokenSurvives` mutants of the container simulation). `nil` in
   /// the app.
   var survivingTapTokenEnd: TapTokenEnd?
@@ -147,6 +155,7 @@ final class CollectionTimelineController: UIViewController {
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     endTapToken(.leftScreen)
+    endFollowing()
   }
 
   /// Runs after the collection view got its frame and before it lays out its cells, so a restore

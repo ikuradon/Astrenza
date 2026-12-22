@@ -20,8 +20,10 @@ extension ContainerSimulation {
   }
 
   /// The checks the home and profile workloads add: an older page may land during a momentum, and every height change
-  /// is declared.
+  /// is declared. Their reader goes to the top at times, and the checks keep the post being read there too, so the list
+  /// follows nothing (`HomeFollowTests`).
   func checkAsAWorkload() {
+    controller.followMotion = .off
     allowsAppendsWhileDecelerating = true
     checksUndeclaredHeightChanges = true
   }

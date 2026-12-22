@@ -64,8 +64,8 @@ extension HomeTimelineSource {
     work.appended += update.appended
   }
 
-  /// Counts new top posts (unread, and new in "N new"); returns them when they apply now, or holds them during a
-  /// momentum. A post a deletion already removed (both arrived since the last tick) is never shown and not counted.
+  /// Counts new top posts as unread; returns them when they apply now, or holds them during a momentum. A post a deletion
+  /// already removed (both arrived since the last tick) is never shown and not counted.
   private func queueTop(_ ids: [EventID], now: Double) -> [EventID] {
     guard !ids.isEmpty else { return [] }
     unread.arrive(ids.filter { materializer.post($0) != nil })

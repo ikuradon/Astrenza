@@ -71,7 +71,7 @@ struct TimelineUpdatesTests {
     }
   }
 
-  /// Home's tab shows an unread badge and "N new"; a profile counts neither.
+  /// Home shows the unread pill; a profile counts nothing.
   @Test(arguments: List.allCases)
   func onlyAScreenThatCountsUnreadPostsCountsThem(_ list: List) {
     let shown = Fix.event(alice, 200)
@@ -83,11 +83,8 @@ struct TimelineUpdatesTests {
     source.receive([newer])
     recorder.tick(source)
     #expect(posts(source) == ids([newer, shown]))
-    let counts = (source.unreadCount, source.newPostsCount)
-    switch list {
-    case .home: #expect(counts == (1, 1))
-    case .profile: #expect(counts == (0, 0))
-    }
+    #expect(source.unreadCount == (list == .home ? 1 : 0))
+    #expect(source.followsNewest == (list == .home), "only Home follows the newest post")
   }
 
   /// Bounded: an older page lands above the end row and the batch names it as the row it fills, so the post above it

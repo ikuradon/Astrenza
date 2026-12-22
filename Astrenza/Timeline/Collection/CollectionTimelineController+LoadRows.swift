@@ -16,6 +16,8 @@ extension CollectionTimelineController {
   func loadRowTapped(_ id: TimelineRowID) {
     restoredReferenceEnded(.touch)
     endTapToken(.otherTap)
+    // The reader is at this row now: posts coming in at the top must not take the list away from its fill.
+    endFollowing()
     showLoadEnds()
     guard var tap = loadTap(id) else {
       source.loadGap(id, end: .newer)

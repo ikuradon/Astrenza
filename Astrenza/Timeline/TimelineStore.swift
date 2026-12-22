@@ -16,9 +16,11 @@ final class TimelineStore: TimelineSource {
 
   /// Rows in display order, newest first.
   private(set) var rows: [TimelineRowModel]
-  /// The momentum hold's held changes, the late changes waiting under rule R11 and the "N new" count
-  /// (`TimelineChangeOwner`, shared with every source).
+  /// The momentum hold's held changes and the late changes waiting under rule R11 (`TimelineChangeOwner`, shared with
+  /// every source).
   @ObservationIgnored let changes = TimelineChangeOwner<SyntheticHeldWork, TimelineMutation>()
+  /// Posts inserted at the top and not acknowledged, held or not: the count the spike's own lists show.
+  private(set) var newPostsCount = 0
   /// Current reading position, reported by the list implementation.
   var readingAnchor: TimelineAnchor?
   /// A refresh is still running. The synthetic source fetches nothing and never sets it; tests set it to stand in for
@@ -237,6 +239,10 @@ final class TimelineStore: TimelineSource {
     for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 
+  func acknowledgeNewPosts() {
+    newPostsCount = 0
+  }
+
   /// Queued mutations; held ones (`isHeld(by:)`) move to the held list. "N new" (not held) counts top inserts here.
   private func dueMutations() -> [(mutation: TimelineMutation, request: Int?)] {
     var due: [(mutation: TimelineMutation, request: Int?)] = []
@@ -245,7 +251,7 @@ final class TimelineStore: TimelineSource {
         waitLate(queued.mutation, request: queued.request)
         continue
       }
-      if case .insertAtTop(let count) = queued.mutation { changes.countNewPosts(count) }
+      if case .insertAtTop(let count) = queued.mutation { newPostsCount += count }
       if let hold = growthHold, queued.mutation.isHeld(by: hold) {
         holdGrowth(.mutation(queued.mutation, request: queued.request))
       } else {
@@ -272,7 +278,6 @@ final class TimelineStore: TimelineSource {
       let models = makeModels(events)
       rows.insert(contentsOf: models, at: 0)
       register(models, &builder)
-      if newPostsCount > 0 { changes.noteNewPostAuthors(events.map { .synthetic($0.author.id) }) }
     case .loadGap(let gapID, let count):
       guard let index = rows.firstIndex(where: { $0.id == gapID }) else { return }
       retargetLateInserts(below: gapID, to: index > 0 ? rows[index - 1].id : nil)

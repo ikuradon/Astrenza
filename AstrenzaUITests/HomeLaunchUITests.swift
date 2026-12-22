@@ -77,7 +77,7 @@ final class HomeLaunchUITests: XCTestCase {
   /// The background discovery ends with one more follow, whose posts are newer than every shown one, while Home is on
   /// screen: Home does not change under the reader. Leaving Home (the Settings tab) rebuilds it for the new follows, and
   /// back on Home the post being read is at the same place within 1 pt; the new posts count as unread above it, and the
-  /// badge's tap shows them.
+  /// pill's tap shows them.
   @MainActor
   func testASwapWaitsUntilHomeIsLeftAndKeepsTheReadingPosition() throws {
     let app = launch("account-swap")
@@ -88,27 +88,27 @@ final class HomeLaunchUITests: XCTestCase {
     list.swipeUp(velocity: .slow)
     sleep(2)
     let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
-    let badge = app.descendants(matching: .any)["timeline.unreadBadge"]
-    let unread = badge.exists ? badge.label : nil
+    let pill = app.descendants(matching: .any)["timeline.unreadPill"]
+    let unread = pill.exists ? pill.label : nil
     XCTAssertFalse(
       element(app, containing: "Synthetic note 2000").exists, "the swap came before the post being read was noted")
     attach(app, "swap-before")
     // The fixture's background discovery ends 15 s after the home sync started; Home stays as it is past that.
     sleep(20)
     attach(app, "swap-waiting")
-    XCTAssertEqual(badge.exists ? badge.label : nil, unread, "Home changed under the reader")
+    XCTAssertEqual(pill.exists ? pill.label : nil, unread, "Home changed under the reader")
     XCTAssertEqual(element(app, containing: read.prefix).frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
     app.tabBars.buttons["Settings"].tap()
     app.tabBars.buttons["Home"].tap()
     let deadline = Date().addingTimeInterval(10)
-    while Date() < deadline && (badge.exists ? badge.label : nil) == unread { usleep(200_000) }
-    XCTAssertNotEqual(badge.exists ? badge.label : nil, unread, "the unread count did not change: no rebuild")
+    while Date() < deadline && (pill.exists ? pill.label : nil) == unread { usleep(200_000) }
+    XCTAssertNotEqual(pill.exists ? pill.label : nil, unread, "the unread count did not change: no rebuild")
     attach(app, "swap-after")
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone after the rebuild")
     XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved across the rebuild")
-    XCTAssertTrue(badge.label.contains("3 unread") || unread != nil, badge.label)
-    badge.tap()
+    XCTAssertTrue(pill.label.contains("3 unread") || unread != nil, pill.label)
+    pill.tap()
     XCTAssertTrue(
       element(app, containing: "Synthetic note 2002").waitForExistence(timeout: 10),
       "the new follow's posts are not shown")
@@ -127,11 +127,11 @@ final class HomeLaunchUITests: XCTestCase {
     list.swipeUp(velocity: .slow)
     sleep(2)
     let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
-    let badge = app.descendants(matching: .any)["timeline.unreadBadge"]
-    let unread = badge.exists ? badge.label : nil
+    let pill = app.descendants(matching: .any)["timeline.unreadPill"]
+    let unread = pill.exists ? pill.label : nil
     // The fixture's background discovery ends 15 s after the home sync started; Home stays as it is past that.
     sleep(20)
-    XCTAssertEqual(badge.exists ? badge.label : nil, unread, "Home changed under the reader")
+    XCTAssertEqual(pill.exists ? pill.label : nil, unread, "Home changed under the reader")
     // A name between the bars: one under the navigation bar counts as hittable, but the bar takes the tap.
     let top = app.navigationBars.firstMatch.frame.maxY
     let bottom = app.tabBars.firstMatch.frame.minY
@@ -144,8 +144,8 @@ final class HomeLaunchUITests: XCTestCase {
     app.navigationBars.buttons.element(boundBy: 0).tap()
     XCTAssertTrue(list.waitForExistence(timeout: 10))
     let deadline = Date().addingTimeInterval(10)
-    while Date() < deadline && (badge.exists ? badge.label : nil) == unread { usleep(200_000) }
-    XCTAssertNotEqual(badge.exists ? badge.label : nil, unread, "the unread count did not change: no rebuild")
+    while Date() < deadline && (pill.exists ? pill.label : nil) == unread { usleep(200_000) }
+    XCTAssertNotEqual(pill.exists ? pill.label : nil, unread, "the unread count did not change: no rebuild")
     attach(app, "swap-back")
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone after the rebuild")

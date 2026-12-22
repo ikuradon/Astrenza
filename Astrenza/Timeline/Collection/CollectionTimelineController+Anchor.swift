@@ -202,6 +202,7 @@ extension CollectionTimelineController {
     // jump the source requested with this batch (jump to newest), lands before the frame that shows it, and before
     // the reading position is reported: the list not restored yet is no reading position.
     if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
+    followNewest()
     reportReadingAnchor()
     showLoadEnds()
     endRefreshingWhenShown()
@@ -245,6 +246,7 @@ extension CollectionTimelineController {
     guard !batch.scrollRequests.isEmpty else { return }
     restoredReferenceEnded(.scripted)
     endTapToken(.scrollRequest)
+    endFollowing()
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
     for request in batch.scrollRequests { source.didApplyScroll(request.id) }
   }
@@ -337,8 +339,14 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     // An offset change with no finger and no momentum is no user's scroll (an inset change, a clamp); a scroll-to-top
     // tap ended the reference at the tap (`scrollViewShouldScrollToTop`).
     let motion = scrollMotion
-    restoredReferenceEnded(motion.map { $0.tracking || $0.decelerating } == true ? .userScroll : .offsetChanged)
+    let byUser = motion.map { $0.tracking || $0.decelerating } == true
+    restoredReferenceEnded(byUser ? .userScroll : .offsetChanged)
     endTapToken(motion?.tracking == true ? .tracking : motion?.decelerating == true ? .deceleration : .foreignOffset)
+    if byUser {
+      movedByUser = true
+    } else if !isAtTop, !momentum.isClosing {
+      endFollowing()
+    }
     trimEndSpace()
     ensureMeasured()
     reportReadingAnchor()
@@ -352,7 +360,13 @@ extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
     restoredReferenceEnded(.userScroll)
     endTapToken(.scrollToTop)
+    // At its top already the list does not scroll, and `scrollViewDidScrollToTop` does not come.
+    if isAtTop { movedByUser = true }
     return true
+  }
+
+  func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+    movedByUser = true
   }
 
   /// A drag began: the tap token ends even when the drag's first offset change comes later.

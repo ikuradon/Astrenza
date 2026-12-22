@@ -18,6 +18,8 @@ final class FakeHold: TimelineGrowthHold {
   /// Rule R11: every late change's position is on screen (else off screen).
   var onScreen = false
   func isOnScreen(_ position: TimelineLatePosition) -> Bool { onScreen }
+  /// The list rests at its top and scrolls to new posts.
+  var isFollowing = false
   /// A jump ends the deceleration (the next poll reports the momentum's end).
   func stopMomentum() { decelerating = false }
   /// The rows the resolvers serve (none: no list geometry).

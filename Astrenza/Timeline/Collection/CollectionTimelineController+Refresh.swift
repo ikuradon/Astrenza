@@ -4,7 +4,7 @@ import UIKit
 /// down past the control's threshold refreshes the source, which shows what waits under rule R11 (a real source
 /// also fetches the newest page); the control stops refreshing once what waited at the pull is shown, the source's
 /// refresh ended (`TimelineSource.isRefreshing`) and what it brought has applied (`hasUnappliedChanges`). A change
-/// that the refresh brings and that waits under R11 does not keep it spinning: it stays waiting, counted in the pill.
+/// that the refresh brings and that waits under R11 does not keep it spinning: it stays waiting.
 /// While it refreshes, UIKit adds the control's height to the content inset; the ruler does not include that inset
 /// (`rulerY` reads `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like
 /// any batch: the post being read does not move, and the band the control opened above it shows the new posts' end.

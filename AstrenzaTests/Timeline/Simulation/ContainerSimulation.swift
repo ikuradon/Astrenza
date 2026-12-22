@@ -162,6 +162,7 @@ final class ContainerSimulation {
   }
 
   private func finishSetUp() {
+    controller.followMotion = .jump
     // Any scroll the delegate sees ends the restore's hold, as `scrollViewDidScroll` does, unless the container is
     // adjusting the offset itself; the check is told before the container measures for that scroll.
     delegateRelay.target = controller

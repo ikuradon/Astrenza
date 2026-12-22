@@ -99,7 +99,7 @@ extension HomeUnreadAfterFillTests {
     }
     try #require(source.rowIDs == rows, "a row changed before the fill")
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     return (source, played)
   }
 
@@ -128,7 +128,7 @@ extension HomeUnreadAfterFillTests {
       tick(source)
       #expect(gapRows(source.rowIDs) == [new] && played.batches.count == 2)
       guard landing == .ownTick else { return }
-      #expect(source.unread.range == range(551, 550) && source.unreadCount == 99, "the mutant kept the posts unread")
+      #expect(source.unread.range == range(551, 550) && source.keptUnread == 99, "the mutant kept the posts unread")
       return
     }
     #expect(gapRows(source.rowIDs) == [new])
@@ -141,7 +141,7 @@ extension HomeUnreadAfterFillTests {
     #expect(played.reported == (landing == .ownTick ? [row(551)] : []))
     let lower = landing == .ownTick ? 551 : 550
     #expect(source.unread.range == range(801, lower))
-    #expect(source.unreadCount == 99 + 800 - lower)
+    #expect(source.keptUnread == 99 + 800 - lower)
     #expect(source.savedPosition?.unreadRange == range(801, lower))
     #expect(try world.windowProblems(source).isEmpty)
   }
@@ -198,19 +198,19 @@ extension HomeUnreadAfterFillTests {
     tick(source)
     #expect(played.batches.count == 1)
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
 
     if way == .downFrom801RowByRow {
       read(Self.scan, source)
       read(row(650), source)
       #expect(source.unread.range == range(650, 550))
-      #expect(source.unreadCount == 99 + 99)
+      #expect(source.keptUnread == 99 + 99)
       read((552...649).reversed(), source)
       read(moved, source)
     }
     read(row(551), source)
     #expect(source.unread.range == range(551, 550))
-    #expect(source.unreadCount == 99)
+    #expect(source.keptUnread == 99)
     #expect(try world.windowProblems(source).isEmpty)
   }
 }

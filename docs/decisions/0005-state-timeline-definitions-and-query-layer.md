@@ -59,7 +59,7 @@ tab order for the whole app) has no per-account store to live in (owner decision
 
 **(b) Per-screen windows.** A window is everything one screen shows and remembers while it lives: the rows built from
 the store by a timeline definition (section 3), their measured heights, and the screen's own state: changes waiting
-under R11 or the hold, the "N new" pill, rows dimmed by a mute made while they were shown, a search result id list
+under R11 or the hold, the unread pill, rows dimmed by a mute made while they were shown, a search result id list
 (section 4), a profile's open tab. All of it is lost when the window is dropped, and nothing in it is truth. Building
 a window again from the store and the current anchor gives the rows the store holds for that definition now; the
 screen's own state starts empty.
@@ -260,15 +260,15 @@ or relaunch, as plan section 4.5 decides. A timed mute that expires changes noth
 an expired timed mute and a kind 3 change seen in another window apply only at a pull to refresh or a relaunch, never on
 leaving a screen (owner decision 5).
 
-**Unread counts keep decision 0002's single count.** The unread badge and the "N new" pill count the posts newer
-than the read marker that the window shows or holds, so the pill never exceeds the badge; deleted posts are not
+**Unread counts keep decision 0002's single count.** The unread pill counts the posts newer
+than the read marker that the window shows or holds; deleted posts are not
 counted (the materializer applies deletions, the store does not), and muted posts are not counted (dimmed rows stop
 counting when the mute is made). When the window was cut above the anchor (section 6), the posts between its two
 pages count too, read from the store: a capped count of the span's posts newer than the marker, read again after every
 change to the span or move of the marker across it, never incremented. Passing the scan row reads none of them: when
 the marker moves across the span they become the unread range beside the marker (decision 0002, "Unread badge"), read
 one by one as each is the reading position and counted with one capped store count wherever the window has them. The
-badge shows the exact number up to 999, then "999+".
+pill shows the exact number up to 999, then "999+".
 
 ### 4. Search is the one exception
 

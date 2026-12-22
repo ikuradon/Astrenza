@@ -122,6 +122,7 @@ extension CollectionTimelineController {
   /// The app went to the background: the list left the screen.
   @objc func appDidEnterBackground() {
     endTapToken(.leftScreen)
+    endFollowing()
   }
 
   /// SwiftUI removed the list (its source was rebuilt, or the screen that showed it went away): its token ends with
