@@ -78,7 +78,7 @@ private struct HomeQuoteAuthorLine: View {
       }
     } label: {
       HStack(spacing: 4) {
-        avatar(display, waiting: !waiting.isEmpty)
+        HomeAvatarCircle(author: post.author, profile: post.profile, size: avatarSize, waiting: !waiting.isEmpty)
         name
           .font(.footnote.weight(.semibold))
           .lineLimit(1)
@@ -101,24 +101,6 @@ private struct HomeQuoteAuthorLine: View {
     .accessibilityIdentifier(waiting.isEmpty ? "row.quote.author" : "row.quote.author.load")
   }
 
-  private func avatar(_ display: ResolverDisplay, waiting: Bool) -> some View {
-    let picture = post.profile?.picture.flatMap { display.image($0, .avatar) }
-    return Circle()
-      .fill(post.profile != nil ? TimelineAuthorIdentity.publicKey(post.author).placeholderColor : .gray.opacity(0.25))
-      .overlay {
-        if let picture {
-          Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-        }
-      }
-      .overlay {
-        if waiting {
-          Image(systemName: "arrow.down.circle").font(.caption2).foregroundStyle(.secondary)
-        }
-      }
-      .frame(width: avatarSize, height: avatarSize)
-      .clipShape(Circle())
-  }
-
   private var name: Text {
     guard let profile = post.profile, let shown = profile.name else {
       return Text(verbatim: HomeKeyLabel.short(post.author))
@@ -135,25 +117,13 @@ private struct HomeQuoteNote: View {
   @ScaledMetric(relativeTo: .footnote) private var spacing = TimelineLayoutPolicy.quoteCardSpacing
   @ScaledMetric(relativeTo: .footnote) private var mediaSpacing = TimelineLayoutPolicy.quoteMediaSpacing
   @ScaledMetric(relativeTo: .footnote) private var nestedHeight = TimelineLayoutPolicy.quoteNestedLineHeight
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
-    if !post.text.isEmpty {
-      Button {
-        actions.openNote(post.id)
-      } label: {
-        let runs = HomeEmojiText.runs(post.text, emoji: post.emoji)
-        HomeRichText.text(runs, style: .subheadline, size: dynamicTypeSize) { ResolverDisplay.shared.image($0, .emoji) }
-          .font(.subheadline)
-          .multilineTextAlignment(.leading)
-          .lineLimit(TimelineLayoutPolicy.quoteLineLimit)
-          .truncationMode(.tail)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
+    if !post.runs.isEmpty {
+      HomePostText(
+        post: post, length: .cut(lines: TimelineLayoutPolicy.quoteLineLimit), style: .subheadline, font: .subheadline
+      )
       .accessibilityIdentifier("row.quote.note")
       .padding(.top, spacing)
     }
